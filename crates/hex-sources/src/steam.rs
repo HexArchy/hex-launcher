@@ -4,7 +4,7 @@
 //! `appinfo` type is `Game`. Nothing here talks to the network or reads credentials.
 
 use crate::reg::{self, Hive};
-use crate::util::win_path;
+use crate::util::{entry_is_dir, entry_is_file, par_map, win_path};
 use crate::vdf::{self, AppMeta, Vdf};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -171,10 +171,10 @@ pub fn find_art(dir: &Path) -> Art {
         for e in rd.flatten() {
             let p = e.path();
             let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-            if p.is_dir() {
+            if entry_is_dir(&e) {
                 if let Ok(sub) = std::fs::read_dir(&p) {
                     for s in sub.flatten() {
-                        if s.path().is_file() {
+                        if entry_is_file(&s) {
                             files.push((s.file_name().to_string_lossy().to_ascii_lowercase(), s.path()));
                         }
                     }
@@ -210,6 +210,9 @@ pub struct SteamData {
     pub art_ids: BTreeSet<u32>,
 }
 
+/// Threads for the many small reads of a scan (manifests, art folders): they wait on the disk and the antivirus, not on the CPU.
+const DISK_THREADS: usize = 6;
+
 pub fn load(root: &Path) -> SteamData {
     let mut d = SteamData { root: root.to_path_buf(), ..Default::default() };
 
@@ -221,14 +224,17 @@ pub fn load(root: &Path) -> SteamData {
     libs.retain(|p| seen.insert(p.to_string_lossy().to_ascii_lowercase()));
     for lib in libs {
         let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
-        for e in rd.flatten() {
-            let n = e.file_name().to_string_lossy().to_string();
-            if n.starts_with("appmanifest_") && n.ends_with(".acf") {
-                if let Some(m) = crate::util::read_text(&e.path()).ok().and_then(|t| parse_manifest(&t)) {
-                    d.manifests.push((lib.clone(), m));
-                }
-            }
-        }
+        let files: Vec<PathBuf> = rd
+            .flatten()
+            .filter(|e| {
+                let n = e.file_name();
+                let n = n.to_string_lossy();
+                n.starts_with("appmanifest_") && n.ends_with(".acf")
+            })
+            .map(|e| e.path())
+            .collect();
+        let read = par_map(&files, DISK_THREADS, |p| crate::util::read_text(p).ok().and_then(|t| parse_manifest(&t)));
+        d.manifests.extend(read.into_iter().flatten().map(|m| (lib.clone(), m)));
     }
 
     if let Ok(bytes) = std::fs::read(root.join("appcache").join("appinfo.vdf")) {
@@ -253,7 +259,7 @@ pub fn load(root: &Path) -> SteamData {
 
     if let Ok(rd) = std::fs::read_dir(root.join("appcache").join("librarycache")) {
         for e in rd.flatten() {
-            if e.path().is_dir() {
+            if entry_is_dir(&e) {
                 if let Ok(id) = e.file_name().to_string_lossy().parse::<u32>() {
                     d.art_ids.insert(id);
                 }
@@ -319,14 +325,15 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
     }
 
     let art_root = d.root.join("appcache").join("librarycache");
-    for (id, g) in &mut out {
+    let ids: Vec<u32> = out.keys().copied().collect();
+    let arts = par_map(&ids, DISK_THREADS, |id| find_art(&art_root.join(id.to_string())));
+    for ((id, g), art) in out.iter_mut().zip(arts) {
         if let Some(&(pt, lp)) = d.local.get(id) {
             g.playtime_secs = pt * 60;
             if lp > 0 {
                 g.last_played = Some(g.last_played.map_or(lp, |x| x.max(lp)));
             }
         }
-        let art = find_art(&art_root.join(id.to_string()));
         g.cover = art.cover;
         g.hero = art.hero;
         g.logo = art.logo;

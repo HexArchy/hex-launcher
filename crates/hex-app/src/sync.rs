@@ -304,7 +304,7 @@ fn run(app: &AppHandle) -> CmdResult<()> {
         Ok(r) => {
             SEEN.store(d.store.lock().map(|s| s.change_count()).unwrap_or(u64::MAX), Ordering::SeqCst);
             if r.changed {
-                let _ = crate::commands::emit_library_changed(app);
+                crate::commands::emit_library_if_changed(app);
             }
             live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.newer) = (now_unix(), None, r.devices, r.waiting, r.newer));
             Ok(())
