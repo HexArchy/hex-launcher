@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 /// `f` over `items` on up to `threads` threads; results come back in the order of the items. For many small disk reads.
 pub fn par_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     use std::sync::atomic::{AtomicUsize, Ordering};
-    /// Items taken at a time; a shorter list than two of these is not worth a thread.
+    /// Items taken at a time.
     const CHUNK: usize = 16;
-    let threads = threads.min(items.len() / CHUNK).min(std::thread::available_parallelism().map_or(1, usize::from));
+    /// One more thread per this many items: on a busy PC a new thread waits longer for a core than a short list takes.
+    const PER_THREAD: usize = 128;
+    let threads = threads.min(items.len() / PER_THREAD).min(std::thread::available_parallelism().map_or(1, usize::from));
     if threads < 2 {
         return items.iter().map(f).collect();
     }
