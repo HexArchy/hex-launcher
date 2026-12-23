@@ -1,15 +1,16 @@
 // PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles (virtualised: only the rows in view are in the DOM).
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
-import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount } from '../state.js';
+import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById } from '../state.js';
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
-import { openStorage } from './storage.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
+import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, undoSelect, countText } from '../select.js';
+import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
 const SORTS = ['recent', 'name', 'time', 'size'];
@@ -30,16 +31,52 @@ export function mountLibrary(root) {
   const sortLbl = h('span');
   const dropSort = h('button', { class: 'cbtn', type: 'button', onclick: (e) => openSort(e.currentTarget) }, sortLbl, ico('chevron', 'down'));
   const dropMore = h('button', { class: 'cbtn cbtn-more', type: 'button', 'aria-label': t('lib.more'), title: t('lib.more'), onclick: (e) => openMore(e.currentTarget) }, ico('dots'));
-  const head = h('div', { class: 'lib-head', id: 'lib-head' }, h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort, dropMore));
+  const normal = [h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort, dropMore)];
+  // while several games are being chosen the header shows only that: how many, what to do with them, the way out
+  const selN = h('div', { class: 'lsel-n', role: 'status' });
+  const selAct = h('button', { class: 'cbtn', type: 'button', onclick: (e) => selectMenu(e.currentTarget) }, t('hint.actions'), ico('chevron', 'down'));
+  const selAll = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => markAll() });
+  const selDone = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => stopSelect() }, t('hint.done'));
+  const picking = [selN, h('div', { class: 'ldrops' }, selAct, selAll, selDone)];
+  const head = h('div', { class: 'lib-head', id: 'lib-head' }, normal, picking);
   const grid = h('div', { class: 'lib-grid' });
   const empty = h('div', { class: 'lib-empty', hidden: true });
   const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
   root.append(head, scroll);
 
-  const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId });
+  const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId, decorate: drawMark });
   let list = [];
   let emptyAct = null;
   let lastIdx = 0;   // where the focus was, for when its game disappears
+
+  /** The check mark of a tile; it exists only while games are being chosen. */
+  function drawMark(el, g) {
+    const on = selecting() && canSelect(g);
+    let m = el.querySelector('.lsel');
+    if (on && !m) { m = h('span', { class: 'lsel', 'aria-hidden': 'true' }, ico('check')); el.querySelector('.lface').append(m); } else if (!on && m) m.remove();
+    el.classList.toggle('sel', on && state.sel.has(g.id));
+    if (on) el.setAttribute('aria-pressed', String(state.sel.has(g.id))); else el.removeAttribute('aria-pressed');
+  }
+  const choosable = () => list.filter(canSelect);
+  let anchorId = null;   // where Shift + click counts from
+  function mark(id) { anchorId = id; toggleSelect(id); }
+  function markAll() { const all = choosable(); setSelection(state.sel && state.sel.size === all.length ? [] : all.map((g) => g.id)); }
+  function markRange(id) {
+    const a = list.findIndex((g) => g.id === anchorId), b = list.findIndex((g) => g.id === id);
+    if (a < 0) { mark(id); return; }
+    addToSelection(list.slice(Math.min(a, b), Math.max(a, b) + 1));
+  }
+  function paintSelect() {
+    const on = selecting(), n = on ? state.sel.size : 0;
+    root.classList.toggle('picking', on);
+    normal.forEach((e) => { e.hidden = on; });
+    picking.forEach((e) => { e.hidden = !on; });
+    if (on) {
+      selN.textContent = n ? t('sel.n', { n: countText(n) }) : t('sel.pick');
+      selAll.textContent = t(n && n === choosable().length ? 'sel.clear' : 'sel.all');
+    }
+    vg.redecorate();
+  }
 
   function resetAll() { resetLibraryFilters(); persistView(); }
 
@@ -49,7 +86,12 @@ export function mountLibrary(root) {
 
   // the "…" of the library: things that are not about the list itself
   function openMore(anchor) {
-    openMenu(anchor, [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('lib.rescan'), run: () => refresh() }, { label: t('dsk.title'), run: () => openStorage() }], { title: t('lib.more') });
+    const s = smartById(state.libFilter.smart), own = filterCount() - (s ? 1 : 0);
+    openMenu(anchor, [
+      ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
+      ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
+      ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
+      { label: t('cg.add'), run: () => addGameFlow() }, { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);
@@ -76,6 +118,8 @@ export function mountLibrary(root) {
     list = libraryGames();
     vg.setList(list, { top });
     drawEmpty();
+    // only what is on the screen can be chosen: nothing unseen is changed
+    if (state.sel && state.sel.size) { const ids = new Set(list.map((g) => g.id)), kept = [...state.sel].filter((id) => ids.has(id)); if (kept.length < state.sel.size) setSelection(kept); }
     // the focused game left the list (hidden, removed): its place goes to the next one; a new list (no id) starts at the top
     if (list.length && idx() < 0) set({ libFocusId: list[state.libFocusId ? Math.min(lastIdx, list.length - 1) : 0].id });
     lastIdx = Math.max(0, idx());
@@ -91,8 +135,11 @@ export function mountLibrary(root) {
     segBtns.forEach((b) => { b.hidden = !segOn(b.dataset.k); });
     segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
     sortLbl.textContent = t('sort.' + state.sort);   // never the "Сортировка:" prefix here: the pill keeps one width whether or not a filter chip is shown
-    const sum = filterSummary(), n = filterCount();
-    chipT.textContent = sum;
+    const f = state.libFilter, open = f.smart ? (smartById(f.smart) || {}).name : f.collection;
+    const h1 = document.querySelector('#topbar .heading');
+    if (h1) h1.textContent = open || t('lib.title');   // an open collection names the screen: the chip is too narrow for it
+    const n = filterCount();
+    chipT.textContent = open && n === 1 ? t('lf.collection') : filterSummary();   // the heading already has the name
     filtN.textContent = String(n);
     filtN.hidden = !n;
     dropReset.hidden = !n;
@@ -120,6 +167,8 @@ export function mountLibrary(root) {
     const c = e.target.closest('.lcell');
     if (!c) return;
     set({ libFocusId: c.dataset.id }); paintFocus(false);
+    if (e.shiftKey && selecting()) { markRange(c.dataset.id); return; }
+    if (selecting() || e.ctrlKey || e.metaKey) { mark(c.dataset.id); return; }
     const g = gameById(c.dataset.id);
     if (g) { if (g.addon) play(g.id); else openPage(g.id); }
   });
@@ -128,8 +177,14 @@ export function mountLibrary(root) {
     if (!c) return;
     e.preventDefault();
     const g = gameById(c.dataset.id);
-    g && openMenu(null, gameMenuItems(g, { page: () => openPage(g.id) }), { at: { x: e.clientX, y: e.clientY } });
+    if (!g) return;
+    const at = { x: e.clientX, y: e.clientY };
+    if (selecting()) { if (canSelect(g) && !state.sel.has(g.id)) mark(g.id); selectMenu(null, { at }); return; }
+    openMenu(null, menuOf(g), { at });
   });
+
+  // the page is what a click or A opens, so the menu offers choosing several instead
+  const menuOf = (g) => gameMenuItems(g, { select: () => { startSelect(g.id); anchorId = g.id; } });
 
   // the tile's cover flies to the page's logo (parts/fly.js)
   function openPage(id) { flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => set({ pageId: id, pageFrom: 'library', screen: 'page' })); }
@@ -137,18 +192,26 @@ export function mountLibrary(root) {
   let warmed = false;
   subscribe((keys) => {
     const view = keys.has('segment') || keys.has('sort') || keys.has('launcher') || keys.has('libFilter');
-    if (keys.has('libVer') || view || (keys.has('genres') && state.libFilter.genre != null)) { paintHead(); rebuild(view); }
-    else if (keys.has('collections') || keys.has('genres')) paintHead();
+    if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours')) && filterNeedsData())) { paintHead(); rebuild(view); }
+    else if (keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
+    if (keys.has('sel')) paintSelect();
+    if (keys.has('screen') && state.screen !== 'library') stopSelect();
     if (keys.has('screen') && state.screen === 'library') {
       paintFocus(true);
       if (!warmed) { warmed = true; loadGenres({ warm: true }); }
     }
   });
-  paintHead(); rebuild(false);
+  paintHead(); rebuild(false); paintSelect();
 
   return {
     command(cmd) {
       const i = idx();
+      if (cmd === 'undo') { undoSelect(); return true; }
+      if (selecting()) {
+        if (cmd === 'accept' || cmd === 'mark') { if (list[i]) mark(list[i].id); return true; }
+        if (cmd === 'menu') { selectMenu(grid.querySelector('.lcell.focus') || selAct); return true; }
+        if (cmd === 'back') { stopSelect(); return true; }
+      }
       if (!list.length) {
         if (cmd === 'accept' && emptyAct) { emptyAct.run(); return true; }
         if (cmd === 'filters') { openLibraryFilters(); return true; }
@@ -164,9 +227,11 @@ export function mountLibrary(root) {
         case 'last': focusIndex(list.length - 1); return true;
         case 'pageLeft': focusIndex(i - COLS * 3); return true;
         case 'pageRight': focusIndex(i + COLS * 3); return true;
+        case 'mark': if (list[i] && canSelect(list[i])) { startSelect(); mark(list[i].id); } return true;
+        case 'markAll': if (!selecting()) startSelect(); markAll(); return true;
         case 'accept': if (list[i]) { if (list[i].addon) play(list[i].id); else openPage(list[i].id); } return true;
         case 'filters': openLibraryFilters(); return true;
-        case 'menu': { const g = list[i]; const c = g && grid.querySelector('.lcell.focus'); if (g && c) openMenu(c, gameMenuItems(g, { page: () => openPage(g.id) })); return true; }
+        case 'menu': { const g = list[i]; const c = g && grid.querySelector('.lcell.focus'); if (g && c) openMenu(c, menuOf(g)); return true; }
         case 'back': set({ screen: 'home' }); return true;
         default: return false;
       }

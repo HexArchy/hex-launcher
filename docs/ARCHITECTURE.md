@@ -22,8 +22,8 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 
 ## Core types (hex-core)
 
-* `Source` enum, wire = lowercase string: `steam epic ea riot gog ubisoft battlenet itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
-  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
+* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
+  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
   Custom). `make_id(native) -> "steam:578080"`.
 * `Game` (wire, camelCase): `id, source, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed? (unix s), cover?, hero?, logo?, icon?`
   (absolute local file paths, never URLs), `favorite, hidden, exeHint?`. Optional fields are always present as `null`.
@@ -65,6 +65,11 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
+| `save_smart_collection` | `{id: string\|null, name, rules}` | `SmartCollection` (created or changed), emits `library-changed`; rejects with `name taken` when an ordinary or smart collection has the name |
+| `delete_smart_collection` | `{id}` | `null`, emits `library-changed` |
+| `update_games` | `{ids, change}`, `change` = `{kind:"favorite"\|"hidden", on}`, `{kind:"status", status: string\|null}` or `{kind:"collection", name, on}` (adding creates a missing collection) | `{token, count}`; one save and one `library-changed` for any number of games, unknown ids are skipped |
+| `undo_update_games` | `{token}` | number of games put back; only the newest `update_games` of this run, only the field it changed |
+| `library_hltb` | `{warm}` | `{enabled, hours: {[gameId]: number}}` main-story hours from the disk cache; `warm` also looks missing games up in the background, one in two minutes, only while the user's switch is on (then `genres-updated`) |
 | `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, lastPlayed, front, preferred`; the copy Play starts first) |
 | `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
 | `separate_copy` | `{id}` | `null`, emits `library-changed` (undoes a join, else splits a same-title copy off) |
@@ -80,7 +85,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `remove_component` | `{id}` | `ComponentInfo` (stops the enhancer, deletes the folder) |
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"ubisoft"|"battlenet"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
@@ -103,6 +108,7 @@ Events (Tauri `listen`):
 |---|---|
 | `library-changed` | `LibraryPayload` |
 | `storage-changed` | `{state: idle\|running\|paused, done, total}` (measuring progress; sizes or removals may have changed) |
+| `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped"}` |
 | `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"gone"}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
@@ -181,9 +187,28 @@ by a known game or inside `<data root>\covers`. Everything else is 403. `data:` 
 A missing image (`null` or 404) must render a generated gradient tile with the title. `Game.heroes` lists every background candidate with its size (see "Art pipeline").
 All files below `<data root>\covers` are served, including every `heroes` entry.
 
+## Smart collections
+
+A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`) every time, so it updates itself. `LibraryPayload.smart` is
+`SmartCollection[]` = `{ id, name, rules }`; its Home row id is `smart:<id>`. Stored in `library.json` as
+`smartCollections: { "version": 1, "items": [...] }`. All rules must hold:
+
+| rule | value |
+|---|---|
+| `source`, `collection`, `text` | string (launcher id, ordinary collection name, part of the title) |
+| `genre` | Steam genre id |
+| `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
+| `installed`, `favorite` | boolean |
+| `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
+| `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
+
+Compatibility: a rule with an unknown name or an unreadable value is ignored when matching and written back unchanged on every edit (the sheet says
+so). Unknown item fields, unreadable items and a block of unknown shape are kept too; a block of unknown shape is never written to. New rules
+therefore need no version bump; bump `version` only when an existing rule changes its meaning.
+
 ## Persistence (hex-store)
 
-`<data root>\` (`HEX_DATA`, else `<exe dir>\data` if it exists, else `%USERPROFILE%\.hex-launcher`; WebView2 profile in `webview\`): `library.json` (`scanned` = live scans, `imported` = Playnite import layer, `user`, `launchers`), `settings.json`, `covers/`.
+`<data root>\` (`HEX_DATA`, else `<exe dir>\data` if it exists, else `%USERPROFILE%\.hex-launcher`; WebView2 profile in `webview\`): `library.json` (`scanned` = live scans, `imported` = Playnite import layer, `user`, `launchers`), `settings.json`, `open-sessions.json` (journal of running games, see Play log), `covers/`.
 Every file carries `schemaVersion`; writes are temp file + fsync + rename; a file with a newer schema is refused, never overwritten.
 A failing source keeps its previous games. `Store` is wrapped in `Arc<Mutex<_>>` by the app.
 
@@ -294,10 +319,17 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * `hex_sources::normalize_title(&str) -> String`: stable merge key (lowercase, no trademark signs, punctuation collapsed, leading "the" and
   trailing "... edition" dropped). The store uses it to fold the same game from several launchers into one tile, preferring `installed`.
 * Native ids: Steam appid; Epic `AppName`; EA offer id (`Origin.OFR.x.y`, else `content-<id>`); Riot `<product>.<patchline>` (`valorant.live`);
-  GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`).
+  GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`);
+  Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
   EA `origin2://game/launch/?offerIds=<offer>&autoDownload=1`; Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
-  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`.
+  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`;
+  Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch).
+* Xbox (`xbox.rs` over `hex_platform::packages`, Windows, no administrator rights): packages of the per-user registry list, confirmed by
+  `GetPackagesByPackageFamily`; files from `<drive>\XboxGames\<title>\Content` (`.GamingRoot` names the folder), else the package folder.
+  A package is a game only with a `MicrosoftGame.config`, an entry in Gaming Services, `xboxservices.config` or an `ms-xbl-<title id>`
+  protocol. `ms-resource:` titles go through `SHLoadIndirectString`. Uninstall opens the game's page in Windows settings, install its Microsoft
+  Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
 
@@ -492,6 +524,9 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
 * **Play log** (`hex_store::playlog`): sessions live in `UserState.sessions` of `library.json`, at most 2000 per game (older ones are merged per day, then dropped; `playtimeSecs` is a counter of its own and
   never changes by that). `open-sessions.json` in the profile's folder notes running games once a minute (`LaunchSink::checkpoint`); what a crash leaves there is recorded once at the next start, then the file goes.
+  It is `{ open: { id: { start, secs } }, unsaved: [[id, { start, secs }]] }`: a finished session moves to `unsaved` in its final form before it goes into the library and leaves only when `library.json` is on disk
+  (`OpenSessions::record`). A session that overlaps a recorded one of the same game is the same play and never counts again. A journal that cannot be read (held by a program, newer schema) is not overwritten.
+  `live-sessions.json` (`{ sessions: { id: { start, secs } } }`, the journal of some development builds) is read at start too and removed; nothing writes it. A game a rescan dropped while it ran keeps its time.
   A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
   each count their own time. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
   `play_history(tzOffsetMin) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);

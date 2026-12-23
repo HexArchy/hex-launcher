@@ -84,6 +84,11 @@ export const api = {
   separateCopy: (id) => call('separate_copy', { id }),
   joinGames: (id, other) => call('join_games', { id, other }),
   setInCollection: (id, name, on) => call('set_in_collection', { id, name, on }),
+  saveSmartCollection: (id, name, rules) => call('save_smart_collection', { id: id || null, name, rules }),
+  deleteSmartCollection: (id) => call('delete_smart_collection', { id }),
+  updateGames: (ids, change) => call('update_games', { ids, change }),
+  undoUpdateGames: (token) => call('undo_update_games', { token }),
+  libraryHltb: (warm) => call('library_hltb', { warm: !!warm }),
   libraryGenres: (lang) => call('library_genres', { lang }),
   libraryPlatforms: (lang) => call('library_platforms', { lang }),
   macCompat: (id, lang) => call('mac_compat', { id, lang }),
@@ -411,6 +416,11 @@ export async function onCustomDrop(fn) {
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `library-save` (payload: { ok }): library changes cannot be written to the disk (full, read-only), or can again. */
+export async function onLibrarySave(fn) {
+  return (await getBackend()).listen('library-save', (e) => fn(e.payload));
 }
 
 /** Subscribe to `saves-changed` (payload: { id }): a backup or restore of that game ended, also an automatic one. */

@@ -109,7 +109,7 @@ export function mountWizard(root) {
         body: [
           scanning ? note(t('wz.l.scanning')) : null,
           !scanning && !found.length ? note(t('wz.l.none')) : null,
-          rows.length ? h('div', { class: 'wz-rows' + (rows.length > 3 ? ' two' : '') + (cols === 3 ? ' three' : '') }, rows) : null,
+          rows.length ? h('div', { class: 'wz-rows' + (rows.length > 3 ? ' two' : '') + (cols === 3 ? ' three' : '') + (foundL.length > 9 ? ' dense' : '') }, rows) : null,
           !scanning && missing.length && found.length ? note(t('wz.l.missing', { list: missing.join(', ') }), 'quiet') : null,
           // no games found in a launcher that should have some: the report says where they were looked for
           empty ? h('div', { class: 'wz-keyhow' }, btn(t('wz.l.report'), { on: copyDetectionReport, k: 'report', r: 'report', cls: 'quiet' })) : null,

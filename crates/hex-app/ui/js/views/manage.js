@@ -11,7 +11,7 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
+import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher } from '../actions.js';
 import { openArtPick } from './artpick.js';
 import { openCopies, copyNames } from './copies.js';
 import { setBackdrop } from '../media.js';
@@ -110,7 +110,7 @@ export function mountManage(root) {
       if (!own(g)) head('game', t('cg.sec'));
       rows.push({ key: 'backdrop', kind: 'action', label: t('md.resetBg'), run: () => setBackdrop(g.id, null) });
     }
-    if (g.installed) {
+    if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
@@ -150,9 +150,9 @@ export function mountManage(root) {
     }
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-    if (canManage(g)) {
+    if (canUninstall(g)) {
       head('remove', t('mg.remove'));
-      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
+      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
     }
     if (g.source === 'custom') {
       head('remove', t('mg.remove'));

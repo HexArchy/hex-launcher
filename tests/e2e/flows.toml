@@ -715,3 +715,32 @@ variants = ["&kbd", "&pad"]
 visual = false
 skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
+
+[[flow]]
+name = "library-select-several"
+route = "library/all&colls"
+variants = ["&kbd"]
+langs = ["ru", "en"]
+steps = [
+  { wait = ".lcell.focus" },
+  { click = ".cbtn-more" },
+  { wait = ".menu-item.on" },
+  { key = "Enter" },
+  { wait = ".library.picking .lsel" },
+  { key = "Enter" },
+  { key = "ArrowRight" },
+  { key = "Enter" },
+  { expect = ".lcell.sel" },
+  { check = true },
+  { shot = "library-select-several" },
+  { key = "Escape" },
+  { gone = ".library.picking" },
+]
+
+[[screen]]
+name = "library-smart-collection"
+route = "library/all&colls&lfsmart=1"
+variants = ["&kbd"]
+langs = ["ru", "en"]
+wait_for = ".lcell"
+back = "home"

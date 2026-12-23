@@ -16,6 +16,7 @@ import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
 import { makeSavesCommands } from './mocksaves.js';
 import { makeAddonCommands } from './mockaddons.js';
+import { makeLibraryCommands } from './mocklibrary.js';
 import { makeStorageCommands } from './mockstorage.js';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -23,10 +24,10 @@ const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', xbox: 'Xbox', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'itch', 'amazon', 'rockstar', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, rockstar: true, amazon: true, itch: true, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'xbox', 'itch', 'amazon', 'rockstar', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, xbox: true, rockstar: true, amazon: true, itch: true, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -73,6 +74,7 @@ const RAW = [
   ['riot', 'lor', 'Legends of Runeterra', false, 3, 14, 700, false, false, false],
   ['gog', '1207658924', 'The Witcher 3: Wild Hunt', true, 50, 260, 40, true, false, true],
   ['gog', '1207658691', 'Disco Elysium', false, 17, 33, 365, false, false, true],
+  ['xbox', 'Contoso.TidalOdyssey_8wekyb3d8bbwe', 'Tidal Odyssey', true, 64, 21, 3, false, false, true],
   ['battlenet', 'ow2', 'Overwatch 2', true, 55, 880, 7, false, false, true],
   ['battlenet', 'd4', 'Diablo IV', false, 90, 64, 180, false, false, true],
   ['battlenet', 'wow', 'World of Warcraft: The War Within With A Very Long Title For Layout Tests', true, 100, 1500, 12, false, false, false],
@@ -186,10 +188,11 @@ function emit(event, payload) {
   (listeners.get(event) || []).forEach((fn) => fn({ event, payload }));
 }
 
+const libMock = makeLibraryCommands({ games, find: (id) => find(id), library: () => library(), emit, collections: () => collections, setCollections: (v) => { collections = v; } });
 function library() {
   const off = settings.disabledSources || [];
   const all = games.filter((g) => !off.includes(g.source));
-  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers), collections: [...collections] };
+  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
   const launchers = ORDER.map((s) => {
     const mine = all.filter((g) => g.source === s && !g.hidden);
     return {
@@ -197,7 +200,7 @@ function library() {
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
   }).filter((l) => !['custom', 'rockstar', 'amazon', 'itch', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
-  return { games: structuredClone(all), launchers, collections: [...collections] };
+  return { games: structuredClone(all), launchers, collections: [...collections], smart: libMock.smart() };
 }
 
 const find = (id) => games.find((g) => g.id === id) || games.find((g) => g.copies && g.copies.some((c) => c.id === id));
@@ -377,6 +380,7 @@ const commands = {
     g.collections = g.collections.filter((c) => c !== name); if (on) g.collections.push(name);
     emit('library-changed', library());
   },
+  ...libMock.commands,
   library_genres: async ({ lang }) => Object.fromEntries(games.filter((g, i) => g.source === 'steam' || i % 2 === 0).map((g) => [g.id, mockGenres(g, games.indexOf(g)).map((id) => ({ id, name: GENRE_NAMES[id][lang === 'russian' ? 1 : 0] }))])),
   warm_genres: async () => true,
   library_platforms: async () => mockPlatforms(),

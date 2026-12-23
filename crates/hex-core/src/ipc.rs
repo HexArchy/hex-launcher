@@ -28,6 +28,20 @@ pub struct LibraryPayload {
     /// User collection names (also the empty ones), in creation order.
     #[serde(default)]
     pub collections: Vec<String>,
+    /// Smart collections (saved library filters), in creation order.
+    #[serde(default)]
+    pub smart: Vec<SmartCollection>,
+}
+
+/// A saved library filter that updates itself. `rules` is an open map (see "Smart collections" in docs/ARCHITECTURE.md):
+/// a rule a build does not know is ignored and kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartCollection {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub rules: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,7 +177,7 @@ mod tests {
             vec![g(Source::Steam, "1", true, false), g(Source::Steam, "2", false, false), g(Source::Steam, "3", true, true), g(Source::Epic, "a", true, false)];
         let det = vec![(Source::Steam, LauncherInfo { installed: true, exe: None })];
         let s = summarize_launchers(&games, &det);
-        assert_eq!(s.len(), 7);
+        assert_eq!(s.len(), 8);
         assert_eq!(s[0].source, Source::Steam);
         assert_eq!((s[0].game_count, s[0].installed_count, s[0].installed), (2, 1, true));
         assert_eq!((s[1].game_count, s[1].installed), (1, false));
