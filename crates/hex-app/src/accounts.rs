@@ -849,6 +849,10 @@ pub fn open_store_download(app: AppHandle, source: Source) -> Result<(), String>
 pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, String> {
     let state = app.state::<AppState>();
     let game = state.store.lock().map_err(|e| e.to_string())?.game(id).ok_or("unknown game")?;
+    // its links would open nothing
+    if state.sources.iter().find(|x| x.id() == game.source).is_some_and(|s| !s.detect().installed) {
+        return Err("the launcher is not installed".into());
+    }
     let (cmd, kind) = match hex_accounts::urls::install_cmd(game.source, game.native_id()) {
         Some(c) => (c, "installer"),
         None => {

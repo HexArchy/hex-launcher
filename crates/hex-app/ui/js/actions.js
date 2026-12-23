@@ -2,7 +2,7 @@
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { installHere, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
-import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
+import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo } from './state.js';
 import { toast } from './parts/toast.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
@@ -39,7 +39,9 @@ function untrackLaunch(id) {
   if (i) i.timers.forEach(clearTimeout);
   launchInfo.delete(id);
 }
-const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source);
+/** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
+export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source) && !launcherMissing(g.source);
+const launcherMissing = (source) => { const l = launcherInfo(source); return !!l && l.installed === false; };
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
 const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen();
@@ -179,7 +181,11 @@ export async function install(id, { anyway = false } = {}) {
     return;
   }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
-  catch (e) { console.error(e); errorHelp(t('toast.installFail', { t: g.title }), retry(() => install(id, { anyway: true }))); }
+  catch (e) {
+    console.error(e);
+    const app = sourceApp(g.source);
+    errorHelp(t('toast.installFail', { t: g.title }), launcherMissing(g.source) ? { label: t('err.getApp', { app }), run: () => openDownload(g.source) } : retry(() => install(id, { anyway: true })));
+  }
 }
 
 export async function openLauncher(source) {
@@ -413,15 +419,16 @@ export async function verifyGame(id) {
   catch (e) { console.error(e); toast(t('verify.fail')); }
 }
 
-export function uninstallGame(id, anchor) {
+/** `setup`: the game's own uninstaller does it. */
+export function uninstallGame(id, anchor, setup = false) {
   const g = gameById(id);
   if (!g) return;
-  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g) }], { title: t(isHexItch(g) ? 'uninstall.askHex' : g.source === 'xbox' ? 'uninstall.askWin' : 'uninstall.ask', { t: g.title }) });
+  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g, setup) }], { title: t(isHexItch(g) ? 'uninstall.askHex' : setup ? 'uninstall.askSetup' : g.source === 'xbox' ? 'uninstall.askWin' : 'uninstall.ask', { t: g.title }) });
 }
 
-async function doUninstall(g) {
+async function doUninstall(g, setup) {
   const own = isHexItch(g);
-  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
+  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : setup ? t('uninstall.setup', { t: g.title }) : g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 
