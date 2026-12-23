@@ -204,7 +204,8 @@ fn only_real_pictures_of_a_sane_size_pass() {
     fh.set_len(MAX_FILE + 1).unwrap();
     drop(fh);
     assert_eq!(error(read_picture(&f)), "too-big");
-    assert_eq!(error(read_picture(&l.dir)), "io");
+    assert_eq!(error(read_picture(&l.dir)), "not-image");
+    assert_eq!(error(read_picture(&l.dir.join("gone.png"))), "io");
     for p in [r"\\srv\s\a.png", "//srv/s/a.png", r"\\?\UNC\srv\s\a.png"] {
         assert_eq!(error(read_picture(Path::new(p))), "network");
     }

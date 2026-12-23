@@ -16,6 +16,8 @@ pub mod caps;
 pub mod clientwin;
 #[cfg(target_os = "linux")]
 mod clientwin_linux;
+#[cfg(target_os = "macos")]
+mod clientwin_macos;
 pub mod clouds;
 pub mod couch;
 #[cfg(target_os = "linux")]
@@ -34,6 +36,7 @@ pub mod gamepad;
 pub mod host;
 pub mod packages;
 pub mod paths;
+pub mod prefixes;
 pub mod reg;
 pub mod secret;
 pub mod steam;

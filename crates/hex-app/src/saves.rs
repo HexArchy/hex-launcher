@@ -8,6 +8,7 @@
 use crate::extras::Pcgw;
 use crate::state::AppState;
 use hex_core::{Game, Source};
+use hex_platform::{prefixes, Os};
 use hex_store::launch::Matcher;
 use hex_store::persist;
 use hex_store::procs::{ProcessSource, SystemProcesses};
@@ -157,69 +158,6 @@ struct Ctx {
     windows: bool,
 }
 
-/// The home folder a sandboxed store client gives its games: `~/.var/app/<id>` (Flatpak) or `~/snap/<name>/common`.
-fn sandbox_home(home: &Path, inside: &Path) -> Option<PathBuf> {
-    let rel = inside.strip_prefix(home).ok()?;
-    let mut names = rel.components().map(|c| c.as_os_str());
-    match (names.next()?.to_str()?, names.next()?, names.next()?) {
-        (".var", app, id) if app == "app" => Some(home.join(".var/app").join(id)),
-        ("snap", name, common) if common == "common" => Some(home.join("snap").join(name).join("common")),
-        _ => None,
-    }
-}
-
-/// The `drive_c` of the game's Wine / Proton prefix.
-fn prefix(game: &Game, folder: Option<&Path>) -> Option<PathBuf> {
-    let dir = folder?;
-    if let Some(c) = dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == "drive_c")) {
-        return Some(c.to_path_buf());
-    }
-    if game.source != Source::Steam {
-        let launchers = match game.source {
-            Source::Lutris => [hex_platform::StoreId::Lutris],
-            _ => [hex_platform::StoreId::Heroic],
-        };
-        let p = launchers.into_iter().find_map(|l| hex_platform::Platform::shared().store(l)?.prefix(game.native_id()))?;
-        return Some(p.join("drive_c"));
-    }
-    let apps = dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == "steamapps"))?;
-    let c = apps.join("compatdata").join(game.native_id()).join("pfx").join("drive_c");
-    c.is_dir().then_some(c)
-}
-
-/// The one user of a prefix: Proton's `steamuser`, else the first that is not `Public`.
-fn prefix_home(c: &Path) -> Option<PathBuf> {
-    let users = c.join("users");
-    let own = users.join("steamuser");
-    if own.is_dir() {
-        return Some(own);
-    }
-    let mut v: Vec<PathBuf> = std::fs::read_dir(users)
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir() && p.file_name().is_some_and(|n| !n.eq_ignore_ascii_case("public")))
-        .collect();
-    v.sort();
-    v.into_iter().next()
-}
-
-fn env_dir(k: &str) -> Option<PathBuf> {
-    std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from).filter(|p| p.is_absolute())
-}
-
-/// Where Windows says a user folder is (OneDrive and the user move Documents), without the network ones.
-fn shell_folder(name: &str, home: &Path) -> Vec<PathBuf> {
-    use hex_sources::reg::{string, Hive};
-    let v = string(Hive::Cu, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", name).unwrap_or_default();
-    let v = match v.get(..13) {
-        Some(p) if p.eq_ignore_ascii_case("%USERPROFILE%") => format!("{}{}", home.display(), &v[13..]),
-        _ => v,
-    };
-    let p = PathBuf::from(&v);
-    (p.is_absolute() && !v.contains('%') && !hex_store::is_unc(&p)).then_some(p).into_iter().collect()
-}
-
 fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
     let state = app.state::<AppState>();
     let (game, custom) = {
@@ -230,51 +168,22 @@ fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
     let exe = if game.install_dir.is_none() { custom.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()) } else { None };
     let folder = game.install_dir.clone().or_else(|| custom.as_deref().and_then(Path::parent).map(Path::to_path_buf));
     let steam = hex_store::steamart::steam_root_from(&state.sources);
-    let home = hex_platform::paths::PathEnv::from_process().home.ok_or("no home folder")?;
-
-    let mut f = Folders { user_name: home.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), ..Default::default() };
-    let mut shared = vec![home.clone()];
-    let pfx = prefix(&game, folder.as_deref());
-    if let Some(c) = &pfx {
-        if let Some(h) = prefix_home(c) {
-            f.user_name = h.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            f.add_profile(&h, vec![h.join("My Documents")], vec![], vec![], vec![]);
-        }
-        f.add("%PROGRAMDATA%", [c.join("ProgramData")]);
-        f.add(r"%PUBLIC%\Documents", [c.join("users/Public/Documents")]);
-        f.add("%PUBLIC%", [c.join("users/Public")]);
-        shared.push(c.clone());
-    } else if cfg!(windows) {
-        f.add_profile(
-            &home,
-            shell_folder("Personal", &home),
-            shell_folder("{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}", &home),
-            env_dir("APPDATA").into_iter().collect(),
-            env_dir("LOCALAPPDATA").into_iter().collect(),
-        );
-        f.add("%PROGRAMDATA%", env_dir("ProgramData"));
-        f.add(r"%PUBLIC%\Documents", env_dir("PUBLIC").map(|p| p.join("Documents")));
-        f.add("%PUBLIC%", env_dir("PUBLIC"));
-        let uplay = hex_sources::reg::string(hex_sources::reg::Hive::Lm, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher", "InstallDir").map(PathBuf::from);
-        if let Some(u) = uplay {
-            shared.push(u.join("savegames"));
-            f.add("<ubisoftconnect>", [u.clone()]);
-            f.add("<uplay>", [u]);
-        }
-    }
-    if cfg!(target_os = "linux") {
-        // a game that Steam starts from its sandbox sees another home; the ordinary one stays, a folder may be let in
-        let own = steam.as_deref().filter(|_| game.source == Source::Steam).and_then(|s| sandbox_home(&home, s));
-        let both = |inside: &[&str], usual: PathBuf| own.iter().flat_map(|o| inside.iter().map(|i| o.join(i))).chain([usual]).collect::<Vec<_>>();
-        f.add("<linuxhome>", both(&[""], home.clone()));
-        f.add("<xdgdatahome>", both(&["data", ".local/share"], env_dir("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"))));
-        f.add("<xdgconfighome>", both(&["config", ".config"], env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"))));
-    } else if cfg!(target_os = "macos") {
-        f.add("<osxhome>", [home.clone()]);
-        shared.extend(
-            ["Library/Application Support", "Library/Preferences", "Library/Containers", "Library/Group Containers", "Library/Mobile Documents", "Movies"]
-                .map(|d| home.join(d)),
-        );
+    let os = Os::current();
+    let known = crate::platform::get().folders().known();
+    let home = known.home.clone().ok_or("no home folder")?;
+    let app_id = (game.source == Source::Steam).then(|| game.native_id());
+    let find = |d: &PathBuf| prefixes::find(os, &home, known.config.as_deref(), &prefixes::Query { dir: d, steam_app: app_id, id: game.native_id() });
+    let pfx = folder.as_ref().map(find).unwrap_or_default();
+    let sandbox = steam.as_deref().filter(|_| game.source == Source::Steam).and_then(prefixes::sandbox_home);
+    let mut f = Folders::of_system(os, &known, &pfx, sandbox.as_deref());
+    let mut shared = known.shared();
+    shared.extend(pfx.iter().cloned());
+    // Windows only: the registry is empty elsewhere
+    let uplay = hex_sources::reg::string(hex_sources::reg::Hive::Lm, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher", "InstallDir").map(PathBuf::from);
+    if let Some(u) = uplay.filter(|_| pfx.is_empty()) {
+        shared.push(u.join("savegames"));
+        f.add("<ubisoftconnect>", [u.clone()]);
+        f.add("<uplay>", [u]);
     }
     if let Some(s) = &steam {
         f.add("<Steam folder>", [s.clone()]);
@@ -294,19 +203,18 @@ fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
         shared.push(d.join("Packages"));
     }
     shared.extend(["Desktop", "Downloads", "Pictures", "Music", "Videos"].map(|d| home.join(d)));
-    shared.extend(["OneDrive", "OneDriveConsumer", "OneDriveCommercial", "ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|k| env_dir(k)));
     let mut forbidden = vec![hex_store::Paths::default_root()];
-    forbidden.extend(env_dir("SystemRoot"));
+    forbidden.extend(known.system.iter().cloned());
     let guard = Guard { shared, programs: folder.iter().cloned().collect(), forbidden };
-    Ok(Ctx { appid: crate::details::details_appid(app, id), windows: cfg!(windows) || pfx.is_some(), game, folder, exe, steam, folders: f, guard })
+    Ok(Ctx { appid: crate::details::details_appid(app, id), windows: os == Os::Windows || !pfx.is_empty(), game, folder, exe, steam, folders: f, guard })
 }
 
 /// Does a wiki row (its "system" column) speak about this copy of the game?
 fn row_fits(os: &str, c: &Ctx) -> bool {
     match os {
         "windows" | "microsoft windows" => c.windows,
-        "linux" => cfg!(target_os = "linux"),
-        "os x" | "macos" | "mac os" => cfg!(target_os = "macos"),
+        "linux" => Os::current() == Os::Linux,
+        "os x" | "macos" | "mac os" => Os::current() == Os::Macos,
         "steam" => c.game.source == Source::Steam,
         "epic games launcher" | "epic games store" => c.game.source == Source::Epic,
         "gog.com" => c.game.source == Source::Gog,
@@ -768,15 +676,6 @@ pub fn start(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_sandboxed_client_has_its_own_home() {
-        let h = Path::new("/home/u");
-        let of = |p: &str| sandbox_home(h, &h.join(p));
-        assert_eq!(of(".var/app/com.valvesoftware.Steam/.local/share/Steam"), Some(h.join(".var/app/com.valvesoftware.Steam")));
-        assert_eq!(of("snap/steam/common/.local/share/Steam"), Some(h.join("snap/steam/common")));
-        assert_eq!((of(".local/share/Steam"), sandbox_home(h, Path::new("/mnt/x"))), (None, None));
-    }
 
     #[test]
     fn the_games_own_switch_wins_over_the_one_for_all() {

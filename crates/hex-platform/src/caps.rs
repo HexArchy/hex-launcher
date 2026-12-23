@@ -254,10 +254,6 @@ pub trait StoreLocator: Send + Sync {
     fn games(&self) -> Result<Vec<ExternalGame>> {
         Err(crate::PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented))
     }
-    /// The Wine or Proton prefix this launcher keeps for a game (the folder with `drive_c`), when it runs a Windows game that way.
-    fn prefix(&self, _id: &str) -> Option<PathBuf> {
-        None
-    }
 }
 
 /// A Moonlight host Hex can add itself to: Vibepollo / Apollo on Windows, Sunshine on Linux and macOS.

@@ -157,7 +157,7 @@ pub fn macos(home: Option<PathBuf>) -> KnownFolders {
         music: below("Music"),
         videos: below("Movies"),
         programs: ["/Applications".into()].into_iter().chain(below("Applications")).collect(),
-        system: vec!["/System".into(), "/usr".into(), "/private".into()],
+        system: vec!["/System".into(), "/usr".into()],
         crowded: ["Preferences", "Containers", "Group Containers", "Mobile Documents", "CloudStorage"]
             .iter()
             .filter_map(|d| below(&format!("Library/{d}")))

@@ -89,9 +89,6 @@ pub struct ExternalGame {
     pub size_bytes: Option<u64>,
     /// Play time that launcher counted (0 = none).
     pub playtime_secs: u64,
-    /// The launcher's name for the game in file names (Lutris).
-    #[serde(skip)]
-    pub slug: Option<String>,
     /// URI that starts the game through its launcher (`heroic://launch?...`, `lutris:rungameid/3`).
     pub launch_uri: String,
 }
@@ -279,25 +276,6 @@ impl StoreLocator for FsLocator {
             _ => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented)),
         }
     }
-
-    fn prefix(&self, id: &str) -> Option<PathBuf> {
-        let p = match self.store {
-            StoreId::Heroic => heroic::prefix(&self.locate().ok()??.root?, id, &self.home)?,
-            StoreId::Lutris => {
-                let slug = self.games().ok()?.into_iter().find(|g| g.id == id)?.slug.unwrap_or_else(|| id.to_string());
-                // the settings may lie beside the data
-                let dirs = candidates(self.store, self.os, &self.home, self.xdg_config.as_deref());
-                dirs.iter().find_map(|(d, _)| lutris::prefix(d, &slug))?
-            }
-            _ => return None,
-        };
-        with_drive(&p)
-    }
-}
-
-/// Plain Wine keeps `drive_c` in the prefix, Proton one folder deeper in `pfx`.
-fn with_drive(prefix: &Path) -> Option<PathBuf> {
-    [prefix.to_path_buf(), prefix.join("pfx")].into_iter().find(|p| p.join("drive_c").is_dir())
 }
 
 /// The stores worth probing on an OS (Windows uses `crate::windows::stores`).
@@ -388,7 +366,6 @@ mod tests {
             platform: Some("windows".into()),
             size_bytes: Some(10),
             playtime_secs: 0,
-            slug: None,
             launch_uri: "heroic://launch?appName=Fortnite&runner=legendary".into(),
         };
         let (s, cmd) = g.to_scanned().unwrap();
