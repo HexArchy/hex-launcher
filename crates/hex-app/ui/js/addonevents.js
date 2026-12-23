@@ -16,7 +16,8 @@ const ref = (id) => { const g = state.baseGames.find((x) => x.id === id); return
 export function bindAddonEvents() {
   let known = null;   // library id -> installed
   const started = new Map();
-  const library = (games) => {
+  const library = (all) => {
+    const games = all.filter((g) => !g.hidden);   // for addons a hidden game is not there, not even as a number
     const now = new Map(games.map((g) => [g.id, !!g.installed]));
     const was = known;
     known = now;

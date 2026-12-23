@@ -90,6 +90,14 @@ pub fn resolve(os: Os, env: &PathEnv, portable_exists: impl Fn(&std::path::Path)
     }
 }
 
+/// The folders that are Hex's alone. One the user named (`HEX_DATA`, a portable `data`) keeps the permissions they gave it.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn own_dirs(p: &AppPaths) -> Vec<PathBuf> {
+    let named = |d: &std::path::Path| d.file_name().is_some_and(|n| n == LINUX_DIR || n == MAC_DIR);
+    let logs = if named(&p.logs) { Some(p.logs.clone()) } else { p.logs.parent().map(PathBuf::from) };
+    [Some(p.data.clone()), Some(p.cache.clone()), logs].into_iter().flatten().filter(|d| named(d)).collect()
+}
+
 /// [`crate::caps::Paths`] over a fixed [`AppPaths`] (Linux, macOS, tests).
 pub struct FixedPaths(pub AppPaths);
 
@@ -106,6 +114,17 @@ impl crate::caps::Paths for FixedPaths {
     fn log_dir(&self) -> PathBuf {
         self.0.logs.clone()
     }
+    #[cfg(unix)]
+    fn keep_private(&self) {
+        use std::os::unix::fs::PermissionsExt;
+        for d in own_dirs(&self.0) {
+            let _ = std::fs::create_dir_all(&d);
+            let Ok(mode) = std::fs::metadata(&d).map(|m| m.permissions().mode()) else { continue };
+            if mode & 0o077 != 0 {
+                let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(mode & 0o700));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -118,6 +137,34 @@ mod tests {
     }
     fn never(_: &Path) -> bool {
         false
+    }
+
+    #[test]
+    fn only_folders_of_hex_are_made_private() {
+        let at = |os, hex_data: Option<&str>| {
+            let env = PathEnv { home: Some("/home/u".into()), hex_data: hex_data.map(PathBuf::from), ..Default::default() };
+            own_dirs(&resolve(os, &env, |_| false)).iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect::<Vec<_>>()
+        };
+        assert_eq!(at(Os::Linux, None), ["/home/u/.local/share/hex-launcher", "/home/u/.cache/hex-launcher", "/home/u/.local/state/hex-launcher"]);
+        assert_eq!(at(Os::Macos, None).len(), 3);
+        assert!(at(Os::Linux, Some("/home/u")).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn other_users_cannot_enter() {
+        use crate::caps::Paths;
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("hex-private-{}", std::process::id()));
+        let env = PathEnv { home: Some(base.clone()), ..Default::default() };
+        let p = resolve(Os::Linux, &env, |_| false);
+        std::fs::create_dir_all(&p.data).unwrap();
+        std::fs::set_permissions(&p.data, std::fs::Permissions::from_mode(0o755)).unwrap();
+        FixedPaths(p.clone()).keep_private();
+        for d in own_dirs(&p) {
+            assert_eq!(std::fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o700, "{}", d.display());
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

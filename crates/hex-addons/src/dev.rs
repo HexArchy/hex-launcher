@@ -389,15 +389,17 @@ mod tests {
         e.host.dev_link(&write(&e, json!(["store.provider", "events.games", "games.read"]), "1")).unwrap();
         e.host.set_enabled(ID, true).unwrap();
         let data = json!({ "game": { "id": "steam:1", "title": "T\u{0}", "installDir": "C:\\secret" }, "user": "x" });
-        assert!(e.host.event_targets("game.started", &data).is_empty(), "not granted");
+        let none = Default::default();
+        assert!(e.host.event_targets("game.started", &data, &none).is_empty(), "not granted");
         e.host.set_permission(ID, "events.games", true).unwrap();
-        assert_eq!(e.host.event_targets("game.started", &data), [(ID.to_string(), json!({ "game": { "id": "steam:1" } }))]);
+        assert_eq!(e.host.event_targets("game.started", &data, &none), [(ID.to_string(), json!({ "game": { "id": "steam:1" } }))]);
         e.host.set_permission(ID, "games.read", true).unwrap();
-        let full = e.host.event_targets("game.started", &data)[0].1.to_string();
+        let full = e.host.event_targets("game.started", &data, &none)[0].1.to_string();
         assert!(full.contains("\"T\"") && !full.contains("secret") && !full.contains("user"));
-        assert!(e.host.event_targets("game.stopped", &data).is_empty(), "not declared");
-        assert!(e.host.event_targets("nope", &data).is_empty());
-        assert!(e.host.event_targets("game.started", &json!({ "game": "x" })).is_empty());
+        assert!(e.host.event_targets("game.stopped", &data, &none).is_empty(), "not declared");
+        assert!(e.host.event_targets("game.started", &data, &["steam:1".to_string()].into()).is_empty(), "a hidden game");
+        assert!(e.host.event_targets("nope", &data, &none).is_empty());
+        assert!(e.host.event_targets("game.started", &json!({ "game": "x" }), &none).is_empty());
     }
 
     #[test]
