@@ -133,6 +133,57 @@ fn only_matching_files_are_touched() {
 }
 
 #[test]
+fn a_file_two_patterns_match_is_saved_and_restored_once() {
+    let b = setup();
+    let loc = |f: &str| Loc { dir: b.dir.clone(), files: Some(f.into()) };
+    let locs = [loc("*.sav"), loc("a.sav*")];
+    let r = Request { game_id: GAME, title: "Game", kind: Kind::Manual, locs: &locs, keep: 3, allow_large: false };
+    let Outcome::Done(m) = b.store.backup(&r, &b.guard, &ok_env()).unwrap() else { panic!() };
+    assert_eq!(m.files.len(), 1);
+    b.play();
+    b.restore(&m.id, &ok_env()).unwrap();
+    assert_eq!(tree(&b.dir)["a.sav"], "one");
+    assert!(!b.leftovers());
+}
+
+/// Linux: `Save.dat` and `save.dat` are two files.
+#[test]
+fn names_that_differ_only_in_case_do_not_make_a_backup_unreadable() {
+    let b = setup();
+    fs::write(b.dir.join("A.sav"), "other").unwrap();
+    let two = tree(&b.dir);
+    let m = b.saved();
+    b.play();
+    if two.len() == 3 {
+        b.restore(&m.id, &ok_env()).unwrap();
+        assert_eq!(tree(&b.dir), two);
+    }
+    // the reader itself is the same everywhere
+    let mut f = m.clone();
+    let path = b.store.game_dir(GAME).join(&m.id).join("manifest.json");
+    f.files.push(FileRec { path: f.files[0].path.to_uppercase(), ..f.files[0].clone() });
+    persist::write_json_atomic(&path, &f).unwrap();
+    assert_eq!(b.store.backups(GAME).iter().filter(|x| x.id == m.id).count(), 1);
+}
+
+#[test]
+fn trying_a_restore_again_keeps_the_older_safety_copies() {
+    let b = setup();
+    let m = b.saved();
+    b.play();
+    let first = b.restore(&m.id, &ok_env()).unwrap().unwrap();
+    b.play();
+    fs::write(b.dir.join("a.sav"), "three, much longer").unwrap();
+    let fails = |s: Step, _: &Path| if s == Step::Move { Err(io::Error::from(io::ErrorKind::PermissionDenied)) } else { Ok(()) };
+    let safe = |s: Step, p: &Path| if p.to_string_lossy().contains("save-backups") { Ok(()) } else { fails(s, p) };
+    for _ in 0..5 {
+        assert!(b.restore(&m.id, &Env { fault: &safe, ..ok_env() }).is_err());
+    }
+    let kept: Vec<String> = b.store.backups(GAME).into_iter().filter(|m| m.kind == Kind::Safety).map(|m| m.id).collect();
+    assert_eq!((kept.len(), kept.contains(&first)), (2, true));
+}
+
+#[test]
 fn full_disk_leaves_nothing_behind() {
     let b = setup();
     let low = Env { free: &|_| Some(1000), ..ok_env() };
@@ -157,6 +208,10 @@ fn a_restore_that_fails_anywhere_is_undone() {
     let played = b.play();
     let mut failed = 0;
     for n in 0..200 {
+        // every attempt makes its own safety copy, so its steps fail too
+        for s in b.store.backups(GAME).iter().filter(|m| m.kind == Kind::Safety) {
+            b.store.delete(GAME, &s.id).unwrap();
+        }
         let left = Cell::new(n);
         let fault = |_: Step, _: &Path| {
             left.set(left.get() - 1);

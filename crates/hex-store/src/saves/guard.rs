@@ -98,7 +98,7 @@ pub struct Guard {
 }
 
 /// Components for comparing: lower case where the OS ignores case.
-fn key(p: &Path) -> Vec<String> {
+pub(super) fn key(p: &Path) -> Vec<String> {
     let s = |c: Component| c.as_os_str().to_string_lossy().into_owned();
     plain(p).components().map(|c| if cfg!(any(windows, target_os = "macos")) { s(c).to_lowercase() } else { s(c) }).collect()
 }
