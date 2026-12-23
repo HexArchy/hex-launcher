@@ -21,8 +21,11 @@ static CANCEL: AtomicBool = AtomicBool::new(false);
 /// What the card shows besides the account: busy, or what went wrong last.
 static CARD: Mutex<(Option<AccountState>, Option<&'static str>)> = Mutex::new((None, None));
 
+/// Public, not a secret: the sign-in is protected by PKCE.
+const CLIENT_ID: &str = "057c22e30fedeb42064a804a2ad46a10";
+
 fn client_id() -> String {
-    crate::devenv::var("HEX_ITCH_CLIENT_ID").or_else(|| option_env!("HEX_ITCH_CLIENT_ID").map(str::to_string)).unwrap_or_default()
+    crate::devenv::var("HEX_ITCH_CLIENT_ID").or_else(|| option_env!("HEX_ITCH_CLIENT_ID").map(str::to_string)).unwrap_or_else(|| CLIENT_ID.to_string())
 }
 
 fn dir(app: &AppHandle) -> PathBuf {
