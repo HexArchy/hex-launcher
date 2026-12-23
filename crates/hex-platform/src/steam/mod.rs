@@ -8,7 +8,7 @@ pub mod registry_vdf;
 pub mod traces;
 
 use crate::error::Result;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Why Steam must not be closed at this moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +152,24 @@ impl SteamClient for FakeSteam {
         self.state().login = Some(account.into());
         Ok(())
     }
+}
+
+/// The files of Steam's app list: one `appcache/appinfo.vdf`, or since December 2026 the parts in `appcache/appinfo`. An older file
+/// that Steam left beside the parts is not read.
+pub fn app_info_files(root: &Path) -> Vec<PathBuf> {
+    let cache = root.join("appcache");
+    let part = |p: &PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("appinfo_")) && p.extension().is_some_and(|e| e == "vdf");
+    let mut v: Vec<PathBuf> = std::fs::read_dir(cache.join("appinfo")).map(|d| d.flatten().map(|e| e.path()).filter(part).collect()).unwrap_or_default();
+    v.sort();
+    if v.is_empty() {
+        v.push(cache.join("appinfo.vdf"));
+    }
+    v
+}
+
+/// What Steam knows about one app (`common`, `config`, `depots`).
+pub fn app_info(root: &Path, appid: u32) -> Option<crate::vdf::Vdf> {
+    app_info_files(root).into_iter().find_map(|p| crate::vdf::appinfo_entry(&std::fs::read(p).ok()?, appid))
 }
 
 #[cfg(test)]

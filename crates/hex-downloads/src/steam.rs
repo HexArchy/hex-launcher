@@ -10,6 +10,7 @@ use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
     DownloadState, DownloadTarget, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
 };
+use hex_platform::steam::app_info;
 use hex_sources::steam::{libraries, parse_manifest, Manifest};
 use hex_sources::vdf;
 use std::collections::HashMap;
@@ -114,8 +115,7 @@ impl SteamBackend {
 
     /// Name and folder Steam uses for an app, when Hex may start the install itself: a released game without a licence agreement.
     fn install_facts(&self, appid: u32) -> Option<(String, String)> {
-        let data = std::fs::read(self.root.as_ref()?.join("appcache").join("appinfo.vdf")).ok()?;
-        let info = vdf::appinfo_entry(&data, appid)?;
+        let info = app_info(self.root.as_ref()?, appid)?;
         let common = info.get("common")?;
         let released = common.get_str("releasestate").is_none_or(|s| s.eq_ignore_ascii_case("released"));
         let game = common.get_str("type").is_some_and(|t| t.eq_ignore_ascii_case("game") || t.eq_ignore_ascii_case("demo"));
@@ -228,8 +228,7 @@ fn uri(verb: &str, id: u32) -> BackendStep {
 
 /// Steam asks for an agreement before it installs this one.
 pub fn has_agreement(root: &Path, appid: u32) -> bool {
-    let data = std::fs::read(root.join("appcache").join("appinfo.vdf"));
-    data.is_ok_and(|d| vdf::appinfo_entry(&d, appid).is_some_and(|i| i.get("common").is_some_and(|c| c.get("eulas").is_some())))
+    app_info(root, appid).is_some_and(|i| i.get("common").is_some_and(|c| c.get("eulas").is_some()))
 }
 
 impl DownloadBackend for SteamBackend {

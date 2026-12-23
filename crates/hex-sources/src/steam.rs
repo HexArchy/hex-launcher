@@ -265,11 +265,8 @@ pub fn load(root: &Path) -> SteamData {
         d.manifests.extend(read.into_iter().flatten().map(|m| (lib.clone(), m)));
     }
 
-    if let Ok(bytes) = std::fs::read(root.join("appcache").join("appinfo.vdf")) {
-        if let Ok(m) = vdf::parse_appinfo(&bytes) {
-            d.meta = m;
-        }
-    }
+    let info = par_map(&hex_platform::steam::app_info_files(root), DISK_THREADS, |p| std::fs::read(p).ok().and_then(|b| vdf::parse_appinfo(&b).ok()));
+    d.meta = info.into_iter().flatten().flatten().collect();
 
     if let Ok(rd) = std::fs::read_dir(root.join("userdata")) {
         for e in rd.flatten() {

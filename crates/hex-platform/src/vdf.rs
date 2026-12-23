@@ -314,7 +314,7 @@ fn walk_app(r: &mut Rd, strings: Option<&[&[u8]]>, depth: usize, at: At, f: &mut
     }
 }
 
-/// Parse Steam's binary `appinfo.vdf` (versions 39, 40, 41) into `appid -> AppMeta`.
+/// Parse Steam's binary `appinfo.vdf` (versions 39, 40, 41, and one part of the split version 42) into `appid -> AppMeta`.
 /// A damaged entry is skipped; a damaged header is an error.
 pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
     let mut out = HashMap::new();
@@ -342,6 +342,9 @@ fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Opti
         return Err(format!("not an appinfo file (magic {magic:#x})"));
     }
     let version = magic & 0xff;
+    if version == 0x2a {
+        return each_app_split(r, only, f);
+    }
     if !(0x27..=0x29).contains(&version) {
         return Err(format!("unsupported appinfo version {version:#x}"));
     }
@@ -370,6 +373,39 @@ fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Opti
         }
         let mut br = Rd { b: &body[hdr..], p: 0 };
         f(appid, &mut br, strings.as_deref());
+        if only.is_some() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Version 42 (first seen in December 2026): `appcache/appinfo/appinfo_00.vdf` to `appinfo_ff.vdf`, each with some of the apps. After the
+/// magic: universe, number of this file, number of files, apps, bytes of the index, strings, bytes of the strings, bytes of the data,
+/// checksum (8 bytes). Then the index, the strings, the data. An index entry is app id, offset, size, bytes that follow in the entry.
+fn each_app_split(mut r: Rd, only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Option<&[&[u8]]>)) -> Result<(), String> {
+    /// The checksum in front of an app's tree.
+    const SUM: usize = 20;
+    r.take(12)?;
+    let (apps, index, count, text, data) = (r.u32()?, r.u32()? as usize, r.u32()? as usize, r.u32()? as usize, r.u32()? as usize);
+    r.take(8)?;
+    let mut index = Rd { b: r.take(index)?, p: 0 };
+    let mut text = Rd { b: r.take(text)?, p: 0 };
+    let data = r.take(data)?;
+    let mut strings = Vec::with_capacity(count.min(1 << 20));
+    for _ in 0..count {
+        strings.push(text.cbytes()?);
+    }
+    for _ in 0..apps {
+        let (appid, at, size, more) = (index.u32()?, index.u32()? as usize, index.u32()? as usize, index.u32()? as usize);
+        index.take(more)?;
+        if only.is_some_and(|o| o != appid) {
+            continue;
+        }
+        let body = at.checked_add(size).and_then(|end| data.get(at..end)).and_then(|b| b.get(SUM..));
+        if let Some(b) = body {
+            f(appid, &mut Rd { b, p: 0 }, Some(&strings));
+        }
         if only.is_some() {
             break;
         }
@@ -410,6 +446,44 @@ mod tests {
         out.extend(key.to_le_bytes());
         out.extend(val.as_bytes());
         out.push(0);
+    }
+
+    #[test]
+    fn appinfo_v42_is_split_into_files() {
+        let strings = ["appinfo", "common", "name", "type"];
+        let tree = |name: &str| {
+            let mut b = vec![7u8; 20];
+            b.push(0);
+            b.extend(0u32.to_le_bytes());
+            b.push(0);
+            b.extend(1u32.to_le_bytes());
+            kv_str(&mut b, 2, name);
+            kv_str(&mut b, 3, "Game");
+            b.extend([8, 8, 8]);
+            b
+        };
+        let (one, two) = (tree("One"), tree("Two"));
+        let mut index: Vec<u8> = vec![];
+        // what follows in an entry is not always 64 bytes long
+        for (id, at, size, more) in [(400u32, 0, one.len(), 66usize), (480, one.len(), two.len(), 64), (490, 9999, 50, 64)] {
+            for n in [id, at as u32, size as u32, more as u32] {
+                index.extend(n.to_le_bytes());
+            }
+            index.extend(vec![0; more]);
+        }
+        let text: Vec<u8> = strings.iter().flat_map(|s| s.bytes().chain([0])).collect();
+        let mut file = 0x0756_442au32.to_le_bytes().to_vec();
+        for n in [1, 0, 256, 3, index.len(), strings.len(), text.len(), one.len() + two.len(), 0, 0] {
+            file.extend((n as u32).to_le_bytes());
+        }
+        for part in [&index, &text, &one, &two] {
+            file.extend(part.iter());
+        }
+        let m = parse_appinfo(&file).unwrap();
+        assert_eq!((m.len(), m[&400].name.as_deref(), m[&480].name.as_deref()), (2, Some("One"), Some("Two")));
+        assert_eq!(appinfo_entry(&file, 480).unwrap().path(&["common", "name"]).unwrap().as_str(), Some("Two"));
+        assert!(appinfo_entry(&file, 5).is_none() && appinfo_entry(&file, 490).is_none());
+        assert!(parse_appinfo(&file[..60]).is_err());
     }
 
     #[test]
