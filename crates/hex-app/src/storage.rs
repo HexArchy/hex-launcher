@@ -195,7 +195,7 @@ fn snapshot(state: &AppState) -> CmdResult<Snapshot> {
         .map(|e| Item {
             dir: e.dir.clone(),
             stated: e.game.size_bytes,
-            guessed: matches!(e.game.source, Source::Custom | Source::Hydra | Source::Thirdparty),
+            guessed: matches!(e.game.source, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Emulators),
             readable: e.drive.is_some_and(|i| drives[i].ready && drives[i].kind != DriveKind::Network),
         })
         .collect();
@@ -205,7 +205,7 @@ fn snapshot(state: &AppState) -> CmdResult<Snapshot> {
 }
 
 fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens: &mut HashMap<Source, bool>) -> &'static str {
-    if !ready || matches!(g.source, Source::Custom | Source::Thirdparty) {
+    if !ready || matches!(g.source, Source::Custom | Source::Thirdparty | Source::Emulators) {
         return "none";
     }
     if manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some() {
@@ -381,7 +381,7 @@ pub fn measure_quietly(app: &AppHandle) {
         let Ok(snap) = snapshot(&state) else {
             return progress(&a, run, |p| *p = idle());
         };
-        let by_launcher = |e: &Entry| !matches!(e.game.source, Source::Custom | Source::Hydra | Source::Thirdparty);
+        let by_launcher = |e: &Entry| !matches!(e.game.source, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Emulators);
         let todo = snap.entries.iter().zip(&snap.sizes).filter(|(e, _)| by_launcher(e)).filter_map(|(_, s)| s.todo.clone()).collect();
         work(&a, run, todo, &snap.folders(), &snap.cache_file);
     });

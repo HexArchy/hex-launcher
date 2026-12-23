@@ -33,7 +33,7 @@ fn programs(s: Source) -> (&'static [&'static str], &'static [&'static str]) {
         Source::Amazon => (&["amazon games.exe", "amazon games ui.exe"], &["amazon games"]),
         Source::Rockstar => (&["launcher.exe", "launcherpatcher.exe", "socialclubhelper.exe"], &["rockstar games"]),
         // other launchers' libraries and the user's own files have no client that could ask
-        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => (&[], &[]),
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Emulators | Source::Custom => (&[], &[]),
     }
 }
 
