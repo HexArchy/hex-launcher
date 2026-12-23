@@ -490,7 +490,7 @@ fn list_in(dir: &Path) -> Vec<BackupEntry> {
     v
 }
 
-fn newest(v: &mut Vec<BackupEntry>) {
+fn newest(v: &mut [BackupEntry]) {
     v.sort_by(|a, b| b.at.cmp(&a.at).then(b.name.cmp(&a.name)));
 }
 
