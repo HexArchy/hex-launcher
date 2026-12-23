@@ -19,6 +19,7 @@ pub mod launch;
 pub mod libdata;
 pub mod libsync;
 pub mod logo;
+pub mod mods;
 pub mod overrides;
 pub mod persist;
 pub mod playlog;
@@ -35,6 +36,8 @@ mod store;
 pub mod suggest;
 pub mod sysdir;
 pub mod undo;
+pub mod wrapup;
+pub mod zone;
 
 pub use batch::{BatchChange, BatchResult};
 pub use error::StoreError;
@@ -42,6 +45,7 @@ pub use group::normalize_title;
 pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSink};
 pub use playnite::{ImportOptions, ImportReport};
 pub use store::copies::CopyInfo;
+pub use store::playrows::{LogGame, LogRow, PlayLog};
 pub use store::useredits::{prepare_icon_from_cover, prepare_picture, read_picture, EditField};
 pub use store::{now_unix, run_pending_cover_checks, settings_for_disk, settings_from_disk, ArtSet, ImageIndex, Paths, SharedStore, Store};
 

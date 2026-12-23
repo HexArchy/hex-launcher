@@ -5,8 +5,10 @@ const opener = (load, name) => (...args) => load().then((m) => m[name](...args))
 export const openStats = opener(() => import('./views/stats.js'), 'openStats');
 export const openTrophies = opener(() => import('./views/trophies.js'), 'openTrophies');
 export const openGameTrophies = opener(() => import('./views/gametro.js'), 'openGameTrophies');
+export const openPatchNotes = opener(() => import('./views/patchnotes.js'), 'openPatchNotes');
 export const openWhatPlay = opener(() => import('./views/whatplay.js'), 'openWhatPlay');
 export const openArrange = opener(() => import('./views/arrange.js'), 'openArrange');
+export const openPadTest = opener(() => import('./views/padtest.js'), 'openPadTest');
 export const openStorage = opener(() => import('./views/storage.js'), 'openStorage');
 export const openManage = opener(() => import('./views/manage.js'), 'openManage');
 export const openArtPick = opener(() => import('./views/artpick.js'), 'openArtPick');

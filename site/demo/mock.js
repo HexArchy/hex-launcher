@@ -235,6 +235,7 @@ export const own = {
     if (off.join() !== was) emit('library-changed', library());
     return { ...r, rescanOnStart: false };
   },
+  stream_view: async () => ({ client: false, pcs: [], sync: false, tell: false, others: false }),
   stage_begin: async ({ id }) => {
     staged = id;
     // the launch screen waits for the window to reach full size; the page is already as big as it gets
@@ -253,6 +254,8 @@ export const own = {
   get_launch_options: async (a) => { const o = await extras.get_launch_options(a); return { ...o, exes: [], skipArg: null }; },
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
+  get_game_news: async () => [],
+  game_updated_since: async () => null,
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
   get_pcgw: async () => null,
   get_hltb: async () => null,
@@ -268,6 +271,7 @@ export const own = {
   addons_themes: async () => [],
   addons_broken: async () => [],
   addons_dev_get: async () => null,
+  addons_updates: async () => ({ on: false, catalog: false, ready: [], trials: [] }),
   addons_active_theme: async () => null,
   addons_warnings: async () => [],
   addons_tasks_due: async () => [],
@@ -275,6 +279,8 @@ export const own = {
   steam_game_owner: async () => null,
   haptic: async () => false,
   haptic_status: async () => [],
+  pad_mouse_view: async () => ({ usable: false, allowed: false, ready: false }),
+  pad_is_ours: async () => true,
   mac_pads: async () => [],
   media_poster: async () => {},
   profiles_list: async () => [{ id: 'default', name: '', active: true }],
@@ -284,6 +290,7 @@ export const own = {
   warm_genres: async () => true,
   library_platforms: async () => Object.fromEntries(games.filter((g) => g.facts).map((g) => [g.id, { ...g.facts.platforms }])),
   third_party_groups: async () => [],
+  emulators_info: async () => ({ names: [], waiting: 0 }),
   set_favorite: async ({ id, favorite }) => { need(id).favorite = !!favorite; changed(); },
   set_hidden: async ({ id, hidden }) => { need(id).hidden = !!hidden; changed(); },
   set_status: async ({ id, status }) => { need(id).status = status || null; changed(); },
@@ -317,11 +324,16 @@ Object.assign(own, makeDemoShop({ games, emit, NOW }));
 export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close'];
 /** The way to these is hidden in the demo (feature switches in pc.js, `visibleRows`, nothing signed in, no add-ons). */
 export const HIDDEN = [
+  // no game of the demo has mods
+  'mods_names', 'mods_choose', 'mods_open', 'mods_seen',
+  // the statistics of the demo cover a few weeks: no year to tell
+  'year_review', 'year_trophies', 'year_picture_save', 'year_picture_copy', 'year_picture_show', 'year_picture_can_copy',
   // the demo does not update itself
   'update_answer',
   // no store ever asks anything here
-  'prompt_show', 'prompt_dismiss', 'stage_show', 'itch_licence', 'itch_licence_answer',
+  'prompt_show', 'prompt_dismiss', 'pad_mouse_ask', 'stage_show', 'itch_licence', 'itch_licence_answer',
   // no add-ons in the demo: no pages, no themes, no stores of their own
+  'addons_look', 'addons_set_looks', 'addons_update', 'addons_update_result', 'addons_catalog', 'addons_catalog_open', 'addons_catalog_install', 'addons_dev_key', 'addons_dev_key_create',
   'addons_add_exe_root', 'addons_call', 'addons_clear_override', 'addons_dev_check', 'addons_dev_create', 'addons_dev_link', 'addons_dev_log', 'addons_dev_log_clear',
   'addons_dev_note', 'addons_dev_pack', 'addons_dev_poll', 'addons_dev_reload', 'addons_dev_set', 'addons_drives', 'addons_entry', 'addons_grant_all', 'addons_install', 'addons_launch', 'addons_open_folder',
   'addons_provider_failed', 'addons_provider_ok', 'addons_provider_sanitize', 'addons_remove', 'addons_remove_exe_root', 'addons_route', 'addons_sanitize', 'addons_sanitize_rich', 'addons_set_enabled', 'addons_set_override',
@@ -335,7 +347,7 @@ export const HIDDEN = [
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'display_set_pref', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'open_store_download', 'third_party_open', 'third_party_play',
+  'mcp_set_enabled', 'phone_status', 'phone_set_enabled', 'phone_code', 'phone_remove', 'phone_report', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {

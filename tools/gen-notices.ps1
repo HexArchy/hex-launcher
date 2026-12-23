@@ -82,6 +82,10 @@ try {
   [void]$sb.AppendLine('is itch.io''s own tool. Hex Launcher downloads it from itch.io when you sign in to itch.io, checks it against a fixed SHA-256 and')
   [void]$sb.AppendLine('runs it unchanged. It is not included in the installer.')
   [void]$sb.AppendLine('')
+  [void]$sb.AppendLine('noble-curves 2.5.2, noble-ciphers 2.5.0, noble-hashes 2.5.1 (https://paulmillr.com/noble/, MIT licence) are part of the phone page:')
+  [void]$sb.AppendLine('')
+  [void]$sb.AppendLine(([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\crates\hex-phone\web\vendor\LICENSE')) -replace "`r", '').Trim())
+  [void]$sb.AppendLine('')
   [void]$sb.AppendLine("=== 2. Rust crates in the Windows, macOS and Linux builds ($($rows.Count)) ===")
   [void]$sb.AppendLine('')
   foreach ($r in $rows) {

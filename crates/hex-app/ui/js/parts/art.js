@@ -196,9 +196,9 @@ export async function logoInfo(path) {
   return p;
 }
 
-/** A tile without a picture: the title; a group tile (Minecraft) also carries the logo of its family. */
+/** A tile without a picture: the title; a group tile (Minecraft) and a Minecraft instance also carry the logo of their family. */
 function placeholder(title, game) {
-  const glyph = game && game.source === 'thirdparty' ? launcherGlyph(game.id.slice('thirdparty:'.length), 'ph-glyph') : null;
+  const glyph = !game ? null : game.source === 'thirdparty' ? launcherGlyph(game.id.slice('thirdparty:'.length), 'ph-glyph') : game.source === 'prism' ? launcherGlyph('prism', 'ph-glyph') : null;
   return h('span', { class: 'ph' + (glyph ? ' has-glyph' : ''), dataset: { i: ([...String(title || '').trim()][0] || '').toUpperCase() } }, glyph, h('span', null, title));
 }
 

@@ -511,6 +511,35 @@ fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
     o
 }
 
+/// One earned trophy whose date is known (yearreview.rs).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Earned {
+    pub at: i64,
+    pub name: String,
+    pub game_id: String,
+    pub game: String,
+    pub rarity: Option<f32>,
+}
+
+/// Every dated trophy that is on the disk already, hidden games left out. Never asks the network for one.
+pub fn earned_on_disk(app: &AppHandle, lang: &str) -> Vec<Earned> {
+    let lang = safe_lang(lang);
+    let Some(w) = who(app, false) else { return Vec::new() };
+    let local = local_ctx(app, Some(&w.steamid));
+    let with_stats: HashSet<u32> = local.as_ref().map(|l| hex_accounts::steamstats::local_appids(&l.root, l.account).into_iter().collect()).unwrap_or_default();
+    let mut out = Vec::new();
+    for c in candidates(app, &with_stats).into_iter().filter(|c| !c.hidden) {
+        let cached = game_path(app, c.appid, &w.steamid, lang).and_then(|p| read_game(&p, 0, true)).flatten();
+        let from_files = local_raw(&local, c.appid, lang).map(|r| local_trophies(app, c.appid, lang, r, false));
+        for t in best(cached, from_files).into_iter().flat_map(|g| g.items).filter(|t| t.unlocked) {
+            if let Some(at) = t.at {
+                out.push(Earned { at, name: t.name, game_id: c.id.clone(), game: c.title.clone(), rarity: t.rarity });
+            }
+        }
+    }
+    out
+}
+
 // ---- after a game
 
 /// Names of the trophies that are unlocked in `new` and were not in `old`. Nothing when there was no earlier copy (first read).

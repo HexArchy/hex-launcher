@@ -216,7 +216,7 @@ pub fn plan(os: Os, home: Option<&Path>, items: &[Item], cached: &dyn Fn(&str) -
 }
 
 /// Folders that hold much more than one game: a drive's root, the home folder and its usual children, program and system folders.
-fn is_broad(os: Os, home: Option<&Path>, key: &str) -> bool {
+pub fn is_broad(os: Os, home: Option<&Path>, key: &str) -> bool {
     let depth = key.split('/').filter(|c| !c.is_empty()).count();
     if key == "/" || depth < 2 && os == Os::Windows {
         return true;

@@ -4,7 +4,8 @@
 //! small journal of the games running right now. It exists only while something runs; what a crash or a power cut leaves
 //! behind is put into the library at the next start.
 
-use crate::{persist, Store, StoreError};
+use crate::zone::{date_text, Zone};
+use crate::{persist, PlayLog, Store, StoreError};
 use hex_core::Session;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,21 +51,21 @@ pub struct DayPart {
 }
 
 /// Cuts a session at local midnights. The parts always add up to the whole session.
-pub fn split_days(s: Session, tz_min: i32) -> Vec<DayPart> {
-    let tz = tz_min as i64 * 60;
-    let mut out = Vec::new();
+pub fn split_days(s: Session, zone: &Zone) -> Vec<DayPart> {
+    let mut out = Vec::with_capacity(1);
     let (mut start, mut left) = (s.start, s.secs);
     loop {
-        let local = start.saturating_add(tz);
-        let day = local.div_euclid(DAY);
-        let room = (DAY - local.rem_euclid(DAY)) as u64;
+        let day = zone.day(start);
+        let next = zone.midnight(day + 1);
+        // the guard is for dates so far out that the arithmetic stands still
+        let room = if next > start { (next - start) as u64 } else { DAY as u64 };
         // a damaged entry of absurd length does not become thousands of days
         if left <= room || out.len() >= 30 {
             out.push(DayPart { day, start, secs: left });
             return out;
         }
         out.push(DayPart { day, start, secs: room });
-        start += room as i64;
+        start = start.saturating_add(room as i64);
         left -= room;
     }
 }
@@ -235,12 +236,18 @@ pub struct PlayHistory {
     pub more: bool,
 }
 
-/// The latest `max_days` days on which something was played. `date` turns a day number into `YYYY-MM-DD`.
-pub fn history(rows: &[(String, String, Session)], tz_min: i32, max_days: usize, date: impl Fn(i64) -> String) -> PlayHistory {
+/// The latest `max_days` days on which something was played.
+pub fn history(log: &PlayLog, zone: &Zone, max_days: usize) -> PlayHistory {
     let mut by: BTreeMap<i64, Vec<HistoryItem>> = BTreeMap::new();
-    for (id, title, s) in rows {
-        for (i, p) in split_days(*s, tz_min).into_iter().enumerate() {
-            by.entry(p.day).or_default().push(HistoryItem { id: id.clone(), title: title.clone(), start: p.start, secs: p.secs, continued: i > 0 });
+    for r in log.rows.iter().rev() {
+        let parts = split_days(Session { start: r.start, secs: r.secs }, zone);
+        // newest first: once enough days are there, only a session that ran for days could still reach into them
+        if by.len() > max_days && by.keys().nth(by.len() - max_days).is_some_and(|oldest| zone.day(r.start) < oldest - 31) {
+            break;
+        }
+        let g = &log.games[r.game];
+        for (i, p) in parts.into_iter().enumerate() {
+            by.entry(p.day).or_default().push(HistoryItem { id: g.id.clone(), title: g.title.clone(), start: p.start, secs: p.secs, continued: i > 0 });
         }
     }
     let more = by.len() > max_days;
@@ -250,7 +257,7 @@ pub fn history(rows: &[(String, String, Session)], tz_min: i32, max_days: usize,
         .take(max_days)
         .map(|(day, mut items)| {
             items.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| a.title.cmp(&b.title)));
-            HistoryDay { date: date(day), secs: items.iter().map(|i| i.secs).sum(), items }
+            HistoryDay { date: date_text(day), secs: items.iter().map(|i| i.secs).sum(), items }
         })
         .collect();
     PlayHistory { days, more }
@@ -323,11 +330,11 @@ mod tests {
     #[test]
     fn sessions_are_cut_at_local_midnight() {
         let late = s(DAY - 1800, 5400);
-        let p = split_days(late, 0);
+        let p = split_days(late, &Zone::fixed(0));
         assert_eq!(p, vec![DayPart { day: 0, start: DAY - 1800, secs: 1800 }, DayPart { day: 1, start: DAY, secs: 3600 }]);
-        assert_eq!(split_days(late, 180).len(), 1, "at UTC+3 it is one day");
-        assert_eq!(split_days(s(DAY - 60, 60), 0).len(), 1, "ending at midnight is not the next day");
-        let p = split_days(s(0, u64::MAX / 2), 0);
+        assert_eq!(split_days(late, &Zone::fixed(180)).len(), 1, "at UTC+3 it is one day");
+        assert_eq!(split_days(s(DAY - 60, 60), &Zone::fixed(0)).len(), 1, "ending at midnight is not the next day");
+        let p = split_days(s(0, u64::MAX / 2), &Zone::fixed(0));
         assert!(p.len() < 40 && p.iter().map(|x| x.secs).sum::<u64>() == u64::MAX / 2);
     }
 
@@ -438,12 +445,15 @@ mod tests {
 
     #[test]
     fn history_groups_by_day_and_counts_the_part_after_midnight_there() {
-        let r = |id: &str, x: Session| (id.to_string(), id.to_uppercase(), x);
-        let rows = vec![r("a", s(100, 60)), r("b", s(DAY - 600, 1200)), r("a", s(DAY + 5000, 30))];
-        let h = history(&rows, 0, 10, |d| d.to_string());
-        assert_eq!(h.days.iter().map(|d| (d.date.as_str(), d.secs, d.items.len())).collect::<Vec<_>>(), vec![("1", 630, 2), ("0", 660, 2)]);
+        let g = |id: &str| crate::LogGame { id: id.into(), title: id.to_uppercase(), ..Default::default() };
+        let r = |game, x: Session| crate::LogRow { game, start: x.start, secs: x.secs };
+        let log = PlayLog { games: vec![g("a"), g("b")], rows: vec![r(0, s(100, 60)), r(1, s(DAY - 600, 1200)), r(0, s(DAY + 5000, 30))] };
+        let utc = Zone::fixed(0);
+        let h = history(&log, &utc, 10);
+        assert_eq!(h.days.iter().map(|d| (d.date.as_str(), d.secs, d.items.len())).collect::<Vec<_>>(), vec![("1970-01-02", 630, 2), ("1970-01-01", 660, 2)]);
         assert!(h.days[0].items[1].continued && !h.days[1].items[0].continued && !h.more);
-        assert!(history(&rows, 0, 1, |d| d.to_string()).more);
+        assert!(history(&log, &utc, 1).more);
+        let rows = vec![("a".to_string(), "A".to_string(), s(100, 60)), ("a".to_string(), "A".to_string(), s(DAY + 5000, 30))];
         let g = game_sessions(&rows, &BTreeSet::from(["a".to_string()]), 1);
         assert_eq!((g.count, g.secs, g.sessions), (2, 90, vec![s(DAY + 5000, 30)]));
     }

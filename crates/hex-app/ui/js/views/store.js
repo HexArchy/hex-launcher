@@ -6,6 +6,7 @@ import { state, set, subscribe, backToOverlay } from '../state.js';
 import { t } from '../i18n.js';
 import { createStoreCard, fillStoreFace, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
+import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { STORE_COLS } from './grid.js';
@@ -25,6 +26,9 @@ const uniq = (l) => { const s = new Set(); return (l || []).filter((i) => i && (
 /** Wishlist order: free now, target reached, price drops, then yearly lows and good prices, then by title. */
 const isOwned = (it) => !!(it.ownership && it.ownership.owned);
 const sortWish = (l) => [...l].sort((a, b) => (isOwned(a) - isOwned(b)) || (!!b.freeNow - !!a.freeNow) || (b.targetHit - a.targetHit) || (b.dropped - a.dropped) || ((VERDICT_RANK[a.verdict] ?? 3) - (VERDICT_RANK[b.verdict] ?? 3)) || a.title.localeCompare(b.title, 'ru', { sensitivity: 'base' }));
+// The nearest release first; games that are out keep the usual order below.
+const byRelease = (l) => sortWish(l).sort((a, b) => { const x = releaseRank(a), y = releaseRank(b); return (isOwned(a) - isOwned(b)) || (x === y ? 0 : x - y); });
+let wishOrder = 'best';   // for this session, like the order of the deals
 const freeTitle = (g) => (g.mystery ? t('store.mystery') : g.title);
 
 // Deals view state, sale calendar and extra rows; the tab redraws from them.
@@ -130,7 +134,7 @@ export function mountStore(root) {
   }
 
   function catCell(item) {
-    const soon = item.comingSoon ? (item.releaseAt ? t('cat.soonDate', { date: dateText(item.releaseAt) }) : t('sp.soon')) : null;
+    const soon = item.comingSoon ? soonText(item) : null;
     const badge = item.score != null && !item.comingSoon ? t('det.positive', { p: item.score }) : item.ignored ? t('cat.ignoredNote') : null;
     return { el: createStoreCard(item, { soon, badge }), item, activate: () => openStorePage(item.key, item.title, item), menu: () => itemMenu(item, true) };
   }
@@ -390,9 +394,16 @@ export function mountStore(root) {
         const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), buttons);
         list.append(e.el); cells = [e.row]; renderSales();   // the empty space shows the coming sales
       } else {
-        const cs = items.map(wishCell);
+        // the choice of an order is there only while a wished game is still to come: without one there is nothing to choose
+        const soon = items.some((w) => w.comingSoon && !isOwned(w));
+        if (soon) {
+          const btn = pill('cbtn', t('cat.sortBy', { s: t('store.wsort.' + wishOrder) }), ico('chevron', 'down'));
+          list.append(h('div', { class: 'ctool' }, btn));
+          cells.push([{ el: btn, activate: () => openMenu(btn, ['best', 'release'].map((s) => ({ label: t('store.wsort.' + s), check: wishOrder === s, run: () => { wishOrder = s; focusKey = null; shownSig = ''; render(); } }))) }]);
+        }
+        const cs = (soon && wishOrder === 'release' ? byRelease(items) : items).map(wishCell);
         list.append(...cs.map((c) => c.el));
-        cells = chunk(cs, STORE_COLS);
+        cells.push(...chunk(cs, STORE_COLS));
       }
     } else if (tab === 'free') {
       renderFree(home);
@@ -417,7 +428,7 @@ export function mountStore(root) {
     if (!found) {
       const sig = tab + (tab === 'catalog' ? cat.mode : '');
       if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place
-      else { fr = tab === 'deals' && cells[1] && cells[1][0] && cells[1][0].item ? 1 : 0; fc = 0; }   // deals open on the first deal, not on its sorting
+      else { fr = (tab === 'deals' || tab === 'wishlist') && !(cells[0] && cells[0][0] && cells[0][0].item) && cells[1] && cells[1][0] && cells[1][0].item ? 1 : 0; fc = 0; }   // open on the first game, not on the sorting
     }
   }
 

@@ -1,6 +1,7 @@
 // The one entry point to the backend: Tauri when window.__TAURI__ exists, otherwise mock.js.
 // Shapes follow docs/ARCHITECTURE.md. Nothing else may call invoke().
 import { limitOf, within } from './js/patience.js';
+import { zoneArgs } from './js/zones.js';
 
 export const isTauri = typeof window !== 'undefined' && !!window.__TAURI__;
 
@@ -40,7 +41,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
   friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
-  media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
+  media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), phone: (c) => c.startsWith('phone_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
   if (typeof location === 'undefined') return [];
@@ -69,7 +70,7 @@ export const api = {
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
   // launch screen (src/stage.rs)
-  stageBegin: (id) => call('stage_begin', { id }),
+  stageBegin: (id, away) => call('stage_begin', { id, away: !!away }),
   stageHandoff: () => call('stage_handoff'),
   stageEnd: () => call('stage_end'),
   stageShow: () => call('stage_show'),
@@ -92,6 +93,7 @@ export const api = {
   itchGames: () => call('itch_games'),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
+  emulatorsInfo: () => call('emulators_info'),
   thirdPartyGroups: () => call('third_party_groups'),
   thirdPartyOpen: (group, launcher) => call('third_party_open', { group, launcher }),
   thirdPartyPlay: (group, launcher) => call('third_party_play', { group, launcher }),
@@ -143,6 +145,8 @@ export const api = {
   openStoreDownload: (source) => call('open_store_download', { source }),
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
+  getGameNews: (id) => call('get_game_news', { id }),
+  updatedSincePlayed: (id) => call('game_updated_since', { id }),
   getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
   openExternal: (url) => call('open_external', { url }),
   quitGame: (id, force) => call('quit_game', { id, force: !!force }),
@@ -224,10 +228,24 @@ export const api = {
   // gamepad haptics (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
   haptic: (name) => call('haptic', { name }),
   hapticStatus: () => call('haptic_status'),
+  // the pad as a mouse in a store's window: { usable, allowed, ready }; pad_is_ours: does a press belong to Hex although another window has the focus?
+  padMouseView: () => call('pad_mouse_view'),
+  padMouseAsk: () => call('pad_mouse_ask'),
+  padIsOurs: () => call('pad_is_ours'),
   macPads: () => call('mac_pads'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),
   vibepolloRemove: () => call('vibepollo_remove'),
+  // playing from another PC (src/stream): the PCs, starting there, waking one; and single games on the list of the host program here
+  streamView: () => call('stream_view'),
+  streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
+  streamOpen: () => call('stream_open'),
+  streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),
+  streamReach: (pc) => call('stream_reach', { pc }),
+  streamWake: (pc) => call('stream_wake', { pc }),
+  streamWakeStop: () => call('stream_wake_stop'),
+  streamTell: (on) => call('stream_tell', { on: !!on }),
+  streamHostGames: (ids) => call('stream_host_games', { ids }),
   getLaunchOptions: (id) => call('get_launch_options', { id }),
   setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
@@ -238,8 +256,14 @@ export const api = {
   storageCancel: () => call('storage_cancel'),
   storageRemove: (id) => call('storage_remove', { id }),
   storageRoom: (source, need) => call('storage_room', { source, need }),
-  getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
-  playHistory: () => call('play_history', { tzOffsetMin: -new Date().getTimezoneOffset() }),
+  getStats: (month) => call('get_stats', { ...zoneArgs(), month: month || null }),
+  playHistory: () => call('play_history', zoneArgs()),
+  yearReview: (period) => call('year_review', { period, ...zoneArgs() }),   // period: "2026" or "2026-12"
+  yearTrophies: (period, lang) => call('year_trophies', { period, ...zoneArgs(), lang }),
+  yearCanCopy: () => call('year_picture_can_copy'),
+  yearPictureSave: (period, png) => call('year_picture_save', { period, png }),   // png: base64; answers with the path
+  yearPictureCopy: (period, png) => call('year_picture_copy', { period, png }),
+  yearPictureShow: (path) => call('year_picture_show', { path }),
   // `ask` = { minutes, mode } or null for the last answers
   suggestGames: (ask, lang) => call('suggest_games', { minutes: ask ? ask.minutes : null, mode: ask ? ask.mode : null, lang }),
   suggestRefuse: (id) => call('suggest_refuse', { id }),
@@ -255,6 +279,12 @@ export const api = {
   savesPlace: (id, key, what) => call('saves_place', { id, key, what }),
   savesOpenBackups: (id) => call('saves_open_backups', { id }),
   savesPickFolder: (id, title) => call('saves_pick_folder', { id, title }),
+  // mods of a game (src/mods.rs)
+  modsInfo: (id) => call('mods_info', { id }),
+  modsNames: (id) => call('mods_names', { id }),
+  modsChoose: (id, way) => call('mods_choose', { id, way }),
+  modsOpen: (id, group, what, item) => call('mods_open', { id, group, what, item: item || null }),
+  modsSeen: (id, key) => call('mods_seen', { id, key }),
   getPcgw: (id) => call('get_pcgw', { id }),
   mediaList: (rescan) => call('media_list', { rescan: !!rescan }),
   mediaGame: (id) => call('media_game', { id }),
@@ -316,11 +346,18 @@ export const api = {
   mcpAudit: (limit) => call('mcp_audit', { limit: limit || 50 }),
   mcpAuditClear: () => call('mcp_audit_clear'),
   mcpAnswer: (id, decision) => call('mcp_answer', { id, decision }),
+  // Hex on the phone (Settings > Phone, js/phone.js): { enabled, active, net: off|on|public|none|busy, knowsPublic, networkSettings, addresses, code: { code, left }|null, devices: [{ id, name, seen, here }], full }
+  phoneStatus: () => call('phone_status'),
+  phoneSetEnabled: (enabled) => call('phone_set_enabled', { enabled: !!enabled }),
+  phoneCode: (show) => call('phone_code', { show: !!show }),
+  phoneRemove: (id) => call('phone_remove', { id }),
+  phoneReport: (report, lang) => call('phone_report', { report, lang }),
+  phoneNetworkSettings: () => call('phone_network_settings'),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
   // addons (docs/addons.md)
   addonsList: () => call('addons_list'),
-  addonsInstall: (path) => call('addons_install', { path }),
+  addonsInstall: (path, older, otherAuthor) => call('addons_install', { path, older: !!older, otherAuthor: !!otherAuthor }),
   addonsRemove: (id) => call('addons_remove', { id }),
   addonsSetEnabled: (id, enabled) => call('addons_set_enabled', { id, enabled }),
   addonsSetPermission: (id, perm, on) => call('addons_set_permission', { id, perm, on }),
@@ -353,6 +390,17 @@ export const api = {
   addonsEvent: (name, data) => call('addons_event', { name, data }),
   addonsStoreAnswer: (id, store, kind, value) => call('addons_store_answer', { id, store, kind, value: value === undefined ? null : value }),
   addonsDrives: () => call('addons_drives'),
+  // updates, the catalogue, the author's key
+  addonsUpdates: () => call('addons_updates'),
+  addonsLook: (pressed) => call('addons_look', { pressed: !!pressed }),
+  addonsSetLooks: (on) => call('addons_set_looks', { on }),
+  addonsUpdate: (id, seen, grant) => call('addons_update', { id, seen, grant: !!grant }),
+  addonsUpdateResult: (id, started) => call('addons_update_result', { id, started }),
+  addonsCatalog: (pressed) => call('addons_catalog', { pressed: !!pressed }),
+  addonsCatalogOpen: (id) => call('addons_catalog_open', { id }),
+  addonsCatalogInstall: (id, older, otherAuthor) => call('addons_catalog_install', { id, older: !!older, otherAuthor: !!otherAuthor }),
+  addonsDevKey: () => call('addons_dev_key'),
+  addonsDevKeyCreate: () => call('addons_dev_key_create'),
   // developer mode for addons
   addonsDevGet: () => call('addons_dev_get'),
   addonsDevSet: (on) => call('addons_dev_set', { on }),
@@ -469,7 +517,7 @@ export async function onDownloadsChanged(fn) {
   return (await getBackend()).listen('downloads-changed', (e) => fn(e.payload));
 }
 
-/** Subscribe to `big-screen` (payload: { launch }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
+/** Subscribe to `big-screen` (payload: { launch, play }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
 export async function onBigScreen(fn) {
   return (await getBackend()).listen('big-screen', (e) => fn(e.payload));
 }
@@ -525,6 +573,10 @@ export async function onSavesChanged(fn) {
   return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));
 }
 
+/** Hex on the phone. `phone-changed` { active, paired }, `phone-step` { step, screen, overlay, layer }, `phone-text` { field, text, done }, `phone-play` a game id. */
+export async function onPhone(name, fn) {
+  return (await getBackend()).listen('phone-' + name, (e) => fn(e.payload));
+}
 /** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */
 export async function onMcpChanged(fn) {
   return (await getBackend()).listen('mcp-changed', (e) => fn(e.payload));

@@ -187,7 +187,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
       const p = view().people.find((x) => x.key === key); if (!p || !social.on) throw 'off';
       const st = p.accounts.some((a) => a.platform === 'steam');
       const theirs = !st ? 'unknown' : flag('privgames') ? 'private' : 'shown';
-      const rows = games().filter((g) => !g.hidden && g.owned !== false && !['custom', 'itch', 'hydra', 'thirdparty'].includes(g.source))
+      const rows = games().filter((g) => !g.hidden && g.owned !== false && !['custom', 'itch', 'hydra', 'thirdparty', 'emulators'].includes(g.source))
         .map((g) => ({ id: g.id, title: g.title, both: theirs === 'shown' && g.source === 'steam' && hashOf(g.id + key) % 3 === 0 }));
       return { theirs, rows: rows.sort((a, b) => b.both - a.both) };
     },

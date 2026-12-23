@@ -52,6 +52,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     couch_power: async () => { say('power'); },
     quit_app: async () => { say('quit'); },
     ...saves,
+    mods_info: async () => ({ waiting: false, groups: [], ways: [], chosen: '', gone: false, warning: null }),   // no mods here, so no row leads to them
     media_list: async () => shots(),
     media_game: async () => ({ items: [], total: 0 }),   // the page already shows these pictures as the game's screenshots
     media_reveal: async () => { say('folder'); },
@@ -70,7 +71,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     screen_reader: async () => false, speak_aloud: async () => false,
     platform_capabilities: async () => ({
       os: OS, capabilities: [],
-      features: { display: false, haptics: false, notifications: false, tray: false, streaming: false, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
+      features: { display: false, haptics: false, notifications: false, tray: false, streaming: false, phone: false, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
     }),
   };
 }

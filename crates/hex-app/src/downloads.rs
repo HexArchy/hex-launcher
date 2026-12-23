@@ -63,7 +63,17 @@ fn client_names(s: Source) -> &'static [&'static str] {
         Source::BattleNet => &["battle.net.exe"],
         // only opened, never watched. No catch-all: a new store has to be decided on here and in `backend_for`
         Source::Steam | Source::Gog | Source::Ea | Source::Ubisoft | Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar => &[],
-        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => &[],
+        // no link that installs a game, or none Hex offers: they are only opened
+        Source::VkPlay
+        | Source::Wargaming
+        | Source::Lesta
+        | Source::Hoyoplay
+        | Source::Humble
+        | Source::Indiegala
+        | Source::Gamejolt
+        | Source::Legacy
+        | Source::Prism => &[],
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Emulators | Source::Custom => &[],
     }
 }
 
@@ -98,7 +108,11 @@ impl Host for RealHost {
         let dirs: Vec<PathBuf> = match self.app.state::<AppState>().store.lock() {
             Ok(st) => {
                 let games = st.copy_ids().iter().filter_map(|id| st.game(id)).filter(|g| g.installed).collect::<Vec<_>>();
-                games.into_iter().filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty)).filter_map(|g| g.install_dir).collect()
+                games
+                    .into_iter()
+                    .filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty | Source::Emulators))
+                    .filter_map(|g| g.install_dir)
+                    .collect()
             }
             Err(_) => return true,
         };
@@ -201,7 +215,16 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
         Source::Itch => Box::new(crate::itch::get(app, || official(app, s))),
         Source::Gog | Source::Ea | Source::Ubisoft | Source::Xbox | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
         // other launchers' libraries and the user's own files: nothing to download from here
-        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => return None,
+        Source::VkPlay
+        | Source::Wargaming
+        | Source::Lesta
+        | Source::Hoyoplay
+        | Source::Humble
+        | Source::Indiegala
+        | Source::Gamejolt
+        | Source::Legacy
+        | Source::Prism => return None,
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Emulators | Source::Custom => return None,
     })
 }
 

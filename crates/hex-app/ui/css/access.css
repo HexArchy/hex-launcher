@@ -70,6 +70,8 @@ html.hc .pline.stale, html.hc .stale, html.hc .gtro-n, html.hc .osk-hint, html.h
   html:not(.hc) .tile .ring-in { forced-color-adjust: none; background: Highlight; }
   html:not(.hc) :is(.tab, .lseg, .stab, .stt-tab).active { text-decoration: underline; text-decoration-thickness: calc(4 * var(--u)); text-underline-offset: calc(8 * var(--u)); }
   html:not(.hc) .fs-tag.is-on { border: calc(4 * var(--u)) solid Highlight; }
+  html:not(.hc) .round-btn .dot { forced-color-adjust: none; background: Highlight; }
+  html:not(.hc) :is(.play, .more) { border: calc(3 * var(--u)) solid ButtonText; }
   html:not(.hc) .sw { forced-color-adjust: none; background: Canvas; box-shadow: 0 0 0 calc(3 * var(--u)) CanvasText; }
   html:not(.hc) .sw i { background: CanvasText; }
   html:not(.hc) .sw.on { background: Highlight; }

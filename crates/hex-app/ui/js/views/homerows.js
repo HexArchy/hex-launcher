@@ -5,7 +5,7 @@ import { h, ico } from '../dom.js';
 import { state, homeRows, extraRow } from '../state.js';
 import { fillFace } from '../parts/art.js';
 import { t, plural } from '../i18n.js';
-import { fmtPlaytime, playtimeInfo, sourceName } from '../util.js';
+import { fmtPlaytime, playtimeInfo, originName } from '../util.js';
 import { dragSteps } from '../parts/dragscroll.js';
 import { unitPx } from '../scale.js';
 import { placed } from './grid.js';
@@ -21,9 +21,9 @@ export const rowLabel = (id) => {
 
 function hintOf(g) {
   if (g.addon) return g.addon.subtitle || '';   // an add-on's own second line: a price, a reason
-  if (!g.installed) return sourceName(g.source);
+  if (!g.installed) return originName(g);
   // a time only Hex Launcher saw would read as the whole time played, so show the launcher's name instead
-  return g.playtimeSecs >= 60 && !playtimeInfo(g).own ? fmtPlaytime(g.playtimeSecs) : sourceName(g.source);
+  return g.playtimeSecs >= 60 && !playtimeInfo(g).own ? fmtPlaytime(g.playtimeSecs) : originName(g);
 }
 
 export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {

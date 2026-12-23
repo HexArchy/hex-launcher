@@ -90,6 +90,30 @@ fn cover(w: [f64; 4], displays: &[[f64; 4]]) -> f32 {
     best.filter(|(_, all)| *all > 0.0).map_or(0.0, |(part, all)| (part / all) as f32)
 }
 
+pub(crate) fn rect_of(id: u64) -> Option<[f64; 4]> {
+    rows(true).iter().find(|r| r.id == id).map(|r| r.rect)
+}
+
+fn inside(r: &[f64; 4], x: f64, y: f64) -> bool {
+    x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]
+}
+
+pub(crate) fn on_a_display(x: f64, y: f64) -> bool {
+    displays().iter().any(|d| inside(d, x, y))
+}
+
+/// The window a click at this place goes to.
+pub(crate) fn row_at(x: f64, y: f64) -> Option<Front> {
+    hit(&rows(true), &displays(), x, y)
+}
+
+/// Menus and floating panels count like windows. What lies above the ordinary windows over a whole display is a see-through layer of
+/// the system (the pointer, the Dock's, screen corners) that lets clicks pass.
+fn hit(rows: &[Row], displays: &[[f64; 4]], x: f64, y: f64) -> Option<Front> {
+    let veil = |r: &Row| r.layer > 0 && displays.iter().any(|d| r.rect[2] >= d[2] && r.rect[3] >= d[3]);
+    rows.iter().find(|r| r.on_screen && r.alpha > 0.0 && inside(&r.rect, x, y) && !veil(r)).map(|r| Front { id: r.id, pid: r.pid })
+}
+
 fn windows_of(rows: &[Row], pids: &[u32], displays: &[[f64; 4]]) -> Vec<ClientWindow> {
     let mine = rows.iter().filter(|r| pids.contains(&r.pid) && ordinary(r));
     mine.map(|r| ClientWindow {
@@ -232,6 +256,15 @@ mod tests {
         assert_eq!(front_of(&all, Some(7)), Some(Front { id: 6, pid: 7 }), "the active app, though another window is above");
         assert_eq!(front_of(&[menu, away, row(4, 8)], Some(7)), Some(Front { id: 0, pid: 7 }), "its last window was closed");
         assert_eq!(front_of(&[menu, away], None), None);
+    }
+
+    #[test]
+    fn a_click_goes_to_the_topmost_window_there() {
+        let veil = Row { layer: 1000, rect: DESK, ..row(1, 1) };
+        let panel = Row { layer: 3, rect: [0.0, 0.0, 100.0, 100.0], ..row(2, 9) };
+        let all = [veil, panel, row(3, 7), Row { rect: DESK, ..row(4, 8) }];
+        let at = |x, y| hit(&all, &[DESK], x, y).map(|f| f.pid);
+        assert_eq!((at(50.0, 50.0), at(200.0, 200.0), at(900.0, 900.0), at(2000.0, 0.0)), (Some(9), Some(7), Some(8), None));
     }
 
     #[test]
