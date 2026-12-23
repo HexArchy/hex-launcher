@@ -1,6 +1,6 @@
 // Settings > Дополнения: the addon list (a switch and a "…" menu per addon) and the page of one addon.
 // Quiet by design: no promo, no store; install is from a file or folder.
-import { t } from '../i18n.js';
+import { t, IS_MAC } from '../i18n.js';
 import { state, gameById } from '../state.js';
 import { downloadText, storeMenuItems } from '../addonstores.js';
 import { api } from '../ipc.js';
@@ -93,7 +93,7 @@ export function createAddonPages({ rl, show, back, isDetail, rerender, devEntry 
 
   // ---- program folders (launch.exe works only inside the folders the user picked)
   async function addRoot(a) {
-    const path = await askText({ title: t('addon.exe.addTitle'), hint: t('addon.exe.addHint'), placeholder: 'D:\\Games', okLabel: t('lo.save'), maxLength: 240 });
+    const path = await askText({ title: t('addon.exe.addTitle'), hint: t('addon.exe.addHint'), placeholder: IS_MAC ? '/Users/.../Games' : 'D:\\Games', okLabel: t('lo.save'), maxLength: 240 });
     if (!path) return;
     try { await api.addonsAddExeRoot(a.id, path); await loadAddons(a.id); } catch (e) { console.error(e); toast(t('addon.exe.bad'), 5000); }
   }

@@ -218,13 +218,7 @@ pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
 /// The Windows "Open" dialog for a game file. `None` when the user cancels.
 #[tauri::command]
 pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> CmdResult<Option<String>> {
-    #[cfg(windows)]
-    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
-    #[cfg(not(windows))]
-    let hwnd = {
-        let _ = &app;
-        0isize
-    };
+    let hwnd = crate::folderpick::owner(&app);
     let picked = tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter)).await.map_err(err)?;
     if let Some(p) = &picked {
         grant(p);
@@ -267,29 +261,9 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
     let n = file.iter().position(|c| *c == 0).unwrap_or(file.len());
     Some(String::from_utf16_lossy(&file[..n]))
 }
-/// macOS: the system Open panel through AppleScript (`choose file`), starting in /Applications. The title goes in as
-/// `argv`, never into the script source. Cancel makes osascript fail: `None`.
 #[cfg(target_os = "macos")]
-fn open_dialog(_: isize, title: &str, _: &str) -> Option<String> {
-    let out = std::process::Command::new("/usr/bin/osascript")
-        .args([
-            "-e",
-            "on run argv",
-            "-e",
-            "set f to choose file with prompt (item 1 of argv) default location (POSIX file \"/Applications\") of type {\"com.apple.application-bundle\", \"public.unix-executable\", \"com.microsoft.windows-executable\", \"public.item\"}",
-            "-e",
-            "return POSIX path of f",
-            "-e",
-            "end run",
-            &title.replace('\0', " "),
-        ])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let p = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
-    (!p.is_empty()).then_some(p)
+fn open_dialog(app: AppHandle, title: &str, _: &str) -> Option<String> {
+    crate::macui::choose(&app, title, hex_platform::macos_desk::Pick::Game)?.to_str().map(str::to_string)
 }
 #[cfg(not(any(windows, target_os = "macos")))]
 fn open_dialog(_: isize, _: &str, _: &str) -> Option<String> {
