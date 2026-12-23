@@ -89,7 +89,10 @@ const ru = {
   // search
   'search.placeholder': 'Поиск игр', 'search.hint': 'Начните вводить название. На геймпаде A открывает экранную клавиатуру.', 'search.recent': 'Недавние игры', 'search.none': 'Ничего не найдено', 'search.noneHint': 'Проверьте написание или поищите в каталоге магазина', 'search.openCatalog': 'Открыть каталог магазина',
   // settings
-  'set.title': 'Настройки', 'set.loadFail': 'Не удалось загрузить данные этой страницы.', 'set.n.fail': 'Не удалось загрузить уведомления.', 'set.back': 'Назад', 'set.on': 'Вкл', 'set.off': 'Выкл',
+  'set.title': 'Настройки', 'set.loadFail': 'Не удалось загрузить данные этой страницы.', 'set.partFail': 'Не удалось загрузить',
+  'set.p.addonThemes': 'Темы дополнений', 'set.p.wallList': 'Список обоев', 'set.d.cacheSize': 'Размер кэша', 'set.l.scanFail': 'Не удалось найти лаунчеры. Попробуйте ещё раз',
+  'sync.lost': 'Не удалось узнать состояние синхронизации. На саму синхронизацию это не влияет.', 'sg.lost': 'Не удалось узнать состояние переноса. На сам перенос это не влияет.',
+  'dl.lost': 'Не удалось прочитать список загрузок. На сами загрузки это не влияет.', 'dl.old': 'Не удалось обновить список: показано то, что известно.', 'set.n.fail': 'Не удалось загрузить уведомления.', 'set.back': 'Назад', 'set.on': 'Вкл', 'set.off': 'Выкл',
   'set.cat.launchers': 'Лаунчеры', 'set.cat.pictures': 'Оформление', 'set.cat.language': 'Язык', 'set.cat.window': 'Окно и запуск',
   'set.cat.library': 'Библиотека', 'set.cat.setup': 'Мастер настройки', 'set.cat.quit': 'Выйти из Hex Launcher',
   'set.sec.games': 'Игры и магазины', 'set.sec.look': 'Вид и управление', 'set.sec.activity': 'Активность', 'set.sec.extra': 'Дополнительно', 'set.sec.app': 'Hex Launcher',
@@ -704,7 +707,10 @@ const en = {
   'set.h.col': 'Collection', 'set.h.empty': 'Nothing here yet', 'set.h.moving': 'Arrows move it, Enter or B when done',
   'set.h.noRows': 'Your collections and add-on rows will appear here. To make a collection, open a game\'s menu and choose "Status and collections".', 'set.h.reset': 'Restore the default rows and order', 'set.h.move': 'Move',
   'search.placeholder': 'Search games', 'search.hint': 'Start typing a title. On a gamepad, A opens the on-screen keyboard.', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneHint': 'Check the spelling or look in the store catalogue', 'search.openCatalog': 'Open the store catalog',
-  'set.title': 'Settings', 'set.loadFail': 'Could not load the data of this page.', 'set.n.fail': 'Could not load the notifications.', 'set.back': 'Back', 'set.on': 'On', 'set.off': 'Off',
+  'set.title': 'Settings', 'set.loadFail': 'Could not load the data of this page.', 'set.partFail': 'Could not load',
+  'set.p.addonThemes': 'Add-on themes', 'set.p.wallList': 'List of wallpapers', 'set.d.cacheSize': 'Cache size', 'set.l.scanFail': 'Could not look for launchers. Try again',
+  'sync.lost': 'Could not read the state of the sync. The sync itself is not affected.', 'sg.lost': 'Could not read the state of the transfer. The transfer itself is not affected.',
+  'dl.lost': 'Could not read the list of downloads. The downloads themselves are not affected.', 'dl.old': 'Could not update the list: showing what is known.', 'set.n.fail': 'Could not load the notifications.', 'set.back': 'Back', 'set.on': 'On', 'set.off': 'Off',
   'set.cat.launchers': 'Launchers', 'set.cat.pictures': 'Look and pictures', 'set.cat.language': 'Language', 'set.cat.window': 'Window and startup',
   'set.cat.library': 'Library', 'set.cat.setup': 'Setup wizard', 'set.cat.quit': 'Exit Hex Launcher',
   'set.sec.games': 'Games and stores', 'set.sec.look': 'Look and controls', 'set.sec.activity': 'Activity', 'set.sec.extra': 'Extras', 'set.sec.app': 'Hex Launcher',

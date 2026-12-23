@@ -102,7 +102,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     dataRows: () => [
       { key: 'h-bk', kind: 'head', label: t('bk.head') },
       { key: 'bk-make', kind: 'action', label: t('bk.make'), desc: t('bk.makeHint'), value: busy === 'make' ? t('set.d.working') : '', run: make },
-      { key: 'bk-restore', kind: 'nav', label: t('set.cat.restore'), desc: t('bk.restoreHint'), value: list.length ? String(list.length) : '', run: () => show('restore') },
+      { key: 'bk-restore', kind: 'nav', label: t('set.cat.restore'), desc: t('bk.restoreHint'), value: listFailed ? t('set.partFail') : list.length ? String(list.length) : '', run: () => show('restore') },
     ],
     pages: {
       restore: () => [

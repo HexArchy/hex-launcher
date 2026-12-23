@@ -8,6 +8,7 @@ import { accountSignIn } from '../actions.js';
 import { xboxSignIn, loadFriendsCfg } from '../friends.js';
 import { askText } from './ask.js';
 import { openMenu } from './menu.js';
+import { lostRows } from './lost.js';
 import { toast } from './toast.js';
 import { dateText } from './backuprows.js';
 import { folderName, pickCloud } from './cloudpick.js';
@@ -22,6 +23,7 @@ const nameOf = (x) => x.label || 'PC';
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createSigninPage({ rl, show, isPage, rerender }) {
   let s = null, busy = false, sending = false;
+  let lost = false, reading = false, turn = 0;   // lost: the last look at the state failed
   const visible = () => state.overlay === 'settings' && isPage('signins');
 
   /** What happened since the last look, in one line: a request, or an answer that came in. */
@@ -37,7 +39,13 @@ export function createSigninPage({ rl, show, isPage, rerender }) {
   function take(n) { const old = s; s = n; tell(old, n); }
 
   async function load() {
-    try { take(await api.signinShareStatus()); } catch (e) { console.error(e); }
+    const my = ++turn;
+    reading = true;
+    if (lost) rerender();   // tried again: the row says so
+    let bad = false;
+    try { const n = await api.signinShareStatus(); if (my === turn) take(n); } catch (e) { console.error(e); bad = true; }
+    if (my !== turn) return;   // a newer answer is there or on its way
+    reading = false; lost = bad;
     rerender();
   }
   onSigninShareChanged(() => { if (!busy) load(); });
@@ -47,7 +55,7 @@ export function createSigninPage({ rl, show, isPage, rerender }) {
   async function act(call) {
     if (busy) return;
     busy = true; rerender();
-    try { take(await call()); } catch (e) { console.error(e); toast(signinError(e), 7000); }
+    try { take(await call()); turn++; lost = reading = false; } catch (e) { console.error(e); toast(signinError(e), 7000); }
     busy = false; rerender();
   }
 
@@ -80,16 +88,18 @@ export function createSigninPage({ rl, show, isPage, rerender }) {
   const signIn = async (store) => { await (store === 'xbox' ? xboxSignIn() : accountSignIn(store)); load(); };
   const linkText = (l) => (l.leaving ? t('sg.leaving') : t(l.gave ? 'sg.gave' : 'sg.took', { list: l.items.length ? names(l.items) : t('sg.nothing'), d: dateText(l.at) }));
 
-  const accountRow = () => ({ key: 'signins', kind: 'nav', label: t('set.cat.signins'), desc: t('sg.rowHint'), value: s ? t(s.enabled && s.asks.length ? 'sg.asksN' : s.enabled ? 'sg.on' : 'sg.off') : '', run: () => show('signins') });
+  const accountRow = () => ({ key: 'signins', kind: 'nav', label: t('set.cat.signins'), desc: t('sg.rowHint'), value: s ? t(s.enabled && s.asks.length ? 'sg.asksN' : s.enabled ? 'sg.on' : 'sg.off') : lost ? t('set.partFail') : '', run: () => show('signins') });
 
   return {
     load,
     /** The Accounts page with the row of the transfer: last, or on top while another computer waits for an answer. */
     withRow: (rows) => { const row = accountRow(); return s && s.enabled && s.asks.length ? [rows[0], row, ...rows.slice(1)] : [...rows, row]; },
     page: () => {
-      if (!s) return [{ key: 'wait', kind: 'info', label: t('set.d.working') }];
+      const bad = lost ? lostRows(t('sg.lost'), load, reading) : [];
+      if (!s) return lost ? bad : [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       const rows = [
         { key: 'intro', kind: 'info', label: t('sg.intro') },
+        ...bad,
         { key: 'on', kind: 'toggle', label: t('sg.switch'), desc: t('sg.switchHint'), on: s.enabled, run: flip },
       ];
       if (s.enabled) {

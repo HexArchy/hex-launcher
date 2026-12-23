@@ -67,6 +67,7 @@ export const state = {
   launchBig: false,    // started with --big-screen: Back on Home offers to leave the mode
   overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | artedit | saves | copies | folderscan | downloads
   downloads: { active: [], recent: [], speedBps: 0 },   // downloads_view / downloads-changed
+  dlRead: 'wait',      // the first downloads_view: wait | ok | lost
   dlStores: [],        // downloads_stores: what each store supports here
   prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
   card: null,          // the card of parts/prompt.js on screen

@@ -12,8 +12,8 @@ test('only existing commands have a limit', () => {
 
 test('nothing that changes something, or that a person answers, has a limit', () => {
   const acts = /^(set|install|remove|cancel|sign|sync|open|pick|add_|import|export|send|play|quit|clear|delete|create|join|separate|update|undo|save_|window|stage|refresh|start|haptic$)|_(set|pick|choose|create|restore|remove|install|request|switch|delete|cancel|answer|sign_in|import_\w+)$/;
-  assert.deepEqual(readNames().filter((n) => acts.test(n) && n !== 'play_history'), []);
-  for (const n of ['install', 'play', 'sign_in', 'downloads_request', 'folder_pick', 'saves_restore', 'backup_restore', 'refresh', 'get_library', 'get_settings', 'steam_switch', 'saves_pick_folder']) assert.equal(limitOf(n), 0, n);
+  assert.deepEqual(readNames().filter((n) => acts.test(n) && !['play_history', 'sync_status', 'signin_share_status'].includes(n)), []);
+  for (const n of ['install', 'play', 'sign_in', 'downloads_request', 'folder_pick', 'saves_restore', 'backup_restore', 'refresh', 'get_library', 'get_settings', 'steam_switch', 'saves_pick_folder', 'sync_now', 'sync_choose', 'sync_enable', 'signin_share_ask', 'signin_share_give', 'signin_share_folder']) assert.equal(limitOf(n), 0, n);
 });
 
 test('a silent command becomes a failure, an answer in time stays an answer', async () => {
