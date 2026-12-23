@@ -22,6 +22,8 @@ const EXIT_WAIT: Duration = Duration::from_secs(90);
 const EXIT_POLL: Duration = Duration::from_millis(500);
 /// A breath after the client is gone, before its files are touched.
 const SETTLE: Duration = Duration::from_secs(1);
+/// A client that leaves this many seconds after Hex gave up waiting still leaves because of Hex.
+const EXIT_LATE: i64 = 600;
 /// Free space left on the drive after a move.
 const SPARE: u64 = 512 << 20;
 
@@ -76,6 +78,8 @@ struct State {
     speed: HashMap<String, (u64, Instant, Option<f64>)>,
     view: DownloadsView,
     saved_key: String,
+    /// Clients that were asked to exit and did not in time, and when.
+    asked: HashMap<Source, i64>,
 }
 
 pub struct DownloadService {
@@ -157,7 +161,7 @@ impl DownloadService {
                 }
                 let (busy, waiting) = {
                     let s = me.lock();
-                    (s.op.is_some() || s.view.active.iter().any(|i| i.state.is_busy()), !s.saved.queue.is_empty())
+                    (s.op.is_some() || s.view.active.iter().any(|i| i.state.is_busy()), !s.saved.queue.is_empty() || !s.asked.is_empty())
                 };
                 me.sleep(interval(busy, waiting, me.host.game_running(), background()));
             }
@@ -398,8 +402,29 @@ impl DownloadService {
 
     // ---- polling
 
+    /// A client that left after all, too late for what it was asked for, is started again: the user had it running.
+    fn bring_back(&self) {
+        let (now, asked) = {
+            let s = self.lock();
+            if s.op.is_some() || s.asked.is_empty() {
+                return;
+            }
+            (self.host.now(), s.asked.clone())
+        };
+        for (source, at) in asked {
+            let left = !self.host.client_running(source);
+            if left || !(0..EXIT_LATE).contains(&(now - at)) {
+                self.lock().asked.remove(&source);
+            }
+            if left {
+                let _ = self.host.start_quiet(source);
+            }
+        }
+    }
+
     /// One look at every store.
     pub fn tick(&self) {
+        self.bring_back();
         for b in self.backends.iter().filter(|b| b.drives()) {
             b.keep(self.host.game_running() || (b.has_work() && self.host.game_running_now()));
         }
@@ -692,17 +717,19 @@ impl DownloadService {
         Ok(true)
     }
 
-    /// Asks the client to exit and waits until it is gone. Every check comes before this.
+    /// Asks the client to exit and waits until it is gone; it is never ended by force. Every check comes before this.
     fn exit(&self, s: Source) -> Result<(), DownloadIssue> {
         self.host.exit_client(s).map_err(|_| DownloadIssue::ClientDidNotClose)?;
         let mut waited = Duration::ZERO;
         while self.host.client_running(s) {
             if waited >= EXIT_WAIT {
+                self.lock().asked.insert(s, self.host.now());
                 return Err(DownloadIssue::ClientDidNotClose);
             }
             self.host.wait(EXIT_POLL);
             waited += EXIT_POLL;
         }
+        self.lock().asked.remove(&s);
         self.host.wait(SETTLE);
         Ok(())
     }
@@ -906,6 +933,7 @@ mod tests {
         calls: Mutex<Vec<String>>,
         /// Runs while the client is on its way out.
         on_exit: Mutex<Option<Box<dyn FnMut() + Send>>>,
+        clock: std::sync::atomic::AtomicI64,
     }
     impl Fake {
         fn new() -> Fake {
@@ -918,6 +946,7 @@ mod tests {
                 polls: 0.into(),
                 calls: Mutex::default(),
                 on_exit: Mutex::default(),
+                clock: 1000.into(),
             }
         }
         fn log(&self, s: &str) {
@@ -970,7 +999,7 @@ mod tests {
             self.log(&format!("finished {}", i.id));
         }
         fn now(&self) -> i64 {
-            1000
+            self.clock.load(Ordering::SeqCst)
         }
     }
 
@@ -1041,6 +1070,29 @@ mod tests {
         assert_eq!(f.calls(), "exit");
         assert_eq!(s.view().recent[0].issue, Some(DownloadIssue::ClientDidNotClose));
         assert!(!d.0.join("steam/steamapps/appmanifest_77.acf").exists());
+    }
+
+    #[test]
+    fn a_client_that_leaves_too_late_comes_back_once() {
+        for (after, back) in [(30, true), (2 * EXIT_LATE, false)] {
+            let d = Dir::new("svc");
+            let (f, s) = service(&d, Fake { stuck: true, ..Fake::new() });
+            s.request(game(&d)).unwrap();
+            s.run_next();
+            s.tick();
+            assert_eq!(f.calls(), "exit", "it still runs");
+            stayed(&d);
+            f.clock.fetch_add(after, Ordering::SeqCst);
+            s.tick();
+            f.running.store(false, Ordering::SeqCst);
+            s.tick();
+            assert_eq!(f.calls(), if back { "exit,start" } else { "exit" });
+            stayed(&d);
+            // closed by the user now
+            f.running.store(false, Ordering::SeqCst);
+            s.tick();
+            assert_eq!(f.calls(), if back { "exit,start" } else { "exit" });
+        }
     }
 
     #[test]
