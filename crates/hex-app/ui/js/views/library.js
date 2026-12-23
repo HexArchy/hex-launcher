@@ -47,6 +47,7 @@ export function mountLibrary(root) {
   const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId, decorate: drawMark });
   let list = [];
   let emptyAct = null;
+  let lastIdx = 0;   // where the focus was, for when its game disappears
 
   /** The check mark of a tile; it exists only while games are being chosen. */
   function drawMark(el, g) {
@@ -114,17 +115,19 @@ export function mountLibrary(root) {
   }
 
   function rebuild(top) {
-    const at = top ? 0 : Math.max(0, idx());
     list = libraryGames();
     vg.setList(list, { top });
     drawEmpty();
     // only what is on the screen can be chosen: nothing unseen is changed
     if (state.sel && state.sel.size) { const ids = new Set(list.map((g) => g.id)), kept = [...state.sel].filter((id) => ids.has(id)); if (kept.length < state.sel.size) setSelection(kept); }
-    if (list.length && idx() < 0) set({ libFocusId: list[Math.min(at, list.length - 1)].id });   // the focused game left the list (hidden): stay where it was
+    // the focused game left the list (hidden, removed): its place goes to the next one; a new list (no id) starts at the top
+    if (list.length && idx() < 0) set({ libFocusId: list[state.libFocusId ? Math.min(lastIdx, list.length - 1) : 0].id });
+    lastIdx = Math.max(0, idx());
     vg.paintFocus(state.libFocusId);
   }
   function paintFocus(scrollTo) {
     if (scrollTo) vg.reveal(idx());
+    lastIdx = Math.max(0, idx());
     vg.paintFocus(state.libFocusId);
   }
   function paintHead() {

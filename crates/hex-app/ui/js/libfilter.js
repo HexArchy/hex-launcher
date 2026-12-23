@@ -1,9 +1,9 @@
 // Library filters: genre (from Steam appdetails that are already cached), play status, collection, title text.
 // One sheet (parts/filtersheet.js with a custom spec), one short summary on the screen, one reset. No DOM here except the sheet spec.
 import { api } from './ipc.js';
-import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById } from './state.js';
+import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames } from './state.js';
 import { sourceShort } from './util.js';
-import { lang, t } from './i18n.js';
+import { lang, t, plural } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openFilters, closeFilters } from './parts/filtersheet.js';
 import { askText } from './parts/ask.js';
@@ -130,6 +130,7 @@ const spec = {
   get title() { return t('lf.title'); },
   get hint() { return t('lf.hint'); },
   defaults: () => ({ ...NO_FILTER(), launcher: null }),
+  showText: ({ launcher, ...f }) => { const n = libraryGames({ ...NO_FILTER(), ...f }, launcher).length; return n ? t('sheet.showN', { n: `${n} ${plural('u.gameSee', n)}` }) : t('sheet.showNone'); },
   rows: (draft, { choice }) => [...sheetRows(draft, choice, false),
     { id: 'save', label: t('sc.save'), kind: 'text', value: () => '', edit: async () => {
       const { launcher, ...f } = draft;
