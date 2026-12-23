@@ -47,7 +47,7 @@ function art(w, h, i, title) {
     `<stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
     `<rect width="${w}" height="${h}" fill="url(#g)"/>` +
     `<circle cx="${w * 0.72}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.28}" fill="#fff" opacity=".10"/>` +
-    `<text x="${w * 0.08}" y="${h * 0.9}" font-family="Segoe UI" font-weight="700" font-size="${Math.round(h / 12)}" fill="#fff" opacity=".85">${title.replace(/&/g, '&amp;')}</text></svg>`;
+    `<text x="${w * 0.08}" y="${h * 0.9}" font-family="Segoe UI, system-ui, sans-serif" font-weight="700" font-size="${Math.round(h / 12)}" fill="#fff" opacity=".85">${title.replace(/&/g, '&amp;')}</text></svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
