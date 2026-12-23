@@ -134,7 +134,7 @@ impl Room {
     }
 
     /// The hall: eight crossed echoes that lose their brightness, then level and clean ends.
-    fn close(self, wet: f32, tail: f32, peak_db: f32) -> Vec<Frame> {
+    fn close(self, wet: f32, tail: f32, level: f32) -> Vec<Frame> {
         const LEN: [usize; 8] = [1423, 1777, 2137, 2521, 2957, 3389, 3761, 4241];
         let mut lines: Vec<(Vec<f32>, usize, f32)> = LEN.iter().map(|&n| (vec![0.0; n], 0, 0.0)).collect();
         let gains: Vec<f32> = LEN.iter().map(|&n| 10f32.powf(-3.0 * n as f32 / RATE as f32 / tail)).collect();
@@ -173,11 +173,43 @@ impl Room {
                 *x = (*x - dc[c]) * env;
             }
         }
+        // by loudness, not by the highest sample: two sounds with the same peak can be far apart for the ear
         let peak = out.iter().flatten().fold(1e-9f32, |m, x| m.max(x.abs()));
-        let g = 10f32.powf(peak_db / 20.0) / peak;
+        let g = 10f32.powf((level - loudness(&out)) / 20.0).min(10f32.powf(PEAK / 20.0) / peak);
         out.iter_mut().flatten().for_each(|x| *x *= g);
         out
     }
+}
+
+/// No sound is higher than this, in decibels of full scale.
+const PEAK: f32 = -10.0;
+/// How loud each kind of sound is, in LUFS: the opening and the finish lead, steps stay under them, moving about is hardly more than a hint.
+const LOUD: f32 = -19.5;
+const STEP: f32 = -26.0;
+const PRESS: f32 = -29.0;
+const FOCUS: f32 = -38.0;
+
+/// The loudest 0.4 s, weighted like the ear hears (ITU-R BS.1770, at 48 kHz).
+fn loudness(v: &[Frame]) -> f32 {
+    const SHELF: [f32; 5] = [1.535_124_9, -2.691_696_2, 1.198_392_8, -1.690_659_3, 0.732_480_8];
+    const HIGH: [f32; 5] = [1.0, -2.0, 1.0, -1.990_047_5, 0.990_072_25];
+    let mut power = vec![0.0f32; v.len()];
+    for side in 0..2 {
+        let mut mem = [[0.0f32; 2]; 2];
+        for (p, f) in power.iter_mut().zip(v) {
+            let mut x = f[side];
+            for (m, c) in mem.iter_mut().zip([SHELF, HIGH]) {
+                let y = c[0] * x + m[0];
+                m[0] = c[1] * x - c[3] * y + m[1];
+                m[1] = c[2] * x - c[4] * y;
+                x = y;
+            }
+            *p += x * x;
+        }
+    }
+    let block = RATE * 2 / 5;
+    let best = (0..v.len()).step_by(block / 4).map(|i| power[i..(i + block).min(v.len())].iter().sum::<f32>()).fold(1e-12, f32::max);
+    -0.691 + 10.0 * (best / block as f32).log10()
 }
 
 fn smooth_end(t: f32) -> f32 {
@@ -204,20 +236,22 @@ pub fn render(s: Sound) -> Vec<Frame> {
             for (i, (n, a)) in [(-12.0, 0.15), (0.0, 0.21), (7.0, 0.20), (14.0, 0.21), (16.0, 0.15), (19.0, 0.15)].into_iter().enumerate() {
                 r.glass(LOCK + 0.012 * i as f32, n, a, 1.9, [-0.1, 0.1, -0.4, 0.4, -0.6, 0.6][i]);
             }
-            r.close(0.55, 3.4, -11.0)
+            r.close(0.55, 3.4, LOUD)
         }
         Sound::Focus => {
             let mut r = Room::new(0.55);
             r.glass(0.0, 19.0, 0.2, 0.055, 0.0);
             r.glass(0.0, 7.0, 0.12, 0.04, 0.0);
-            r.close(0.35, 0.7, -29.0)
+            r.close(0.35, 0.7, FOCUS)
         }
         Sound::Press => {
             let mut r = Room::new(1.5);
             r.tone(0.0, 110.0, 0.35, 0.004, 0.05, 0.0, 0.2, 0.0);
             r.glass(0.0, 7.0, 0.30, 0.22, -0.15);
             r.glass(0.055, 14.0, 0.26, 0.40, 0.15);
-            r.close(0.45, 1.5, -19.0)
+            // the finger on the glass
+            r.air(0.0, 0.16, 0.006, 0.07, 1500.0, 6500.0);
+            r.close(0.45, 1.5, PRESS)
         }
         Sound::Milestone(i) => {
             let n = [0.0, 2.0, 4.0, 7.0, 9.0][(i as usize).min(4)];
@@ -226,7 +260,10 @@ pub fn render(s: Sound) -> Vec<Frame> {
             r.glass(0.0, n, 0.26, 0.9, -0.2);
             r.glass(0.03, n + 12.0, 0.16, 0.7, 0.25);
             r.glass(0.06, n + 19.0, 0.05, 0.5, -0.4);
-            r.close(0.55, 2.4, -19.0)
+            // each piece shines a little brighter than the one before
+            r.glass(0.09, n + 31.0, 0.022, 0.35, 0.5);
+            r.air(0.0, 0.10, 0.02, 0.22, 1200.0, 6000.0);
+            r.close(0.55, 2.4, STEP)
         }
         Sound::Finish => {
             let mut r = Room::new(7.0);
@@ -246,14 +283,18 @@ pub fn render(s: Sound) -> Vec<Frame> {
             {
                 r.glass(at + 0.016 * i as f32, n, a, 2.3, [-0.1, 0.2, -0.4, 0.4, -0.6, 0.6, 0.0, -0.3][i]);
             }
-            r.close(0.6, 3.8, -11.0)
+            r.close(0.6, 3.8, LOUD)
         }
         Sound::Error => {
             let mut r = Room::new(2.4);
             r.pad(0.0, -15.0, 0.16, 0.05, 0.55);
             r.glass(0.0, -3.0, 0.26, 0.45, -0.15);
             r.glass(0.19, -7.0, 0.30, 0.75, 0.15);
-            r.close(0.5, 2.0, -18.0)
+            // an octave higher too: small loudspeakers have no bass
+            r.glass(0.0, 9.0, 0.10, 0.35, 0.2);
+            r.glass(0.19, 5.0, 0.13, 0.5, -0.2);
+            r.air(0.0, 0.08, 0.02, 0.18, 900.0, 3500.0);
+            r.close(0.5, 2.0, STEP)
         }
     }
 }
@@ -282,6 +323,20 @@ mod tests {
             let mean: f32 = v.iter().map(|f| f[0]).sum::<f32>() / v.len() as f32;
             assert!(mean.abs() < 1e-3, "{s:?}: offset {mean}");
         }
+    }
+
+    #[test]
+    fn the_family_keeps_its_order_of_loudness() {
+        let l = |s| loudness(&render(s));
+        let opening = l(Sound::Opening);
+        assert!((l(Sound::Finish) - opening).abs() < 1.0);
+        for i in 0..5 {
+            let d = opening - l(Sound::Milestone(i));
+            assert!((5.5..7.5).contains(&d), "{i}: {d}");
+        }
+        assert!((5.5..7.5).contains(&(opening - l(Sound::Error))));
+        assert!((8.5..10.5).contains(&(opening - l(Sound::Press))));
+        assert!((17.0..20.0).contains(&(opening - l(Sound::Focus))));
     }
 
     #[test]

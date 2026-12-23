@@ -295,6 +295,29 @@ pub fn main() {
                 };
                 wav(&dir.join(format!("{n}.wav")), &v);
             }
+            // all of them in the order of an installation, for listening: 20 seconds
+            use hex_setup::show::Sound::{Error, Finish, Focus, Milestone, Opening, Press};
+            let rate = hex_setup::synth::RATE as f32;
+            let mut mix = vec![[0.0f32; 2]; (20.0 * rate) as usize];
+            for (at, s) in [
+                (0.0, Opening),
+                (4.2, Focus),
+                (4.7, Focus),
+                (5.3, Press),
+                (6.8, Milestone(0)),
+                (7.9, Milestone(1)),
+                (9.0, Milestone(2)),
+                (10.1, Milestone(3)),
+                (11.2, Milestone(4)),
+                (12.4, Finish),
+                (17.9, Error),
+            ] {
+                for (o, v) in mix[(at * rate) as usize..].iter_mut().zip(hex_setup::synth::render(s)) {
+                    o[0] += v[0];
+                    o[1] += v[1];
+                }
+            }
+            wav(&dir.join("all-in-order.wav"), &mix);
         }
         _ => panic!("opening | finish | screens | sounds | art | update | film"),
     }
