@@ -4,7 +4,7 @@ import { api, onCustomDrop } from './ipc.js';
 import { state, gameById } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
-import { openArtPick } from './views/artpick.js';
+import { openArtPick } from './open.js';
 import { openMenu } from './parts/menu.js';
 
 /** Picture lookup for a game that was just added: an exact title match is linked silently; otherwise the pick screen opens. */

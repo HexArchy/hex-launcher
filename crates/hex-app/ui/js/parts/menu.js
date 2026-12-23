@@ -3,7 +3,7 @@ import { h } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, STATUSES } from '../state.js';
 import { sourceApp } from '../util.js';
-import { openManage } from '../views/manage.js';
+import { openManage } from '../open.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
