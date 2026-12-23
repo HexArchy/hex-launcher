@@ -80,14 +80,8 @@ pub fn measure(root: &Path, gate: &mut dyn FnMut() -> Gate) -> Option<Measured> 
     Some(out)
 }
 
-#[cfg(unix)]
 fn first_link(m: &std::fs::Metadata, seen: &mut HashSet<(u64, u64)>) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    m.nlink() < 2 || seen.insert((m.dev(), m.ino()))
-}
-#[cfg(not(unix))]
-fn first_link(_: &std::fs::Metadata, _: &mut HashSet<(u64, u64)>) -> bool {
-    true
+    hex_platform::files::link_id(m).is_none_or(|id| seen.insert(id))
 }
 
 // ---- cache ---------------------------------------------------------------------------------------------------------------------------

@@ -7,8 +7,12 @@
 
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
+use crate::clouds::{self, CloudFolder, CloudFolders, Sources};
+use crate::desk::{Clipboard, Dialogs, Files, Picture, Tone, Window};
 use crate::error::{PlatformError, Reason, Result};
+use crate::folders::{self, KnownFolders, UserFolders};
 use crate::keyring_store::KeyringStore;
+use crate::macos_desk::{open_panel, Pick};
 use crate::paths::{resolve, FixedPaths, PathEnv};
 use crate::platform::{Os, Parts};
 use crate::secret::KeySealer;
@@ -41,8 +45,13 @@ pub fn parts() -> Parts {
         audio: Arc::new(crate::couch_macos::OsaAudio),
         power: Arc::new(crate::couch_macos::MacPower),
         status: Arc::new(crate::couch_macos::MacStatus),
-        windows: Arc::new(Unsupported(Reason::NotImplemented)),
+        folders: Arc::new(MacFolders),
+        clouds: Arc::new(MacClouds),
+        dialogs: Arc::new(MacDialogs),
+        clipboard: Arc::new(MacClipboard),
+        windows: Arc::new(crate::clientwin_macos::MacWindows),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
+        steam: Arc::new(crate::steam_macos::MacSteam),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
         tray: Support::Full,
     }
@@ -57,6 +66,82 @@ fn gamepad() -> Arc<dyn GamepadIo> {
     Arc::new(Unsupported(Reason::NotImplemented))
 }
 
+// ---- folders, dialogs, clipboard -----------------------------------------------------------------------------------------------------
+
+pub struct MacFolders;
+
+impl UserFolders for MacFolders {
+    fn known(&self) -> KnownFolders {
+        folders::macos(folders::process_env("HOME"))
+    }
+}
+
+pub struct MacClouds;
+
+impl CloudFolders for MacClouds {
+    fn system_cloud(&self) -> Option<&'static str> {
+        Some("iCloud Drive")
+    }
+    fn may_look(&self) -> bool {
+        false
+    }
+    fn find(&self) -> Vec<CloudFolder> {
+        clouds::find(Os::Macos, &Sources { folders: MacFolders.known(), ..Default::default() })
+    }
+}
+
+pub struct MacDialogs;
+
+/// AppKit shows panels on the main thread only.
+fn panel(window: &Window, title: &str, what: Pick) -> Result<Option<PathBuf>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let title = title.to_string();
+    let gone = || PlatformError::Other("the window is gone".into());
+    let sent = (window.on_main)(Box::new(move || {
+        let _ = tx.send(open_panel(&title, what));
+    }));
+    if !sent {
+        return Err(gone());
+    }
+    rx.recv().map_err(|_| gone())
+}
+
+impl Dialogs for MacDialogs {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn message(&self, tone: Tone, ask: bool, text: &str) -> Option<bool> {
+        let ru = MacSystem.language() == "ru";
+        let buttons = match (ask, ru) {
+            (false, _) => ("OK", None),
+            (true, true) => ("Да", Some("Нет")),
+            (true, false) => ("Yes", Some("No")),
+        };
+        crate::macos_desk::message(tone, text, buttons)
+    }
+    fn pick_folder(&self, window: &Window, title: &str) -> Result<Option<PathBuf>> {
+        panel(window, title, Pick::Folder)
+    }
+    fn pick_file(&self, window: &Window, title: &str, _: &str, files: Files) -> Result<Option<PathBuf>> {
+        let what = match files {
+            Files::Games => Pick::Game,
+            Files::Pictures => Pick::Picture,
+        };
+        panel(window, title, what)
+    }
+}
+
+pub struct MacClipboard;
+
+impl Clipboard for MacClipboard {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn copy_file(&self, _: &Window, path: &Path, _: &dyn Fn() -> Option<Picture>) -> Result<()> {
+        crate::macos_desk::copy_file(path).map_err(PlatformError::Other)
+    }
+}
+
 // ---- launching -----------------------------------------------------------------------------------------------------------------------
 
 pub struct OpenLauncher;
@@ -65,6 +150,16 @@ pub struct OpenLauncher;
 fn quit_app(pid: u32) -> bool {
     use objc2_app_kit::NSRunningApplication;
     i32::try_from(pid).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier).is_some_and(|a| a.terminate())
+}
+
+/// `open` shows a plain folder, but starts an app, runs a script and hands a package to its program. Those are only shown in
+/// their folder: "Open folder" of a game must never start it.
+fn is_plain_folder(path: &Path) -> bool {
+    const PACKAGES: [&str; 10] = ["app", "appex", "bundle", "pkg", "mpkg", "prefpane", "workflow", "action", "saver", "plugin"];
+    // a link is judged by what it leads to
+    let Ok(real) = path.canonicalize() else { return false };
+    let named = |p: &Path| p.extension().and_then(|e| e.to_str()).is_some_and(|e| PACKAGES.contains(&e.to_ascii_lowercase().as_str()));
+    real.is_dir() && !named(path) && !named(&real) && !real.join("Contents/Info.plist").exists()
 }
 
 /// `ps -axww -o pid=,comm=` lines: `  412 /Applications/Steam.app/Contents/MacOS/steam_osx`.
@@ -91,6 +186,9 @@ impl ProcessLauncher for OpenLauncher {
         unix::run_detached("/usr/bin/open", &[OsStr::new(uri)])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
+        if !is_plain_folder(path) {
+            return self.reveal(path);
+        }
         unix::run_detached("/usr/bin/open", &[path.as_os_str()])
     }
     fn reveal(&self, path: &Path) -> Result<()> {
@@ -186,6 +284,15 @@ impl SystemInfo for MacSystem {
     fn text_scale(&self) -> u32 {
         let v = unix::run_capture("/usr/bin/defaults", &["read", "com.apple.universalaccess", "FontSizeCategory"], Duration::from_secs(3));
         v.map_or(100, |t| parse_text_size(&t))
+    }
+    /// The host name of a Mac changes with the network; this one is set in System Settings.
+    fn computer_name(&self) -> String {
+        static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let ask = || {
+            let n = unix::run_capture("/usr/sbin/scutil", &["--get", "ComputerName"], Duration::from_secs(3)).unwrap_or_default();
+            Some(n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Mac".into())
+        };
+        NAME.get_or_init(ask).clone()
     }
     fn os_line(&self) -> String {
         let v = unix::run_capture("/usr/bin/sw_vers", &["-productVersion"], Duration::from_secs(3)).map(|s| s.trim().to_string()).unwrap_or_default();
@@ -283,6 +390,23 @@ mod hid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_plain_folders_are_opened() {
+        let d = std::env::temp_dir().join(format!("hex-open-{}", std::process::id()));
+        for sub in ["Portal 2.0", "Game.app/Contents", "GAME.APP", "Renamed/Contents", "Game.app/Contents/Data"] {
+            std::fs::create_dir_all(d.join(sub)).unwrap();
+        }
+        std::fs::write(d.join("Renamed/Contents/Info.plist"), "").unwrap();
+        std::fs::write(d.join("run.command"), "").unwrap();
+        std::os::unix::fs::symlink(d.join("Game.app"), d.join("link")).unwrap();
+        let ok = |s: &str| is_plain_folder(&d.join(s));
+        assert!(ok("Portal 2.0") && ok("Game.app/Contents/Data"));
+        for bad in ["Game.app", "Game.app/", "GAME.APP", "Renamed", "run.command", "link", "gone"] {
+            assert!(!ok(bad), "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn ps_output_is_parsed() {

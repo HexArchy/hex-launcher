@@ -491,7 +491,7 @@ Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<ap
   window title come from the real current URL. Captures (page-helper bridge, GOG redirect) are https-only and carry a per-window nonce (`n=`; GOG: `state`, which must come back unchanged), so a script of another page on an allowed host cannot hand Hex a foreign code. (GOG's `state` is in the sign-in URL, so a script on a GOG page that carries it could read it; the store's own pages are trusted that far, as the Epic and EA helper pages are.)
 * Sign-out generation (`Accounts::epoch`): `sign_out_keys` bumps it under the vault lock; a running sync or sign-in window stores nothing afterwards (`Cancelled`). One sync per store (`sync_lock`); sign-out waits for it, then clears the owned layer and removes the profile. If the profile folder cannot be removed the card says so and the next sign-in refuses to start on it (`purge_stale_profile`, also run at start). Epic's access token is also ended on the server (best effort).
 * Sign-in transfer to the user's other computer (`handover`, `signins.rs`, off by default; design and limits in `docs/SIGNIN-TRANSFER.md`): a key is never
-  copied, the other device gets a second session of its own or a note to sign in by hand. Files in `<folder>/hex-signin/`, state in `accounts.dat`, switch and folder in
+  copied, the other device gets a second session of its own or a note to sign in by hand. Files in `<folder>/Hex Launcher/Sign-in/`, state in `accounts.dat`, switch and folder in
   `signin-share.json`. Commands `signin_share_status|enable|folder|find|ask|cancel|give|ignore|unlink|skip`, event `signin-share-changed`. No answer holds a key; `status` holds the code of the open request, for this window only.
 * Degraded fetches (`Owned.complete == false`: Steam userdata fallback, failed Epic catalog chunks, GOG lookups, EA paging cut, empty list) are merged with `Store::merge_owned` (add/update only), never `set_owned`. Layer merge takes the larger playtime / last_played.
 * Card errors are short codes (`AccError::code`: network, rate-limited, ea-site-changed, sync-failed, sync-partial, session-expired, profile-locked, ...); the UI shows them on every state. Steam/EA `NeedsSession` only marks the account expired when the store was reachable and the profile has no session; offline is a soft `network` note.
@@ -760,7 +760,7 @@ Game saves are another feature; the two are named apart in the UI.
 | Command | Args | Returns |
 |---|---|---|
 | `backup_create` | none | file name |
-| `backup_list` | none | `{name, at, size, auto}[]`, newest first |
+| `backup_list` | none | `{name, at, size, auto, shared}[]`, newest first |
 | `backup_preview` | `name` | what is inside, `merge` and `replace` effects (`own`: the own games that are new or would start something else, each with program and arguments, shown before the restore button); rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
 | `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
 | `backup_open_folder` | none | opens the folder |
@@ -769,8 +769,13 @@ Game saves are another feature; the two are named apart in the UI.
 
 Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pure functions (and a simulation of three PCs), `hex-app/src/sync.rs` the files and the timing.
 
-- `<chosen folder>/hex-sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
-  are left out until the next run; conflicted copies merge without effect.
+- The folders on offer come from `platform::get().clouds()`, the cloud of the system first (iCloud Drive on a Mac, OneDrive on Windows; Linux has none of its own). Hex signs in nowhere: the cloud's own program moves the files.
+- `<chosen folder>/Hex Launcher/Sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
+  are left out until the next run; conflicted copies merge without effect,
+  also those in a doubled folder (`Hex Launcher 2`). A file that is still in the cloud (cloud-only on Windows, dataless or an `.icloud` stub on a Mac) is requested, counted as `away` and never read as empty. `syncfolder.rs` reads on a
+  thread of its own with a time limit: a hanging drive holds up nothing.
+- With `sync_backups` on, backups are copied to `<chosen folder>/Hex Launcher/Backups` (each PC a weekly one, its last five kept). `backup_list` shows them with `shared: true`. Copies of game saves do not go there.
+- Names are compared in NFC, because a Mac may hand them out decomposed.
 - `<profile>/sync.json` is this PC's config (`enabled, folder, device, ...`), `<profile>/library-sync.json` the replica: the merged state plus what the library looked like after the last run.
   A difference from that is an edit of the user. `syncRev` in `library.json` tells whether the library belongs to the replica; an older or reset library only gets filled, it deletes nothing.
 - Values are registers `[ms, device, value]`, the last change wins and is always stamped after the value it replaces; deletions are kept as `null`. Play time = union of sessions + the larger time without sessions.
@@ -781,10 +786,11 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 
 | Command | Args | Returns |
 |---|---|---|
-| `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, newer, suggestions}` |
+| `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, away, newer, suggestions, backups, turnOn, noCloud}` |
 | `sync_choose` | `path` (one of `suggestions`) or null for the system dialog, `title` | the status; turns sync on |
 | `sync_enable` | `on` | the status |
 | `sync_now` | none | the status |
+| `sync_backups` | `on` | the status; keeps backups in the folder too |
 
 Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Event `sync-changed` (no payload): a run started or ended.
 

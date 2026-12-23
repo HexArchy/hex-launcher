@@ -7,6 +7,7 @@ import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
+import * as linux from './i18nlinux.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -242,7 +243,7 @@ const ru = {
   // store extras (0.3)
   'store.importLink': 'Импорт по ссылке', 'store.importLinkTitle': 'Импорт списка желаемого по ссылке', 'store.importLinkHint': 'Вставьте ссылку на профиль Steam, SteamID или имя из адреса профиля. Список должен быть открыт для всех. Входить в аккаунт не нужно.', 'store.importDo': 'Импортировать',
   'store.importBadLink': 'Не удалось распознать профиль: проверьте ссылку',
-  'ask.ok': 'Готово', 'ask.cancel': 'Отмена',
+  'ask.ok': 'Готово', 'ask.cancel': 'Отмена', 'pick.here': 'Выбрать эту папку', 'pick.up': 'На папку выше',
   'store.targetTitle': 'Ждать цену не выше', 'store.targetSet0': 'Ждать цену ниже…', 'store.targetChange': 'Цель: {price}. Изменить…', 'store.targetNote': 'Ждать ≤ {price}',
   'store.targetCut': '{price}  (−{n}%)', 'store.targetClear': 'Убрать цель', 'store.targetNoPrice': 'У игры пока нет цены, поставить цель нельзя',
   'store.targetSet': 'Скажу, когда цена будет не выше {price}', 'store.targetCleared': 'Цель убрана', 'store.targetReached': 'Цель достигнута', 'store.targetHint': 'Придёт уведомление, когда цена опустится до цели',
@@ -293,7 +294,7 @@ const ru = {
   'theme.dark': 'Тёмная', 'theme.graphite': 'Графит', 'theme.black': 'Чёрная',
   'accent.white': 'Белый', 'accent.silver': 'Серебро', 'accent.grey': 'Серый',
   'set.w.tray': 'Работать в трее', 'set.w.trayHint': 'Кнопка «закрыть» прячет окно в трей; выйти можно из меню значка',
-  'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)',
+  'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)', 'set.w.miniHintBar': 'Окно не появится при старте, только на панели задач',
   'set.w.big': 'Открывать в режиме большого экрана', 'set.w.bigHint': 'При каждом запуске, как на консоли; вместе с автозапуском — сразу после входа в систему',
   'set.w.bigPad': 'Большой экран при подключении геймпада', 'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно спрятано в трей',
   'set.cat.gamepad': 'Геймпад', 'set.cat.gamepadHint': 'Вибрация и подсветка',
@@ -313,7 +314,7 @@ const ru = {
   'bk.head': 'Резервные копии', 'bk.headOther': 'Кэш и диагностика', 'bk.make': 'Создать копию', 'bk.makeHint': 'Избранное, статусы, коллекции, время в играх, свои игры, названия и картинки, желаемое и настройки. Паролей, ключей и входов в аккаунты в копии нет',
   'bk.made': 'Копия создана', 'bk.makeFail': 'Не удалось создать копию', 'set.cat.restore': 'Восстановить из копии', 'bk.restoreHint': 'Сначала покажу, что в копии и что изменится',
   'bk.intro': 'Копия с другого ПК? Положите её файл в папку копий, и она появится здесь.', 'bk.none': 'Копий пока нет. Файл с другого ПК положите в папку копий, и он появится здесь.',
-  'bk.auto': 'Автоматическая, перед изменениями', 'bk.byYou': 'Создана вами', 'bk.folder': 'Открыть папку копий', 'bk.folderHint': 'Чтобы перенести файл на другой ПК или с него',
+  'bk.auto': 'Автоматическая, перед изменениями', 'bk.shared': 'В общей папке', 'bk.byYou': 'Создана вами', 'bk.folder': 'Открыть папку копий', 'bk.folderHint': 'Чтобы перенести файл на другой ПК или с него',
   'bk.reading': 'Читаю копию…', 'bk.from': 'Версия Hex: {v}', 'bk.profile': 'профиль: {n}', 'bk.oldFile': 'Копия старой версии Hex', 'bk.kb': '{n} КБ', 'bk.count': '{n} {w}', 'u.collection': 'коллекция|коллекции|коллекций',
   'bk.p.library': 'Библиотека', 'bk.p.settings': 'Настройки', 'bk.p.settingsHint': 'Заменят нынешние. Обои и автозапуск останутся как есть', 'bk.p.wishlist': 'Желаемое', 'bk.p.options': 'Параметры запуска и экрана',
   'bk.fav': 'в избранном: {n}', 'bk.status': 'со статусом: {n}', 'bk.played': 'сыграно: {t}', 'bk.custom': 'своих игр: {n}', 'bk.customMissing': 'нет на этом ПК: {n}', 'bk.looks': 'своё название или картинки: {n}', 'bk.looksMissing': 'картинок нет в копии: {n}',
@@ -328,6 +329,11 @@ const ru = {
   'sync.folder': 'Папка', 'sync.now': 'Синхронизировать сейчас', 'sync.nowHint': 'Hex делает это сам: после запуска, после изменений и при выходе', 'sync.last': 'в последний раз: {d}',
   'sync.pcs': 'ПК с этой папкой', 'sync.here': 'Этот ПК', 'sync.seen': 'Последние изменения: {d}', 'sync.alone': 'Других ПК пока нет. Включите синхронизацию на втором ПК и выберите там ту же папку.',
   'sync.waiting': 'Файлов, которые пока не прочитать: {n}. Скорее всего, они ещё копируются, попробую позже.', 'sync.newer': 'На другом ПК более новая версия Hex. Обновите лаунчер здесь.',
+  'sync.away': 'Файлов, которые облако ещё не скачало на этот ПК: {n}. Я попросил их скачать и учту, когда они появятся.', 'sync.inUse': 'здесь уже есть библиотека Hex',
+  'sync.turnOn': 'Проще всего включить {name} в системе: после этого папка появится здесь сама. Подойдёт и любая другая общая папка.',
+  'sync.noCloud': 'Общую папку удобно держать в Syncthing или Nextcloud: оба бесплатны и работают на Windows, macOS и Linux. Подойдёт и сетевой диск.',
+  'sync.backups': 'Хранить в этой папке и резервные копии',
+  'sync.backupsHint': 'Каждая копия, которую вы делаете, и ещё одна раз в неделю. Пригодятся, если этот диск сломается',
   'sync.note': 'Настройки, желаемое, сохранения игр и пароли не синхронизируются. Входы в магазины переносятся отдельно: Настройки, Аккаунты. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
   'sync.e.noFolder': 'Папка сейчас недоступна. Данные здесь целы, попробую позже', 'sync.e.noWrite': 'Не получается записать в папку. Проверьте права и свободное место', 'sync.e.safety': 'Не удалось сделать резервную копию, поэтому синхронизация не началась', 'sync.e.inHex': 'Это папка самого Hex. Выберите другую', 'sync.e.otherProfile': 'Эту папку уже использует другой профиль. Выберите другую', 'sync.e.failed': 'Не получилось. Данные здесь целы, попробую позже',
   'bk.e.tooBig': 'Файл слишком большой для копии Hex', 'bk.e.damaged': 'Файл повреждён или скопирован не до конца. Ничего не изменилось', 'bk.e.notOurs': 'Это не копия Hex Launcher', 'bk.e.newer': 'Копия сделана более новой версией Hex. Обновите лаунчер', 'bk.e.unreadable': 'Не удалось открыть файл', 'bk.e.safety': 'Не удалось сохранить копию нынешних данных, поэтому ничего не изменилось', 'bk.e.failed': 'Не получилось. Все данные остались прежними',
@@ -849,7 +855,7 @@ const en = {
   // store extras (0.3)
   'store.importLink': 'Import by link', 'store.importLinkTitle': 'Import a wishlist by link', 'store.importLinkHint': 'Paste a Steam profile link, a SteamID or the name from the profile address. The list must be public. No sign-in needed.', 'store.importDo': 'Import',
   'store.importBadLink': 'Could not recognise that profile: check the link',
-  'ask.ok': 'Done', 'ask.cancel': 'Cancel',
+  'ask.ok': 'Done', 'ask.cancel': 'Cancel', 'pick.here': 'Choose this folder', 'pick.up': 'One folder up',
   'store.targetTitle': 'Wait for a price of', 'store.targetSet0': 'Wait for a lower price…', 'store.targetChange': 'Target: {price}. Change…', 'store.targetNote': 'Wait for ≤ {price}',
   'store.targetCut': '{price}  (−{n}%)', 'store.targetClear': 'Remove the target', 'store.targetNoPrice': 'The game has no price yet, so no target can be set',
   'store.targetSet': 'I will tell you when the price is {price} or lower', 'store.targetCleared': 'Target removed', 'store.targetReached': 'Target reached', 'store.targetHint': 'You get a notification when the price drops to the target',
@@ -900,7 +906,7 @@ const en = {
   'theme.dark': 'Dark', 'theme.graphite': 'Graphite', 'theme.black': 'Black',
   'accent.white': 'White', 'accent.silver': 'Silver', 'accent.grey': 'Grey',
   'set.w.tray': 'Run in the tray', 'set.w.trayHint': 'The close button hides the window to the tray; quit from the icon menu',
-  'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)',
+  'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)', 'set.w.miniHintBar': 'No window at start, only on the taskbar',
   'set.w.big': 'Open in big-screen mode', 'set.w.bigHint': 'At every start, like a console; with autostart, right after you sign in',
   'set.w.bigPad': 'Big screen when a controller connects', 'set.w.bigPadHint': 'The window opens full screen, even from the tray',
   'set.cat.gamepad': 'Gamepad', 'set.cat.gamepadHint': 'Vibration and light',
@@ -920,7 +926,7 @@ const en = {
   'bk.head': 'Backups', 'bk.headOther': 'Cache and diagnostics', 'bk.make': 'Create a backup', 'bk.makeHint': 'Favourites, statuses, collections, play time, games, names and pictures you added, wishlist and settings. No passwords, keys or account sign-ins',
   'bk.made': 'Backup created', 'bk.makeFail': 'Could not create the backup', 'set.cat.restore': 'Restore from a backup', 'bk.restoreHint': 'Shows what is inside and what would change first',
   'bk.intro': 'A backup from another PC? Put its file in the backups folder and it shows up here.', 'bk.none': 'No backups yet. Put a file from another PC in the backups folder and it shows up here.',
-  'bk.auto': 'Automatic, before a change', 'bk.byYou': 'Made by you', 'bk.folder': 'Open the backups folder', 'bk.folderHint': 'To move a file to another PC or from it',
+  'bk.auto': 'Automatic, before a change', 'bk.shared': 'In the shared folder', 'bk.byYou': 'Made by you', 'bk.folder': 'Open the backups folder', 'bk.folderHint': 'To move a file to another PC or from it',
   'bk.reading': 'Reading the backup…', 'bk.from': 'Hex version: {v}', 'bk.profile': 'profile: {n}', 'bk.oldFile': 'Made by an old version of Hex', 'bk.kb': '{n} KB', 'bk.count': '{n} {w}', 'u.collection': 'collection|collections|collections',
   'bk.p.library': 'Library', 'bk.p.settings': 'Settings', 'bk.p.settingsHint': 'Replace the current ones. Wallpaper and autostart stay', 'bk.p.wishlist': 'Wishlist', 'bk.p.options': 'Launch and display options',
   'bk.fav': 'favourites: {n}', 'bk.status': 'with a status: {n}', 'bk.played': 'played: {t}', 'bk.custom': 'added by you: {n}', 'bk.customMissing': 'not on this PC: {n}', 'bk.looks': 'own name or pictures: {n}', 'bk.looksMissing': 'pictures not in the file: {n}',
@@ -935,6 +941,11 @@ const en = {
   'sync.folder': 'Folder', 'sync.now': 'Sync now', 'sync.nowHint': 'Hex does it by itself: after the start, after changes and on exit', 'sync.last': 'last time: {d}',
   'sync.pcs': 'PCs with this folder', 'sync.here': 'This PC', 'sync.seen': 'Last changes: {d}', 'sync.alone': 'No other PC yet. Turn sync on there and choose the same folder.',
   'sync.waiting': 'Files that cannot be read yet: {n}. They are probably still being copied, Hex tries again later.', 'sync.newer': 'Another PC has a newer Hex. Update the launcher here.',
+  'sync.away': 'Files the cloud has not downloaded to this PC yet: {n}. Hex asked for them and takes them in when they arrive.', 'sync.inUse': 'has a Hex library already',
+  'sync.turnOn': 'The easiest way: turn on {name} in the system, then its folder shows up here by itself. Any other shared folder works too.',
+  'sync.noCloud': 'Syncthing or Nextcloud are good for a shared folder: both are free and work on Windows, macOS and Linux. A network drive works too.',
+  'sync.backups': 'Keep backups in this folder too',
+  'sync.backupsHint': 'Every backup you make, and one more each week. They help when this disk fails',
   'sync.note': 'Settings, wishlist, game saves and passwords are not synced. Store sign-ins move separately: Settings, Accounts. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
   'sync.e.noFolder': 'The folder is not available now. Your data here is fine, Hex tries again later', 'sync.e.noWrite': 'Cannot write to the folder. Check the permissions and the free space', 'sync.e.safety': 'Could not make a backup, so sync did not start', 'sync.e.inHex': 'This is the folder of Hex itself. Choose another one', 'sync.e.otherProfile': 'Another profile already uses this folder. Choose another one', 'sync.e.failed': 'It did not work. Your data here is fine, Hex tries again later',
   'bk.e.tooBig': 'The file is too large for a Hex backup', 'bk.e.damaged': 'The file is damaged or not fully copied. Nothing was changed', 'bk.e.notOurs': 'This is not a Hex Launcher backup', 'bk.e.newer': 'The backup was made by a newer Hex. Update the launcher', 'bk.e.unreadable': 'Could not open the file', 'bk.e.safety': 'Could not save a backup of the current data, so nothing was changed', 'bk.e.failed': 'It did not work. All your data is as it was',
@@ -1250,18 +1261,6 @@ const OS_TEXT = {
       'set.n.toast': 'macOS notifications', 'cg.err.kind': 'pick an application (.app) or a game link (.url)', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the macOS Keychain',
     },
   },
-  linux: {
-    ru: {
-      'set.lang.auto': 'Как в системе', 'set.w.autostart': 'Запускать вместе с системой', 'wz.win.auto': 'Запускать вместе с системой',
-      'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа в хранилище секретов системы на этом ПК.',
-      'set.n.toast': 'Системные уведомления', 'set.mcp.note': 'MCP {v} · только этот компьютер · ключ в хранилище секретов системы',
-    },
-    en: {
-      'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
-      'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, in the system secret store on this PC.',
-      'set.n.toast': 'System notifications', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the system secret store',
-    },
-  },
 };
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
@@ -1270,6 +1269,7 @@ Object.assign(ru, places.ru); Object.assign(en, places.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
+if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };
 let current = 'ru';

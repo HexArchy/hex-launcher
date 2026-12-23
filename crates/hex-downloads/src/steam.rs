@@ -10,7 +10,7 @@ use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
     DownloadState, DownloadTarget, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
 };
-use hex_sources::steam::{parse_library_folders, parse_manifest, Manifest};
+use hex_sources::steam::{libraries, parse_manifest, Manifest};
 use hex_sources::vdf;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -34,6 +34,8 @@ type Cached = (Stamp, Option<(Manifest, Progress)>);
 
 pub struct SteamBackend {
     root: Option<PathBuf>,
+    /// Steam cannot be closed here (it runs the session): everything goes through its window.
+    keep_running: bool,
     /// Reading a manifest again only when the file changed keeps a poll at a few `stat` calls.
     cache: Mutex<HashMap<PathBuf, Cached>>,
     log: Mutex<Log>,
@@ -55,17 +57,17 @@ struct Found {
 impl SteamBackend {
     pub fn new(root: Option<PathBuf>) -> SteamBackend {
         let log = Log::new(root.as_ref().map(|r| r.join("logs").join("content_log.txt")).unwrap_or_default());
-        SteamBackend { root, cache: Mutex::default(), log: Mutex::new(log) }
+        SteamBackend { root, keep_running: false, cache: Mutex::default(), log: Mutex::new(log) }
+    }
+
+    pub fn keep_running(mut self, on: bool) -> SteamBackend {
+        self.keep_running = on;
+        self
     }
 
     fn libraries(&self) -> Vec<PathBuf> {
         let Some(root) = &self.root else { return Vec::new() };
-        let mut v = vec![root.clone()];
-        if let Ok(t) = hex_sources::util::read_text(&root.join("steamapps").join("libraryfolders.vdf")) {
-            v.extend(parse_library_folders(&t));
-        }
-        let mut seen = std::collections::HashSet::new();
-        v.retain(|p| seen.insert(p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()));
+        let mut v = libraries(root);
         v.retain(|p| p.join("steamapps").is_dir());
         v
     }
@@ -135,7 +137,7 @@ impl SteamBackend {
 
     fn quiet_install(&self, req: &DownloadRequest) -> Option<Vec<FileEdit>> {
         let id = appid(&req.native_id)?;
-        if !req.owned || !self.find(id).is_empty() {
+        if self.keep_running || !req.owned || !self.find(id).is_empty() {
             return None;
         }
         let (name, dir) = self.install_facts(id)?;
@@ -174,11 +176,14 @@ impl SteamBackend {
         // several games can live in one folder (Half-Life and its expansions, the two halves of a Call of Duty): moving it for one
         // would take it from the others
         let shared = self.manifests().iter().any(|o| o.m.appid != id && o.library == f.library && o.m.install_dir.to_lowercase() == dir.to_lowercase());
-        // Proton: the saves are in the prefix, and Steam looks for it in the library of the game. It is full of links, which are never
-        // copied here, so without it the game would start with no saves: Steam's own window moves such a game.
-        let prefix = from.join("compatdata").join(id.to_string()).exists();
-        if shared || prefix || !folders[0].0.is_dir() {
+        if shared || !folders[0].0.is_dir() {
             return Err(bad);
+        }
+        // Linux: the Proton prefix, with the saves of games that have no cloud. Left behind, the game would start anew without them.
+        // It is full of links: `relocate` copies those that mean the same there and refuses the whole move for any other
+        let prefix = PathBuf::from("compatdata").join(id.to_string());
+        if from.join(&prefix).is_dir() {
+            folders.push((from.join(&prefix), to.join(&prefix)));
         }
         let mut edits = vec![];
         // the game's workshop items live beside it and are listed in a file of their own
@@ -233,7 +238,7 @@ impl DownloadBackend for SteamBackend {
     }
 
     fn info(&self) -> BackendInfo {
-        let a = |action, route| ActionSupport { action, route };
+        let a = |action, route| ActionSupport { action, route: if self.keep_running { ActionRoute::ClientWindow } else { route } };
         BackendInfo {
             source: Source::Steam,
             level: ControlLevel::StartAndWatch,
@@ -245,8 +250,11 @@ impl DownloadBackend for SteamBackend {
                 a(DownloadAction::Move, ActionRoute::ClientRestart),
                 a(DownloadAction::Cancel, ActionRoute::ClientWindow),
                 a(DownloadAction::OpenClient, ActionRoute::ClientWindow),
-            ],
-            drive_choice: true,
+            ]
+            .into_iter()
+            .filter(|s| !self.keep_running || !matches!(s.action, DownloadAction::Move | DownloadAction::Pause))
+            .collect(),
+            drive_choice: !self.keep_running,
             watches: true,
             shows_progress: true,
             shows_speed: true,
@@ -318,6 +326,8 @@ impl DownloadBackend for SteamBackend {
         let id = appid(&req.native_id).ok_or(DownloadIssue::UnknownFormat)?;
         self.root.as_ref().ok_or(DownloadIssue::ClientMissing)?;
         Ok(match req.action {
+            DownloadAction::Move | DownloadAction::Pause if self.keep_running => return Err(DownloadIssue::StartFailed),
+            DownloadAction::Update | DownloadAction::Resume if self.keep_running => ActionRoute::ClientWindow,
             DownloadAction::Install if self.quiet_install(req).is_some() => ActionRoute::ClientRestart,
             DownloadAction::Update | DownloadAction::Resume => self.resume(id).map(|_| ActionRoute::ClientRestart)?,
             DownloadAction::Move if req.target.is_some() => self.relocate(id, req.target.as_deref()).map(|_| ActionRoute::ClientRestart)?,
@@ -345,13 +355,16 @@ impl DownloadBackend for SteamBackend {
     fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
         let id = appid(&req.native_id).ok_or(DownloadIssue::UnknownFormat)?;
         self.root.as_ref().ok_or(DownloadIssue::ClientMissing)?;
+        let window = || Ok(BackendStep::Open(LaunchCmd::uri("steam://open/downloads")));
         match req.action {
+            DownloadAction::Move | DownloadAction::Pause if self.keep_running => Err(DownloadIssue::StartFailed),
+            DownloadAction::Update | DownloadAction::Resume if self.keep_running => window(),
             DownloadAction::Install => Ok(self.quiet_install(req).map_or_else(|| uri("install", id), BackendStep::Edit)),
             DownloadAction::Update | DownloadAction::Resume => self.resume(id).map(BackendStep::Edit),
             DownloadAction::Move => self.relocate(id, req.target.as_deref()),
             // Steam asks before it deletes
             DownloadAction::Cancel => Ok(uri("uninstall", id)),
-            DownloadAction::OpenClient => Ok(BackendStep::Open(LaunchCmd::uri("steam://open/downloads"))),
+            DownloadAction::OpenClient => window(),
             // a manifest Hex does not understand could not be resumed from Hex either
             DownloadAction::Pause => self.one(id).map(|_| BackendStep::Close),
         }
@@ -361,6 +374,7 @@ impl DownloadBackend for SteamBackend {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::relocate;
     use crate::testdir::Dir;
 
     pub fn manifest(id: u32, flags: u32, dir: &str) -> String {
@@ -501,6 +515,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_steam_that_runs_the_session_is_never_restarted() {
+        let d = Dir::new("steam");
+        let b = setup(&d).keep_running(true);
+        d.put("steam/steamapps/appmanifest_1.acf", &manifest(1, 4, "One"));
+        d.put("steam/steamapps/common/One/g.exe", "x");
+        assert!(b.info().actions.iter().all(|a| a.route == ActionRoute::ClientWindow && !matches!(a.action, DownloadAction::Move | DownloadAction::Pause)));
+        for a in [DownloadAction::Update, DownloadAction::Resume, DownloadAction::OpenClient] {
+            assert_eq!(b.route(&req(1, a, None)), Ok(ActionRoute::ClientWindow));
+            assert!(matches!(b.step(&req(1, a, None)), Ok(BackendStep::Open(_))));
+        }
+        assert_eq!(b.step(&req(77, DownloadAction::Install, None)), Ok(uri("install", 77)));
+        assert!(b.step(&req(1, DownloadAction::Move, Some(d.0.join("lib2")))).is_err());
+        assert!(b.route(&req(1, DownloadAction::Pause, None)).is_err() && b.step(&req(1, DownloadAction::Pause, None)).is_err());
+    }
+
+    #[test]
     fn move_takes_only_an_idle_game_and_its_workshop_items() {
         let d = Dir::new("steam");
         let b = setup(&d);
@@ -512,11 +542,19 @@ pub(crate) mod tests {
         let BackendStep::Relocate { folders, edits } = b.step(&r).unwrap() else { panic!() };
         assert_eq!((folders.len(), edits.len()), (2, 4));
         assert!(folders.iter().all(|(f, t)| f.starts_with(d.0.join("steam")) && t.starts_with(d.0.join("lib2"))));
+        d.put("steam/steamapps/compatdata/1/pfx/drive_c/save", "x");
+        let BackendStep::Relocate { folders, .. } = b.step(&r).unwrap() else { panic!() };
+        assert!(folders.iter().any(|(_, t)| *t == d.0.join("lib2").join("steamapps").join("compatdata").join("1")), "the Proton prefix goes along");
+        // left behind, the save of a game without a cloud would be lost to it
+        for (from, to) in &folders {
+            let files = relocate::list(from).unwrap();
+            relocate::copy(from, to, &files, &mut |_| true).unwrap();
+            relocate::settle(to).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(d.0.join("lib2/steamapps/compatdata/1/pfx/drive_c/save")).unwrap(), "x");
+        folders.iter().for_each(|(_, to)| relocate::delete_tree(to).unwrap());
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("steam")), ..r.clone() }).is_err(), "same library");
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("x")), ..r.clone() }).is_err(), "not a library");
-        let pfx = d.put("steam/steamapps/compatdata/1/pfx/user.reg", "x");
-        assert!(b.step(&r).is_err(), "the saves in the Proton prefix would stay behind");
-        std::fs::remove_dir_all(pfx.parent().unwrap().parent().unwrap()).unwrap();
         d.put("lib2/steamapps/workshop/appworkshop_1.acf", "left behind");
         assert!(b.step(&r).is_err());
         std::fs::remove_file(d.0.join("lib2/steamapps/workshop/appworkshop_1.acf")).unwrap();

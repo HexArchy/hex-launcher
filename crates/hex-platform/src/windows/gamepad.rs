@@ -224,6 +224,16 @@ impl WinGamepad {
 }
 
 impl GamepadIo for WinGamepad {
+    /// XInput only: a Sony pad appears there through Steam or a driver.
+    fn plugged(&self) -> Option<u32> {
+        // SAFETY: XINPUT_STATE is plain data (all-zero is valid) and `st` is a valid out-pointer for the call.
+        let there = |i: u32| unsafe {
+            let mut st: XINPUT_STATE = std::mem::zeroed();
+            XInputGetState(i, &mut st) == 0
+        };
+        Some((0..4).filter(|i| there(*i)).fold(0, |mask, i| mask | 1 << i))
+    }
+
     fn support(&self) -> Support {
         Support::Full
     }

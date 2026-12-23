@@ -505,3 +505,35 @@ fn templates_find_the_folders_on_this_pc() {
         assert!(dirs(t, &f).is_empty(), "{t}");
     }
 }
+
+/// The same wiki row on a PC, in two Wine prefixes of one game, and the native rows of a Mac and a Flatpak Steam.
+#[test]
+fn starts_of_every_system() {
+    use hex_platform::{folders::usual, Os};
+    let t = std::env::temp_dir().join(format!("hex-saves-systems-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&t);
+    let put = |p: &str| {
+        let f = t.join(p);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(f, "x").unwrap();
+    };
+    let found = |f: &Folders, w: &str| resolve(w, f).into_iter().map(|l| l.dir).collect::<Vec<_>>();
+    put("pc/AppData/Roaming/Ship/1.sav");
+    let f = Folders::of_system(Os::Windows, &usual(Os::Windows, &t.join("pc")), &[], None);
+    assert_eq!((found(&f, r"%APPDATA%\Ship\").len(), f.user_name.as_str()), (1, "pc"));
+    // Proton's user and an ordinary Wine user
+    put("deck/a/drive_c/users/steamuser/AppData/Roaming/Ship/1.sav");
+    put("deck/b/drive_c/users/ann/AppData/Roaming/Ship/1.sav");
+    put("deck/b/drive_c/users/ann/AppData/LocalLow/Ship/1.sav");
+    put("deck/box/data/ship/1.sav");
+    let pfx = [t.join("deck/a/drive_c"), t.join("deck/b/drive_c")];
+    let f = Folders::of_system(Os::Linux, &usual(Os::Linux, &t.join("deck")), &pfx, Some(&t.join("deck/box")));
+    assert_eq!(found(&f, r"%APPDATA%\Ship\").len(), 2, "both prefixes");
+    assert_eq!(found(&f, r"%USERPROFILE%\AppData\LocalLow\Ship\").len(), 1);
+    assert_eq!(found(&f, "<xdgdatahome>/ship/").len(), 1, "what the sandboxed Steam's game wrote");
+    put("mac/Library/Application Support/Ship/1.sav");
+    let f = Folders::of_system(Os::Macos, &usual(Os::Macos, &t.join("mac")), &[], None);
+    assert_eq!(found(&f, "<osxhome>/Library/Application Support/Ship/").len(), 1);
+    assert!(found(&f, r"%APPDATA%\Ship\").is_empty(), "no Windows folders without a prefix");
+    let _ = std::fs::remove_dir_all(&t);
+}

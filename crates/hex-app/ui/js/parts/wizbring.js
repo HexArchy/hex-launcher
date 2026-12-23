@@ -4,7 +4,6 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, onSigninShareChanged } from '../ipc.js';
 import { toast } from './toast.js';
-import { folderText } from './syncrows.js';
 import { signinError } from './signinrows.js';
 import { sourceName } from '../util.js';
 
@@ -60,7 +59,7 @@ export function createBring(ui) {
       const busy = phase === 'busy';
       const row = (k, label, hintText) => ui.switchRow({ k: 'b-' + k, label, hintText, on: want[k], disabled: busy, onToggle: (v) => { want[k] = v; } });
       return {
-        title: t('wz.b.title', { name: name() }), text: t('wz.b.text', { folder: folderText(other.folder) }),
+        title: t('wz.b.title', { name: name() }), text: t('wz.b.text', { folder: other.name }),
         body: [h('div', { class: 'wz-rows' }, row('lib', t('wz.b.lib'), t('wz.b.libHint')), row('sign', t('wz.b.sign'), t('wz.b.signHint')))],
         foot: busy ? [ui.note(t('wz.b.busy'))] : [ui.backBtn(), ui.btn(t('wz.b.no'), { on: ui.next, k: 'skip', cls: 'quiet' }), ui.btn(t('wz.b.go'), { primary: true, on: start, k: 'next' })],
       };

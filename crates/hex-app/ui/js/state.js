@@ -231,6 +231,9 @@ const liveGames = () => {
   return here.length ? here : all;
 };
 
+/** The user wants a tray icon and this desktop shows one. */
+export const inTray = () => !!state.settings.tray && feature('tray');
+
 /** Home is one tile row. Under it the user may turn on rows of their own: `col:<name>` for a collection, `addon:<id>:<section>` for an add-on (js/addons.js registers them), and what other
  *  features register. All are off by default; the built-in lists of 0.4.0 (`continue`, `favorites`, ...) are gone, their saved entries are ignored. */
 const extraRows = [];

@@ -3,6 +3,7 @@
 
 use super::guard::glob;
 use super::Loc;
+use hex_platform::{KnownFolders, Os};
 use std::path::{Path, PathBuf};
 
 const MAX_LOCS: usize = 16;
@@ -50,10 +51,74 @@ impl Folders {
         self.add("%USERPROFILE%", [home.to_path_buf()]);
     }
 
+    /// The starts of this system and of the Windows inside the game's Wine prefixes (`drive_c` folders). `sandbox`: the home folder a
+    /// sandboxed Steam gives its games.
+    pub fn of_system(os: Os, known: &KnownFolders, prefixes: &[PathBuf], sandbox: Option<&Path>) -> Folders {
+        let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let home = known.home.clone().unwrap_or_default();
+        let mut f = Folders { user_name: name(&home), ..Default::default() };
+        let some = |d: &Option<PathBuf>| d.iter().cloned().collect::<Vec<_>>();
+        if !prefixes.is_empty() {
+            let users: Vec<PathBuf> = prefixes.iter().filter_map(|c| prefix_home(c)).collect();
+            if let Some(first) = users.first() {
+                f.user_name = name(first);
+                let more = |d: &str| users[1..].iter().map(|u| u.join(d)).collect::<Vec<_>>();
+                let documents = users.iter().map(|u| u.join("My Documents")).chain(more("Documents")).collect();
+                f.add_profile(first, documents, more("Saved Games"), more("AppData/Roaming"), more("AppData/Local"));
+                for (start, dir) in [(LOCAL_LOW, "AppData/LocalLow"), ("%USERPROFILE%", "")] {
+                    f.widen(start, more(dir));
+                }
+            }
+            f.add("%PROGRAMDATA%", prefixes.iter().map(|c| c.join("ProgramData")));
+            f.add(r"%PUBLIC%\Documents", prefixes.iter().map(|c| c.join("users/Public/Documents")));
+            f.add("%PUBLIC%", prefixes.iter().map(|c| c.join("users/Public")));
+        } else if os == Os::Windows {
+            f.add_profile(&home, some(&known.documents), some(&known.saved_games), some(&known.config), some(&known.local));
+            f.add("%PROGRAMDATA%", some(&known.program_data));
+            f.add(r"%PUBLIC%\Documents", known.public.iter().map(|p| p.join("Documents")));
+            f.add("%PUBLIC%", some(&known.public));
+        }
+        let boxed = |dirs: &[&str]| sandbox.iter().flat_map(|s| dirs.iter().map(|d| s.join(d)).collect::<Vec<_>>()).collect::<Vec<_>>();
+        match os {
+            Os::Linux => {
+                f.add("<linuxhome>", [home].into_iter().chain(boxed(&[""])));
+                f.add("<xdgdatahome>", some(&known.local).into_iter().chain(boxed(&["data", ".local/share"])));
+                f.add("<xdgconfighome>", some(&known.config).into_iter().chain(boxed(&["config", ".config"])));
+            }
+            Os::Macos => f.add("<osxhome>", [home]),
+            Os::Windows => {}
+        }
+        f
+    }
+
+    fn widen(&mut self, start: &str, dirs: Vec<PathBuf>) {
+        let start = start.to_lowercase();
+        if let Some((_, v)) = self.starts.iter_mut().find(|(s, _)| *s == start) {
+            v.extend(dirs);
+        }
+    }
+
     /// Every folder a start stands for: the guard's "shared" list.
     pub fn all(&self) -> impl Iterator<Item = &PathBuf> {
         self.starts.iter().filter(|(s, _)| !s.starts_with("<game")).flat_map(|(_, v)| v)
     }
+}
+
+/// The one user of a prefix: Proton's `steamuser`, else the first that is not `Public`.
+fn prefix_home(c: &Path) -> Option<PathBuf> {
+    let users = c.join("users");
+    let own = users.join("steamuser");
+    if own.is_dir() {
+        return Some(own);
+    }
+    let mut v: Vec<PathBuf> = std::fs::read_dir(users)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir() && p.file_name().is_some_and(|n| !n.eq_ignore_ascii_case("public")))
+        .collect();
+    v.sort();
+    v.into_iter().next()
 }
 
 /// Saves kept in the registry: Hex does not copy those.
@@ -79,9 +144,6 @@ fn child(dir: &Path, name: &str) -> Option<PathBuf> {
     let p = dir.join(name);
     if p.exists() {
         return Some(p);
-    }
-    if cfg!(windows) {
-        return None;
     }
     entries(dir).into_iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(n, _)| dir.join(n))
 }

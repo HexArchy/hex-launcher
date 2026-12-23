@@ -2,9 +2,11 @@
 //! `osascript` belongs to another program: it can open behind the window, and the user's permission for the chosen folder
 //! would not be Hex's.
 
+use crate::desk::Tone;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSModalResponseOK, NSOpenPanel, NSPasteboard};
 use objc2_foundation::{MainThreadMarker, NSArray, NSData, NSString, NSURL};
+use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,43 @@ pub fn open_panel(title: &str, what: Pick) -> Option<PathBuf> {
         return None;
     }
     p.URLs().firstObject()?.path().map(|s| PathBuf::from(s.to_string()))
+}
+
+#[allow(unsafe_code, reason = "CoreFoundation call")]
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFUserNotificationDisplayAlert(
+        timeout: f64,
+        flags: usize,
+        icon: *const c_void,
+        sound: *const c_void,
+        localization: *const c_void,
+        header: *const c_void,
+        message: *const c_void,
+        default: *const c_void,
+        alternate: *const c_void,
+        other: *const c_void,
+        response: *mut usize,
+    ) -> i32;
+}
+
+/// A system alert. Not `NSAlert`: that needs the main thread and a running application, and this must work before both.
+#[allow(unsafe_code, reason = "CoreFoundation call")]
+pub fn message(tone: Tone, text: &str, (yes, no): (&str, Option<&str>)) -> Option<bool> {
+    let ns = |s: &str| NSString::from_str(&s.replace('\0', " "));
+    let (title, text, yes, no) = (ns("Hex Launcher"), ns(text), ns(yes), no.map(ns));
+    let cf = |s: &NSString| std::ptr::from_ref(s).cast::<c_void>();
+    let null = std::ptr::null();
+    // kCFUserNotificationStopAlertLevel, kCFUserNotificationCautionAlertLevel
+    let level = if tone == Tone::Error { 0 } else { 2 };
+    let mut answer = usize::MAX;
+    // SAFETY: NSString is toll-free bridged to CFString; all strings and `answer` outlive the call, which keeps none of them; the
+    // other pointers may be null.
+    let r = unsafe {
+        CFUserNotificationDisplayAlert(0.0, level, null, null, null, cf(&title), cf(&text), cf(&yes), no.as_deref().map_or(null, cf), null, &mut answer)
+    };
+    // the low two bits name the button: 0 = the default one
+    (r == 0).then_some(answer & 3 == 0)
 }
 
 /// Puts the file (for chats and the Finder) and, for a picture, its content (for editors) on the clipboard.

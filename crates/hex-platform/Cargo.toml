@@ -15,6 +15,8 @@ base64 = "0.22"
 # Seals blobs on Linux/macOS with a random master key kept in the OS keyring (pure Rust, no C).
 chacha20poly1305 = "0.10"
 getrandom = "0.2"
+# macOS writes letters like й as two characters
+unicode-normalization = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
@@ -45,7 +47,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_Storage_Packaging_Appx",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
     "Win32_System_IO",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Power",
     "Win32_System_Registry",
     "Win32_System_Shutdown",
@@ -55,7 +61,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_XboxController",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
@@ -65,12 +74,19 @@ libc = "0.2"
 # Secret Service over D-Bus through zbus (pure Rust: no libdbus, so the crate cross-checks without a C toolchain).
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "crypto-rust", "async-io"] }
+# Desktop portals (folder dialog, text size, contrast), tray check, logind. Already built for tauri-plugin-single-instance.
+zbus = "5.9"
+# Windows of store clients under X11. Pure Rust; libX11 (which GTK loads) ends the process when a window closes at the wrong moment.
+x11rb = { version = "0.13", features = ["randr", "res", "resource_manager"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # the ordinary "quit" for apps, the open panel and the clipboard (same objc2 family Tauri already pulls in)
 objc2 = "0.6"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSApplication", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSPasteboard"] }
+# windows of the store clients (both are in the build already, through Tauri)
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGError", "CGGeometry", "CGWindow"] }
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # DualSense / DualShock 4 output reports over IOKit (hidapi builds its C part with the Xcode toolchain).
 hidapi = { version = "2", default-features = false, optional = true }

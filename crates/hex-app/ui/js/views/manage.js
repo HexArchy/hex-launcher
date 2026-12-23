@@ -2,7 +2,7 @@
 // Reached from the last row of the game menu (game page and library tile).
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, feature } from '../state.js';
 import { t } from '../i18n.js';
 import { sourceApp, NOT_A_STORE } from '../util.js';
 import { createRows } from '../parts/rows.js';
@@ -105,7 +105,7 @@ export function mountManage(root) {
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
-        if (!own(g)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+        if (!own(g) && (feature('windowsGames') || info.exes.length)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
         // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
         if (info.skipArg && !info.exe) {
           rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),

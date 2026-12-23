@@ -95,9 +95,15 @@ pub fn from_config_dir(root: &Path) -> Vec<ExternalGame> {
 }
 
 /// CLI first (Linux only), then the YAML fallback.
-pub fn installed_games(root: Option<&Path>) -> Vec<ExternalGame> {
+pub fn installed_games(root: Option<&Path>, client: Option<&Path>) -> Vec<ExternalGame> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = client;
     #[cfg(target_os = "linux")]
-    if let Some(text) = crate::unix::run_capture("lutris", &["--list-games", "--installed", "--json"], std::time::Duration::from_secs(15)) {
+    if let Some(text) = crate::unix::run_capture(
+        client.and_then(Path::to_str).unwrap_or("lutris"),
+        &["--list-games", "--installed", "--json"],
+        std::time::Duration::from_secs(15),
+    ) {
         let games = parse_list_json(&text);
         if !games.is_empty() {
             return games;

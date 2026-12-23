@@ -2,6 +2,8 @@
 //! holds other things (a drive, the home folder, Documents, a whole game) is refused, whoever named it.
 
 use super::{Result, SaveError};
+use hex_platform::files::{self, plain};
+use hex_platform::Os;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 
@@ -100,15 +102,12 @@ pub struct Guard {
 /// Components for comparing: lower case where the OS ignores case.
 pub(super) fn key(p: &Path) -> Vec<String> {
     let s = |c: Component| c.as_os_str().to_string_lossy().into_owned();
-    plain(p).components().map(|c| if cfg!(any(windows, target_os = "macos")) { s(c).to_lowercase() } else { s(c) }).collect()
+    let fold = files::ignores_case(Os::current());
+    plain(p).components().map(|c| if fold { s(c).to_lowercase() } else { s(c) }).collect()
 }
 
 pub(super) fn same_name(a: &str, b: &str) -> bool {
-    if cfg!(any(windows, target_os = "macos")) {
-        a.to_lowercase() == b.to_lowercase()
-    } else {
-        a == b
-    }
+    a == b || files::ignores_case(Os::current()) && a.to_lowercase() == b.to_lowercase()
 }
 
 /// `p` is `dir` or inside it.
@@ -116,25 +115,12 @@ pub(super) fn within(p: &Path, dir: &Path) -> bool {
     key(p).starts_with(&key(dir))
 }
 
-/// Without Windows' `\\?\` prefix, when the rest is an ordinary drive path.
-fn plain(p: &Path) -> PathBuf {
-    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
-        Some(s) if s.as_bytes().get(1) == Some(&b':') => PathBuf::from(s),
-        _ => p.to_path_buf(),
-    }
-}
-
 pub(super) fn exists(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok()
 }
 
-/// One file or folder name that means the same on every system: no separators, streams, device names, trailing dots.
 fn safe_name(s: &str) -> bool {
-    let stem = s.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
-    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit());
-    let odd = |c: char| c == '/' || c == '\0' || (cfg!(windows) && (c.is_control() || r#"\:<>"|?*"#.contains(c)));
-    !s.is_empty() && s != "." && s != ".." && !s.contains(odd) && !(cfg!(windows) && (device || s.ends_with(['.', ' '])))
+    files::safe_name(Os::current(), s)
 }
 
 /// A manifest path: relative, `/` separated, nothing that leaves the folder.

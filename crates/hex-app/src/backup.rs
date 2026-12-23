@@ -8,6 +8,7 @@ use crate::display::{self, Pref};
 use crate::folderscan;
 use crate::launchopts::{self, Opts};
 use crate::state::AppState;
+use crate::syncfolder::{self, within};
 use crate::sysmod::{base_root, open_dir, stamp, sync_tray};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use hex_core::Settings;
@@ -335,9 +336,7 @@ fn collect(d: &Data, now: i64, profile: &str, auto: bool) -> CmdResult<Vec<u8>> 
 }
 
 fn write_backup(d: &Data, dir: &Path, now: i64, profile: &str, auto: bool) -> CmdResult<PathBuf> {
-    let bytes = collect(d, now, profile, auto)?;
-    // what cannot be read back is not a backup
-    parse(&bytes)?;
+    let bytes = checked(d, now, profile, auto)?;
     std::fs::create_dir_all(dir).map_err(err)?;
     let base = format!("{}{}", if auto { AUTO } else { "hex-backup-" }, stamp(now));
     let mut path = dir.join(format!("{base}.json"));
@@ -348,6 +347,70 @@ fn write_backup(d: &Data, dir: &Path, now: i64, profile: &str, auto: bool) -> Cm
     }
     sealed::write_atomic(&path, &bytes).map_err(err)?;
     Ok(path)
+}
+
+fn checked(d: &Data, now: i64, profile: &str, auto: bool) -> CmdResult<Vec<u8>> {
+    let bytes = collect(d, now, profile, auto)?;
+    // what cannot be read back is not a backup
+    parse(&bytes)?;
+    Ok(bytes)
+}
+
+// ---- copies in the shared folder of sync: they survive this disk
+
+/// Seconds the shared folder has to answer.
+const FOLDER_WAIT: u64 = 15;
+/// Weekly backups of one computer that stay in the shared folder.
+const KEEP_WEEKLY: usize = 5;
+
+/// A backup made by the user also goes to the shared folder, when it is wanted there. A failure is only noted: the backup exists.
+fn copy_to_folder(root: &Path, file: &Path) {
+    let Some(folder) = crate::sync::backup_folder(root) else { return };
+    let (file, name) = (file.to_path_buf(), file.file_name().unwrap_or_default().to_owned());
+    let copy = move || std::fs::read(&file).and_then(|b| sealed::write_atomic(&syncfolder::backups_dir(&folder)?.join(name), &b));
+    if !within(FOLDER_WAIT, copy).is_some_and(|r| r.is_ok()) {
+        crate::diag::step("a backup was not copied to the shared folder");
+    }
+}
+
+/// The weekly backup of this computer in the shared folder, with pictures, so that a new computer can start from it.
+pub fn weekly(d: &Data, folder: &Path, device: &str) -> CmdResult<()> {
+    let now = hex_store::now_unix();
+    let bytes = checked(d, now, &profile_name(), false)?;
+    let (folder, end) = (folder.to_path_buf(), format!("-{}.json", device.get(..8).unwrap_or(device)));
+    let name = format!("{AUTO}{}{end}", stamp(now));
+    within(FOLDER_WAIT, move || {
+        let dir = syncfolder::backups_dir(&folder)?;
+        sealed::write_atomic(&dir.join(&name), &bytes)?;
+        for old in old_weekly(std::fs::read_dir(&dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(), &end, &name) {
+            let _ = std::fs::remove_file(dir.join(old));
+        }
+        std::io::Result::Ok(())
+    })
+    .and_then(Result::ok)
+    .ok_or_else(|| "noWrite".into())
+}
+
+/// Only this computer's own ones, never the one just made.
+fn old_weekly(all: Vec<String>, end: &str, new: &str) -> Vec<String> {
+    let mut mine: Vec<String> = all.into_iter().filter(|n| valid_name(n) && n.starts_with(AUTO) && n.ends_with(end) && n != new).collect();
+    mine.sort();
+    mine.reverse();
+    mine.split_off(mine.len().min(KEEP_WEEKLY - 1))
+}
+
+/// Backups in the shared folder that can be read now; the others are asked for. Also those of other computers.
+fn in_folder(root: &Path) -> Vec<PathBuf> {
+    let Some(folder) = crate::sync::backup_folder(root) else { return Vec::new() };
+    let list = move || {
+        let clouds = crate::platform::get().clouds();
+        let l = syncfolder::backup_files(&folder, clouds).unwrap_or_default();
+        l.away.iter().for_each(|p| clouds.request(p));
+        l.here
+    };
+    let mut v = within(FOLDER_WAIT, list).unwrap_or_default();
+    v.retain(|p| p.file_name().is_some_and(|n| valid_name(&n.to_string_lossy())));
+    v
 }
 
 /// The backup Hex makes by itself before it changes a lot. The newest [`KEEP_AUTO`] are kept.
@@ -409,27 +472,26 @@ pub struct BackupEntry {
     pub size: u64,
     /// Made by Hex itself before a restore or a sync.
     pub auto: bool,
+    /// Lies only in the shared folder: a weekly one, or made on another computer.
+    pub shared: bool,
+}
+
+fn entry(path: &Path, shared: bool) -> Option<BackupEntry> {
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    let m = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
+    let at = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
+    valid_name(&name).then(|| BackupEntry { at, size: m.len(), auto: name.starts_with(AUTO), name, shared })
 }
 
 fn list_in(dir: &Path) -> Vec<BackupEntry> {
-    let mut v: Vec<BackupEntry> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().to_string();
-            let m = e.metadata().ok()?;
-            (valid_name(&name) && m.is_file()).then(|| BackupEntry {
-                at: m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0),
-                size: m.len(),
-                auto: name.starts_with(AUTO),
-                name,
-            })
-        })
-        .collect();
+    let mut v: Vec<BackupEntry> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| entry(&e.path(), false)).collect();
+    newest(&mut v);
+    v
+}
+
+fn newest(v: &mut Vec<BackupEntry>) {
     v.sort_by(|a, b| b.at.cmp(&a.at).then(b.name.cmp(&a.name)));
     v.truncate(LIST_MAX);
-    v
 }
 
 // ---- preview and restore
@@ -581,26 +643,39 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + '
     tauri::async_runtime::spawn_blocking(f).await.map_err(err)?
 }
 
-fn read_named(name: &str) -> CmdResult<Map<String, Value>> {
+fn read_named(app: &AppHandle, name: &str) -> CmdResult<Map<String, Value>> {
     if !valid_name(name) {
         return Err("notOurs".into());
     }
-    parse(&sealed::read_limited(&backups_dir().join(name)).map_err(|e| e.code().to_string())?)
+    let mut path = backups_dir().join(name);
+    if !path.exists() {
+        let shared = in_folder(&Data::of(app)?.root).into_iter().find(|p| p.ends_with(name));
+        path = shared.ok_or("unreadable")?;
+    }
+    let bytes = within(FOLDER_WAIT * 4, move || sealed::read_limited(&path)).ok_or("unreadable")?;
+    parse(&bytes.map_err(|e| e.code().to_string())?)
 }
 
 /// Writes a backup and returns its file name.
 #[tauri::command]
 pub async fn backup_create(app: AppHandle) -> CmdResult<String> {
     blocking(move || {
-        let path = write_backup(&Data::of(&app)?, &backups_dir(), hex_store::now_unix(), &profile_name(), false)?;
+        let d = Data::of(&app)?;
+        let path = write_backup(&d, &backups_dir(), hex_store::now_unix(), &profile_name(), false)?;
+        copy_to_folder(&d.root, &path);
         Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
     })
     .await
 }
 
 #[tauri::command(async)]
-pub fn backup_list() -> Vec<BackupEntry> {
-    list_in(&backups_dir())
+pub fn backup_list(app: AppHandle) -> Vec<BackupEntry> {
+    let mut v = list_in(&backups_dir());
+    let shared = Data::of(&app).map(|d| in_folder(&d.root)).unwrap_or_default();
+    let here: BTreeSet<String> = v.iter().map(|b| b.name.clone()).collect();
+    v.extend(shared.iter().filter_map(|p| entry(p, true)).filter(|b| !here.contains(&b.name)));
+    newest(&mut v);
+    v
 }
 
 #[tauri::command(async)]
@@ -612,7 +687,7 @@ pub fn backup_open_folder() {
 #[tauri::command]
 pub async fn backup_preview(app: AppHandle, name: String) -> CmdResult<Preview> {
     blocking(move || {
-        let file = read_named(&name)?;
+        let file = read_named(&app, &name)?;
         let d = Data::of(&app)?;
         Ok(Preview { sync: crate::sync::is_on(&d.root), ..preview(&d, &file)? })
     })
@@ -631,7 +706,7 @@ pub struct Restored {
 #[tauri::command]
 pub async fn backup_restore(app: AppHandle, name: String, parts: Vec<String>, replace: bool) -> CmdResult<Restored> {
     blocking(move || {
-        let file = read_named(&name)?;
+        let file = read_named(&app, &name)?;
         let d = Data::of(&app)?;
         let _one = exclusive();
         let safety = safety_backup(&d).map_err(|_| "safety".to_string())?;
@@ -657,7 +732,7 @@ mod tests {
 
     #[test]
     fn the_safety_backup_just_made_is_never_the_one_deleted() {
-        let e = |y: u32| BackupEntry { name: format!("{AUTO}{y}.json"), at: 0, size: 1, auto: true };
+        let e = |y: u32| BackupEntry { name: format!("{AUTO}{y}.json"), at: 0, size: 1, auto: true, shared: false };
         let all: Vec<_> = (2030..2042).map(e).chain([e(2026)]).collect();
         let gone = too_old(all, &e(2026).name);
         assert_eq!(gone, [e(2032).name, e(2031).name, e(2030).name]);
@@ -1025,6 +1100,15 @@ mod tests {
         for foreign in [r#"{"app":"other","settings":{}}"#, "{}", "[]", r#"{"app":"hex-launcher","kind":"hex-sync","library":{}}"#] {
             assert_eq!(parse(foreign.as_bytes()).unwrap_err(), "notOurs");
         }
+    }
+
+    #[test]
+    fn only_old_weekly_backups_of_this_computer_go() {
+        let n = |day: u32, dev: &str| format!("{AUTO}202612{day:02}-101500-{dev}.json");
+        let mut all: Vec<String> = (1..9).map(|d| n(d, "aaaaaaaa")).collect();
+        all.extend([n(1, "bbbbbbbb"), format!("{AUTO}20260101-101500.json"), "hex-backup-20260101-101500.json".into()]);
+        let gone = old_weekly(all, "-aaaaaaaa.json", &n(8, "aaaaaaaa"));
+        assert_eq!(gone, [n(3, "aaaaaaaa"), n(2, "aaaaaaaa"), n(1, "aaaaaaaa")]);
     }
 
     #[test]

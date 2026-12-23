@@ -23,11 +23,15 @@ pub enum Capability {
     Audio,
     Power,
     SystemStatus,
+    UserFolders,
+    CloudFolders,
+    Dialogs,
+    Clipboard,
     ClientWindows,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 16] = [
+    pub const ALL: [Capability; 20] = [
         Capability::SecretStore,
         Capability::Paths,
         Capability::ProcessLauncher,
@@ -43,6 +47,10 @@ impl Capability {
         Capability::Audio,
         Capability::Power,
         Capability::SystemStatus,
+        Capability::UserFolders,
+        Capability::CloudFolders,
+        Capability::Dialogs,
+        Capability::Clipboard,
         Capability::ClientWindows,
     ];
 }

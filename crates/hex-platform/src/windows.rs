@@ -11,14 +11,17 @@
 mod acl;
 pub mod audio;
 pub mod clientwin;
+pub mod desk;
 pub mod display;
 pub mod elevation;
+pub mod folders;
 pub mod gamepad;
 mod padbattery;
 pub mod power;
 pub mod procs;
 pub mod quiet;
 pub mod quit;
+mod steam;
 pub mod streaming;
 pub mod sysdir;
 pub mod toast;
@@ -52,6 +55,11 @@ pub fn parts() -> Parts {
         audio: Arc::new(audio::WinAudio),
         power: Arc::new(power::WinPower),
         status: Arc::new(power::WinStatus),
+        folders: Arc::new(folders::WinFolders),
+        clouds: Arc::new(folders::WinClouds),
+        dialogs: Arc::new(desk::WinDialogs),
+        clipboard: Arc::new(desk::WinClipboard),
+        steam: Arc::new(steam::WinSteam),
         windows: Arc::new(clientwin::WinClientWindows),
         stores: Vec::new(),
         tray: Support::Full,
