@@ -53,9 +53,15 @@ struct Desk {
     shown: Vec<Prompt>,
     /// Games the stores download now.
     working: Vec<String>,
+    /// The one that looks, to wake it.
+    thread: Option<std::thread::Thread>,
 }
 
-static DESK: Mutex<Desk> = Mutex::new(Desk { watches: BTreeMap::new(), shown: Vec::new(), working: Vec::new() });
+static DESK: Mutex<Desk> = Mutex::new(Desk { watches: BTreeMap::new(), shown: Vec::new(), working: Vec::new(), thread: None });
+/// How often the desktop is looked at: a question may come any moment; a store that downloads by itself; nothing is raised over a game.
+const SOON: Duration = Duration::from_millis(300);
+const LATER: Duration = Duration::from_secs(2);
+const IN_GAME: Duration = Duration::from_secs(10);
 static RUNS: AtomicBool = AtomicBool::new(false);
 /// Hex made itself small to show the taskbar with the blinking permission prompt, and has to come back.
 static SMALL: AtomicBool = AtomicBool::new(false);
@@ -138,19 +144,26 @@ pub fn question(s: Source) -> Option<String> {
 
 fn run(app: &AppHandle) {
     if RUNS.swap(true, Ordering::SeqCst) {
+        if let Some(t) = with(|d| d.thread.clone()) {
+            t.unpark();
+        }
         return;
     }
     let a = app.clone();
     let t = std::thread::Builder::new().name("hex-prompts".into()).spawn(move || {
-        let mut slow = false;
+        let mut pause = SOON;
         loop {
-            std::thread::sleep(Duration::from_millis(if slow { 2000 } else { 300 }));
+            // `expect` ends the wait
+            std::thread::park_timeout(pause);
             match look(&a) {
-                Some(s) => slow = s,
+                Some(p) => pause = p,
                 None => break,
             }
         }
     });
+    if let Ok(t) = &t {
+        with(|d| d.thread = Some(t.thread().clone()));
+    }
     if t.is_err() {
         RUNS.store(false, Ordering::SeqCst);
     }
@@ -166,13 +179,26 @@ fn game_runs(app: &AppHandle, w: &Ask) -> bool {
     ours || crate::steamswitch::steam_running_app(app) != 0
 }
 
-/// One look at the desktop. `None`: nothing is left to follow; `Some(true)`: there is no hurry.
-fn look(app: &AppHandle) -> Option<bool> {
+fn pause(slow: bool, game: bool) -> Duration {
+    match (game, slow) {
+        (true, _) => IN_GAME,
+        (_, true) => LATER,
+        _ => SOON,
+    }
+}
+
+/// Does Hex still wait for the answer to an uninstall of this game? `None`: it cannot tell here.
+pub fn asks_removal(source: Source, id: &str) -> Option<bool> {
+    (!off()).then(|| with(|d| d.watches.get(source.as_str()).is_some_and(|w| w.ask.why == Why::Uninstall && w.ask.game.as_deref() == Some(id))))
+}
+
+/// One look at the desktop. `None`: nothing is left to follow, else how long until the next.
+fn look(app: &AppHandle) -> Option<Duration> {
     let all: Vec<(&'static str, Ask, bool)> = with(|d| d.watches.iter().map(|(k, w)| (*k, w.ask.clone(), w.window().is_some())).collect());
     let sys = windows();
     let procs = sys.procs();
     let permission = sys.permission_asked(&procs);
-    let (mut died, mut slow, mut signed_out) = (None, true, false);
+    let (mut died, mut slow, mut in_game, mut signed_out) = (None, true, true, false);
     for (key, ask, open) in all {
         let (list, client) = store_windows(sys, ask.source, &procs);
         let front = match sys.foreground() {
@@ -184,6 +210,7 @@ fn look(app: &AppHandle) -> Option<bool> {
             Some(_) => Before::Other,
         };
         let game = game_runs(app, &ask);
+        in_game &= game;
         signed_out |= open && ask.source == Source::Steam && crate::steamswitch::nobody_signed_in(app);
         let steps = with(|d| {
             let working = ask.game.as_ref().is_some_and(|g| d.working.contains(g));
@@ -215,7 +242,7 @@ fn look(app: &AppHandle) -> Option<bool> {
         }
         over
     });
-    (!over).then_some(slow)
+    (!over).then(|| pause(slow, in_game))
 }
 
 fn act(app: &AppHandle, ask: &Ask, d: Do) {

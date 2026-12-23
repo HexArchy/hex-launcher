@@ -213,12 +213,24 @@ fn known(app: &AppHandle) -> CmdResult<Known> {
     Ok(Known { store_dirs: keys(st.store_install_dirs()), custom: keys(st.custom_targets()), ..Known::default() })
 }
 
+static CHECKING: AtomicBool = AtomicBool::new(false);
+
+/// The one background check. Given back when dropped, also when the check panics: else no check would run until the next start.
+struct Turn;
+impl Turn {
+    fn take() -> Option<Turn> {
+        (!CHECKING.swap(true, Ordering::SeqCst)).then_some(Turn)
+    }
+}
+impl Drop for Turn {
+    fn drop(&mut self) {
+        CHECKING.store(false, Ordering::SeqCst);
+    }
+}
+
 /// Looks for new games in the remembered folders. Adds nothing; `tell` puts a note into the notification centre.
 fn check_all(app: &AppHandle, tell: bool) {
-    static RUNNING: AtomicBool = AtomicBool::new(false);
-    if RUNNING.swap(true, Ordering::SeqCst) {
-        return;
-    }
+    let Some(_one) = Turn::take() else { return };
     *locked(&CHECKED) = Some(Instant::now());
     let mut changed = false;
     for f in read_file(app).folders {
@@ -249,7 +261,6 @@ fn check_all(app: &AppHandle, tell: bool) {
             crate::sysmod::announce(app, "folder", &ids.join("|"), &first.title, &if more > 0 { more.to_string() } else { String::new() });
         }
     }
-    RUNNING.store(false, Ordering::SeqCst);
     if changed {
         let _ = app.emit(EVENT_SCAN, Tick { phase: Phase::Idle, done: 0, total: 0 });
     }
@@ -373,7 +384,10 @@ pub fn folder_scan_start(app: AppHandle, path: String) -> CmdResult<ScanState> {
                 tick(&app, ticket);
             }
         };
-        let r = fs::scan(&root, &known, &Limits::default(), &version_strings, &cancel, &mut progress);
+        // a folder that trips the scan ends as "could not be read", not as a search that never ends
+        let r =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fs::scan(&root, &known, &Limits::default(), &version_strings, &cancel, &mut progress)))
+                .unwrap_or_else(|_| fs::Report { gone: true, ..Default::default() });
         {
             let mut j = locked(&JOB);
             if j.ticket != ticket {

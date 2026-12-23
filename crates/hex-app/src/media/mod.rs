@@ -154,6 +154,15 @@ fn scan_now(app: &AppHandle, polite: bool) {
     let _ = app.emit(EVENT_CHANGED, ());
 }
 
+/// Ends the scan on every way out: a flag left behind by a panic would stop every later scan.
+struct Scanning<'a>(&'a AtomicBool);
+
+impl Drop for Scanning<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 /// Makes sure there is an index: the cached one at once, with a fresh walk behind it on its own quiet thread.
 fn ensure(app: &AppHandle, force: bool) {
     let m = app.state::<Media>();
@@ -171,8 +180,10 @@ fn ensure(app: &AppHandle, force: bool) {
     let a = app.clone();
     let spawned = std::thread::Builder::new().name("media-scan".into()).spawn(move || {
         crate::background::thread_priority(true);
-        scan_now(&a, true);
-        a.state::<Media>().scanning.store(false, Ordering::SeqCst);
+        {
+            let _done = Scanning(&a.state::<Media>().inner().scanning);
+            scan_now(&a, true);
+        }
         let _ = a.emit(EVENT_CHANGED, ());
     });
     if spawned.is_err() {

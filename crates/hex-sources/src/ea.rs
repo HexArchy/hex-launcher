@@ -338,7 +338,10 @@ impl EaSource {
         roots.extend(crate::util::program_files_x86().map(|p| p.join("Origin Games")));
         if let Some(ini) = self.ea_dir().map(|d| d.join("machine.ini")) {
             if report::path("EA app settings (machine.ini)", &ini) {
-                roots.extend(read_text(&ini).map(|t| download_dirs(&t)).unwrap_or_default());
+                match read_text(&ini) {
+                    Ok(t) => roots.extend(download_dirs(&t)),
+                    Err(e) => report::unreadable("machine.ini (EA app)", &e),
+                }
             }
         }
         // the per-user settings of every EA account used on this PC (the file name carries an account id: never written out)
@@ -406,10 +409,17 @@ impl EaSource {
         let uninstall = reg::uninstall_entries();
         let offers = self.read_offers();
         let mut out = Vec::new();
-        for c in self.candidate_dirs(&uninstall) {
+        let cands = self.candidate_dirs(&uninstall);
+        if offers.is_empty() && !cands.is_empty() {
+            report::problem("EA Desktop/Logs/*.log (ids of EA games)", "no id found: the games open in the EA app without a direct start");
+        }
+        for c in cands {
             let dir = c.dir;
-            let xml = read_text(&dir.join("__Installer").join("installerdata.xml")).unwrap_or_default();
-            let data = parse_installerdata(&xml);
+            let xml = read_text(&dir.join("__Installer").join("installerdata.xml"));
+            let data = parse_installerdata(xml.as_deref().unwrap_or_default());
+            if xml.is_ok() && data.title.is_none() && data.content_id.is_none() {
+                report::problem("__Installer/installerdata.xml of an EA game", "unknown format");
+            }
             let Some(title) = data.title.or(c.title).or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned())) else { continue };
             let size = uninstall
                 .iter()

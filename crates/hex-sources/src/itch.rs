@@ -296,7 +296,10 @@ impl LibrarySource for ItchSource {
         let hex = self.hex();
         match self.scan_app() {
             Ok(v) => Ok(merge(v, &hex, |p| p.is_dir())),
-            Err(_) if !hex.caves.is_empty() => Ok(merge(Vec::new(), &hex, |p| p.is_dir())),
+            Err(e) if !hex.caves.is_empty() => {
+                report::problem("butler.db (the itch app)", e.to_string());
+                Ok(merge(Vec::new(), &hex, |p| p.is_dir()))
+            }
             Err(e) => Err(e),
         }
     }
@@ -332,6 +335,9 @@ impl ItchSource {
             found |= report::path("database", &p);
         }
         if !found {
+            if client().is_some() {
+                report::problem("butler.db (the itch app)", "missing");
+            }
             return Ok(Vec::new());
         }
         if client().is_none() {

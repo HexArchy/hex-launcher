@@ -101,6 +101,9 @@ pub struct Entry {
 pub struct SizeCache {
     #[serde(default)]
     folders: BTreeMap<String, Entry>,
+    /// Game id -> measured bytes, for the library: its tiles have no folder keys, and looking them up touches the disk.
+    #[serde(default)]
+    pub games: BTreeMap<String, u64>,
 }
 
 impl SizeCache {

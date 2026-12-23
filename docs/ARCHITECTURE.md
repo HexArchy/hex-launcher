@@ -67,7 +67,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `open_launcher` | `{source}` | `null` |
 | `open_folder` | `{id}` | `null` (Explorer on `installDir`) |
 | `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first (disk space screen, `storage.rs`) |
-| `storage_measure` / `storage_cancel` | `{force}` / none | `null` (measures game folders whose manifest has no size: one idle-priority thread, waits while a game runs, cached in `disk-sizes.json`) |
+| `storage_measure` / `storage_cancel` | `{force}` / none | `null` (measures game folders whose manifest has no size: one idle-priority thread, waits while a game runs, cached in `disk-sizes.json`; the same thread runs quietly 20 s after a library scan, and the library's `sizeBytes` takes a measured size when the launcher states none) |
 | `storage_remove` | `{id}` | `"direct" \| "page" \| "setup" \| "launcher"`: how the game's own launcher was asked (`setup`: a GOG game without Galaxy, its own `unins000.exe`); Hex deletes nothing, it watches for the game to go and rescans |
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
@@ -155,7 +155,7 @@ is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.j
 |---|---|---|
 | `get_environment` | none | `Environment` |
 | `detect_launchers` | none | `LauncherDetection[]` (async: runs a real scan of every adapter, stores the result, emits `library-changed`; seconds on a big library) |
-| `detection_report` | none | `string` (async: the detection report of the last scan, per adapter: paths and registry keys checked, entries read and dropped with the reason; probes every adapter when nothing was scanned yet; profile folder written as `%USERPROFILE%`) |
+| `detection_report` | none | `string` (async: the detection report of the last scan, per adapter: paths and registry keys checked, entries read and dropped with the reason; probes every adapter when nothing was scanned yet; profile folder written as `%USERPROFILE%`; first the store files that are missing, unreadable or in an unknown format, without games or accounts) |
 | `detect_playnite` | none | `PlayniteInfo` (cheap, file checks only) |
 | `import_playnite` | none | `PlayniteImportReport` (async; needs `PlayniteInfo.found`; emits `library-changed`; rejects with an English string on failure) |
 | `cancel_component` | `{id}` | `ComponentInfo` (stops a running download as soon as the next data chunk arrives, state becomes `absent`, partial files are deleted). Retry = `install_component` again |

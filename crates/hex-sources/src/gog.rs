@@ -3,6 +3,7 @@
 //! (`releaseKey` = `gog_<product id>`, `minutesInGame`) and `LastPlayedDates` only, as the community's export scripts read them.
 
 use crate::reg::{self, Hive};
+use crate::report;
 use crate::sqlite::Db;
 use crate::util::{exe_from_command, split_args, unix_seconds, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
@@ -82,7 +83,7 @@ pub fn galaxy_times() -> Arc<Times> {
     let t = match Db::open(&p).and_then(|db| read_times(&db)) {
         Ok(t) => Arc::new(t),
         Err(e) => {
-            crate::report::note(format!("GOG Galaxy's play time could not be read: {e}"));
+            crate::report::problem("galaxy-2.0.db (play time)", e.to_string());
             old
         }
     };
@@ -192,15 +193,22 @@ impl LibrarySource for GogSource {
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut out = Vec::new();
+        let mut half = 0;
         for base in GAMES_KEYS {
             for id in reg::subkeys(Hive::Lm, base) {
                 if out.iter().any(|g: &ScannedGame| g.native_id == id) {
                     continue;
                 }
-                if let Some(g) = Self::read(&id).and_then(|e| entry_to_game(&e, |p| p.is_dir())) {
+                report::read(1);
+                let entry = Self::read(&id);
+                half += usize::from(entry.is_none());
+                if let Some(g) = entry.and_then(|e| entry_to_game(&e, |p| p.is_dir())) {
                     out.push(g);
                 }
             }
+        }
+        if half > 0 {
+            report::problem("registry entries of GOG games", format!("{half} without a name"));
         }
         out.sort_by_key(|g| g.title.to_lowercase());
         // Linux / macOS: Heroic's GOG games (nothing on Windows)

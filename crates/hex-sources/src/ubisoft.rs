@@ -86,8 +86,10 @@ fn game_roots() -> Vec<PathBuf> {
     v.extend(launcher.map(|l| l.join("games")));
     if let Some(l) = std::env::var_os("LOCALAPPDATA") {
         let yml = PathBuf::from(l).join("Ubisoft Game Launcher").join("settings.yml");
-        if let Ok(t) = crate::util::read_text(&yml) {
-            v.extend(settings_game_path(&t));
+        match crate::util::read_text(&yml) {
+            Ok(t) => v.extend(settings_game_path(&t)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => report::unreadable("settings.yml (Ubisoft Connect)", &e),
         }
     }
     v
@@ -141,6 +143,10 @@ impl LibrarySource for UbisoftSource {
                     }
                 }
             }
+        }
+        let known = un.iter().filter(|u| u.key.starts_with("Uplay Install ")).count();
+        if installs.is_empty() && known > 0 {
+            report::problem("registry list of Ubisoft Connect's installs", format!("empty, but Windows lists {known} of its games"));
         }
         let out = collect(installs, &un, |p| p.exists());
         // folders under the launcher's game folders that no entry above names: a reinstalled Windows or a game copied over

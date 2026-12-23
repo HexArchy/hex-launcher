@@ -708,6 +708,10 @@ pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> 
             let app = app.clone();
             std::thread::spawn(move || {
                 for (id, title) in missing.into_iter().take(HLTB_WARM_MAX) {
+                    // up to a few hundred lookups: none of them next to a running game
+                    while app.state::<AppState>().launch.any_active() {
+                        std::thread::sleep(Duration::from_secs(15));
+                    }
                     if recently_failed("hltb") {
                         break;
                     }

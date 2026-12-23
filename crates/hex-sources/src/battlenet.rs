@@ -205,10 +205,14 @@ impl LibrarySource for BattleNetSource {
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut games = games_from_uninstall(&reg::uninstall_entries(), |p| p.is_dir());
         if let Some(db) = product_db().filter(|p| report::path("Battle.net product list", p)) {
-            match std::fs::read(&db).ok().and_then(|b| parse_product_db(&b)) {
-                Some(products) => add_from_product_db(&mut games, &products, |p| p.is_dir()),
-                None => report::note("product.db not understood"),
+            match std::fs::read(&db).map(|b| parse_product_db(&b)) {
+                // the client itself is always in it
+                Ok(Some(products)) if !products.is_empty() => add_from_product_db(&mut games, &products, |p| p.is_dir()),
+                Ok(_) => report::problem("product.db", "unknown format"),
+                Err(e) => report::unreadable("product.db", &e),
             }
+        } else if Self::exe().is_some() {
+            report::problem("product.db", "missing");
         }
         Ok(games)
     }

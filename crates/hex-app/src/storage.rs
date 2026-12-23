@@ -3,7 +3,8 @@
 //! Hex never deletes a game file. Removing asks the launcher (`steam://uninstall`, the game's page in GOG Galaxy) or opens the
 //! launcher, then [`watch_removal`] waits for the game's files to go and rescans the library.
 //! Sizes come from the launchers (`hex_store::diskuse`); missing ones are measured by one idle-priority thread that waits while a
-//! game runs and stops when the screen is left.
+//! game runs and stops when the screen is left. After a scan of the library the same thread measures quietly what is still unknown,
+//! so the library can filter by size without this screen.
 
 use crate::launchopts::{manage_cmd, Manage};
 use crate::state::AppState;
@@ -12,8 +13,9 @@ use hex_platform::drives::{detached_root, drive_for, path_key, short_name};
 use hex_platform::{DriveInfo, DriveKind};
 use hex_store::diskuse::{self, Gate, Item, SizeCache, Sized};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -82,18 +84,21 @@ pub struct Overview {
 #[derive(Default)]
 struct Job {
     run: u64,
+    /// Nobody asked for it: the screen is not told, and gives way to nothing but the screen's own job.
+    quiet: bool,
     progress: Progress,
 }
 
-static JOB: Mutex<Job> = Mutex::new(Job { run: 0, progress: Progress { state: "idle", done: 0, total: 0 } });
-static REMOVING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static JOB: Mutex<Job> = Mutex::new(Job { run: 0, quiet: false, progress: Progress { state: "idle", done: 0, total: 0 } });
+/// Game id -> (number of the watch, the launcher still works on it or waits for an answer). A new request replaces the older watch.
+static REMOVING: Mutex<BTreeMap<String, (u64, bool)>> = Mutex::new(BTreeMap::new());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn is_removing(id: &str) -> bool {
-    lock(&REMOVING).as_ref().is_some_and(|s| s.contains(id))
+    lock(&REMOVING).get(id).is_some_and(|w| w.1)
 }
 
 struct Entry {
@@ -109,6 +114,14 @@ struct Snapshot {
     entries: Vec<Entry>,
     sizes: Vec<Sized>,
     cache_file: PathBuf,
+}
+
+impl Snapshot {
+    /// Cache keys of all folders.
+    fn folders(&self) -> HashSet<String> {
+        let os = crate::platform::get().os();
+        self.entries.iter().filter_map(|e| e.dir.as_deref()).map(|d| path_key(os, d)).collect()
+    }
 }
 
 /// The folder and its drive. `Err(())`: the drive is here and the folder is not, so the game is gone.
@@ -153,7 +166,7 @@ fn installed(state: &AppState) -> CmdResult<(Vec<Game>, PathBuf)> {
     let mut games: Vec<Game> = st.copy_ids().iter().filter_map(|id| st.game(id)).filter(|g| g.installed).collect();
     // an entry the launcher itself reports speaks for its folder before an imported or hand-made one
     games.sort_by_key(|g| (g.source == Source::Custom, !st.is_live(&g.id)));
-    Ok((games, st.paths().root.join("disk-sizes.json")))
+    Ok((games, st.paths().disk_sizes()))
 }
 
 fn snapshot(state: &AppState) -> CmdResult<Snapshot> {
@@ -266,7 +279,7 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
     drives.retain(|d| d.ready || d.count > 0);
     drives.sort_by_key(|d| (d.count == 0, !d.ready));
     games.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes).then_with(|| a.title.cmp(&b.title)));
-    Ok(Overview { drives, games, measure: lock(&JOB).progress.clone() })
+    Ok(Overview { drives, games, measure: shown_progress() })
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
@@ -279,6 +292,20 @@ pub async fn storage_overview(app: AppHandle) -> CmdResult<Overview> {
     blocking(move || overview(&app.state::<AppState>())).await
 }
 
+fn idle() -> Progress {
+    Progress { state: "idle", ..Default::default() }
+}
+
+/// What the screen sees: a quiet job is none of its business.
+fn shown_progress() -> Progress {
+    let j = lock(&JOB);
+    if j.quiet {
+        idle()
+    } else {
+        j.progress.clone()
+    }
+}
+
 fn progress(app: &AppHandle, run: u64, change: impl FnOnce(&mut Progress)) {
     let p = {
         let mut j = lock(&JOB);
@@ -286,6 +313,9 @@ fn progress(app: &AppHandle, run: u64, change: impl FnOnce(&mut Progress)) {
             return;
         }
         change(&mut j.progress);
+        if j.quiet {
+            return;
+        }
         j.progress.clone()
     };
     let _ = app.emit(EVENT, p);
@@ -305,23 +335,59 @@ pub async fn storage_measure(app: AppHandle, force: bool) -> CmdResult<()> {
         }
         let run = {
             let mut j = lock(&JOB);
-            if todo.is_empty() || j.progress.state != "idle" {
+            if todo.is_empty() || (j.progress.state != "idle" && !j.quiet) {
                 return Ok(());
             }
             j.run += 1;
+            j.quiet = false;
             j.progress = Progress { state: "running", done: 0, total: todo.len() };
             j.run
         };
-        let os = crate::platform::get().os();
-        let known: HashSet<String> = snap.entries.iter().filter_map(|e| e.dir.as_deref()).map(|d| path_key(os, d)).collect();
+        let known = snap.folders();
         let worker = app.clone();
         let started = std::thread::Builder::new().name("hex-disk-sizes".into()).spawn(move || work(&worker, run, todo, &known, &snap.cache_file));
         if started.is_err() {
-            progress(&app, run, |p| *p = Progress { state: "idle", ..Default::default() });
+            progress(&app, run, |p| *p = idle());
         }
         Ok(())
     })
     .await
+}
+
+/// After a scan of the library: measures the games of launchers that state no size (Riot, Xbox, some of Amazon and Rockstar) and hands
+/// all measured sizes to the library. A while later and at idle priority, so neither the start nor a game notices.
+pub fn measure_quietly(app: &AppHandle) {
+    const AFTER: Duration = Duration::from_secs(20);
+    let run = {
+        let mut j = lock(&JOB);
+        if j.progress.state != "idle" {
+            return;
+        }
+        j.run += 1;
+        j.quiet = true;
+        j.progress = Progress { state: "running", ..Default::default() };
+        j.run
+    };
+    let a = app.clone();
+    let started = std::thread::Builder::new().name("hex-disk-sizes".into()).spawn(move || {
+        std::thread::sleep(AFTER);
+        let state = a.state::<AppState>();
+        while state.launch.any_active() && lock(&JOB).run == run {
+            std::thread::sleep(Duration::from_secs(5));
+        }
+        if lock(&JOB).run != run {
+            return;
+        }
+        let Ok(snap) = snapshot(&state) else {
+            return progress(&a, run, |p| *p = idle());
+        };
+        let by_launcher = |e: &Entry| !matches!(e.game.source, Source::Custom | Source::Hydra | Source::Thirdparty);
+        let todo = snap.entries.iter().zip(&snap.sizes).filter(|(e, _)| by_launcher(e)).filter_map(|(_, s)| s.todo.clone()).collect();
+        work(&a, run, todo, &snap.folders(), &snap.cache_file);
+    });
+    if started.is_err() {
+        progress(app, run, |p| *p = idle());
+    }
 }
 
 fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, known: &HashSet<String>, file: &Path) {
@@ -358,7 +424,25 @@ fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, known: &HashSet
         }
         progress(app, run, |p| p.done += 1);
     }
-    progress(app, run, |p| *p = Progress { state: "idle", ..Default::default() });
+    let changed = share(app, &mut cache, file);
+    progress(app, run, |p| *p = idle());
+    if changed {
+        crate::commands::emit_library_if_changed(app);
+    }
+}
+
+/// Hands the measured sizes to the library, now and for the next start.
+fn share(app: &AppHandle, cache: &mut SizeCache, file: &Path) -> bool {
+    let state = app.state::<AppState>();
+    let Ok(snap) = snapshot(&state) else { return false };
+    cache.games = snap.entries.iter().zip(&snap.sizes).filter(|(_, s)| s.measured).filter_map(|(e, s)| Some((e.game.id.clone(), s.bytes?))).collect();
+    let changed = state.store.lock().is_ok_and(|mut st| st.set_measured_sizes(cache.games.clone()));
+    if changed {
+        if let Err(e) = cache.save(file) {
+            crate::diag::step(&format!("disk sizes not saved: {e}"));
+        }
+    }
+    changed
 }
 
 /// Stops measuring (the screen was left, or the user asked). Folders already measured keep their size.
@@ -366,13 +450,16 @@ fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, known: &HashSet
 pub fn storage_cancel(app: AppHandle) {
     let was = {
         let mut j = lock(&JOB);
+        if j.quiet {
+            return;
+        }
         let was = j.progress.state != "idle";
         j.run += 1;
-        j.progress = Progress { state: "idle", ..Default::default() };
+        j.progress = idle();
         was
     };
     if was {
-        let _ = app.emit(EVENT, Progress { state: "idle", ..Default::default() });
+        let _ = app.emit(EVENT, idle());
     }
 }
 
@@ -403,21 +490,50 @@ impl Marks {
     }
 }
 
+/// The user said no in the launcher: its question has been over this long and every file is still there.
+const SAID_NO: Duration = Duration::from_secs(20);
+
+/// Is the launcher still at it? `asks`: the launcher's question is open (`None`: that cannot be seen here); `since` keeps the time it
+/// has been over.
+fn at_it(asks: Option<bool>, since: &mut Option<Instant>, now: Instant) -> bool {
+    match asks {
+        Some(false) => now.duration_since(*since.get_or_insert(now)) < SAID_NO,
+        _ => {
+            *since = None;
+            true
+        }
+    }
+}
+
 /// Waits for the launcher to remove the game (or for the user to say no there), then rescans the library.
 fn watch_removal(app: &AppHandle, game: Game) {
     const EVERY: Duration = Duration::from_secs(3);
     const GIVE_UP: Duration = Duration::from_secs(10 * 60);
+    static NUMBER: AtomicU64 = AtomicU64::new(1);
     let Some(marks) = Marks::of(&game) else { return };
-    if !lock(&REMOVING).get_or_insert_with(HashSet::new).insert(game.id.clone()) {
-        return;
-    }
+    let my = NUMBER.fetch_add(1, Ordering::Relaxed);
+    lock(&REMOVING).insert(game.id.clone(), (my, true));
     let (app2, id) = (app.clone(), game.id.clone());
     let started = std::thread::Builder::new().name("hex-removal-watch".into()).spawn(move || {
         let end = Instant::now() + GIVE_UP;
-        let mut next_scan = Instant::now();
+        let (mut next_scan, mut over) = (Instant::now(), None);
         while Instant::now() < end {
             std::thread::sleep(EVERY);
-            if !marks.gone() || Instant::now() < next_scan {
+            let shown = match lock(&REMOVING).get(&game.id) {
+                Some((n, shown)) if *n == my => *shown,
+                _ => return,
+            };
+            if !marks.gone() {
+                // the row stops waiting; a launcher that only took its time is still noticed below
+                if shown && !at_it(crate::prompts::asks_removal(game.source, &game.id), &mut over, Instant::now()) {
+                    if let Some(w) = lock(&REMOVING).get_mut(&game.id).filter(|w| w.0 == my) {
+                        w.1 = false;
+                    }
+                    let _ = app2.emit(EVENT, shown_progress());
+                }
+                continue;
+            }
+            if Instant::now() < next_scan {
                 continue;
             }
             // the launcher writes its own list last: give it a moment, and look again if it still names the game
@@ -429,15 +545,18 @@ fn watch_removal(app: &AppHandle, game: Game) {
             }
             next_scan = Instant::now() + Duration::from_secs(20);
         }
-        if let Some(s) = lock(&REMOVING).as_mut() {
-            s.remove(&game.id);
-        }
-        let _ = app2.emit(EVENT, lock(&JOB).progress.clone());
+        forget(&game.id, my);
+        let _ = app2.emit(EVENT, shown_progress());
     });
     if started.is_err() {
-        if let Some(s) = lock(&REMOVING).as_mut() {
-            s.remove(&id);
-        }
+        forget(&id, my);
+    }
+}
+
+fn forget(id: &str, number: u64) {
+    let mut r = lock(&REMOVING);
+    if r.get(id).is_some_and(|w| w.0 == number) {
+        r.remove(id);
     }
 }
 
@@ -532,6 +651,19 @@ mod tests {
         assert_eq!(room(&d, &[0, 0, 0], 100), None, "a new launcher: the roomiest drive decides");
         assert_eq!(room(&d, &[0, 0, 0], 300).unwrap().fits, None);
         assert_eq!(room(&[], &[], 1), None);
+    }
+
+    #[test]
+    fn a_no_in_the_launcher_ends_the_wait() {
+        let t = Instant::now();
+        let at = |s| t + Duration::from_secs(s);
+        let mut since = None;
+        assert!(at_it(Some(true), &mut since, at(0)) && at_it(Some(false), &mut since, at(300)));
+        assert!(at_it(Some(false), &mut since, at(319)) && !at_it(Some(false), &mut since, at(320)));
+        // it asks again: the clock starts anew
+        assert!(at_it(Some(true), &mut since, at(321)) && at_it(Some(false), &mut since, at(330)));
+        // where the desktop cannot be seen only the time limit ends it
+        assert!(at_it(None, &mut since, at(500)));
     }
 
     #[test]
