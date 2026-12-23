@@ -3,6 +3,7 @@
 
 import * as media from './i18nmedia.js';
 import * as edits from './i18nedit.js';
+import * as mac from './i18nmac.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -1243,6 +1244,8 @@ if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
+export const IS_MAC = OS === 'mac';
+if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };
 let current = 'ru';
 

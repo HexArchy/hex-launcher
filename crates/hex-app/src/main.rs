@@ -26,6 +26,8 @@ mod hardware;
 mod images;
 mod launchopts;
 mod macpads;
+#[cfg(target_os = "macos")]
+mod macui;
 mod mcp;
 mod media;
 mod notify;
@@ -255,7 +257,17 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
 fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
     let w2 = win.clone();
     let app = app.clone();
+    #[cfg(target_os = "macos")]
+    let was_full = std::sync::atomic::AtomicBool::new(win.is_fullscreen().unwrap_or(false));
     win.on_window_event(move |ev| match ev {
+        // the green button and the menu switch full screen without the page
+        #[cfg(target_os = "macos")]
+        tauri::WindowEvent::Resized(_) => {
+            let full = w2.is_fullscreen().unwrap_or(false);
+            if was_full.swap(full, std::sync::atomic::Ordering::SeqCst) != full {
+                let _ = tauri::Emitter::emit(&w2, "window-fullscreen", full);
+            }
+        }
         tauri::WindowEvent::CloseRequested { api, .. } => {
             if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
                 api.prevent_close();
@@ -690,6 +702,11 @@ fn main() {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
                 sysmod::shutdown_cleanup(app);
+            }
+            // a click on the Dock icon (or opening the app again) while the window is hidden
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                sysmod::show_main(app);
             }
         });
     });

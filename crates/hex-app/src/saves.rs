@@ -252,7 +252,10 @@ fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
         f.add("<xdgconfighome>", [env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"))]);
     } else if cfg!(target_os = "macos") {
         f.add("<osxhome>", [home.clone()]);
-        shared.extend(["Library/Application Support", "Library/Preferences", "Library/Containers"].map(|d| home.join(d)));
+        shared.extend(
+            ["Library/Application Support", "Library/Preferences", "Library/Containers", "Library/Group Containers", "Library/Mobile Documents", "Movies"]
+                .map(|d| home.join(d)),
+        );
     }
     if let Some(s) = &steam {
         f.add("<Steam folder>", [s.clone()]);
@@ -648,10 +651,7 @@ pub async fn saves_open_backups(id: String) -> CmdResult<()> {
 /// The system's folder dialog. False: cancelled. An unusable folder is an error code.
 #[tauri::command]
 pub async fn saves_pick_folder(app: AppHandle, id: String, title: String) -> CmdResult<bool> {
-    #[cfg(windows)]
-    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
-    #[cfg(not(windows))]
-    let hwnd = 0isize;
+    let hwnd = crate::folderpick::owner(&app);
     blocking(move || {
         let Some(dir) = crate::folderpick::pick_folder(hwnd, &title) else { return Ok(false) };
         let ctx = context(&app, &id)?;

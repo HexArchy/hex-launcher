@@ -2,6 +2,24 @@
 
 use std::path::PathBuf;
 
+/// What the dialog hangs on: the main window's handle on Windows, the app on macOS, nothing on Linux.
+#[cfg(target_os = "macos")]
+pub type Owner = tauri::AppHandle;
+#[cfg(not(target_os = "macos"))]
+pub type Owner = isize;
+
+pub fn owner(app: &tauri::AppHandle) -> Owner {
+    #[cfg(windows)]
+    return tauri::Manager::get_webview_window(app, "main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
+    #[cfg(target_os = "macos")]
+    return app.clone();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = app;
+        0
+    }
+}
+
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Win32 folder dialog")]
 pub fn pick_folder(hwnd: isize, title: &str) -> Option<PathBuf> {
@@ -34,11 +52,9 @@ pub fn pick_folder(hwnd: isize, title: &str) -> Option<PathBuf> {
     (ok && n > 0).then(|| PathBuf::from(std::ffi::OsString::from_wide(&path[..n])))
 }
 
-/// macOS: AppleScript's `choose folder`. The title is an argument, never script source.
 #[cfg(target_os = "macos")]
-pub fn pick_folder(_: isize, title: &str) -> Option<PathBuf> {
-    let script = ["-e", "on run argv", "-e", "return POSIX path of (choose folder with prompt (item 1 of argv))", "-e", "end run"];
-    picked(std::process::Command::new("/usr/bin/osascript").args(script).arg(title.replace('\0', " ")))
+pub fn pick_folder(app: Owner, title: &str) -> Option<PathBuf> {
+    crate::macui::choose(&app, title, hex_platform::macos_desk::Pick::Folder)
 }
 
 /// Linux: the desktop's own dialog helper, GNOME's or KDE's.
@@ -66,7 +82,7 @@ pub fn pick_file(title: &str, label: &str, kinds: &str) -> Option<PathBuf> {
         .flatten()
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn picked(c: &mut std::process::Command) -> Option<PathBuf> {
     let out = c.output().ok().filter(|o| o.status.success())?;
     let s = String::from_utf8(out.stdout).ok()?;

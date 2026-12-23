@@ -88,6 +88,29 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 **Steam Deck:** Game Mode runs Hex under gamescope; add it with "Add a Non-Steam Game" and open it in big-screen mode. Hex sees the Deck's controls as
 Steam Input's virtual pad, so rumble goes through the Gamepad API. The AppImage works in Desktop Mode.
 
+### macOS: what is confirmed and what is only read in code
+
+Checked on a real Mac (macOS 27.2, Apple Silicon) without opening the app: clippy, all workspace tests, an unsigned release bundle. Nothing in the
+third column has been seen on a screen yet.
+
+| Feature | Confirmed by a build or a test there | Read in code or in the system's documentation, not seen running |
+|---|---|---|
+| Steam state | process, signed-in user from `connection_log.txt`, running game by its folder (parsers); a Mac `registry.vdf` has none of the three | quitting through `NSRunningApplication::terminate`, starting in the background with `open -g -j` |
+| Downloads: move to another drive | links inside an `.app` and executable bits survive, links that leave the folder are refused | a real move between two volumes |
+| Install without Steam's dialog | only games whose `oslist` names macOS | the download itself |
+| Disk space | `/Volumes` parsing, volumes of one APFS container count once | names of real external drives on the screen |
+| Save copies | folder rules; `~/Library`, `~/Movies`, iCloud Drive and bottles are never copied as a whole | permission question for Documents |
+| Gallery | Steam's folders only; files iCloud took off the disk are skipped | copying through the clipboard, video in WKWebView (mp4 and mov play; webm depends on the macOS version) |
+| Folder of games | `.app` bundles, ticked only when the app calls itself a game | |
+| Open and folder panels | compiles (`NSOpenPanel` in Hex's own process) | the panel itself |
+| System menu | `pmset`, `networksetup` parsing | volume, sleep, restart and shut down (Automation question on first use); switching the output is not offered |
+| Text size, contrast | `FontSizeCategory` parser | the value of a changed setting; `prefers-contrast` in WKWebView |
+| Keys, trackpad, full screen | step counter for wheel and trackpad (Node) | ⌘ shortcuts against the menu bar, green button |
+| Permission texts, `ru.lproj` | `plutil -lint`, present in the bundle | how the questions look |
+
+Keys on a Mac: ⌘F or ⌘K search, ⌘, settings, ⌘← ⌘→ Games and Store, ⌘⏎ menu of the selected game, ⌥⌘F filters, ⇧⌘M system menu, ⌃⌘F full screen,
+⌘Z undo. The Windows keys work too. Strings for macOS are in `ui/js/i18nmac.js`, which also renames "PC" and the key names in every other string.
+
 ### How the UI hides what is missing
 
 At start the UI calls `platform_capabilities` and keeps the answer. Anything that is not usable is **not rendered**: no disabled rows, no
