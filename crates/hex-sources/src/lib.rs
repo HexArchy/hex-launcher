@@ -10,6 +10,7 @@ pub mod amazon;
 pub mod battlenet;
 pub mod bottles;
 pub mod ea;
+pub mod emulators;
 pub mod epic;
 pub mod external;
 pub mod gog;
@@ -33,6 +34,7 @@ pub use util::normalize_title;
 pub use amazon::AmazonSource;
 pub use battlenet::BattleNetSource;
 pub use ea::EaSource;
+pub use emulators::EmulatorSource;
 pub use epic::EpicSource;
 pub use external::ExternalSource;
 pub use gog::GogSource;
@@ -88,6 +90,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(ExternalSource::lutris()),
         Box::new(bottles::BottlesSource::new()),
         Box::new(tp),
+        Box::new(EmulatorSource::new()),
     ]
 }
 
@@ -196,7 +199,8 @@ mod tests {
                 Source::Heroic,
                 Source::Lutris,
                 Source::Crossover,
-                Source::Thirdparty
+                Source::Thirdparty,
+                Source::Emulators
             ]
         );
     }

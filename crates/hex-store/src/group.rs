@@ -8,6 +8,11 @@ pub fn normalize_title(title: &str) -> String {
     hex_sources::normalize_title(&title.replace(['\'', '\u{2019}', '`'], ""))
 }
 
+/// A console game is never the same tile as a PC game of its name, nor as the version for another console.
+pub fn own_tile(id: &str) -> bool {
+    id.starts_with("emulators:")
+}
+
 #[cfg(test)]
 mod tests {
     use super::normalize_title as n;

@@ -108,6 +108,7 @@ function statusText(game, phase) {
   if (phase === 'stuck') return t('play.stuck');
   if (st && st.id === game.id && st.from) return t('sm.stage', { pc: st.from });
   if (phase === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
+  if (phase === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
   return t('play.launching');
 }
 

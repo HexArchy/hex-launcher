@@ -363,6 +363,9 @@ pub struct Matcher {
     also: Vec<String>,
     /// Processes that were there before and are something else.
     not: Vec<u32>,
+    /// An emulated game: lowercase file names of the emulator's process. Where it lies says nothing (a Flatpak runs from `/app/bin`, an
+    /// AppImage from a mount), and the program that was started may only hand over (`flatpak`, `open`).
+    names: Vec<String>,
 }
 
 /// Which pre-launchers belong to a launch.
@@ -499,6 +502,7 @@ impl Matcher {
             package: None,
             also: Vec::new(),
             not: Vec::new(),
+            names: Vec::new(),
         }
     }
 
@@ -534,6 +538,10 @@ impl Matcher {
     }
 
     fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
+        if game.source == hex_core::Source::Emulators {
+            let names = game.exe_hint.as_deref().unwrap_or_default().split('|').filter(|n| !n.is_empty()).map(str::to_lowercase).collect();
+            return Matcher { names, ..Matcher::new(None, None) };
+        }
         // started by Explorer, whose own folder (Windows) must never stand for the game
         if game.source == hex_core::Source::Xbox {
             return Matcher { package: package_of(cmd), ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
@@ -563,7 +571,12 @@ impl Matcher {
     }
 
     pub fn can_track(&self) -> bool {
-        self.dir.is_some() || self.package.is_some() || !self.also.is_empty()
+        self.dir.is_some() || self.package.is_some() || !self.also.is_empty() || !self.names.is_empty()
+    }
+
+    fn in_names(&self, p: &ProcInfo) -> bool {
+        let Some(n) = p.image.as_deref().and_then(Path::file_name) else { return false };
+        !self.names.is_empty() && self.names.contains(&n.to_string_lossy().to_lowercase())
     }
 
     /// The process runs from the game's package folder.
@@ -580,6 +593,7 @@ impl Matcher {
             return false;
         }
         if self.in_package(p) || self.in_others(p) {
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -606,6 +620,7 @@ impl Matcher {
             return false;
         }
         if self.in_package(p) || self.in_others(p) {
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -1029,6 +1044,20 @@ mod tests {
         assert!(!m.matches_dir(&procs[0]));
         let m = Matcher::for_game(&game("1", Some(p("C:\\Games")), Some("foo.exe")), &exe_cmd(p("C:\\Games\\foo.exe")));
         assert!(m.matches_dir(&procs[0]) && !m.matches_dir(&procs[1]));
+    }
+
+    #[test]
+    fn an_emulated_game_is_followed_by_the_name_of_the_emulator() {
+        let mut g = game("1", None, Some("pcsx2-qt|pcsx2|pcsx2-v2.appimage"));
+        g.source = hex_core::Source::Emulators;
+        let m = Matcher::for_game(&g, &exe_cmd("flatpak"));
+        assert!(m.can_track());
+        for good in [p("C:\\app\\bin\\pcsx2-qt"), p("D:\\x\\PCSX2-v2.AppImage")] {
+            assert!(m.matches(&proc(1, good)) && m.matches_dir(&proc(1, good)), "{good}");
+        }
+        assert!(!m.matches_dir_or_hint(&proc(2, p("C:\\app\\bin\\flatpak"))) && !m.matches_dir_or_hint(&proc(3, p("C:\\pcsx2-qt\\other"))));
+        g.exe_hint = None;
+        assert!(!Matcher::for_game(&g, &exe_cmd("flatpak")).can_track());
     }
 
     #[test]

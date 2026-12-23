@@ -246,6 +246,10 @@ pub fn appid_for(id: &str, title: &str, steam: &BTreeMap<String, u32>) -> Option
     if let Some(n) = id.strip_prefix("crossover:").and_then(hex_sources::bottles::steam_appid) {
         return Some(n);
     }
+    // the PC version of a console game is another game: only a link gives its art
+    if crate::group::own_tile(id) {
+        return None;
+    }
     steam.get(&hex_sources::normalize_title(title)).copied()
 }
 

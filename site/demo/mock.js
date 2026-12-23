@@ -288,6 +288,7 @@ export const own = {
   warm_genres: async () => true,
   library_platforms: async () => Object.fromEntries(games.filter((g) => g.facts).map((g) => [g.id, { ...g.facts.platforms }])),
   third_party_groups: async () => [],
+  emulators_info: async () => ({ names: [], waiting: 0 }),
   set_favorite: async ({ id, favorite }) => { need(id).favorite = !!favorite; changed(); },
   set_hidden: async ({ id, hidden }) => { need(id).hidden = !!hidden; changed(); },
   set_status: async ({ id, status }) => { need(id).status = status || null; changed(); },

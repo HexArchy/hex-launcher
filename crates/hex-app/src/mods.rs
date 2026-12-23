@@ -141,7 +141,8 @@ impl Look {
             |d: &PathBuf| !hex_store::is_unc(d) && !hex_store::diskuse::is_broad(p.os(), home.as_deref(), &hex_platform::drives::path_key(p.os(), d));
         Look {
             dir: g.install_dir.clone().filter(one_game),
-            titles: std::iter::once(g.title.clone()).chain(g.original_title.clone()).collect(),
+            // the mod managers know the PC game of that title, not the console one
+            titles: if g.source == Source::Emulators { vec![] } else { std::iter::once(g.title.clone()).chain(g.original_title.clone()).collect() },
             steam: if g.source == Source::Steam { g.native_id().parse().ok() } else { None },
             minecraft: None,
             tools,

@@ -15,6 +15,7 @@ pub fn download_url(s: Source) -> Option<&'static str> {
         Source::Custom
         | Source::Hydra
         | Source::Thirdparty
+        | Source::Emulators
         | Source::Heroic
         | Source::Lutris
         | Source::Rockstar
@@ -63,6 +64,7 @@ mod tests {
                 Source::Custom
                     | Source::Hydra
                     | Source::Thirdparty
+                    | Source::Emulators
                     | Source::Heroic
                     | Source::Lutris
                     | Source::Rockstar

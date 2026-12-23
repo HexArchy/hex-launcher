@@ -35,6 +35,7 @@ pub mod gamefiles;
 pub mod gamepad;
 pub mod host;
 pub mod lan;
+pub mod lnk;
 pub mod modtools;
 pub mod moonlight;
 pub mod packages;

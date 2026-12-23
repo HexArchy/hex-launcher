@@ -569,6 +569,7 @@ fn main() {
             commands::third_party_groups,
             commands::third_party_open,
             commands::third_party_play,
+            commands::emulators_info,
             commands::detect_playnite,
             commands::import_playnite,
             commands::cancel_component,

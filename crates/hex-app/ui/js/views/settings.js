@@ -105,7 +105,7 @@ export function mountSettings(root) {
   const dev = createDevPages({ rl, current: () => page, rerender: () => render(), details: (id) => { page = 'addons'; ap.openDetail(id); },
     show: (p) => below2(p) });
   function below2(p) { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); }
-  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
+  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadEmulators(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
   const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, pads: null, macPads: null, mcp: null, mcpLog: null };
   // A page of several parts: each is read on its own, and one that failed has a row in its place.
@@ -131,7 +131,7 @@ export function mountSettings(root) {
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
     },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); return false; } render(); },
-    launchers: async () => { await part('tp', loadThirdParty); },
+    launchers: async () => { await Promise.all([loadEmulators().then(() => render()), part('tp', loadThirdParty)]); },
     notifications: () => loadNotes(),
     friends: async () => { loadSteamKey(); await loadFriendsCfg(); },
     accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); await loadAccounts(); },
@@ -190,6 +190,17 @@ export function mountSettings(root) {
     return rows;
   };
 
+  /** One switch for the games of all emulators. Nothing is said when none is on this computer. */
+  const emulatorRows = (l) => {
+    const on = !(state.settings.disabledSources || []).includes('emulators'), e = data.emu || { names: [], waiting: 0 }, n = launcherGameCount('emulators', l ? l.gameCount : 0);
+    if (on && !n && !e.names.length) return [];
+    const names = e.names.slice(0, 3).join(', ') + (e.names.length > 3 ? ' +' + (e.names.length - 3) : '');
+    return [{ key: 'l-emulators', kind: 'toggle', lead: 'emulators', label: sourceName('emulators'), on, run: () => setLauncherEnabled('emulators', !on),
+      desc: on ? [gamesCountText(n), names].filter(Boolean).join('  ·  ') : t('wz.l.off') },
+    ...(on && e.waiting ? [{ key: 'emu-wait', kind: 'info', quiet: true, label: t('emu.waiting', { n: e.waiting, w: plural('u.gameWait', e.waiting) }) }] : [])];
+  };
+  const loadEmulators = async () => { data.emu = await api.emulatorsInfo().catch(() => null); };
+
   // ---- page definitions
   const pages = {
     root: () => [...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned([
@@ -229,7 +240,7 @@ export function mountSettings(root) {
         rows.push({ key: 'l-' + s, kind: 'toggle', lead: s, label: sourceName(s), desc: off.has(s) ? t('wz.l.off') : gamesCountText(n),
           on: !off.has(s), run: () => setLauncherEnabled(s, off.has(s)) });
       }
-      rows.push(...thirdPartyRows(), ...partRow('launchers', 'tp', t('set.l.tp')));
+      rows.push(...emulatorRows(map.get('emulators')), ...thirdPartyRows(), ...partRow('launchers', 'tp', t('set.l.tp')));
       if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
       rows.push({ key: 'rescan', kind: 'action', label: t('set.l.rescan'), value: scanning ? t('set.lib.scanning') : '', run: rescan });
       rows.push({ key: 'report', kind: 'action', label: t('set.l.report'), desc: t('set.l.reportHint'), run: copyDetectionReport });

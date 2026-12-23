@@ -16,7 +16,7 @@ export const openCopies = (join = false) => { start = join ? 'join' : 'list'; se
 
 const short = (s, n = 36) => (s.length > n ? s.slice(0, n).trimEnd() + '…' : s);
 /** The stores of a tile, for the row on the manage screen. */
-export const copyNames = (g) => [...new Set((g.copies || [g]).map((c) => c.source))].map(sourceShort).join(', ');
+export const copyNames = (g) => [...new Set((g.copies || [g]).map((c) => c.system || sourceShort(c.source)))].join(', ');
 
 const FILLER = new Set(['the', 'of', 'and', 'a', 'in', 'edition']);
 const words = (s) => normalize(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !FILLER.has(w));

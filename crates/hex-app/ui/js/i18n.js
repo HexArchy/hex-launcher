@@ -14,6 +14,7 @@ import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
 import * as stream from './i18nstream.js';
+import * as emulators from './i18nemulators.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
 const ru = {
@@ -1282,6 +1283,7 @@ Object.assign(ru, patchnotes.ru); Object.assign(en, patchnotes.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);
+Object.assign(ru, emulators.ru); Object.assign(en, emulators.en);
 Object.assign(ru, mods.ru); Object.assign(en, mods.en);
 Object.assign(ru, phone.ru); Object.assign(en, phone.en);
 Object.assign(ru, addons.ru); Object.assign(en, addons.en);
