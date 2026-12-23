@@ -664,11 +664,16 @@ mod tests {
         let names: Vec<&str> = games.iter().map(|g| g.title.as_str()).collect();
         assert_eq!(names, ["Celeste", "Hollow Knight"], "{games:?}");
         let hk = &games[1];
-        assert_eq!(hk.exe_hint.as_deref(), Some("hollow_knight.exe"), "the one game program, not the uninstaller");
+        let program = if through_hydra() { None } else { Some("hollow_knight.exe") };
+        assert_eq!(hk.exe_hint.as_deref(), program, "the one game program, not the uninstaller; elsewhere Hydra picks it");
         assert_eq!(hk.install_dir.as_deref(), Some(downloads.join("Hollow Knight").as_path()));
         // no program known: starting it opens Hydra (not installed in this test: an error, never a guess)
         let celeste = Game::merge(games[0].clone(), &UserState::default());
-        assert!(games[0].exe_hint.is_none() && src.launch_cmd(&celeste).is_err());
+        assert!(games[0].exe_hint.is_none());
+        match src.launch_cmd(&celeste) {
+            Ok(LaunchCmd::Uri { uri }) if through_hydra() => assert_eq!(uri, "hydralauncher://open"),
+            r => assert!(r.is_err(), "{r:?}"),
+        }
         crate::report::finish(Source::Hydra, &LauncherInfo::default(), &Ok(games));
         let _ = std::fs::remove_dir_all(&root);
     }
