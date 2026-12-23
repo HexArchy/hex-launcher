@@ -28,6 +28,8 @@ const RULES = {
   /** { never: true } | { withinDays: n } | { notForDays: n } (played, but not lately). */
   played: [(v) => !!v && typeof v === 'object' && Object.keys(v).length === 1 && (v.never === true || num(v.withinDays) || num(v.notForDays)),
     (v, c) => (v.never ? never : v.withinDays != null ? (g) => g.lastPlayed > c.now - v.withinDays * 86400 : (g) => !!g.lastPlayed && g.lastPlayed < c.now - v.notForDays * 86400)],
+  /** The user's own rating: { min?, max? } of 1 to 5, or { none: true }. */
+  rating: [(v) => range(v) || (!!v && typeof v === 'object' && Object.keys(v).length === 1 && v.none === true), (v) => (v.none ? (g) => !g.rating : (g) => within(g.rating || null, v))],
   /** Size on disk, GB. */
   size: [range, (v) => (g) => within(g.sizeBytes == null ? null : g.sizeBytes / 1024 ** 3, v)],
 };

@@ -51,6 +51,9 @@ pub struct Settings {
     /// The first-run setup wizard was completed or skipped. Older files call it "onboarded".
     #[serde(alias = "onboarded")]
     pub setup_done: bool,
+    /// The optional setup steps (accounts, friends, pictures, window) that the short first run left out: "" = nothing to offer,
+    /// "new" = not offered yet, "seen" = the user saw the offer and has not answered it.
+    pub setup_offer: String,
     /// UI language: "auto" (system), "ru" or "en".
     pub language: String,
     /// Download high-resolution art from the Steam image CDN in the background (opt-out in the wizard / settings).
@@ -115,6 +118,7 @@ impl Default for Settings {
             reduce_motion: false,
             ai_upscale: false,
             setup_done: false,
+            setup_offer: String::new(),
             language: "auto".into(),
             download_art: true,
             autostart: false,
@@ -155,6 +159,9 @@ impl Settings {
         self.ui_scale = self.ui_scale.clamp(Self::UI_SCALE_MIN, Self::UI_SCALE_MAX);
         if !Self::TEXT_SIZES.contains(&self.text_size.as_str()) {
             self.text_size = "auto".into();
+        }
+        if !matches!(self.setup_offer.as_str(), "" | "new" | "seen") {
+            self.setup_offer.clear();
         }
         if !matches!(self.contrast.as_str(), "auto" | "on" | "off") {
             self.contrast = "auto".into();
