@@ -371,6 +371,8 @@ fn inside(img: &str, dir: &str) -> bool {
 
 impl Matcher {
     pub fn new(dir: Option<&Path>, hint: Option<&str>) -> Matcher {
+        let real = dir.map(hex_platform::gamefiles::process_path);
+        let dir = real.as_deref();
         Matcher {
             dir: dir.map(|d| norm_path(&d.to_string_lossy())).filter(|d| !d.is_empty()),
             hint: hint.map(norm_hint).filter(|h| !h.is_empty()),

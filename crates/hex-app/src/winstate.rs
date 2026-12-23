@@ -59,13 +59,26 @@ fn save(win: &WebviewWindow) {
 
 /// Applies the saved geometry (window is still hidden) and starts watching for changes.
 pub fn restore_and_track(win: &WebviewWindow) {
-    if let Some(s) = load() {
-        let on_screen = win.available_monitors().unwrap_or_default().iter().any(|m| {
-            let (mp, ms) = (m.position(), m.size());
-            // the title area (top-left + 80px) must be visible on some monitor
-            let (px, py) = (s.x + 80, s.y + 20);
-            px >= mp.x && px < mp.x + ms.width as i32 && py >= mp.y && py < mp.y + ms.height as i32
-        });
+    let saved = load();
+    // Steam Deck and small laptops: the first window would be larger than the screen
+    if saved.is_none() && crate::platform::get().os() == hex_platform::Os::Linux {
+        let small = |m: &tauri::window::Monitor| {
+            let s = m.size().to_logical::<f64>(m.scale_factor());
+            s.width < 1500.0 || s.height < 1000.0
+        };
+        if win.primary_monitor().ok().flatten().or_else(|| win.available_monitors().ok()?.into_iter().next()).is_some_and(|m| small(&m)) {
+            let _ = win.maximize();
+        }
+    }
+    if let Some(s) = saved {
+        // without positions every saved one is 0,0 and says nothing
+        let on_screen = !crate::platform::get().system().window_positions()
+            || win.available_monitors().unwrap_or_default().iter().any(|m| {
+                let (mp, ms) = (m.position(), m.size());
+                // the title area (top-left + 80px) must be visible on some monitor
+                let (px, py) = (s.x + 80, s.y + 20);
+                px >= mp.x && px < mp.x + ms.width as i32 && py >= mp.y && py < mp.y + ms.height as i32
+            });
         if s.w >= 600 && s.h >= 400 && s.w < 20000 && s.h < 20000 && on_screen {
             let _ = win.set_size(PhysicalSize::new(s.w, s.h));
             let _ = win.set_position(PhysicalPosition::new(s.x, s.y));

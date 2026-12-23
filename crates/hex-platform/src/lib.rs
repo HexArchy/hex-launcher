@@ -23,6 +23,7 @@ pub mod couch_macos;
 pub mod desktop;
 pub mod drives;
 pub mod error;
+pub mod gamefiles;
 pub mod gamepad;
 pub mod host;
 pub mod packages;

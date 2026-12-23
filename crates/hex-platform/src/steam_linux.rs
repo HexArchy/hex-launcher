@@ -5,6 +5,8 @@ use crate::error::{PlatformError, Result};
 use crate::linux::{steam_client, steam_running_app};
 use crate::steam::{vdf_file, SteamClient};
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 pub struct LinuxSteam;
 
@@ -25,8 +27,16 @@ impl SteamClient for LinuxSteam {
     fn started_silent(&self, root: &Path) -> bool {
         steam_client(&real(root)).is_some_and(|(_, args)| args.iter().any(|a| a == "-silent"))
     }
+    /// Asked several times a second while a game starts, so an answer is kept for a second.
     fn running_app(&self) -> Option<u32> {
-        steam_running_app()
+        static LAST: Mutex<Option<(Instant, Option<u32>)>> = Mutex::new(None);
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, id)) = last.filter(|(at, _)| at.elapsed() < Duration::from_secs(1)) {
+            return id;
+        }
+        let id = steam_running_app();
+        *last = Some((Instant::now(), id));
+        id
     }
     fn is_our_host(&self) -> bool {
         crate::host::steam_is_our_host()

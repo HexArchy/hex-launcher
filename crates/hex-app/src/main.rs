@@ -295,6 +295,11 @@ fn main() {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
         std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or("")));
     }
+    hex_platform::host::prepare();
+    if hex_platform::host::game_mode() {
+        // one full-screen window and a controller
+        vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     let context = tauri::generate_context!();
     devenv::init(&context.config().identifier);
     webview_policy::init(&context.config().identifier);

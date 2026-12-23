@@ -50,10 +50,10 @@ pub fn parts() -> Parts {
             .iter()
             .map(|&s| Arc::new(FsLocator::new(s, Os::Linux, home.clone(), xdg_config.clone())) as Arc<dyn StoreLocator>)
             .collect(),
-        tray: if crate::desktop::has_tray() {
-            Support::Partial("needs libayatana-appindicator3; GNOME needs the AppIndicator extension")
+        tray: if crate::host::game_mode() {
+            Support::Unsupported(Reason::NotOnThisOs)
         } else {
-            Support::Unsupported(Reason::MissingDependency)
+            Support::Partial("needs libayatana-appindicator3; GNOME needs the AppIndicator extension")
         },
     }
 }
@@ -325,6 +325,20 @@ impl SystemInfo for LinuxSystem {
     }
     fn high_contrast(&self) -> bool {
         crate::desktop::high_contrast()
+    }
+    fn error_box(&self, text: &str) -> bool {
+        crate::desktop::error_box(text)
+    }
+    fn window_positions(&self) -> bool {
+        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        !wayland || std::env::var("GDK_BACKEND").as_deref() == Ok("x11")
+    }
+    fn tray_ready(&self) -> bool {
+        crate::desktop::has_tray()
+    }
+    fn instance_running(&self, identifier: &str) -> bool {
+        // the name tauri-plugin-single-instance takes
+        crate::desktop::name_taken(&format!("{identifier}.SingleInstance"))
     }
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)

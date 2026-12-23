@@ -1286,7 +1286,7 @@ fn fill_custom_paths(g: &mut ScannedGame, d: &crate::custom::CustomDef) {
     if d.is_exe() {
         let p = Path::new(&d.target);
         g.install_dir = p.parent().map(Path::to_path_buf);
-        g.exe_hint = p.file_name().map(|n| n.to_string_lossy().into_owned());
+        g.exe_hint = p.file_name().filter(|_| !crate::custom::is_script(p)).map(|n| n.to_string_lossy().into_owned());
     } else {
         g.install_dir = None;
         g.exe_hint = None;

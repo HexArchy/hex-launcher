@@ -138,6 +138,10 @@ pub trait GamepadIo: Send + Sync {
     fn support(&self) -> Support;
     fn enumerate(&self) -> Result<Vec<PadDevice>>;
     fn open(&self, pad: &PadDevice) -> Result<Box<dyn PadWriter>>;
+    /// One bit per game pad that is plugged in now, cheap enough to ask every second. `None`: not known here.
+    fn plugged(&self) -> Option<u32> {
+        None
+    }
 }
 
 // ---- notifications, autostart, elevation ------------------------------------------------------------------------------------------
@@ -181,6 +185,22 @@ pub trait SystemInfo: Send + Sync {
     }
     /// The user asked the OS for more contrast. `false` where the page finds out by itself (Windows, macOS).
     fn high_contrast(&self) -> bool {
+        false
+    }
+    /// A box with an error text while Hex has no window of its own. `false`: nothing here can show one.
+    fn error_box(&self, _text: &str) -> bool {
+        false
+    }
+    /// Does a window learn where it is and may it choose its place? Not on Wayland.
+    fn window_positions(&self) -> bool {
+        true
+    }
+    /// Does something on this desktop show tray icons right now? Started with the desktop, Hex may be earlier than the panel.
+    fn tray_ready(&self) -> bool {
+        true
+    }
+    /// Another Hex with this identifier runs already (Linux: it owns a name on the session bus).
+    fn instance_running(&self, _identifier: &str) -> bool {
         false
     }
     /// One line for diagnostics ("Windows 11 Pro build 26300", "Ubuntu 24.04 LTS", "macOS 15.2").

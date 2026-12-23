@@ -29,7 +29,10 @@ pub fn fatal_error(detail: &str, data_dir: &Path) {
         }
     }
     #[cfg(not(windows))]
-    eprintln!("{title}: {body}");
+    {
+        eprintln!("{title}: {body}");
+        crate::platform::get().system().error_box(&body);
+    }
 }
 
 /// Microsoft's page with the WebView2 Runtime installer (Evergreen bootstrapper).
@@ -48,6 +51,7 @@ fn message_box(body: &str, flags: u32) -> i32 {
     #[cfg(not(windows))]
     {
         eprintln!("{body}");
+        crate::platform::get().system().error_box(body);
         let _ = flags;
         0
     }
@@ -73,6 +77,15 @@ pub fn show_error(body: &str) {
 #[allow(unsafe_code, reason = "Win32 MessageBox")]
 pub fn webview_error(detail: &str) {
     let ru = system_language() == "ru";
+    if crate::platform::get().os() == hex_platform::Os::Linux {
+        let log = crate::diag::log_dir().join("startup.log");
+        show_error(&if ru {
+            format!("Hex Launcher не смог открыть окно: не запустился компонент WebKitGTK.\n\n{detail}\n\nЧто помогает:\n1. Установить обновления системы (пакет webkit2gtk-4.1).\n2. Запустить с переменной WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nЖурнал: {}", log.display())
+        } else {
+            format!("Hex Launcher could not open its window: the WebKitGTK component did not start.\n\n{detail}\n\nWhat helps:\n1. Install the system updates (package webkit2gtk-4.1).\n2. Start it with the variable WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nLog: {}", log.display())
+        });
+        return;
+    }
     let log = crate::diag::log_dir().join("startup.log");
     let av = crate::diag::third_party_antivirus();
     if !av.is_empty() {

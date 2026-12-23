@@ -18,7 +18,7 @@ use image::{imageops::FilterType, DynamicImage, RgbImage};
 use std::collections::BTreeMap;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -53,7 +53,7 @@ pub struct RealEsrgan {
 
 impl Engine for RealEsrgan {
     fn upscale_x4(&self, src: &Path, dst: &Path, interrupt: &dyn Fn() -> bool) -> Result<(), EngineError> {
-        let mut cmd = Command::new(&self.exe);
+        let mut cmd = hex_platform::host_command(&self.exe);
         cmd.arg("-i").arg(src).arg("-o").arg(dst).args(["-n", "realesrgan-x4plus", "-s", "4", "-f", "png"]).arg("-m").arg(&self.models);
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         if let Some(d) = self.exe.parent() {
