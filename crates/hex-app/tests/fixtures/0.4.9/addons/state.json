@@ -1,0 +1,30 @@
+{
+  "addons": {
+    "dev.hex.random-game": {
+      "enabled": true,
+      "granted": [
+        "home.sections",
+        "storage"
+      ],
+      "exe_roots": [],
+      "exe_confirmed": [],
+      "error": null,
+      "settings": {
+        "count": 9.0
+      }
+    },
+    "dev.hex.theme-dusk": {
+      "enabled": true,
+      "granted": [
+        "theme"
+      ],
+      "exe_roots": [],
+      "exe_confirmed": [],
+      "error": null,
+      "settings": {}
+    }
+  },
+  "theme": "dev.hex.theme-dusk/dusk",
+  "overrides": {},
+  "fallbacks": {}
+}

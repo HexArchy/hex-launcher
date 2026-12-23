@@ -356,6 +356,10 @@ Additive store API (hex-store, implemented):
 * Import layer: `Store::set_imported`, `is_live`, `imported_ids`. Live scan data wins field by field; art is filled from the import. Imported entries are never
   "installed" (install state belongs to the adapters) and survive `apply_scan`. Playnite playtime / last played are merged into `UserState` with `max`.
 * `Store::open_warnings()`: an unreadable `library.json`/`settings.json` is moved to `<name>.corrupt-<unix>` and its `.bak` is used, else the store starts empty; a NEWER schema is still refused.
+* **Between versions**: `crates/hex-app/tests/fixtures/0.4.9` is a data folder written by that release; `upgrade_tests.rs` opens it with
+  `state::open_data`, the function the app starts with. A new part of the data folder is opened there too. Launchers that 0.4.9 does not know are kept
+  under `laterLaunchers` in the library, the settings and a backup. When an adapter learns to find games it used to miss, raise `SCAN_RULES` (`store.rs`,
+  `scanRules` in the library): the next scan of each launcher then brings them in without announcing them. A new copy of a hidden game is hidden too.
 * `SharedStore = Arc<Mutex<Store>>`; `launch::StoreSink::new(store, on_state, on_changed)` is a ready `LaunchSink` that records sessions and calls back (store lock released first).
 * `LaunchService::with_options(sink, LaunchOptions{dry_run, poll, start_timeout, exit_grace, min_session_secs, ..}, Arc<dyn ProcessSource>)`; `dry_run` executes nothing.
 * `playnite::import_export_file(&mut Store, &Path, &ImportOptions)`: imports the JSON written by `tools\export-playnite.ps1`; `import_playnite(store, path)` accepts

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "accent": "grey",
+    "aiUpscale": false,
+    "autostart": false,
+    "bigScreen": false,
+    "bigScreenOnPad": true,
+    "contrast": "auto",
+    "coverSize": 260,
+    "disabledLaunchers": [
+      "riot"
+    ],
+    "downloadArt": false,
+    "homePins": [
+      "itch:7"
+    ],
+    "homeRows": [
+      {
+        "id": "favorites",
+        "on": true
+      },
+      {
+        "id": "continue",
+        "on": false
+      },
+      {
+        "id": "col:Co-op",
+        "on": true
+      }
+    ],
+    "language": "ru",
+    "laterLaunchers": {
+      "disabled": [
+        "rockstar"
+      ],
+      "launcher": "itch"
+    },
+    "launcher": null,
+    "lightBar": "dim",
+    "reduceMotion": true,
+    "rescanOnStart": false,
+    "segment": "all",
+    "setupDone": true,
+    "setupOffer": "",
+    "showHidden": true,
+    "sort": "time",
+    "startFullscreen": false,
+    "startMinimized": true,
+    "textSize": "large",
+    "theme": "graphite",
+    "tray": true,
+    "uiScale": 120,
+    "vibration": "strong",
+    "view": "library",
+    "wallpaper": "D:\\Hex\\wallpapers\\mine.jpg"
+  }
+}
