@@ -218,15 +218,7 @@ pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
 /// The Windows "Open" dialog for a game file. `None` when the user cancels.
 #[tauri::command]
 pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> CmdResult<Option<String>> {
-    #[cfg(windows)]
-    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
-    #[cfg(target_os = "macos")]
-    let hwnd = app.clone();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let hwnd = {
-        let _ = &app;
-        0isize
-    };
+    let hwnd = crate::folderpick::owner(&app);
     let picked = tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter)).await.map_err(err)?;
     if let Some(p) = &picked {
         grant(p);
@@ -271,7 +263,7 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
 }
 #[cfg(target_os = "macos")]
 fn open_dialog(app: AppHandle, title: &str, _: &str) -> Option<String> {
-    crate::macui::choose(&app, title, crate::macui::Pick::Game)?.to_str().map(str::to_string)
+    crate::macui::choose(&app, title, hex_platform::macos_desk::Pick::Game)?.to_str().map(str::to_string)
 }
 #[cfg(not(any(windows, target_os = "macos")))]
 fn open_dialog(_: isize, _: &str, _: &str) -> Option<String> {

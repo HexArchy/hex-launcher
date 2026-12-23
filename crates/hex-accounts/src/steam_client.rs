@@ -56,7 +56,11 @@ mod tests {
         let d = std::env::temp_dir().join(format!("hex-steamclient-{}", std::process::id()));
         let apps = d.join("SteamLibrary").join("steamapps");
         std::fs::create_dir_all(apps.join("common").join("Hades")).unwrap();
-        std::fs::write(apps.join("appmanifest_1145360.acf"), "\"AppState\"\n{\n\"appid\" \"1145360\"\n\"name\" \"Hades\"\n\"StateFlags\" \"4\"\n\"installdir\" \"Hades\"\n}").unwrap();
+        std::fs::write(
+            apps.join("appmanifest_1145360.acf"),
+            "\"AppState\"\n{\n\"appid\" \"1145360\"\n\"name\" \"Hades\"\n\"StateFlags\" \"4\"\n\"installdir\" \"Hades\"\n}",
+        )
+        .unwrap();
         let (lib, folder) = game_folder(&apps.join("common/Hades/Hades.app/Contents/MacOS/Hades")).unwrap();
         assert_eq!((lib.clone(), folder.as_str()), (d.join("SteamLibrary"), "Hades"));
         assert_eq!(app_of_folder(&lib, &folder), Some(1145360));

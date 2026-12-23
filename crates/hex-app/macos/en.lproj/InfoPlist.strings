@@ -4,3 +4,4 @@
 "NSDownloadsFolderUsageDescription" = "Hex Launcher reads only the folder you choose: games, saves or backups in it.";
 "NSRemovableVolumesUsageDescription" = "Your games on this drive are shown in Hex Launcher.";
 "NSNetworkVolumesUsageDescription" = "Hex Launcher reads only the folder you choose on this network drive.";
+"NSFileProviderDomainUsageDescription" = "Hex Launcher syncs your library through the cloud folder you choose.";

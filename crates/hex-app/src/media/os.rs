@@ -6,7 +6,7 @@ pub const CAN_COPY: bool = cfg!(any(windows, target_os = "macos"));
 
 #[cfg(target_os = "macos")]
 pub fn copy(_: isize, path: &Path, _: Option<(Vec<u8>, usize, usize)>) -> Result<(), String> {
-    crate::macui::copy_file(path)
+    hex_platform::macos_desk::copy_file(path)
 }
 
 #[cfg(windows)]

@@ -4,3 +4,4 @@
 "NSDownloadsFolderUsageDescription" = "Hex Launcher читает только выбранную вами папку: игры, сохранения или копии в ней.";
 "NSRemovableVolumesUsageDescription" = "Ваши игры с этого диска показываются в Hex Launcher.";
 "NSNetworkVolumesUsageDescription" = "Hex Launcher читает только выбранную вами папку на этом сетевом диске.";
+"NSFileProviderDomainUsageDescription" = "Hex Launcher синхронизирует библиотеку через выбранную вами облачную папку.";

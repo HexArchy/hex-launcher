@@ -13,6 +13,7 @@ export const ru = {
   'addon.perm.launch.exeHint': 'Может запускать указанные им программы. Разрешайте только тем, кому доверяете',
   'set.cat.mediaHint': 'Ваши снимки и записи, сделанные в Steam',
   'md.emptyHint': 'Снимки и записи Steam появятся здесь сами. Снимки экрана macOS Hex не читает: среди них бывает личное',
+  'sync.rowHint': 'Библиотека Hex через вашу папку: iCloud Drive, OneDrive, Syncthing, сетевой диск',
   'md.reveal': 'Показать в Finder',
 };
 export const en = {
@@ -28,10 +29,15 @@ export const en = {
   'addon.perm.launch.exeHint': 'It can start the programs it names. Allow only if you trust it',
   'set.cat.mediaHint': 'Your own captures made with Steam',
   'md.emptyHint': 'Captures made with Steam show up here by themselves. Hex does not read macOS screenshots: some of them are private',
+  'sync.rowHint': 'Your Hex library through your own folder: iCloud Drive, OneDrive, Syncthing, a network drive',
   'md.reveal': 'Show in Finder',
 };
+// this computer is a Mac, another one may be anything
 const FIX = [
-  [/(?<![А-Яа-яЁё])ПК(?![А-Яа-яЁё])/g, 'Mac'], [/\bPC\b/g, 'Mac'],
+  [/((?:^|[^А-Яа-яЁё])(?:[Ээ]тот|[Ээ]том|[Ээ]того|одном|на|моём) )ПК(?![А-Яа-яЁё])/g, '$1Mac'], [/\b([Tt]his|[Mm]y|one|the) PC\b/g, '$1 Mac'],
+  [/ПК с этой/g, 'Компьютеры с этой'], [/между ПК/g, 'между компьютерами'], [/ругой ПК/g, 'ругой компьютер'], [/ругого ПК/g, 'ругого компьютера'], [/(ругом|втором) ПК/g, '$1 компьютере'],
+  [/ругих ПК/g, 'ругих компьютеров'], [/ругие ПК/g, 'ругие компьютеры'], [/всех ваших ПК/g, 'всех ваших компьютерах'], [/ваших ПК/g, 'ваших компьютеров'],
+  [/^PCs\b/g, 'Computers'], [/\bPCs\b/g, 'computers'], [/\bPC\b/g, 'computer'],
   [/\bF11\b/g, '⌃⌘F'], [/\bF2\b/g, '⌥⌘F'], [/\bF10\b/g, '⇧⌘M'], [/\bCtrl ?\+ ?/g, '⌘'],
 ];
 export const fix = (dict) => { for (const k of Object.keys(dict)) for (const [re, to] of FIX) dict[k] = dict[k].replace(re, to); };
