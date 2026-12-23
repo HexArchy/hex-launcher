@@ -475,6 +475,13 @@ const ru = {
   'addon.exe.ask': 'Запустить программу дополнения?', 'addon.exe.run': 'Запустить', 'addon.exe.head': 'Папки для программ', 'addon.exe.add': 'Добавить папку…',
   'addon.exe.none': 'Без папки дополнение ничего не запустит', 'addon.exe.rootHint': 'Нажмите, чтобы убрать',
   'addon.exe.addTitle': 'Папка с программами', 'addon.exe.addHint': 'Дополнение сможет запускать только программы из этой папки', 'addon.exe.bad': 'Эта папка не подходит',
+  'cp.sec': 'Копии', 'cp.row': 'Копии игры', 'cp.rowHint': 'Из какого магазина запускать', 'cp.title': 'Копии игры', 'cp.intro': 'Кнопка «Играть» запускает отмеченную копию',
+  'cp.installed': 'Установлена', 'cp.notInstalled': 'Не установлена', 'cp.instead': 'пока запускается копия {store}',
+  'cp.set': 'Теперь запускается копия {store}', 'cp.setLater': 'Копия {store} будет запускаться, когда вы её установите', 'cp.auto': 'Выбирать автоматически', 'cp.autoSet': 'Hex снова выбирает копию сам',
+  'cp.once': 'Запустить эту копию один раз', 'cp.install': 'Установить эту копию', 'cp.separate': 'Показать отдельной игрой', 'cp.separated': '«{t}» теперь отдельная игра',
+  'cp.join': 'Объединить с другой игрой…', 'cp.joinHint': 'Если это одна игра под разными названиями', 'cp.joinTitle': 'Объединить игры', 'cp.joinIntro': 'Выберите вторую игру. Время, статус и коллекции сохранятся',
+  'cp.noSimilar': 'Игр с похожим названием нет. Найдите нужную по названию', 'cp.none': 'По запросу «{q}» ничего не нашлось', 'cp.findRow': 'Найти по названию', 'cp.findTitle': 'Найти игру', 'cp.findHint': 'Название игры из вашей библиотеки', 'cp.find': 'Найти',
+  'cp.joinAsk': 'Объединить «{a}» и «{b}»?', 'cp.joinDo': 'Объединить', 'cp.joined': 'Теперь это одна игра', 'cp.fail': 'Не удалось сохранить изменение', 'cp.loadFail': 'Не удалось загрузить список копий',
   // game saves (views/saves.js)
   'sv.title': 'Сохранения', 'sv.rowHint': 'Где лежат, резервные копии и восстановление', 'sv.kb': 'КБ', 'u.file': 'файл|файла|файлов',
   'sv.today': 'Сегодня, {time}', 'sv.yesterday': 'Вчера, {time}', 'sv.searching': 'Ищу сохранения...', 'sv.loadFail': 'Не удалось найти сохранения',
@@ -976,6 +983,13 @@ const en = {
   'addon.exe.addTitle': 'Folder with programs', 'addon.exe.addHint': 'The add-on may start only programs from this folder', 'addon.exe.bad': 'This folder cannot be used',
 
 
+  'cp.sec': 'Copies', 'cp.row': 'Copies of the game', 'cp.rowHint': 'Which store’s copy to start', 'cp.title': 'Copies of the game', 'cp.intro': 'Play starts the marked copy',
+  'cp.installed': 'Installed', 'cp.notInstalled': 'Not installed', 'cp.instead': 'the {store} copy starts for now',
+  'cp.set': 'The {store} copy starts now', 'cp.setLater': 'The {store} copy will start once you install it', 'cp.auto': 'Choose automatically', 'cp.autoSet': 'Hex chooses the copy again',
+  'cp.once': 'Play this copy once', 'cp.install': 'Install this copy', 'cp.separate': 'Show as a separate game', 'cp.separated': '“{t}” is a separate game now',
+  'cp.join': 'Join with another game…', 'cp.joinHint': 'For one game under two names', 'cp.joinTitle': 'Join games', 'cp.joinIntro': 'Choose the second game. Play time, status and collections are kept',
+  'cp.noSimilar': 'No games with a similar name. Find the one you need by name', 'cp.none': 'Nothing found for “{q}”', 'cp.findRow': 'Find by name', 'cp.findTitle': 'Find a game', 'cp.findHint': 'The name of a game in your library', 'cp.find': 'Find',
+  'cp.joinAsk': 'Join “{a}” and “{b}”?', 'cp.joinDo': 'Join', 'cp.joined': 'This is one game now', 'cp.fail': 'Could not save the change', 'cp.loadFail': 'Could not load the list of copies',
   // game saves (views/saves.js)
   'sv.title': 'Saves', 'sv.rowHint': 'Where they are, backups and restore', 'sv.kb': 'KB', 'u.file': 'file|files',
   'sv.today': 'Today, {time}', 'sv.yesterday': 'Yesterday, {time}', 'sv.searching': 'Looking for saves...', 'sv.loadFail': 'Could not look for saves',

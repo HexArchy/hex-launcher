@@ -1,7 +1,7 @@
 // What the user decided about Home: pinned games at the front of the tile row, and the order of the rows under it.
 // Both live in Settings (homePins, homeRows), so every profile has its own. Entries this build can not show right now
 // (an uninstalled source, a switched-off add-on, a row from a newer version) keep their place in the saved lists.
-import { state, set, homeRowConfig, pinnedGames } from './state.js';
+import { state, set, homeRowConfig, pinnedGames, gameById } from './state.js';
 import { patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { t } from './i18n.js';
@@ -9,7 +9,8 @@ import { t } from './i18n.js';
 export const PINS_MAX = 20;
 const ROWS_MAX = 80;   // Settings::HOME_ROWS_MAX
 
-const saved = () => (Array.isArray(state.settings.homePins) ? state.settings.homePins : []);
+/** A pin follows its game when another store's copy stands for the tile (js/copies.js). */
+const saved = () => [...new Set((Array.isArray(state.settings.homePins) ? state.settings.homePins : []).map((id) => (gameById(id) || { id }).id))];
 export const isPinned = (id) => saved().includes(id);
 
 /** `all` with the entries of `order` rearranged among themselves; every other entry keeps its slot. */

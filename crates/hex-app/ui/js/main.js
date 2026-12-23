@@ -28,6 +28,7 @@ import { mountWizard } from './views/wizard.js';
 import { mountFriends } from './views/friends.js';
 import { mountManage } from './views/manage.js';
 import { mountArtPick } from './views/artpick.js';
+import { mountCopies } from './views/copies.js';
 import { mountArrange } from './views/arrange.js';
 import { mountStorage } from './views/storage.js';
 import { mountSaves } from './views/saves.js';
@@ -83,12 +84,13 @@ async function boot() {
   const friends = mountFriends($('friends'));
   const manage = mountManage($('manage'));
   const artpick = mountArtPick($('artpick'));
-  const arrange = mountArrange($('arrange'));
+  const copies = mountCopies($('copies'));
   mountCustomDrop();
+  const arrange = mountArrange($('arrange'));
   mountAnnounce($('app'));
   const storage = mountStorage($('storage'));
   const saves = mountSaves($('saves'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, arrange, whatplay, storage, saves });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves });
   mountHints($('hints'));
   mountQuiet();
 

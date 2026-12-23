@@ -12,6 +12,7 @@ import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
+import { makeCopyCommands } from './mockcopies.js';
 import { makeSavesCommands } from './mocksaves.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeStorageCommands } from './mockstorage.js';
@@ -198,7 +199,7 @@ function library() {
   return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 
-const find = (id) => games.find((g) => g.id === id);
+const find = (id) => games.find((g) => g.id === id) || games.find((g) => g.copies && g.copies.some((c) => c.id === id));
 // a store game outside the library (steam:<appid>); the details screen only needs an id and a title
 const storeGame = (id) => (/^steam:\d+$/.test(id) ? { id, title: mockStoreTitle(id), source: 'steam', installed: false } : undefined);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -278,6 +279,7 @@ const commands = {
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeSteamCommands({ games, find, emit }),
+  ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),

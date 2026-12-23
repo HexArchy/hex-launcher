@@ -17,6 +17,8 @@ export function currentHints() {
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
+  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick') return [['accept', 'hint.select'], ['back', 'hint.back']];
+  if (state.overlay === 'copies') return [['accept', 'hint.select'], ['menu', 'hint.menu'], ['back', 'hint.back']];
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'saves') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'stats') return [['move', 'hint.section'], ['accept', 'hint.open'], ['back', 'hint.back']];

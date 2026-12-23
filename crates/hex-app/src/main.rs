@@ -5,6 +5,7 @@ mod accounts;
 mod addons;
 mod background;
 mod commands;
+mod copies;
 mod couch;
 mod customgames;
 mod details;
@@ -32,8 +33,8 @@ mod stage;
 mod state;
 mod stats;
 mod steamswitch;
-mod suggest;
 mod storage;
+mod suggest;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -435,6 +436,10 @@ fn main() {
             commands::create_collection,
             commands::delete_collection,
             commands::set_in_collection,
+            copies::game_copies,
+            copies::set_preferred_copy,
+            copies::separate_copy,
+            copies::join_games,
             details::library_genres,
             details::library_platforms,
             details::mac_compat,
