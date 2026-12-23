@@ -110,6 +110,12 @@ static MADE: AtomicUsize = AtomicUsize::new(0);
 fn pick_file(state: &AppState, path: PathBuf, w: Option<u32>) -> PathBuf {
     let Some(w) = w else { return path };
     let dir = state.images.thumbs_dir();
+    // a copy that exists (almost every request) must not queue behind the ones being made, nor drop its thread's priority
+    match hex_store::images::thumb_lookup(&path, w, &dir) {
+        Ok(hex_store::images::Thumb::Ready(p)) => return p,
+        Ok(hex_store::images::Thumb::Make { .. }) => {}
+        _ => return path,
+    }
     let _slot = Slot::take();
     match hex_store::images::thumbnail(&path, w, &dir) {
         Ok(Some(t)) => {

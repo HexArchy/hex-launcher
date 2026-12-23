@@ -633,7 +633,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
             if let Ok(mut st) = state.store.lock() {
                 let _ = if out.complete { st.set_owned(s, out.games) } else { st.merge_owned(s, out.games) };
             }
-            let _ = crate::commands::emit_library_changed(app);
+            crate::commands::emit_library_if_changed(app);
         }
         Ok(_) | Err(AccError::Cancelled) => {}
         Err(e) => crate::diag::step(&format!("account sync {} failed: {} ({e})", s.as_str(), e.code())),

@@ -87,7 +87,7 @@ fn run(app: &AppHandle) {
             state.store.clone(),
             root,
             move || {
-                let _ = crate::commands::emit_library_changed(&h1);
+                crate::commands::emit_library_if_changed(&h1);
             },
             move |done, total, label, off| {
                 publish(&h2, PrepareState { phase: PreparePhase::Art, done, total, label, offline: off, error: None }, false);
