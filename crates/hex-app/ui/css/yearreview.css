@@ -8,6 +8,7 @@
 .yr-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; transform-origin: 60% 40%; }
 /* a slow camera: 30 steps a second are enough for something this slow, like the backdrop of Home */
 .yr-art.in img { animation: yr-in 26s steps(780) both; }
+.mac .yr-art.in img { animation-timing-function: linear; }   /* as in base.css: WebKit draws steps itself */
 .yr-art.other.in img { animation-name: yr-out; }
 @keyframes yr-in { from { transform: scale(1.02) translate3d(0, 0, 0); } to { transform: scale(1.1) translate3d(-1%, -.6%, 0); } }
 @keyframes yr-out { from { transform: scale(1.1) translate3d(1%, 0, 0); } to { transform: scale(1.03) translate3d(0, 0, 0); } }
