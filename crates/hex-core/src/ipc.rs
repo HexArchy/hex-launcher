@@ -153,7 +153,7 @@ pub enum PreparePhase {
     Done,
 }
 
-/// Progress of the wizard's last step (`get_prepare_state`, event `prepare-progress`).
+/// Progress of the wizard's last step (event `prepare-progress`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepareState {

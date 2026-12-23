@@ -254,7 +254,6 @@ export const own = {
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
-  get_achievements: async () => null,
   get_pcgw: async () => null,
   get_hltb: async () => null,
   library_hltb: async () => ({ enabled: false, hours: {} }),
@@ -284,7 +283,6 @@ export const own = {
   library_genres: async ({ lang }) => Object.fromEntries(games.map((g) => [g.id, genresOf(g).map((id) => ({ id, name: genreName(id, isRu(lang)) }))])),
   warm_genres: async () => true,
   library_platforms: async () => Object.fromEntries(games.filter((g) => g.facts).map((g) => [g.id, { ...g.facts.platforms }])),
-  mac_compat: async ({ id }) => { const g = find(id); return g && g.facts ? { ...g.facts.platforms } : null; },
   third_party_groups: async () => [],
   set_favorite: async ({ id, favorite }) => { need(id).favorite = !!favorite; changed(); },
   set_hidden: async ({ id, hidden }) => { need(id).hidden = !!hidden; changed(); },
@@ -316,7 +314,7 @@ delete own.pathOf;
 Object.assign(own, makeDemoShop({ games, emit, NOW }));
 
 /** Answered by the launcher's own mock on purpose: neutral answers without anybody's data. */
-export const CORE = ['prompts_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'get_prepare_state', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close'];
+export const CORE = ['prompts_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close'];
 /** The way to these is hidden in the demo (feature switches in pc.js, `visibleRows`, nothing signed in, no add-ons). */
 export const HIDDEN = [
   // no store ever asks anything here

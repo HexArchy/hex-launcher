@@ -708,11 +708,6 @@ pub fn start_preparation(app: AppHandle) -> PrepareState {
     crate::prepare::start(&app)
 }
 
-#[tauri::command]
-pub fn get_prepare_state(app: AppHandle) -> PrepareState {
-    crate::prepare::current(&app)
-}
-
 /// Problems found while the data files were opened (a damaged file that was restored from its backup, or reset).
 /// `kind` is `restored` or `reset`; `file` is the file name only, so the UI can show a plain sentence. After a cut-off restore of a
 /// backup: `undone` or `undoLost`, and `file` is the folder with the files that were taken out of use, below the data folder.

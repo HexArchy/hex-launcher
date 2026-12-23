@@ -1262,12 +1262,12 @@ const OS_TEXT = {
     ru: {
       'set.lang.auto': 'Как в macOS', 'set.w.autostart': 'Запускать вместе с системой', 'wz.win.auto': 'Запускать вместе с системой',
       'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа в связке ключей macOS на этом Mac.',
-      'set.n.toast': 'Уведомления macOS', 'cg.err.kind': 'выберите приложение (.app) или ссылку на игру (.url)', 'set.mcp.note': 'MCP {v} · только этот компьютер · ключ в связке ключей macOS',
+      'set.n.toast': 'Уведомления macOS', 'cg.err.kind': 'выберите приложение (.app) или ссылку на игру (.url)',
     },
     en: {
       'set.lang.auto': 'Same as macOS', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
       'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, in the macOS Keychain on this Mac.',
-      'set.n.toast': 'macOS notifications', 'cg.err.kind': 'pick an application (.app) or a game link (.url)', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the macOS Keychain',
+      'set.n.toast': 'macOS notifications', 'cg.err.kind': 'pick an application (.app) or a game link (.url)',
     },
   },
 };

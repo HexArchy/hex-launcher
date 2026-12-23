@@ -404,7 +404,6 @@ const commands = {
   library_genres: async ({ lang }) => Object.fromEntries(games.filter((g, i) => g.source === 'steam' || i % 2 === 0).map((g) => [g.id, mockGenres(g, games.indexOf(g)).map((id) => ({ id, name: GENRE_NAMES[id][lang === 'russian' ? 1 : 0] }))])),
   warm_genres: async () => true,
   library_platforms: async () => mockPlatforms(),
-  mac_compat: async ({ id }) => mockPlatforms()[id] || null,
   get_settings: () => ({ ...settings }),
   set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
   get_components: () => [{ ...comp }],
@@ -443,7 +442,6 @@ const commands = {
     }, 1200);
     return { ...prepState };
   },
-  get_prepare_state: () => ({ ...prepState }),
   install_component: async () => {
     // design-time: #...&dl=fail (network error after 40%), #...&dl=slow
     const hash = location.hash, fail = hash.includes('dl=fail'), step = hash.includes('dl=slow') ? 0.02 : 0.08;

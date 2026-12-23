@@ -122,13 +122,6 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       const n = 8 + (name.length * 7) % 40;
       return { name, main: n, plus: Math.round(n * 1.6 * 2) / 2, full: Math.round(n * 2.7 * 2) / 2 };
     },
-    get_achievements: async ({ id }) => {
-      await sleep(500);
-      if (!cfg.enabled || !(STEAMISH(id) || (find(id) && find(id).source === 'steam'))) return null;
-      const items = [['Первые шаги', 'Завершите обучение', 1], ['Коллекционер', 'Соберите 50 предметов', 1], ['Неудержимый', 'Победите босса без урона', 1], ['Исследователь', 'Откройте все области карты', 1],
-        ['Мастер', 'Завершите игру на высокой сложности', 0], ['Легенда', 'Получите все достижения', 0], ['Скоростной забег', 'Пройдите игру за 3 часа', 0]];
-      return { unlocked: 4, total: 31, items: items.map(([name, desc, u], k) => ({ name, desc, unlocked: !!u, at: u ? NOW - (k + 1) * 9 * DAY : null })) };
-    },
     get_friends: async ({ id }) => {
       await sleep(500);
       if (!cfg.enabled || !cfg.hasKey || !(STEAMISH(id) || (find(id) && find(id).source === 'steam'))) return null;

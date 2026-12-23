@@ -1,11 +1,11 @@
 //! Where Hex keeps its files on each OS. Pure: the environment comes in as [`PathEnv`], so every rule is tested on any OS.
 //!
 //! Order, everywhere: `HEX_DATA` (tests, sandboxes) > portable `<exe dir>/data` when it exists > the OS location.
-//! - Windows: `%USERPROFILE%\.hex-launcher` (unchanged: the Windows adapter calls `hex_store::Paths::default_root`);
-//!   caches and logs stay inside the data root as today.
-//! - Linux: `$XDG_DATA_HOME/hex-launcher` (`~/.local/share/hex-launcher`), caches in `$XDG_CACHE_HOME/hex-launcher`,
-//!   logs in `$XDG_STATE_HOME/hex-launcher/logs`.
-//! - macOS: `~/Library/Application Support/Hex Launcher`, `~/Library/Caches/Hex Launcher`, `~/Library/Logs/Hex Launcher`.
+//! - Windows: `%USERPROFILE%\.hex-launcher` (unchanged: the Windows adapter calls `hex_store::Paths::default_root`).
+//! - Linux: `$XDG_DATA_HOME/hex-launcher` (`~/.local/share/hex-launcher`).
+//! - macOS: `~/Library/Application Support/Hex Launcher`.
+//!
+//! Caches and logs lie inside that folder on every system.
 
 use crate::platform::Os;
 use std::path::PathBuf;
@@ -25,8 +25,6 @@ pub struct PathEnv {
     pub exe_dir: Option<PathBuf>,
     pub home: Option<PathBuf>,
     pub xdg_data_home: Option<PathBuf>,
-    pub xdg_cache_home: Option<PathBuf>,
-    pub xdg_state_home: Option<PathBuf>,
 }
 
 impl PathEnv {
@@ -38,8 +36,6 @@ impl PathEnv {
             exe_dir: crate::host::app_exe().ok().and_then(|p| p.parent().map(PathBuf::from)),
             home: if cfg!(windows) { var("USERPROFILE") } else { var("HOME") },
             xdg_data_home: var("XDG_DATA_HOME"),
-            xdg_cache_home: var("XDG_CACHE_HOME"),
-            xdg_state_home: var("XDG_STATE_HOME"),
         }
     }
 }
@@ -48,8 +44,6 @@ impl PathEnv {
 pub struct AppPaths {
     pub home: Option<PathBuf>,
     pub data: PathBuf,
-    pub cache: PathBuf,
-    pub logs: PathBuf,
 }
 
 /// XDG says relative values must be ignored.
@@ -63,39 +57,22 @@ pub fn resolve(os: Os, env: &PathEnv, portable_exists: impl Fn(&std::path::Path)
     let pinned =
         env.hex_data.clone().filter(|p| !p.as_os_str().is_empty()).or_else(|| env.exe_dir.as_ref().map(|d| d.join("data")).filter(|d| portable_exists(d)));
     if let Some(data) = pinned {
-        return AppPaths { home, cache: data.clone(), logs: data.join("logs"), data };
+        return AppPaths { home, data };
     }
     // No home at all (service accounts, broken env): a relative folder, like hex-store does today.
     let h = home.clone().unwrap_or_default();
-    match os {
-        Os::Windows => {
-            let data = h.join(WINDOWS_DIR);
-            AppPaths { home, cache: data.clone(), logs: data.join("logs"), data }
-        }
-        Os::Linux => {
-            let data = absolute(&env.xdg_data_home).unwrap_or_else(|| h.join(".local/share")).join(LINUX_DIR);
-            let cache = absolute(&env.xdg_cache_home).unwrap_or_else(|| h.join(".cache")).join(LINUX_DIR);
-            let logs = absolute(&env.xdg_state_home).unwrap_or_else(|| h.join(".local/state")).join(LINUX_DIR).join("logs");
-            AppPaths { home, data, cache, logs }
-        }
-        Os::Macos => {
-            let lib = h.join("Library");
-            AppPaths {
-                home,
-                data: lib.join("Application Support").join(MAC_DIR),
-                cache: lib.join("Caches").join(MAC_DIR),
-                logs: lib.join("Logs").join(MAC_DIR),
-            }
-        }
-    }
+    let data = match os {
+        Os::Windows => h.join(WINDOWS_DIR),
+        Os::Linux => absolute(&env.xdg_data_home).unwrap_or_else(|| h.join(".local/share")).join(LINUX_DIR),
+        Os::Macos => h.join("Library").join("Application Support").join(MAC_DIR),
+    };
+    AppPaths { home, data }
 }
 
-/// The folders that are Hex's alone. One the user named (`HEX_DATA`, a portable `data`) keeps the permissions they gave it.
+/// The data folder, when it is Hex's alone. One the user named (`HEX_DATA`, a portable `data`) keeps the permissions they gave it.
 #[cfg_attr(not(unix), allow(dead_code))]
-fn own_dirs(p: &AppPaths) -> Vec<PathBuf> {
-    let named = |d: &std::path::Path| d.file_name().is_some_and(|n| n == LINUX_DIR || n == MAC_DIR);
-    let logs = if named(&p.logs) { Some(p.logs.clone()) } else { p.logs.parent().map(PathBuf::from) };
-    [Some(p.data.clone()), Some(p.cache.clone()), logs].into_iter().flatten().filter(|d| named(d)).collect()
+fn own_dir(p: &AppPaths) -> Option<&PathBuf> {
+    Some(&p.data).filter(|d| d.file_name().is_some_and(|n| n == LINUX_DIR || n == MAC_DIR))
 }
 
 /// [`crate::caps::Paths`] over a fixed [`AppPaths`] (Linux, macOS, tests).
@@ -108,17 +85,11 @@ impl crate::caps::Paths for FixedPaths {
     fn data_dir(&self) -> PathBuf {
         self.0.data.clone()
     }
-    fn cache_dir(&self) -> PathBuf {
-        self.0.cache.clone()
-    }
-    fn log_dir(&self) -> PathBuf {
-        self.0.logs.clone()
-    }
     #[cfg(unix)]
     fn keep_private(&self) {
-        for d in own_dirs(&self.0) {
-            let _ = std::fs::create_dir_all(&d);
-            let _ = self.close_to_others(&d);
+        if let Some(d) = own_dir(&self.0) {
+            let _ = std::fs::create_dir_all(d);
+            let _ = self.close_to_others(d);
         }
     }
     fn close_to_others(&self, dir: &std::path::Path) -> crate::error::Result<()> {
@@ -151,11 +122,11 @@ mod tests {
     fn only_folders_of_hex_are_made_private() {
         let at = |os, hex_data: Option<&str>| {
             let env = PathEnv { home: Some("/home/u".into()), hex_data: hex_data.map(PathBuf::from), ..Default::default() };
-            own_dirs(&resolve(os, &env, |_| false)).iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect::<Vec<_>>()
+            own_dir(&resolve(os, &env, |_| false)).map(|p| p.to_string_lossy().replace('\\', "/"))
         };
-        assert_eq!(at(Os::Linux, None), ["/home/u/.local/share/hex-launcher", "/home/u/.cache/hex-launcher", "/home/u/.local/state/hex-launcher"]);
-        assert_eq!(at(Os::Macos, None).len(), 3);
-        assert!(at(Os::Linux, Some("/home/u")).is_empty());
+        assert_eq!(at(Os::Linux, None).as_deref(), Some("/home/u/.local/share/hex-launcher"));
+        assert!(at(Os::Macos, None).is_some());
+        assert_eq!(at(Os::Linux, Some("/home/u")), None);
     }
 
     #[cfg(unix)]
@@ -169,9 +140,7 @@ mod tests {
         std::fs::create_dir_all(&p.data).unwrap();
         std::fs::set_permissions(&p.data, std::fs::Permissions::from_mode(0o755)).unwrap();
         FixedPaths(p.clone()).keep_private();
-        for d in own_dirs(&p) {
-            assert_eq!(std::fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o700, "{}", d.display());
-        }
+        assert_eq!(std::fs::metadata(&p.data).unwrap().permissions().mode() & 0o777, 0o700);
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -179,30 +148,23 @@ mod tests {
     fn linux_follows_xdg_and_ignores_relative_values() {
         let p = resolve(Os::Linux, &env("/home/u"), never);
         assert_eq!(p.data, Path::new("/home/u/.local/share/hex-launcher"));
-        assert_eq!(p.cache, Path::new("/home/u/.cache/hex-launcher"));
-        assert_eq!(p.logs, Path::new("/home/u/.local/state/hex-launcher/logs"));
         let mut e = env("/home/u");
         e.xdg_data_home = Some("/data/x".into());
-        e.xdg_cache_home = Some("relative/cache".into());
-        let p = resolve(Os::Linux, &e, never);
-        assert_eq!(p.data, Path::new("/data/x/hex-launcher"));
-        assert_eq!(p.cache, Path::new("/home/u/.cache/hex-launcher"));
+        assert_eq!(resolve(Os::Linux, &e, never).data, Path::new("/data/x/hex-launcher"));
+        e.xdg_data_home = Some("relative/data".into());
+        assert_eq!(resolve(Os::Linux, &e, never).data, Path::new("/home/u/.local/share/hex-launcher"));
     }
 
     #[test]
     fn macos_uses_library_folders() {
         let p = resolve(Os::Macos, &env("/Users/u"), never);
         assert_eq!(p.data, Path::new("/Users/u/Library/Application Support/Hex Launcher"));
-        assert_eq!(p.cache, Path::new("/Users/u/Library/Caches/Hex Launcher"));
-        assert_eq!(p.logs, Path::new("/Users/u/Library/Logs/Hex Launcher"));
     }
 
     #[test]
     fn windows_keeps_todays_root() {
         let p = resolve(Os::Windows, &env(r"C:\Users\u"), never);
         assert_eq!(p.data, Path::new(r"C:\Users\u").join(".hex-launcher"));
-        assert_eq!(p.cache, p.data);
-        assert_eq!(p.logs, p.data.join("logs"));
     }
 
     #[test]
@@ -212,11 +174,9 @@ mod tests {
         for os in [Os::Windows, Os::Linux, Os::Macos] {
             let p = resolve(os, &e, |_| true);
             assert_eq!(p.data, Path::new("/tmp/sandbox"));
-            assert_eq!(p.logs, Path::new("/tmp/sandbox/logs"));
         }
         let p = resolve(Os::Linux, &env("/home/u"), |d| d == Path::new("/opt/hex/data"));
         assert_eq!(p.data, Path::new("/opt/hex/data"));
-        assert_eq!(p.cache, p.data);
     }
 
     #[test]

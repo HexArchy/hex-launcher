@@ -251,8 +251,6 @@ export function makeShopCommands({ games, art, emit, NOW }) {
 
   return {
     shop_home: async () => home(),
-    shop_free: async () => (flag('offline') ? [] : free()),
-    shop_deals: async () => deals(),
     shop_title_art: async () => null,
     shop_art_search: async () => [],
     shop_search: async ({ term }) => {
@@ -284,7 +282,6 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     shop_related: async ({ key }) => { await sleep(400); return related(key); },
     shop_rates: async () => (flag('offline') ? null : { date: '12.12.2026', fetchedAt: 0, perRub: { USD: 78.2, EUR: 91.4, KZT: 0.152, UZS: 0.0061, TRY: 2.21, UAH: 1.88, BYN: 26.1, CNY: 10.8, GBP: 104.3, JPY: 0.52, PLN: 21.4, AMD: 0.2, GEL: 28.9 } }),
     shop_ignore: async ({ key, on }) => { if (on) ignored.add(key); else ignored.delete(key); },
-    shop_wishlist: async () => [...wish.keys()].map(byKey).filter(Boolean).map(wishItem),
     shop_wishlist_add: async ({ key, title }) => {
       const p = byKey(key) || { key, title, appid: +(key.split(':')[1]) || null, now: 2999, was: null, i: 9 };
       if (!byKey(key)) POOL.push(p);
@@ -343,7 +340,6 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     shop_get_settings: async () => shown(),
     shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase(), sources: { ...(s.sources || settings.sources) } }); delete settings.active; changed('home'); return shown(); },
     shop_open_external: async ({ url }) => { console.info('[mock] open external', url); },
-    shop_badge: async () => badge,
     shop_mark_seen: async () => { badge = false; },
   };
 }

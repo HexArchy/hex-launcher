@@ -650,22 +650,6 @@ pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<Strin
     }
 }
 
-/// Whether a library game runs on this Mac: natively (Steam lists macOS) or by its Wine tier. Fetches the ProtonDB
-/// summary when it is not cached.
-#[tauri::command]
-pub async fn mac_compat(app: AppHandle, id: String, lang: String) -> Result<Option<Platforms>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let (Some(dir), Some(appid)) = (cache_dir(&app), resolve_appid(&app, &id)) else { return Ok(None) };
-        let mut p = cached_platforms(&dir, appid, safe_lang(&lang)).unwrap_or_default();
-        if !p.mac {
-            p.wine = proton_tier(&dir, appid, true);
-        }
-        Ok(Some(p))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 fn parse_platforms(body: &Value, appid: u32) -> Option<Platforms> {
     let p = body.get(appid.to_string())?.get("data")?.get("platforms")?;
     let b = |k: &str| p.get(k).and_then(Value::as_bool).unwrap_or(false);

@@ -327,7 +327,7 @@ mod tests {
             os: Os::Linux,
             secrets: store.clone(),
             sealer: Arc::new(KeySealer::new(store)),
-            paths: Arc::new(FixedPaths(AppPaths { home: None, data: "/d".into(), cache: "/c".into(), logs: "/l".into() })),
+            paths: Arc::new(FixedPaths(AppPaths { home: None, data: "/d".into() })),
             launcher: Arc::new(FakeLauncher::default()),
             display: Arc::new(Unsupported(Reason::NotOnThisOs)),
             gamepad: Arc::new(Unsupported(Reason::NotImplemented)),

@@ -45,7 +45,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
   - Windows: `%USERPROFILE%\.hex-launcher`.
   - Linux: `$XDG_DATA_HOME/hex-launcher`.
   - macOS: `~/Library/Application Support/Hex Launcher`.
-  - Caches and logs lie in the same folder on every system. `Paths::cache_dir()` and `log_dir()` name the usual places (`$XDG_CACHE_HOME`, `$XDG_STATE_HOME`, `~/Library/Caches`, `~/Library/Logs`), but the app does not use them.
+  - Caches and logs lie in the same folder on every system.
 
 ## Support matrix
 

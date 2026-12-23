@@ -895,11 +895,6 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
     Ok(kind)
 }
 
-#[tauri::command(async)]
-pub fn install_game(app: AppHandle, id: String) -> Result<&'static str, String> {
-    install_game_impl(&app, &id)
-}
-
 /// Native ids of a store's games the user hid.
 fn hidden_ids(app: &AppHandle, s: Source) -> std::collections::BTreeSet<String> {
     let state = app.state::<AppState>();
