@@ -38,7 +38,7 @@ const done = async () => b.send('Emulation.setDefaultBackgroundColorOverride');
 // the demo at Home with the first game selected, in English, without the site around it
 const openDemo = async (w, h, settle = 2500) => {
   await size(w, h);
-  await b.go(SITE + 'app/index.html#lang=en', settle);
+  await b.go(SITE + 'app/index.html#lang=en&ownart', settle);   // no commercial artwork in the repository
 };
 
 try {

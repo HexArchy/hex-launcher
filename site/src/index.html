@@ -62,7 +62,7 @@
       <img src="assets/logo.svg" alt="" width="28" height="28">
       <span class="brand-name">Hex Launcher</span>
     </a>
-    <p class="dock-note"><span class="live" aria-hidden="true"></span><span data-i18n="dock.note">Live demo: the real app in your browser. Pick a game and press Play.</span></p>
+    <p class="dock-note"><span class="live" aria-hidden="true"></span><span data-i18n="dock.note">Live demo: the real app in your browser. Ten open-source games really play; the rest show what a library looks like.</span></p>
     <div class="dock-actions">
       <a class="btn btn-quiet more" href="#about"><span data-i18n="dock.more">About</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
       <div class="dl" id="dl">
@@ -81,7 +81,7 @@
     <h2 class="display" data-i18n="about.title">All your games on one calm screen.</h2>
     <p class="lede" data-i18n="about.lede">A big backdrop for the selected game, one row of covers, your play time and a single Play button. Hex Launcher finds the games of every launcher on your computer and puts them in one library you drive with a mouse, a keyboard or a gamepad.</p>
     <ul class="stores" aria-label="Launchers it reads" data-i18n-label="stores">
-      <li>Steam</li><li>Epic Games</li><li>EA app</li><li>Riot</li><li>GOG</li><li>Battle.net</li><li>Ubisoft Connect</li><li>itch.io</li><li>Amazon Games</li><li>Rockstar Games</li><li>CrossOver</li><li>Heroic</li><li>Lutris</li>
+      <li>Steam</li><li>Epic Games</li><li>EA app</li><li>Riot</li><li>GOG</li><li>Battle.net</li><li>Ubisoft Connect</li><li>Xbox</li><li>itch.io</li><li>Amazon Games</li><li>Rockstar Games</li><li>Hydra</li><li>Minecraft launchers</li><li>CrossOver</li><li>Heroic</li><li>Lutris</li>
     </ul>
   </div>
 </section>
@@ -96,7 +96,7 @@
     <article class="card">
       <div class="card-ico" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="6" y="9" width="36" height="24" rx="3"/><path d="M18 39h12M24 33v6"/></svg></div>
       <h3 data-i18n="f2.t">Windows, macOS, Linux</h3>
-      <p data-i18n="f2.p">An installer for Windows 10 and 11, an app for Apple silicon and Intel Macs (CrossOver bottles included), AppImage, deb and rpm for Linux. It keeps itself up to date.</p>
+      <p data-i18n="f2.p">Made on Windows first; the macOS and Linux apps are built from the same code and do what their system allows. An installer for Windows, apps for Apple silicon and Intel Macs, AppImage, deb and rpm for Linux.</p>
     </article>
     <article class="card">
       <div class="card-ico" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 6 39 12v10c0 9.6-6.3 17.3-15 20-8.7-2.7-15-10.4-15-20V12Z"/><path d="m17.5 24 4.5 4.5 9-9"/></svg></div>
@@ -106,8 +106,25 @@
     <article class="card">
       <div class="card-ico" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="m17 15-9 9 9 9M31 15l9 9-9 9M27 11l-6 26"/></svg></div>
       <h3 data-i18n="f4.t">Free and open source</h3>
-      <p data-i18n="f4.p">Free and open source (GPL-3.0), built with Rust and Tauri 2. Trophies, friends, play-time stats, a store tab with deals, addons and an MCP server for AI assistants.</p>
+      <p data-i18n="f4.p">Free and open source (GPL-3.0), built with Rust and Tauri 2. Trophies, friends, play-time stats, a store tab with deals, add-ons and an MCP server for AI assistants.</p>
     </article>
+  </div>
+</section>
+
+<!-- What is new in the next version: every line here ships with it -->
+<section class="sec does" aria-labelledby="does-title">
+  <div class="wrap">
+    <h2 class="display small" id="does-title" data-i18n="does.title">Everything around the game.</h2>
+    <ul class="does-list">
+      <li><h3 data-i18n="n1.t">One library, one tile per game</h3><p data-i18n="n1.p">A game you own in two stores is one tile: you choose the copy that starts, and its own store says how long you played.</p></li>
+      <li><h3 data-i18n="n2.t">Collections that fill themselves</h3><p data-i18n="n2.p">Save a filter as a collection, pick many games at once, and let “What to play?” suggest three when you cannot decide.</p></li>
+      <li><h3 data-i18n="n3.t">Downloads and disk space</h3><p data-i18n="n3.p">Installs, updates and moves of the stores in one list. See what fills your drives and remove what you no longer play.</p></li>
+      <li><h3 data-i18n="n4.t">Save backups</h3><p data-i18n="n4.p">Hex finds a game’s saves, keeps copies and brings an older one back. A backup can be made after every session.</p></li>
+      <li><h3 data-i18n="n5.t">Screenshots and history</h3><p data-i18n="n5.p">Screenshots and clips of all your games in one gallery, and your sessions by day, by month and by game.</p></li>
+      <li><h3 data-i18n="n6.t">Made to be read</h3><p data-i18n="n6.p">Text size, high contrast and less motion, on a monitor or across the room. The system menu holds volume, sound output and power.</p></li>
+      <li><h3 data-i18n="n7.t">Search in everything</h3><p data-i18n="n7.p">One field looks through your games, collections, settings and the store.</p></li>
+      <li><h3 data-i18n="n8.t">Your library on every computer</h3><p data-i18n="n8.p">Favourites, collections and play time travel through a folder you already sync: iCloud Drive on a Mac, OneDrive on Windows, Nextcloud or Syncthing on Linux. No server of ours.</p></li>
+    </ul>
   </div>
 </section>
 
@@ -145,7 +162,7 @@
       <a href="https://github.com/HexArchy/hex-launcher/blob/master/TRADEMARKS.md" data-i18n="foot.tm">Trademarks</a>
       <a href="credits.html" data-i18n="foot.credits">Demo games and licenses</a>
     </nav>
-    <p class="foot-note" data-i18n="foot.note">This site sets no cookies and has no analytics. To offer the right download it asks GitHub for the latest release, and the demo&rsquo;s store shows game pictures from Steam&rsquo;s servers (its prices are examples); the demo and its games keep their play times and saves in your browser. "Hex Launcher" and its logo are trademarks of the project. Hex Launcher is not affiliated with Valve, Epic Games, Electronic Arts, Riot Games, GOG, Blizzard or Ubisoft; their names are trademarks of their owners.</p>
+    <p class="foot-note" data-i18n="foot.note">This site sets no cookies and has no analytics. To offer the right download it asks GitHub for the latest release, and the demo shows pictures of well-known games from Steam&rsquo;s servers (its prices, hours and sizes are examples); the demo and its games keep their play times and saves in your browser. "Hex Launcher" and its logo are trademarks of the project. Hex Launcher is an independent project, not affiliated with or endorsed by any store, launcher or game publisher named or shown here; their names and pictures belong to their owners.</p>
   </div>
 </footer>
 </body>
