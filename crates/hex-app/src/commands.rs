@@ -192,8 +192,11 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
             return Err(e);
         }
     };
-    let described = describe_launch(game.source, &cmd);
     let opts = state.launch_opts.get(&game.id);
+    if game.source == Source::Itch {
+        cmd = crate::itch::prepare_launch(state, &game, cmd, opts.as_ref().is_some_and(|o| !o.args.trim().is_empty()))?;
+    }
+    let described = describe_launch(game.source, &cmd);
     let with_opts = opts.is_some();
     if let Some(o) = opts {
         cmd = crate::launchopts::apply(cmd, &game, &o);

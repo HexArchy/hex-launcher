@@ -1742,12 +1742,15 @@ dependencies = [
 name = "hex-downloads"
 version = "0.4.9"
 dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
  "hex-core",
  "hex-platform",
  "hex-sources",
  "hex-store",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

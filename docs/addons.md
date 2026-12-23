@@ -116,6 +116,8 @@ off();   // stop listening
 | `game.stopped` | `events.games` | `{ game, seconds }` |
 | `download.changed` | `events.downloads` | `{ id, source, kind, state, issue, error, bytesDone, bytesTotal, speedBps, etaSecs }`, with `games.read` also `title`. On every change of state, and at most every 2 s while bytes arrive |
 
+Games the user hid never appear in events, as in `hex.games.list()`; a game hidden just now is named once more, in `removed`.
+
 Events arrive while Hex runs; what happened while it was closed is not replayed. Hex starts your script when an event is due, so do not rely
 on variables from an hour ago: use `hex.storage`.
 

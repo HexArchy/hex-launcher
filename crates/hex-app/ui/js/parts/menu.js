@@ -16,7 +16,7 @@ const root = () => document.getElementById('menu');
 export const isMenuOpen = () => open;
 
 /** `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
-export function openMenu(anchor, list, { at, onclose, title, align, full } = {}) {
+export function openMenu(anchor, list, { at, onclose, title, align, full, index = 0 } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -90,6 +90,7 @@ export function openMenu(anchor, list, { at, onclose, title, align, full } = {})
   // the box is laid out at 0,0 and moved by its translate, so the origin is in page coordinates, kept inside the menu
   box.style.transformOrigin = `${Math.max(x, Math.min(x + bw, ax))}px ${Math.max(y, Math.min(y + bh, ay))}px`;
   lastAt = { x, y };
+  if (index) focus(index);
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 
