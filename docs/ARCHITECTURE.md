@@ -22,8 +22,8 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 
 ## Core types (hex-core)
 
-* `Source` enum, wire = lowercase string: `steam epic ea riot gog ubisoft battlenet itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
-  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
+* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
+  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
   Custom). `make_id(native) -> "steam:578080"`.
 * `Game` (wire, camelCase): `id, source, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed? (unix s), cover?, hero?, logo?, icon?`
   (absolute local file paths, never URLs), `favorite, hidden, exeHint?`. Optional fields are always present as `null`.
@@ -85,7 +85,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `remove_component` | `{id}` | `ComponentInfo` (stops the enhancer, deletes the folder) |
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"ubisoft"|"battlenet"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
@@ -318,10 +318,17 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * `hex_sources::normalize_title(&str) -> String`: stable merge key (lowercase, no trademark signs, punctuation collapsed, leading "the" and
   trailing "... edition" dropped). The store uses it to fold the same game from several launchers into one tile, preferring `installed`.
 * Native ids: Steam appid; Epic `AppName`; EA offer id (`Origin.OFR.x.y`, else `content-<id>`); Riot `<product>.<patchline>` (`valorant.live`);
-  GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`).
+  GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`);
+  Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
   EA `origin2://game/launch/?offerIds=<offer>&autoDownload=1`; Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
-  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`.
+  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`;
+  Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch).
+* Xbox (`xbox.rs` over `hex_platform::packages`, Windows, no administrator rights): packages of the per-user registry list, confirmed by
+  `GetPackagesByPackageFamily`; files from `<drive>\XboxGames\<title>\Content` (`.GamingRoot` names the folder), else the package folder.
+  A package is a game only with a `MicrosoftGame.config`, an entry in Gaming Services, `xboxservices.config` or an `ms-xbl-<title id>`
+  protocol. `ms-resource:` titles go through `SHLoadIndirectString`. Uninstall opens the game's page in Windows settings, install its Microsoft
+  Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
 

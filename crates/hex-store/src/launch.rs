@@ -268,6 +268,17 @@ pub struct Matcher {
     dir_trusted: bool,
     /// With an untrusted folder only processes of this exe (lowercase file name or relative path) are closed.
     quit_exe: Option<String>,
+    /// Xbox / Microsoft Store game: lowercase `(identity name + "_", "_" + publisher id)` of its package. Its processes may be
+    /// reported under `WindowsApps\<full package name>\` instead of the game folder, and that name changes with every update.
+    package: Option<(String, String)>,
+}
+
+/// The package of a `shell:AppsFolder\<name>_<publisher>!<app>` launch.
+fn package_of(cmd: &LaunchCmd) -> Option<(String, String)> {
+    let LaunchCmd::Exe { args, .. } = cmd else { return None };
+    let (family, _) = args.first()?.strip_prefix("shell:AppsFolder\\")?.split_once('!')?;
+    let (name, publisher) = family.split_once('_')?;
+    Some((format!("{}_", name.to_lowercase()), format!("_{}", publisher.to_lowercase())))
 }
 
 /// Path separator of the process image paths on this OS.
@@ -360,10 +371,15 @@ impl Matcher {
             hint: hint.map(norm_hint).filter(|h| !h.is_empty()),
             dir_trusted: dir.is_some_and(|d| !is_shared_dir(&norm_path(&d.to_string_lossy()))),
             quit_exe: None,
+            package: None,
         }
     }
 
     fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
+        // started by Explorer, whose own folder (Windows) must never stand for the game
+        if game.source == hex_core::Source::Xbox {
+            return Matcher { package: package_of(cmd), ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
+        }
         if let Some(d) = game.install_dir.as_deref() {
             return Matcher::new(Some(d), game.exe_hint.as_deref());
         }
@@ -386,11 +402,22 @@ impl Matcher {
     }
 
     pub fn can_track(&self) -> bool {
-        self.dir.is_some()
+        self.dir.is_some() || self.package.is_some()
+    }
+
+    /// The process runs from the game's package folder.
+    fn in_package(&self, p: &ProcInfo) -> bool {
+        let (Some((name, publisher)), Some(img)) = (&self.package, &p.image) else { return false };
+        let img = norm_path(&img.to_string_lossy());
+        let Some((_, rest)) = img.split_once("\\windowsapps\\") else { return false };
+        rest.split_once('\\').is_some_and(|(folder, _)| folder.starts_with(name) && folder.ends_with(publisher))
     }
 
     /// Like [`Matcher::matches`] but ignores the exe hint: any process of the game folder (used to close a game).
     pub fn matches_dir(&self, p: &ProcInfo) -> bool {
+        if self.in_package(p) {
+            return true;
+        }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
         let img = norm_path(&img.to_string_lossy());
         if !inside(&img, dir) {
@@ -407,6 +434,9 @@ impl Matcher {
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {
+        if self.in_package(p) {
+            return true;
+        }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
         let img = norm_path(&img.to_string_lossy());
         if !inside(&img, dir) {
@@ -800,6 +830,26 @@ mod tests {
         t.tick(at(t0, 31), 130, true);
         assert_eq!(t.abort(), Some(Session { start: 100, secs: 30 }));
         assert_eq!(t.abort(), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_xbox_game_is_followed_by_its_folder_and_its_package_never_by_explorer() {
+        let mut s = ScannedGame::new(Source::Xbox, "Contoso.Racer_8wekyb3d8bbwe", "Racer", true);
+        s.install_dir = Some("D:\\XboxGames\\Racer\\Content".into());
+        let cmd = LaunchCmd::exe("C:\\Windows\\explorer.exe", vec!["shell:AppsFolder\\Contoso.Racer_8wekyb3d8bbwe!Game".into()]);
+        let at = |p: &str| ProcInfo { pid: 1, name: "x.exe".into(), image: Some(p.into()) };
+        let (racer, other) = (
+            "C:\\Program Files\\WindowsApps\\Contoso.Racer_2.1.0.0_x64__8wekyb3d8bbwe\\bin\\r.exe",
+            "C:\\Program Files\\WindowsApps\\Contoso.RacerTool_1.0_x64__8wekyb3d8bbwe\\r.exe",
+        );
+        let m = Matcher::for_game(&Game::merge(s.clone(), &UserState::default()), &cmd);
+        for (p, yes) in [("D:\\XboxGames\\Racer\\Content\\r.exe", true), (racer, true), (other, false), ("C:\\Windows\\explorer.exe", false)] {
+            assert_eq!((m.matches(&at(p)), m.matches_dir(&at(p))), (yes, yes), "{p}");
+        }
+        s.install_dir = None;
+        let m = Matcher::for_game(&Game::merge(s, &UserState::default()), &cmd);
+        assert!(m.can_track() && m.matches(&at(racer)) && !m.matches_dir(&at("C:\\Windows\\explorer.exe")));
     }
 
     #[test]

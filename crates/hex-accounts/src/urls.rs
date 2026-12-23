@@ -11,6 +11,7 @@ pub fn download_url(s: Source) -> Option<&'static str> {
         Source::Ubisoft => "https://www.ubisoft.com/en-us/ubisoft-connect",
         Source::BattleNet => "https://download.battle.net",
         Source::Riot => "https://playvalorant.com",
+        Source::Xbox => "https://www.xbox.com/apps/xbox-app-for-pc",
         Source::Custom
         | Source::Hydra
         | Source::Thirdparty

@@ -8,7 +8,7 @@ const BRAND = {
 };
 const BRAND_SHORT = { epic: 'Epic' };
 const APP = {
-  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', itch: 'itch app', amazon: 'Amazon Games', rockstar: 'Rockstar Games Launcher', hydra: 'Hydra', heroic: 'Heroic Games Launcher', lutris: 'Lutris', crossover: 'CrossOver',
+  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', xbox: 'Xbox', itch: 'itch app', amazon: 'Amazon Games', rockstar: 'Rockstar Games Launcher', hydra: 'Hydra', heroic: 'Heroic Games Launcher', lutris: 'Lutris', crossover: 'CrossOver',
 };
 export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s === 'thirdparty' ? t('src.thirdparty') : s);
 export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s === 'thirdparty' ? t('src.thirdpartyShort') : s);
@@ -93,7 +93,7 @@ export function fmtDur(secs) {
 }
 
 /** The one launcher order for every list (launcher bar, Settings > Launchers, Accounts, the wizard). */
-export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'itch', 'amazon', 'rockstar', 'hydra'];
+export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'xbox', 'itch', 'amazon', 'rockstar', 'hydra'];
 /** Launchers that are only mentioned when they are on this PC (never in a "not found" list). */
 export const OPTIONAL_LAUNCHERS = ['hydra', 'rockstar', 'amazon', 'itch'];
 /** Sources that are not a store of their own (custom, third-party tile, Heroic, Lutris and CrossOver / Whisky libraries): no toggle in Settings > Launchers, no "open launcher" row. */
