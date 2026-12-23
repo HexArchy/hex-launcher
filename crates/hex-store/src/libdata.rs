@@ -28,6 +28,8 @@ enum Rule {
     Imported,
     /// Games added by hand: title and definition.
     Custom,
+    /// One value as a whole; merging takes it only when there is none.
+    Whole,
 }
 
 const KEYS: &[(&str, Rule)] = &[
@@ -39,6 +41,7 @@ const KEYS: &[(&str, Rule)] = &[
     ("artLinks", Rule::Links),
     ("imported", Rule::Imported),
     ("firstSeen", Rule::Earliest),
+    ("copyRules", Rule::Whole),
 ];
 
 /// With this many sessions the play log may have been compacted (old ones merged or dropped, their time kept in the total).
@@ -261,6 +264,11 @@ pub fn restore(lib: &mut Value, part: &Value, replace: bool, here: &Here) -> usi
                     }
                 }
             }
+            Rule::Whole => {
+                if top.get(*key).is_none_or(is_blank) {
+                    top.insert((*key).into(), new.clone());
+                }
+            }
             Rule::Items => {
                 let Some(add) = new.get("items").and_then(Value::as_array) else {
                     bad += 1;
@@ -334,6 +342,7 @@ fn clear(top: &mut Obj, key: &str, rule: Rule) {
             }
             top.insert(key.into(), json!({}));
         }
+        Rule::Whole => drop(top.remove(key)),
         Rule::Earliest | Rule::Imported => {}
     }
 }

@@ -13,6 +13,7 @@ pub mod heroes;
 pub mod images;
 pub mod launch;
 pub mod libdata;
+pub mod libsync;
 pub mod logo;
 pub mod overrides;
 pub mod persist;
