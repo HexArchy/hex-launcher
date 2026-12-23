@@ -83,6 +83,9 @@ x11rb = { version = "0.13", features = ["randr", "res", "resource_manager"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSApplication", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSPasteboard"] }
+# windows of the store clients (both are in the build already, through Tauri)
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGError", "CGGeometry", "CGWindow"] }
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # DualSense / DualShock 4 output reports over IOKit (hidapi builds its C part with the Xcode toolchain).
 hidapi = { version = "2", default-features = false, optional = true }
