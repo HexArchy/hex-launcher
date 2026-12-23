@@ -14,7 +14,7 @@ const el = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag
 const BODY = 'M300 128C375 112 625 112 700 128C790 138 850 200 885 312C925 432 952 540 916 588C880 628 822 604 780 534C750 478 720 456 670 456L330 456C280 456 250 478 220 534C178 604 120 628 84 588C48 540 75 432 115 312C150 200 210 138 300 128Z';
 const WAY = 54;                 // how far the dot goes from the middle of a stick
 const HIGH = [265, 262], LOW = [385, 370], RIGHT = [615, 370], FACE = [735, 262];
-const CHARGE_EVERY = 15000, DRIFT_AFTER = 2500, LEAVE_AFTER = 260;
+const CHARGE_EVERY = 15000, DRIFT_AFTER = 2500, LEAVE_AFTER = 120;
 
 let from = null;
 export const openPadTest = (origin = null) => { from = origin; set({ overlay: 'padtest' }); };
