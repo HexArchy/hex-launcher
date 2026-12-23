@@ -5,8 +5,9 @@ import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
 import { t, plural, lang } from '../i18n.js';
 import { play } from '../actions.js';
-import { fillStoreFace } from '../parts/storecard.js';
-import { priceLine, moneyText, ageText, dateYearText, dateText } from '../parts/priceline.js';
+import { fillStoreFace, ownedText } from '../parts/storecard.js';
+import { priceHistory } from '../parts/pricehistory.js';
+import { priceLine, plainPrice, moneyText, ageText, dateYearText, dateText } from '../parts/priceline.js';
 import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey } from '../shop.js';
 import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
@@ -64,7 +65,7 @@ export function mountStorePage(root) {
     const own = page.ownership;
     const label = own.installed ? t('play.play') : t('play.install');
     return section(null, rowBtn('sown-row', [
-      h('span', { class: 'srow-l' }, h('span', { class: 'sck' }, ico('check')), h('b', null, t('store.owned')), h('span', { class: 'sdim' }, t('store.ownedHint'))),
+      h('span', { class: 'srow-l' }, h('span', { class: 'sck' }, ico('check')), h('b', null, ownedText(page)), h('span', { class: 'sdim' }, t('store.ownedHint'))),
       h('span', { class: 'srow-r' }, h('b', { class: 'sbtn' }, label)),
     ], () => own.gameId && play(own.gameId)));
   }
@@ -86,8 +87,10 @@ export function mountStorePage(root) {
     ], () => openExternal(o.url));
   }
 
+  // Steam's own discount is not repeated when Hex knows it is not one
+  const honest = (o) => (o && page.inflated && o.provider === 'steam' ? { ...o, price: plainPrice(o.price) } : o);
   function bestBlock() {
-    const b = page.best;
+    const b = honest(page.best);
     const region = (page.settings && page.settings.region) || (state.shopSettings && state.shopSettings.region) || 'RU';
     if (!b) return section(t('store.best'), info(t('store.noBest', { region }), 'sdim'));
     return section(t('store.best'), offerRow(b, { plati: b.provider === 'plati' }));
@@ -96,18 +99,20 @@ export function mountStorePage(root) {
   function steamBlock() {
     const region = (page.settings && page.settings.region) || 'RU';
     const kids = [];
-    if (page.steam) kids.push(offerRow(page.steam));
+    if (page.steam) kids.push(offerRow(honest(page.steam)));
     else kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
     const line = [];
-    if (page.low) line.push(h('span', null, t('store.yearLow', { price: moneyText(page.low) })));
-    else line.push(h('span', { class: 'sdim' }, t('store.noHistory')));
-    if (page.verdict === 'goodPrice' || page.verdict === 'atLow') line.push(chip(t(page.verdict === 'atLow' ? 'store.atLow' : 'store.goodPrice'), 'sgood'));
-    kids.push(h('div', { class: 'sverdict' }, line));
+    const seen = (page.history || [])[0];
+    if (page.low) line.push(h('span', null, lowText()));
+    else if (seen) line.push(h('span', { class: 'sdim' }, t('store.histOne', { date: dateText(seen.at) })));
+    if (page.inflated) line.push(chip(t('store.usualPrice')));
+    else if (page.verdict === 'goodPrice' || page.verdict === 'atLow') line.push(chip(t(page.verdict === 'atLow' ? 'store.atLow' : 'store.goodPrice'), 'sgood'));
+    if (line.length) kids.push(h('div', { class: 'sverdict' }, line));
     if (page.inWishlist && page.steam) kids.push(targetRow());
-    const chart = historyChart();
-    if (chart) kids.push(chart);
     return section(t('store.steamPrice', { region }), ...kids);
   }
+
+  const lowText = () => t('store.seenLow', { price: moneyText(page.low), date: page.lowAt ? dateText(page.lowAt) : '' });
 
   // Opens the menu of ready-made target prices.
   function targetRow() {
@@ -118,33 +123,6 @@ export function mountStorePage(root) {
       h('span', { class: 'srow-l' }, h('b', null, t0 ? t('store.targetNote', { price: moneyText(t0) }) : t('store.targetSet0')), h('span', { class: 'sdim' }, hit ? t('store.targetReached') : t('store.targetHint'))),
       h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' }, ico('chevron'))),
     ], () => openTargetMenu({ key: page.key, title: page.title, priceNow: page.steam.price, target: t0 }, rows.find((r) => r.el.classList.contains('starget')).el));
-  }
-
-  // Price history (only wishlist games collect it) as a plain line chart.
-  function historyChart() {
-    const pts = page.history || [];
-    const cur = page.historyCurrency;
-    if (!page.inWishlist || pts.length < 2 || !cur) return null;
-    const W = 900, H = 260, P = 18;
-    const lo = Math.min(...pts.map((p) => p.minor), page.target ? page.target.minor : Infinity), hi = Math.max(...pts.map((p) => p.minor));
-    const t0 = pts[0].at, t1 = pts[pts.length - 1].at, now = Math.max(t1, Date.now() / 1000);
-    const span = Math.max(1, now - t0), range = Math.max(1, hi - lo);
-    const X = (at) => P + ((at - t0) / span) * (W - 2 * P), Y = (m) => H - P - ((m - lo) / range) * (H - 2 * P);
-    // a price holds until the next change: a step line extended to now
-    let d = `M${X(pts[0].at).toFixed(1)} ${Y(pts[0].minor).toFixed(1)}`;
-    for (let i = 1; i < pts.length; i++) d += ` H${X(pts[i].at).toFixed(1)} V${Y(pts[i].minor).toFixed(1)}`;
-    d += ` H${X(now).toFixed(1)}`;
-    const NS = 'http://www.w3.org/2000/svg';
-    const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
-    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'schart', role: 'img', 'aria-label': t('store.history') });
-    if (page.target) svg.append(el('line', { x1: P, x2: W - P, y1: Y(page.target.minor), y2: Y(page.target.minor), class: 'tg' }));
-    svg.append(el('path', { d, class: 'ln' }));
-    const last = pts[pts.length - 1];
-    svg.append(el('circle', { cx: X(now), cy: Y(last.minor), r: 7, class: 'dot' }));
-    const m = (n) => moneyText({ minor: n, currency: cur });
-    return section(t('store.history'), h('div', { class: 'schart-box' }, svg,
-      h('div', { class: 'schart-l' }, h('span', null, t('store.histLow', { price: m(Math.min(...pts.map((p) => p.minor))) })), h('span', null, t('store.histHigh', { price: m(hi) })),
-        h('span', null, t('store.histSince', { date: dateText(t0) })))));
   }
 
   // This PC next to the requirements: memory is compared, CPU and GPU are shown side by side.
@@ -167,8 +145,8 @@ export function mountStorePage(root) {
   // Owned game: plain text only.
   function refBlock() {
     const kids = [];
-    if (page.steam) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('b', null, t('store.steamPrice', { region: (page.settings && page.settings.region) || 'RU' }))), h('span', { class: 'srow-r' }, priceLine(page.steam.price))));
-    if (page.low) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('span', null, t('store.yearLow', { price: moneyText(page.low) })))));
+    if (page.steam) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('b', null, t('store.steamPrice', { region: (page.settings && page.settings.region) || 'RU' }))), h('span', { class: 'srow-r' }, priceLine(honest(page.steam).price))));
+    if (page.low) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('span', null, lowText()))));
     if (!kids.length) kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
     return section(t('store.sec.reference'), ...kids);
   }
@@ -285,6 +263,7 @@ export function mountStorePage(root) {
     wish.classList.remove('is-focus');
     more.classList.remove('is-focus');
     det.setExtras(null);
+    det.setPrices(priceHistory(page));
     det.open({ id: page.key });
     const my = ++relToken, key = page.key;
     try { const rel = await api.shopRelated(key, lang()); if (my === relToken) det.setExtras(rel, false, page.title); }
@@ -356,7 +335,7 @@ export function mountStorePage(root) {
     const p = page;
     const on = await toggleWish(p.key, p.title, p.inWishlist);
     p.inWishlist = on;
-    if (!on) { p.target = null; p.history = []; }
+    if (!on) { p.target = null; }
     if (page !== p) return;   // another page opened meanwhile
     paintHeader();
     build(f);

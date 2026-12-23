@@ -4,10 +4,13 @@
 pub mod backup;
 pub mod cache;
 pub mod catalog_service;
+pub mod deals;
+mod deals_service;
 pub mod extras;
 pub mod money;
 pub mod net;
 pub mod offers;
+pub mod pricebook;
 pub mod providers;
 pub mod service;
 pub mod titleart;

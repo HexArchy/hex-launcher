@@ -4,8 +4,8 @@ import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, subscribe } from '../state.js';
 import { t } from '../i18n.js';
-import { createStoreCard, fillStoreFace, storeArt } from '../parts/storecard.js';
-import { priceLine, dateText, ageText, moneyText } from '../parts/priceline.js';
+import { createStoreCard, fillStoreFace, storeArt, ownedText } from '../parts/storecard.js';
+import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { STORE_COLS } from './grid.js';
@@ -22,20 +22,23 @@ const VERDICT_RANK = { atLow: 0, goodPrice: 1, normal: 2, unknown: 3 };
 const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
 /** Drop repeats of the same game (Steam sometimes repeats an item across rows), keeping the first. */
 const uniq = (l) => { const s = new Set(); return (l || []).filter((i) => i && (i.key == null || (!s.has(i.key) && s.add(i.key)))); };
-/** Wishlist order: price drops, then yearly lows and good prices, then by title. */
-const sortWish = (l) => [...l].sort((a, b) => (b.dropped - a.dropped) || ((VERDICT_RANK[a.verdict] ?? 3) - (VERDICT_RANK[b.verdict] ?? 3)) || a.title.localeCompare(b.title, 'ru', { sensitivity: 'base' }));
+/** Wishlist order: free now, target reached, price drops, then yearly lows and good prices, then by title. */
+const isOwned = (it) => !!(it.ownership && it.ownership.owned);
+const sortWish = (l) => [...l].sort((a, b) => (isOwned(a) - isOwned(b)) || (!!b.freeNow - !!a.freeNow) || (b.targetHit - a.targetHit) || (b.dropped - a.dropped) || ((VERDICT_RANK[a.verdict] ?? 3) - (VERDICT_RANK[b.verdict] ?? 3)) || a.title.localeCompare(b.title, 'ru', { sensitivity: 'base' }));
 const freeTitle = (g) => (g.mystery ? t('store.mystery') : g.title);
 
 // Deals view state, sale calendar and extra rows; the tab redraws from them.
-const DEAL_SORTS = ['discount', 'price', 'ending'];
+const DEAL_SORTS = ['best', 'discount', 'price', 'ending'];
 const DEAL_MINS = [0, 30, 50, 75];
-const dealsView = { sort: 'discount', min: 0 };
+const dealsView = { sort: 'best', min: 0 };
+const realCut = (d) => d.realDiscount ?? d.discountPercent;
 let sales = null, recent = [], extras = { gog: [], epic: [] }, forever = null;
 const priceRub = (it) => { const p = it.price; return p ? (p.rub != null ? p.rub : p.money.minor) : Infinity; };
-const sortDeals = (list) => [...list].filter((d) => d.discountPercent >= dealsView.min).sort((a, b) =>
-  dealsView.sort === 'price' ? priceRub(a.item) - priceRub(b.item)
-    : dealsView.sort === 'ending' ? (a.endsAt || Infinity) - (b.endsAt || Infinity) || b.discountPercent - a.discountPercent
-      : b.discountPercent - a.discountPercent || priceRub(a.item) - priceRub(b.item));
+const sortDeals = (list) => [...list].filter((d) => realCut(d) >= dealsView.min).sort((a, b) =>
+  dealsView.sort === 'best' ? 0   // the backend's order
+    : dealsView.sort === 'price' ? priceRub(a.item) - priceRub(b.item)
+    : dealsView.sort === 'ending' ? (a.endsAt || Infinity) - (b.endsAt || Infinity) || realCut(b) - realCut(a)
+      : realCut(b) - realCut(a) || priceRub(a.item) - priceRub(b.item));
 
 export function mountStore(root) {
   const heroArt = h('span', { class: 'shero-art' });
@@ -73,8 +76,9 @@ export function mountStore(root) {
     const rows = [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;
     const steam = isSteamKey(item.key);
-    if (!owned && steam) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist); } });
-    if (onWishlist) {
+    if (item.freeNow && !owned) rows.push({ label: t('store.takeFree'), run: () => openExternal(item.freeNow.url) });
+    if (steam && (!owned || onWishlist)) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist); } });
+    if (onWishlist && !owned) {
       rows.push({ label: item.target ? t('store.targetChange', { price: moneyText(item.target) }) : t('store.targetSet0'), run: () => openTargetMenu(item, cur() && cur().el) });
     }
     const u = storeUrl(item.key);
@@ -90,14 +94,15 @@ export function mountStore(root) {
     return { el: createStoreCard(item, opts), item, activate: () => openStorePage(item.key, item.title, item), menu: () => itemMenu(item, true) };
   }
   function wishCell(w) {
-    const verdictBadge = w.verdict === 'atLow' ? t('store.lowNote') : w.verdict === 'goodPrice' ? t('store.goodPrice') : null;
-    const badge = w.targetHit ? t('store.targetReached') : w.target ? t('store.targetNote', { price: moneyText(w.target) }) : verdictBadge;
-    const cell = itemCell(w, { price: w.priceNow || w.price, badge });
+    const verdictBadge = w.inflated ? t('store.usualPrice') : w.verdict === 'atLow' ? t('store.lowNote') : w.verdict === 'goodPrice' ? t('store.goodPrice') : null;
+    const badge = isOwned(w) ? null : w.freeNow ? (w.freeNow.endsAt ? untilText(w.freeNow.endsAt) : null) : w.targetHit ? t('store.targetReached') : w.target ? t('store.targetNote', { price: moneyText(w.target) }) : verdictBadge;
+    const cell = itemCell(w.freeNow ? { ...w, free: true, price: null } : w, { price: w.freeNow ? null : w.inflated ? plainPrice(w.priceNow || w.price) : w.priceNow || w.price, badge });
     cell.menu = () => itemMenu(w, false, true);
     return cell;
   }
   function dealCell(d) {
-    const badge = d.endsAt ? t('store.freeUntil', { date: dateText(d.endsAt) }) : null;
+    const why = d.reason === 'rating' ? t('det.positive', { p: d.score }) : d.reason ? t('store.why.' + d.reason) : null;
+    const badge = [why, d.endsAt ? untilText(d.endsAt, { short: !!why }) : null].filter(Boolean).join(' · ') || null;
     return itemCell(d.item, { price: d.item.price, badge });
   }
   // An Epic freebie is a normal tile; the claim link is in its "..." menu.
@@ -105,9 +110,10 @@ export function mountStore(root) {
     const owned = g.ownership && g.ownership.owned;
     const now = g.state === 'now';
     const title = freeTitle(g);
-    const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, t('store.owned'))
+    const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, ownedText(g))
       : now ? priceLine(null, { free: true }) : h('span', { class: 'sowned' }, g.startsAt ? t('store.freeFrom', { date: dateText(g.startsAt) }) : t('sp.soon')));
-    const badge = now && !owned && g.endsAt ? h('span', { class: 'sbadge' }, t('store.freeUntil', { date: dateText(g.endsAt) })) : null;
+    const bits = [g.inWishlist && !owned ? t('store.why.wishlist') : null, now && g.endsAt ? untilText(g.endsAt) : null].filter(Boolean);
+    const badge = bits.length ? h('span', { class: 'sbadge' }, bits.join(' · ')) : null;
     const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', 'aria-label': title, dataset: { key: g.key } },
       storeArt(g.image, title, { owned, lookup: !g.mystery }), h('span', { class: 'sname' }, title), meta, badge);
     // a mystery game is only a promo picture, never the page background
@@ -271,10 +277,10 @@ export function mountStore(root) {
       { el: sortBtn, activate: () => openMenu(sortBtn, DEAL_SORTS.map((s) => ({ label: (dealsView.sort === s ? '✓  ' : '   ') + t('store.dsort.' + s), run: () => { dealsView.sort = s; render(); } }))) },
       { el: minBtn, activate: () => openMenu(minBtn, DEAL_MINS.map((n) => ({ label: (dealsView.min === n ? '✓  ' : '   ') + (n ? t('store.dmin', { n }) : t('store.dminAny')), run: () => { dealsView.min = n; render(); } }))) },
     ];
-    if (dealsView.min || dealsView.sort !== 'discount') {
+    if (dealsView.min || dealsView.sort !== 'best') {
       const reset = pill('cbtn ghost', t('cat.reset'), h('b', null, '×'));
       tool.append(reset);
-      toolRow.push({ el: reset, activate: () => { dealsView.sort = 'discount'; dealsView.min = 0; render(); } });
+      toolRow.push({ el: reset, activate: () => { dealsView.sort = 'best'; dealsView.min = 0; render(); } });
     }
     list.append(tool);
     cells.push(toolRow);
@@ -345,13 +351,18 @@ export function mountStore(root) {
     const title = free ? freeTitle(it) : it.title;
     heroItem = { key: it.key, title, hero: it.hero || it.image, image: it.image };
     fillStoreFace(heroArt, [it.hero, it.image], title, { fit: false });
-    heroTitle.textContent = t(hr.kind === 'wishlistDrop' ? 'store.heroDrop' : hr.kind === 'yearLow' ? 'store.heroLow' : 'store.heroFree', { title });
+    heroTitle.textContent = t({ targetHit: 'store.heroTarget', wishlistDrop: 'store.heroDrop', yearLow: 'store.heroLow' }[hr.kind] || 'store.heroFree', { title });
     heroSub.replaceChildren();
     if (free) {
-      const when = it.endsAt ? t('store.freeUntil', { date: dateText(it.endsAt) }) : '';
+      const when = it.endsAt ? untilText(it.endsAt) : '';
       heroSub.append(h('span', { class: 'sfwhen' }, [t('store.freeNow'), when].filter(Boolean).join(' · ')));
       heroBtn.textContent = t('store.claimEpic');
       heroAction = () => openExternal(it.url);
+    } else if (hr.kind === 'wishFree') {
+      const w = ((home.wishlist || []).find((x) => x.key === it.key) || {}).freeNow;
+      heroSub.append(h('span', { class: 'sfwhen' }, [t('store.why.wishlist'), t('store.freeNow'), w && w.endsAt ? untilText(w.endsAt) : ''].filter(Boolean).join(' · ')));
+      heroBtn.textContent = !w ? t('store.open') : /^epic:/.test(w.key) ? t('store.claimEpic') : t('store.takeFree');
+      heroAction = () => (w ? openExternal(w.url) : openStorePage(it.key, it.title, it));
     } else {
       heroSub.append(priceLine(it.priceNow || it.price));
       heroBtn.textContent = t('store.open');
@@ -365,8 +376,8 @@ export function mountStore(root) {
     cells = [];
     list.className = 'sbody ' + tab + (tab === 'catalog' ? ' ' + cat.mode : '');
     list.replaceChildren();
-    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && (home.offline || home.updatedAt));
-    if (tab !== 'catalog' && home) note.textContent = [home.offline ? t('store.offline') : null, home.updatedAt ? ageText(home.updatedAt) : null].filter(Boolean).join(' · ');
+    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
+    if (tab !== 'catalog' && home) note.textContent = [home.offline ? t('store.offline') : home.failed && home.failed.length ? t('store.oneFailed', { store: home.failed[0] === 'epic' ? 'Epic Games' : 'Steam' }) : null, home.updatedAt ? ageText(home.updatedAt) : null].filter(Boolean).join(' · ');
     else note.textContent = t('store.offline');
     if (!home && tab !== 'catalog') { list.append(...skeletons(8)); return; }
     if (tab === 'catalog') {
