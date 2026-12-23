@@ -1,8 +1,8 @@
 //! itch.io through butler: the Tauri side. The work is in `hex_downloads::butler`; this file gives it folders and a browser, and
 //! puts the account card, the removal and the game start in front of it.
 //!
-//! The sign-in needs an application registered at itch.io (https://itch.io/user/settings/oauth-apps, callback
-//! `http://127.0.0.1/callback`). Its client id is public and goes into the build as `HEX_ITCH_CLIENT_ID`. A build without one has no
+//! The sign-in uses the application "hexlauncher", registered at itch.io (https://itch.io/user/settings/oauth-apps, callback
+//! `http://127.0.0.1/callback`). Its client id is public; a fork sets its own with `HEX_ITCH_CLIENT_ID` at build time. An empty one means no
 //! itch.io card, and installs go to the itch app as before.
 
 use crate::state::AppState;
