@@ -59,7 +59,7 @@ fn video_mime(p: &Path) -> &'static str {
 /// None = not one of the gallery's files; the caller goes on with its own rules.
 pub fn serve(app: &tauri::AppHandle, path: &Path, w: Option<u32>, range: Option<&str>, origin: Option<&str>) -> Option<Response<Vec<u8>>> {
     let m = app.try_state::<Media>()?;
-    let real = m.check(path).or_else(|| m.check_backdrop(path))?;
+    let real = m.check(path)?;
     let head = |code: u16, mime: &str| -> Builder {
         let b = Response::builder().status(code).header("Content-Type", mime).header("X-Content-Type-Options", "nosniff").header("Vary", "Origin");
         match origin {

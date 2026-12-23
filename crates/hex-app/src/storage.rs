@@ -207,6 +207,7 @@ fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens:
 }
 
 fn overview(state: &AppState) -> CmdResult<Overview> {
+    let own = crate::itch::installed(state);
     let snap = snapshot(state)?;
     let mut drives: Vec<DriveOut> = snap
         .drives
@@ -223,6 +224,8 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
             count: 0,
         })
         .collect();
+    let named = state.store.lock().map_err(|e| e.to_string())?.shown_titles();
+    let title = |g: &Game| named.get(&g.id).unwrap_or(&g.title).clone();
     let mut opens = HashMap::new();
     let mut games = Vec::with_capacity(snap.entries.len());
     for (e, s) in snap.entries.iter().zip(&snap.sizes) {
@@ -232,7 +235,7 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
         }
         games.push(GameOut {
             id: e.game.id.clone(),
-            title: e.game.title.clone(),
+            title: title(&e.game),
             source: e.game.source,
             drive: e.drive.map(|i| snap.drives[i].id.clone()),
             size_bytes: s.bytes,
@@ -240,8 +243,12 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
             pending: s.todo.is_some(),
             last_played: e.game.last_played,
             playtime_secs: e.game.playtime_secs,
-            shared_with: s.shared.map(|j| snap.entries[j].game.title.clone()),
-            remove: remove_kind(&state.sources, &e.game, e.drive.is_none_or(|i| snap.drives[i].ready), &mut opens),
+            shared_with: s.shared.map(|j| title(&snap.entries[j].game)),
+            remove: if own.contains(&e.game.id) {
+                "hex"
+            } else {
+                remove_kind(&state.sources, &e.game, e.drive.is_none_or(|i| snap.drives[i].ready), &mut opens)
+            },
             removing: is_removing(&e.game.id),
         });
     }
@@ -430,7 +437,8 @@ fn watch_removal(app: &AppHandle, game: Game) {
     }
 }
 
-/// Hands one game to its launcher for removal; the user has confirmed it in Hex. Returns the way it was done: `direct`, `page` or `launcher`.
+/// Hands one game to its launcher for removal; the user has confirmed it in Hex. Returns the way it was done: `direct`, `page` or `launcher`, or
+/// `hex` for an itch.io game Hex installed, which is gone then.
 #[tauri::command]
 pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static str> {
     blocking(move || {
@@ -439,9 +447,11 @@ pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static st
         if state.launch.is_active(&id) {
             return Err("the game is running".into());
         }
-        let how = remove_kind(&state.sources, &game, true, &mut HashMap::new());
+        let own = crate::itch::has(&app, &id);
+        let how = if own { "hex" } else { remove_kind(&state.sources, &game, true, &mut HashMap::new()) };
         match how {
-            "direct" | "page" => crate::launchopts::game_uninstall(app.state(), id)?,
+            "hex" => crate::itch::uninstall(&app, &id)?,
+            "direct" | "page" => crate::launchopts::game_uninstall(app.clone(), app.state(), id)?,
             "launcher" => crate::commands::open_launcher(app.state(), game.source)?,
             _ => return Err("this game has no launcher that can remove it".into()),
         }

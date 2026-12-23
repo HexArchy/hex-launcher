@@ -4,6 +4,7 @@
 mod accounts;
 mod addons;
 mod addons_dev;
+mod artedit;
 mod background;
 mod backup;
 mod commands;
@@ -23,6 +24,7 @@ mod gamelookup;
 mod haptics;
 mod hardware;
 mod images;
+mod itch;
 mod launchopts;
 mod macpads;
 #[cfg(target_os = "macos")]
@@ -334,6 +336,7 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
         .register_asynchronous_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
+            platform::get().paths().keep_private();
             diag::init();
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {
@@ -446,6 +449,7 @@ fn main() {
             downloads::downloads_plan,
             downloads::downloads_request,
             downloads::downloads_clear,
+            itch::itch_games,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,
@@ -633,6 +637,10 @@ fn main() {
             customgames::get_custom_info,
             customgames::art_candidates,
             customgames::set_art_link,
+            artedit::set_user_title,
+            artedit::pick_user_art,
+            artedit::set_user_art_from_steam,
+            artedit::reset_user_edit,
             folderscan::folder_list,
             folderscan::folder_forget,
             folderscan::folder_pick,
@@ -648,7 +656,6 @@ fn main() {
             media::media_reveal,
             media::media_copy,
             media::media_poster,
-            media::media_backdrops,
             media::media_set_backdrop,
             extras::get_hltb,
             extras::library_hltb,
@@ -702,6 +709,7 @@ fn main() {
         app.run(|app, event| {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
+                itch::shutdown();
                 sysmod::shutdown_cleanup(app);
             }
             // a click on the Dock icon (or opening the app again) while the window is hidden

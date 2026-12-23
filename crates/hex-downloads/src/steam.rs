@@ -1,9 +1,10 @@
 //! Steam. Watching: the manifests of every library plus the content log ([`crate::steamlog`]).
 //! Steering: Steam reads its manifests when it starts, so Hex closes it (its own `-shutdown`), changes one manifest and starts it in
-//! the tray; Steam then does the work. A pause of a running download is not offered: closing Steam would itself be the pause.
+//! the tray; Steam then does the work. The pause is Steam's exit itself (no file is changed): the service offers it only while this
+//! is the one thing Steam works on and no game runs.
 
+use crate::acf;
 use crate::steamlog::Log;
-use crate::{acf, drive_of};
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
     DownloadState, DownloadTarget, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
@@ -229,13 +230,14 @@ impl DownloadBackend for SteamBackend {
             actions: vec![
                 a(DownloadAction::Install, ActionRoute::ClientRestart),
                 a(DownloadAction::Update, ActionRoute::ClientRestart),
+                a(DownloadAction::Pause, ActionRoute::ClientStops),
                 a(DownloadAction::Resume, ActionRoute::ClientRestart),
                 a(DownloadAction::Move, ActionRoute::ClientRestart),
                 a(DownloadAction::Cancel, ActionRoute::ClientWindow),
                 a(DownloadAction::OpenClient, ActionRoute::ClientWindow),
             ]
             .into_iter()
-            .filter(|s| !self.keep_running || s.action != DownloadAction::Move)
+            .filter(|s| !self.keep_running || !matches!(s.action, DownloadAction::Move | DownloadAction::Pause))
             .collect(),
             drive_choice: !self.keep_running,
             watches: true,
@@ -285,6 +287,7 @@ impl DownloadBackend for SteamBackend {
                 bytes_total: total,
                 estimated,
                 speed_bps: speed.filter(|_| state == DownloadState::Downloading),
+                wait: None,
                 folder: Some(f.library),
             });
         }
@@ -301,21 +304,21 @@ impl DownloadBackend for SteamBackend {
 
     fn targets(&self) -> Vec<DownloadTarget> {
         let libs = self.libraries();
-        libs.into_iter().enumerate().map(|(i, path)| DownloadTarget { drive: drive_of(&path), path, free_bytes: None, is_default: i == 0 }).collect()
+        libs.into_iter().enumerate().map(|(i, path)| DownloadTarget { path, drive: String::new(), free_bytes: None, fits: None, is_default: i == 0 }).collect()
     }
 
     fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
         let id = appid(&req.native_id).ok_or(DownloadIssue::UnknownFormat)?;
         self.root.as_ref().ok_or(DownloadIssue::ClientMissing)?;
         Ok(match req.action {
-            DownloadAction::Move if self.keep_running => return Err(DownloadIssue::StartFailed),
+            DownloadAction::Move | DownloadAction::Pause if self.keep_running => return Err(DownloadIssue::StartFailed),
             DownloadAction::Update | DownloadAction::Resume if self.keep_running => ActionRoute::ClientWindow,
             DownloadAction::Install if self.quiet_install(req).is_some() => ActionRoute::ClientRestart,
             DownloadAction::Update | DownloadAction::Resume => self.resume(id).map(|_| ActionRoute::ClientRestart)?,
             DownloadAction::Move if req.target.is_some() => self.relocate(id, req.target.as_deref()).map(|_| ActionRoute::ClientRestart)?,
             // the folder is not chosen yet
             DownloadAction::Move => self.one(id).map(|_| ActionRoute::ClientRestart)?,
-            DownloadAction::Pause => return Err(DownloadIssue::StartFailed),
+            DownloadAction::Pause => self.one(id).map(|_| ActionRoute::ClientStops)?,
             _ => ActionRoute::ClientWindow,
         })
     }
@@ -325,7 +328,7 @@ impl DownloadBackend for SteamBackend {
         self.root.as_ref().ok_or(DownloadIssue::ClientMissing)?;
         let window = || Ok(BackendStep::Open(LaunchCmd::uri("steam://open/downloads")));
         match req.action {
-            DownloadAction::Move if self.keep_running => Err(DownloadIssue::StartFailed),
+            DownloadAction::Move | DownloadAction::Pause if self.keep_running => Err(DownloadIssue::StartFailed),
             DownloadAction::Update | DownloadAction::Resume if self.keep_running => window(),
             DownloadAction::Install => Ok(self.quiet_install(req).map_or_else(|| uri("install", id), BackendStep::Edit)),
             DownloadAction::Update | DownloadAction::Resume => self.resume(id).map(BackendStep::Edit),
@@ -333,7 +336,8 @@ impl DownloadBackend for SteamBackend {
             // Steam asks before it deletes
             DownloadAction::Cancel => Ok(uri("uninstall", id)),
             DownloadAction::OpenClient => window(),
-            DownloadAction::Pause => Err(DownloadIssue::StartFailed),
+            // a manifest Hex does not understand could not be resumed from Hex either
+            DownloadAction::Pause => self.one(id).map(|_| BackendStep::Close),
         }
     }
 }
@@ -409,6 +413,7 @@ pub(crate) mod tests {
             owned: true,
             install_dir: None,
             size_bytes: None,
+            variant: None,
             at: 0,
         }
     }
@@ -474,6 +479,8 @@ pub(crate) mod tests {
         d.put("lib2/steamapps/appmanifest_4.acf", "{ something new }");
         assert!(b.step(&req(4, DownloadAction::Resume, None)).is_err());
         assert!(b.step(&req(4, DownloadAction::Pause, None)).is_err());
+        d.put("lib2/steamapps/appmanifest_4.acf", &text);
+        assert_eq!(b.step(&req(4, DownloadAction::Pause, None)), Ok(BackendStep::Close));
     }
 
     #[test]
@@ -482,13 +489,14 @@ pub(crate) mod tests {
         let b = setup(&d).keep_running(true);
         d.put("steam/steamapps/appmanifest_1.acf", &manifest(1, 4, "One"));
         d.put("steam/steamapps/common/One/g.exe", "x");
-        assert!(b.info().actions.iter().all(|a| a.route == ActionRoute::ClientWindow && a.action != DownloadAction::Move));
+        assert!(b.info().actions.iter().all(|a| a.route == ActionRoute::ClientWindow && !matches!(a.action, DownloadAction::Move | DownloadAction::Pause)));
         for a in [DownloadAction::Update, DownloadAction::Resume, DownloadAction::OpenClient] {
             assert_eq!(b.route(&req(1, a, None)), Ok(ActionRoute::ClientWindow));
             assert!(matches!(b.step(&req(1, a, None)), Ok(BackendStep::Open(_))));
         }
         assert_eq!(b.step(&req(77, DownloadAction::Install, None)), Ok(uri("install", 77)));
         assert!(b.step(&req(1, DownloadAction::Move, Some(d.0.join("lib2")))).is_err());
+        assert!(b.route(&req(1, DownloadAction::Pause, None)).is_err() && b.step(&req(1, DownloadAction::Pause, None)).is_err());
     }
 
     #[test]

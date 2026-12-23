@@ -60,6 +60,7 @@ impl DownloadBackend for RiotBackend {
                 bytes_total: None,
                 estimated: false,
                 speed_bps: None,
+                wait: None,
                 folder: None,
             })
             .collect())

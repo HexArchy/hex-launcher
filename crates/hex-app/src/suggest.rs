@@ -71,14 +71,14 @@ fn full_time(g: &Game) -> bool {
 
 fn gather(app: &AppHandle, lang: &str) -> Result<Vec<(Candidate, Vec<String>, bool)>, String> {
     let state = app.state::<AppState>();
-    let (tiles, sessions) = {
+    let (tiles, sessions, named) = {
         let st = state.store.lock().map_err(|e| e.to_string())?;
         let tiles: Vec<_> = st.games_with_copies().into_iter().filter(|(g, _)| !g.hidden && g.owned).collect();
         let mut by: HashMap<String, Vec<u64>> = HashMap::new();
         for (id, _, s) in st.all_sessions() {
             by.entry(id).or_default().push(s.secs);
         }
-        (tiles, by)
+        (tiles, by, st.shown_titles())
     };
     let genres = crate::details::genres_by_id(app, lang);
     let dir = crate::extras::hltb_dir(app);
@@ -91,8 +91,8 @@ fn gather(app: &AppHandle, lang: &str) -> Result<Vec<(Candidate, Vec<String>, bo
                 full_time: full_time(&g),
                 story_hours: dir.as_deref().and_then(|d| crate::extras::hltb_cached_main(d, &g.title)),
                 genres: genres.get(&g.id).map(|v| v.iter().map(|x| (x.id, x.name.clone())).collect()).unwrap_or_default(),
+                title: named.get(&g.id).cloned().unwrap_or(g.title),
                 id: g.id,
-                title: g.title,
                 installed: g.installed,
                 favorite: g.favorite,
                 status: g.status,

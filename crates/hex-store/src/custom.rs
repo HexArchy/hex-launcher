@@ -68,10 +68,21 @@ pub fn is_valid_def(def: &serde_json::Value) -> bool {
                 && !d.cwd.as_deref().is_some_and(net)
                 && (low.ends_with(".exe") || low.ends_with(".app"))
                 && !is_interpreter(Path::new(&d.target))
+                && (d.args.is_empty() || !is_system_program(&d.target))
         }
         "uri" => parse_url_file(&format!("URL={}", d.target)).is_some_and(|u| u == d.target),
         _ => false,
     }
+}
+
+/// A program of the system itself. Many of them can run other programs, so one with arguments nobody has seen is refused. A path
+/// that is not written plainly counts as one: it could lead there.
+fn is_system_program(target: &str) -> bool {
+    let low = target.to_lowercase().replace('\\', "/");
+    let mut dirs = low.split('/').skip(1).filter(|s| !s.is_empty());
+    let short = |s: &str| s.split('~').skip(1).any(|t| t.starts_with(|c: char| c.is_ascii_digit()));
+    let odd = low.split('/').any(|s| s.ends_with([' ', '.']) || short(s));
+    odd || matches!(dirs.next(), Some("windows" | "system" | "usr" | "bin" | "sbin"))
 }
 
 fn stem(p: &Path) -> String {
@@ -494,6 +505,23 @@ mod tests {
             _ => s,
         };
         Box::leak(s.into_boxed_str())
+    }
+
+    #[test]
+    fn a_game_from_a_file_is_no_system_program_with_arguments() {
+        let ok = |t: &str, args: &[&str]| is_valid_def(&serde_json::json!({ "kind": "exe", "target": t, "args": args, "sourceFile": "" }));
+        for t in [
+            r"C:\Windows\System32\pcalua.exe",
+            "c:/WINDOWS/System32/wbem/WMIC.exe",
+            r"C:\Games\..\Windows\System32\pcalua.exe",
+            r"C:\WINDOW~1\System32\pcalua.exe",
+            r"C:\Windows.\System32\pcalua.exe",
+            "/System/Applications/Utilities/Terminal.app",
+        ] {
+            assert!(!ok(t, &["-a", r"D:\x.exe"]), "{t}");
+        }
+        assert!(ok(r"C:\Windows\System32\sol.exe", &[]));
+        assert!(ok(r"D:\Games\Windows\S.T.A.L.K.E.R\xr.exe", &["-nointro"]));
     }
 
     #[test]

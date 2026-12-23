@@ -318,6 +318,18 @@ fn fetch_any_host(f: &dyn Fetcher, appid: u32, file: &str) -> Result<Vec<u8>, Fe
     Err(last)
 }
 
+/// One picture of a Steam app for the user's own choice, the largest the CDN has. There is no icon there: it is cut from the cover.
+pub fn picture_of(f: &dyn Fetcher, field: crate::EditField, appid: u32) -> Result<Vec<u8>, FetchError> {
+    let name = if field == crate::EditField::Icon { "cover" } else { field.as_str() };
+    for file in KINDS.iter().filter(|k| k.name == name).flat_map(|k| k.remote) {
+        match fetch_any_host(f, appid, file) {
+            Err(FetchError::NotFound) => {}
+            r => return r,
+        }
+    }
+    Err(FetchError::NotFound)
+}
+
 /// Width and extension of a jpg / png of at least 16x16, else `None`.
 fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
     let r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
@@ -591,7 +603,8 @@ pub fn run_pass(store: &SharedStore, steam_root: Option<PathBuf>, fetcher: Arc<d
 }
 
 /// Runs one pass over every Steam game (and same-title copies on other launchers). Blocks; the app uses [`spawn_pass`].
-/// `on_change` is called after every 20 finished apps and at the end, once the store is updated and saved; `on_step` after every app.
+/// `on_change` is called once the store is updated and saved: after every 20 finished apps (at most once a second) and at the end,
+/// but only when something changed. `on_step` is called after every app.
 pub fn run_pass_progress(
     store: &SharedStore,
     steam_root: Option<PathBuf>,
@@ -624,6 +637,17 @@ pub fn run_pass_progress(
     let done = AtomicUsize::new(0);
     let offline = AtomicU32::new(0);
     let stop = AtomicBool::new(false);
+    // art or misses not saved yet, and when the last save was
+    let dirty = AtomicBool::new(false);
+    let last_save = std::sync::Mutex::new(std::time::Instant::now());
+    let save = || {
+        if dirty.swap(false, Ordering::SeqCst) {
+            if let Ok(st) = store.lock() {
+                let _ = st.save();
+            }
+            on_change();
+        }
+    };
     let total = std::sync::Mutex::new(Report { apps: apps.len() as u32, ..Default::default() });
     let steam_root_ref = steam_root.as_deref();
 
@@ -678,13 +702,26 @@ pub fn run_pass_progress(
                     misses.push(format!("{appid}:details"));
                 }
                 rep.new_misses = misses.len() as u32;
-                if let Ok(mut st) = store.lock() {
-                    for id in ids {
+                // the files are looked at without the lock: the library must stay readable meanwhile
+                let extras: Vec<Option<PathBuf>> = store.lock().map(|st| ids.iter().map(|id| st.base_hero(id)).collect()).unwrap_or_default();
+                let arts: Vec<ArtSet> = extras
+                    .iter()
+                    .map(|extra| {
                         let mut a = art.clone();
-                        a.square = st.art(id).and_then(|x| x.square.clone());
-                        let extra = st.base_hero(id);
                         crate::heroes::apply(&mut a, &dir, extra.as_deref());
-                        st.set_art(id, a);
+                        a
+                    })
+                    .collect();
+                if let Ok(mut st) = store.lock() {
+                    for (id, mut a) in ids.iter().zip(arts) {
+                        a.square = st.art(id).and_then(|x| x.square.clone());
+                        if st.art(id) != Some(&a) {
+                            st.set_art(id, a);
+                            dirty.store(true, Ordering::SeqCst);
+                        }
+                    }
+                    if !misses.is_empty() {
+                        dirty.store(true, Ordering::SeqCst);
                     }
                     for m in &misses {
                         st.mark_art_failed(m);
@@ -700,19 +737,17 @@ pub fn run_pass_progress(
                 let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
                 on_step(finished as u32, apps.len() as u32, title_of_first.clone(), offline.load(Ordering::Relaxed) >= 3);
                 if finished.is_multiple_of(20) {
-                    if let Ok(st) = store.lock() {
-                        let _ = st.save();
+                    let mut last = last_save.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if last.elapsed() >= Duration::from_secs(1) {
+                        save();
+                        *last = std::time::Instant::now();
                     }
-                    on_change();
                 }
             });
         }
     });
 
-    if let Ok(st) = store.lock() {
-        let _ = st.save();
-    }
-    on_change();
+    save();
     let mut r = total.into_inner().unwrap_or_default();
     r.aborted_offline = stop.load(Ordering::Relaxed);
     r

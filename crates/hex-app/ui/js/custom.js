@@ -65,9 +65,6 @@ export function mountCustomDrop() {
   }).catch(() => {});
 }
 
-export async function renameGame(id, title) {
-  try { await api.updateCustomGame(id, title, null); toast(t('cg.saved')); } catch (e) { console.error(e); toast(t('cg.fail')); }
-}
 export async function changeGameFile(id, path) {
   try { await api.updateCustomGame(id, null, path); toast(t('cg.saved')); } catch (e) { console.error(e); toast(t('cg.fail') + ': ' + t('cg.err.' + reason(e))); }
 }

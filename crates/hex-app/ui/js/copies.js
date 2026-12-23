@@ -15,7 +15,7 @@ export function tileOfCopy(list, id) {
 /** tile id -> id of the copy that was started from it (differs from the tile's own after "Play this copy once"). */
 export const started = new Map();
 
-const HELD = ['pageId', 'focusId', 'lastGameId', 'libFocusId', 'manageId', 'artPickId'];
+const HELD = ['pageId', 'focusId', 'lastGameId', 'libFocusId', 'manageId', 'artPickId', 'artEditId'];
 /** What to change in the state so that open screens, the focus and running games follow their tiles into a new library. */
 export function followTiles(state, list) {
   const own = new Set(list.map((g) => g.id));

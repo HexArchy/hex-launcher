@@ -22,7 +22,6 @@ import { mountStats } from './views/stats.js';
 import { mountWhatPlay } from './views/whatplay.js';
 import { mountTrophies } from './views/trophies.js';
 import { mountMedia } from './views/media.js';
-import { loadBackdrops } from './media.js';
 import { mountGameTrophies } from './views/gametro.js';
 import { mountDownloads } from './views/downloads.js';
 import { bindDownloads } from './downloads.js';
@@ -32,6 +31,7 @@ import { mountWizard } from './views/wizard.js';
 import { mountFriends } from './views/friends.js';
 import { mountManage } from './views/manage.js';
 import { mountArtPick } from './views/artpick.js';
+import { mountArtEdit } from './views/artedit.js';
 import { mountCopies } from './views/copies.js';
 import { mountArrange } from './views/arrange.js';
 import { mountStorage } from './views/storage.js';
@@ -94,6 +94,7 @@ async function boot() {
   const friends = mountFriends($('friends'));
   const manage = mountManage($('manage'));
   const artpick = mountArtPick($('artpick'));
+  const artedit = mountArtEdit($('artedit'));
   const copies = mountCopies($('copies'));
   mountCustomDrop();
   const arrange = mountArrange($('arrange'));
@@ -101,7 +102,7 @@ async function boot() {
   const storage = mountStorage($('storage'));
   const saves = mountSaves($('saves'));
   const folderscan = mountFolderScan($('folderscan'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 
@@ -132,7 +133,6 @@ async function boot() {
   bindFriendsEvents();
   bindMcpEvents();
   bindTrophyEvents();
-  loadBackdrops();
   bindSteamEvents();
   bindDownloads();
   loadSteamAccounts();

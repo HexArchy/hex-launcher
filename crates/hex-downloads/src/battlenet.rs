@@ -146,6 +146,7 @@ impl DownloadBackend for BattleNetBackend {
                 bytes_total: Some(p.total),
                 estimated: false,
                 speed_bps: None,
+                wait: None,
                 folder: p.dir.map(PathBuf::from),
             })
             .collect())

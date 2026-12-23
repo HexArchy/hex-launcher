@@ -144,17 +144,27 @@ fn plan(store: &SharedStore) -> Vec<Group> {
     v
 }
 
-/// Recomputes the heroes list of every copy in the group.
-fn refresh(store: &SharedStore, g: &Group) {
-    let Ok(mut st) = store.lock() else { return };
-    for id in &g.ids {
-        let mut art: ArtSet = st.art(id).cloned().unwrap_or_default();
-        let extra = st.base_hero(id).or_else(|| g.extra.clone());
-        heroes::apply(&mut art, &g.dir, extra.as_deref());
-        if st.art(id) != Some(&art) {
-            st.set_art(id, art);
+/// Recomputes the heroes list of every copy in the group; true when one changed. The files are looked at without the store lock.
+fn refresh(store: &SharedStore, g: &Group) -> bool {
+    let before: Vec<(ArtSet, Option<PathBuf>)> = {
+        let Ok(st) = store.lock() else { return false };
+        g.ids.iter().map(|id| (st.art(id).cloned().unwrap_or_default(), st.base_hero(id).or_else(|| g.extra.clone()))).collect()
+    };
+    let mut changed = false;
+    for (id, (old, extra)) in g.ids.iter().zip(before) {
+        let mut new = old.clone();
+        heroes::apply(&mut new, &g.dir, extra.as_deref());
+        if new == old {
+            continue;
         }
+        let Ok(mut st) = store.lock() else { return changed };
+        // only what this pass decides: a square may have arrived meanwhile
+        let mut art = st.art(id).cloned().unwrap_or_default();
+        (art.hero, art.heroes) = (new.hero, new.heroes);
+        st.set_art(id, art);
+        changed = true;
     }
+    changed
 }
 
 fn save_jpeg(img: &RgbImage, dest: &Path, quality: u8) -> std::io::Result<()> {
@@ -226,13 +236,19 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
     let mut rep = Report::default();
     let groups = plan(&cx.store);
     rep.groups = groups.len() as u32;
+    let flush = || {
+        if let Ok(st) = cx.store.lock() {
+            let _ = st.save();
+        }
+        on_change();
+    };
+    let mut changed = false;
     for g in &groups {
-        refresh(&cx.store, g);
+        changed |= refresh(&cx.store, g);
     }
-    if let Ok(st) = cx.store.lock() {
-        let _ = st.save();
+    if changed {
+        flush();
     }
-    on_change();
 
     let mut since_save = 0u32;
     for g in &groups {
@@ -311,17 +327,13 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
             since_save += 1;
             if since_save >= 4 {
                 since_save = 0;
-                if let Ok(st) = cx.store.lock() {
-                    let _ = st.save();
-                }
-                on_change();
+                flush();
             }
         }
     }
-    if let Ok(st) = cx.store.lock() {
-        let _ = st.save();
+    if since_save > 0 || rep.failed > 0 {
+        flush();
     }
-    on_change();
     rep
 }
 

@@ -219,17 +219,28 @@ pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
 /// The Windows "Open" dialog for a game file. `None` when the user cancels.
 #[tauri::command]
 pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> CmdResult<Option<String>> {
-    let hwnd = crate::folderpick::owner(&app);
-    let picked = tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter)).await.map_err(err)?;
+    let picked = pick_file(&app, title, filter, Files::Games).await?;
     if let Some(p) = &picked {
         grant(p);
     }
     Ok(picked)
 }
 
+/// What the system dialog offers.
+#[derive(Clone, Copy)]
+pub(crate) enum Files {
+    Games,
+    Pictures,
+}
+
+pub(crate) async fn pick_file(app: &AppHandle, title: String, filter: String, files: Files) -> CmdResult<Option<String>> {
+    let hwnd = crate::folderpick::owner(app);
+    tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter, files)).await.map_err(err)
+}
+
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Win32 Open dialog")]
-fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
+fn open_dialog(hwnd: isize, title: &str, filter: &str, files: Files) -> Option<String> {
     use windows_sys::Win32::UI::Controls::Dialogs::{
         GetOpenFileNameW, OFN_DONTADDTORECENT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NODEREFERENCELINKS, OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
@@ -237,7 +248,11 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
     // "label\0*.exe;*.lnk;*.url\0All files\0*.*\0\0"
     let mut f: Vec<u16> = Vec::new();
     let lbl = clean(filter);
-    for part in [lbl.as_str(), "*.exe;*.lnk;*.url", "All files (*.*)", "*.*"] {
+    let kinds = match files {
+        Files::Games => "*.exe;*.lnk;*.url",
+        Files::Pictures => "*.png;*.jpg;*.jpeg;*.ico;*.icns",
+    };
+    for part in [lbl.as_str(), kinds, "All files (*.*)", "*.*"] {
         f.extend(part.encode_utf16());
         f.push(0);
     }
@@ -263,12 +278,22 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&file[..n]))
 }
 #[cfg(target_os = "macos")]
-fn open_dialog(app: AppHandle, title: &str, _: &str) -> Option<String> {
-    crate::macui::choose(&app, title, hex_platform::macos_desk::Pick::Game)?.to_str().map(str::to_string)
+fn open_dialog(app: AppHandle, title: &str, _: &str, files: Files) -> Option<String> {
+    use hex_platform::macos_desk::Pick;
+    let what = match files {
+        Files::Games => Pick::Game,
+        Files::Pictures => Pick::Picture,
+    };
+    crate::macui::choose(&app, title, what)?.to_str().map(str::to_string)
 }
 #[cfg(not(any(windows, target_os = "macos")))]
-fn open_dialog(_: isize, _: &str, _: &str) -> Option<String> {
-    None
+fn open_dialog(_: isize, title: &str, filter: &str, files: Files) -> Option<String> {
+    let kinds = match files {
+        Files::Games => "*",
+        Files::Pictures => "*.png *.jpg *.jpeg *.ico *.icns *.PNG *.JPG *.JPEG",
+    };
+    let clean = |s: &str| s.replace(['\0', '|'], " ");
+    crate::folderpick::pick_file(&clean(title), &clean(filter), kinds).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Rename a custom game and/or point it at another file.

@@ -57,6 +57,8 @@ pub struct SourceOptions {
     pub ea_offer_cache: Option<std::path::PathBuf>,
     /// File remembering the launcher picked per third-party group (`<data root>\thirdparty-choice.json`).
     pub thirdparty_choice: Option<std::path::PathBuf>,
+    /// Hex's own itch.io library (`<profile>/itch/library.json`, see [`itch::HexLibrary`]).
+    pub itch_library: Option<std::path::PathBuf>,
 }
 
 /// [`all_sources`] with options.
@@ -78,7 +80,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
         Box::new(XboxSource::new()),
-        Box::new(ItchSource),
+        Box::new(opts.itch_library.clone().map_or_else(ItchSource::default, ItchSource::with_hex_library)),
         Box::new(AmazonSource),
         Box::new(RockstarSource),
         Box::new(HydraSource::new()),
@@ -110,7 +112,31 @@ pub fn scan_one(s: &dyn LibrarySource) -> ScanReport {
 /// Probe and scan every source, isolating failures: an `Err` or even a panic in one adapter becomes
 /// that source's `result` and never affects the others.
 pub fn scan_all(sources: &[Box<dyn LibrarySource>]) -> Vec<ScanReport> {
-    sources.iter().map(|s| scan_one(s.as_ref())).collect()
+    let list: Vec<&dyn LibrarySource> = sources.iter().map(|s| s.as_ref()).collect();
+    scan_each(&list, |_| {})
+}
+
+/// [`scan_all`] for a chosen set. The sources are read at the same time (each on its own thread), the reports come back in the
+/// order given. `on_done` hears about every source as it finishes, on that source's thread.
+pub fn scan_each(sources: &[&dyn LibrarySource], on_done: impl Fn(Source) + Sync) -> Vec<ScanReport> {
+    let one = |s: &dyn LibrarySource| {
+        let r = scan_one(s);
+        on_done(r.source);
+        r
+    };
+    std::thread::scope(|sc| {
+        let hs: Vec<_> = sources.iter().map(|s| sc.spawn(|| one(*s))).collect();
+        hs.into_iter()
+            .zip(sources)
+            .map(|(h, s)| {
+                h.join().unwrap_or_else(|_| ScanReport {
+                    source: s.id(),
+                    info: LauncherInfo::default(),
+                    result: Err(SourceError::Other("scan thread panicked".into())),
+                })
+            })
+            .collect()
+    })
 }
 
 #[cfg(test)]
