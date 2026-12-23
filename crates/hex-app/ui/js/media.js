@@ -27,20 +27,13 @@ export async function loadMedia(rescan = false) {
   canCopy = r.canCopy;
   return { items, scanning: r.scanning, truncated: r.truncated };
 }
-let canCopy = false;   // the system command; without it the page copies pictures itself
+let canCopy = false;   // false: nothing here can (Linux without wl-copy or xclip), so the menu does not offer it
 
 // ---- one file
 
 const tell = (p, ok, bad) => p.then(() => { if (ok) toast(t(ok)); }, (e) => { console.error(e); toast(t(bad)); });
 
-/** Without a system clipboard command (macOS, Linux) the page copies the picture itself. */
-async function copyInPage(it) {
-  const img = await createImageBitmap(await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = imgUrl(it.path); }));
-  const c = new OffscreenCanvas(img.width, img.height);
-  c.getContext('2d').drawImage(img, 0, 0);
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': await c.convertToBlob({ type: 'image/png' }) })]);
-}
-const copy = (it) => tell(canCopy ? api.mediaCopy(it.path) : copyInPage(it), 'md.copied', 'md.copyFail');
+const copy = (it) => tell(api.mediaCopy(it.path), 'md.copied', 'md.copyFail');
 
 /** A card of the game page's row "My screenshots". `card` builds the page's own kind of card. */
 export function mediaCard(x, card) {
@@ -59,7 +52,7 @@ export function mediaMenu(anchor, it, { at, open } = {}) {
     if (!it.clip) list.push({ label: t('md.useBg'), run: () => edit(() => api.mediaSetBackdrop(it.game, it.path), 'md.bgSet') });
     if (isEdited(gameById(it.game), 'hero')) list.push({ label: t('md.resetBg'), run: () => resetEdit(it.game, 'hero') });
   }
-  if (canCopy || !it.clip) list.push({ label: t('md.copy'), run: () => copy(it) });
+  if (canCopy) list.push({ label: t('md.copy'), run: () => copy(it) });
   list.push({ label: t('md.reveal'), run: () => tell(api.mediaReveal(it.path), null, 'md.revealFail') });
   openMenu(anchor, list, { at, align: 'right' });
 }

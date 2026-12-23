@@ -63,7 +63,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | `audio` | Full with `pactl`, Partial with only `wpctl` (volume), else `MissingDependency` | Partial: no output switch |
 | `power` | Full with logind | Partial: asks for Automation |
 | `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
-| `clipboard` | Unsupported (`NotImplemented`) | Full |
+| `clipboard` | Partial with `wl-copy` (Wayland) or `xclip` (X11): a picture as PNG, other files as their address; else, and in Game Mode, `MissingDependency` | Full |
 | `clientWindows` | Full on X11 (Partial when the window manager lists no windows), Unsupported elsewhere | Partial: the whole app |
 | `tray` | Partial; Unsupported in Game Mode | Full |
 | `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
@@ -102,7 +102,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
 | Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
 | Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
-| Gallery: copy a picture to the clipboard | ✓ | — | — | ✓ |
+| Gallery: copy a picture to the clipboard | ✓ | ✓ with `wl-clipboard` or `xclip` installed; without them the menu does not offer it | ✓ same (Desktop Mode) | ✓ |
 | MCP server for AI assistants | ✓ | — | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
 | Tray / start minimised | ✓ | ◐ needs libayatana-appindicator; GNOME needs the AppIndicator extension | — in Game Mode | ✓ menu bar |

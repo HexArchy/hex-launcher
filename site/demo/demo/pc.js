@@ -34,8 +34,16 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
       const mine = log().filter((r) => r.id === g.id).sort((a, b) => b.start - a.start);
       for (const n of [1, 2, 3]) { const s = mine[Math.min(n - 1, mine.length - 1)]; if (s) items.push([i, `shot${n}.jpg`, s.start + Math.round(s.secs * n / 4), 240000 + n * 31000, i]); }
     });
-    return { dirs, sep: '/', games: playables.map((g) => g.id), items: items.sort((a, b) => b[2] - a[2]), scanning: false, truncated: false, canCopy: false };
+    return { dirs, sep: '/', games: playables.map((g) => g.id), items: items.sort((a, b) => b[2] - a[2]), scanning: false, truncated: false, canCopy: !!(navigator.clipboard && navigator.clipboard.write) };
   };
+
+  /** The browser's own clipboard: it takes PNG only. */
+  async function copyPicture({ path }) {
+    const pic = await createImageBitmap(await (await fetch(path)).blob());
+    const c = new OffscreenCanvas(pic.width, pic.height);
+    c.getContext('2d').drawImage(pic, 0, 0);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': await c.convertToBlob({ type: 'image/png' }) })]);
+  }
 
   return {
     couch_status: async () => ({ audio: audio(), battery: null, network: { kind: 'other', internet: navigator.onLine !== false }, pads: [], power: { sleep: true, restart: true, shutdown: true } }),
@@ -47,6 +55,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     media_list: async () => shots(),
     media_game: async () => ({ items: [], total: 0 }),   // the page already shows these pictures as the game's screenshots
     media_reveal: async () => { say('folder'); },
+    media_copy: copyPicture,
     media_set_backdrop: async ({ id, path }) => setHero(id, path),
     open_folder: async () => { say('folder'); },
     open_wallpapers_folder: async () => { say('folder'); },
