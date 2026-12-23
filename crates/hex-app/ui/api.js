@@ -181,6 +181,12 @@ export const api = {
   gameVerify: (id) => call('game_verify', { id }),
   gameUninstall: (id) => call('game_uninstall', { id }),
   getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
+  playHistory: () => call('play_history', { tzOffsetMin: -new Date().getTimezoneOffset() }),
+  // `ask` = { minutes, mode } or null for the last answers
+  suggestGames: (ask, lang) => call('suggest_games', { minutes: ask ? ask.minutes : null, mode: ask ? ask.mode : null, lang }),
+  suggestRefuse: (id) => call('suggest_refuse', { id }),
+  suggestReset: () => call('suggest_reset'),
+  gameSessions: (id) => call('game_sessions', { id }),
   getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),

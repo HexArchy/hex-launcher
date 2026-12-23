@@ -607,6 +607,20 @@ fn fetch_hltb(http: &dyn Http, title: &str) -> Result<Option<Hltb>, ()> {
     Ok(parse_hltb(&v, title))
 }
 
+fn hltb_file(dir: &Path, title: &str) -> PathBuf {
+    dir.join(format!("hltb-{}.json", fold(title).chars().take(60).collect::<String>()))
+}
+
+/// Where cached times to beat are; `None` while the user has HowLongToBeat switched off.
+pub(crate) fn hltb_dir(app: &AppHandle) -> Option<PathBuf> {
+    app.state::<AppState>().extras.view().hltb.then(|| cache_dir(app)).flatten()
+}
+
+/// Hours of the main story from the cache (any age), never from the network.
+pub(crate) fn hltb_cached_main(dir: &Path, title: &str) -> Option<f32> {
+    serde_json::from_value::<Option<Hltb>>(read_cache(&hltb_file(dir, title.trim()), 0, true)?).ok()??.main
+}
+
 fn hltb_blocking(app: &AppHandle, id: &str, title: &str) -> Option<Hltb> {
     let state = app.state::<AppState>();
     if !state.extras.view().hltb {
@@ -617,7 +631,7 @@ fn hltb_blocking(app: &AppHandle, id: &str, title: &str) -> Option<Hltb> {
     if title.is_empty() || title.len() > 120 {
         return None;
     }
-    let path = cache_dir(app)?.join(format!("hltb-{}.json", fold(&title).chars().take(60).collect::<String>()));
+    let path = hltb_file(&cache_dir(app)?, &title);
     cached(&path, HLTB_TTL, "hltb", || {
         let h = http().ok_or(())?;
         fetch_hltb(&Gated { http: h, gate: gate("hltb") }, &title)

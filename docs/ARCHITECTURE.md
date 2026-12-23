@@ -468,6 +468,16 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
 * **Pictures by title** (`hex-store/src/artlink.rs`): a game without a Steam id is searched on `store.steampowered.com/api/storesearch`. An exact
   normalised-title match is linked automatically (`art_links`, key `\u{1}<appid>` in the title map); otherwise the "Картинки игры" screen offers
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
+* **Play log** (`hex_store::playlog`): sessions live in `UserState.sessions` of `library.json`, at most 2000 per game (older ones are merged per day, then dropped; `playtimeSecs` is a counter of its own and
+  never changes by that). `open-sessions.json` in the profile's folder notes running games once a minute (`LaunchSink::checkpoint`); what a crash leaves there is recorded once at the next start, then the file goes.
+  A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
+  each count their own time. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
+  `play_history(tzOffsetMin) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
+  `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
+* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library }`; without `mode` the
+  last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} }`, worded by the UI (`wp.why.*`).
+  Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, `suggest_reset()` forgets that. Answers and refusals: `what-to-play.json` in the
+  profile's folder. Only cached data is read (HowLongToBeat only while it is switched on, genres from `appdetails`), never the network. Mocks of both: `ui/mockplay.js`.
 * **Stats**: `get_stats(tzOffsetMin, month?)` returns `monthly` (a `MonthView` for `YYYY-MM`, default the current month) and `months` (months
   with data plus the current one, newest first). The year-in-review parts are gone.
 

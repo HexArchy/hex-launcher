@@ -570,6 +570,11 @@ impl Store {
         tiles
     }
 
+    /// The same tiles, each with the ids of all its copies.
+    pub fn games_with_copies(&self) -> Vec<(Game, Vec<String>)> {
+        self.groups().iter().map(|m| (make_tile(m), m.iter().map(|g| g.id.clone()).collect())).collect()
+    }
+
     /// One specific copy by its own id (what `play`/`install` act on), with only its own playtime.
     pub fn game(&self, id: &str) -> Option<Game> {
         self.merged(id)

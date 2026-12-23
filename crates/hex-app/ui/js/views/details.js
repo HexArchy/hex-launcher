@@ -12,6 +12,8 @@ import { createViewer } from '../parts/viewer.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies } from './gametro.js';
+import { sessionWhen, sessionsText } from './history.js';
+import { fmtDur } from '../util.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -37,7 +39,7 @@ function once(kind, id, fn) {
 
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['about', 'trailers', 'shots', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['about', 'trailers', 'shots', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -53,6 +55,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   let cur = null, token = 0, pos = null, active = false;
   // the trophies changed (a session ended, a scan step): ask again
   subscribe((keys) => {
+    if (keys.has('libVer') && active && cur) loadSessions(cur, token);   // a session of this game may have ended
     if (!keys.has('trophyVer') || !active || !cur) return;
     const my = token;
     trophiesOf(cur.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } });
@@ -229,6 +232,17 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (cards.length) rowOf(s, cards, t('det.hltb'));
   }
 
+  // what Hex Launcher recorded: the sum first, then the latest sessions
+  function fillSessions(r) {
+    const s = by.sess;
+    clearSec(s);
+    if (!r || !r.count) return;
+    rowOf(s, [fact(t('hist.viaHex') + ' · ' + sessionsText(r.count), fmtDur(r.secs)), ...r.sessions.map((x) => fact(sessionWhen(x), fmtDur(x.secs)))], t('hist.game'));
+  }
+  function loadSessions(game, my) {
+    api.gameSessions(game.id).then((r) => { if (my !== token) return; fillSessions(r); refocus(); }).catch(() => {});
+  }
+
   function fillMine(list) {
     const s = by.mine;
     clearSec(s);
@@ -345,6 +359,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   function loadOptional(game, my) {
     const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
     if (game.source === 'steam' || /^steam:/.test(game.id)) skeleton(by.pcgw, 'det.pcgw');
+    loadSessions(game, my);
     run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
     run('hltb', (id) => api.getHltb(id, game.title), fillHltb);
     run('mine', api.getLocalScreenshots, fillMine);
@@ -357,8 +372,9 @@ export function createDetails({ onUp, onOpenItem = null }) {
     scroller.scrollTop = 0;
     if (!cur || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
     refocus();
-    // the same game again: trophies may have moved while the details were closed
+    // the same game again: trophies and sessions may have moved while the details were closed
     const my = token;
+    loadSessions(game, my);
     trophiesOf(game.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } }).catch(() => {});
   }
   function reset() {

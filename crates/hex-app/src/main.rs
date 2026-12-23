@@ -30,6 +30,7 @@ mod stage;
 mod state;
 mod stats;
 mod steamswitch;
+mod suggest;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -526,6 +527,9 @@ fn main() {
             stats::get_stats,
             stats::play_history,
             stats::game_sessions,
+            suggest::suggest_games,
+            suggest::suggest_refuse,
+            suggest::suggest_reset,
             customgames::add_custom_game,
             customgames::preview_custom_game,
             customgames::pick_game_file,

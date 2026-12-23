@@ -10,6 +10,10 @@ const DAY = 86400;
 const pad2 = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
+let log = [];
+/** The play log, shared with mockplay.js. */
+export const playLog = () => log;
+
 export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
   const cfg = { enabled: flag('extras'), hasKey: flag('extras'), profile: '', hltb: flag('hltb') };
   const opts = {};   // game id -> { args, exe, skip }
@@ -33,6 +37,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
     return out;
   }
   const LOG = sessions();
+  log = LOG;
 
   const group = (rows, n) => {
     const by = new Map();

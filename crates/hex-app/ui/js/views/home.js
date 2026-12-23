@@ -13,6 +13,7 @@ import { createHomeRows } from './homerows.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
+import { openWhatPlay } from './whatplay.js';
 
 export function mountHome(root) {
   let entries = [];
@@ -40,7 +41,9 @@ export function mountHome(root) {
     onFocus: (e) => { if (e.game) set({ focusId: e.id, lastGameId: e.id }); },
     onExit: () => showHero(),
   });
-  const heroEls = [row.el, titleline, libLine, block.el, card.el, peek, empty];
+  const wp = h('button', { class: 'home-wp', type: 'button', onclick: openWhatPlay }, t('wp.title'));
+  root.append(wp);
+  const heroEls = [wp, row.el, titleline, libLine, block.el, card.el, peek, empty];
   root.append(row.el, titleline, libLine, block.el, card.el, peek, empty, rows.el);
   rows.el.inert = true;
 
@@ -117,6 +120,7 @@ export function mountHome(root) {
     }
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);
+    wp.hidden = !state.games.length;
   }
 
   function rebuild() {
@@ -181,6 +185,7 @@ export function mountHome(root) {
         case 'last': focusIndex(entries.length - 1); return true;
         case 'accept': activate(i); return true;
         case 'down': return down();
+        case 'filters': if (state.games.length) openWhatPlay(); return true;
         case 'menu': { const g = entries[i] && entries[i].game; if (g) openMenu(block.more, gameMenuItems(g, { page: () => openPage(g.id) })); return true; }
         default: return false;
       }

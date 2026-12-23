@@ -22,6 +22,7 @@ pub mod quit;
 pub mod squareart;
 pub mod steamart;
 mod store;
+pub mod suggest;
 pub mod sysdir;
 
 pub use error::StoreError;
