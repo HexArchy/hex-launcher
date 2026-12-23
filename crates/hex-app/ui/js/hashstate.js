@@ -26,6 +26,7 @@ export function applyHash() {
   if (flag('system') != null) setTimeout(() => import('./parts/couch.js').then((m) => m.openCouch(flag('system'))), 900);   // over any screen
   if (flag('bug') != null) setTimeout(() => import('./actions.js').then((m) => m.reportBug(flag('bug'))), 900);   // &bug=<text>: what a bug report with this text would send
   if (flag('play') != null) setTimeout(() => import('./actions.js').then((m) => m.play(flag('play'))), 900);   // &play=<game id> (mock: &licence, &prelaunch=<kind>)
+  if (flag('idle') != null) setTimeout(() => import('./parts/idle.js').then((m) => m.start(true)), 900);   // &idle: the idle screen now (mock: &idleshots, &lowbattery)
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
   if (view === 'home' || view === 'page') {

@@ -87,6 +87,10 @@ pub struct Settings {
     pub theme: String,
     /// Accent of focus rings and switches: one of ACCENTS.
     pub accent: String,
+    /// Idle screen (the user's pictures, one at a time) after this many minutes without input: one of IDLE_MINUTES, 0 = off.
+    pub idle_screen: u32,
+    /// The idle screen also shows the user's own screenshots.
+    pub idle_shots: bool,
     /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
     pub wallpaper: Option<String>,
     /// Home rows under the hero (collections, add-on rows): the order the user chose and which ones are on.
@@ -137,6 +141,8 @@ impl Default for Settings {
             light_bar: "keep".into(),
             theme: "dark".into(),
             accent: "white".into(),
+            idle_screen: 0,
+            idle_shots: false,
             wallpaper: None,
             home_rows: Vec::new(),
             home_pins: Vec::new(),
@@ -151,6 +157,7 @@ impl Settings {
     pub const UI_SCALE_MIN: u32 = 80;
     pub const UI_SCALE_MAX: u32 = 150;
     pub const TEXT_SIZES: [&'static str; 4] = ["auto", "standard", "large", "largest"];
+    pub const IDLE_MINUTES: [u32; 4] = [0, 3, 5, 10];
     pub const HOME_ROWS_MAX: usize = 80;
     pub const HOME_PINS_MAX: usize = 60;
     pub const THEMES: [&'static str; 3] = ["dark", "graphite", "black"];
@@ -186,6 +193,9 @@ impl Settings {
         }
         if !Self::ACCENTS.contains(&self.accent.as_str()) {
             self.accent = "white".into();
+        }
+        if !Self::IDLE_MINUTES.contains(&self.idle_screen) {
+            self.idle_screen = 0;
         }
         if self.wallpaper.as_deref().is_some_and(|w| w.trim().is_empty()) {
             self.wallpaper = None;
@@ -262,6 +272,8 @@ mod tests {
             "lightBar",
             "theme",
             "accent",
+            "idleScreen",
+            "idleShots",
         ] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
@@ -287,6 +299,16 @@ mod tests {
         assert_eq!((ok.text_size.as_str(), ok.contrast.as_str()), ("largest", "on"));
         let bad = Settings { text_size: "huge".into(), contrast: "yes".into(), ..Default::default() }.clamped();
         assert_eq!((bad.text_size.as_str(), bad.contrast.as_str()), ("auto", "auto"));
+    }
+
+    #[test]
+    fn idle_screen_is_off_until_chosen() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.idle_screen, old.idle_shots), (0, false));
+        let ok: Settings = serde_json::from_str(r#"{"idleScreen":10,"idleShots":true}"#).unwrap();
+        let ok = ok.clamped();
+        assert_eq!((ok.idle_screen, ok.idle_shots), (10, true));
+        assert_eq!(Settings { idle_screen: 1, ..Default::default() }.clamped().idle_screen, 0);
     }
 
     #[test]

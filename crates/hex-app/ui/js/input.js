@@ -17,6 +17,7 @@ import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
 import { padKindOf } from './parts/glyphs.js';
+import { idleInput } from './parts/idle.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -332,7 +333,7 @@ export function mountInput(v) {   // v: the mounted views by name
 
 // ---- Gamepad API, standard mapping: A accept, B back, X menu, Y search, LB/RB tabs, LT/RT page, View filters, Start settings, right stick scroll
 function mountGamepad(dispatch, root, stick) {
-  let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, hidKind = null;
+  let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, stickWoke = false, hidKind = null;
   let heldMask = 0;                       // one bit per standard button; the left stick sets the d-pad bits
   const dueAt = new Array(17).fill(0);    // when a held button fires again
   const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a 40 Hz timer; active: every frame while buttons or sticks moved lately
@@ -365,14 +366,14 @@ function mountGamepad(dispatch, root, stick) {
     for (let i = 0; mask >> i; i++) {
       const bit = 1 << i;
       if (!(mask & bit)) continue;
-      if (!(heldMask & bit)) { heldMask |= bit; dueAt[i] = t + 380; fire(MAP[i]); }
+      if (!(heldMask & bit)) { heldMask |= bit; dueAt[i] = fire(MAP[i]) ? t + 380 : Infinity; }
       else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + (PAGE & bit ? 160 : 95); fire(MAP[i]); }
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
     // The right stick takes over only past 0.5, then keeps scrolling down to 0.2, so idle drift never counts.
-    if (stickOn ? mag < 0.2 : mag < (state.input === 'pad' ? 0.3 : 0.5)) stickOn = false; else if (!stickOn) { stickOn = true; setMode('pad', true); }
-    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; stick(sy, dt); }
+    if (stickOn ? mag < 0.2 : mag < (state.input === 'pad' ? 0.3 : 0.5)) stickOn = false; else if (!stickOn) { stickOn = true; stickWoke = idleInput(); setMode('pad', true); }
+    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; if (!stickWoke) stick(sy, dt); }
     if (act) noteActive(act);
     if (mask || stickOn) activeUntil = t + ACTIVE_MS;
     schedule(t);
@@ -393,7 +394,15 @@ function mountGamepad(dispatch, root, stick) {
     if (state.padKind !== k) set({ padKind: k });
   }
   // a throwing command must not end the polling loop: the pad would stay dead until the window is hidden and shown
-  function fire(cmd) { lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd'); try { padCommand(cmd, dispatch); } catch (e) { console.error(e); } }
+  // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
+  function fire(cmd) {
+    lastPadAt = performance.now();
+    if (idleInput(cmd === 'accept')) return false;
+    setMode('pad', true);
+    root.classList.add('kbd');
+    try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
+    return true;
+  }
   const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
   const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, IDLE_MS); };
