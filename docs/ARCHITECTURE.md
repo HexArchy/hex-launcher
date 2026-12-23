@@ -373,8 +373,8 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`);
   Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
-  EA `origin2://game/launch/?offerIds=<offer>&autoDownload=1`; Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
-  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`;
+  EA `origin2://game/launch/?offerIds=<content ids of the installed copy, else the offer>&autoDownload=1` (also its install); Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
+  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `Battle.net.exe --exec="launch CODE"` (asked again while the client is starting), test realms and WoW Classic by their page (`--game= --gamepath= --productcode=`);
   Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch).
 * Xbox (`xbox.rs` over `hex_platform::packages`, Windows, no administrator rights): packages of the per-user registry list, confirmed by
   `GetPackagesByPackageFamily`; files from `<drive>\XboxGames\<title>\Content` (`.GamingRoot` names the folder), else the package folder.
@@ -383,6 +383,9 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
+* A game bought on Steam or Epic that EA, Ubisoft Connect or Rockstar also registers stays that store's copy (`util::copy_of_other_store`).
+* Following a game: any process of its folder that is no helper (`quit::is_side_process`: anti-cheat, crash reporters, `gamelaunchhelper.exe`,
+  store clients). An exe hint names the game's own process; when only another one stays for 20 s, that one is the game (`launch::Watch`).
 
 ## UI, wizard, i18n (current)
 
