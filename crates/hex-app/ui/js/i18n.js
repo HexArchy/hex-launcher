@@ -2,6 +2,7 @@
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
+import * as prompts from './i18nprompts.js';
 import * as places from './i18nplaces.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
@@ -1259,6 +1260,7 @@ if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
+Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }

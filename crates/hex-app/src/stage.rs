@@ -786,6 +786,7 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
     let mut asks_admin = false;
     // the window above the screen is a question of the store (`LaunchEyes` knows when it is over)
     let mut up_store = false;
+    let mut up_label = "";
     let mut unmin = Unminimize::default();
     loop {
         // ---- covering: wait for a window of the game to take the foreground
@@ -863,16 +864,18 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
             if seen.permission != asks_admin {
                 asks_admin = seen.permission;
                 crate::diag::note(&format!("stage {id}: permission prompt: {asks_admin} at {} ms", t0.elapsed().as_millis()));
-                ABOVE.store(if asks_admin { -1 } else { 0 }, Ordering::SeqCst);
+                // a window that was above the screen before is so again
+                let up = pre.up();
+                ABOVE.store(if asks_admin { -1 } else { up.unwrap_or(0) }, Ordering::SeqCst);
                 if asks_admin {
                     step_down(&app, None);
                     emit(&app, &id, "launcher", Kind::Admin.name());
                 } else {
                     crate::prompts::come_back(&app);
-                    if !pre.is_up() && behind.is_none() {
+                    if up.is_none() && behind.is_none() {
                         cover_again(&app);
                     }
-                    emit(&app, &id, "launcher", "gone");
+                    emit(&app, &id, "launcher", if up.is_some() { up_label } else { "gone" });
                 }
             }
             if asks_admin {
@@ -907,6 +910,7 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                     ));
                     cover.rest(Instant::now());
                     up_store = matches!(k, PreKind::Store(_));
+                    up_label = k.label();
                     ABOVE.store(w, Ordering::SeqCst);
                     emit(&app, &id, "launcher", k.label());
                     // screen right below it, then the window to the top of the normal windows (over a store window that may

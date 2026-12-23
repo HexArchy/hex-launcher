@@ -20,6 +20,7 @@ import { makeFolderCommands } from './mockfolders.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
 import { makeDownloadCommands } from './mockdownloads.js';
+import { makePromptCommands } from './mockprompts.js';
 import { makeStorageCommands } from './mockstorage.js';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -291,6 +292,7 @@ const commands = {
   ...makePlayCommands({ games, find, NOW }),
   ...makeAddonCommands(),
   ...makeDownloadCommands({ find, emit, NOW }),
+  ...makePromptCommands({ find, emit }),
   ...makeFriendsCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
   ...makeCouchCommands(),
@@ -319,9 +321,9 @@ const commands = {
     if (location.hash.includes('playfail')) { await sleep(600); throw 'launcher not installed'; }
     emit('game-state', { id, state: 'launching' });
     if (location.hash.includes('nostart')) return;
-    // design-time: &prelaunch = the game's own launcher sits above the launch screen for 4 s first
+    // design-time: &prelaunch = the game's own launcher sits above the launch screen for 4 s first, &prelaunch=agreement (or another kind) a store's question
     if (location.hash.includes('prelaunch') && staged === id) {
-      await sleep(1000); emit('stage', { id, phase: 'launcher', reason: 'game' });
+      await sleep(1000); emit('stage', { id, phase: 'launcher', reason: (/prelaunch=(\w+)/.exec(location.hash) || [])[1] || 'game' });
       await sleep(4000); emit('stage', { id, phase: 'launcher', reason: 'gone' });
     }
     await sleep(1500);

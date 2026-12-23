@@ -50,7 +50,9 @@ impl RealHost {
 
 /// Does one of these programs run from one of these folders? Paths only: no process is opened.
 fn runs_in(os: Os, images: &[PathBuf], dirs: &[PathBuf]) -> bool {
-    let dirs: Vec<String> = dirs.iter().filter(|d| d.components().count() > 2).map(|d| path_key(os, d)).collect();
+    // counted in the key, not by `Path`: that one splits by the rules of the system Hex runs on. A share is `//server/name`
+    let inside = |k: &String| k.split('/').filter(|p| !p.is_empty()).count() > if k.starts_with("//") { 2 } else { 1 };
+    let dirs: Vec<String> = dirs.iter().map(|d| path_key(os, d)).filter(inside).collect();
     images.iter().map(|p| path_key(os, p)).any(|p| dirs.iter().any(|d| key_within(&p, d)))
 }
 
@@ -357,5 +359,8 @@ mod tests {
         assert!(runs_in(Os::Windows, &p(r"D:\Games\Alan Wake 2\aw2.exe"), &p(r"d:\games\alan wake 2\")));
         assert!(!runs_in(Os::Windows, &p(r"D:\Games\Alan Wake 2 Tools\x.exe"), &p(r"D:\Games\Alan Wake 2")));
         assert!(!runs_in(Os::Windows, &p(r"D:\x.exe"), &p(r"D:\")), "a whole drive is not a game folder");
+        assert!(!runs_in(Os::Windows, &p(r"\\nas\games\x.exe"), &p(r"\\nas\games")), "nor is a whole share");
+        assert!(runs_in(Os::Linux, &p("/mnt/ssd/Hades/hades"), &p("/mnt/ssd/Hades")));
+        assert!(!runs_in(Os::Linux, &p("/home/x"), &p("/home")) && !runs_in(Os::Macos, &p("/x"), &p("/")));
     }
 }
