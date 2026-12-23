@@ -1,6 +1,6 @@
 // Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
-import { set, setLibrary, homeGames, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
+import { state, set, setLibrary, homeGames, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
@@ -45,7 +45,8 @@ export function applyHash() {
     const g = list[+b || 0];
     set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index: the library picks the first tile itself
     const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
-    if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: lf, libFocusId: null }));
+    if (flag('lfsmart') != null) loadGenres().then(() => { const s = state.smart[+flag('lfsmart') || 0]; if (s) set({ libFilter: { ...state.libFilter, smart: s.id }, libFocusId: null }); });   // &lfsmart=<n>: the n-th smart collection
+    if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null }));
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // &sheet
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage
     if (flag('artpick') != null && g) setTimeout(() => import('./views/artpick.js').then((m) => m.openArtPick(g.id)), 1100);   // &artpick

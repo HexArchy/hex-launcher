@@ -11,6 +11,7 @@ import { makeTrophyCommands } from './mocktrophies.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeAddonCommands } from './mockaddons.js';
+import { makeLibraryCommands } from './mocklibrary.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -169,10 +170,11 @@ function emit(event, payload) {
   (listeners.get(event) || []).forEach((fn) => fn({ event, payload }));
 }
 
+const libMock = makeLibraryCommands({ games, find: (id) => find(id), library: () => library(), emit, collections: () => collections, setCollections: (v) => { collections = v; } });
 function library() {
   const off = settings.disabledSources || [];
   const all = games.filter((g) => !off.includes(g.source));
-  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers), collections: [...collections] };
+  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
   const launchers = ORDER.map((s) => {
     const mine = all.filter((g) => g.source === s && !g.hidden);
     return {
@@ -180,7 +182,7 @@ function library() {
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
   }).filter((l) => !['custom', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
-  return { games: structuredClone(all), launchers, collections: [...collections] };
+  return { games: structuredClone(all), launchers, collections: [...collections], smart: libMock.smart() };
 }
 
 const find = (id) => games.find((g) => g.id === id);
@@ -354,6 +356,7 @@ const commands = {
     g.collections = g.collections.filter((c) => c !== name); if (on) g.collections.push(name);
     emit('library-changed', library());
   },
+  ...libMock.commands,
   library_genres: async ({ lang }) => Object.fromEntries(games.filter((g, i) => g.source === 'steam' || i % 2 === 0).map((g) => [g.id, mockGenres(g, games.indexOf(g)).map((id) => ({ id, name: GENRE_NAMES[id][lang === 'russian' ? 1 : 0] }))])),
   warm_genres: async () => true,
   library_platforms: async () => mockPlatforms(),

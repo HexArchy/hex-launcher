@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow, onMac } from '../state.js';
+import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow, isSmartRow, smartById, onMac } from '../state.js';
 import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
@@ -287,7 +287,7 @@ export function mountSettings(root) {
       for (const c of cfg) {
         const moving = homeMove === c.id;
         const n = homeRowGames(c.id).length;
-        const what = c.id === 'recs' ? t('set.h.recsHint') : (isColRow(c.id) ? t('set.h.col') + '  ·  ' : '') + (n ? `${n} ${plural('u.game', n)}` : t('set.h.empty'));
+        const what = c.id === 'recs' ? t('set.h.recsHint') : (isColRow(c.id) ? t('set.h.col') + '  ·  ' : isSmartRow(c.id) ? t('set.h.smart') + '  ·  ' : '') + (n ? `${n} ${plural('u.game', n)}` : t('set.h.empty'));
         rows.push({ key: 'hr-' + c.id, kind: 'toggle', label: homeRowTitle(c.id), desc: moving ? t('set.h.moving') : what, value: moving ? t('set.h.move') : '', on: c.on,
           run: () => { if (homeMove) { homeMove = null; render(); } else saveHomeRows(cfg.map((x) => (x.id === c.id ? { ...x, on: !x.on } : x))); } });
       }
@@ -401,7 +401,7 @@ export function mountSettings(root) {
   function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
 
   // ---- Home rows page: switches, move mode (menu button + arrows) and mouse drag
-  const homeRowTitle = (id) => (isColRow(id) ? id.slice(4) : t('hr.' + id));
+  const homeRowTitle = (id) => (isColRow(id) ? id.slice(4) : isSmartRow(id) ? (smartById(id.slice(6)) || {}).name || '' : t('hr.' + id));
   const isHomeKey = (k) => !!k && k.startsWith('hr-') && k !== 'hr-reset';
   async function saveHomeRows(next, focusId) {
     await patchSettings({ homeRows: next });

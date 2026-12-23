@@ -263,6 +263,26 @@ pub fn delete_collection(app: AppHandle, state: State<'_, AppState>, name: Strin
     emit_library_changed(&app)
 }
 
+/// Create (`id` null) or change a smart collection; the rules are kept as they are, unknown ones too.
+#[tauri::command(async)]
+pub fn save_smart_collection(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: Option<String>,
+    name: String,
+    rules: serde_json::Map<String, serde_json::Value>,
+) -> CmdResult<hex_core::SmartCollection> {
+    let s = state.store.lock().map_err(err)?.save_smart_collection(id.as_deref(), &name, rules).map_err(err)?;
+    emit_library_changed(&app)?;
+    Ok(s)
+}
+
+#[tauri::command(async)]
+pub fn delete_smart_collection(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.delete_smart_collection(&id).map_err(err)?;
+    emit_library_changed(&app)
+}
+
 #[tauri::command(async)]
 pub fn set_in_collection(app: AppHandle, state: State<'_, AppState>, id: String, name: String, on: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_in_collection(&id, &name, on).map_err(err)?;

@@ -15,7 +15,8 @@ pub use art::{ComponentInfo, ComponentState, HeroArt};
 pub use game::{Game, GameId, ScannedGame, Session, UserState, STATUSES};
 pub use ipc::{
     summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport, PlayniteInfo,
-    PreparePhase, PrepareState, EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED, EVENT_PREPARE_PROGRESS,
+    PreparePhase, PrepareState, SmartCollection, EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED,
+    EVENT_PREPARE_PROGRESS,
 };
 pub use launch::LaunchCmd;
 pub use settings::{Segment, Settings, SortKey, View};

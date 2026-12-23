@@ -2,6 +2,7 @@
 import { api } from './ipc.js';
 import { normalize, debounce } from './util.js';
 import { fuzzyMatch } from './fuzzy.js';
+import { matcher, rulesOf, needsData } from './rules.js';
 
 export const SPECIAL_LIB = '#lib';
 
@@ -39,8 +40,11 @@ export const state = {
   sort: 'recent',      // library: recent | name | time | size
   launcher: null,      // library launcher filter: Source | null
   libFocusId: null,
-  libFilter: { genre: null, status: null, collection: null, text: '' },
+  libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, smart: null },
   collections: [],
+  smart: [],           // smart collections (saved filters): [{ id, name, rules }], see rules.js
+  hours: {},           // game id -> hours for the main story, as far as they are cached
+  hltbOn: false,       // the "time to beat" switch is on
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
@@ -119,8 +123,10 @@ export function composeGames(base = state.baseGames) {
 export function setLibrary(payload) {
   const collections = payload.collections || [];
   const f = state.libFilter;
-  set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
-    ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...f, collection: null } } : {}) });
+  const smart = payload.smart || [];
+  if (f.smart && !smart.some((s) => s.id === f.smart)) set({ libFilter: { ...f, smart: null } });
+  set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, smart, libVer: state.libVer + 1, loading: false,
+    ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...state.libFilter, collection: null } } : {}) });
 }
 
 export const gameById = (id) => state.games.find((g) => g.id === id) || null;
@@ -183,9 +189,16 @@ export const isColRow = (id) => id.startsWith('col:');
 export const isAddonRow = (id) => id.startsWith('addon:') && !id.includes(':store:');
 const addonRowIds = () => Object.keys(state.addonSections).filter(isAddonRow);
 
-export function homeRowGames(id) {
+export const isSmartRow = (id) => id.startsWith('smart:');
+export const smartById = (id) => state.smart.find((s) => s.id === id) || null;
+const ruleCtx = () => ({ genres: state.genres, hours: state.hours, now: Date.now() / 1000 });
+/** Games of a smart collection (hidden ones never). */
+export function smartGames(id, list = liveAll()) { const s = smartById(id); return s ? list.filter(matcher(s.rules, ruleCtx())) : []; }
+
+export function homeRowGames(id, everywhere = false) {
   if (isAddonRow(id)) return ((state.addonSections[id] || {}).items || []).slice();   // an addon's own row
-  const list = liveGames();
+  const list = everywhere ? liveAll() : liveGames();
+  if (isSmartRow(id)) return smartGames(id.slice(6), list).sort(cmpRecent).slice(0, 60);
   if (id === 'favorites') return list.filter((g) => g.favorite).sort(cmpRecent);
   if (id === 'recent') {
     const since = Date.now() / 1000 - NEW_DAYS * 86400;
@@ -200,7 +213,7 @@ export function homeRowGames(id) {
 /** Every row the user can switch on / off, in their order: [{ id, on }]. Saved choices first (rows that vanished, like a deleted collection, are dropped);
  *  rows the user has not seen yet (a new collection) slot in after the row that precedes them by default, with their default switch. */
 export function homeRowConfig() {
-  const dflt = ['continue', 'favorites', 'recent', ...state.collections.map((c) => 'col:' + c), 'notInstalled', 'recs', ...addonRowIds()];
+  const dflt = ['continue', 'favorites', 'recent', ...state.collections.map((c) => 'col:' + c), ...state.smart.map((s) => 'smart:' + s.id), 'notInstalled', 'recs', ...addonRowIds()];
   const known = new Set(dflt);
   const saved = Array.isArray(state.settings.homeRows) ? state.settings.homeRows : [];
   const out = [], seen = new Set();
@@ -232,22 +245,23 @@ export function recentlyPlayed(n = 8) {
 }
 
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
-export const filtersActive = (f = state.libFilter) => f.genre != null || !!f.status || !!f.collection || !!f.text.trim();
-export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '' });
+export const filtersActive = (f = state.libFilter) => !!f.smart || Object.keys(rulesOf(f)).length > 0;
+export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, smart: null });
+/** The library list depends on genres or hours, which load after the games. */
+export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsData((smartById(f.smart) || {}).rules);
 
 /** Library list for the current segment / launcher / filters / sort. */
 export function libraryGames() {
   const { segment, launcher, sort, libFilter: f } = state;
-  const q = normalize(f.text.trim());
+  const own = matcher(rulesOf(f), ruleCtx());
+  const saved = f.smart ? matcher((smartById(f.smart) || {}).rules, ruleCtx()) : null;
   return state.games
     .filter((g) => {
       if (!launcherOn(g.source) || (launcher && g.source !== launcher)) return false;
       if (segment === 'hidden') { if (!g.hidden) return false; } else if (g.hidden && !state.settings.showHidden) return false;
       if ((segment === 'installed' && !g.installed) || (segment === 'favorites' && !g.favorite)) return false;
-      if (f.status && g.status !== f.status) return false;
-      if (f.collection && !(g.collections || []).includes(f.collection)) return false;
-      if (f.genre != null && !(state.genres[g.id] || []).some((x) => x.id === f.genre)) return false;
-      return !q || normalize(g.title).includes(q);
+      if (saved && (g.hidden || !saved(g))) return false;
+      return own(g);
     })
     .sort(SORTS[sort] || cmpRecent);
 }

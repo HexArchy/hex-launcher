@@ -617,7 +617,7 @@ fn hltb_blocking(app: &AppHandle, id: &str, title: &str) -> Option<Hltb> {
     if title.is_empty() || title.len() > 120 {
         return None;
     }
-    let path = cache_dir(app)?.join(format!("hltb-{}.json", fold(&title).chars().take(60).collect::<String>()));
+    let path = hltb_path(&cache_dir(app)?, &title);
     cached(&path, HLTB_TTL, "hltb", || {
         let h = http().ok_or(())?;
         fetch_hltb(&Gated { http: h, gate: gate("hltb") }, &title)
@@ -627,6 +627,69 @@ fn hltb_blocking(app: &AppHandle, id: &str, title: &str) -> Option<Hltb> {
 #[tauri::command]
 pub async fn get_hltb(app: AppHandle, id: String, title: Option<String>) -> CmdResult<Option<Hltb>> {
     tauri::async_runtime::spawn_blocking(move || hltb_blocking(&app, &id, title.as_deref().unwrap_or(""))).await.map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryHltb {
+    /// The "time to beat" switch is on.
+    pub enabled: bool,
+    /// Game id -> hours for the main story, only what is already on disk.
+    pub hours: std::collections::BTreeMap<String, f32>,
+}
+
+/// Background lookups: the service is unofficial, so one game in two minutes (which also leaves most of the rate gate's budget
+/// to the game page) and a short run per app start.
+const HLTB_WARM_MAX: usize = 40;
+const HLTB_WARM_GAP: Duration = Duration::from_secs(120);
+static HLTB_WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Main-story hours per library game from the disk cache (the library filter). `warm`: also look a few missing games up in the
+/// background (once per app start), installed ones first, but only while the user's switch is on.
+#[tauri::command]
+pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut out = LibraryHltb { enabled: state.extras.view().hltb, ..Default::default() };
+        let mut games: Vec<(String, String, bool)> =
+            state.store.lock().map_err(|e| e.to_string())?.games().into_iter().map(|g| (g.id, g.title.trim().to_string(), g.installed)).collect();
+        games.sort_by_key(|g| !g.2);
+        let Some(dir) = cache_dir(&app) else { return Ok(out) };
+        let mut missing = Vec::new();
+        for (id, title, _) in games {
+            if title.is_empty() || title.len() > 120 {
+                continue;
+            }
+            match read_cache(&hltb_path(&dir, &title), HLTB_TTL, true) {
+                Some(v) => {
+                    if let Some(h) = serde_json::from_value::<Option<Hltb>>(v).ok().flatten().and_then(|h| h.main.or(h.plus)) {
+                        out.hours.insert(id, h);
+                    }
+                }
+                None => missing.push((id, title)),
+            }
+        }
+        if warm && out.enabled && !missing.is_empty() && !HLTB_WARMING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                for (id, title) in missing.into_iter().take(HLTB_WARM_MAX) {
+                    if recently_failed("hltb") {
+                        break;
+                    }
+                    let _ = hltb_blocking(&app, &id, &title);
+                    let _ = tauri::Emitter::emit(&app, "genres-updated", 0);
+                    std::thread::sleep(HLTB_WARM_GAP);
+                }
+            });
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn hltb_path(dir: &Path, title: &str) -> PathBuf {
+    dir.join(format!("hltb-{}.json", fold(title).chars().take(60).collect::<String>()))
 }
 
 // ------------------------------------------------------------------ Steam account: achievements and friends

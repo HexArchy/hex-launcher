@@ -61,6 +61,9 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `open_folder` | `{id}` | `null` (Explorer on `installDir`) |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
+| `save_smart_collection` | `{id: string\|null, name, rules}` | `SmartCollection` (created or changed), emits `library-changed`; rejects with `name taken` when an ordinary or smart collection has the name |
+| `delete_smart_collection` | `{id}` | `null`, emits `library-changed` |
+| `library_hltb` | `{warm}` | `{enabled, hours: {[gameId]: number}}` main-story hours from the disk cache; `warm` also looks missing games up in the background, one in two minutes, only while the user's switch is on (then `genres-updated`) |
 | `get_settings` | none | `Settings` |
 | `set_settings` | `{settings}` (full object) | `Settings` (clamped, persisted) |
 | `window_minimize` / `window_close` | none | `null` |
@@ -169,6 +172,25 @@ Game image fields are absolute file paths. The UI converts them with `imgUrl(pat
 by a known game or inside `<data root>\covers`. Everything else is 403. `data:` URLs pass through unchanged (mock).
 A missing image (`null` or 404) must render a generated gradient tile with the title. `Game.heroes` lists every background candidate with its size (see "Art pipeline").
 All files below `<data root>\covers` are served, including every `heroes` entry.
+
+## Smart collections
+
+A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`) every time, so it updates itself. `LibraryPayload.smart` is
+`SmartCollection[]` = `{ id, name, rules }`; its Home row id is `smart:<id>`. Stored in `library.json` as
+`smartCollections: { "version": 1, "items": [...] }`. All rules must hold:
+
+| rule | value |
+|---|---|
+| `source`, `collection`, `text` | string (launcher id, ordinary collection name, part of the title) |
+| `genre` | Steam genre id |
+| `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
+| `installed`, `favorite` | boolean |
+| `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
+| `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
+
+Compatibility: a rule with an unknown name or an unreadable value is ignored when matching and written back unchanged on every edit (the sheet says
+so). Unknown item fields, unreadable items and a block of unknown shape are kept too; a block of unknown shape is never written to. New rules
+therefore need no version bump; bump `version` only when an existing rule changes its meaning.
 
 ## Persistence (hex-store)
 

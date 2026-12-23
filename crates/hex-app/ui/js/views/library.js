@@ -1,7 +1,7 @@
 // PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles (virtualised: only the rows in view are in the DOM).
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
-import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount } from '../state.js';
+import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById } from '../state.js';
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
@@ -9,6 +9,7 @@ import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
+import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
 const SORTS = ['recent', 'name', 'time', 'size'];
@@ -47,7 +48,11 @@ export function mountLibrary(root) {
 
   // the "…" of the library: things that are not about the list itself
   function openMore(anchor) {
-    openMenu(anchor, [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
+    const s = smartById(state.libFilter.smart), own = filterCount() - (s ? 1 : 0);
+    openMenu(anchor, [
+      ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
+      ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
+      { label: t('cg.add'), run: () => addGameFlow() }, { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);
@@ -86,6 +91,9 @@ export function mountLibrary(root) {
     segBtns.forEach((b) => { b.hidden = !segOn(b.dataset.k); });
     segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
     sortLbl.textContent = t('sort.' + state.sort);   // never the "Сортировка:" prefix here: the pill keeps one width whether or not a filter chip is shown
+    const f = state.libFilter, open = f.smart ? (smartById(f.smart) || {}).name : f.collection;
+    const h1 = document.querySelector('#topbar .heading');
+    if (h1) h1.textContent = open || t('lib.title');   // an open collection names the screen: the chip is too narrow for it
     const sum = filterSummary(), n = filterCount();
     chipT.textContent = sum;
     filtN.textContent = String(n);
@@ -132,8 +140,8 @@ export function mountLibrary(root) {
   let warmed = false;
   subscribe((keys) => {
     const view = keys.has('segment') || keys.has('sort') || keys.has('launcher') || keys.has('libFilter');
-    if (keys.has('libVer') || view || (keys.has('genres') && state.libFilter.genre != null)) { paintHead(); rebuild(view); }
-    else if (keys.has('collections') || keys.has('genres')) paintHead();
+    if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours')) && filterNeedsData())) { paintHead(); rebuild(view); }
+    else if (keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
     if (keys.has('screen') && state.screen === 'library') {
       paintFocus(true);
       if (!warmed) { warmed = true; loadGenres({ warm: true }); }

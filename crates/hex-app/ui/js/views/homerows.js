@@ -2,7 +2,7 @@
 // rows and tiles around the focus exist in the DOM. Focus lives here, not in state.focusId; onFocus tells Home which game
 // the backdrop should show.
 import { h, ico } from '../dom.js';
-import { state, homeRows } from '../state.js';
+import { state, homeRows, smartById } from '../state.js';
 import { recsItems } from '../recs.js';
 import { fillFace } from '../parts/art.js';
 import { fillStoreFace, itemArt } from '../parts/storecard.js';
@@ -15,7 +15,7 @@ export const ROW_H = 480, PITCH = 472, VIS = 4;   // design units at 2560x1440; 
 const BEHIND = 2, AHEAD = 4;                      // rows kept around the focused one
 const T_BEHIND = 3, T_AHEAD = 4;                  // tiles kept around the visible ones
 
-const rowLabel = (id) => (id.startsWith('col:') ? id.slice(4) : id.startsWith('addon:') ? (state.addonSections[id] || {}).title || '' : t('hr.' + id));
+const rowLabel = (id) => (id.startsWith('col:') ? id.slice(4) : id.startsWith('smart:') ? (smartById(id.slice(6)) || {}).name || '' : id.startsWith('addon:') ? (state.addonSections[id] || {}).title || '' : t('hr.' + id));
 
 function hintOf(id, e) {
   const g = e.game;

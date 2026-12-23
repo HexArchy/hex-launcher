@@ -74,7 +74,7 @@ function drawMain() {
     let node;
     if (r.kind === 'buttons') {
       const reset = h('button', { class: 'fs-btn', type: 'button', tabindex: '-1', onclick: () => { r.sel = 0; f = i; doReset(); } }, t('sheet.reset'));
-      const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true) }, t('sheet.show'));
+      const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true) }, (custom && custom.show) || t('sheet.show'));
       node = h('div', { class: 'fs-row buttons' }, reset, show);
       r.btns = [reset, show];
     } else {
