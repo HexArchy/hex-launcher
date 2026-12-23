@@ -41,7 +41,7 @@ export const state = {
   sort: 'recent',      // library: recent | name | time | size
   launcher: null,      // library launcher filter: Source | null
   libFocusId: null,
-  libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, smart: null },
+  libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null },
   sel: null,           // library multi-select (js/select.js): null = off, else the Set of chosen game ids
   undo: null,          // the last multi-select change, while it can be undone: { token }
   collections: [],
@@ -108,6 +108,14 @@ const dirty = new Set();
 let queued = false;
 
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+
+/** Mounts a view after its screen has already opened: what it subscribed is told about `key` as if it had been there. */
+export function mountLate(mount, key) {
+  const before = new Set(subs);
+  const view = mount();
+  if (key) for (const fn of [...subs]) if (!before.has(fn)) { try { fn(new Set([key])); } catch (e) { console.error(e); } }
+  return view;
+}
 
 export function set(patch) {
   let any = false;
@@ -286,7 +294,7 @@ export function recentlyPlayed(n = 8) {
 
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
 export const filtersActive = (f = state.libFilter) => !!f.smart || Object.keys(rulesOf(f)).length > 0;
-export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, smart: null });
+export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null });
 /** The library list depends on genres or hours, which load after the games. */
 export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsData((smartById(f.smart) || {}).rules);
 

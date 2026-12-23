@@ -5,6 +5,21 @@ use std::path::PathBuf;
 /// Play statuses a user can set (wire values).
 pub const STATUSES: [&str; 4] = ["playing", "done", "planned", "dropped"];
 
+/// Highest rating a user can give a game (whole steps from 1).
+pub const RATING_MAX: u8 = 5;
+/// Longest private note, in characters.
+pub const NOTE_MAX: usize = 1000;
+
+/// A rating this build can not show counts as none: one odd value must not make the whole library unreadable.
+fn lenient_rating<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (1..=RATING_MAX).contains(n)))
+}
+fn lenient_note<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_str().filter(|s| !s.trim().is_empty()).map(str::to_string))
+}
+
 /// Stable id string, `"<source>:<native id>"`.
 pub type GameId = String;
 
@@ -87,6 +102,12 @@ pub struct UserState {
     /// Names of the user collections this game is in.
     #[serde(default)]
     pub collections: Vec<String>,
+    /// The user's own rating, 1..=[`RATING_MAX`] (None = not rated).
+    #[serde(default, deserialize_with = "lenient_rating", skip_serializing_if = "Option::is_none")]
+    pub rating: Option<u8>,
+    /// The user's private note, plain text. It is on purpose not part of [`Game`]: assistants and add-ons are answered from that.
+    #[serde(default, deserialize_with = "lenient_note", skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// Playtime tracked by Hex Launcher itself (sum of sessions plus imported).
     #[serde(default)]
     pub playtime_secs: u64,
@@ -182,6 +203,9 @@ pub struct Game {
     pub status: Option<String>,
     #[serde(default)]
     pub collections: Vec<String>,
+    /// The user's own rating, 1..=[`RATING_MAX`].
+    #[serde(default)]
+    pub rating: Option<u8>,
     /// When the launcher first saw this game (unix s); None = unknown or it was already there.
     #[serde(default)]
     pub added_at: Option<i64>,
@@ -232,6 +256,7 @@ impl Game {
             hidden: user.hidden,
             status: user.status.clone(),
             collections: user.collections.clone(),
+            rating: user.rating,
             added_at: None,
             exe_hint: scanned.exe_hint,
             copies: Vec::new(),
@@ -262,6 +287,23 @@ mod tests {
         assert_eq!(g.playtime_secs, 300);
         assert_eq!(g.last_played, Some(50));
         assert!(g.favorite && !g.hidden);
+    }
+
+    #[test]
+    fn rating_and_note_load_leniently_and_the_note_stays_out_of_the_game_record() {
+        let old: UserState = serde_json::from_str(r#"{"favorite":true}"#).unwrap();
+        assert_eq!((old.rating, old.note.as_deref()), (None, None));
+        let text = serde_json::to_string(&old).unwrap();
+        assert!(!text.contains("rating") && !text.contains("note"), "an unused field is not written");
+        let u: UserState = serde_json::from_str(r#"{"rating":4,"note":"stopped at the bridge","mood":"calm"}"#).unwrap();
+        assert_eq!((u.rating, u.note.as_deref(), u.extra["mood"].as_str()), (Some(4), Some("stopped at the bridge"), Some("calm")));
+        assert_eq!(serde_json::from_str::<UserState>(&serde_json::to_string(&u).unwrap()).unwrap(), u);
+        let g = serde_json::to_string(&Game::merge(ScannedGame::new(Source::Steam, "1", "T", true), &u)).unwrap();
+        assert!(g.contains(r#""rating":4"#) && !g.contains("note") && !g.contains("bridge"));
+        for odd in [r#"{"rating":9,"note":"  "}"#, r#"{"rating":"good","note":[1]}"#, r#"{"rating":0,"note":null}"#, r#"{"rating":-3}"#] {
+            let u: UserState = serde_json::from_str(odd).unwrap();
+            assert_eq!((u.rating, u.note), (None, None), "{odd}");
+        }
     }
 
     #[test]

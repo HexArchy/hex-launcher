@@ -14,15 +14,11 @@ import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, NO
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
-import { openTrophies } from './trophies.js';
-import { openDownloads } from '../downloads.js';
-import { openMedia } from '../media.js';
+import { placeTiles, offerRows, offerSeen } from '../parts/places.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES, TEXT_SIZES } from '../scale.js';
-import { openStats } from './stats.js';
 import { openArrange } from './arrange.js';
-import { openStorage } from './storage.js';
-import { loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
+import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
@@ -66,11 +62,10 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
   openMenu(anchor, [{ label: t('set.shop.find') + '…', run: find }, ...first.map((v, i) => ({ ...item(v), sep: i === 0 })), ...rest.map((v, i) => ({ ...item(v), sep: i === 0 }))], { title, align: 'right' });
 }
 
-/** The first page in five groups. A page that is not listed here lands in the "extra" group. */
+/** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here lands in the "extra" group. */
 const SECTIONS = [
-  ['games', ['launchers', 'accounts', 'library', 'storage', 'shop', 'friends']],
+  ['games', ['launchers', 'accounts', 'library', 'shop', 'friends']],
   ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
-  ['activity', ['downloads', 'notifications', 'stats', 'trophies', 'media']],
   ['extra', []],
   ['app', ['profiles', 'data', 'setup', 'quit', 'sandbox', 'about']],
 ];
@@ -159,21 +154,15 @@ export function mountSettings(root) {
 
   // ---- page definitions
   const pages = {
-    root: () => sectioned([
+    root: () => [...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned([
       nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
       nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
-      nav('friends', 'set.cat.friends', 'set.cat.friendsHint'),
+      nav('friends', 'set.cat.friends', 'set.cat.friendsSetHint'),
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
       nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
       ...(feature('mcp') ? [nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint')] : []),
-      nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
-      { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
-      { key: 'nav-downloads', kind: 'nav', label: t('dl.title'), desc: t('dl.navHint'), run: () => openDownloads() },
-      { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies('settings') },
-      { key: 'nav-media', kind: 'nav', label: t('md.title'), desc: t('set.cat.mediaHint'), run: () => openMedia() },
       { key: 'nav-home', kind: 'nav', label: t('set.cat.home'), desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
-      { key: 'nav-storage', kind: 'nav', label: t('dsk.title'), desc: t('dsk.hint'), run: () => openStorage('settings') },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
@@ -185,7 +174,7 @@ export function mountSettings(root) {
       { key: 'quit', kind: 'action', label: t('set.cat.quit'), run: () => api.quitApp().catch(() => {}) },
       ...(state.env && state.env.sandboxOff ? [{ key: 'sandbox', kind: 'info', label: t('set.sandboxOff') }] : []),
       ...(state.env ? [{ key: 'about', kind: 'info', quiet: true, label: t('set.about', { v: state.env.version }) + (state.env.dataDir ? '  ·  ' + t('set.dataDir', { dir: state.env.dataDir }) : '') }] : []),
-    ]),
+    ])],
 
     launchers: () => {
       const map = new Map(state.launchers.map((l) => [l.source, l]));
@@ -235,7 +224,7 @@ export function mountSettings(root) {
       if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', label: t('set.f.xboxOut'), run: () => confirm(rl.el('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
       rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });
       if (c.linked) rows.push({ key: 'linked', kind: 'info', quiet: true, label: t('set.f.linked', { n: c.linked }) });
-      if (c.enabled) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => set({ overlay: 'friends' }) });
+      if (c.enabled) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => openFriends('settings') });
       return rows;
     },
 
@@ -547,7 +536,8 @@ export function mountSettings(root) {
     const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
     if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
     const key = page || 'root';
-    title.textContent = page === 'addon' ? ap.title() : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('set.title');
+    title.textContent = page === 'addon' ? ap.title() : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('top.menu');
+    if (!page) offerSeen();
     rl.render(pages[key](), { scope: key, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
   }

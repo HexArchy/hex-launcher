@@ -12,7 +12,8 @@ import { fmtDur, fmtLastPlayed } from '../util.js';
 const SHOWN = 3;
 const TIMES = [null, 30, 120, 240], MODES = ['any', 'continue', 'new'];
 
-export const openWhatPlay = () => set({ overlay: 'whatplay' });
+let from = null;   // 'settings' when opened from the menu
+export const openWhatPlay = (origin = null) => { from = origin === 'settings' ? origin : null; set({ overlay: 'whatplay' }); };
 
 const about = (hours) => (hours < 1 ? t('fmt.min', { n: 30 }) : t('fmt.h', { h: Math.round(hours).toLocaleString(locale()) }));
 
@@ -48,7 +49,7 @@ export function mountWhatPlay(root) {
   let zone = 'card', k = 0, b = 0;       // zone: ask | card | btn (Play / another one) | empty
   let askEls = [], cards = [], emptyBtn = null, bgSrc = null;
 
-  const leave = () => set({ overlay: null });
+  const leave = () => set(from ? { overlay: from, settingsPage: 'whatplay' } : { overlay: null });
   const usable = (p) => { const g = gameById(p.id); return !!g && !g.hidden && !gone.has(p.id); };
 
   async function load(ask = null) {

@@ -145,6 +145,29 @@ other builds: before and after compare with each other, not with the WebView2 ta
 * The backdrop rotation on Home (`bg-push`) never ends while the user stays on a game with several pictures, so a full window was drawn on every refresh. It moves in 30 steps
   a second now: GPU process 97 -> 64 % of a core (software drawing at 60 Hz; a real GPU was not measured). The idle scenarios use games without art and never saw it.
 
+### Start with some thirty screens (December 2026)
+
+Same method and the same limits as the section above; 5000 games, CPU slowed four times, before and after in turns on a busy PC.
+
+| | before | after |
+|---|---|---|
+| start to ready (three rounds, median of seven starts each) | 1038 / 1050 / 945 ms | 684 / 710 / 723 ms |
+| start to the first Home picture | 1028 / 1030 / 924 ms | 659 / 700 / 708 ms |
+| the same on the next merge (names, folder scan, backups) | 1199 / 1096 / 1040 ms | 802 / 635 / 603 ms |
+| modules in the static graph of `main.js`, after that merge | 113 (1189 KB) | 85 (about 810 KB) |
+| DOM nodes / listeners after the start | 2192 / 337 | 1013 / 170 |
+| 16 slow moves on Home, each with a new backdrop: style time, frame p95 | 1467 ms, 49.9 ms | 942 ms, 33.4 ms |
+
+* A screen that Home does not need is a `lazyView` in `main.js`: its module loads and its view mounts when it first opens. **Outside such a screen, open it through `js/open.js`; a static
+  import of its view brings it back into the start.** The modules are fetched one by one while the app is idle, 1.5 s after the first picture.
+* A hidden Library or Store is not redrawn on changes, only marked stale. The Library list is drawn once while idle; the search index is prepared then too.
+* The backdrop's `--tint` sat on `#app`. An inherited variable restyles everything below it, so it now sits on the info cards (high contrast keeps it on `#app`).
+* Not faster, within the noise of the runs: opening the game page (about 75-105 ms at 4x), Settings (first time 100-200, again 45-70), Store, Library; Library scroll (p95 50.0 / 33.5 -> 50.0 / 33.4 ms at 1x); an arrow press at a fast pace on Home and
+  in the Library; the 1x start (232 / 300 -> 359 / 200 ms). Reading the scroll position once less per row step in `vgrid.js` changed nothing and was taken out again.
+* Soak: five screens and sixteen overlays opened and closed 48 times (300 games, reduced motion): listeners 882, live timers 1, intervals 2 throughout; nodes level at 7340 from
+  cycle 20, JS heap at 6.1 MB from cycle 36. After the next merge, 24 cycles with eighteen overlays: listeners 937, nodes 6457 and heap 6.0 MB at the end. Menus and the system menu were not part of it.
+* `i18n.js` is the largest file of the start (207 KB, both languages); splitting it by language is the next step for the start.
+
 ## Rust side: scan, store, art passes
 
 Measured in-process by `crates/hex-store/examples/bench_core.rs` on a synthetic Steam library (no window, no network):
@@ -202,7 +225,7 @@ Rules that keep it so:
 
 ## Left
 
-* Not measured in the real WebView2 yet: everything in "Very large libraries, idle pad, forced layouts". Run `idle-visible`, `home-keys`, `library-scroll` and the `big-*` scenarios on
+* Not measured in the real WebView2 yet: everything in "Very large libraries, idle pad, forced layouts" and "Start with some thirty screens". Run `idle-visible`, `home-keys`, `library-scroll` and the `big-*` scenarios on
   an interactive desktop. A pad's share of the 5.8 % that is timer wake-ups and Chromium's own pad thread is not changed by a lighter poll.
 * Four times slower CPU and 5000 games: a search key press still takes about 100 ms, above the 50 ms budget.
 * Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.

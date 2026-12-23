@@ -1,5 +1,6 @@
-// First-run setup wizard (also reachable from Settings). One decision per screen; every step can be skipped.
-// Steps: welcome + language, launchers, Playnite import (only when found), picture quality, window, preparing.
+// Setup wizard. One decision per screen; every step can be skipped. Three ways through the same steps:
+// first start = only what the first game needs (language, launchers, preparing); "more" = the rest, offered later by one row of the menu
+// (parts/places.js); again from Settings = all of them.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
@@ -43,11 +44,14 @@ export function mountWizard(root) {
   const fd = { init: false, enabled: true, off: new Set(), seen: false };   // the friends step: applied in commit() only when the step was visited
   let lastSig = '';
 
-  const rebuildOrder = () => { order = ['welcome', ...(bring.shown() ? ['bring'] : []), 'launchers', ...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window', 'prepare']; };
+  let mode = 'all';                              // first | more | all, see the top of the file
+  const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
+  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, 'launchers', 'prepare'] : mode === 'more' ? optional() : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
   const idx = () => order.indexOf(step);
   const go = (to, animate = true) => { step = to; render(animate); if (to === 'prepare') startPrepare(); };
-  const next = () => go(order[Math.min(order.length - 1, idx() + 1)]);
-  const prev = () => { if (idx() > 0) go(order[idx() - 1]); };
+  const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
+  const toMenu = () => set({ overlay: 'settings', settingsPage: null });
+  const prev = () => { if (idx() > 0) go(order[idx() - 1]); else if (mode === 'more') toMenu(); };
   const comp = () => state.components[AI] || null;
 
   // ---- building blocks: every focusable has .wz-f, data-r (row for arrow keys) and data-k (stable key)
@@ -73,7 +77,7 @@ export function mountWizard(root) {
   const backBtn = () => btn(t('wz.back'), { on: prev, k: 'back' });
   // Skip on the friends step is a "no": nothing is read. On a re-run it just leaves the saved choice alone.
   const skipFriends = () => { if (isOnboarded()) fd.seen = false; else { fd.enabled = false; fd.seen = true; } next(); };
-  const nextBtn = () => btn(t('wz.next'), { primary: true, on: next, k: 'next' });
+  const nextBtn = () => btn(t(mode === 'more' && idx() === order.length - 1 ? 'wz.finish' : 'wz.next'), { primary: true, on: next, k: 'next' });
 
   const bring = createBring({ btn, switchRow, note, backBtn, nextBtn, next: () => next(), render: () => { if (state.overlay === 'wizard') { rebuildOrder(); render(false); } } });
 
@@ -82,13 +86,13 @@ export function mountWizard(root) {
     welcome() {
       const cur = draft.language || lang();
       return {
-        mark: true, title: t('wz.w.title'), text: t('wz.w.text'),
+        mark: true, title: t('wz.w.title'), text: t(mode === 'first' ? 'wz.w.short' : 'wz.w.text'),
         body: [h('div', { class: 'wz-sub' }, t('wz.w.lang')),
           h('div', { class: 'wz-langs', role: 'radiogroup' }, LANG_OPTS.map(([k, name]) => h('button', {
             class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang', 'data-k': 'lang-' + k,
             onclick: () => { draft.language = k; setLang(k); render(false); },
           }, h('span', null, name), cur === k ? ico('check') : null)))],
-        foot: [btn(t('wz.skipAll'), { on: () => go('prepare'), cls: 'quiet', k: 'skipall' }), nextBtn()],
+        foot: [mode === 'first' ? null : btn(t('wz.skipAll'), { on: () => go('prepare'), cls: 'quiet', k: 'skipall' }), nextBtn()],
       };
     },
 
@@ -268,6 +272,7 @@ export function mountWizard(root) {
         mark: true, title: ready ? t('wz.r.doneTitle') : t('wz.r.title'), text: ready ? t('wz.r.doneText') : t('wz.r.text'),
         body: [h('div', { class: 'wz-progs' }, scanRow, artRow),
           ready ? foundSummary() : null,
+          ready && mode === 'first' ? note(t('wz.r.later'), 'quiet') : null,
           p.offline ? note(t('wz.r.offline'), 'quiet') : null,
           p.error ? note(t('wz.r.error', { e: plainError(p.error) }), 'warn') : null],
         foot: [btn(ready ? t('wz.r.open') : t('wz.r.bg'), { primary: true, on: finish, k: 'finish' })],
@@ -286,7 +291,7 @@ export function mountWizard(root) {
       ls.length ? line(t('wz.s.games'), h('span', { class: 'wz-chips' },
         ls.slice(0, 6).map((l) => h('span', { class: 'wz-chip' }, launcherMark(l.source), h('span', null, `${sourceName(l.source)} · ${l.gameCount}`))),
         ls.length > 6 ? h('span', { class: 'wz-chip more' }, `+${ls.length - 6}`) : null)) : null,
-      line(t('wz.s.accounts'), h('span', { class: 'v' }, accs.length ? accs.join(', ') : t('wz.s.noAccounts'))),
+      mode === 'first' ? null : line(t('wz.s.accounts'), h('span', { class: 'v' }, accs.length ? accs.join(', ') : t('wz.s.noAccounts'))),
       line(t('wz.s.pad'), h('span', { class: 'v' }, pad ? t('wz.s.padOn') : t('wz.s.padOff'))));
   }
 
@@ -315,6 +320,7 @@ export function mountWizard(root) {
       disabledSources: [...draft.disabled], aiUpscale: !!(draft.ai && c && c.state === 'ready'),
     };
     if (draft.language) patchObj.language = draft.language;
+    if (mode === 'first') patchObj.setupOffer = 'new';
     await patchSettings(patchObj);
     if (fd.seen) {   // the friends step was visited: its choices are applied now (nothing is read before this)
       const cfg = state.friendsCfg;
@@ -335,6 +341,11 @@ export function mountWizard(root) {
     catch (e) { console.error(e); set({ prepare: { phase: 'done', done: 0, total: 0, label: null, offline: false, error: String(e) } }); }
   }
 
+  async function finishMore() {
+    toMenu();
+    await commit();
+  }
+
   function finish() {
     set({ overlay: null });
     if (lang() !== bootLang) location.reload();
@@ -343,7 +354,7 @@ export function mountWizard(root) {
   // ---- rendering
   function render(animate = true) {
     rebuildOrder();
-    if (!order.includes(step)) step = 'welcome';
+    if (!order.includes(step)) step = order[0];
     const keyBefore = nav[fr] && nav[fr][fc] ? nav[fr][fc].dataset.k : null;
     const c = steps[step]();
     const kids = [
@@ -410,7 +421,8 @@ export function mountWizard(root) {
     draft.language = null; draft.disabled = new Set(s.disabledSources || []); draft.downloadArt = s.downloadArt !== false;
     draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false;
-    playnite = null; step = 'welcome'; rebuildOrder(); fr = fc = 0;
+    mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
+    playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0;
     fd.init = false; fd.seen = false; fd.off = new Set();
     const first = state.wizardStart;
     if (state.wizardStart && order.includes(state.wizardStart)) step = state.wizardStart;
@@ -451,7 +463,7 @@ export function mountWizard(root) {
       } else if (cmd === 'accept') { const el = row[fc]; if (el) el.click(); return true; }
       else if (cmd === 'back') {
         if (step === 'prepare') return true;
-        if (idx() > 0) prev(); else if (isOnboarded()) set({ overlay: null });
+        if (idx() > 0 || mode === 'more') prev(); else if (isOnboarded()) set({ overlay: null });
         return true;
       }
       paint();
