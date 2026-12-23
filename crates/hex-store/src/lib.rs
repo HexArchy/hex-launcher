@@ -11,6 +11,7 @@ mod error;
 pub mod group;
 pub mod heroes;
 pub mod images;
+pub mod itchart;
 pub mod launch;
 pub mod logo;
 pub mod overrides;
