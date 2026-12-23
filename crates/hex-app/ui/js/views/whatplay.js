@@ -129,7 +129,7 @@ export function mountWhatPlay(root) {
     const g = gameById(p.id);
     const face = h('span', { class: 'face' });
     const art = h('button', { class: 'wp-art', type: 'button', 'aria-label': `${g.title}. ${why(p)}`, onclick: () => start(p) }, face, h('span', { class: 'wp-ring' }));
-    fillFace(face, g, { lazy: false });
+    fillFace(face, g, { lazy: false, wide: true });
     const go = h('button', { class: 'play ringable', type: 'button', onclick: () => start(p) }, h('span', { class: 'plbl' }, t(g.installed ? 'play.play' : 'play.install')));
     const no = h('button', { class: 'wp-no ringable', type: 'button', onclick: () => another(shown.indexOf(p)) }, t('wp.another'));
     const el = h('div', { class: 'wp-card' }, art, h('div', { class: 'wp-t' }, g.title), h('div', { class: 'wp-w' }, why(p)), h('div', { class: 'wp-btns' }, go, no));

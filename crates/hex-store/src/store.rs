@@ -714,6 +714,34 @@ impl Store {
         }
         out
     }
+    /// Titles, folder and program names, and the ids of everything the library holds, hidden games and switched-off launchers
+    /// included: what a bug report must not mention.
+    pub fn private_words(&self) -> (Vec<String>, Vec<String>) {
+        let (mut words, mut ids) = (Vec::new(), Vec::new());
+        let maps = [&self.lib.scanned, &self.lib.owned, &self.lib.imported];
+        words.extend(maps.iter().flat_map(|m| m.values()).map(|g| g.title.clone()));
+        ids.extend(maps.iter().flat_map(|m| m.keys()).chain(self.lib.user.keys()).cloned());
+        for g in self.all_copies_raw() {
+            words.extend([g.title, g.original_title.unwrap_or_default()]);
+            words.extend(g.install_dir.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()));
+            words.extend(g.exe_hint.as_deref().map(|e| e.rsplit(['\\', '/']).next().unwrap_or(e).to_string()));
+        }
+        ids.sort();
+        ids.dedup();
+        (words, ids)
+    }
+    /// The user hid the game these copies belong to. Cheap: hiding marks every copy of a tile.
+    pub fn all_hidden(&self, ids: &[String]) -> bool {
+        !ids.is_empty() && ids.iter().all(|id| self.lib.user.get(id).is_some_and(|u| u.hidden))
+    }
+    /// May pictures of this game be fetched now? Never for a hidden one: nothing about it leaves the PC in the background.
+    pub fn may_fetch_art(&self, ids: &[String]) -> bool {
+        self.settings.download_art && !self.all_hidden(ids)
+    }
+    /// May the game's name be sent to a store's search for pictures?
+    pub fn may_send_title(&self, ids: &[String]) -> bool {
+        self.settings.art_by_title && self.may_fetch_art(ids)
+    }
     /// Title of a known copy.
     pub fn title_of(&self, id: &str) -> Option<String> {
         self.strongest(id).map(|g| g.title.clone())
@@ -1199,13 +1227,15 @@ impl Store {
 
     /// Games that should get an automatic picture lookup by title: every game that is not a Steam app, has no link yet,
     /// lacks a cover or a background (own or borrowed from a Steam copy of the same title) and was not looked up in the last
-    /// 30 days. Installed or not, any store (EA, Epic, GOG, Riot ...). `(id, title)`.
+    /// 30 days. Installed or not, any store (EA, Epic, GOG, Riot ...), except hidden games and launchers that are switched off.
+    /// The name of a game added by hand may be personal: it is asked about once, right after it was added. `(id, title)`.
     pub fn needs_art_link(&self) -> Vec<(String, String)> {
         /// 2026-12-13: Steam title links also take edition names ("... Enhanced", "... The Final Cut"), see `artlink::pick_link`.
         const LINK_RULES_SINCE: i64 = 1_797_120_000;
         let now = now_unix();
-        self.all_copies_raw()
-            .into_iter()
+        self.shown_ids()
+            .filter(|id| self.may_send_title(std::slice::from_ref(id)))
+            .filter_map(|id| self.merged(id))
             .filter(|g| match g.source {
                 Source::Steam => false,
                 Source::Hydra => hex_sources::hydra::steam_appid(g.native_id()).is_none(),
@@ -1217,7 +1247,7 @@ impl Store {
             })
             .filter(|g| !self.lib.art_links.contains_key(&g.id))
             // a miss is remembered 30 days; misses from before the edition-aware match (0.4.2) are asked once more now
-            .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| *t < LINK_RULES_SINCE || hex_core::age_secs(now, *t) > 30 * 24 * 3600))
+            .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| g.source != Source::Custom && (*t < LINK_RULES_SINCE || hex_core::age_secs(now, *t) > 30 * 24 * 3600)))
             .map(|g| {
                 let t = self.lookup_title(&g);
                 (g.id, t.unwrap_or(g.title))
@@ -1229,6 +1259,11 @@ impl Store {
     pub fn mark_link_tried(&mut self, id: &str) {
         self.lib.link_tried.insert(id.to_string(), now_unix());
         let _ = self.save_library();
+    }
+
+    #[cfg(test)]
+    pub fn age_link_tried(&mut self, id: &str, days: i64) {
+        self.lib.link_tried.insert(id.to_string(), now_unix() - days * 24 * 3600);
     }
 
     /// Ids present in the import layer.

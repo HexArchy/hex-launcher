@@ -89,12 +89,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGError", "CGGeometry", "CGWindow"] }
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # DualSense / DualShock 4 output reports over IOKit (hidapi builds its C part with the Xcode toolchain).
-hidapi = { version = "2", default-features = false, optional = true }
-
-[features]
-default = ["hid"]
-# Gamepad HID transport on macOS (Linux uses /dev/hidraw directly, Windows keeps hex-app/src/haptics/win.rs).
-hid = ["dep:hidapi"]
+hidapi = { version = "2", default-features = false }
 
 [lints]
 workspace = true

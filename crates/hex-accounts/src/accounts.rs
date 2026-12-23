@@ -69,6 +69,8 @@ pub struct SyncHints {
     pub steam_local: BTreeMap<String, (String, bool)>,
     /// Native ids of this store's games that are installed or were played lately: their play time is asked for first.
     pub recent: BTreeSet<String>,
+    /// Native ids of games the user hid: never asked about one by one.
+    pub hidden: BTreeSet<String>,
     /// Play time the store's own client keeps on this PC (GOG Galaxy): not asked for online.
     pub local_times: BTreeMap<String, (u64, Option<i64>)>,
 }
@@ -374,7 +376,8 @@ impl Accounts {
                     self.update_cache(|c| c.gog_products = cache);
                 }
                 let mut o = r?;
-                let ids: Vec<String> = o.games.iter().map(|g| g.native_id.clone()).filter(|id| !hints.local_times.contains_key(id)).collect();
+                let ids: Vec<String> =
+                    o.games.iter().map(|g| g.native_id.clone()).filter(|id| !hints.local_times.contains_key(id) && !hints.hidden.contains(id)).collect();
                 self.with_times(s, epoch, &mut o.games, |t| {
                     playtimes::refresh(t, &ids, &hints.recent, crate::util::now_unix(), |id| playtimes::gog(http, &fresh, id));
                 });
@@ -389,7 +392,7 @@ impl Accounts {
             Source::Ea => {
                 let (mut o, slugs) = crate::ea::fetch_owned(http, &cred)?;
                 let bearer = crate::ea::bearer(&cred)?;
-                let ids: Vec<String> = o.games.iter().map(|g| g.native_id.clone()).filter(|id| slugs.contains_key(id)).collect();
+                let ids: Vec<String> = o.games.iter().map(|g| g.native_id.clone()).filter(|id| slugs.contains_key(id) && !hints.hidden.contains(id)).collect();
                 self.with_times(s, epoch, &mut o.games, |t| {
                     playtimes::refresh(t, &ids, &hints.recent, crate::util::now_unix(), |id| playtimes::ea(http, &bearer, &slugs[id]));
                 });

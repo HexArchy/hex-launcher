@@ -24,6 +24,7 @@ export function applyHash() {
   }
   if (flag('gamerun') != null) { const g = homeGames()[1]; if (g) set({ running: { [g.id]: 'running' } }); }
   if (flag('system') != null) setTimeout(() => import('./parts/couch.js').then((m) => m.openCouch(flag('system'))), 900);   // over any screen
+  if (flag('bug') != null) setTimeout(() => import('./actions.js').then((m) => m.reportBug(flag('bug'))), 900);   // &bug=<text>: what a bug report with this text would send
   if (flag('play') != null) setTimeout(() => import('./actions.js').then((m) => m.play(flag('play'))), 900);   // &play=<game id> (mock: &licence, &prelaunch=<kind>)
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;

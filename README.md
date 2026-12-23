@@ -102,11 +102,12 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | Steam | ✅ | ✅ | ✅ native, Flatpak, Snap |
 | Epic Games | ✅ | ✅ | ✅ through Heroic |
 | GOG Galaxy | ✅ | ✅ through Heroic | ✅ through Heroic |
-| Battle.net | ✅ | | |
+| Battle.net | ✅ | 🧪 not tried yet | |
 | EA app · Riot · Ubisoft Connect · Amazon Games · Rockstar Games Launcher | ✅ | | |
 | Xbox app · PC Game Pass · Microsoft Store games | ✅ | | |
 | itch.io | ✅ | ✅ | ✅ |
-| Hydra, Minecraft launchers (Prism, TLauncher, CurseForge, Modrinth …) | ✅ | | |
+| Hydra | ✅ | | 🧪 not tried yet |
+| Minecraft launchers (Prism, TLauncher, CurseForge, Modrinth …) | ✅ | ✅ | ✅ |
 | Heroic | | ✅ | ✅ |
 | Lutris | | | ✅ |
 | CrossOver / Whisky bottles | | ✅ | |
@@ -229,8 +230,9 @@ Caches and logs (`logs`) are in the same folder. Another folder: set `HEX_DATA`,
 
 - **Game number:** Steam artwork and store data, PCGamingWiki, ProtonDB on macOS.
 - **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices; PCGamingWiki for games without a Steam number; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself).
+- **Hidden games:** nothing in the background; only when you open the page of one. The search for pictures by title has its own switch (Settings, Pictures).
 - **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time. If you move sign-ins to your other computer, a sealed file passes through the folder you chose.
-- **Bug report:** only when you press Send. Your text and the diagnostics go to the developer: version, system, settings, number of games per launcher and the last 300 lines of the log, which can hold game titles and folders.
+- **Bug report:** only when you press Send, and you see everything first. Your text and the diagnostics go to the developer: version, system, settings, number of games per launcher and the last 300 lines of the log, with game titles, folders, names and keys replaced.
 - **Nothing about you:** exchange rates from cbr.ru, itch.io covers, Riot's game pages, update checks against this repository's releases, and downloads of butler, Real-ESRGAN (about 45 MB) and WebView2 when they are needed.
 - **Add-ons:** only the sites an add-on names, and only after you allow it.
 

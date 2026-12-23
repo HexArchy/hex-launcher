@@ -214,7 +214,9 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
         }
         _ => None,
     };
-    let bnet_cold = game.source == Source::BattleNet && matches!(cmd, hex_core::LaunchCmd::Exe { .. }) && !state.launch.program_running("Battle.net.exe");
+    let bnet_cold = game.source == Source::BattleNet
+        && matches!(cmd, hex_core::LaunchCmd::Exe { .. })
+        && !state.launch.program_running(hex_sources::battlenet::client_process());
     let riot_was_running = riot_native.is_some() && hex_sources::riot::client_running();
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
     // a store may start the game through another client, which runs the copy it has installed itself (EA games on Epic and Steam)
@@ -255,7 +257,7 @@ fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: Stri
                 return;
             }
             // the user closed the client: do not bring it back
-            if !launch.program_running("Battle.net.exe") {
+            if !launch.program_running(hex_sources::battlenet::client_process()) {
                 return;
             }
             let r = launch.run_untracked(&cmd);
@@ -346,6 +348,9 @@ pub fn set_favorite(app: AppHandle, state: State<'_, AppState>, id: String, favo
 #[tauri::command(async)]
 pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_hidden(&id, hidden).map_err(err)?;
+    if !hidden {
+        crate::state::rerun_art_passes(&app); // its pictures were not fetched while it was hidden
+    }
     emit_library_changed(&app)
 }
 
@@ -496,6 +501,8 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
         crate::prepare::start(&app);
     } else if !before.download_art && after.download_art && after.setup_done {
         crate::state::start_art_pass(&app); // switched on later in settings: fetch now
+    } else if !before.art_by_title && after.art_by_title && after.setup_done {
+        crate::state::rerun_art_passes(&app);
     }
     Ok(after)
 }
@@ -701,11 +708,6 @@ pub fn cancel_component(app: AppHandle, state: State<'_, AppState>, id: String) 
 #[tauri::command]
 pub fn start_preparation(app: AppHandle) -> PrepareState {
     crate::prepare::start(&app)
-}
-
-#[tauri::command]
-pub fn get_prepare_state(app: AppHandle) -> PrepareState {
-    crate::prepare::current(&app)
 }
 
 /// Problems found while the data files were opened (a damaged file that was restored from its backup, or reset).

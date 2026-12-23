@@ -4,8 +4,8 @@
 use crate::state::AppState;
 use hex_core::{LaunchCmd, Source};
 use hex_shop::{
-    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, Deal, DropReport, FreeGame, ImportResult, Owned, OwnedRef, Related, SaleEvent, ShopSettings,
-    StoreFront, StoreHome, StoreItem, StorePage, WishItem,
+    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, DropReport, ImportResult, Owned, OwnedRef, Related, SaleEvent, ShopSettings, StoreFront, StoreHome,
+    StoreItem, StorePage, WishItem,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -40,7 +40,7 @@ fn owned_snapshot(app: &AppHandle) -> Owned {
         .filter_map(|id| st.game(&id))
         .filter(|g| g.owned)
         .map(|g| {
-            if let Some(id) = hex_shop::steam_app_id(&g.id).filter(|_| g.playtime_secs >= 3600) {
+            if let Some(id) = hex_shop::steam_app_id(&g.id).filter(|_| g.playtime_secs >= 3600 && !g.hidden) {
                 played.push((g.playtime_secs, id));
             }
             OwnedRef { id: g.id, title: g.title, installed: g.installed }
@@ -123,16 +123,6 @@ pub async fn shop_home(app: AppHandle) -> CmdResult<StoreHome> {
 }
 
 #[tauri::command]
-pub async fn shop_free(app: AppHandle) -> CmdResult<Vec<FreeGame>> {
-    blocking(move || shop(&app).free_games(&owned_snapshot(&app), true)).await
-}
-
-#[tauri::command]
-pub async fn shop_deals(app: AppHandle) -> CmdResult<Vec<Deal>> {
-    blocking(move || shop(&app).deals(&owned_snapshot(&app), true)).await
-}
-
-#[tauri::command]
 pub async fn shop_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreItem>> {
     if term.len() > 200 {
         return Err("search text too long".into());
@@ -180,11 +170,6 @@ pub async fn shop_rates(app: AppHandle) -> CmdResult<Option<hex_shop::money::Rat
 #[tauri::command]
 pub async fn shop_ignore(app: AppHandle, key: String, on: bool) -> CmdResult<()> {
     blocking(move || shop(&app).set_ignored(&key, on)).await?
-}
-
-#[tauri::command]
-pub async fn shop_wishlist(app: AppHandle) -> CmdResult<Vec<WishItem>> {
-    blocking(move || shop(&app).wishlist(&owned_snapshot(&app))).await
 }
 
 #[tauri::command]
@@ -327,12 +312,6 @@ pub fn epic_deeplink(url: &str) -> Option<String> {
 /// The Epic launcher registered its protocol handler.
 fn epic_launcher_installed() -> bool {
     hex_sources::reg::protocol_command("com.epicgames.launcher").is_some_and(|c| !c.trim().is_empty())
-}
-
-/// Cheap, disk only.
-#[tauri::command]
-pub async fn shop_badge(app: AppHandle) -> CmdResult<bool> {
-    blocking(move || shop(&app).badge()).await
 }
 
 /// The Store tab was opened: the badge goes.

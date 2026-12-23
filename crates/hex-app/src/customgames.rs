@@ -291,6 +291,10 @@ pub async fn art_candidates(app: AppHandle, id: String, query: Option<String>, a
         let state = handle.state::<AppState>();
         let (title, covers, link, g_id) = {
             let st = state.store.lock().map_err(err)?;
+            // typed or asked for by hand: the user's own search; by itself only what the picture settings allow
+            if auto && !st.may_send_title(std::slice::from_ref(&id)) {
+                return Err("the search by title is off".into());
+            }
             let g = st.game(&id).ok_or("unknown game")?;
             (g.title.clone(), st.paths().covers(), st.art_link(&id), g.id)
         };

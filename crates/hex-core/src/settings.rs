@@ -58,6 +58,8 @@ pub struct Settings {
     pub language: String,
     /// Download high-resolution art from the Steam image CDN in the background (opt-out in the wizard / settings).
     pub download_art: bool,
+    /// Also ask Steam, the Microsoft Store and the PlayStation Store for pictures by the names of the games. Works only with `download_art`.
+    pub art_by_title: bool,
     /// Start with Windows (per-user Run key). `set_settings` applies it; reads report the real state.
     pub autostart: bool,
     /// Launchers the user switched off: not scanned, their games are hidden from the library.
@@ -121,6 +123,7 @@ impl Default for Settings {
             setup_offer: String::new(),
             language: "auto".into(),
             download_art: true,
+            art_by_title: true,
             autostart: false,
             disabled_sources: Vec::new(),
             ui_scale: 100,
@@ -245,6 +248,7 @@ mod tests {
             "setupDone",
             "language",
             "downloadArt",
+            "artByTitle",
             "autostart",
             "disabledLaunchers",
             "uiScale",

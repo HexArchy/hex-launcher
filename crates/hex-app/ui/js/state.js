@@ -15,7 +15,7 @@ export const state = {
   settings: {
     view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
-    aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
+    aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
     tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null,
     homeRows: [], homePins: [],

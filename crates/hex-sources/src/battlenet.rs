@@ -7,6 +7,9 @@
 //! code for test realms and the WoW Classic versions: they start the way their own launcher does it, `--game= --gamepath=
 //! --productcode=`, which opens the right version's page, where the user presses Play. Codes and commands: Playnite's Battle.net
 //! plugin (BattleNetGames.cs, BattleNetGameController.cs) and bnetlauncher (gamesdb.ini, BnetClient2.cs).
+//!
+//! macOS: the same `product.db` below `/Users/Shared`, and the program inside `Battle.net.app` takes the same arguments (GOG Galaxy's
+//! Battle.net plugin). Written from those sources, never tried on a Mac with Battle.net.
 
 use crate::reg::{self, Uninstall};
 use crate::report;
@@ -23,11 +26,28 @@ impl BattleNetSource {
     }
 
     fn exe() -> Option<PathBuf> {
+        if let Some(app) = crate::util::client_app(hex_platform::StoreId::BattleNet) {
+            return Some(program_in(&app)).filter(|p| p.is_file());
+        }
         let from_handler = reg::protocol_command("battlenet").and_then(|c| exe_from_command(&c));
         let from_un =
             reg::uninstall_entries().into_iter().find(|u| u.key == "Battle.net").and_then(|u| u.location).map(|l| win_path(&l).join("Battle.net.exe"));
         let default = crate::util::program_files_x86().map(|p| p.join("Battle.net").join("Battle.net.exe"));
         from_handler.into_iter().chain(from_un).chain(default).find(|p| p.is_file())
+    }
+}
+
+/// The program inside the macOS bundle. `open -a` would drop the arguments when the client runs already.
+fn program_in(app: &Path) -> PathBuf {
+    app.join("Contents").join("MacOS").join("Battle.net")
+}
+
+/// The name the client's process has on this system.
+pub fn client_process() -> &'static str {
+    if hex_platform::Os::current() == hex_platform::Os::Macos {
+        "Battle.net"
+    } else {
+        "Battle.net.exe"
     }
 }
 
@@ -181,7 +201,7 @@ pub fn add_from_product_db(games: &mut Vec<ScannedGame>, db: &[Product], dir_exi
             continue;
         }
         let Some(dir) = p.dir.as_deref().filter(|d| !d.trim().is_empty()).map(win_path).filter(|d| dir_exists(d)) else { continue };
-        report::note(format!("from product.db only: {title}"));
+        report::game_note(format!("from product.db only: {title}"));
         let mut g = ScannedGame::new(Source::BattleNet, p.uid.clone(), *title, true);
         g.install_dir = Some(game_dir(&p.uid, dir, &dir_exists));
         games.push(g);
@@ -189,9 +209,10 @@ pub fn add_from_product_db(games: &mut Vec<ScannedGame>, db: &[Product], dir_exi
     games.sort_by_key(|g| g.title.to_lowercase());
 }
 
-/// `%ProgramData%\Battle.net\Agent\product.db`.
+/// `%ProgramData%\Battle.net\Agent\product.db`; macOS: `/Users/Shared/Battle.net/Agent/product.db`.
 pub fn product_db() -> Option<PathBuf> {
-    crate::util::program_data().map(|p| p.join("Battle.net").join("Agent").join("product.db"))
+    let root = crate::util::program_data().map(|p| p.join("Battle.net")).or_else(|| crate::util::unix_store_root(hex_platform::StoreId::BattleNet))?;
+    Some(root.join("Agent").join("product.db"))
 }
 
 impl LibrarySource for BattleNetSource {
@@ -398,6 +419,17 @@ mod tests {
         // an old install without the version folders
         let g = games_from_uninstall(&v[..1], |p| *p == w);
         assert_eq!(g[0].install_dir, Some(w));
+    }
+
+    #[test]
+    fn a_mac_client_is_started_from_inside_its_bundle_and_lists_its_games() {
+        let exe = program_in(Path::new("/Applications/Battle.net.app"));
+        assert_eq!(exe.to_string_lossy().replace('\\', "/"), "/Applications/Battle.net.app/Contents/MacOS/Battle.net");
+        // no uninstall entries there: everything comes from product.db
+        let p = Product { uid: "hs_beta".into(), dir: Some("/Applications/Hearthstone".into()), installed: true, playable: true, ..Default::default() };
+        let mut games = vec![];
+        add_from_product_db(&mut games, &[p], |_| true);
+        assert_eq!((games.len(), games[0].title.as_str(), games[0].installed), (1, "Hearthstone", true));
     }
 
     #[test]

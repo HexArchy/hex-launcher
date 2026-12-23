@@ -2,7 +2,7 @@
 //! by its title, and the normal Steam art pass does the rest.
 //!
 //! The lookup uses Steam's public store search (no key): one request per game with only the title, a pause after each, at most
-//! once per 30 days per game. A result named exactly like the title (see `normalize_title`) is linked at once; anything else is
+//! once per 30 days per game, and only once for a game the user added. Hidden games are never looked up. A result named exactly like the title (see `normalize_title`) is linked at once; anything else is
 //! only offered to the user as a candidate. Candidate pictures are cached under `covers/candidates`.
 
 use crate::steamart::{pct, FetchError, Fetcher};
@@ -137,6 +137,10 @@ pub fn auto_link_pass(store: &SharedStore, f: &dyn Fetcher, delay: Duration) -> 
     let todo = store.lock().map_or_else(|_| Vec::new(), |s| s.needs_art_link());
     let mut linked = 0;
     for (id, title) in todo {
+        // hidden, or switched off, since the list was made
+        if !store.lock().is_ok_and(|s| s.may_send_title(std::slice::from_ref(&id))) {
+            continue;
+        }
         match search(f, &title) {
             Ok(list) => {
                 let Ok(mut st) = store.lock() else { break };
@@ -228,6 +232,45 @@ mod tests {
         assert!(pick_exact("", &c).is_none());
         assert!(parse_search(b"nonsense").is_empty());
         assert_eq!(search_url("Dead Cells & Co"), "https://store.steampowered.com/api/storesearch/?term=Dead%20Cells%20%26%20Co&l=english&cc=us");
+    }
+
+    #[test]
+    fn hidden_games_and_switched_off_searches_send_no_title() {
+        struct Never;
+        impl Fetcher for Never {
+            fn get(&self, _: &str, _: u32, _: &str) -> Result<Vec<u8>, FetchError> {
+                panic!("asked");
+            }
+            fn get_url(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+                panic!("asked {url}");
+            }
+        }
+        let d = std::env::temp_dir().join(format!("hex-artlink-hidden-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let r = crate::custom::Resolved {
+            def: crate::custom::CustomDef { kind: "uri".into(), target: "steam://rungameid/1".into(), ..Default::default() },
+            name_hint: "x".into(),
+        };
+        let (a, _) = st.add_custom(&r, "Something private").unwrap();
+        st.set_hidden(&a, true).unwrap();
+        assert!(st.needs_art_link().is_empty());
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        assert_eq!(auto_link_pass(&store, &Never, Duration::ZERO), 0);
+        let mut s = store.lock().unwrap();
+        s.set_hidden(&a, false).unwrap();
+        for (art, title, n) in [(true, false, 0), (false, true, 0), (true, true, 1)] {
+            let mut set = s.settings();
+            (set.download_art, set.art_by_title) = (art, title);
+            s.set_settings(set).unwrap();
+            assert_eq!(s.needs_art_link().len(), n, "{art} {title}");
+        }
+        // a game added by hand is asked about once, not again every month
+        s.mark_link_tried(&a);
+        s.age_link_tried(&a, 90);
+        assert!(s.needs_art_link().is_empty());
+        drop(s);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

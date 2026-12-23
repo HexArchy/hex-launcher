@@ -66,7 +66,7 @@ pub fn collect(installs: Vec<(String, String)>, uninstall: &[Uninstall], dir_exi
         match make_game(&id, &dir, uninstall, &dir_exists) {
             Some(g) => {
                 if i >= n {
-                    report::note(format!("from the uninstall list only: {}", g.title));
+                    report::game_note(format!("from the uninstall list only: {}", g.title));
                 }
                 out.push(g);
             }
@@ -159,7 +159,7 @@ impl LibrarySource for UbisoftSource {
                 let p = e.path();
                 let known = out.iter().any(|g| g.install_dir.as_ref().is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(&p.to_string_lossy())));
                 if p.is_dir() && !known && p.join("uplay_install.state").is_file() {
-                    report::note(format!("folder of a Ubisoft game unknown to Ubisoft Connect (not added): {}", p.display()));
+                    report::game_note(format!("folder of a Ubisoft game unknown to Ubisoft Connect (not added): {}", p.display()));
                 }
             }
         }

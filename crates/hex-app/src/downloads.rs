@@ -194,7 +194,7 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
             Box::new(RiotBackend { metadata: riot.metadata_dir(), client: riot.client_exe(), official: official(app, s) })
         }
         Source::BattleNet => {
-            let db = hex_sources::util::program_data().map(|p| p.join("Battle.net").join("Agent").join("product.db"));
+            let db = hex_sources::battlenet::product_db();
             Box::new(BattleNetBackend { db, official: official(app, s), cache: Mutex::default() })
         }
         // with butler once somebody is signed in, until then like the others below

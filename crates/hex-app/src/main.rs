@@ -7,6 +7,7 @@ mod addons_dev;
 mod artedit;
 mod background;
 mod backup;
+mod bugreport;
 mod commands;
 mod copies;
 mod couch;
@@ -36,6 +37,7 @@ mod profiles;
 mod prompts;
 mod riotinfo;
 mod saves;
+mod scrub;
 mod setup;
 mod shop;
 mod signins;
@@ -532,7 +534,6 @@ fn main() {
             copies::join_games,
             details::library_genres,
             details::library_platforms,
-            details::mac_compat,
             macpads::mac_pads,
             details::warm_genres,
             commands::get_settings,
@@ -555,29 +556,23 @@ fn main() {
             commands::import_playnite,
             commands::cancel_component,
             commands::start_preparation,
-            commands::get_prepare_state,
             accounts::get_accounts,
             accounts::sign_in,
             accounts::cancel_sign_in,
             accounts::sign_out,
             accounts::sync_account,
             accounts::open_store_download,
-            accounts::install_game,
             shop::shop_home,
-            shop::shop_free,
-            shop::shop_deals,
             shop::shop_search,
             shop::shop_title_art,
             shop::shop_art_search,
             shop::shop_page,
-            shop::shop_wishlist,
             shop::shop_wishlist_add,
             shop::shop_wishlist_remove,
             shop::shop_wishlist_import_steam,
             shop::shop_get_settings,
             shop::shop_set_settings,
             shop::shop_open_external,
-            shop::shop_badge,
             shop::shop_mark_seen,
             shop::shop_catalog,
             shop::shop_catalog_meta,
@@ -593,8 +588,9 @@ fn main() {
             shop::shop_refresh,
             sysmod::cache_info,
             sysmod::clear_cache,
-            sysmod::export_diagnostics,
-            sysmod::send_bug_report,
+            bugreport::export_diagnostics,
+            bugreport::bug_report_preview,
+            bugreport::send_bug_report,
             backup::backup_create,
             backup::backup_list,
             backup::backup_open_folder,
@@ -686,7 +682,6 @@ fn main() {
             media::media_set_backdrop,
             extras::get_hltb,
             extras::library_hltb,
-            extras::get_achievements,
             trophies::get_trophies,
             trophies::trophies_overview,
             steamswitch::steam_accounts,

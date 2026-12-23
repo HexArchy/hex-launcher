@@ -21,6 +21,30 @@ pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<(
     Ok(())
 }
 
+/// Gives `data` to a command on its stdin and waits until it exits 0 (killed after `timeout`).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn feed(program: &str, args: &[&str], data: &[u8], timeout: Duration) -> Result<()> {
+    let mut child = host_command(program).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    let pipe = child.stdin.take();
+    let end = Instant::now() + timeout;
+    std::thread::scope(|s| {
+        // on its own thread: a program that does not read must not hold us
+        s.spawn(move || pipe.map(|mut p| std::io::Write::write_all(&mut p, data)));
+        loop {
+            match child.try_wait()? {
+                Some(st) if st.success() => return Ok(()),
+                Some(st) => return Err(PlatformError::Other(format!("{program}: {st}"))),
+                None if Instant::now() >= end => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(PlatformError::Other(format!("{program}: no answer")));
+                }
+                None => std::thread::sleep(Duration::from_millis(15)),
+            }
+        }
+    })
+}
+
 /// Runs a command and returns its stdout when it exits 0 within `timeout` (killed otherwise).
 pub(crate) fn run_capture(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
     let mut c = host_command(program);
@@ -164,6 +188,14 @@ mod tests {
         assert_eq!(run_capture("definitely-not-a-program-hex", &[], Duration::from_secs(1)), None);
         assert_eq!(signal(&[0, 1, std::process::id()], libc::SIGTERM), 0);
         assert!(free_bytes(Path::new("/")).unwrap() > 0);
+    }
+
+    #[test]
+    fn data_reaches_a_program_and_a_deaf_one_does_not_hold_us() {
+        let big = vec![b'x'; 300_000];
+        assert!(feed("sh", &["-c", "test $(wc -c) -eq 300000"], &big, Duration::from_secs(5)).is_ok());
+        assert!(feed("sh", &["-c", "exit 1"], b"", Duration::from_secs(5)).is_err());
+        assert!(feed("sleep", &["20"], &big, Duration::from_millis(200)).is_err());
     }
 
     #[test]

@@ -8,6 +8,7 @@ import { createRows } from '../parts/rows.js';
 import { askText } from '../parts/ask.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
+import { artByTitle } from '../custom.js';
 import { fmtLastPlayed } from '../util.js';
 
 let over = null;    // { overlay, at }: what Back opens again, null: the screen below
@@ -201,7 +202,7 @@ export function mountFolderScan(root) {
     const note = skippedText();
     if (!job.rows.length) return [{ key: 'none', kind: 'info', label: t('fs.nothing') }, ...(note ? [{ key: 'skip', kind: 'info', quiet: true, label: note }] : []), again];
     const n = ticked().length;
-    const rows = [{ key: 'add', kind: 'action', label: busy ? t('fs.adding') : n ? t('fs.add', { n: games(n) }) : t('fs.addNone'), desc: n ? t('fs.addHint') : t('fs.addNoneHint'), run: add, more: listMenu }];
+    const rows = [{ key: 'add', kind: 'action', label: busy ? t('fs.adding') : n ? t('fs.add', { n: games(n) }) : t('fs.addNone'), desc: n ? t('fs.addHint') + (artByTitle() ? '. ' + t('cg.artAsk') : '') : t('fs.addNoneHint'), run: add, more: listMenu }];
     if (job.capped) rows.push({ key: 'cap', kind: 'info', quiet: true, label: t('fs.cap.' + job.capped) });
     const group = (key, items) => { if (items.length) rows.push({ key: 'h-' + key, kind: 'head', label: t('fs.g.' + key) }, ...items.map(gameRow)); };
     // the group comes from the scan and does not change with edits: a row never jumps away from under the focus

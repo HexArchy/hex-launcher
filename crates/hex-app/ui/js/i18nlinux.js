@@ -2,7 +2,7 @@
 export const ru = {
   'set.lang.auto': 'Как в системе', 'set.w.autostart': 'Запускать вместе с системой', 'wz.win.auto': 'Запускать вместе с системой',
   'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа в хранилище секретов системы на этом ПК.',
-  'set.n.toast': 'Системные уведомления', 'set.mcp.note': 'MCP {v} · только этот компьютер · ключ в хранилище секретов системы',
+  'set.n.toast': 'Системные уведомления',
   'launch.why.denied': 'Система не разрешила запуск: проверьте права файла на выполнение',
   'dl.restartNote': '{app} на несколько секунд закроется и снова откроется в фоне.',
   'dl.pauseNote': 'На паузе {app} закрыт. Он снова откроется в фоне, когда вы продолжите загрузку.',
@@ -21,7 +21,7 @@ export const ru = {
 export const en = {
   'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
   'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, in the system secret store on this PC.',
-  'set.n.toast': 'System notifications', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the system secret store',
+  'set.n.toast': 'System notifications',
   'launch.why.denied': 'The system did not allow the start: check that the file may be executed',
   'dl.restartNote': '{app} will close for a few seconds and open again in the background.',
   'dl.pauseNote': '{app} stays closed while paused. It opens again in the background when you resume.',

@@ -5,21 +5,28 @@ with what. When you add a request to the code, add it here.
 
 ## Without a sign-in
 
-A game's *title* below means its name in your library. Hidden games and games you added yourself are looked up too, except where the table says otherwise.
+A game's *title* below means its name in your library.
+
+**Hidden games** are never looked up in the background, whatever the feature: pictures, genres, trophies, play time, time to beat, places of saves.
+When you open the page of a hidden game, it is looked up like any other. The accounts you are signed in to know which games you own anyway.
+**Games you added yourself** may have a personal name. It is sent for pictures once, right after you add the game, and only while "Look for pictures by title"
+is on; and when you open the game's page.
 
 | when | hosts | what is sent |
 |---|---|---|
 | Update check, 10 s after the start and every 6 hours | `github.com`, and where it redirects | nothing about you |
-| Artwork in the background, while "Download covers and backgrounds from Steam" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number; the title for games without one |
-| Square and wide pictures, same switch | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
-| Covers of itch.io games | `img.itch.zone` | address of the picture |
-| Genres and facts of the library, in the background; game page | `store.steampowered.com` | app number, or the title when there is none |
+| Covers and backgrounds in the background, while "Download covers and backgrounds" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number |
+| The Steam app of a game from another store, while "Look for pictures by title" is on as well (default) | `store.steampowered.com` | title |
+| Square and wide pictures of all games, Steam games too, same two switches | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
+| Covers of itch.io games, while "Download covers and backgrounds" is on | `img.itch.zone` | address of the picture |
+| Genres and facts of the library, in the background | `store.steampowered.com` | app number |
+| Game page; choosing pictures by hand | `store.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
 | Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title |
 | Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
 | macOS: "On Mac" label | `www.protondb.com` | app number |
-| Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist, search text, title |
+| Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist and, once a week, of up to 30 games you played most (to choose discounts; hidden games excluded), search text, title |
 | Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |
 | Wishlist import, when you ask for it | `api.steampowered.com`, `steamcommunity.com` | the Steam profile |
 | Time to beat (off by default): game page, and the library in the background | `howlongtobeat.com` | title; in the background never hidden games or games you added yourself |
@@ -50,8 +57,17 @@ Links you open (store pages, chats) open in your browser or in the store's progr
 ## The diagnostics report
 
 "Report a bug" and "Save diagnostics" use the same report: version, system, number of games per launcher, settings, state of the sign-ins (not
-names or keys), and the last 300 lines of the log. The user name in paths is replaced. The log can hold **game titles and folders**, among other
-things from the library scan. "Save diagnostics" writes a file you can read first; it is not sent anywhere.
+names or keys), and the last 300 lines of the log. Of the settings only switches, numbers and fixed choices are written; of a collection, a
+pinned game or a wallpaper only that there is one. In the log, game titles and ids, folders and files, names of people, accounts and computers,
+e-mail and network addresses, links and keys are replaced (`crates/hex-app/src/scrub.rs`).
+
+"Report a bug" shows the whole text before it is sent, together with your own words, which go as you typed them; exactly that is sent, or your
+words alone if you choose so. "Save diagnostics" writes a file; it is not sent anywhere. The replacing knows your library and the usual forms of
+such data; look through the text all the same.
+
+"Copy the game detection report" (Settings, Launchers) is another text, for the clipboard only: it holds the **titles, ids and folders** of your
+installed games, because that is what a fault in finding them is about. Account names are not in it. The log on your disk
+(`logs/startup.log`) holds folders and ids too; Hex never sends that file itself.
 
 ## What is stored, and where
 
@@ -61,8 +77,8 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   The sign-in windows keep the cookies of the store's site in their own browser profile (`webview/accounts/<store>`) until you sign out.
 * **Exception: itch.io.** Its tool butler keeps the access key itself, **unencrypted**, in `itch/butler.db`. Hex closes that folder to other users of the
   computer and overwrites the key when you sign out. A program running as you can read it.
-* Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games, play time,
-  collections and the names of your computers.
+* Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
+  collections, ratings, notes and the names of your computers.
 * Sign-in transfer (off by default) puts a sealed file into the shared folder for up to three days ([SIGNIN-TRANSFER.md](SIGNIN-TRANSFER.md)).
 
 ## Files of other programs

@@ -6,7 +6,8 @@ import { openOsk, closeOsk } from './osk.js';
 import { state } from '../state.js';
 
 let el = null, open = false, done = null;
-let input = null, ok = null, cancel = null, f = 0;   // focused item: 0 field, 1 OK, 2 Cancel
+let input = null, items = [], f = 0;   // items: the field (or the text to read), then the buttons; f = the focused one
+let reading = false;
 let kindNow = 'text', emptyOk = false;
 
 /** The on-screen keyboard types into the field; its Done key moves to OK. */
@@ -17,7 +18,7 @@ function openKeys(press = true) {
 export const isAskOpen = () => open;
 
 function paint() {
-  [input, ok, cancel].forEach((e, i) => e.classList.toggle('focus', i === f));
+  items.forEach((e, i) => e.classList.toggle('focus', i === f));
 }
 
 function finish(value) {
@@ -34,15 +35,48 @@ function finish(value) {
 
 const submit = () => { const v = input.value.trim(); finish(v || (emptyOk ? '' : null)); };
 
+function prepare() {
+  if (open) finish(null);
+  if (el) return;
+  el = h('div', { class: 'ask', hidden: true, role: 'dialog' });
+  el.addEventListener('pointerdown', (e) => { if (e.target === el) finish(null); });
+  document.getElementById('app').append(el);
+}
+
+function show(title, box, first) {
+  el.setAttribute('aria-label', title);
+  el.replaceChildren(box);
+  el.hidden = false;
+  document.documentElement.classList.add('ask-open');
+  open = true; f = 0; paint();
+  requestAnimationFrame(() => { el.classList.add('shown'); first(); });
+  return new Promise((res) => { done = res; });
+}
+
+const button = (label, cls, run) => h('button', { class: 'cbtn ' + cls, type: 'button', tabindex: '-1', onclick: run }, label);
+
+/** A longer text to read before saying yes. `buttons`: [label, answer], the main one first; resolves with the answer, or null for the last button, Esc and B. */
+export function askReview({ title, hint = '', text, buttons, backLabel = t('ask.cancel') }) {
+  prepare();
+  reading = true;
+  input = h('div', { class: 'ask-text', tabindex: '0', role: 'document', 'aria-label': title }, text);
+  const btns = [...buttons.map(([label, answer], i) => button(label, i ? '' : 'ask-ok', () => finish(answer))), button(backLabel, 'ghost', () => finish(null))];
+  items = [input, ...btns];
+  return show(title, h('div', { class: 'ask-box wide' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, h('div', { class: 'ask-btns' }, btns)), () => input.focus({ preventScroll: true }));
+}
+
+/** Scrolls the text to read; false at its end. */
+function scrollText(dir) {
+  const max = input.scrollHeight - input.clientHeight, at = input.scrollTop;
+  if (dir > 0 ? at >= max - 1 : at <= 0) return false;
+  input.scrollTop = Math.max(0, Math.min(max, at + dir * input.clientHeight * .4));
+  return true;
+}
+
 /** Resolves with the trimmed text, or null when cancelled / left empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). */
 export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false } = {}) {
-  if (open) finish(null);
-  if (!el) {
-    el = h('div', { class: 'ask', hidden: true, role: 'dialog' });
-    el.addEventListener('pointerdown', (e) => { if (e.target === el) finish(null); });
-    document.getElementById('app').append(el);
-  }
-  emptyOk = empty;
+  prepare();
+  emptyOk = empty; reading = false;
   input = lines > 1 ? h('textarea', { class: 'ask-input area', rows: String(lines), spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder })
     : h('input', { class: 'ask-input', type: 'text', spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, inputmode: kind === 'number' ? 'decimal' : null });
   input.value = value;
@@ -53,26 +87,24 @@ export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.o
     else if (e.key === 'ArrowDown' && (lines < 2 || input.selectionStart === input.value.length)) { e.preventDefault(); e.stopPropagation(); askCommand('down'); }   // the field keeps the other arrows for the caret
   });
   input.addEventListener('focus', () => { f = 0; paint(); });
-  ok = h('button', { class: 'cbtn ask-ok', type: 'button', tabindex: '-1', onclick: submit }, okLabel);
-  cancel = h('button', { class: 'cbtn ghost', type: 'button', tabindex: '-1', onclick: () => finish(null) }, t('ask.cancel'));
-  el.setAttribute('aria-label', title);
-  el.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, h('div', { class: 'ask-btns' }, ok, cancel)));
-  el.hidden = false;
-  document.documentElement.classList.add('ask-open');
-  open = true; f = 0; paint();
+  const btns = [button(okLabel, 'ask-ok', submit), button(t('ask.cancel'), 'ghost', () => finish(null))];
+  items = [input, ...btns];
   kindNow = kind;
-  requestAnimationFrame(() => { el.classList.add('shown'); input.focus(); if (lines > 1) input.setSelectionRange(input.value.length, input.value.length); if (state.input === 'pad') openKeys(false); });
-  return new Promise((res) => { done = res; });
+  return show(title, h('div', { class: 'ask-box' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, h('div', { class: 'ask-btns' }, btns)), () => { input.focus(); if (lines > 1) input.setSelectionRange(input.value.length, input.value.length); if (state.input === 'pad') openKeys(false); });
 }
 
 export function askCommand(cmd) {
   if (!open) return false;
   if (cmd === 'back') { finish(null); return true; }
-  if (cmd === 'left' || cmd === 'up') { f = Math.max(0, f - 1); }
-  else if (cmd === 'right' || cmd === 'down') { f = Math.min(2, f + 1); }
+  if (reading && (cmd === 'pageLeft' || cmd === 'pageRight')) { scrollText(cmd === 'pageRight' ? 2 : -2); return true; }
+  if (reading && f === 0 && (cmd === 'up' || cmd === 'down')) { if (!scrollText(cmd === 'down' ? 1 : -1) && cmd === 'down') f = 1; }
+  else if (reading && cmd === 'up') f = 0;
+  else if (cmd === 'left' || cmd === 'up') { f = Math.max(0, f - 1); }
+  else if (cmd === 'right' || cmd === 'down') { f = Math.min(items.length - 1, f + 1); }
   else if (cmd === 'accept') {
+    if (f === 0 && reading) { f = 1; paint(); return true; }
     if (f === 0) { if (state.input === 'pad') openKeys(); else input.focus(); return true; }
-    (f === 1 ? ok : cancel).click(); return true;
+    items[f].click(); return true;
   }
   if (f !== 0 && document.activeElement === input) input.blur();
   paint();

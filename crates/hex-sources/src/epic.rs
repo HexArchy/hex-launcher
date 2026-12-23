@@ -324,7 +324,7 @@ pub fn scan_user_data(root: &Path) -> Vec<ScannedGame> {
             g.install_dir = Some(dir);
             g.size_bytes = m.as_ref().and_then(|g| g.size_bytes);
         } else {
-            report::note(format!("not installed: {} (folder missing: {})", g.title, dir.display()));
+            report::game_note(format!("not installed: {} (folder missing: {})", g.title, dir.display()));
         }
         g.exe_hint = i.exe.map(|s| if cfg!(windows) { s.replace('/', "\\") } else { s }).or_else(|| m.and_then(|g| g.exe_hint));
         out.push(g);
@@ -386,7 +386,7 @@ pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
                     match classify_item(&text) {
                         Ok(g) => {
                             if !g.installed {
-                                report::note(format!("not installed: {} ({})", g.title, not_installed_reason(&text)));
+                                report::game_note(format!("not installed: {} ({})", g.title, not_installed_reason(&text)));
                             }
                             // two manifests of one app (a leftover and the real install): the installed one wins
                             match by_id.get(&g.native_id) {
@@ -442,7 +442,7 @@ pub fn merge_launcher_installed(out: &mut Vec<ScannedGame>, list: &[DatInstall],
         let dir = win_path(&i.dir);
         if let Some(g) = out.iter_mut().find(|g| g.native_id == i.app) {
             if !g.installed && holds_game(&dir) {
-                report::note(format!("installed by LauncherInstalled.dat: {}", g.title));
+                report::game_note(format!("installed by LauncherInstalled.dat: {}", g.title));
                 g.installed = true;
                 g.install_dir = Some(dir);
             }
@@ -468,7 +468,7 @@ pub fn merge_launcher_installed(out: &mut Vec<ScannedGame>, list: &[DatInstall],
             continue;
         }
         let title = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| i.app.clone());
-        report::note(format!("from LauncherInstalled.dat only: {title}"));
+        report::game_note(format!("from LauncherInstalled.dat only: {title}"));
         let mut g = ScannedGame::new(Source::Epic, i.app.clone(), title, true);
         g.install_dir = Some(dir);
         out.push(g);

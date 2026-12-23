@@ -9,7 +9,7 @@
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
 use crate::clouds::{self, CloudFolder, CloudFolders, Sources};
-use crate::desk::{Dialogs, Files, Tone, Window};
+use crate::desk::{png_of, Clipboard, Dialogs, Files, Picture, Tone, Window};
 use crate::error::{Capability, PlatformError, Reason, Result};
 use crate::folders::{self, KnownFolders, UserFolders};
 use crate::gamepad::hidraw::Hidraw;
@@ -50,7 +50,7 @@ pub fn parts() -> Parts {
         folders: Arc::new(LinuxFolders),
         clouds: Arc::new(LinuxClouds),
         dialogs: Arc::new(LinuxDialogs),
-        clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
+        clipboard: Arc::new(LinuxClipboard),
         windows: Arc::new(crate::clientwin_linux::X11Windows),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
@@ -339,6 +339,39 @@ impl Notifier for NotifySend {
             "notify-send",
             &[OsStr::new("--app-name=Hex Launcher"), OsStr::new("--icon=hex-launcher"), OsStr::new("--"), OsStr::new(title), OsStr::new(body)],
         )
+    }
+}
+
+/// The clipboard of the session, through `wl-copy` (wl-clipboard) or `xclip`: they stay behind to hand the data over, which a program
+/// without a toolkit of its own cannot do. One kind of data at a time: a picture as PNG, any other file as its address.
+pub struct LinuxClipboard;
+
+impl LinuxClipboard {
+    fn tool() -> Option<(&'static str, &'static [&'static str])> {
+        let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+        if set("WAYLAND_DISPLAY") && which("wl-copy").is_some() {
+            return Some(("wl-copy", &["--type"]));
+        }
+        (set("DISPLAY") && which("xclip").is_some()).then_some(("xclip", &["-selection", "clipboard", "-in", "-t"]))
+    }
+}
+
+impl Clipboard for LinuxClipboard {
+    fn support(&self) -> Support {
+        // Game Mode has no program to paste into
+        if Self::tool().is_some() && !crate::host::game_mode() {
+            Support::Partial("one kind of data at a time: a picture, or the address of a file")
+        } else {
+            Support::Unsupported(Reason::MissingDependency)
+        }
+    }
+    fn copy_file(&self, _: &Window, path: &Path, picture: &dyn Fn() -> Option<Picture>) -> Result<()> {
+        let (program, args) = Self::tool().ok_or_else(|| PlatformError::NotFound("wl-copy, xclip".into()))?;
+        let (kind, data) = match picture().as_ref().and_then(png_of) {
+            Some(png) => ("image/png", png),
+            None => ("text/uri-list", format!("{}\r\n", file_uri(path)).into_bytes()),
+        };
+        unix::feed(program, &[args, &[kind]].concat(), &data, Duration::from_secs(10))
     }
 }
 

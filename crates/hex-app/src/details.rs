@@ -525,12 +525,22 @@ fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, St
 
 // ------------------------------------------------------------------ library genres (cached appdetails only)
 
-/// (game id, Steam appid, installed) for every library tile that has a Steam app behind it.
-fn library_appids(app: &AppHandle) -> Vec<(String, u32, bool)> {
+/// A library tile that has a Steam app behind it.
+struct LibApp {
+    id: String,
+    appid: u32,
+    installed: bool,
+    hidden: bool,
+}
+
+fn library_appids(app: &AppHandle) -> Vec<LibApp> {
     let state = app.state::<AppState>();
     let Ok(st) = state.store.lock() else { return Vec::new() };
     let titles = steam_titles(&st);
-    st.games().into_iter().filter_map(|g| appid_for(&g.id, &g.title, &titles).map(|a| (g.id, a, g.installed))).collect()
+    st.games()
+        .into_iter()
+        .filter_map(|g| appid_for(&g.id, &g.title, &titles).map(|appid| LibApp { appid, installed: g.installed, hidden: g.hidden, id: g.id }))
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -587,7 +597,7 @@ pub(crate) fn genres_by_id(app: &AppHandle, lang: &str) -> std::collections::BTr
     let mut out = std::collections::BTreeMap::new();
     let Some(dir) = cache_dir(app) else { return out };
     let lang = safe_lang(lang);
-    for (id, appid, _) in library_appids(app) {
+    for LibApp { id, appid, .. } in library_appids(app) {
         if let Some(g) = cached_genres(&dir, appid, lang).filter(|g| !g.is_empty()) {
             out.insert(id, g);
         }
@@ -640,22 +650,6 @@ pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<Strin
     }
 }
 
-/// Whether a library game runs on this Mac: natively (Steam lists macOS) or by its Wine tier. Fetches the ProtonDB
-/// summary when it is not cached.
-#[tauri::command]
-pub async fn mac_compat(app: AppHandle, id: String, lang: String) -> Result<Option<Platforms>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let (Some(dir), Some(appid)) = (cache_dir(&app), resolve_appid(&app, &id)) else { return Ok(None) };
-        let mut p = cached_platforms(&dir, appid, safe_lang(&lang)).unwrap_or_default();
-        if !p.mac {
-            p.wine = proton_tier(&dir, appid, true);
-        }
-        Ok(Some(p))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 fn parse_platforms(body: &Value, appid: u32) -> Option<Platforms> {
     let p = body.get(appid.to_string())?.get("data")?.get("platforms")?;
     let b = |k: &str| p.get(k).and_then(Value::as_bool).unwrap_or(false);
@@ -692,7 +686,7 @@ pub async fn library_platforms(app: AppHandle, lang: String) -> Result<std::coll
         let lang = safe_lang(&lang);
         Ok(library_appids(&app)
             .into_iter()
-            .filter_map(|(id, appid, _)| {
+            .filter_map(|LibApp { id, appid, .. }| {
                 let mut p = cached_platforms(&dir, appid, lang)?;
                 if !p.mac {
                     p.wine = proton_tier(&dir, appid, false);
@@ -754,17 +748,23 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
         let Some(dir) = cache_dir(&app) else { return };
         let lang = safe_lang(&lang);
         let lib = library_appids(&app);
-        let all: Vec<u32> = lib.iter().map(|t| t.1).collect();
-        prune_cache(&dir, &all.iter().copied().collect(), now());
-        let mut todo: Vec<(u32, bool)> = Vec::new();
-        for (_, appid, installed) in lib {
+        prune_cache(&dir, &lib.iter().map(|t| t.appid).collect(), now());
+        // a hidden game is looked up only when its page is opened
+        let lib: Vec<LibApp> = lib.into_iter().filter(|t| !t.hidden).collect();
+        let hidden_now = |id: &str| app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(&[id.to_string()]));
+        let all: Vec<(String, u32)> = lib.iter().map(|t| (t.id.clone(), t.appid)).collect();
+        let mut todo: Vec<(u32, bool, String)> = Vec::new();
+        for LibApp { id, appid, installed, .. } in lib {
             if !dir.join(format!("{appid}-{lang}.json")).exists() && !todo.iter().any(|t| t.0 == appid) {
-                todo.push((appid, installed));
+                todo.push((appid, installed, id));
             }
         }
         todo.sort_by_key(|t| !t.1); // installed games first
         let mut got = 0;
-        for (appid, _) in todo.into_iter().take(WARM_MAX) {
+        for (appid, _, id) in todo.into_iter().take(WARM_MAX) {
+            if hidden_now(&id) {
+                continue;
+            }
             let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}");
             match cached_json(dir.join(format!("{appid}-{lang}.json")), DETAILS_TTL, &url) {
                 Ok(_) => got += 1,
@@ -778,9 +778,12 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
         // macOS: Wine tiers for Windows-only games, from ProtonDB (another host, so its own pace).
         if cfg!(target_os = "macos") {
             let mut n = 0;
-            for appid in all {
+            for (id, appid) in all {
                 if n >= WARM_MAX {
                     break;
+                }
+                if hidden_now(&id) {
+                    continue;
                 }
                 if cached_platforms(&dir, appid, lang).is_some_and(|p| !p.mac) && !dir.join(format!("{appid}-proton.json")).exists() {
                     let _ = proton_tier(&dir, appid, true);

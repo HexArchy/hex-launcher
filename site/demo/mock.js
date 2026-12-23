@@ -254,7 +254,6 @@ export const own = {
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
-  get_achievements: async () => null,
   get_pcgw: async () => null,
   get_hltb: async () => null,
   library_hltb: async () => ({ enabled: false, hours: {} }),
@@ -284,7 +283,6 @@ export const own = {
   library_genres: async ({ lang }) => Object.fromEntries(games.map((g) => [g.id, genresOf(g).map((id) => ({ id, name: genreName(id, isRu(lang)) }))])),
   warm_genres: async () => true,
   library_platforms: async () => Object.fromEntries(games.filter((g) => g.facts).map((g) => [g.id, { ...g.facts.platforms }])),
-  mac_compat: async ({ id }) => { const g = find(id); return g && g.facts ? { ...g.facts.platforms } : null; },
   third_party_groups: async () => [],
   set_favorite: async ({ id, favorite }) => { need(id).favorite = !!favorite; changed(); },
   set_hidden: async ({ id, hidden }) => { need(id).hidden = !!hidden; changed(); },
@@ -307,6 +305,7 @@ export const own = {
   notes_read: async ({ id }) => { notes.forEach((n) => { if (id == null || n.id === id) n.read = true; }); const u = notes.filter((n) => !n.read).length; emit('notes-changed', u); return u; },
   notes_clear: async () => { notes.length = 0; emit('notes-changed', 0); },
   open_external: async ({ url }) => { if (/^https:\/\//.test(String(url))) window.open(url, '_blank', 'noopener'); },
+  bug_report_preview: async () => { say('report'); throw 'the demo has no diagnostics'; },
   send_bug_report: async () => { say('report'); throw 'the demo sends nothing'; },
   export_diagnostics: async () => { say('report'); throw 'the demo has no diagnostics'; },
 };
@@ -315,7 +314,7 @@ delete own.pathOf;
 Object.assign(own, makeDemoShop({ games, emit, NOW }));
 
 /** Answered by the launcher's own mock on purpose: neutral answers without anybody's data. */
-export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'get_prepare_state', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close'];
+export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close'];
 /** The way to these is hidden in the demo (feature switches in pc.js, `visibleRows`, nothing signed in, no add-ons). */
 export const HIDDEN = [
   // the demo does not update itself
@@ -336,7 +335,7 @@ export const HIDDEN = [
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'display_set_pref', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'media_copy', 'open_store_download', 'third_party_open', 'third_party_play',
+  'mcp_set_enabled', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'open_store_download', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {

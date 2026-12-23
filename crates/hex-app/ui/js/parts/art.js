@@ -203,20 +203,22 @@ function placeholder(title, game) {
 }
 
 /** Art candidates of a game for a tile, best first. Art of another shape is cropped to fit rather than shown as a text tile. */
-function candidates(game, square) {
+function candidates(game, square, wide) {
   if (!game) return [];
   const sq = game.square ? { src: imgUrl(game.square, tileW()), kind: 'square' } : null;
   const cv = game.cover ? { src: imgUrl(game.cover, tileW()), kind: 'cover' } : null;
   const hp = game.hero || (game.heroes && game.heroes[0] && game.heroes[0].path) || null;
   const hr = hp ? { src: imgUrl(hp, tileW(3)), kind: 'hero' } : null;
+  // a wide card: a tall cover would lose its lettering there
+  if (wide) return [hr, sq, cv].filter((c) => c && c.src);
   // a square home tile prefers the square art; the library prefers the cover
   return (square ? [sq, cv, hr] : [cv, sq, hr]).filter((c) => c && c.src);
 }
 
-/** Fills `face` with the square art (`square`) or the cover of `game`, or the placeholder. The crop keeps the most detailed part of a tall cover in view. */
-export function fillFace(face, game, { lazy = true, square = false } = {}) {
+/** Fills `face` with the square art (`square`), the wide art (`wide`) or the cover of `game`, or the placeholder. The crop keeps the most detailed part of a tall cover in view. */
+export function fillFace(face, game, { lazy = true, square = false, wide = false } = {}) {
   face.textContent = '';
-  const list = candidates(game, square);
+  const list = candidates(game, square, wide);
   const next = (i) => {
     face.classList.remove('fit');
     for (const el of [...face.children]) if (el.matches('img, .fit-bg, .cap, .ph')) el.remove();   // the caller's ring and marks stay
@@ -248,7 +250,7 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
       const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
       if (isEdited(game, 'cover') && kind === 'cover') { img.classList.add('fade-in'); return; }   // the user chose it: shown as it is
       if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { next(i + 1); return; }
-      if (a && a.detail < 0.06) face.append(h('span', { class: 'cap' }, game.title));
+      if (a && a.detail < 0.06 && !wide) face.append(h('span', { class: 'cap' }, game.title));
       img.classList.add('fade-in');
     }, { once: true });
     img.src = src;

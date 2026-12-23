@@ -258,7 +258,8 @@ impl StoreLocator for FsLocator {
 
     fn support(&self) -> Support {
         match (self.store, self.os) {
-            (StoreId::Gog | StoreId::BattleNet, Os::Macos) => Support::Partial("client detected; game list not read yet"),
+            (StoreId::Gog, Os::Macos) => Support::Partial("client detected; game list not read yet"),
+            (StoreId::BattleNet, Os::Macos) => Support::Partial("written from the client's known files, not tried on a Mac yet"),
             _ => Support::Full,
         }
     }
@@ -273,7 +274,7 @@ impl StoreLocator for FsLocator {
         match self.store {
             StoreId::Heroic => Ok(root.map(|r| heroic::read_library(&r, problem)).unwrap_or_default()),
             StoreId::Lutris => Ok(lutris::installed_games(root.as_deref(), client.as_deref(), problem)),
-            // Steam and Epic libraries are read by hex-sources.
+            // Steam, Epic and Battle.net libraries are read by hex-sources.
             _ => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented)),
         }
     }

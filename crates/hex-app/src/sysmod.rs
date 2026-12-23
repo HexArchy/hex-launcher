@@ -6,7 +6,6 @@ use crate::notify::NoteList;
 use crate::state::AppState;
 
 use serde::Serialize;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -22,10 +21,6 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 /// Shared by every profile: backups, diagnostics, the restore record of the display.
 pub fn base_root() -> PathBuf {
     hex_store::Paths::default_root()
-}
-
-fn backups_dir() -> PathBuf {
-    base_root().join("backups")
 }
 
 // ---- sizes and caches ---------------------------------------------------------------------------------------------------------
@@ -101,24 +96,6 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (y + (m <= 2) as i64, m, d)
-}
-
-/// How a report writes the home folder.
-const HOME_NAME: &str = match hex_platform::Os::current() {
-    hex_platform::Os::Windows => "%USERPROFILE%",
-    _ => "~",
-};
-
-/// Hides the user's name in paths and text of a report.
-pub fn redact(s: &str, home: &str, user: &str) -> String {
-    let mut out = s.to_string();
-    if !home.is_empty() {
-        out = out.replace(home, HOME_NAME).replace(&home.replace('\\', "/"), HOME_NAME);
-    }
-    if user.len() >= 3 {
-        out = out.replace(user, "<user>");
-    }
-    out
 }
 
 // ---- notification text for the Windows toast -----------------------------------------------------------------------------------
@@ -475,143 +452,13 @@ pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
     Ok(info)
 }
 
-fn reveal(path: &Path) {
+pub fn reveal(path: &Path) {
     let _ = crate::platform::get().launcher().reveal(path);
 }
 
 pub fn open_dir(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     let _ = crate::platform::get().launcher().open_path(dir);
-}
-
-fn log_tail(n: usize) -> String {
-    let p = base_root().join("logs").join("startup.log");
-    let text = std::fs::read_to_string(p).unwrap_or_default();
-    let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(n)..].join("\n")
-}
-
-fn os_line() -> String {
-    crate::platform::get().system().os_line()
-}
-
-/// A text file the user can attach to a bug report: versions, counts, settings, the end of the log. No game list, names or
-/// account details, and the user name in paths is replaced.
-#[tauri::command]
-pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let out = diagnostics_text(&app)?;
-        let dir = backups_dir();
-        std::fs::create_dir_all(&dir).map_err(err)?;
-        let path = dir.join(format!("hex-diagnostics-{}.txt", stamp(hex_store::now_unix())));
-        std::fs::write(&path, out).map_err(err)?;
-        reveal(&path);
-        Ok::<_, String>(path.display().to_string())
-    })
-    .await
-    .map_err(err)?
-}
-
-/// The bug report endpoint (HexArchy/vps: cluster/apps/sites/hexlauncher-report.yaml).
-const REPORT_URL: &str = "https://hexlauncher.hexarch.me/report";
-
-/// Sends the text the user typed and, if they left it on, the diagnostics report to the developer. Only on the user's own
-/// press, never in the background. Returns the report number.
-#[tauri::command]
-pub async fn send_bug_report(app: AppHandle, text: String, with_diagnostics: bool) -> CmdResult<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let text: String = text.trim().chars().take(4000).collect();
-        let diagnostics = if with_diagnostics { diagnostics_text(&app)? } else { String::new() };
-        if text.is_empty() && diagnostics.is_empty() {
-            return Err("empty report".to_string());
-        }
-        let body = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "os": os_line(), "text": text, "diagnostics": diagnostics });
-        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(30)).redirects(0).build();
-        match agent.post(REPORT_URL).set("Content-Type", "application/json").send_string(&body.to_string()) {
-            Ok(r) => {
-                let v: serde_json::Value = r.into_json().map_err(err)?;
-                let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                crate::diag::note(&format!("bug report sent: {id}"));
-                Ok(id)
-            }
-            Err(ureq::Error::Status(429, _)) => Err("too many reports".into()),
-            Err(e) => Err(format!(
-                "report not sent: {}",
-                match e {
-                    ureq::Error::Status(c, _) => format!("HTTP {c}"),
-                    ureq::Error::Transport(t) => t.kind().to_string(),
-                }
-            )),
-        }
-    })
-    .await
-    .map_err(err)?
-}
-
-/// The diagnostics report (redacted), as text.
-fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
-    let state = app.state::<AppState>();
-    let (settings, counts, root, warnings, installed) = {
-        let st = state.store.lock().map_err(err)?;
-        let games = st.games();
-        let mut counts: BTreeMap<String, (u32, u32)> = BTreeMap::new();
-        for g in &games {
-            let e = counts.entry(g.source.as_str().to_string()).or_default();
-            e.0 += 1;
-            e.1 += g.installed as u32;
-        }
-        (st.settings(), counts, st.paths().root.clone(), st.open_warnings().to_vec(), games.iter().filter(|g| g.installed).count())
-    };
-    let mut out = String::new();
-    let now = hex_store::now_unix();
-    out.push_str(&format!(
-        "Hex Launcher diagnostics\nversion: {}\ncreated: {} (UTC)\nos: {}\nwebview2: {}\n",
-        env!("CARGO_PKG_VERSION"),
-        stamp(now),
-        os_line(),
-        tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))
-    ));
-    out.push_str(&format!(
-        "data dir: {}\nprofile: {}\nportable: {}\n",
-        root.display(),
-        crate::profiles::load(&base_root()).active,
-        std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == base_root())
-    ));
-    out.push_str(&format!("\ngames: {} installed of {}\n", installed, counts.values().map(|c| c.0).sum::<u32>()));
-    for (s, (n, i)) in &counts {
-        out.push_str(&format!("  {s}: {n} ({i} installed)\n"));
-    }
-    // A store whose games are missing above is either not found here or found without games.
-    out.push_str("\nlaunchers found:\n");
-    for src in &state.sources {
-        let d = src.detect();
-        out.push_str(&format!("  {}: {}\n", src.id().as_str(), if d.installed { "yes" } else { "no" }));
-    }
-    let mut sj = serde_json::to_value(&settings).unwrap_or_default();
-    if let Some(o) = sj.as_object_mut() {
-        o.remove("wallpaper");
-    }
-    out.push_str(&format!("\nsettings:\n{}\n", serde_json::to_string_pretty(&sj).unwrap_or_default()));
-    out.push_str(&format!("\nstore settings:\n{}\n", serde_json::to_string_pretty(&state.shop.settings()).unwrap_or_default()));
-    out.push_str("\naccounts (state only):\n");
-    for a in hex_accounts::card_sources() {
-        let c = crate::accounts::card(app, a);
-        out.push_str(&format!("  {}: {:?}\n", c.name, c.state));
-    }
-    let ci = state.components.info();
-    out.push_str(&format!("\ncomponent {}: {:?}\n", ci.id, ci.state));
-    if !warnings.is_empty() {
-        out.push_str("\ndata warnings:\n");
-        for w in warnings {
-            out.push_str(&format!("  {w}\n"));
-        }
-    }
-    let info = display::global(&base_root()).lock().map(|mut c| c.info(BTreeMap::new())).unwrap_or_default();
-    out.push_str(&format!("\ndisplay: hdr supported {}, hdr on {}, current {:?}\n", info.hdr_supported, info.hdr_on, info.current));
-    out.push_str(&format!("\nlog (last 300 lines):\n{}\n", log_tail(300)));
-    let home = crate::platform::get().paths().home_dir().map(|h| h.display().to_string()).unwrap_or_default();
-    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default();
-    Ok(redact(&out, &home, &user))
 }
 
 // ---- wallpapers ---------------------------------------------------------------------------------------------------------------
@@ -759,13 +606,9 @@ mod tests {
     }
 
     #[test]
-    fn timestamp_and_redaction() {
+    fn timestamp() {
         assert_eq!(stamp(0), "19700101-000000");
         assert_eq!(stamp(1_797_076_800), "20261212-120000");
-        let s = redact("C:\\Users\\Ivan\\.hex-launcher\\x and C:/Users/Ivan/y; Ivan", "C:\\Users\\Ivan", "Ivan");
-        assert!(!s.contains("Ivan"), "{s}");
-        assert!(s.contains(HOME_NAME));
-        assert_eq!(redact("ab", "", "ab"), "ab", "short names are not blanked out of ordinary words");
     }
 
     #[test]

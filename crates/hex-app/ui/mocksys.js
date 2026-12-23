@@ -14,6 +14,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wall = (a, b) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1920" height="1080" fill="url(#g)"/><circle cx="1500" cy="300" r="380" fill="#fff" opacity=".08"/></svg>`);
 const WALLS = flag('nowalls') ? [] : [{ name: 'Dusk', path: wall('#3a4a66', '#10141c') }, { name: 'Forest', path: wall('#3f6a58', '#0e1a16') }, { name: 'Ember', path: wall('#7a4a3a', '#1a0e0b') }];
 
+/** What the bug report looks like: titles, folders and names are replaced (crates/hex-app/src/bugreport.rs). */
+const REPORT = ['Hex Launcher diagnostics', 'version: 0.4.9', 'created: 20261212-120000 (UTC)', 'os: Windows 11 Pro build 26300', 'webview2: 131.0.2903.70', 'portable: false', 'profiles: 2, main one active: true', '',
+  'games: 41 installed of 108', '  epic: 2 (2 installed)', '  steam: 106 (39 installed)', '', 'launchers found:', '  steam: yes', '  epic: yes', '  gog: no', '', 'settings:', '{', '  "theme": "dark",', '  "language": "ru",', '  "homePins": "<3>",', '  "wallpaper": "<set>",', '  "tray": true', '}', '',
+  'accounts (state only):', '  steam: SignedIn', '  epic: Expired', '', 'log (last 300 lines; titles, folders, names and keys are replaced):',
+  ...Array.from({ length: 12 }, (_, i) => `[${String(1200 + i * 340).padStart(6)} ms] play steam:#${i + 1}: starting <game> -> ${i % 3 ? 'started' : 'failed: <path> (os error 5)'}`)].join('\n');
+
 export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
   const H1 = 3600, D = 86400;
   let nextId = 10;
@@ -44,6 +50,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
       return { ...cache };
     },
     export_diagnostics: async () => { await sleep(400); return 'C:\\Users\\you\\.hex-launcher\\backups\\hex-diagnostics-20261212-120000.txt'; },
+    bug_report_preview: async () => { await sleep(200); return { version: '0.4.9', os: 'Windows 11 Pro build 26300', diagnostics: REPORT }; },
     send_bug_report: async ({ text }) => { await sleep(700); if (flag('offline')) throw new Error('report not sent: io'); return '20261214-021500-' + (String(text || '').length % 10) + 'a3f9c'; },
     ...makeBackupCommands({ NOW, getSettings, setSettings }),
     ...makeSyncCommands({ emit, NOW }),

@@ -281,6 +281,7 @@ export function mountSettings(root) {
         { key: 'wall', kind: 'action', chev: true, label: t('set.p.wall'), desc: t('set.p.wallHint'), value: wp, run: () => wallpaperMenu() },
         ...partRow('pictures', 'walls', t('set.p.wallList')),
         { key: 'steam', kind: 'toggle', label: t('set.p.steam'), desc: t('set.p.steamHint'), on: s.downloadArt !== false, run: () => patchSettings({ downloadArt: !(s.downloadArt !== false) }) },
+        ...(s.downloadArt === false ? [] : [{ key: 'bytitle', kind: 'toggle', label: t('set.p.title'), desc: t('set.p.titleHint'), on: s.artByTitle !== false, run: () => patchSettings({ artByTitle: s.artByTitle === false }) }]),
         { key: 'ai', kind: 'toggle', label: t('set.p.ai'), desc: noVulkan ? t('set.p.noVulkan') : t('set.p.aiHint'), on: aiOn && !noVulkan,
           run: () => {
             if (noVulkan) return;

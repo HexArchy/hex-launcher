@@ -9,7 +9,7 @@
 //! Every fetch goes through the host allow-list of `hex_shop::net`, a courtesy rate gate per service and a disk cache.
 //! A failure hides the block (the commands answer `null`) and never shows an error.
 
-use crate::details::{cache_dir, now, read_cache, resolve_appid, safe_lang, write_cache};
+use crate::details::{cache_dir, now, read_cache, resolve_appid, write_cache};
 use crate::state::AppState;
 use hex_core::Source;
 use hex_shop::net::{enc, Http, NetError, RateGate, UreqHttp};
@@ -26,7 +26,6 @@ type CmdResult<T> = Result<T, String>;
 
 const PCGW_TTL: i64 = 7 * 86_400;
 const HLTB_TTL: i64 = 30 * 86_400;
-const ACH_TTL: i64 = 15 * 60;
 const FRIENDS_TTL: i64 = 5 * 60;
 const FAIL_PAUSE: Duration = Duration::from_secs(10 * 60);
 
@@ -520,6 +519,12 @@ pub(crate) fn pcgw_for(app: &AppHandle, appid: u32) -> Option<Pcgw> {
     pcgw_within(app, appid, PCGW_TTL)
 }
 
+/// What is on disk already, however old: for a hidden game nothing is asked in the background.
+pub(crate) fn pcgw_cached(app: &AppHandle, appid: u32) -> Option<Pcgw> {
+    let v = read_cache(&cache_dir(app)?.join(format!("pcgw-{appid}.json")), PCGW_TTL, true)?;
+    serde_json::from_value::<Option<Pcgw>>(v).ok().flatten()
+}
+
 /// Like `pcgw_for`, but an entry an older build wrote without the multiplayer facts is read again.
 pub(crate) fn pcgw_net(app: &AppHandle, appid: u32) -> Option<Pcgw> {
     let p = pcgw_for(app, appid)?;
@@ -715,6 +720,9 @@ pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> 
                     if recently_failed("hltb") {
                         break;
                     }
+                    if app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(std::slice::from_ref(&id))) {
+                        continue; // hidden since the list was made
+                    }
                     let _ = hltb_blocking(&app, &id, &title);
                     let _ = tauri::Emitter::emit(&app, "genres-updated", 0);
                     std::thread::sleep(HLTB_WARM_GAP);
@@ -805,109 +813,6 @@ pub(crate) fn steam_account(app: &AppHandle, http: &dyn Http) -> Option<String> 
         return Some(i);
     }
     loginusers_id(&hex_store::steamart::steam_root_from(&state.sources)?)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Ach {
-    pub name: String,
-    pub desc: String,
-    pub unlocked: bool,
-    pub at: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Achievements {
-    pub unlocked: u32,
-    pub total: u32,
-    /// The latest unlocked ones, then a few still locked.
-    pub items: Vec<Ach>,
-}
-
-fn summarize(mut all: Vec<Ach>) -> Option<Achievements> {
-    if all.is_empty() {
-        return None;
-    }
-    let (total, unlocked) = (all.len() as u32, all.iter().filter(|a| a.unlocked).count() as u32);
-    all.sort_by(|a, b| b.unlocked.cmp(&a.unlocked).then(b.at.cmp(&a.at)));
-    let mut items: Vec<Ach> = all.iter().filter(|a| a.unlocked).take(8).cloned().collect();
-    items.extend(all.iter().filter(|a| !a.unlocked).take(4).cloned());
-    Some(Achievements { unlocked, total, items })
-}
-
-/// Public profile XML (`/stats/<appid>?xml=1`).
-pub fn parse_ach_xml(xml: &str) -> Option<Achievements> {
-    let mut all = Vec::new();
-    for block in xml.split("<achievement ").skip(1).take(1000) {
-        let head = block.split('>').next().unwrap_or("");
-        let end = block.find("</achievement>").unwrap_or(block.len());
-        let b = &block[..end];
-        let name = xml_tag(b, "name").filter(|n| !n.is_empty());
-        let Some(name) = name else { continue };
-        all.push(Ach {
-            name,
-            desc: xml_tag(b, "description").unwrap_or_default(),
-            unlocked: head.contains("closed=\"1\""),
-            at: xml_tag(b, "unlockTimestamp").and_then(|t| t.parse().ok()).filter(|t| *t > 0),
-        });
-    }
-    summarize(all)
-}
-
-/// Web API answer of GetPlayerAchievements.
-pub fn parse_ach_json(v: &Value) -> Option<Achievements> {
-    let p = v.get("playerstats")?;
-    if p.get("success").and_then(Value::as_bool) == Some(false) {
-        return None;
-    }
-    let all = p
-        .get("achievements")?
-        .as_array()?
-        .iter()
-        .map(|a| Ach {
-            name: a.get("name").and_then(Value::as_str).or_else(|| a.get("apiname").and_then(Value::as_str)).unwrap_or("").to_string(),
-            desc: a.get("description").and_then(Value::as_str).unwrap_or("").to_string(),
-            unlocked: a.get("achieved").and_then(Value::as_i64) == Some(1),
-            at: a.get("unlocktime").and_then(Value::as_i64).filter(|t| *t > 0),
-        })
-        .filter(|a| !a.name.is_empty())
-        .collect();
-    summarize(all)
-}
-
-fn fetch_ach(http: &dyn Http, key: &str, steamid: &str, appid: u32, lang: &str) -> Result<Option<Achievements>, ()> {
-    let res = if key.is_empty() {
-        http.get(&format!("https://steamcommunity.com/profiles/{steamid}/stats/{appid}?xml=1&l={lang}")).map(|b| parse_ach_xml(&String::from_utf8_lossy(&b)))
-    } else {
-        http.get(&format!("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/?appid={appid}&key={key}&steamid={steamid}&l={lang}"))
-            .map(|b| serde_json::from_slice::<Value>(&b).ok().and_then(|v| parse_ach_json(&v)))
-    };
-    match res {
-        Ok(v) => Ok(v),
-        Err(NetError::NotFound | NetError::Forbidden) => Ok(None), // private profile / game without achievements
-        Err(_) => Err(()),
-    }
-}
-
-#[tauri::command]
-pub async fn get_achievements(app: AppHandle, id: String, lang: String) -> CmdResult<Option<Achievements>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let cfg = state.extras.data();
-        if !cfg.enabled {
-            return None;
-        }
-        let appid = resolve_appid(&app, &id)?;
-        let h = http()?;
-        let g = Gated { http: h, gate: gate("steam") };
-        let steamid = steam_account(&app, &g)?;
-        let lang = safe_lang(&lang);
-        let path = cache_dir(&app)?.join(format!("ach-{appid}-{steamid}-{lang}.json"));
-        cached(&path, ACH_TTL, "ach", || fetch_ach(&g, &cfg.key, &steamid, appid, lang))
-    })
-    .await
-    .map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1102,37 +1007,6 @@ mod tests {
         std::fs::write(d.join("config").join("loginusers.vdf"), "\"users\"\n{\n\t\"76561198000000001\"\n\t{\n\t\t\"AccountName\"\t\t\"a\"\n\t\t\"MostRecent\"\t\t\"0\"\n\t}\n\t\"76561198000000002\"\n\t{\n\t\t\"AccountName\"\t\t\"b\"\n\t\t\"MostRecent\"\t\t\"1\"\n\t}\n}\n").unwrap();
         assert_eq!(loginusers_id(&d).as_deref(), Some("76561198000000002"));
         let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn achievements_from_public_xml_and_the_api() {
-        let xml = "<playerstats><achievements>\
-<achievement closed=\"1\"><name><![CDATA[First blood]]></name><description>Win once</description><unlockTimestamp>1700000000</unlockTimestamp></achievement>\
-<achievement closed=\"1\"><name>Second</name><description></description><unlockTimestamp>1700005000</unlockTimestamp></achievement>\
-<achievement closed=\"0\"><name>Locked</name><description>Later</description></achievement></achievements></playerstats>";
-        let a = parse_ach_xml(xml).unwrap();
-        assert_eq!((a.unlocked, a.total), (2, 3));
-        assert_eq!(a.items[0].name, "Second", "latest unlock first");
-        assert!(!a.items[2].unlocked);
-        assert_eq!(parse_ach_xml("<playerstats><error>private</error></playerstats>"), None);
-        let j = json!({ "playerstats": { "success": true, "achievements": [
-            { "apiname": "A", "achieved": 1, "unlocktime": 5, "name": "Alpha", "description": "d" },
-            { "apiname": "B", "achieved": 0, "unlocktime": 0, "name": "Beta", "description": "" } ] } });
-        let a = parse_ach_json(&j).unwrap();
-        assert_eq!((a.unlocked, a.total, a.items.len()), (1, 2, 2));
-        assert_eq!(parse_ach_json(&json!({ "playerstats": { "success": false } })), None);
-    }
-
-    #[test]
-    fn achievements_fetch_uses_xml_without_a_key_and_the_api_with_one() {
-        let xml = "<playerstats><achievements><achievement closed=\"1\"><name>N</name></achievement></achievements></playerstats>";
-        let http = FakeHttp::new().with_contains("steamcommunity.com/profiles/76561198000000000/stats/7?xml=1", xml);
-        assert_eq!(fetch_ach(&http, "", "76561198000000000", 7, "english").unwrap().unwrap().total, 1);
-        assert!(http.calls.lock().unwrap().iter().all(|u| !u.contains("key=")));
-        let api = FakeHttp::new()
-            .with_contains("GetPlayerAchievements", r#"{"playerstats":{"success":true,"achievements":[{"apiname":"A","achieved":1,"name":"A"}]}}"#);
-        assert_eq!(fetch_ach(&api, "00000000000000000000000000000000", "76561198000000000", 7, "english").unwrap().unwrap().unlocked, 1);
-        assert_eq!(fetch_ach(&FakeHttp::new(), "", "76561198000000000", 7, "english"), Ok(None), "private profile: nothing, not an error");
     }
 
     #[test]

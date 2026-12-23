@@ -45,7 +45,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
   - Windows: `%USERPROFILE%\.hex-launcher`.
   - Linux: `$XDG_DATA_HOME/hex-launcher`.
   - macOS: `~/Library/Application Support/Hex Launcher`.
-  - Caches and logs lie in the same folder on every system. `Paths::cache_dir()` and `log_dir()` name the usual places (`$XDG_CACHE_HOME`, `$XDG_STATE_HOME`, `~/Library/Caches`, `~/Library/Logs`), but the app does not use them.
+  - Caches and logs lie in the same folder on every system.
 
 ## Support matrix
 
@@ -63,7 +63,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | `audio` | Full with `pactl`, Partial with only `wpctl` (volume), else `MissingDependency` | Partial: no output switch |
 | `power` | Full with logind | Partial: asks for Automation |
 | `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
-| `clipboard` | Unsupported (`NotImplemented`) | Full |
+| `clipboard` | Partial with `wl-copy` (Wayland) or `xclip` (X11): a picture as PNG, other files as their address; else, and in Game Mode, `MissingDependency` | Full |
 | `clientWindows` | Full on X11 (Partial when the window manager lists no windows), Unsupported elsewhere | Partial: the whole app |
 | `tray` | Partial; Unsupported in Game Mode | Full |
 | `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
@@ -77,13 +77,13 @@ What `support()` answers (Windows: `Full` for all of them):
 | GOG | ✓ | via Heroic ✓ (gogdl) | via Heroic ✓ | via Heroic ✓ (GOG Galaxy's own database is read only for play time) |
 | Amazon | ✓ | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |
-| Battle.net | ✓ | via Lutris (Wine) | via Lutris | ◐ the client is found and can be opened, its games are neither listed nor started |
+| Battle.net | ✓ | via Lutris (Wine) | via Lutris | ◐ games from the client's `product.db`, started through the client; never tried on a Mac |
 | EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | via Lutris | — |
 | Xbox app, PC Game Pass, Microsoft Store games | ✓ | — | — | — |
 | itch.io app | ✓ `butler.db` | ✓ native / Flatpak | ✓ (Desktop Mode) | ✓ |
 | itch.io without the app (sign-in, installs through butler) | ✓ | ✓ x86_64, aarch64 | ✓ | ✓ Intel, Apple Silicon |
 | Riot | ✓ | — (Vanguard does not run on Linux) | — | — |
-| Hydra | ✓ | ◐ the library folder below `~/.config` is read, never tried | ◐ same | ◐ `~/Library/Application Support`, never tried |
+| Hydra | ✓ | ◐ the library below `~/.config` is read, games start through Hydra's own link (`hydralauncher://run`), which knows their Wine or Proton; never tried on a real one | ◐ same | — (Hydra publishes no macOS version; a self-built one is read like on Linux) |
 | Playnite import | ✓ | — | — | — |
 | CrossOver / Whisky bottles | — | — | — | ✓ |
 | Minecraft launchers | ✓ | ✓ | ✓ | ✓ |
@@ -102,7 +102,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
 | Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
 | Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
-| Gallery: copy a picture to the clipboard | ✓ | — | — | ✓ |
+| Gallery: copy a picture to the clipboard | ✓ | ✓ with `wl-clipboard` or `xclip` installed; without them the menu does not offer it | ✓ same (Desktop Mode) | ✓ |
 | MCP server for AI assistants | ✓ | — | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
 | Tray / start minimised | ✓ | ◐ needs libayatana-appindicator; GNOME needs the AppIndicator extension | — in Game Mode | ✓ menu bar |

@@ -109,7 +109,6 @@ Library, game page and system commands without a section of their own (the rest 
 | `set_in_collection` | `{id, name, on}` | `null` |
 | `library_genres` | `{lang}` | `{[gameId]: {id, name}[]}` from the disk cache only |
 | `library_platforms` | `{lang}` | `{[gameId]: {windows, mac, linux, wine?}}` from the disk cache only |
-| `mac_compat` | `{id, lang}` | the same record for one game or `null`; may ask ProtonDB |
 | `warm_genres` | `{lang}` | `bool`; fetches missing genres slowly in the background, then `genres-updated` |
 | `quit_game` | `{id, force}` | number of windows or processes reached. `false` asks the windows to close, `true` ends the processes inside the install folder, never launchers or anti-cheat |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
@@ -118,7 +117,6 @@ Library, game page and system commands without a section of their own (the rest 
 | `get_store_size` | `{id, lang}` | bytes or `null` |
 | `get_pcgw` | `{id}` | `{title, url, saves[], saveRows[{os, path}], cloud, hdr, ultrawide, controller, net}` or `null` (PCGamingWiki) |
 | `get_hltb` | `{id, title: string\|null}` | `{name, main, plus, full}` or `null` (HowLongToBeat, only while switched on) |
-| `get_achievements` | `{id, lang}` | `{unlocked, total, items[{name, desc, unlocked, at}]}` or `null` |
 | `get_friends` | `{id}` | `{total, online, playing[{name, game, sameGame, avatar}]}` or `null` |
 | `get_extras_settings` / `set_extras_settings` | none / `{enabled?, key?, profile?, hltb?}` | `{enabled, hasKey, profile, hltb}`; the key itself is never returned |
 | `get_launch_options` | `{id}` | `{args, exe, exes[], argsDirect, canVerify, canUninstall, manageOpensPage, ownUninstaller, skipArg, skipLauncher}` |
@@ -143,11 +141,12 @@ Library, game page and system commands without a section of their own (the rest 
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
 | `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
 | `export_diagnostics` | none | path of the redacted report in `backups/`; also shown in the file manager |
-| `send_bug_report` | `{text, withDiagnostics}` | report number; posts to `hexlauncher.hexarch.me/report`, only on the user's press |
+| `bug_report_preview` | none | `{version, os, diagnostics}`: everything a report would hold besides the user's text (`bugreport.rs`; free text goes through `scrub.rs`). Kept until the next one |
+| `send_bug_report` | `{text, withDiagnostics}` | report number; posts the previewed text to `hexlauncher.hexarch.me/report`, only on the user's press; an error when nothing was previewed |
 | `quit_app` | none | `null` |
 
-Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_home`, `shop_free`, `shop_deals`, `shop_search`, `shop_page`, `shop_wishlist`, `shop_wishlist_add`,
-`shop_wishlist_remove`, `shop_wishlist_import_steam`, `shop_get_settings`, `shop_set_settings`, `shop_open_external`, `shop_badge`, `shop_mark_seen`, `shop_rates`. Besides these:
+Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_home`, `shop_search`, `shop_page`, `shop_wishlist_add`,
+`shop_wishlist_remove`, `shop_wishlist_import_steam`, `shop_get_settings`, `shop_set_settings`, `shop_open_external`, `shop_mark_seen`, `shop_rates`. Besides these:
 
 | command | args | returns |
 |---|---|---|
@@ -185,7 +184,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
   textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
-  setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
+  setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null }
 ```
@@ -234,6 +233,7 @@ is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.j
 | `autostart` | false | start with the system (`"<exe>" --autostart`): `HKCU\...\Run` value `Hex Launcher`, an XDG autostart file or a LaunchAgent. `set_settings` applies it; the returned `Settings.autostart` is the REAL state (false if the write failed) |
 | `disabledLaunchers` | [] | launchers the user switched off in the wizard / settings. Their games disappear from `Game` list and counts, they are not scanned; the launcher stays in `launchers[]` with `installed` as detected and `gameCount` 0 |
 | `language`, `downloadArt` | auto, true | language of the UI; fetch pictures from the stores |
+| `artByTitle` | true | also send the names of games to the search of Steam, Microsoft and PlayStation for pictures (only with `downloadArt`). `Store::may_send_title` / `may_fetch_art` are the one place that decides; both say no for hidden games |
 
 ### Commands added
 
@@ -246,7 +246,6 @@ is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.j
 | `import_playnite` | none | `PlayniteImportReport` (async; needs `PlayniteInfo.found`; emits `library-changed`; rejects with an English string on failure) |
 | `cancel_component` | `{id}` | `ComponentInfo` (stops a running download as soon as the next data chunk arrives, state becomes `absent`, partial files are deleted). Retry = `install_component` again |
 | `start_preparation` | none | `PrepareState` (returns at once; does scan -> Steam art -> enhancer in the background, idempotent while running) |
-| `get_prepare_state` | none | `PrepareState` (to resync after the wizard was closed and reopened) |
 
 ```ts
 interface Environment { version:string; textScale:number /*text size of the OS in %, 100 when unknown*/; highContrast:boolean /*Linux only, elsewhere the media query says it*/;
@@ -333,7 +332,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | data root | `profiles.json`; `window.json`; `display-restore.json`; `webview-mode.txt` | `profiles.rs`; `winstate.rs`; `display.rs`; `main.rs` |
 | | `webview/` (WebView profile; `accounts/<store>` and the Xbox sign-in below it) | the WebView |
 | | `logs/startup.log`, `startup.prev.log` | `diag.rs` |
-| | `backups/` (`hex-backup-*.json`, `hex-diagnostics-*.txt`) | `backup.rs`, `sysmod.rs` |
+| | `backups/` (`hex-backup-*.json`, `hex-diagnostics-*.txt`) | `backup.rs`, `bugreport.rs` |
 | | `save-backups/` | `hex-store::saves` |
 | | `tools/` (`realesrgan`, butler, `webview2`) | `components.rs`, `butler/tool.rs`, `webview_rt.rs` |
 | | `addons/` (packages, `state.json`, `.data/<id>.json`) | `hex-addons` |
@@ -577,7 +576,6 @@ Built in `hex-accounts` (vault, per-store clients, parsers); the window and comm
 | `sign_out` | `{source}` | `AccountInfo` (deletes the stored token AND the store's WebView profile folder, drops owned-only games of that store, emits `account-changed` + `library-changed`) |
 | `sync_account` | `{source}` | `AccountInfo` (re-fetches owned games with the stored token; refreshes the token first; emits `account-changed`, `library-changed`; expired token -> `state:"expired"`, owned games stay in the library) |
 | `open_store_download` | `{source}` | `null` (official download page in the default browser) |
-| `install_game` | `{id}` | the same as `install`, which the UI uses; also fine for games that are only owned |
 
 Event `account-changed`: payload `AccountInfo` (every state change, also during sync).
 
@@ -713,11 +711,12 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
 ## Hydra, custom games, monthly stats
 
 * **Hydra** (`hex-sources/src/hydra.rs`, `Source::Hydra`): read-only. The library lives in a LevelDB (`%APPDATA%\hydralauncher\hydra-db`, or
-  `hydralauncher-native\hydra-db` for the native rewrite; the newer one wins; on Linux and macOS the same folders below `~/.config` and `~/Library/Application Support`, never tried there). The scan copies the folder (without `LOCK`) to a scratch dir and
+  `hydralauncher-native\hydra-db` for the native rewrite; the newer one wins; on Linux and macOS the same folders below `~/.config` and `~/Library/Application Support`). The scan copies the folder (without `LOCK`) to a scratch dir and
   reads the copy with `rusty-leveldb`, so Hydra can stay open and its data is never written. Keys `!games!<shop>:<objectId>`, JSON values;
   only games with an existing `executablePath` and no `isDeleted` are imported. The id is `hydra:<shop>:<objectId>` (`hydra:steam:123` also
   gives the Steam appid for art). A stamp (file count, bytes, newest mtime) skips the re-read when nothing changed. Launch = the exe itself
-  (cwd = its folder) with the normal session tracking. No install button. The row appears only when Hydra is installed or has games;
+  (cwd = its folder) with the normal session tracking; on Linux and macOS Hydra's own link `hydralauncher://run?shop=..&objectId=..` instead, because most
+  of its games are Windows programs and Hydra knows their Wine or Proton (never tried on a real one). No install button. The row appears only when Hydra is installed or has games;
   `disabled_sources` switches it off like the others.
 * **CrossOver / Whisky** (macOS; `hex-platform/src/stores/bottles.rs` reads, `hex-sources/src/bottles.rs`, `Source::Crossover`): every bottle
   with a `drive_c` (CrossOver `~/Library/Application Support/CrossOver/Bottles/*`, Whisky `~/Library/Containers/com.isaacmarovitz.Whisky/Bottles/*`)
@@ -725,7 +724,7 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
   `crossover:<app>:<bottle>/steam/<appid>`, started through that Steam with `steam://rungameid/<id>`; the app id gives art and store data) and
   the Start Menu / Desktop `.lnk` shortcuts minus uninstallers, documents and store clients. Start: CrossOver `wine --bottle <name> start /unix <file>`,
   Whisky `env WINEPREFIX=<bottle> <Whisky wine64> start /unix <file>`. No install button; the row appears only with games.
-  `library_platforms` / `mac_compat` add `wine` (ProtonDB tier, cached `<appid>-proton.json`, 7 days) for Windows-only Steam apps; Home on
+  `library_platforms` adds `wine` (ProtonDB tier, cached `<appid>-proton.json`, 7 days) for Windows-only Steam apps; Home on
   macOS lists native games, installed ones and, once CrossOver is installed, platinum / gold ones; the info card shows "На Mac".
 * **Custom games** (`hex-store/src/custom.rs`, `hex-app/src/customgames.rs`): `.exe`, `.lnk` and `.url` (protocol links only) are added from the
   library "…" menu or by dropping files on the window (event `custom-drop` `{added[], rejected, confirm[]}`). Ids are `custom:<hash of the target>`. The title

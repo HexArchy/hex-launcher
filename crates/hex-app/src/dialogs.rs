@@ -168,6 +168,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_png_for_the_linux_clipboard_is_a_real_one() {
+        use hex_platform::desk::{png_of, Picture};
+        // more than one block of 65535 bytes
+        let (width, height) = (301, 97);
+        let rgb: Vec<u8> = (0..width * height * 3).map(|i| (i * 7 % 251) as u8).collect();
+        let png = png_of(&Picture { rgb: rgb.clone(), width, height }).unwrap();
+        let back = hex_store::images::decode_bytes(&png).unwrap().to_rgb8();
+        assert_eq!((back.width() as usize, back.height() as usize), (width, height));
+        assert!(back.into_raw() == rgb);
+        assert!(png_of(&Picture { rgb: vec![0; 5], width: 2, height: 1 }).is_none() && png_of(&Picture { rgb: vec![], width: 0, height: 0 }).is_none());
+    }
+
+    #[test]
     fn a_folder_shows_folders_and_only_the_wanted_files() {
         let d = std::env::temp_dir().join(format!("hex-pathlist-{}", std::process::id()));
         std::fs::create_dir_all(d.join("Games")).unwrap();

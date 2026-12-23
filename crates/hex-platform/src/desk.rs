@@ -49,6 +49,57 @@ pub struct Picture {
     pub height: usize,
 }
 
+/// The picture as an uncompressed PNG: for a pipe to a program next door, where size does not matter and speed does.
+pub fn png_of(p: &Picture) -> Option<Vec<u8>> {
+    let row = p.width.checked_mul(3)?;
+    let (w, h) = (u32::try_from(p.width).ok()?, u32::try_from(p.height).ok()?);
+    if w == 0 || h == 0 || p.rgb.len() != row.checked_mul(p.height)? {
+        return None;
+    }
+    // every row starts with its filter byte, 0: none
+    let mut raw = Vec::with_capacity(p.rgb.len() + p.height);
+    for r in p.rgb.chunks_exact(row) {
+        raw.push(0);
+        raw.extend_from_slice(r);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for part in raw.chunks(5552) {
+        for &x in part {
+            a += u32::from(x);
+            b += a;
+        }
+        (a, b) = (a % 65521, b % 65521);
+    }
+    let mut z = Vec::with_capacity(raw.len() + raw.len() / 65535 * 5 + 16);
+    z.extend([0x78, 0x01]);
+    let blocks = raw.chunks(65535);
+    let last = blocks.len() - 1;
+    for (i, c) in blocks.enumerate() {
+        let n = c.len() as u16;
+        z.push(u8::from(i == last));
+        z.extend(n.to_le_bytes());
+        z.extend((!n).to_le_bytes());
+        z.extend_from_slice(c);
+    }
+    z.extend(((b << 16) | a).to_be_bytes());
+
+    let table: [u32; 256] = std::array::from_fn(|n| (0..8).fold(n as u32, |c, _| if c & 1 == 1 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 }));
+    let mut head = Vec::with_capacity(13);
+    head.extend(w.to_be_bytes());
+    head.extend(h.to_be_bytes());
+    head.extend([8, 2, 0, 0, 0]);
+    let mut out = Vec::with_capacity(z.len() + 64);
+    out.extend(b"\x89PNG\r\n\x1a\n");
+    for (name, data) in [(b"IHDR", &head), (b"IDAT", &z), (b"IEND", &Vec::new())] {
+        let crc = name.iter().chain(data).fold(!0u32, |c, &x| table[((c ^ u32::from(x)) & 0xFF) as usize] ^ (c >> 8));
+        out.extend(u32::try_from(data.len()).ok()?.to_be_bytes());
+        out.extend(name);
+        out.extend_from_slice(data);
+        out.extend((!crc).to_be_bytes());
+    }
+    Some(out)
+}
+
 pub trait Clipboard: Send + Sync {
     fn support(&self) -> Support;
     /// Puts the file (for chats and the file manager) and, for a picture, its content (for editors) on the clipboard. `picture` is

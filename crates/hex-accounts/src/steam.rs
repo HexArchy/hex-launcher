@@ -86,6 +86,14 @@ pub fn parse_loginusers(text: &str) -> BTreeMap<String, (String, bool)> {
     out
 }
 
+/// Every sign-in and profile name the Steam client keeps on this PC.
+pub fn local_names(steam_root: &std::path::Path) -> Vec<String> {
+    let text = std::fs::read_to_string(steam_root.join("config").join("loginusers.vdf")).unwrap_or_default();
+    let Ok(root) = hex_sources::vdf::parse_text(&text) else { return Vec::new() };
+    let users = root.get("users").unwrap_or(&root);
+    users.children().iter().flat_map(|(_, u)| [u.get_str("AccountName"), u.get_str("PersonaName")]).flatten().map(str::to_string).collect()
+}
+
 /// Name shown as "в клиенте Steam: <name>": the most recent local account (no sign-in involved).
 pub fn local_persona(steam_root: &std::path::Path) -> Option<String> {
     let text = std::fs::read_to_string(steam_root.join("config").join("loginusers.vdf")).ok()?;

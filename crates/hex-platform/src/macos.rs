@@ -37,7 +37,7 @@ pub fn parts() -> Parts {
         paths: Arc::new(FixedPaths(paths)),
         launcher: Arc::new(OpenLauncher),
         display: Arc::new(Unsupported(Reason::NotOnThisOs)),
-        gamepad: gamepad(),
+        gamepad: Arc::new(hid::HidPads::default()),
         notifier: Arc::new(OsaNotifier),
         autostart: Arc::new(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) }),
         elevation: Arc::new(Unsupported(Reason::NotImplemented)),
@@ -55,15 +55,6 @@ pub fn parts() -> Parts {
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
         tray: Support::Full,
     }
-}
-
-#[cfg(feature = "hid")]
-fn gamepad() -> Arc<dyn GamepadIo> {
-    Arc::new(hid::HidPads::default())
-}
-#[cfg(not(feature = "hid"))]
-fn gamepad() -> Arc<dyn GamepadIo> {
-    Arc::new(Unsupported(Reason::NotImplemented))
 }
 
 // ---- folders, dialogs, clipboard -----------------------------------------------------------------------------------------------------
@@ -319,7 +310,6 @@ impl SystemInfo for MacSystem {
 
 // ---- gamepads ------------------------------------------------------------------------------------------------------------------------
 
-#[cfg(feature = "hid")]
 mod hid {
     use crate::caps::{GamepadIo, PadDevice, PadWriter, Support};
     use crate::error::{PlatformError, Result};

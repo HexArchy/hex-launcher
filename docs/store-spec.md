@@ -124,18 +124,14 @@ All commands `async fn x(app: AppHandle, ...) -> Result<T, String>`, work inside
 | command | args | returns |
 |---|---|---|
 | `shop_home` | `{}` | `StoreHome` (cached-first: returns what is on disk at once; refresh in background emits `shop-changed`) |
-| `shop_free` | `{}` | `FreeGame[]` |
-| `shop_deals` | `{}` | `Deal[]` |
 | `shop_search` | `{ term: string }` | `StoreItem[]` (Steam storesearch in the region, `ownership` filled, max 12, term >= 2 chars) |
 | `shop_page` | `{ key: string, title?: string }` | `StorePage` (`key` = `steam:<appid>`; for `gog:`/`epic:` keys: title-driven, fields `steam`/`low` null) |
-| `shop_wishlist` | `{}` | `WishItem[]` |
 | `shop_wishlist_add` | `{ key: string, title: string }` | `WishItem` |
 | `shop_wishlist_remove` | `{ key: string }` | `()` |
 | `shop_wishlist_import_steam` | `{}` | `{ added: number, total: number, status: 'ok'|'notSignedIn'|'privateOrEmpty'|'failed' }` (steamid from `steam_id`; owned games are skipped) |
 | `shop_get_settings` / `shop_set_settings` | `{}` / `{ settings: ShopSettings }` | `ShopSettings` (region normalised to 2 uppercase letters, offered list and Steam currency per country = `offers::STEAM_REGIONS`, mirrored in `ui/js/regions.js`; a first start takes the computer's country when it is in that list; `currency` empty or 3 letters; changing the region clears nothing, caches are keyed by region) |
 | `shop_open_external` | `{ url: string }` | `()` — only `https://` URLs whose host is in {`store.epicgames.com`, `store.steampowered.com`, `www.gog.com`, `plati.market`, `plati.io`}; opens with `state.launch.run_untracked(&LaunchCmd::uri(url))` (same path as `open_store_download`) |
 | `shop_rates` | `{}` | `{ date, fetchedAt, perRub: { [code]: number } } \| null` (CBR, RUB per unit; the "show prices in" setting converts with it in the UI) |
-| `shop_badge` | `{}` | `boolean` (cheap, cache only) |
 | `shop_mark_seen` | `{}` | `()` clears the badge (called when the Store tab is opened) |
 
 Events (`app.emit`): `shop-changed` (payload `{ what: 'home'|'wishlist'|'free'|'badge' }`), `shop-badge` (payload `boolean`).

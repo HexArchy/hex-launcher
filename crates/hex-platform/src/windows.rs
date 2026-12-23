@@ -192,13 +192,6 @@ impl Paths for WinPaths {
     fn data_dir(&self) -> PathBuf {
         self.data.clone()
     }
-    /// Caches stay inside the data root on Windows (today's layout).
-    fn cache_dir(&self) -> PathBuf {
-        self.data.clone()
-    }
-    fn log_dir(&self) -> PathBuf {
-        self.data.join("logs")
-    }
     fn close_to_others(&self, dir: &Path) -> Result<()> {
         // a user profile is closed already; a portable folder on another drive is open to everybody
         if self.home_dir().is_some_and(|h| dir.starts_with(h)) {

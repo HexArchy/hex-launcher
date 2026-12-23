@@ -242,8 +242,10 @@ struct Finds {
     wiki: Option<Pcgw>,
 }
 
-fn find(app: &AppHandle, c: &Ctx, g: &GameCfg) -> Finds {
-    let mut out = Finds { wiki: c.appid.and_then(|a| crate::extras::pcgw_for(app, a)), ..Default::default() };
+/// `ask` false: the wiki is not asked, only what is known already counts.
+fn find(app: &AppHandle, c: &Ctx, g: &GameCfg, ask: bool) -> Finds {
+    let wiki = c.appid.and_then(|a| if ask { crate::extras::pcgw_for(app, a) } else { crate::extras::pcgw_cached(app, a) });
+    let mut out = Finds { wiki, ..Default::default() };
     let mut add = |loc: Loc, by: &'static str| {
         let Ok(loc) = c.guard.check(&loc) else { return };
         if !out.places.iter().any(|p| p.loc.same(&loc)) {
@@ -401,7 +403,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
     }
     let c = cfg();
     let g = c.games.get(id).cloned().unwrap_or_default();
-    let f = find(app, &ctx, &g);
+    let f = find(app, &ctx, &g, true);
     let places = f
         .places
         .iter()
@@ -461,7 +463,9 @@ fn backup_now(app: &AppHandle, id: &str, kind: Kind, allow_large: bool) -> Resul
     let ctx = context(app, id).map_err(SaveError::Io)?;
     let c = cfg();
     let g = c.games.get(id).cloned().unwrap_or_default();
-    let locs = wanted(&find(app, &ctx, &g));
+    // after a session of a hidden game nothing about it is sent
+    let ask = kind != Kind::Auto || !ctx.game.hidden;
+    let locs = wanted(&find(app, &ctx, &g, ask));
     let req = Request { game_id: id, title: &ctx.game.title, kind, locs: &locs, keep: c.keep as usize, allow_large: allow_large || g.large_ok };
     match store().backup(&req, &ctx.guard, &Env { free: &free, may_write: &|| !running(app, &ctx), fault: &no_fault }) {
         Ok(Outcome::Done(m)) => {
@@ -551,7 +555,7 @@ pub async fn saves_settings() -> CmdResult<SavesSettings> {
 pub async fn saves_place(app: AppHandle, id: String, key: String, what: String) -> CmdResult<()> {
     blocking(move || {
         let ctx = context(&app, &id)?;
-        let f = find(&app, &ctx, &cfg().games.get(&id).cloned().unwrap_or_default());
+        let f = find(&app, &ctx, &cfg().games.get(&id).cloned().unwrap_or_default(), true);
         let p = f.places.iter().find(|p| key_of(&p.loc) == key).ok_or("unknown place")?;
         match what.as_str() {
             "open" => crate::platform::get().launcher().open_path(&p.loc.dir).map_err(|e| e.to_string()),

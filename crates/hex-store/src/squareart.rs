@@ -695,6 +695,8 @@ struct Job {
     family: bool,
     /// Latest play or arrival among the copies; recent games come first in the network phase.
     recent: i64,
+    /// Only copies the user added by hand: their name goes out once, not again every month.
+    own: bool,
     /// No usable wide background (none, or a small one): a store lookup is due.
     needs_hero: bool,
 }
@@ -771,6 +773,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             cover: None,
             family: false,
             recent: 0,
+            own: true,
             needs_hero: true,
         });
         if let Some(d) = steam_dir {
@@ -780,6 +783,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
         }
         j.family |= id.starts_with("thirdparty:");
         j.installed |= installed;
+        j.own &= g.source == hex_core::Source::Custom;
         j.recent = j.recent.max(g.last_played.unwrap_or(0)).max(g.added_at.unwrap_or(0));
         let wide = g.heroes.iter().any(|h| h.kind != crate::heroes::KIND_SHOT && h.width >= 1280)
             || (g.heroes.is_empty() && g.hero.as_deref().and_then(|p| image::image_dimensions(p).ok()).is_some_and(|(w, _)| w >= 1280));
@@ -880,6 +884,16 @@ fn flush(store: &SharedStore, on_change: &(dyn Fn() + Sync)) {
 
 fn has_store_hero(dir: &Path) -> bool {
     crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| dir.join(format!("{s}.{e}")).is_file()))
+}
+
+/// The game's name may go to a store now (see [`crate::Store::may_send_title`]).
+fn may_ask(store: &SharedStore, j: &Job) -> bool {
+    store.lock().is_ok_and(|st| st.may_send_title(&j.ids))
+}
+
+/// A title miss remembered under `key`: not asked again for a while, for a game added by hand never again.
+fn asked(store: &SharedStore, j: &Job, key: &str, opts: &Options) -> bool {
+    recently_failed(store, key, opts) || (j.own && !opts.refresh && store.lock().is_ok_and(|st| st.art_failed_at(key).is_some()))
 }
 
 /// A miss remembered under `key` that is not old enough to ask again (always false on a refresh).
@@ -993,7 +1007,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     // misses to remember, not saved yet
     let mut unsaved = false;
     'jobs: for j in &jobs {
-        if j.composed_only {
+        if j.composed_only || !may_ask(store, j) {
             continue;
         }
         for (file, prefix) in [(XBOX, "sqx"), (PSN, "sqp")] {
@@ -1002,7 +1016,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                 continue 'jobs;
             }
             let fkey = format!("{prefix}:{}", j.key);
-            if recently_failed(store, &fkey, opts) {
+            if asked(store, j, &fkey, opts) {
                 continue;
             }
             let q = store_query(&j.title);
@@ -1072,7 +1086,7 @@ fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
     }
     let mut changed = false;
     for (j, native) in due {
-        let Some(url) = urls.get(native) else { continue };
+        let Some(url) = urls.get(native).filter(|_| store.lock().is_ok_and(|st| st.may_fetch_art(&j.ids))) else { continue };
         // the picture's address is part of the key: a new cover is tried at once
         let fkey = format!("itch:{url}");
         if recently_failed(store, &fkey, opts) {
@@ -1112,13 +1126,13 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
     'hero: for j in jobs.iter().filter(|j| {
         j.needs_hero && !j.composed_only && (!opts.heroes_only || ((j.installed || j.recent > 0) && !j.ids.iter().any(|i| i.starts_with("steam:"))))
     }) {
-        if has_store_hero(&j.dir) {
+        if has_store_hero(&j.dir) || !may_ask(store, j) {
             continue;
         }
         let q = store_query(&j.title);
         for (stem, prefix) in [(crate::heroes::STORE_HERO_FILES[0], "hx"), (crate::heroes::STORE_HERO_FILES[1], "hp")] {
             let fkey = format!("{prefix}:{}", j.key);
-            if recently_failed(store, &fkey, opts) {
+            if asked(store, j, &fkey, opts) {
                 continue;
             }
             let found = if prefix == "hx" { lookup_xbox_hero(net, &q, j.family, opts.delay) } else { lookup_psn_hero(net, &q, opts.delay) };
@@ -1518,6 +1532,35 @@ mod tests {
         assert_eq!(net.calls.lock().unwrap().len(), n);
         let st2 = Store::open(Paths::new(d.join("data"))).unwrap();
         assert!(st2.art("steam:10").unwrap().square.as_deref().is_some_and(|p| p.ends_with(XBOX)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn hidden_games_and_switched_off_titles_are_composed_here_and_asked_nowhere() {
+        let (d, store) = setup("hidden");
+        let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: false });
+        let opts = Options { delay: Duration::ZERO, network: true, refresh: false, heroes: true, heroes_only: false };
+        let asked = || std::mem::take(&mut *net.calls.lock().unwrap());
+        store.lock().unwrap().set_hidden("steam:10", true).unwrap();
+        run_pass(&store, Some(net.clone()), &opts, &|| {});
+        let urls = asked();
+        assert!(urls.iter().any(|u| u.contains("Nameless")) && !urls.iter().any(|u| u.contains("Hades")), "{urls:?}");
+        assert!(store.lock().unwrap().game("steam:10").unwrap().square.is_some(), "still composed from what is on disk");
+        // the switch for titles, with the game shown again
+        let set = |f: &dyn Fn(&mut hex_core::Settings)| {
+            let mut st = store.lock().unwrap();
+            let mut s = st.settings();
+            f(&mut s);
+            st.set_settings(s).unwrap();
+        };
+        store.lock().unwrap().set_hidden("steam:10", false).unwrap();
+        set(&|s| s.art_by_title = false);
+        run_pass(&store, Some(net.clone()), &opts, &|| {});
+        run_pass(&store, Some(net.clone()), &Options { heroes_only: true, ..opts.clone() }, &|| {});
+        assert!(asked().is_empty());
+        set(&|s| s.art_by_title = true);
+        run_pass(&store, Some(net.clone()), &opts, &|| {});
+        assert!(asked().iter().any(|u| u.contains("Hades")));
         let _ = std::fs::remove_dir_all(&d);
     }
 

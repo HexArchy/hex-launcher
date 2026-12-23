@@ -8,7 +8,7 @@ import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 import { shortageOf, shortageText } from './room.js';
-import { askText, isAskOpen } from './parts/ask.js';
+import { askText, askReview, isAskOpen } from './parts/ask.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
@@ -86,15 +86,22 @@ export async function saveDiag(anchor = null) {
 }
 
 let reporting = false;
-/** "Сообщить о баге": asks what happened and sends it with the diagnostics, only on this press. */
-export async function reportBug() {
+/** "Сообщить о баге": asks what happened, shows everything that would go, and sends that on the user's press. Back from the report returns to the text. */
+export async function reportBug(typed = '') {
   if (reporting) return;
-  const text = await askText({ title: t('bug.title'), hint: t('bug.hint'), placeholder: t('bug.ph'), okLabel: t('bug.send'), maxLength: 2000 });
-  if (!text) return;
   reporting = true;
-  toast(t('bug.sending'));
   try {
-    const id = await api.sendBugReport(text, true);
+    let text = typed, how = null, first = !!typed;
+    while (!how) {
+      if (!first) text = await askText({ title: t('bug.title'), hint: t('bug.hint'), placeholder: t('bug.ph'), okLabel: t('bug.next'), maxLength: 2000, value: text });
+      if (!text) return;
+      first = false;
+      const p = await api.bugReportPreview();
+      how = await askReview({ title: t('bug.check'), hint: t('bug.checkHint'), text: `${text}\n\n${p.version} · ${p.os}\n\n${p.diagnostics}`,
+        buttons: [[t('bug.send'), 'all'], [t('bug.sendText'), 'text']], backLabel: t('bug.back') });
+    }
+    toast(t('bug.sending'));
+    const id = await api.sendBugReport(text, how === 'all');
     toast(t('bug.sent', { id: id ? '#' + id.slice(-6) : '' }));
   } catch (e) {
     console.error(e);
