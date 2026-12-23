@@ -280,7 +280,7 @@ fn live(f: impl FnOnce(&mut Status)) {
 
 fn suggestions() -> Vec<PathBuf> {
     let home = PathBuf::from(backup::home());
-    let env = ["OneDriveConsumer", "OneDrive", "OneDriveCommercial"].iter().filter_map(|k| std::env::var_os(k)).map(PathBuf::from);
+    let env = ["OneDriveConsumer", "OneDrive", "OneDriveCommercial"].iter().filter_map(std::env::var_os).map(PathBuf::from);
     let usual =
         ["OneDrive", "Dropbox", "Google Drive", "Nextcloud", "Syncthing", "Sync", "Library/Mobile Documents/com~apple~CloudDocs"].iter().map(|n| home.join(n));
     let mut out: Vec<PathBuf> = Vec::new();
