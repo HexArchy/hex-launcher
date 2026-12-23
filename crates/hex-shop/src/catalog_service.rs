@@ -43,6 +43,7 @@ impl ShopService {
             .map(|r| steam::to_price(r, ctx, at, stale));
         let mut item = steam_item(g.id, &g.name, price, owned, wl.contains(&key));
         item.free = g.free && !g.coming_soon && item.price.is_none();
+        item.release_by = g.release_by.clone();
         if let Some(u) = catalog::tile_image(&g.art) {
             item.image = Some(u.clone());
         }
@@ -212,6 +213,7 @@ impl ShopService {
             score_count: g.score_count,
             release_at: g.release_at,
             release_text: if g.release_at.is_none() { g.release_text.clone() } else { None },
+            release_by: g.release_by.clone(),
             coming_soon: g.coming_soon,
             ru: RuSupport { interface: g.ru_interface, voice: g.ru_voice, subtitles: g.ru_subs },
             languages,
