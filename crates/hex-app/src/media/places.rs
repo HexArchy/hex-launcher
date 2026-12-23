@@ -65,7 +65,7 @@ fn os() -> Found {
 
 #[cfg(windows)]
 fn utf16_path(bytes: &[u8]) -> Option<PathBuf> {
-    let w: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect();
+    let w: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect();
     let p = PathBuf::from(String::from_utf16(&w).ok()?);
     p.is_absolute().then_some(p)
 }

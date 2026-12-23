@@ -15,7 +15,7 @@ const PIECE: u64 = 2 * 1024 * 1024;
 /// Prunes on the first new file of a run and on every 64th after it.
 pub fn prune_sometimes(dir: &Path) {
     static MADE: AtomicUsize = AtomicUsize::new(0);
-    if MADE.fetch_add(1, Ordering::Relaxed) % 64 == 0 {
+    if MADE.fetch_add(1, Ordering::Relaxed).is_multiple_of(64) {
         hex_store::images::prune_thumbs(dir, THUMBS_MAX);
     }
 }

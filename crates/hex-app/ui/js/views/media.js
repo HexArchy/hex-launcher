@@ -30,7 +30,7 @@ export function mountMedia(root) {
   let direct = null, viewerOnly = false;   // direct: the file to open at once; closing that viewer closes the whole overlay
   let onTop = false;     // the grouping button has the focus, not the tiles
   let emptyRun = null;
-  const grid = createMediaGrid({ scroll, space, caption: (it) => [only ? '' : gameTitle(it), whenText(it.at)].filter(Boolean).join('  ·  ') });
+  const grid = createMediaGrid({ scroll, space, caption: (it) => [only || group === 'game' ? '' : gameTitle(it), whenText(it.at)].filter(Boolean).join('  ·  ') });
 
   const mine = () => (!data ? [] : only ? data.items.filter((i) => i.game === only) : data.items);
 

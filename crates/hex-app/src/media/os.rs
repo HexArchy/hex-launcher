@@ -37,7 +37,7 @@ mod win {
         out.extend([0u8; 16]);
         for y in (0..h).rev() {
             let line = &rgb[y * w * 3..(y + 1) * w * 3];
-            out.extend(line.chunks_exact(3).flat_map(|p| [p[2], p[1], p[0]]));
+            out.extend(line.as_chunks::<3>().0.iter().flat_map(|p| [p[2], p[1], p[0]]));
             out.resize(out.len() + row - w * 3, 0);
         }
         out

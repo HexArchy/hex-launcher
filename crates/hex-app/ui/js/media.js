@@ -115,12 +115,14 @@ function still(it) {
     timer = setTimeout(() => rej(new Error('timeout')), 8000);
     v.onerror = () => rej(new Error('video'));
     v.onloadeddata = () => { v.onloadeddata = null; v.currentTime = Math.min(1, (v.duration || 0) / 3); };   // the first frame is often black
-    v.onseeked = () => {
+    const draw = () => {
       const w = 512, c = document.createElement('canvas');
       c.width = w; c.height = Math.max(1, Math.round(w * v.videoHeight / Math.max(1, v.videoWidth)));
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
       c.toBlob((b) => (b ? res(b) : rej(new Error('canvas'))), 'image/jpeg', 0.8);
     };
+    // "seeked" can come before the new frame is there: drawn then, the still is black
+    v.onseeked = () => { const late = setTimeout(draw, 400); if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => { clearTimeout(late); draw(); }); };
     v.src = imgUrl(it.path);
   }).finally(() => { clearTimeout(timer); v.onerror = v.onseeked = v.onloadeddata = null; v.removeAttribute('src'); v.load(); });
 }
