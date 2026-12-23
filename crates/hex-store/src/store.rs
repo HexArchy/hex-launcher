@@ -422,6 +422,8 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    /// See [`Store::take_unused_art`].
+    unused_art: AtomicBool,
     /// See [`Store::change_count`].
     changes: AtomicU64,
     /// The last multi-select change, for its undo (see `batch`; not persisted).
@@ -454,6 +456,7 @@ impl Store {
             cover_checks: checks.checks.into_iter().filter(|c| c.1.header.is_some()).collect(),
             rev: 0,
             dirty: AtomicBool::new(false),
+            unused_art: AtomicBool::new(false),
             changes: AtomicU64::new(0),
             last_batch: None,
         })
@@ -1103,7 +1106,7 @@ impl Store {
         }
         if n > 0 {
             self.save_library()?;
-            self.drop_unused(&edits);
+            self.note_unused(&edits);
         }
         Ok(n)
     }
