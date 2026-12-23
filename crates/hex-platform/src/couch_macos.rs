@@ -59,7 +59,7 @@ impl PowerControl for MacPower {
 
 pub struct MacStatus;
 
-/// ` -InternalBattery-0 (id=123)	62%; charging; 1:10 remaining present: true`
+/// ` -InternalBattery-0 (id=123)  62%; charging; 1:10 remaining present: true`
 pub fn parse_pmset(text: &str) -> Option<Battery> {
     let line = text.lines().find(|l| l.contains("InternalBattery"))?;
     let (before, after) = line.split_once('%')?;

@@ -663,7 +663,7 @@ mod content_id_launch {
         let inst = games.join("Mass Effect").join("__Installer");
         std::fs::create_dir_all(&user).unwrap();
         std::fs::create_dir_all(&inst).unwrap();
-        std::fs::write(user.join("user_123.ini"), format!("user.downloadinplacedir={}\\\n", games.display())).unwrap();
+        std::fs::write(user.join("user_123.ini"), format!("user.downloadinplacedir={}{}\n", games.display(), std::path::MAIN_SEPARATOR)).unwrap();
         // UTF-16 installer data without a title: the folder name is the title
         let xml: Vec<u8> = [0xFF, 0xFE]
             .into_iter()

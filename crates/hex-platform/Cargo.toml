@@ -64,6 +64,8 @@ libc = "0.2"
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "crypto-rust", "async-io"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# the ordinary "quit" for apps and the text size / contrast settings (same objc2 family Tauri already pulls in)
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication"] }
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # DualSense / DualShock 4 output reports over IOKit (hidapi builds its C part with the Xcode toolchain).
 hidapi = { version = "2", default-features = false, optional = true }

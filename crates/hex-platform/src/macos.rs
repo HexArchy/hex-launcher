@@ -60,6 +60,12 @@ fn gamepad() -> Arc<dyn GamepadIo> {
 
 pub struct OpenLauncher;
 
+/// False when the pid is no app that takes a quit request. Needs no Automation permission, unlike an AppleScript `quit`.
+fn quit_app(pid: u32) -> bool {
+    use objc2_app_kit::NSRunningApplication;
+    i32::try_from(pid).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier).is_some_and(|a| a.terminate())
+}
+
 /// `ps -axww -o pid=,comm=` lines: `  412 /Applications/Steam.app/Contents/MacOS/steam_osx`.
 pub fn parse_ps(text: &str) -> Vec<ProcInfo> {
     text.lines()
@@ -108,8 +114,11 @@ impl ProcessLauncher for OpenLauncher {
             unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,comm="], Duration::from_secs(5)).ok_or_else(|| PlatformError::Other("ps failed".into()))?;
         Ok(parse_ps(&text))
     }
+    /// Apps get the same request as Cmd+Q sends (they may save and ask); programs without one get SIGTERM.
     fn close_gracefully(&self, pids: &[u32]) -> Result<usize> {
-        Ok(unix::signal(pids, libc::SIGTERM))
+        let me = std::process::id();
+        let (apps, plain): (Vec<u32>, Vec<u32>) = pids.iter().filter(|p| **p > 1 && **p != me).partition(|p| quit_app(**p));
+        Ok(apps.len() + unix::signal(&plain, libc::SIGTERM))
     }
     fn terminate(&self, pids: &[u32]) -> Result<usize> {
         Ok(unix::signal(pids, libc::SIGKILL))
