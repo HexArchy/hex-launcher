@@ -5,7 +5,6 @@ import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
-import { openStats, openTrophies } from '../open.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
@@ -93,8 +92,7 @@ export function mountLibrary(root) {
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
-      { label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }, { label: t('lib.rescan'), run: () => refresh() },
-      { label: t('set.cat.stats'), sep: true, run: () => openStats() }, { label: t('set.cat.trophies'), run: () => openTrophies() }], { title: t('lib.more') });
+      { label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }, { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);

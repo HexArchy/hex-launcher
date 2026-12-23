@@ -4,8 +4,8 @@
 // library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, homeGames, homeRows, pinnedGames, SPECIAL_LIB } from '../state.js';
-import { isPinned, startPinMove, stepPin, endPinMove } from '../homeprefs.js';
+import { state, set, subscribe, homeGames, homeRows, SPECIAL_LIB } from '../state.js';
+import { isPinned, stepPin, endPinMove } from '../homeprefs.js';
 import { play } from '../actions.js';
 import { t, plural } from '../i18n.js';
 import { createRow } from './row.js';
@@ -22,7 +22,7 @@ export function mountHome(root) {
     onActivate: (i) => { if (!state.homeMove) activate(i); },
     onMenu: (i, e) => { if (state.homeMove) { endPinMove(); return; } focusIndex(i); const g = entries[i].game; openMenu(null, g ? menuOf(g) : libMenu(), { at: { x: e.clientX, y: e.clientY } }); },
   });
-  const menuOf = (g) => gameMenuItems(g, { page: () => openPage(g.id), ...(isPinned(g.id) && pinnedGames().length > 1 ? { onMove: () => startPinMove(g.id) } : {}) });
+  const menuOf = (g) => gameMenuItems(g, { page: () => openPage(g.id) });
   /** The library tile's own menu: what is about all the games rather than one. */
   const libMenu = () => [{ label: t('hint.open'), run: () => set({ screen: 'library' }) }, ...(state.games.length ? [{ label: t('wp.title'), run: openWhatPlay }] : []), { label: t('set.cat.stats'), run: () => openStats() }, { label: t('set.cat.trophies'), run: () => openTrophies() }];
   const badge = h('span', { class: 'badge' });

@@ -232,6 +232,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ask-box h2 { font-size: calc(48 * var(--ut)); font-weight: 600; }
 .ask-box p { font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.4; color: var(--text-dim); }
 .ask-input { height: calc(100 * var(--u)); padding: 0 calc(36 * var(--u)); border-radius: calc(26 * var(--u)); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: calc(34 * var(--ut)); outline: none; }
+.ask-input.area { height: auto; padding: calc(24 * var(--u)) calc(36 * var(--u)); line-height: 1.4; resize: none; }
 .ask-input.focus, .ask-input:focus { border-color: #fff; background: rgba(255, 255, 255, .14); }
 .ask-btns { display: flex; gap: calc(24 * var(--u)); justify-content: flex-end; margin-top: calc(10 * var(--u)); }
 .ask-btns .cbtn { background: rgba(255, 255, 255, .12); }
