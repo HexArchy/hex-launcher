@@ -254,6 +254,11 @@ impl Prefs {
         }
         persist::write_json_atomic(&self.path, &*f).map_err(|e| e.to_string())
     }
+    /// Reads the file again (a failed restore has put the old one back).
+    pub fn reload(&self) -> Result<(), String> {
+        *self.lock() = persist::read_json::<PrefFile>(&self.path).map_err(|e| e.to_string())?.unwrap_or_default();
+        Ok(())
+    }
     /// For backups: replace everything.
     pub fn replace(&self, games: BTreeMap<String, Pref>) -> Result<(), String> {
         let mut f = self.lock();
