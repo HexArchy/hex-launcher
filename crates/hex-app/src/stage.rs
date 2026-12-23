@@ -904,6 +904,12 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                         crate::diag::note(&format!("stage {id}: that window brought to the front: {}", win::is_foreground(w)));
                     }
                     step_down(&app, Some(w));
+                    // the store's own question can be answered with the pad; a pre-launcher belongs to the game and is left alone
+                    if !matches!(k, PreKind::Known | PreKind::Generic) && win::is_foreground(w) {
+                        if let Some(s) = crate::prompts::source_of(&id) {
+                            crate::padmouse::allow(&app, s);
+                        }
+                    }
                     keep_at = Instant::now();
                 }
                 PreStep::Keep(w) => {

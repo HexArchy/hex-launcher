@@ -31,6 +31,7 @@ mod macpads;
 mod mcp;
 mod media;
 mod notify;
+mod padmouse;
 mod platform;
 mod prepare;
 mod profiles;
@@ -709,6 +710,9 @@ fn main() {
             social::social_set,
             haptics::haptic,
             haptics::haptic_status,
+            padmouse::pad_mouse_view,
+            padmouse::pad_mouse_ask,
+            padmouse::pad_is_ours,
             vibepollo::vibepollo_status,
             vibepollo::vibepollo_add,
             vibepollo::vibepollo_remove,
