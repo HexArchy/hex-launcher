@@ -56,6 +56,10 @@ impl Loaded {
     }
 }
 
+fn read_cfg(root: &Path) -> Cfg {
+    persist::read_json_lenient::<Cfg>(&root.join("media.json")).ok().and_then(|r| r.0).unwrap_or_default()
+}
+
 pub struct Media {
     root: PathBuf,
     cfg: Mutex<Cfg>,
@@ -69,7 +73,11 @@ pub struct Media {
 impl Media {
     pub fn open(app: &AppHandle) -> Media {
         let root = app.state::<AppState>().store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|e| e.into_inner().paths().root.clone());
-        let cfg = persist::read_json_lenient::<Cfg>(&root.join("media.json")).ok().and_then(|r| r.0).unwrap_or_default();
+        Media::open_at(root)
+    }
+
+    pub fn open_at(root: PathBuf) -> Media {
+        let cfg = read_cfg(&root);
         Media { root, cfg: Mutex::new(cfg), loaded: RwLock::default(), scanned: Mutex::new(None), scanning: AtomicBool::new(false), walk: Mutex::new(()) }
     }
 
@@ -80,6 +88,18 @@ impl Media {
         persist::write_json_atomic(&self.root.join("media.json"), &next).map_err(err)?;
         *c = next;
         Ok(r)
+    }
+
+    /// Chosen backgrounds, for backups.
+    pub fn chosen(&self) -> BTreeMap<String, PathBuf> {
+        self.cfg.lock().unwrap_or_else(PoisonError::into_inner).backdrops.clone()
+    }
+    /// Pictures that are no longer named stay in the folder: an automatic backup may still name them.
+    pub fn replace_chosen(&self, all: BTreeMap<String, PathBuf>) -> CmdResult<()> {
+        self.edit(|c| c.backdrops = all)
+    }
+    pub fn reload(&self) {
+        *self.cfg.lock().unwrap_or_else(PoisonError::into_inner) = read_cfg(&self.root);
     }
 
     fn loaded(&self) -> Arc<Loaded> {
@@ -95,7 +115,7 @@ impl Media {
     fn thumbs(&self) -> PathBuf {
         self.root.join("media-thumbs")
     }
-    fn backdrops(&self) -> PathBuf {
+    pub fn backdrops(&self) -> PathBuf {
         self.root.join("backdrops")
     }
 
