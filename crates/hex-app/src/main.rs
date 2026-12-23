@@ -12,6 +12,7 @@ mod details;
 mod devenv;
 mod diag;
 mod display;
+mod downloads;
 mod extras;
 mod friends;
 mod gamelookup;
@@ -21,6 +22,7 @@ mod images;
 mod launchopts;
 mod macpads;
 mod mcp;
+mod media;
 mod notify;
 mod platform;
 mod prepare;
@@ -40,6 +42,7 @@ mod trophies;
 mod updater;
 mod vibepollo;
 mod webview_block;
+mod webview_policy;
 mod webview_rt;
 mod wikiinfo;
 mod winstate;
@@ -60,16 +63,20 @@ fn nav_allowed(url: &tauri::Url) -> bool {
 /// Builds the main window, trying the known WebView2 workarounds in turn. Exits the process with an explanation when none works.
 fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig, root: &std::path::Path, dev: bool) -> tauri::WebviewWindow {
     diag::step("creating window (WebView2)");
+    let forbidden = webview_policy::forbidden();
     // a registry block on msedgewebview2.exe (debloat tools) breaks every way below: offer to lift it first
     let blocks = webview_block::find();
     if !blocks.is_empty() {
         diag::step(&format!("IFEO blocks found: {blocks:?}"));
-        webview_block::offer_fix(&blocks);
+        if forbidden.is_none() {
+            webview_block::offer_fix(&blocks);
+        }
     }
     // Windows only, the other systems use their own WebKit. With no WebView2 at all, install it now
     // through Microsoft's signed bootstrapper, with a progress window.
     let mut repaired = false;
     if cfg!(windows)
+        && forbidden.is_none()
         && tauri::webview_version().is_err()
         && webview_rt::system_version().is_none()
         && !webview_rt::preferred()
@@ -99,6 +106,7 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
     // without the Chromium sandbox (it cannot start under the built-in Administrator or with UAC switched off).
     // The way that worked is remembered in <data>\webview-mode.txt and tried first next time.
     type Way = (Option<std::path::PathBuf>, bool);
+    let failures = std::cell::RefCell::new(Vec::<String>::new());
     let attempt = |ways: &[Way]| -> (Option<(tauri::WebviewWindow, Way)>, String) {
         let mut last_err = String::new();
         for (i, (dir, no_sandbox)) in ways.iter().enumerate() {
@@ -133,6 +141,7 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
                 }
                 Err(e) => {
                     last_err = e.to_string();
+                    failures.borrow_mut().push(last_err.clone());
                     diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
                 }
             }
@@ -166,7 +175,19 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
             last_err = format!("{e}\n\n{report}");
         }
     }
-    if cfg!(windows) && built.is_none() && !using_fixed && !repaired {
+    if let (None, Some(why)) = (&built, forbidden) {
+        // no dialog either: nobody is there to close it
+        let msg = format!("cannot open the window, and the WebView2 runtime is left alone ({why}): {last_err}");
+        diag::step(&msg);
+        eprintln!("{msg}");
+        std::process::exit(1);
+    }
+    // A working runtime is not reinstalled because of a window, profile or memory problem.
+    let runtime_at_fault = webview_policy::runtime_at_fault(tauri::webview_version().is_ok(), &failures.borrow());
+    if built.is_none() && !runtime_at_fault {
+        diag::step("all ways failed, but not because of the WebView2 runtime: no repair");
+    }
+    if cfg!(windows) && built.is_none() && runtime_at_fault && !using_fixed && !repaired {
         // Repair the system runtime (re-run Microsoft's installer), then the usual ways once more.
         diag::step("all ways failed: repairing the system WebView2");
         diag::set_busy(true);
@@ -176,7 +197,7 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
         let (b, _) = attempt(&[(Some(profile.clone()), false), (latin.clone().or(Some(profile.join("nosandbox"))), true)]);
         built = b;
     }
-    if cfg!(windows) && built.is_none() && !using_fixed {
+    if cfg!(windows) && built.is_none() && runtime_at_fault && !using_fixed {
         // Last resort: Microsoft's Fixed Version runtime (downloaded once, automatically, with a progress window).
         let dir = match webview_rt::fixed_dir() {
             Some(d) => Some(d),
@@ -259,6 +280,7 @@ fn main() {
     }
     let context = tauri::generate_context!();
     devenv::init(&context.config().identifier);
+    webview_policy::init(&context.config().identifier);
     if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) && !vibepollo::instance_running(&context.config().identifier) {
         return; // nothing to close: never start the app just to quit it
     }
@@ -302,6 +324,7 @@ fn main() {
             diag::step("data open");
             setup::heal_autostart();
             app.manage(state);
+            app.manage(media::Media::open(app.handle()));
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the base data root,
             // shared by all profiles together with the logs and the window position.
             let root = hex_store::Paths::default_root();
@@ -380,6 +403,7 @@ fn main() {
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             friends::start_background(app.handle());
+            downloads::start_background(app.handle());
             vibepollo::start_pad_watch(app.handle());
             haptics::configure(&boot_settings);
             updater::start(app.handle());
@@ -393,6 +417,11 @@ fn main() {
             stage::stage_begin,
             stage::stage_handoff,
             stage::stage_end,
+            downloads::downloads_view,
+            downloads::downloads_stores,
+            downloads::downloads_plan,
+            downloads::downloads_request,
+            downloads::downloads_clear,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,
@@ -436,6 +465,10 @@ fn main() {
             commands::create_collection,
             commands::delete_collection,
             commands::set_in_collection,
+            commands::save_smart_collection,
+            commands::delete_smart_collection,
+            commands::update_games,
+            commands::undo_update_games,
             copies::game_copies,
             copies::set_preferred_copy,
             copies::separate_copy,
@@ -557,8 +590,15 @@ fn main() {
             customgames::art_candidates,
             customgames::set_art_link,
             extras::get_pcgw,
-            extras::get_local_screenshots,
+            media::media_list,
+            media::media_game,
+            media::media_reveal,
+            media::media_copy,
+            media::media_poster,
+            media::media_backdrops,
+            media::media_set_backdrop,
             extras::get_hltb,
+            extras::library_hltb,
             extras::get_achievements,
             trophies::get_trophies,
             trophies::trophies_overview,

@@ -7,6 +7,7 @@ import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
 import { openLibraryFilters, loadGenres } from './libfilter.js';
 import { openStats } from './views/stats.js';
+import { openMedia } from './media.js';
 import { openWhatPlay } from './views/whatplay.js';
 import { openArrange } from './views/arrange.js';
 import { openStorage } from './views/storage.js';
@@ -54,7 +55,9 @@ export function applyHash() {
     const g = list[+b || 0];
     set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index: the library picks the first tile itself
     const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
-    if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: lf, libFocusId: null }));
+    if (flag('lfsmart') != null) loadGenres().then(() => { const s = state.smart[+flag('lfsmart') || 0]; if (s) set({ libFilter: { ...state.libFilter, smart: s.id }, libFocusId: null }); });   // &lfsmart=<n>: the n-th smart collection
+    if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null }));
+    if (flag('pick') != null) setTimeout(() => set({ sel: new Set(libraryGames().slice(0, +flag('pick') || 0).map((x) => x.id)) }), 600);   // &pick=3: choosing games, the first three marked
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // &sheet
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage
     if (flag('artpick') != null && g) setTimeout(() => import('./views/artpick.js').then((m) => m.openArtPick(g.id)), 1100);   // &artpick
@@ -66,6 +69,8 @@ export function applyHash() {
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'whatplay') { if (a) import('./ipc.js').then((m) => m.api.suggestGames({ minutes: +a || null, mode: b || 'any' }, 'english')).then(openWhatPlay); else openWhatPlay(); }   // #whatplay[/<minutes>[/continue|new]]
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
+  else if (view === 'downloads') set({ overlay: 'downloads' });   // #downloads (flags: dlnone, dlquiet, dlclosed)
+  else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null });   // #media[/<index of a game>] (flags: media10k, medianone, mediafail, mediascan)
   else if (view === 'storage') openStorage();   // #storage (mock flags: dskempty, dskfail, dskpaused; &room on game pages)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/<step>
   else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock, #friends/off

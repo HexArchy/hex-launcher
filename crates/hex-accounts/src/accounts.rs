@@ -23,6 +23,7 @@ pub fn card_sources() -> Vec<Source> {
             !matches!(
                 s,
                 Source::Custom
+                    | Source::Xbox
                     | Source::Hydra
                     | Source::Thirdparty
                     | Source::Heroic

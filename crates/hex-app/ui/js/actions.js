@@ -1,5 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
+import { installHere } from './downloads.js';
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
 import { toast } from './parts/toast.js';
@@ -167,6 +168,7 @@ export async function play(id, via = null, copy = null) {
 export async function install(id, { anyway = false } = {}) {
   const g = gameById(id);
   if (!g) return;
+  if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   const lack = anyway ? null : shortageOf(id);
   if (lack) {
     openMenu(document.querySelector('.screen.active .play') || document.body, [
@@ -398,6 +400,8 @@ export async function removeCollection(name) {
 
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
+/** Xbox / Store games are removed on their page in Windows settings. */
+export const canUninstall = (g) => canManage(g) || (!!g.installed && g.source === 'xbox');
 
 export async function verifyGame(id) {
   const g = gameById(id);
@@ -409,11 +413,11 @@ export async function verifyGame(id) {
 export function uninstallGame(id, anchor) {
   const g = gameById(id);
   if (!g) return;
-  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g) }], { title: t('uninstall.ask', { t: g.title }) });
+  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g) }], { title: t(g.source === 'xbox' ? 'uninstall.askWin' : 'uninstall.ask', { t: g.title }) });
 }
 
 async function doUninstall(g) {
-  try { await api.gameUninstall(g.id); toast(g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
+  try { await api.gameUninstall(g.id); toast(g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 

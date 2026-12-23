@@ -493,72 +493,6 @@ pub async fn get_pcgw(app: AppHandle, id: String) -> CmdResult<Option<Pcgw>> {
     tauri::async_runtime::spawn_blocking(move || pcgw_blocking(&app, &id)).await.map_err(|e| e.to_string())
 }
 
-// ------------------------------------------------------------------ local Steam screenshots
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Shot {
-    pub path: String,
-    pub taken_at: i64,
-}
-
-static SHOT_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
-
-fn is_image(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png"))
-}
-
-/// `<steam>/userdata/<account>/760/remote/<appid>/screenshots/*.jpg`, newest first.
-pub fn local_screenshots(steam_root: &Path, appid: u32, limit: usize) -> Vec<Shot> {
-    let mut out: Vec<Shot> = Vec::new();
-    let Ok(users) = std::fs::read_dir(steam_root.join("userdata")) else { return out };
-    for u in users.flatten().take(20) {
-        let dir = u.path().join("760").join("remote").join(appid.to_string()).join("screenshots");
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
-        for e in rd.flatten().take(500) {
-            let p = e.path();
-            if !p.is_file() || !is_image(&p) {
-                continue;
-            }
-            let at = e
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            out.push(Shot { path: p.to_string_lossy().into_owned(), taken_at: at });
-        }
-    }
-    out.sort_by(|a, b| b.taken_at.cmp(&a.taken_at).then(a.path.cmp(&b.path)));
-    out.truncate(limit);
-    out
-}
-
-/// May the image protocol serve this file? Only screenshot images under the Steam `userdata` folder that was listed.
-pub fn screenshot_allowed(path: &Path) -> bool {
-    let root = SHOT_ROOT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let Some(root) = root else { return false };
-    let ok_shape = path.components().any(|c| c.as_os_str() == "screenshots") && !path.components().any(|c| c.as_os_str() == "..");
-    ok_shape && is_image(path) && path.starts_with(root.join("userdata"))
-}
-
-#[tauri::command]
-pub async fn get_local_screenshots(app: AppHandle, id: String) -> CmdResult<Vec<Shot>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(appid) = resolve_appid(&app, &id) else { return Ok(Vec::new()) };
-        let state = app.state::<AppState>();
-        let Some(root) = hex_store::steamart::steam_root_from(&state.sources) else { return Ok(Vec::new()) };
-        let shots = local_screenshots(&root, appid, 40);
-        if !shots.is_empty() {
-            *SHOT_ROOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(root);
-        }
-        Ok(shots)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 // ------------------------------------------------------------------ HowLongToBeat (feature flag, unofficial, quiet)
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -665,6 +599,65 @@ fn hltb_blocking(app: &AppHandle, id: &str, title: &str) -> Option<Hltb> {
 #[tauri::command]
 pub async fn get_hltb(app: AppHandle, id: String, title: Option<String>) -> CmdResult<Option<Hltb>> {
     tauri::async_runtime::spawn_blocking(move || hltb_blocking(&app, &id, title.as_deref().unwrap_or(""))).await.map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryHltb {
+    /// The "time to beat" switch is on.
+    pub enabled: bool,
+    /// Game id -> hours for the main story, only what is already on disk.
+    pub hours: std::collections::BTreeMap<String, f32>,
+}
+
+/// Background lookups: the service is unofficial, so one game in two minutes (which also leaves most of the rate gate's budget
+/// to the game page) and a short run per app start.
+const HLTB_WARM_MAX: usize = 40;
+const HLTB_WARM_GAP: Duration = Duration::from_secs(120);
+static HLTB_WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Main-story hours per library game from the disk cache (the library filter). `warm`: also look a few missing games up in the
+/// background (once per app start), installed ones first, but only while the user's switch is on.
+#[tauri::command]
+pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut out = LibraryHltb { enabled: state.extras.view().hltb, ..Default::default() };
+        let mut games: Vec<(String, String, bool)> =
+            state.store.lock().map_err(|e| e.to_string())?.games().into_iter().map(|g| (g.id, g.title.trim().to_string(), g.installed)).collect();
+        games.sort_by_key(|g| !g.2);
+        let Some(dir) = cache_dir(&app) else { return Ok(out) };
+        let mut missing = Vec::new();
+        for (id, title, _) in games {
+            if title.is_empty() || title.len() > 120 {
+                continue;
+            }
+            match read_cache(&hltb_file(&dir, &title), HLTB_TTL, true) {
+                Some(v) => {
+                    if let Some(h) = serde_json::from_value::<Option<Hltb>>(v).ok().flatten().and_then(|h| h.main.or(h.plus)) {
+                        out.hours.insert(id, h);
+                    }
+                }
+                None => missing.push((id, title)),
+            }
+        }
+        if warm && out.enabled && !missing.is_empty() && !HLTB_WARMING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                for (id, title) in missing.into_iter().take(HLTB_WARM_MAX) {
+                    if recently_failed("hltb") {
+                        break;
+                    }
+                    let _ = hltb_blocking(&app, &id, &title);
+                    let _ = tauri::Emitter::emit(&app, "genres-updated", 0);
+                    std::thread::sleep(HLTB_WARM_GAP);
+                }
+            });
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // ------------------------------------------------------------------ Steam account: achievements and friends
@@ -1002,28 +995,6 @@ mod tests {
         assert_eq!(fetch_pcgw(&other, 1245620).unwrap(), None, "a page that lists another appid is not used");
         let down = FakeHttp::new();
         assert_eq!(fetch_pcgw(&down, 1), Ok(None), "NotFound is no page, not an outage");
-    }
-
-    #[test]
-    fn screenshots_are_listed_newest_first_and_gated() {
-        let d = std::env::temp_dir().join(format!("hex-test-shots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        let dir = d.join("userdata").join("12345").join("760").join("remote").join("77").join("screenshots");
-        std::fs::create_dir_all(dir.join("thumbnails")).unwrap();
-        std::fs::write(dir.join("a.jpg"), b"x").unwrap();
-        std::fs::write(dir.join("notes.txt"), b"x").unwrap();
-        std::fs::write(dir.join("thumbnails").join("a.jpg"), b"x").unwrap();
-        let shots = local_screenshots(&d, 77, 10);
-        assert_eq!(shots.len(), 1);
-        assert!(shots[0].path.ends_with("a.jpg"));
-        assert!(local_screenshots(&d, 78, 10).is_empty());
-        *SHOT_ROOT.lock().unwrap() = Some(d.clone());
-        assert!(screenshot_allowed(&dir.join("a.jpg")));
-        assert!(!screenshot_allowed(&dir.join("notes.txt")));
-        assert!(!screenshot_allowed(&d.join("userdata").join("secret.jpg")));
-        assert!(!screenshot_allowed(&dir.join("..").join("a.jpg")));
-        assert!(!screenshot_allowed(Path::new("C:\\Windows\\screenshots\\a.jpg")));
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

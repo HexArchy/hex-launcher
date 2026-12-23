@@ -48,6 +48,10 @@ mod imp {
         open(hive, path).map(|k| k.enum_keys().filter_map(Result::ok).collect()).unwrap_or_default()
     }
 
+    pub fn value_names(hive: Hive, path: &str) -> Vec<String> {
+        open(hive, path).map(|k| k.enum_values().filter_map(Result::ok).map(|(n, _)| n).collect()).unwrap_or_default()
+    }
+
     pub fn uninstall_entries() -> Vec<Uninstall> {
         const PATHS: [(Hive, &str); 3] = [
             (Hive::Lm, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -89,12 +93,15 @@ mod imp {
     pub fn subkeys(_: Hive, _: &str) -> Vec<String> {
         Vec::new()
     }
+    pub fn value_names(_: Hive, _: &str) -> Vec<String> {
+        Vec::new()
+    }
     pub fn uninstall_entries() -> Vec<Uninstall> {
         Vec::new()
     }
 }
 
-pub use imp::{dword, string, subkeys, uninstall_entries};
+pub use imp::{dword, string, subkeys, uninstall_entries, value_names};
 
 /// Default value of `HKCR\<scheme>\shell\open\command` (protocol handler command line).
 pub fn protocol_command(scheme: &str) -> Option<String> {

@@ -1,6 +1,7 @@
 // The only place with user-visible strings. t('key', {n: 3}) -> text in the current language (ru / en).
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
+import * as media from './i18nmedia.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -39,7 +40,7 @@ const ru = {
   'menu.page': 'Страница игры', 'menu.fav': 'В избранное', 'menu.unfav': 'Убрать из избранного', 'menu.folder': 'Открыть папку игры',
   'menu.hide': 'Скрыть из библиотеки', 'menu.show': 'Показать в библиотеке', 'menu.openApp': 'Открыть {app}',
   // library
-  'lib.title': 'Библиотека игр', 'lib.installed': 'Только установленные', 'lib.all': 'Все купленные', 'lib.favorites': 'Избранное',
+  'lib.title': 'Библиотека игр', 'lib.installed': 'Установленные', 'lib.all': 'Все купленные', 'lib.favorites': 'Избранное',
   'lib.sort': 'Сортировка', 'lib.launcher': 'Лаунчер', 'lib.allLaunchers': 'Все',
   'sort.recent': 'Недавние', 'sort.name': 'По названию', 'sort.time': 'По времени в игре', 'sort.size': 'По размеру',
   'lib.emptyHidden': 'Скрытых игр нет', 'lib.emptyHiddenHint': 'Скрыть игру можно в её меню',
@@ -50,6 +51,18 @@ const ru = {
   'lib.emptyFavHint': 'Добавить игру в избранное можно в её меню', 'lib.emptyInstalledHint': 'Купленные, но не установленные игры лежат во вкладке «Все купленные»',
   'lib.emptyScanHint': 'Если игры должны быть здесь, обновите библиотеку', 'lib.showAll': 'Показать все игры', 'lib.rescan': 'Обновить библиотеку',
   'lf.title': 'Фильтры библиотеки', 'lf.hint': 'Жанры берутся из данных Steam, которые уже загружены. Остальные подгружаются в фоне.',
+  'u.gameSee': 'игру|игры|игр', 'sheet.showN': 'Показать {n}', 'sheet.showNone': 'Нет подходящих игр',
+  'sel.start': 'Выбрать несколько', 'sel.n': 'Выбрано: {n}', 'sel.pick': 'Отметьте игры', 'sel.all': 'Выбрать все', 'sel.clear': 'Снять выбор', 'sel.none': 'Сначала отметьте хотя бы одну игру', 'sel.addon': 'Эта плитка от аддона, её нельзя отметить',
+  'sel.coll': 'Коллекции…', 'sel.collTitle': 'Добавить в коллекцию', 'sel.status': 'Статус…', 'sel.undo': 'Отменить', 'sel.undone': 'Изменения отменены: {n}', 'sel.undoFail': 'Отменить уже нельзя',
+  'sel.didAdd': '«{c}»: добавлено {n}', 'sel.didDel': '«{c}»: убрано {n}', 'sel.didStatus': '{s}: {n}', 'sel.didNoStatus': 'Статус снят: {n}', 'sel.didFav': 'Добавлено в избранное: {n}', 'sel.didUnfav': 'Убрано из избранного: {n}', 'sel.didHide': 'Скрыто: {n}', 'sel.didShow': 'Снова в библиотеке: {n}',
+  'hint.mark': 'Отметить', 'hint.actions': 'Действия', 'hint.undo': 'Отменить',
+  'lf.ttb': 'Время прохождения', 'lf.anyN': 'Любое', 'lf.anyI': 'Не важно', 'lf.played': 'Последний запуск', 'lf.size': 'Размер на диске', 'lf.installed': 'Установлена', 'lf.instYes': 'Установленные', 'lf.instNo': 'Не установленные', 'lf.favOnly': 'Только избранное',
+  'lf.never': 'Ни разу', 'lf.month': 'За последний месяц', 'lf.halfYear': 'Больше полугода назад', 'lf.within': 'За последние {n} дн.', 'lf.notFor': 'Больше {n} дн. назад',
+  'r.to': 'до {n} {u}', 'r.from': 'от {n} {u}', 'r.span': '{a}–{b} {u}', 'r.hours': 'ч', 'st.open': 'Не пройдено', 'set.h.smart': 'Умная коллекция',
+  'sc.save': 'Сохранить как коллекцию…', 'sc.newTitle': 'Умная коллекция', 'sc.nothing': 'Сначала выберите фильтры', 'sc.saved': 'Коллекция «{c}» сохранена и будет обновляться сама', 'sc.changed': 'Условия «{c}» сохранены',
+  'sc.taken': 'Коллекция с таким названием уже есть', 'sc.tooMany': 'Коллекций слишком много: удалите ненужные', 'sc.newer': 'Коллекции сохранены более новой версией Hex Launcher',
+  'sc.rename': 'Переименовать', 'sc.change': 'Изменить условия…', 'sc.delete': 'Удалить…', 'sc.edit': 'Изменить «{c}»…', 'sc.all': 'Коллекции…',
+  'sc.hint': 'Игры попадают сюда и уходят отсюда сами.', 'sc.partly': 'Часть условий задана в более новой версии: здесь они не действуют, но сохранятся.',
   'lf.genre': 'Жанр', 'lf.status': 'Статус', 'lf.collection': 'Коллекция', 'lf.text': 'Название', 'lf.textAsk': 'Часть названия', 'lf.any': 'Любой', 'lf.anyF': 'Любая', 'lf.unset': 'Не задано',
   'st.playing': 'Играю', 'st.done': 'Пройдено', 'st.planned': 'В планах', 'st.dropped': 'Брошено', 'st.none': 'Без статуса',
   'menu.status': 'Статус', 'menu.collections': 'Коллекции',
@@ -100,6 +113,7 @@ const ru = {
   'toast.fav': '«{t}» в избранном', 'toast.unfav': '«{t}» убрана из избранного',
   'notice.restored': 'Файл данных «{f}» был повреждён и восстановлен из резервной копии. Повреждённая копия сохранена рядом.', 'notice.reset': 'Файл данных «{f}» был повреждён и начат заново. Повреждённая копия сохранена рядом (.corrupt).',
   'toast.refreshed': 'Библиотека обновлена', 'toast.refreshFail': 'Не удалось обновить библиотеку', 'toast.saveFail': 'Не удалось сохранить настройки',
+  'toast.libSaveFail': 'Изменения не записываются на диск: проверьте свободное место. Пока Hex Launcher открыт, они не потеряются', 'toast.libSaved': 'Изменения библиотеки сохранены',
   'toast.compFail': 'Не удалось загрузить компонент', 'fatal': 'Не удалось запустить интерфейс:',
   // launchers
   'src.custom': 'Свои игры', 'src.customShort': 'Свои', 'app.custom': 'лаунчер',
@@ -318,6 +332,7 @@ const ru = {
   'lo.loadFail': 'Не удалось получить параметры запуска',
   'verify.steam': 'Steam проверяет файлы «{t}»', 'verify.page': 'Открыл «{t}» в {app}: проверка файлов в меню игры', 'verify.fail': 'Не удалось запустить проверку файлов',
   'uninstall.ask': 'Удалить «{t}»? Лаунчер попросит подтверждение.', 'uninstall.do': 'Удалить игру', 'uninstall.steam': 'Steam спросит подтверждение: «{t}»',
+  'uninstall.askWin': 'Удалить «{t}»? Откроются параметры Windows.', 'uninstall.win': 'Открыл «{t}» в параметрах Windows: нажмите там «Удалить»', 'mg.uninstallWin': 'Откроет страницу игры в параметрах Windows',
   'uninstall.page': 'Открыл «{t}» в {app}: удаление в меню игры', 'uninstall.fail': 'Не удалось запустить удаление',
   // statistics
   'stats.title': 'Статистика', 'set.cat.stats': 'Статистика', 'set.cat.statsHint': 'Сколько вы играли: день, неделя и каждый месяц отдельно',
@@ -410,7 +425,22 @@ const ru = {
   'mcp.ask': '«{client}» просит запустить «{game}»', 'mcp.once': 'Запустить', 'mcp.always': 'Разрешить «{client}» на 24 часа', 'mcp.deny': 'Не запускать',
   'set.f.conn': 'Аккаунт подключён', 'set.f.viaKey': 'Видно по вашему ключу Steam Web API', 'set.f.notConn': 'Аккаунт не подключён', 'set.f.xboxIn': 'Войти в Xbox', 'set.f.xboxOut': 'Выйти из Xbox', 'set.f.xboxOutAsk': 'Выйти из Xbox? Друзья Xbox пропадут из списка.',
   'wz.f.key': 'Использовать мой ключ Steam', 'wz.f.keyHint': 'Для друзей со скрытым профилем, без входа в Steam. Ключ остаётся на этом ПК', 'wz.f.keySet': 'Ключ задан: друзья читаются по нему, даже при скрытом профиле', 'wz.f.keyEnter': 'Ввести', 'wz.f.keyChange': 'Изменить', 'wz.f.keyHow': 'Как получить ключ', 'set.f.steamNeed': 'Нужен вход для друзей',
-  'set.f.linked': 'Объединённые профили: {n}', 'set.f.open': 'Открыть друзей', 'set.f.xboxNote': 'Вход в Xbox нужен только для друзей: игр Xbox Hex не показывает.',
+  'set.f.linked': 'Объединённые профили: {n}', 'set.f.open': 'Открыть друзей', 'set.f.xboxNote': 'Вход в Xbox нужен только для друзей: установленные игры Xbox видны и без него.',
+  // Downloads
+  'dl.title': 'Загрузки', 'dl.navHint': 'Что скачивается, обновляется и переносится во всех магазинах', 'dl.now': 'Сейчас', 'dl.next': 'В очереди', 'dl.recent': 'Недавние',
+  'dl.clear': 'Очистить недавние', 'dl.none': 'Загрузок нет. Здесь появится всё, что скачивают Hex и магазины.', 'dl.top': 'Загрузки: {p}%',
+  'dl.s.preparing': 'Подготовка', 'dl.s.downloading': 'Скачивается', 'dl.s.paused': 'На паузе', 'dl.s.verifying': 'Проверка файлов', 'dl.s.installing': 'Установка', 'dl.s.moving': 'Копируется',
+  'dl.done.install': 'Установлено', 'dl.done.update': 'Обновлено', 'dl.done.move': 'Перенесено',
+  'dl.of': '{a} из {b}', 'dl.ofAbout': 'примерно {a} из {b}', 'dl.speed': '{s}/с', 'dl.left': 'осталось {t}', 'dl.free': 'свободно {s}', 'dl.tooSmall': 'мало места',
+  'dl.wait.next': 'Скоро начнётся', 'dl.wait.gameRunning': 'Начнётся, когда вы закроете игру', 'dl.wait.otherDownload': 'Начнётся, когда {app} закончит текущую загрузку',
+  'dl.wait.closeClient': 'Закройте {app}, чтобы продолжить', 'dl.wait.storeQueue': '{app} запланировал сам',
+  'dl.a.install': 'Установить', 'dl.a.update': 'Обновить сейчас', 'dl.a.pause': 'Пауза', 'dl.a.resume': 'Продолжить', 'dl.a.cancel': 'Отменить', 'dl.a.cancelIn': 'Отменить в {app}', 'dl.a.move': 'Перенести', 'dl.a.openClient': 'Открыть {app}',
+  'dl.retry': 'Повторить', 'dl.where': 'Куда установить?', 'dl.inClient': 'Установить через окно {app}', 'dl.restartNote': '{app} на несколько секунд закроется и вернётся в трей.', 'dl.closeNote': '{app} нужно будет закрыть.',
+  'dl.move': 'Перенести на другой диск', 'dl.moveHint': 'Игра останется установленной, сохранения не изменятся', 'dl.moveWhere': 'Куда перенести?', 'dl.noTargets': 'У {app} нет папки на другом диске. Добавьте её в настройках {app}',
+  'dl.t.window': 'Продолжите в окне {app}', 'dl.t.cancelled': 'Отменено', 'dl.t.queued': '{t}: добавлено в загрузки', 'dl.t.closed': '{t}: начнём, когда вы закроете {app}',
+  'dl.issue.clientMissing': '{app} не найден на этом ПК', 'dl.issue.clientDidNotClose': '{app} не закрылся вовремя. Ничего не изменено', 'dl.issue.unknownFormat': 'Hex не узнал файлы {app} и ничего не менял. Сделайте это в {app}',
+  'dl.issue.noSpace': 'Не хватает места на диске', 'dl.issue.folderTaken': 'В этой папке уже есть файлы. Ничего не изменено', 'dl.issue.writeFailed': 'Не удалось записать файлы {app}. Прежние возвращены на место',
+  'dl.issue.moveFailed': 'Перенос не удался. Игра осталась на прежнем месте', 'dl.issue.interrupted': 'Hex закрылся во время работы. Игра осталась на прежнем месте', 'dl.issue.storeError': '{app} сообщает об ошибке', 'dl.issue.startFailed': 'Не удалось запустить {app}',
   // game menu (short) and "Управление игрой"
   'menu.statusColl': 'Статус и коллекции', 'menu.manage': 'Управление игрой…',
   'mg.title': 'Управление игрой', 'mg.launch': 'Запуск', 'mg.args': 'Аргументы запуска', 'mg.argsHint': 'Например -windowed. Передаются игре при каждом запуске из Hex',
@@ -561,6 +591,18 @@ const en = {
   'lib.emptyFavHint': 'You can add a game to favourites in its menu', 'lib.emptyInstalledHint': 'Games you own but have not installed are under "All owned"',
   'lib.emptyScanHint': 'If games should be here, refresh the library', 'lib.showAll': 'Show all games', 'lib.rescan': 'Refresh library',
   'lf.title': 'Library filters', 'lf.hint': 'Genres come from Steam data that is already downloaded. The rest loads in the background.',
+  'u.gameSee': 'game|games|games', 'sheet.showN': 'Show {n}', 'sheet.showNone': 'No matching games',
+  'sel.start': 'Select several', 'sel.n': 'Selected: {n}', 'sel.pick': 'Mark the games', 'sel.all': 'Select all', 'sel.clear': 'Clear selection', 'sel.none': 'Mark at least one game first', 'sel.addon': 'This tile comes from an addon and cannot be marked',
+  'sel.coll': 'Collections…', 'sel.collTitle': 'Add to a collection', 'sel.status': 'Status…', 'sel.undo': 'Undo', 'sel.undone': 'Undone: {n}', 'sel.undoFail': 'Can no longer be undone',
+  'sel.didAdd': '"{c}": {n} added', 'sel.didDel': '"{c}": {n} removed', 'sel.didStatus': '{s}: {n}', 'sel.didNoStatus': 'Status cleared: {n}', 'sel.didFav': 'Added to favourites: {n}', 'sel.didUnfav': 'Removed from favourites: {n}', 'sel.didHide': 'Hidden: {n}', 'sel.didShow': 'Back in the library: {n}',
+  'hint.mark': 'Mark', 'hint.actions': 'Actions', 'hint.undo': 'Undo',
+  'lf.ttb': 'Time to beat', 'lf.anyN': 'Any', 'lf.anyI': 'Any', 'lf.played': 'Last played', 'lf.size': 'Size on disk', 'lf.installed': 'Installed', 'lf.instYes': 'Installed', 'lf.instNo': 'Not installed', 'lf.favOnly': 'Favourites only',
+  'lf.never': 'Never', 'lf.month': 'In the last month', 'lf.halfYear': 'Over half a year ago', 'lf.within': 'In the last {n} days', 'lf.notFor': 'Over {n} days ago',
+  'r.to': 'up to {n} {u}', 'r.from': 'from {n} {u}', 'r.span': '{a}–{b} {u}', 'r.hours': 'h', 'st.open': 'Unfinished', 'set.h.smart': 'Smart collection',
+  'sc.save': 'Save as a collection…', 'sc.newTitle': 'Smart collection', 'sc.nothing': 'Choose some filters first', 'sc.saved': 'Collection "{c}" is saved and will keep itself up to date', 'sc.changed': 'Conditions of "{c}" are saved',
+  'sc.taken': 'There is already a collection with this name', 'sc.tooMany': 'Too many collections: delete the ones you do not need', 'sc.newer': 'The collections were saved by a newer version of Hex Launcher',
+  'sc.rename': 'Rename', 'sc.change': 'Change conditions…', 'sc.delete': 'Delete…', 'sc.edit': 'Change "{c}"…', 'sc.all': 'Collections…',
+  'sc.hint': 'Games come and go here on their own.', 'sc.partly': 'Some conditions come from a newer version: they do nothing here but are kept.',
   'lf.genre': 'Genre', 'lf.status': 'Status', 'lf.collection': 'Collection', 'lf.text': 'Title', 'lf.textAsk': 'Part of the title', 'lf.any': 'Any', 'lf.anyF': 'Any', 'lf.unset': 'Not set',
   'st.playing': 'Playing', 'st.done': 'Completed', 'st.planned': 'Planned', 'st.dropped': 'Dropped', 'st.none': 'No status',
   'menu.status': 'Status', 'menu.collections': 'Collections',
@@ -608,6 +650,7 @@ const en = {
   'toast.fav': '"{t}" added to favourites', 'toast.unfav': '"{t}" removed from favourites',
   'notice.restored': 'The data file "{f}" was damaged and restored from its backup. The damaged copy was kept next to it.', 'notice.reset': 'The data file "{f}" was damaged and started afresh. The damaged copy was kept next to it (.corrupt).',
   'toast.refreshed': 'Library updated', 'toast.refreshFail': 'Could not refresh the library', 'toast.saveFail': 'Could not save settings',
+  'toast.libSaveFail': 'Changes cannot be written to the disk: check the free space. They are kept while Hex Launcher is open', 'toast.libSaved': 'Library changes saved',
   'toast.compFail': 'Could not download the component', 'fatal': 'The interface could not start:',
   'src.custom': 'My games', 'src.customShort': 'Mine', 'app.custom': 'the launcher',
   'wz.q.noVulkan': 'Vulkan was not found on this computer, so the neural network cannot run.', 'wz.r.offline': 'No internet connection: pictures will be fetched later, once it is back.', 'wz.r.error': 'Not everything worked: {e}',
@@ -824,6 +867,7 @@ const en = {
   'lo.loadFail': 'Could not read the launch options',
   'verify.steam': 'Steam is verifying the files of "{t}"', 'verify.page': 'Opened "{t}" in {app}: verify files is in the game menu', 'verify.fail': 'Could not start the file check',
   'uninstall.ask': 'Uninstall "{t}"? The launcher will ask you to confirm.', 'uninstall.do': 'Uninstall', 'uninstall.steam': 'Steam will ask you to confirm: "{t}"',
+  'uninstall.askWin': 'Uninstall "{t}"? Windows settings will open.', 'uninstall.win': 'Opened "{t}" in Windows settings: press Uninstall there', 'mg.uninstallWin': 'Opens the game in Windows settings',
   'uninstall.page': 'Opened "{t}" in {app}: uninstall is in the game menu', 'uninstall.fail': 'Could not start the uninstall',
   // statistics
   'stats.title': 'Statistics', 'set.cat.stats': 'Statistics', 'set.cat.statsHint': 'How much you played: day, week and every month on its own',
@@ -916,9 +960,24 @@ const en = {
   'mcp.ask': '"{client}" asks to start "{game}"', 'mcp.once': 'Start', 'mcp.always': 'Allow "{client}" for 24 hours', 'mcp.deny': 'Do not start',
   'set.f.conn': 'Account connected', 'set.f.viaKey': 'Seen through your Steam Web API key', 'set.f.notConn': 'Account not connected', 'set.f.xboxIn': 'Sign in to Xbox', 'set.f.xboxOut': 'Sign out of Xbox', 'set.f.xboxOutAsk': 'Sign out of Xbox? Xbox friends will leave the list.',
   'wz.f.key': 'Use my Steam key', 'wz.f.keyHint': 'For friends with hidden profiles, no Steam sign-in needed. The key stays on this PC', 'wz.f.keySet': 'Key set: friends are read with it, even with a hidden profile', 'wz.f.keyEnter': 'Enter', 'wz.f.keyChange': 'Change', 'wz.f.keyHow': 'How to get a key', 'set.f.steamNeed': 'Sign-in needed for friends',
-  'set.f.linked': 'Joined profiles: {n}', 'set.f.open': 'Open friends', 'set.f.xboxNote': 'The Xbox sign-in is used only for friends: Hex does not show Xbox games.',
+  'set.f.linked': 'Joined profiles: {n}', 'set.f.open': 'Open friends', 'set.f.xboxNote': 'The Xbox sign-in is used only for friends: installed Xbox games show without it.',
   // game menu (short) and "Manage game"
   'menu.statusColl': 'Status and collections', 'menu.manage': 'Manage game…',
+  // Downloads
+  'dl.title': 'Downloads', 'dl.navHint': 'What is downloading, updating and moving in every store', 'dl.now': 'Now', 'dl.next': 'Up next', 'dl.recent': 'Recent',
+  'dl.clear': 'Clear recent', 'dl.none': 'No downloads. Everything Hex and the stores download shows up here.', 'dl.top': 'Downloads: {p}%',
+  'dl.s.preparing': 'Preparing', 'dl.s.downloading': 'Downloading', 'dl.s.paused': 'Paused', 'dl.s.verifying': 'Checking files', 'dl.s.installing': 'Installing', 'dl.s.moving': 'Copying',
+  'dl.done.install': 'Installed', 'dl.done.update': 'Updated', 'dl.done.move': 'Moved',
+  'dl.of': '{a} of {b}', 'dl.ofAbout': 'about {a} of {b}', 'dl.speed': '{s}/s', 'dl.left': '{t} left', 'dl.free': '{s} free', 'dl.tooSmall': 'not enough space',
+  'dl.wait.next': 'Starting soon', 'dl.wait.gameRunning': 'Starts when you close the game', 'dl.wait.otherDownload': 'Starts when {app} finishes its current download',
+  'dl.wait.closeClient': 'Quit {app} to continue', 'dl.wait.storeQueue': 'Planned by {app}',
+  'dl.a.install': 'Install', 'dl.a.update': 'Update now', 'dl.a.pause': 'Pause', 'dl.a.resume': 'Resume', 'dl.a.cancel': 'Cancel', 'dl.a.cancelIn': 'Cancel in {app}', 'dl.a.move': 'Move', 'dl.a.openClient': 'Open {app}',
+  'dl.retry': 'Try again', 'dl.where': 'Where to install?', 'dl.inClient': 'Install in the {app} window', 'dl.restartNote': '{app} will close for a few seconds and come back in the tray.', 'dl.closeNote': 'You will need to quit {app}.',
+  'dl.move': 'Move to another drive', 'dl.moveHint': 'The game stays installed, saves are not touched', 'dl.moveWhere': 'Where to move it?', 'dl.noTargets': '{app} has no folder on another drive. Add one in the {app} settings',
+  'dl.t.window': 'Continue in the {app} window', 'dl.t.cancelled': 'Cancelled', 'dl.t.queued': '{t}: added to downloads', 'dl.t.closed': '{t}: starts when you quit {app}',
+  'dl.issue.clientMissing': '{app} was not found on this PC', 'dl.issue.clientDidNotClose': '{app} did not close in time. Nothing was changed', 'dl.issue.unknownFormat': 'Hex does not recognise the files of {app} and changed nothing. Please do this in {app}',
+  'dl.issue.noSpace': 'Not enough space on the drive', 'dl.issue.folderTaken': 'That folder already has files in it. Nothing was changed', 'dl.issue.writeFailed': 'The files of {app} could not be written. The previous ones were put back',
+  'dl.issue.moveFailed': 'The move failed. The game is where it was', 'dl.issue.interrupted': 'Hex closed in the middle. The game is where it was', 'dl.issue.storeError': '{app} reports an error', 'dl.issue.startFailed': '{app} could not be started',
   'mg.title': 'Manage game', 'mg.launch': 'Launch', 'mg.args': 'Launch arguments', 'mg.argsHint': 'For example -windowed. Passed to the game on every start from Hex',
   'mg.exe': 'Executable', 'mg.exeHint': 'Which file in the game folder to start',
   'mg.skip': 'Skip the game’s launcher', 'mg.skipHint': 'The game starts at once, without its own window with a Play button ({arg})',
@@ -1057,6 +1116,7 @@ const OS_TEXT = {
 };
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
+Object.assign(ru, media.ru); Object.assign(en, media.en);
 const DICTS = { ru, en };
 let current = 'ru';
 

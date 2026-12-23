@@ -11,9 +11,11 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
+import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher } from '../actions.js';
+import { canMove, moveMenu } from '../downloads.js';
 import { openArtPick } from './artpick.js';
 import { openCopies, copyNames } from './copies.js';
+import { setBackdrop } from '../media.js';
 import { openSaves } from './saves.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
@@ -105,7 +107,11 @@ export function mountManage(root) {
       }
       rows.push({ key: 'art', kind: 'action', chev: true, label: t('cg.art'), desc: t('cg.artHint'), run: () => openArtPick(g.id) });
     }
-    if (g.installed) {
+    if (state.backdrops[g.id]) {
+      if (!own(g)) head('game', t('cg.sec'));
+      rows.push({ key: 'backdrop', kind: 'action', label: t('md.resetBg'), run: () => setBackdrop(g.id, null) });
+    }
+    if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
@@ -144,10 +150,11 @@ export function mountManage(root) {
       rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
+    if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-    if (canManage(g)) {
+    if (canUninstall(g)) {
       head('remove', t('mg.remove'));
-      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
+      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
     }
     if (g.source === 'custom') {
       head('remove', t('mg.remove'));
@@ -177,7 +184,7 @@ export function mountManage(root) {
         requestAnimationFrame(() => root.classList.add('shown'));
       } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
     } else if (state.overlay === 'manage' && !game()) leave();
-    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer'))) render();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();
   });
 
   return {

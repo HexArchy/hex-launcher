@@ -53,6 +53,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 | Amazon | ✓ | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |
 | Battle.net, EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | — | — |
+| Xbox app, PC Game Pass, Microsoft Store games | ✓ | — | — | — |
 | itch.io app | ✓ `butler.db` | ✓ native / Flatpak | ✓ (Desktop Mode) | ✓ |
 | Riot | ✓ | — (Vanguard does not run on Linux) | — | — |
 | Hydra, Playnite import | ✓ | — | — | — |

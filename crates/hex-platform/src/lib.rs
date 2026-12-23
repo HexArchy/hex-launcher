@@ -21,6 +21,7 @@ pub mod couch_macos;
 pub mod drives;
 pub mod error;
 pub mod gamepad;
+pub mod packages;
 pub mod paths;
 pub mod secret;
 pub mod stores;
