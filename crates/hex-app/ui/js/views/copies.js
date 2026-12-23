@@ -79,7 +79,7 @@ export function mountCopies(root) {
 
   function copyRow(c, g) {
     const chosen = copies.some((x) => x.preferred), front = copies.find((x) => x.front);
-    const facts = [c.installed ? t('cp.installed') : t('cp.notInstalled'), c.installed ? fmtSize(c.sizeBytes) : '', c.playtimeSecs >= 60 ? fmtPlaytime(c.playtimeSecs) : ''];
+    const facts = [c.installed ? t('cp.installed') : t('cp.notInstalled'), c.installed ? fmtSize(c.sizeBytes) : '', c.playtimeSecs >= 60 ? (c.playtimeFrom === 'hex' ? t('cp.viaHex', { t: fmtPlaytime(c.playtimeSecs) }) : fmtPlaytime(c.playtimeSecs)) : ''];
     if (c.title !== g.title) facts.unshift(short(c.title, 44));
     if (c.preferred && !c.front && front) facts.push(t('cp.instead', { store: sourceName(front.source) }));
     return { key: 'c-' + c.id, kind: 'radio', lead: c.source, label: sourceName(c.source), desc: facts.filter(Boolean).join('  ·  '), on: chosen ? c.preferred : c.front, run: () => prefer(c), more: () => more(c) };

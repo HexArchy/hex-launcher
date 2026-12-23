@@ -7,6 +7,7 @@ use crate::http::Http;
 use crate::util::{jwt_exp, now_unix, urlencode, Owned};
 use crate::vault::Credential;
 use hex_core::{ScannedGame, Source};
+use std::collections::BTreeMap;
 
 /// Page where the token is observed after sign-in.
 pub const TOKEN_PAGE: &str = "https://www.ea.com/sales/deals";
@@ -69,6 +70,19 @@ pub fn parse_owned(json: &str) -> Result<(Vec<(String, String)>, Option<String>)
     Ok((out, next))
 }
 
+/// Offer id -> the slug EA files play time under, from the same answer as `parse_owned`.
+fn parse_slugs(json: &str) -> BTreeMap<String, String> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let items = v.pointer("/data/me/ownedGameProducts/items").and_then(|i| i.as_array()).cloned().unwrap_or_default();
+    let text = |v: Option<&serde_json::Value>| v.and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
+    let one = |it: &serde_json::Value| {
+        let p = it.get("product")?;
+        let offer = text(it.get("originOfferId")).or_else(|| text(p.get("id")).map(|i| format!("content-{i}")))?;
+        Some((offer, text(p.get("gameSlug"))?))
+    };
+    items.iter().filter_map(one).collect()
+}
+
 /// The `Authorization` value of the cached EA token, or `NeedsSession` when there is none or it is about to expire.
 pub(crate) fn bearer(cred: &Credential) -> Result<String> {
     let token = cred.access_token.as_deref().ok_or(AccError::NeedsSession)?;
@@ -78,9 +92,11 @@ pub(crate) fn bearer(cred: &Credential) -> Result<String> {
     Ok(format!("Bearer {token}"))
 }
 
-pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Owned> {
+/// Owned games, and the slug of each (see `playtimes`).
+pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<(Owned, BTreeMap<String, String>)> {
     let bearer = bearer(cred)?;
     let mut games: Vec<(String, String)> = Vec::new();
+    let mut slugs = BTreeMap::new();
     let mut offset = 0u32;
     let mut complete = false;
     for _ in 0..20 {
@@ -92,6 +108,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Owned> {
             s => return Err(AccError::Network(format!("ea http {s}"))),
         }
         let (mut page, next) = parse_owned(&r.body)?;
+        slugs.extend(parse_slugs(&r.body));
         games.append(&mut page);
         match next.and_then(|n| n.parse::<u32>().ok()) {
             Some(n) if n > offset => offset = n,
@@ -105,7 +122,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Owned> {
     games.dedup_by(|a, b| a.0 == b.0);
     let games: Vec<ScannedGame> =
         games.into_iter().filter(|(_, t)| !hex_sources::is_non_game_name(t)).map(|(id, t)| ScannedGame::new(Source::Ea, id, t, false)).collect();
-    Ok(Owned { complete: complete && !games.is_empty(), games })
+    Ok((Owned { complete: complete && !games.is_empty(), games }, slugs))
 }
 
 #[cfg(test)]
@@ -149,7 +166,7 @@ mod tests {
         http.on(&format!("{GATEWAY}?operationName={OWNED_QUERY}"), 200, OWNED1).on(&format!("{GATEWAY}?operationName={OWNED_QUERY}"), 200, OWNED2);
         let c = credential_from_token("opaque-bearer-token");
         let g = fetch_owned(&http, &c).unwrap();
-        let ids: Vec<_> = g.iter().map(|x| x.id()).collect();
+        let ids: Vec<_> = g.0.iter().map(|x| x.id()).collect();
         assert_eq!(ids, vec!["ea:Origin.OFR.50.0001234", "ea:Origin.OFR.50.0002694", "ea:content-ea-prod-77"]);
         assert!(http.log.lock().unwrap().iter().all(|u| u.starts_with(GATEWAY)));
         assert!(http.full_urls.lock().unwrap()[0].contains(OWNED_HASH));

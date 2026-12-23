@@ -354,10 +354,11 @@ impl Store {
             g.logo = g.logo.or_else(|| i.logo.clone());
             g.icon = g.icon.or_else(|| i.icon.clone());
             g.size_bytes = g.size_bytes.or(i.size_bytes);
-            // numbers do not depend on which layer happens to win: the larger one is the truth (an empty local config must not hide the account's hours)
-            g.playtime_secs = g.playtime_secs.max(i.playtime_secs);
             g.last_played = g.last_played.max(i.last_played);
         }
+        // numbers do not depend on which layer happens to win: the larger one is the truth (an empty local config must not hide
+        // the account's hours). Both are the same client's; an imported number is not (it is in the user state).
+        g.playtime_secs = [&self.lib.scanned, &self.lib.owned].iter().filter_map(|l| l.get(id)).map(|l| l.playtime_secs).max().unwrap_or(0);
         Some(g)
     }
 
@@ -520,6 +521,8 @@ impl Store {
             g.installed = false; // the exe was deleted or its drive is gone
         }
         g.owned = g.installed || self.lib.owned.contains_key(id);
+        g.hours.imported = self.lib.imported.contains_key(id);
+        (g.playtime_secs, g.playtime_from) = g.hours.shown();
         // backgrounds judged to be logos / wordmarks are not offered; the next real one (or the UI's cover backdrop) takes over
         g.heroes = self.lib.art.get(id).map(|a| a.heroes.iter().filter(|h| !self.hero_is_logo(&h.path)).cloned().collect()).unwrap_or_default();
         if g.hero.is_none() {
@@ -617,7 +620,7 @@ impl Store {
     }
 
     /// The tiles the UI shows: one `Game` per distinct title, ordered by id. The tile is the best copy
-    /// (installed first, then the user's choice, then launcher order, then most played) with playtime summed over all copies,
+    /// (installed first, then the user's choice, then launcher order, then most played) with the playtime of that copy's store (see `tile_hours`),
     /// last-played = newest, favourite = any copy, hidden = all copies, collections of all copies, and missing status and art
     /// borrowed from the others.
     pub fn games(&self) -> Vec<Game> {
@@ -1213,9 +1216,24 @@ fn pref_cmp(a: &Game, b: &Game) -> std::cmp::Ordering {
         .then(a.id.cmp(&b.id))
 }
 
+/// A tile's play time is what the client of its first copy counted. Other clients' numbers stay out: they may have counted the
+/// same hours. Hex's own sessions are one client whichever copy they started, so those add up.
+fn tile_hours(members: &[Game]) -> hex_core::Hours {
+    let mut h = members[0].hours;
+    h.sessions = members.iter().fold(0, |a, g| a.saturating_add(g.hours.sessions));
+    // one client may list a game under two ids (EA: the bought offer and the installed game)
+    for g in members[1..].iter().filter(|g| g.source == members[0].source) {
+        h.store = h.store.max(g.hours.store);
+        h.counter = h.counter.max(g.hours.counter);
+        h.imported |= g.hours.imported;
+    }
+    h
+}
+
 fn make_tile(members: &[Game]) -> Game {
     let mut t = members[0].clone();
-    t.playtime_secs = members.iter().fold(0u64, |a, g| a.saturating_add(g.playtime_secs));
+    t.hours = tile_hours(members);
+    (t.playtime_secs, t.playtime_from) = t.hours.shown();
     t.last_played = members.iter().filter_map(|g| g.last_played).max();
     t.favorite = members.iter().any(|g| g.favorite);
     t.owned = members.iter().any(|g| g.owned);
@@ -1613,7 +1631,7 @@ mod tests {
         let tile = games.iter().find(|g| g.title.starts_with("HADES")).unwrap();
         assert_eq!(tile.id, "epic:ep", "installed copy represents the tile");
         assert!(tile.installed);
-        assert_eq!(tile.playtime_secs, 150);
+        assert_eq!(tile.playtime_secs, 50, "the chosen copy's store, never the sum of two clients");
         assert_eq!(tile.last_played, Some(900));
         assert_eq!(tile.cover.as_deref(), Some(Path::new("C:\\art\\steam.jpg")), "art borrowed from the other copy");
         let alts = st.alternatives("epic:ep");

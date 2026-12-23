@@ -1,10 +1,15 @@
 //! GOG adapter (best effort): installed games from `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<gameId>`.
-//! Owned-but-not-installed titles live in GOG Galaxy's private database and are not read.
+//! Play time comes from GOG Galaxy's own database, `%ProgramData%\GOG.com\Galaxy\storage\galaxy-2.0.db`: its tables `GameTimes`
+//! (`releaseKey` = `gog_<product id>`, `minutesInGame`) and `LastPlayedDates` only, as the community's export scripts read them.
 
 use crate::reg::{self, Hive};
-use crate::util::{exe_from_command, split_args, win_path};
+use crate::sqlite::Db;
+use crate::util::{exe_from_command, split_args, unix_seconds, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 const GAMES_KEYS: [&str; 2] = [r"SOFTWARE\WOW6432Node\GOG.com\Games", r"SOFTWARE\GOG.com\Games"];
 
@@ -43,6 +48,68 @@ impl GogSource {
         let default = crate::util::program_files_x86().map(|p| p.join("GOG Galaxy").join("GalaxyClient.exe"));
         from_reg.into_iter().chain(from_handler).chain(default).find(|p| p.is_file())
     }
+}
+
+/// Product id -> (seconds played, last played).
+pub type Times = BTreeMap<String, (u64, Option<i64>)>;
+
+/// Galaxy writes its database all the time and it can be large: while it changes, it is read again at most this often.
+const REREAD: Duration = Duration::from_secs(10 * 60);
+
+fn galaxy_db() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let root = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+        Some(root.join(r"GOG.com\Galaxy\storage\galaxy-2.0.db"))
+    } else if cfg!(target_os = "macos") {
+        Some(PathBuf::from("/Users/Shared/GOG.com/Galaxy/Storage/galaxy-2.0.db"))
+    } else {
+        None
+    }
+}
+
+/// Play time Galaxy counted, empty without Galaxy. Reads the file only when it changed; a failed read keeps the last answer.
+pub fn galaxy_times() -> Arc<Times> {
+    type Seen = (Vec<Option<(SystemTime, u64)>>, Instant, Arc<Times>);
+    static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+    let Some(p) = galaxy_db().filter(|p| p.is_file()) else { return Default::default() };
+    let stamp = |p: &Path| std::fs::metadata(p).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+    let now = vec![stamp(&p), stamp(&p.with_extension("db-wal"))];
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((was, at, t)) = seen.as_ref() {
+        if *was == now || at.elapsed() < REREAD {
+            return t.clone();
+        }
+    }
+    let old = seen.take().map(|s| s.2).unwrap_or_default();
+    let t = match Db::open(&p).and_then(|db| read_times(&db)) {
+        Ok(t) => Arc::new(t),
+        Err(e) => {
+            crate::report::note(format!("GOG Galaxy's play time could not be read: {e}"));
+            old
+        }
+    };
+    *seen = Some((now, Instant::now(), t.clone()));
+    t
+}
+
+/// Times of GOG's own games: Galaxy also keeps those of connected stores, which are other clients' counts. A PC with several GOG
+/// accounts has a row for each; the larger one counts.
+fn read_times(db: &Db) -> Result<Times, SourceError> {
+    let id = |v: &crate::sqlite::Value| v.text().and_then(|k| k.strip_prefix("gog_").map(str::to_string));
+    let mut out = Times::new();
+    for r in db.table("GameTimes", &["releaseKey", "minutesInGame"])? {
+        if let (Some(id), Some(m)) = (id(&r[0]), r[1].int().and_then(|m| u64::try_from(m).ok()).filter(|m| *m > 0)) {
+            let e = out.entry(id).or_default();
+            e.0 = e.0.max(m.saturating_mul(60));
+        }
+    }
+    // a database without it still has the times
+    for r in db.table("LastPlayedDates", &["gameReleaseKey", "lastPlayedDate"]).unwrap_or_default() {
+        if let Some(e) = id(&r[0]).and_then(|id| out.get_mut(&id)) {
+            e.1 = e.1.max(r[1].text().and_then(|t| unix_seconds(&t)));
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +167,15 @@ impl LibrarySource for GogSource {
         out.sort_by_key(|g| g.title.to_lowercase());
         // Linux / macOS: Heroic's GOG games (nothing on Windows)
         crate::heroic::merge_into(Source::Gog, &mut out);
+        if !out.is_empty() {
+            let times = galaxy_times();
+            for g in &mut out {
+                if let Some((secs, last)) = times.get(&g.native_id) {
+                    g.playtime_secs = g.playtime_secs.max(*secs);
+                    g.last_played = g.last_played.max(*last);
+                }
+            }
+        }
         Ok(out)
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
@@ -133,6 +209,16 @@ mod tests {
             working_dir: Some(r"D:\GOG\Witcher3\bin\x64".into()),
             depends_on: None,
         }
+    }
+
+    /// HAND-WRITTEN database with the two tables' columns as the export scripts name them.
+    #[test]
+    fn galaxy_play_time() {
+        let db = Db::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gog-galaxy-2.0.db")).unwrap();
+        let t = read_times(&db).unwrap();
+        assert_eq!(t["1207658924"], (150 * 60, Some(1_614_968_493)), "two accounts on this PC: the larger, not the sum");
+        assert_eq!(t["1423049311"], (60, None));
+        assert_eq!(t.len(), 2, "nothing of connected stores, nothing never played");
     }
 
     #[test]
