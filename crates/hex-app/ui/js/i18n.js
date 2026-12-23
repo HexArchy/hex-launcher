@@ -356,7 +356,7 @@ const ru = {
   'lo.exeTitle': 'Файл запуска', 'lo.noExes': 'В папке игры нет подходящих файлов', 'lo.saved': 'Параметры запуска сохранены', 'lo.fail': 'Не удалось сохранить параметры запуска',
   'lo.loadFail': 'Не удалось получить параметры запуска',
   'verify.steam': 'Steam проверяет файлы «{t}»', 'verify.page': 'Открыл «{t}» в {app}: проверка файлов в меню игры', 'verify.fail': 'Не удалось запустить проверку файлов',
-  'uninstall.ask': 'Удалить «{t}»? Лаунчер попросит подтверждение.', 'uninstall.do': 'Удалить игру', 'uninstall.steam': 'Steam спросит подтверждение: «{t}»',
+  'uninstall.ask': 'Удалить «{t}»? Лаунчер попросит подтверждение.', 'uninstall.do': 'Удалить игру', 'uninstall.client': '{app} спросит подтверждение: «{t}»',
   'uninstall.askWin': 'Удалить «{t}»? Откроются параметры Windows.', 'uninstall.win': 'Открыл «{t}» в параметрах Windows: нажмите там «Удалить»', 'mg.uninstallWin': 'Откроет страницу игры в параметрах Windows',
   'uninstall.page': 'Открыл «{t}» в {app}: удаление в меню игры', 'uninstall.fail': 'Не удалось запустить удаление',
   // statistics
@@ -961,7 +961,7 @@ const en = {
   'lo.exeTitle': 'Executable', 'lo.noExes': 'No suitable files in the game folder', 'lo.saved': 'Launch options saved', 'lo.fail': 'Could not save the launch options',
   'lo.loadFail': 'Could not read the launch options',
   'verify.steam': 'Steam is verifying the files of "{t}"', 'verify.page': 'Opened "{t}" in {app}: verify files is in the game menu', 'verify.fail': 'Could not start the file check',
-  'uninstall.ask': 'Uninstall "{t}"? The launcher will ask you to confirm.', 'uninstall.do': 'Uninstall', 'uninstall.steam': 'Steam will ask you to confirm: "{t}"',
+  'uninstall.ask': 'Uninstall "{t}"? The launcher will ask you to confirm.', 'uninstall.do': 'Uninstall', 'uninstall.client': '{app} will ask you to confirm: "{t}"',
   'uninstall.askWin': 'Uninstall "{t}"? Windows settings will open.', 'uninstall.win': 'Opened "{t}" in Windows settings: press Uninstall there', 'mg.uninstallWin': 'Opens the game in Windows settings',
   'uninstall.page': 'Opened "{t}" in {app}: uninstall is in the game menu', 'uninstall.fail': 'Could not start the uninstall',
   // statistics

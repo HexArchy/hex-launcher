@@ -16,11 +16,12 @@ export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' 
 export const sourceApp = (s) => APP[s] || t('app.custom');
 
 // The play time names whoever counted it (`playtimeFrom`, see "Play time" in docs/ARCHITECTURE.md). A game added by hand starts counting here, so its time
-// is all there is. A game that was played but has no time counted shows no time at all, except in launchers that always count.
+// is all there is. A game without time counted shows none at all, except in launchers that always count: the others (EA, Ubisoft...) do not say, it may
+// well have been played outside Hex.
 const COUNTS = new Set(['steam', 'itch', 'hydra', 'custom']);
 export function playtimeInfo(g) {
   const s = g.playtimeSecs || 0;
-  if (g.source === 'custom' || (s < 60 && (!g.lastPlayed || COUNTS.has(g.source)))) return { label: t('info.time'), text: fmtPlaytime(s), own: false };
+  if (g.source === 'custom' || (s < 60 && COUNTS.has(g.source))) return { label: t('info.time'), text: fmtPlaytime(s), own: false };
   if (s >= 60 && g.playtimeFrom === 'store') return { label: t('info.timeIn', { s: sourceShort(g.source) }), text: fmtPlaytime(s), own: false };
   if (s >= 60 && g.playtimeFrom === 'playnite') return { label: t('info.timePlaynite'), text: fmtPlaytime(s), own: false };
   if (s < 60) return { label: t('info.time'), text: '', own: true };
@@ -79,7 +80,12 @@ export function plainError(e) {
 }
 
 /** "Last played" of a game: time played without any recorded launch (imported / played elsewhere) is "unknown", not "never". */
-export const fmtLast = (g) => (!g.lastPlayed && g.playtimeSecs >= 60 ? t('fmt.unknown') : fmtLastPlayed(g.lastPlayed));
+export const fmtLast = (g) => (!g.lastPlayed && g.playtimeSecs >= 60 ? t('fmt.unknown') : neverKnown(g) ? '' : fmtLastPlayed(g.lastPlayed));
+
+// These launchers tell when a game was played, so no date really means "never"; the others only know what Hex saw.
+const KNOWS_PLAYED = new Set(['steam', 'hydra', 'riot', 'custom']);
+/** No date and no way to know: say nothing rather than "not launched yet". */
+export const neverKnown = (g) => !g.lastPlayed && !KNOWS_PLAYED.has(g.source) && !(g.playtimeSecs >= 60);
 
 /** Size line for a game page / card: the real size, else the store's figure marked as approximate, else null. */
 export const fmtSizeOrApprox = (g, approxBytes) => fmtSize(g.sizeBytes) || (approxBytes ? t('size.approx', { s: fmtSize(approxBytes) }) : null);

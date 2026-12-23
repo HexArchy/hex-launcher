@@ -19,7 +19,7 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
     return {
       id: g.id, title: g.title, source: g.source, drive: driveOf(g), sizeBytes: own ? measured.get(g.id) ?? null : g.sizeBytes, partial: false, pending: own && !measured.has(g.id),
       lastPlayed: g.id in AGO ? NOW - AGO[g.id] * DAY : g.lastPlayed, playtimeSecs: g.playtimeSecs, sharedWith: null,
-      remove: driveOf(g) === 'F:\\' || g.source === 'custom' ? 'none' : hexItch(g) ? 'hex' : g.source === 'steam' ? 'direct' : g.source === 'gog' ? 'page' : 'launcher', removing: removing.has(g.id),
+      remove: driveOf(g) === 'F:\\' || g.source === 'custom' ? 'none' : hexItch(g) ? 'hex' : ['steam', 'ubisoft', 'rockstar'].includes(g.source) ? 'direct' : g.source === 'gog' ? 'page' : 'launcher', removing: removing.has(g.id),
     };
   }).sort((a, b) => (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1) || a.title.localeCompare(b.title));
 
@@ -62,7 +62,7 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
       if (!g || !g.installed) throw 'game is not installed';
       removing.add(id);
       setTimeout(() => { removing.delete(id); g.installed = false; g.sizeBytes = null; g.installDir = null; emit('library-changed', library()); }, 4000);
-      return hexItch(g) ? 'hex' : g.source === 'steam' ? 'direct' : g.source === 'gog' ? 'page' : 'launcher';
+      return hexItch(g) ? 'hex' : ['steam', 'ubisoft', 'rockstar'].includes(g.source) ? 'direct' : g.source === 'gog' ? 'page' : 'launcher';
     },
     storage_room: async ({ need }) => {
       if (!flag('room')) return null;
