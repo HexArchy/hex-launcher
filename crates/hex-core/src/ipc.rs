@@ -83,6 +83,10 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
 /// Event with the progress of the "preparing" step (scan, art), payload [`PrepareState`].
 pub const EVENT_PREPARE_PROGRESS: &str = "prepare-progress";
 
+fn text_scale_default() -> u32 {
+    100
+}
+
 /// Facts about this PC and this install that the setup wizard needs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,6 +94,9 @@ pub struct Environment {
     pub version: String,
     /// `ru` when the Windows UI language is Russian, else `en`.
     pub system_language: String,
+    /// Text size the user chose in the OS, in percent (Windows: Accessibility > Text size, 100..=225); 100 where it is not known.
+    #[serde(default = "text_scale_default")]
+    pub text_scale: u32,
     /// `vulkan-1.dll` is present (the optional AI enhancer needs it).
     pub vulkan: bool,
     pub data_dir: String,

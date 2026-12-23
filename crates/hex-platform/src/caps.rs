@@ -175,6 +175,10 @@ pub trait SystemInfo: Send + Sync {
     }
     /// UI language of the user, reduced to what Hex ships: `"ru"` or `"en"`.
     fn language(&self) -> &'static str;
+    /// Text size the user chose in the OS, in percent; 100 where Hex cannot tell.
+    fn text_scale(&self) -> u32 {
+        100
+    }
     /// One line for diagnostics ("Windows 11 Pro build 26300", "Ubuntu 24.04 LTS", "macOS 15.2").
     fn os_line(&self) -> String;
     fn free_bytes(&self, path: &Path) -> Result<u64>;

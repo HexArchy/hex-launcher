@@ -96,6 +96,7 @@ interface LauncherSummary { source:Source; name:string; installed:boolean; gameC
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"; sort:"recent"|"name"|"time"|"size";
   launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
+  textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows*/; homePins:string[] /*game ids at the front of Home*/ /*both keep ids the UI does not know*/ }
 ```
 
@@ -145,7 +146,7 @@ is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.j
 | `get_prepare_state` | none | `PrepareState` (to resync after the wizard was closed and reopened) |
 
 ```ts
-interface Environment { version:string /*"0.1.0"*/; systemLanguage:"ru"|"en" /*from Windows UI language, en when not Russian*/;
+interface Environment { version:string /*"0.1.0"*/; textScale:number /*text size of the OS in %, 100 when unknown*/; systemLanguage:"ru"|"en" /*from Windows UI language, en when not Russian*/;
   vulkan:boolean /*vulkan-1.dll present: the AI enhancer can run*/; dataDir:string; portable:boolean /*data lives next to the exe*/; installedGameCount:number }
 interface LauncherDetection { source:Source; name:string; installed:boolean /*launcher found on this PC*/; gameCount:number; installedCount:number; enabled:boolean /*not in disabledLaunchers*/; error:string|null }
 interface PlayniteInfo { found:boolean; dataDir:string|null; reason:"ok"|"no-playnite"|"no-exporter"|"no-powershell" }
