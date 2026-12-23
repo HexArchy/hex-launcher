@@ -120,6 +120,8 @@ pub enum DownloadWait {
     StoreQueue,
     /// A pause: the client was asked to exit and is on its way out.
     ClosingClient,
+    /// The store shows a question (an agreement, a folder, a sign-in) and goes on when the user has answered it there.
+    YourAnswer,
 }
 
 /// Why something failed. Codes, not text: the UI has the words.
