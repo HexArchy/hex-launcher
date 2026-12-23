@@ -2,7 +2,7 @@
 // rows and tiles around the focus exist in the DOM. Focus lives here, not in state.focusId; onFocus tells Home which game
 // the backdrop should show.
 import { h, ico } from '../dom.js';
-import { state, homeRows } from '../state.js';
+import { state, homeRows, isAddonRow } from '../state.js';
 import { recsItems } from '../recs.js';
 import { fillFace } from '../parts/art.js';
 import { fillStoreFace, itemArt } from '../parts/storecard.js';
@@ -38,7 +38,8 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
   const nodes = new Map();       // row id -> { el, track, tiles: Map(i -> el), sig }
 
   function collect() {
-    const next = homeRows(recsItems().length > 0).map((x) => ({
+    // only the rows add-ons bring: Home itself has the one row of games
+    const next = homeRows(recsItems().length > 0).filter((x) => isAddonRow(x.id)).map((x) => ({
       id: x.id, label: rowLabel(x.id),
       entries: x.id === 'recs' ? recsItems().map((item) => ({ id: item.key, item })) : x.games.map((g) => ({ id: g.id, game: g })),
     })).filter((x) => x.entries.length);

@@ -75,11 +75,13 @@ export function mountHome(root) {
     const back = entries.some((e) => e.id === heroId) ? { focusId: heroId, ...(heroId !== SPECIAL_LIB ? { lastGameId: heroId } : {}) } : {};
     set({ homeRows: false, ...back });
   }
-  /** Down from the hero: the focused game's info (PS5-style), or the list of rows from the library tile. */
+  /** Down from the hero: the focused game's info (PS5-style), or the rows of add-ons from the library tile. */
   function down() {
     const e = entries[idx()];
     if (e && e.game && !e.game.addon) set({ pageId: e.id, pageFrom: 'home', pageInfo: true, screen: 'page' });
-    else if (e && e.id === SPECIAL_LIB) set({ screen: 'library' });
+    else if (e && e.id === SPECIAL_LIB) {
+      if (rows.count()) { heroId = e.id; set({ homeRows: true }); rows.enter(); } else set({ screen: 'library' });   // Enter opens the library too
+    }
     return true;
   }
   /** The game added last, which Home focuses after a scan finds new games. */
