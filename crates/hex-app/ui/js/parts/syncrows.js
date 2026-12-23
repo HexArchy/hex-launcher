@@ -8,6 +8,9 @@ import { dateText } from './backuprows.js';
 const ERRORS = ['noFolder', 'noWrite', 'safety', 'inHex', 'otherProfile', 'failed'];
 const errorText = (e) => { const k = String((e && e.message) || e); return t('sync.e.' + (ERRORS.includes(k) ? k : 'failed')); };
 
+/** iCloud Drive's folder has a name nobody knows; the other clouds of a Mac lie side by side in one folder. */
+export const folderText = (p) => String(p).replace(/^.*\/com~apple~CloudDocs/, 'iCloud Drive').replace(/^.*\/Library\/CloudStorage\//, '');
+
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createSyncPage({ rl, show, isPage, rerender }) {
   let s = null, busy = false;
@@ -26,10 +29,10 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
   }
 
   const offers = () => (s && s.suggestions) || [];
-  /** A cloud's own name instead of a path nobody knows ("iCloud Drive" lies in "com~apple~CloudDocs"). */
-  function folderText(p) {
+  /** The cloud's own name, where it is known. */
+  function nameOf(p) {
     const o = offers().find((x) => p === x.path || (p.startsWith(x.path) && /[\\/]/.test(p[x.path.length])));
-    return o ? o.name + p.slice(o.path.length) : p;
+    return o ? o.name + p.slice(o.path.length) : folderText(p);
   }
   /** Two folders with one name are told apart by their place. */
   const offerText = (o) => (offers().filter((x) => x.name === o.name).length > 1 ? `${o.name} · ${o.path}` : o.name) + (o.inUse ? ` · ${t('sync.inUse')}` : '');
@@ -56,7 +59,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
         { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t('sync.switchHint'), on: s.enabled, run: flip },
       ];
       if (!s.folder && adviceText()) rows.push({ key: 'advice', kind: 'info', quiet: true, label: adviceText() });
-      if (s.folder) rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sync.folder'), desc: folderText(s.folder), run: () => chooseMenu('folder') });
+      if (s.folder) rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sync.folder'), desc: nameOf(s.folder), run: () => chooseMenu('folder') });
       if (s.enabled) {
         rows.push({ key: 'now', kind: 'action', label: t('sync.now'), desc: s.error ? errorText(s.error) : t('sync.nowHint'), value: stateText(), run: () => act(() => api.syncNow()) });
         if (s.away) rows.push({ key: 'away', kind: 'info', quiet: true, label: t('sync.away', { n: s.away }) });
