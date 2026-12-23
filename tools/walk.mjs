@@ -19,12 +19,13 @@ const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
+  'settings/sync&syncon&fail=sync_status', 'settings/signins&sgon&fail=signin_share_status', 'downloads&fail=downloads_view', 'settings/launchers&fail=third_', 'settings/pictures&fail=addons_themes.list_wall.get_components', 'settings/data&fail=cache_.saves_.backup_list.sync_', 'store/catalog&fail=shop_front',
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
 /** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
-const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.* (Открыть|Open)$)/;
+const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as)/;
 /** Errors a route asks for. */
