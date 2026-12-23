@@ -14,10 +14,10 @@ mod customgames;
 mod details;
 mod devenv;
 mod diag;
+mod dialogs;
 mod display;
 mod downloads;
 mod extras;
-mod folderpick;
 mod folderscan;
 mod friends;
 mod gamelookup;
@@ -27,8 +27,6 @@ mod images;
 mod itch;
 mod launchopts;
 mod macpads;
-#[cfg(target_os = "macos")]
-mod macui;
 mod mcp;
 mod media;
 mod notify;
@@ -48,6 +46,7 @@ mod steamswitch;
 mod storage;
 mod suggest;
 mod sync;
+mod syncfolder;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -298,6 +297,11 @@ fn main() {
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
         std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or("")));
+    }
+    hex_platform::host::prepare();
+    if hex_platform::host::game_mode() {
+        // one full-screen window and a controller
+        vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
     let context = tauri::generate_context!();
     devenv::init(&context.config().identifier);
@@ -597,6 +601,7 @@ fn main() {
             sync::sync_choose,
             sync::sync_enable,
             sync::sync_now,
+            sync::sync_backups,
             signins::signin_share_status,
             signins::signin_share_enable,
             signins::signin_share_folder,
@@ -649,6 +654,8 @@ fn main() {
             customgames::add_custom_game,
             customgames::preview_custom_game,
             customgames::pick_game_file,
+            dialogs::path_list,
+            dialogs::path_picked,
             customgames::update_custom_game,
             customgames::remove_custom_game,
             customgames::get_custom_info,

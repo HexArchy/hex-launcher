@@ -2,7 +2,7 @@
 // Reached from the last row of the game menu (game page and library tile).
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, feature } from '../state.js';
 import { t } from '../i18n.js';
 import { sourceApp, NOT_A_STORE } from '../util.js';
 import { createRows } from '../parts/rows.js';
@@ -11,7 +11,7 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, canUninstall, isHexItch, openLauncher, openFolder } from '../actions.js';
+import { verifyGame, uninstallGame, canManage, canUninstall, isHexItch, hasLauncherApp, openLauncher, openFolder } from '../actions.js';
 import { canMove, moveMenu } from '../downloads.js';
 import { openArtEdit } from './artedit.js';
 import { openCopies, copyNames } from './copies.js';
@@ -105,7 +105,7 @@ export function mountManage(root) {
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
-        if (!own(g)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+        if (!own(g) && (feature('windowsGames') || info.exes.length)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
         // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
         if (info.skipArg && !info.exe) {
           rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
@@ -141,12 +141,13 @@ export function mountManage(root) {
     if (g.source !== 'thirdparty') {
       rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }
-    if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
+    if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
-    if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-    if (canUninstall(g)) {
+    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+    if (info ? info.canUninstall || isHexItch(g) : canUninstall(g)) {
+      const setup = !!info && !!info.ownUninstaller;
       head('remove', t('mg.remove'));
-      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
+      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : setup ? t('mg.uninstallSetup') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) });
     }
     if (g.source === 'custom') {
       head('remove', t('mg.remove'));

@@ -216,7 +216,10 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     let bnet_cold = game.source == Source::BattleNet && matches!(cmd, hex_core::LaunchCmd::Exe { .. }) && !state.launch.program_running("Battle.net.exe");
     let riot_was_running = riot_native.is_some() && hex_sources::riot::client_running();
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
-    let out = state.launch.play(&game, &cmd).map_err(err);
+    // a store may start the game through another client, which runs the copy it has installed itself (EA games on Epic and Steam)
+    let also: Vec<std::path::PathBuf> =
+        state.store.lock().map_err(err)?.copies(&game.id).into_iter().filter(|c| c.id != game.id && c.installed).filter_map(|c| c.install_dir).collect();
+    let out = state.launch.play_with(&game, &cmd, &also).map_err(err);
     crate::diag::note(&format!(
         "play {}: {described}{}{} -> {}",
         game.id,

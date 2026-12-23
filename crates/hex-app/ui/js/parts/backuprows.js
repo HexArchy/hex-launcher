@@ -104,7 +104,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
       restore: () => [
         { key: 'intro', kind: 'info', label: t(list.length ? 'bk.intro' : listFailed ? 'bk.listFail' : 'bk.none') },
         ...(listFailed ? [{ key: 'again', kind: 'action', label: t('cat.retry'), run: load }] : []),
-        ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
+        ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.shared ? 'bk.shared' : b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
         { key: 'folder', kind: 'action', label: t('bk.folder'), desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
       ],
       restoreone: () => {

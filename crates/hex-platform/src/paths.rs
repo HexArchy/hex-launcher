@@ -35,7 +35,7 @@ impl PathEnv {
         let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
         PathEnv {
             hex_data: var("HEX_DATA"),
-            exe_dir: std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)),
+            exe_dir: crate::host::app_exe().ok().and_then(|p| p.parent().map(PathBuf::from)),
             home: if cfg!(windows) { var("USERPROFILE") } else { var("HOME") },
             xdg_data_home: var("XDG_DATA_HOME"),
             xdg_cache_home: var("XDG_CACHE_HOME"),

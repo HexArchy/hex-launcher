@@ -220,11 +220,9 @@ pub fn unix_config_dir() -> Option<PathBuf> {
 pub fn unix_store_root(store: hex_platform::StoreId) -> Option<PathBuf> {
     let home = unix_home()?;
     let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
-    let marks = hex_platform::stores::marker(store);
-    hex_platform::stores::candidates(store, hex_platform::Os::current(), &home, xdg.as_deref())
-        .into_iter()
-        .map(|(p, _)| p)
-        .find(|p| marks.is_empty() || marks.iter().any(|m| p.join(m).exists()))
+    let (root, _) = hex_platform::stores::data_root(store, hex_platform::Os::current(), &home, xdg.as_deref(), Path::exists)?;
+    // `~/.steam/steam` is a link: the kernel reports a game's processes under the real folder, and Steam lists that one too
+    Some(if cfg!(target_os = "linux") { std::fs::canonicalize(&root).unwrap_or(root) } else { root })
 }
 
 /// Read at most the last `max` bytes of a file as lossy UTF-8.

@@ -1,17 +1,19 @@
 // Mock of the sign-in transfer, see crates/hex-app/src/signins.rs. Design-time: #sgon (on), &sgask (another computer asks), &sgcode (a code is shown),
 // &sgdone (arrived, two stores left, linked computers), &sgbye (a removed computer), &sgfail (the folder is gone), &otherhex (the wizard finds another Hex).
 // The code "0000-0000-0000" is always wrong.
+import { mockOffers } from './mocksync.js';
+
 const flag = (f) => location.hash.includes(f);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function makeSigninCommands({ emit, NOW }) {
-  const D = 86400, one = 'C:\\Users\\you\\OneDrive';
+  const D = 86400, offers = mockOffers(), one = offers[0].path;
   const item = (store, name) => ({ store, name, userId: null });
   const link = (id, label, gave, items, more) => ({ id, label, at: NOW - 3 * D, gave, items, leaving: false, ...more });
   const on = ['sgon', 'sgask', 'sgcode', 'sgdone', 'sgbye', 'sgfail'].some(flag);
   const pending = () => ({ code: '7KQ2-9XWM-3TFA', until: NOW + 3 * D });
   let s = {
-    enabled: on, busy: false, folder: on ? one : null, suggestions: [one, 'C:\\Users\\you\\Dropbox'],
+    enabled: on, busy: false, folder: on ? one : null, suggestions: offers,
     offer: [['steam', false], ['epic', true], ['gog', true], ['ea', false], ['xbox', true]].map(([store, byItself]) => ({ store, name: 'PlayerOne', byItself })),
     asks: flag('sgask') ? [{ id: 'a1', label: 'MacBook Pro', at: NOW - 60 }] : [],
     pending: flag('sgcode') ? pending() : null,
@@ -26,7 +28,7 @@ export function makeSigninCommands({ emit, NOW }) {
     signin_share_status: async () => copy(),
     signin_share_enable: async ({ on: want }) => done({ enabled: want, pending: want ? s.pending : null }),
     signin_share_folder: async ({ path }) => done({ folder: path || 'D:\\Sync', note: null }),
-    signin_share_find: async () => (flag('otherhex') ? { folder: one, devices: ['GAMING-PC'] } : null),
+    signin_share_find: async () => (flag('otherhex') ? { folder: one, name: offers[0].name, devices: ['GAMING-PC'] } : null),
     signin_share_ask: async () => {
       const r = await done({ pending: pending(), note: null });
       if (flag('sgarrive')) setTimeout(() => { s = { ...s, pending: null, todo: [item('steam', 'PlayerOne')], links: [link('l9', 'GAMING-PC', false, [item('epic'), item('gog')])] }; emit('signin-share-changed'); }, 1500);

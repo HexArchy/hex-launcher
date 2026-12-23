@@ -3,7 +3,7 @@
 //! The new device asks (`ask`) and shows a code. The user types it on the device that has the sign-ins (`give`), which puts the
 //! answer into the folder. The new device takes it in (`tick`) and deletes the files. See docs/SIGNIN-TRANSFER.md.
 //!
-//! Folder: `hex-signin/*.json`, next to `hex-sync`. A file is known by its content, not by its name: clouds rename copies.
+//! Folder: `Hex Launcher/Sign-in/*.json`, next to the library's `Sync`. A file is known by its content, not by its name: clouds rename copies.
 //! A request can be answered once, an answer opened once and only by the device that asked, both within `TTL`.
 pub mod apart;
 pub mod seal;
@@ -21,13 +21,13 @@ use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-pub const DIR: &str = "hex-signin";
+pub const DIR: &str = "Hex Launcher/Sign-in";
 const DAY: i64 = 86_400;
 /// A request and its answer are good for three days: long enough for a computer that is off until tomorrow.
 pub const TTL: i64 = 3 * DAY;
 /// How long "sign out there" waits for a device that does not come back.
 const BYE_TTL: i64 = 180 * DAY;
-const MAX_FILE: u64 = 256 * 1024;
+pub const MAX_FILE: u64 = 256 * 1024;
 const MAX_FILES: usize = 200;
 
 /// The sign-ins Hex may have, in the order of the launcher bar.
@@ -169,12 +169,24 @@ struct Folder {
     newer: bool,
 }
 
+/// Where requests and answers may lie in the chosen folder. New ones go into the first.
+pub fn places(folder: &Path) -> Vec<PathBuf> {
+    let main = folder.join(DIR);
+    let (home, what) = DIR.split_once('/').unwrap_or((DIR, ""));
+    let mut v = hex_platform::clouds::own_folders(folder, home, what).unwrap_or_default();
+    v.retain(|p| *p != main);
+    v.insert(0, main);
+    v
+}
+
 fn read(dir: &Path) -> Folder {
     let mut out = Folder::default();
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten().take(MAX_FILES) {
+    let places = places(dir.ancestors().nth(2).unwrap_or(dir));
+    for e in places.iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten().take(MAX_FILES)) {
         let path = e.path();
-        let fits =
-            path.extension().is_some_and(|x| x.eq_ignore_ascii_case("json")) && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
+        // a file that is only in the cloud waits until the caller has had it brought: opening it could hang without a network
+        let fits = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))
+            && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE && !hex_platform::files::is_offline(&m));
         if !fits {
             continue;
         }
@@ -199,7 +211,7 @@ fn dir_of(folder: &Path) -> Res<PathBuf> {
     }
     let dir = folder.join(DIR);
     if !dir.is_dir() {
-        std::fs::create_dir(&dir).map_err(|_| Fail::NoWrite)?;
+        std::fs::create_dir_all(&dir).map_err(|_| Fail::NoWrite)?;
     }
     Ok(dir)
 }
@@ -475,8 +487,10 @@ fn take_in(acc: &Accounts, dir: &Path, files: &[Found], w: &Waiting, now: i64, o
     let mut answers = files.iter().filter(|f| f.file.step == Step::Give && f.file.id == w.id).peekable();
     if answers.peek().is_none() {
         // the cloud lost the request, or it never got written
-        if dir.parent().is_some_and(Path::is_dir) && !files.iter().any(|f| f.file.step == Step::Ask && f.file.id == w.id) {
-            put(&dir_of(dir.parent().unwrap_or(dir))?, &format!("ask-{}.json", w.id), w.ask_file())?;
+        // `dir` lies two folders deep in the chosen one, see `DIR`
+        let folder = dir.ancestors().nth(2).unwrap_or(dir);
+        if folder.is_dir() && !files.iter().any(|f| f.file.step == Step::Ask && f.file.id == w.id) {
+            put(&dir_of(folder)?, &format!("ask-{}.json", w.id), w.ask_file())?;
         }
         return Ok(());
     }

@@ -114,6 +114,40 @@ pub fn parse_library_folders(text: &str) -> Vec<PathBuf> {
     out
 }
 
+/// The library folders of the Steam in `root`, `root` first, each once and as this computer sees them.
+pub fn libraries(root: &Path) -> Vec<PathBuf> {
+    let mut v = vec![root.to_path_buf()];
+    // Steam keeps the list twice; one of them can be missing, old or cut off
+    for part in ["steamapps", "config"] {
+        if let Ok(t) = crate::util::read_text(&root.join(part).join("libraryfolders.vdf")) {
+            v.extend(parse_library_folders(&t).into_iter().map(|p| out_of_flatpak(root, p)));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    v.retain(|p| {
+        seen.insert(if cfg!(windows) {
+            p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()
+        } else {
+            // `~/.steam/steam` is a link to `~/.local/share/Steam`; an unplugged drive has only its name
+            std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()).to_string_lossy().into_owned()
+        })
+    });
+    v
+}
+
+/// Steam in Flatpak sees its private folder as the home folder and writes `/home/u/.local/share/Steam`: on this computer that is
+/// the other, native Steam or nothing at all.
+fn out_of_flatpak(root: &Path, p: PathBuf) -> PathBuf {
+    let Some(app) = root.ancestors().find(|a| a.ends_with(".var/app/com.valvesoftware.Steam")) else { return p };
+    let Some(rel) = app.ancestors().nth(3).filter(|_| !p.starts_with(app)).and_then(|home| p.strip_prefix(home).ok()) else { return p };
+    let inside = app.join(rel);
+    if inside == root || inside.join("steamapps").is_dir() {
+        inside
+    } else {
+        p
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     pub appid: u32,
@@ -216,13 +250,7 @@ const DISK_THREADS: usize = 6;
 pub fn load(root: &Path) -> SteamData {
     let mut d = SteamData { root: root.to_path_buf(), ..Default::default() };
 
-    let mut libs: Vec<PathBuf> = vec![root.to_path_buf()];
-    if let Ok(t) = crate::util::read_text(&root.join("steamapps").join("libraryfolders.vdf")) {
-        libs.extend(parse_library_folders(&t));
-    }
-    let mut seen = BTreeSet::new();
-    libs.retain(|p| seen.insert(p.to_string_lossy().to_ascii_lowercase()));
-    for lib in libs {
+    for lib in libraries(root) {
         let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
         let files: Vec<PathBuf> = rd
             .flatten()
@@ -237,11 +265,8 @@ pub fn load(root: &Path) -> SteamData {
         d.manifests.extend(read.into_iter().flatten().map(|m| (lib.clone(), m)));
     }
 
-    if let Ok(bytes) = std::fs::read(root.join("appcache").join("appinfo.vdf")) {
-        if let Ok(m) = vdf::parse_appinfo(&bytes) {
-            d.meta = m;
-        }
-    }
+    let info = par_map(&hex_platform::steam::app_info_files(root), DISK_THREADS, |p| std::fs::read(p).ok().and_then(|b| vdf::parse_appinfo(&b).ok()));
+    d.meta = info.into_iter().flatten().flatten().collect();
 
     if let Ok(rd) = std::fs::read_dir(root.join("userdata")) {
         for e in rd.flatten() {
@@ -273,6 +298,11 @@ fn is_game(kind: Option<&str>) -> bool {
     kind.is_some_and(|k| k.eq_ignore_ascii_case("game"))
 }
 
+/// An installed demo, beta or mod is played like a game; those not installed only fill the list.
+fn is_playable(kind: &str) -> bool {
+    ["game", "demo", "beta", "mod"].iter().any(|k| kind.eq_ignore_ascii_case(k))
+}
+
 /// Decide what is shown. Pure over `SteamData` (art lookup only touches the cache folder).
 pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
     let mut out: BTreeMap<u32, ScannedGame> = BTreeMap::new();
@@ -286,8 +316,8 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
         if name.is_empty() || is_non_game_name(&name) {
             continue;
         }
-        // appinfo is authoritative when it knows the app: only real games.
-        if meta.and_then(|x| x.kind.as_deref()).is_some_and(|k| !is_game(Some(k))) {
+        // appinfo is authoritative when it knows the app: only what is played
+        if meta.and_then(|x| x.kind.as_deref()).is_some_and(|k| !is_playable(k)) {
             continue;
         }
         let dir = lib.join("steamapps").join("common").join(&m.install_dir);
@@ -296,6 +326,9 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
         if installed {
             g.install_dir = Some(dir);
             g.size_bytes = (m.size_on_disk > 0).then_some(m.size_on_disk);
+        }
+        if !installed && meta.and_then(|x| x.kind.as_deref()).is_some_and(|k| !is_game(Some(k))) {
+            continue;
         }
         if m.last_played > 0 {
             g.last_played = Some(m.last_played);
@@ -399,6 +432,36 @@ mod tests {
     }
 
     #[test]
+    fn a_flatpak_library_is_not_the_native_one() {
+        let root = Path::new("/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam");
+        let see = |p: &str| out_of_flatpak(root, PathBuf::from(p));
+        assert_eq!(see("/home/u/.local/share/Steam"), root);
+        assert_eq!(see("/run/media/u/SD"), Path::new("/run/media/u/SD"));
+        assert_eq!(see("/home/u/Games/lib"), Path::new("/home/u/Games/lib"), "shared with the sandbox by the user");
+        assert_eq!(out_of_flatpak(Path::new("/home/u/.local/share/Steam"), "/home/u/.local/share/Steam".into()), Path::new("/home/u/.local/share/Steam"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_library_behind_a_link_counts_once() {
+        let d = std::env::temp_dir().join(format!("hex-steam-libs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let real = d.join("share/Steam");
+        std::fs::create_dir_all(real.join("steamapps")).unwrap();
+        std::fs::write(
+            real.join("steamapps/libraryfolders.vdf"),
+            format!(
+                "\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"/mnt/Games\" }} \"2\" {{ \"path\" \"/mnt/games\" }} }}",
+                real.display()
+            ),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&real, d.join("steam")).unwrap();
+        assert_eq!(super::libraries(&d.join("steam")), [d.join("steam"), "/mnt/Games".into(), "/mnt/games".into()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn manifest() {
         let m = parse_manifest(
             "\"AppState\" { \"appid\" \"924970\" \"name\" \"Dying Light\" \"StateFlags\" \"4\" \"installdir\" \"DL\" \"LastPlayed\" \"1796000000\" \"SizeOnDisk\" \"49599168453\" }",
@@ -458,6 +521,57 @@ mod tests {
         assert!(!cs.installed);
         assert_eq!(cs.last_played, Some(9));
         assert_eq!(cs.id(), "steam:10");
+    }
+
+    /// A whole Steam folder: two libraries of which one is named only in `config`, a third on a drive that is not there, a demo, a tool,
+    /// a soundtrack, a beta branch, a manifest cut off while it is written and one of a newer Steam.
+    #[test]
+    fn a_steam_folder_with_everything_in_it() {
+        let root = std::env::temp_dir().join(format!("hex-steam-all-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (steam, two) = (root.join("Steam"), root.join("Вторая библиотека"));
+        let write = |p: PathBuf, t: &str| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        let esc = |p: &Path| p.to_string_lossy().replace('\\', "\\\\");
+        write(steam.join("steamapps/libraryfolders.vdf"), &format!("\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }}", esc(&steam)));
+        write(
+            steam.join("config/libraryfolders.vdf"),
+            &format!(
+                "\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"{}\" }} \"2\" {{ \"path\" \"Q:\\\\Gone\" }} }}",
+                esc(&steam),
+                esc(&two)
+            ),
+        );
+        let app = |lib: &Path, id: u32, name: &str, dir: &str, flags: u32, more: &str| {
+            std::fs::create_dir_all(lib.join("steamapps/common").join(dir)).unwrap();
+            write(
+                lib.join(format!("steamapps/appmanifest_{id}.acf")),
+                &format!(
+                    "\"AppState\" {{ \"appid\" \"{id}\" \"name\" \"{name}\" \"StateFlags\" \"{flags}\" \"installdir\" \"{dir}\" \"SizeOnDisk\" \"7\" {more} }}"
+                ),
+            );
+        };
+        app(&steam, 1091500, "Cyberpunk 2077", "Cyberpunk 2077", 4, "\"LastOwner\" \"76561190000000000\"");
+        app(&two, 10, "Игра", "Игра", 6, "\"UserConfig\" { \"BetaKey\" \"public_beta\" } \"NewIn2030\" { \"a\" { \"b\" \"c\" } }");
+        app(&two, 20, "Some Game Demo", "demo", 4, "");
+        app(&two, 30, "Tool", "tool", 4, "");
+        app(&two, 40, "Soundtrack", "ost", 4, "");
+        app(&two, 50, "Removed Demo", "gone", 4, "");
+        std::fs::remove_dir_all(two.join("steamapps/common/gone")).unwrap();
+        write(two.join("steamapps/appmanifest_60.acf"), "\"AppState\" { \"appid\" \"60\" \"name\" \"Ha");
+        let mut d = load(&steam);
+        for (id, k) in [(1091500, "game"), (20, "Demo"), (30, "Tool"), (40, "Music"), (50, "demo")] {
+            d.meta.insert(id, AppMeta { name: None, kind: Some(k.into()) });
+        }
+        let g = build_games(&d);
+        let mut ids: Vec<&str> = g.iter().filter(|g| g.installed).map(|g| g.native_id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["10", "1091500", "20"], "{g:?}");
+        assert!(g.iter().all(|g| g.installed), "a demo that was removed is not offered");
+        assert!(g.iter().all(|g| g.exe_hint.is_none()), "any program of the folder is the game");
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

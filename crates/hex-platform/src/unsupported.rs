@@ -1,9 +1,12 @@
 //! The "not here" implementation of every optional capability: each call returns the typed `Unsupported` error.
 
 use crate::caps::*;
+use crate::clouds::{CloudFolder, CloudFolders};
+use crate::desk::{Clipboard, Dialogs, Files, Picture, Window};
 use crate::error::{Capability, PlatformError, Reason, Result};
+use crate::folders::{KnownFolders, UserFolders};
 use crate::streaming::StreamingHostInfo;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unsupported(pub Reason);
@@ -86,6 +89,45 @@ impl Autostart for Unsupported {
     }
     fn set_enabled(&self, _: bool, _: &Path) -> Result<()> {
         self.err(Capability::Autostart)
+    }
+}
+
+impl UserFolders for Unsupported {
+    fn support(&self) -> Support {
+        Support::Unsupported(self.0)
+    }
+    fn known(&self) -> KnownFolders {
+        KnownFolders::default()
+    }
+}
+
+impl CloudFolders for Unsupported {
+    fn support(&self) -> Support {
+        Support::Unsupported(self.0)
+    }
+    fn find(&self) -> Vec<CloudFolder> {
+        Vec::new()
+    }
+}
+
+impl Dialogs for Unsupported {
+    fn support(&self) -> Support {
+        Support::Unsupported(self.0)
+    }
+    fn pick_folder(&self, _: &Window, _: &str) -> Result<Option<PathBuf>> {
+        self.err(Capability::Dialogs)
+    }
+    fn pick_file(&self, _: &Window, _: &str, _: &str, _: Files) -> Result<Option<PathBuf>> {
+        self.err(Capability::Dialogs)
+    }
+}
+
+impl Clipboard for Unsupported {
+    fn support(&self) -> Support {
+        Support::Unsupported(self.0)
+    }
+    fn copy_file(&self, _: &Window, _: &Path, _: &dyn Fn() -> Option<Picture>) -> Result<()> {
+        self.err(Capability::Clipboard)
     }
 }
 

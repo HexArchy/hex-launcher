@@ -1,14 +1,16 @@
 //! Sync of the library between PCs through a folder the user chooses (OneDrive, Syncthing, a NAS). Off by default, no server.
 //! How the libraries merge is in `hex_store::libsync`; this file reads and writes the folder and decides when.
 //!
-//! In the folder: `hex-sync/<device id>.json`, one file per PC. A PC writes only its own file and reads all of them, so two PCs
+//! In the folder (`syncfolder`): one file `<device id>.json` per PC. A PC writes only its own file and reads all of them, so two PCs
 //! never write the same file, and a "conflicted copy" a cloud drive makes is just one more old file to merge. A file that is
-//! half copied, damaged or locked is left out and read at the next run. No file of another PC is ever changed or deleted.
+//! half copied, damaged, locked or not downloaded yet is left out and read at a later run. No file of another PC is ever changed or
+//! deleted. The files hold no paths, so Windows, macOS and Linux share one folder.
 
 use crate::backup::{self, Data};
-use crate::folderpick::pick_folder;
 use crate::state::AppState;
-use hex_platform::clouds::{computer_name, local_cloud_folders};
+use crate::syncfolder::{self, within};
+use hex_platform::drives::{key_within, path_key};
+use hex_platform::{CloudFolder, CloudFolders, CloudKind};
 use hex_store::libsync::{self, Doc, Replica};
 use hex_store::sealed::{self, BadFile};
 use hex_store::{now_unix, persist};
@@ -25,10 +27,11 @@ type CmdResult<T> = Result<T, String>;
 
 /// Version of the file; a reader refuses `minFormat` above its own.
 const FORMAT: u64 = 1;
-const DIR: &str = "hex-sync";
 const CONFIG: &str = "sync.json";
 const REPLICA: &str = "library-sync.json";
-const MAX_FILES: usize = 200;
+/// Seconds the shared folder has to answer.
+const READ_WAIT: u64 = 30;
+const WRITE_WAIT: u64 = 15;
 const DAY: i64 = 86_400;
 
 /// `<profile>/sync.json`. About this PC only: never in a backup.
@@ -43,11 +46,21 @@ pub struct Config {
     machine: String,
     /// When the library was last backed up before changes from elsewhere.
     safety_at: i64,
+    /// Keep backups in the folder too.
+    backups: bool,
+    /// When the last weekly backup went there.
+    weekly_at: i64,
+}
+
+/// The shared folder, when the user wants backups in it.
+pub fn backup_folder(root: &Path) -> Option<PathBuf> {
+    let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v)?;
+    c.folder.filter(|_| c.backups)
 }
 
 fn load_config(root: &Path) -> Config {
     let mut c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).unwrap_or_default();
-    let machine = format!("{}|{}", computer_name(), root.display()).to_lowercase();
+    let machine = format!("{}|{}", crate::platform::get().system().computer_name(), root.display()).to_lowercase();
     let id_ok = c.device.len() == 16 && c.device.chars().all(|x| x.is_ascii_hexdigit());
     if !id_ok || c.machine != machine {
         let mut b = [0u8; 8];
@@ -100,21 +113,32 @@ fn parse(path: &Path, bytes: &[u8]) -> Result<Found, BadFile> {
     Ok(Found { path: path.to_path_buf(), device, label, at, doc })
 }
 
-/// Everything readable in the folder, and how many files could not be used now (`waiting`) or need a newer Hex.
+/// Everything readable in the folder, and how many files could not be used now (`waiting`), are still in the cloud (`away`) or need
+/// a newer Hex.
 #[derive(Default)]
 struct Folder {
+    /// Where the own file belongs.
+    dir: PathBuf,
     found: Vec<Found>,
     waiting: usize,
+    away: usize,
     newer: usize,
 }
 
-fn read_folder(dir: &Path) -> std::io::Result<Folder> {
-    let mut out = Folder::default();
-    for e in std::fs::read_dir(dir)?.take(MAX_FILES) {
-        let p = e?.path();
-        if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json")) {
-            continue;
-        }
+fn file_name(c: &Config) -> String {
+    format!("{}.json", c.device)
+}
+
+/// Reads the folder; asks the cloud program for what is not on this disk yet. The error is `noFolder` or `noWrite`.
+fn read_folder(folder: &Path, mine: &str, clouds: &dyn CloudFolders) -> CmdResult<Folder> {
+    if !folder.is_dir() {
+        return Err("noFolder".into());
+    }
+    let mut out = Folder { dir: syncfolder::sync_dir(folder).map_err(|_| "noWrite")?, ..Default::default() };
+    let files = syncfolder::sync_files(folder, mine, clouds).map_err(|_| "noFolder")?;
+    files.away.iter().for_each(|p| clouds.request(p));
+    out.away = files.away.len();
+    for p in files.here {
         match sealed::read_limited(&p).and_then(|b| parse(&p, &b)) {
             Ok(f) => out.found.push(f),
             Err(BadFile::Newer) => out.newer += 1,
@@ -123,14 +147,6 @@ fn read_folder(dir: &Path) -> std::io::Result<Folder> {
         }
     }
     Ok(out)
-}
-
-/// Names, sizes and times: enough to see that nothing in the folder changed.
-fn listing(dir: &Path) -> Vec<(String, u64, Option<std::time::SystemTime>)> {
-    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten().take(MAX_FILES);
-    let mut v: Vec<_> = entries.filter_map(|e| e.metadata().ok().map(|m| (e.file_name().to_string_lossy().into_owned(), m.len(), m.modified().ok()))).collect();
-    v.sort();
-    v
 }
 
 /// `Ok(None)`: this PC has never synced. A file that is there but cannot be opened now is an error, not "never".
@@ -149,22 +165,17 @@ pub struct Report {
     pub changed: bool,
     pub devices: Vec<Device>,
     pub waiting: usize,
+    pub away: usize,
     pub newer: usize,
 }
 
-/// One run. `safety` makes a backup; it is asked for at most once a day, before changes from another PC are taken in.
-/// The error is a code the UI has a text for: `noFolder`, `noWrite`, `safety` or `failed`.
-fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResult<()>) -> CmdResult<Report> {
+/// One run with what was read from the folder. `safety` makes a backup; it is asked for at most once a day, before changes from
+/// another PC are taken in. The error is a code the UI has a text for: `noWrite`, `safety` or `failed`.
+fn run_once(d: &Data, c: &mut Config, files: Folder, now_ms: i64, safety: &dyn Fn() -> CmdResult<()>) -> CmdResult<Report> {
     let fail = |e: &dyn std::fmt::Display| {
         crate::diag::step(&format!("sync: {e}"));
         "failed".to_string()
     };
-    let folder = c.folder.clone().filter(|f| f.is_dir()).ok_or("noFolder")?;
-    let dir = folder.join(DIR);
-    if !dir.is_dir() {
-        std::fs::create_dir(&dir).map_err(|_| "noWrite")?;
-    }
-    let files = read_folder(&dir).map_err(|_| "noFolder")?;
     let docs: Vec<Doc> = files.found.iter().map(|f| f.doc.clone()).collect();
     let replica = load_replica(&d.root)?;
     let plan = || -> CmdResult<(Value, libsync::Outcome)> {
@@ -200,8 +211,11 @@ fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResul
         (o.replica.doc, changed)
     };
 
-    let mine = dir.join(format!("{}.json", c.device));
-    let same = files.found.iter().find(|f| f.path == mine && f.doc == doc);
+    let name = file_name(c);
+    let mine = files.dir.join(&name);
+    // a cloud may have changed the case of the name
+    let is_mine = |p: &Path| p.parent() == Some(&files.dir) && p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(&name));
+    let same = files.found.iter().find(|f| is_mine(&f.path) && f.doc == doc);
     let mut at = same.map_or(0, |f| f.at);
     if same.is_none() {
         at = now_ms / 1000;
@@ -209,11 +223,11 @@ fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResul
         for (k, v) in [("kind", json!("hex-sync")), ("version", json!(env!("CARGO_PKG_VERSION"))), ("format", json!(FORMAT)), ("minFormat", json!(1))] {
             o.insert(k.into(), v);
         }
-        for (k, v) in [("device", json!(c.device)), ("label", json!(computer_name())), ("at", json!(at)), ("doc", json!(doc))] {
+        for (k, v) in [("device", json!(c.device)), ("label", json!(crate::platform::get().system().computer_name())), ("at", json!(at)), ("doc", json!(doc))] {
             o.insert(k.into(), v);
         }
         let bytes = sealed::seal(o).map_err(|e| fail(&e))?;
-        sealed::write_atomic(&mine, &bytes).map_err(|_| "noWrite")?;
+        within(WRITE_WAIT, move || sealed::write_atomic(&mine, &bytes)).and_then(Result::ok).ok_or("noWrite")?;
     }
 
     let mut by_id: BTreeMap<String, Device> = BTreeMap::new();
@@ -223,10 +237,10 @@ fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResul
             *e = Device { label: f.label.clone(), at: f.at, here: false };
         }
     }
-    by_id.insert(c.device.clone(), Device { label: computer_name(), at, here: true });
+    by_id.insert(c.device.clone(), Device { label: crate::platform::get().system().computer_name(), at, here: true });
     let mut devices: Vec<Device> = by_id.into_values().collect();
     devices.sort_by_key(|x| (!x.here, -x.at));
-    Ok(Report { changed, devices, waiting: files.waiting, newer: files.newer })
+    Ok(Report { changed, devices, waiting: files.waiting, away: files.away, newer: files.newer })
 }
 
 /// Whether the user would see a difference (the run counter alone is none).
@@ -248,6 +262,8 @@ fn differs(a: &Value, b: &Value) -> bool {
 pub struct Status {
     pub enabled: bool,
     pub folder: Option<PathBuf>,
+    /// Backups go to the folder too.
+    pub backups: bool,
     pub running: bool,
     /// Last run that worked, unix time; 0 = none since the start.
     pub last_ok: i64,
@@ -255,10 +271,25 @@ pub struct Status {
     pub devices: Vec<Device>,
     /// Files that could not be read yet: still copying, damaged or locked.
     pub waiting: usize,
+    /// Files the cloud program has not downloaded yet. It was asked to.
+    pub away: usize,
     /// Files of a newer Hex.
     pub newer: usize,
-    /// Folders on this PC that are synced already (OneDrive, Dropbox...), offered so that no dialog is needed.
-    pub suggestions: Vec<PathBuf>,
+    /// Folders on this PC that are synced already (OneDrive, Dropbox...), offered so that no dialog is needed. The first is the best.
+    pub suggestions: Vec<Offer>,
+    /// The cloud of this system when it is not turned on: the easiest way to get a folder.
+    pub turn_on: Option<&'static str>,
+    /// There is no such cloud here (Linux): the page names programs to use instead.
+    pub no_cloud: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Offer {
+    #[serde(flatten)]
+    pub folder: CloudFolder,
+    /// Another computer has already put its library there.
+    pub in_use: bool,
 }
 
 static LIVE: Mutex<Option<Status>> = Mutex::new(None);
@@ -270,28 +301,44 @@ fn live(f: impl FnOnce(&mut Status)) {
     f(LIVE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Status::default));
 }
 
+/// The folders of this computer, one that already holds a library first.
+pub(crate) fn offers(clouds: &dyn CloudFolders) -> Vec<Offer> {
+    let found = clouds.find();
+    // a mounted drive may be asleep
+    let look = |c: &CloudFolder| clouds.may_look() && !matches!(c.kind, CloudKind::Mount | CloudKind::Network);
+    let paths: Vec<Option<PathBuf>> = found.iter().map(|c| look(c).then(|| c.path.clone())).collect();
+    let used = within(3, move || paths.iter().map(|p| p.as_deref().is_some_and(syncfolder::in_use)).collect::<Vec<bool>>()).unwrap_or_default();
+    let mut v: Vec<Offer> = found.into_iter().enumerate().map(|(i, folder)| Offer { folder, in_use: used.get(i) == Some(&true) }).collect();
+    v.sort_by_key(|o| !o.in_use);
+    v
+}
+
 /// The folder of the library sync, on or off: the sign-in transfer (`signins.rs`) starts with it.
 pub(crate) fn folder_of(root: &Path) -> Option<PathBuf> {
     load_config(root).folder
 }
 
-/// Names of the other PCs that left a library in `folder`.
-pub(crate) fn others_in(root: &Path, folder: &Path) -> Vec<String> {
-    let me = load_config(root).device;
-    let mut v = read_folder(&folder.join(DIR)).map(|f| f.found).unwrap_or_default();
-    v.retain(|f| f.device != me);
-    v.sort_by_key(|f| std::cmp::Reverse(f.at));
-    let mut names = Vec::new();
-    v.into_iter().map(|f| f.label).for_each(|l| {
-        if !names.contains(&l) {
-            names.push(l);
+/// A cloud folder with the library of another computer in it, and the names of those computers (none while the cloud still brings their
+/// files). Only looks, and only where `offers` may: nothing is written into a folder on offer and nothing is asked of its cloud.
+pub(crate) fn other_library(root: &Path, clouds: &'static dyn CloudFolders) -> Option<(CloudFolder, Vec<String>)> {
+    let c = load_config(root);
+    let (me, mine) = (c.device.clone(), file_name(&c));
+    offers(clouds).into_iter().filter(|o| o.in_use).find_map(|o| {
+        let (dir, me, mine) = (o.folder.path.clone(), me.clone(), mine.clone());
+        let (mut found, away) = within(5, move || {
+            let files = syncfolder::sync_files(&dir, &mine, clouds).unwrap_or_default();
+            let found = files.here.iter().filter_map(|p| parse(p, &sealed::read_limited(p).ok()?).ok()).filter(|f| f.device != me);
+            (found.map(|f| (f.at, f.label)).collect::<Vec<_>>(), !files.away.is_empty())
+        })?;
+        found.sort_by_key(|f| std::cmp::Reverse(f.0));
+        let mut names: Vec<String> = Vec::new();
+        for (_, l) in found {
+            if !names.contains(&l) {
+                names.push(l);
+            }
         }
-    });
-    names
-}
-
-pub(crate) fn suggestions() -> Vec<PathBuf> {
-    local_cloud_folders(Path::new(&backup::home()))
+        (away || !names.is_empty()).then_some((o.folder, names))
+    })
 }
 
 fn status(app: &AppHandle) -> CmdResult<Status> {
@@ -299,9 +346,12 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
     let c = load_config(&root);
     let mut s = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
     s.enabled = c.enabled;
-    s.folder = c.folder;
+    (s.folder, s.backups) = (c.folder, c.backups);
     s.running = RUNNING.load(Ordering::SeqCst);
-    s.suggestions = suggestions();
+    let clouds = crate::platform::get().clouds();
+    s.suggestions = offers(clouds);
+    s.turn_on = clouds.system_cloud().filter(|n| !s.suggestions.iter().any(|o| o.folder.name.starts_with(n)));
+    s.no_cloud = clouds.system_cloud().is_none();
     Ok(s)
 }
 
@@ -311,16 +361,22 @@ pub(crate) fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
 
 /// A run with everything around it. Waits for a restore or another run to end.
 fn run(app: &AppHandle) -> CmdResult<()> {
-    let _one = backup::exclusive();
+    // also keeps a second run out while the folder is read
+    static ONE: Mutex<()> = Mutex::new(());
+    let _run = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let d = Data::of(app)?;
-    let mut c = load_config(&d.root);
-    if !c.enabled {
-        return Ok(());
-    }
-    save_config(&d.root, &c)?; // a new id (see `machine`) has to stay
+    let c = {
+        let _one = backup::exclusive();
+        let c = load_config(&d.root);
+        if !c.enabled {
+            return Ok(());
+        }
+        save_config(&d.root, &c)?; // a new id (see `machine`) has to stay
+        c
+    };
     RUNNING.store(true, Ordering::SeqCst);
     let _ = app.emit("sync-changed", ());
-    let r = run_once(&d, &mut c, now_unix() * 1000, &|| backup::safety_backup(&d).map(drop));
+    let r = run_with(&d, &c);
     RUNNING.store(false, Ordering::SeqCst);
     let out = match r {
         Ok(r) => {
@@ -328,7 +384,8 @@ fn run(app: &AppHandle) -> CmdResult<()> {
             if r.changed {
                 crate::commands::emit_library_if_changed(app);
             }
-            live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.newer) = (now_unix(), None, r.devices, r.waiting, r.newer));
+            weekly_backup(&d);
+            live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.away, s.newer) = (now_unix(), None, r.devices, r.waiting, r.away, r.newer));
             Ok(())
         }
         Err(e) => {
@@ -338,6 +395,34 @@ fn run(app: &AppHandle) -> CmdResult<()> {
     };
     let _ = app.emit("sync-changed", ());
     out
+}
+
+/// The folder is read before anything else has to wait for it: a restore is not held up by a drive that does not answer.
+fn run_with(d: &Data, c: &Config) -> CmdResult<Report> {
+    let (folder, mine) = (c.folder.clone().ok_or("noFolder")?, file_name(c));
+    let read = move || read_folder(&folder, &mine, crate::platform::get().clouds());
+    let files = within(READ_WAIT, read).unwrap_or_else(|| Err("noFolder".into()))?;
+    let _one = backup::exclusive();
+    let mut now = load_config(&d.root);
+    if !now.enabled || now.folder != c.folder || now.device != c.device {
+        return Err("failed".into()); // switched meanwhile; the next run knows the new state
+    }
+    run_once(d, &mut now, files, now_unix() * 1000, &|| backup::safety_backup(d).map(drop))
+}
+
+/// Once a week, when the user wants backups in the folder. A failure is tried again a day later.
+fn weekly_backup(d: &Data) {
+    let mut c = load_config(&d.root);
+    let now = now_unix();
+    let Some(folder) = c.folder.clone().filter(|_| c.backups && (c.weekly_at + 7 * DAY <= now || c.weekly_at > now + DAY)) else { return };
+    let done = backup::weekly(d, &folder, &c.device);
+    if let Err(e) = &done {
+        crate::diag::step(&format!("weekly backup: {e}"));
+    }
+    let _one = backup::exclusive();
+    c = load_config(&d.root);
+    c.weekly_at = if done.is_ok() { now } else { now - 6 * DAY };
+    let _ = save_config(&d.root, &c);
 }
 
 /// Soon after the start, then within a minute of a change here or in the folder, and every five minutes. Never while a game runs.
@@ -352,11 +437,15 @@ pub fn start_background(app: &AppHandle) {
             let due = |secs| last.is_none_or(|t| t.elapsed() >= Duration::from_secs(secs));
             if due(30) && !state.launch.any_active() {
                 if let Some(c) = root_of(&app).ok().map(|r| load_config(&r)).filter(|c| c.enabled) {
-                    let dir = c.folder.unwrap_or_default().join(DIR);
+                    let folder = c.folder.unwrap_or_default();
+                    let seen = || {
+                        let f = folder.clone();
+                        within(READ_WAIT, move || syncfolder::seen(&f, crate::platform::get().clouds())).unwrap_or_default()
+                    };
                     let mine = state.store.lock().map(|s| s.change_count()).unwrap_or(0) != SEEN.load(Ordering::SeqCst);
-                    if due(300) || mine || listing(&dir) != seen_folder {
+                    if due(300) || mine || seen() != seen_folder {
                         let _ = run(&app);
-                        seen_folder = listing(&dir);
+                        seen_folder = seen();
                         last = Some(Instant::now());
                     }
                 }
@@ -391,12 +480,13 @@ pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T>
 
 /// Another profile on this PC, or Hex's own data folder, must not share the folder.
 pub(crate) fn check_folder(base: &Path, root: &Path, folder: &Path) -> CmdResult<()> {
-    let norm = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+    let os = crate::platform::get().os();
+    let norm = |p: &Path| path_key(os, &std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()));
     if !folder.is_absolute() || !folder.is_dir() {
         return Err("noFolder".into());
     }
     let f = norm(folder);
-    if Path::new(&f).starts_with(norm(base)) {
+    if key_within(&f, &norm(base)) {
         return Err("inHex".into());
     }
     for p in crate::profiles::view(base) {
@@ -416,11 +506,10 @@ pub async fn sync_status(app: AppHandle) -> CmdResult<Status> {
 /// Chooses the folder: one of the suggestions, or (without `path`) the system dialog with `title`. Turns sync on and runs it.
 #[tauri::command]
 pub async fn sync_choose(app: AppHandle, path: Option<String>, title: String) -> CmdResult<Status> {
-    let hwnd = crate::folderpick::owner(&app);
     blocking(move || {
         let folder = match path {
-            Some(p) => suggestions().into_iter().find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,
-            None => match pick_folder(hwnd, &title) {
+            Some(p) => crate::platform::get().clouds().find().into_iter().map(|c| c.path).find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,
+            None => match crate::dialogs::pick_folder(&app, &title) {
                 Some(p) => p,
                 None => return status(&app),
             },
@@ -433,7 +522,9 @@ pub async fn sync_choose(app: AppHandle, path: Option<String>, title: String) ->
 
 fn turn_on(app: &AppHandle, folder: PathBuf) -> CmdResult<()> {
     let root = root_of(app)?;
-    check_folder(&crate::sysmod::base_root(), &root, &folder)?;
+    let folder = syncfolder::base_of(&folder);
+    let (r, f) = (root.clone(), folder.clone());
+    within(WRITE_WAIT, move || check_folder(&crate::sysmod::base_root(), &r, &f)).unwrap_or_else(|| Err("noFolder".into()))?;
     {
         let _one = backup::exclusive();
         backup::safety_backup(&Data::of(app)?).map_err(|_| "safety")?;
@@ -465,6 +556,25 @@ pub async fn sync_enable(app: AppHandle, on: bool) -> CmdResult<Status> {
     .await
 }
 
+/// Backups in the folder too: a copy of each one the user makes, and one a week. Off leaves the files there.
+#[tauri::command]
+pub async fn sync_backups(app: AppHandle, on: bool) -> CmdResult<Status> {
+    blocking(move || {
+        let root = root_of(&app)?;
+        {
+            let _one = backup::exclusive();
+            let mut c = load_config(&root);
+            (c.backups, c.weekly_at) = (on && c.folder.is_some(), 0);
+            save_config(&root, &c).map_err(|_| "failed")?;
+        }
+        if on {
+            let _ = run(&app);
+        }
+        status(&app)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn sync_now(app: AppHandle) -> CmdResult<Status> {
     blocking(move || {
@@ -478,6 +588,7 @@ pub async fn sync_now(app: AppHandle) -> CmdResult<Status> {
 mod tests {
     use super::*;
     use hex_core::Session;
+    use hex_platform::clouds::FixedClouds;
     use hex_store::{Paths, Store};
 
     const T: i64 = 1_800_000_000_000;
@@ -517,10 +628,14 @@ mod tests {
         fn sync(&mut self, now: i64) -> CmdResult<Report> {
             let d =
                 Data { root: self.root.clone(), store: &self.store, shop: &self.shop, display: &self.display, launch: &self.launch, room: Default::default() };
-            run_once(&d, &mut self.c, now, &|| Ok(()))
+            let files = self.read()?;
+            run_once(&d, &mut self.c, files, now, &|| Ok(()))
+        }
+        fn read(&self) -> CmdResult<Folder> {
+            read_folder(self.c.folder.as_ref().unwrap(), &file_name(&self.c), &FixedClouds::default())
         }
         fn file(&self) -> PathBuf {
-            self.c.folder.clone().unwrap().join(DIR).join(format!("{}.json", self.c.device))
+            self.c.folder.clone().unwrap().join("Hex Launcher").join("Sync").join(file_name(&self.c))
         }
     }
 
@@ -582,7 +697,7 @@ mod tests {
         b.s().set_favorite("steam:1", true).unwrap();
         b.sync(T).unwrap();
         let good = std::fs::read(b.file()).unwrap();
-        let dir = t.0.join("cloud").join(DIR);
+        let dir = b.file().parent().unwrap().to_path_buf();
         for n in [0, 10, good.len() / 2, good.len() - 1] {
             std::fs::write(b.file(), &good[..n]).unwrap();
             let r = a.sync(T + 1).unwrap();
@@ -603,6 +718,63 @@ mod tests {
         // b's own broken file is written again
         b.sync(T + 4).unwrap();
         assert!(parse(&b.file(), &std::fs::read(b.file()).unwrap()).is_ok());
+    }
+
+    /// iCloud Drive and OneDrive list files that are not on this disk.
+    #[test]
+    fn a_file_that_is_only_in_the_cloud_is_waited_for_and_two_new_folders_are_one() {
+        let t = Tmp::new("away");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        b.s().set_favorite("steam:1", true).unwrap();
+        b.sync(T).unwrap();
+        let (file, stub) = (b.file(), b.file().with_file_name(format!(".{}.icloud", file_name(&b.c))));
+        std::fs::rename(&file, &stub).unwrap();
+        let r = a.sync(T + 1).unwrap();
+        assert_eq!((r.changed, r.away, r.waiting), (false, 1, 0));
+        // it arrives, in a second "Hex Launcher" folder the cloud made because both computers created one
+        std::fs::rename(&stub, &file).unwrap();
+        let second = t.0.join("cloud").join("Hex Launcher 2").join("Sync");
+        std::fs::create_dir_all(&second).unwrap();
+        std::fs::rename(&file, second.join(file_name(&b.c))).unwrap();
+        let r = a.sync(T + 2).unwrap();
+        assert_eq!((r.changed, r.away, r.devices.len()), (true, 0, 2));
+        assert!(a.s().game("steam:1").unwrap().favorite);
+        // another cloud put the own name in capitals: still the own file, not a third computer
+        let up = a.file().with_file_name(file_name(&a.c).to_uppercase());
+        std::fs::rename(a.file(), &up).unwrap();
+        assert_eq!(a.sync(T + 3).unwrap().devices.len(), 2);
+    }
+
+    #[test]
+    fn the_folder_another_computer_uses_is_offered_first() {
+        let t = Tmp::new("offers");
+        let f = |n: &str, kind| CloudFolder { kind, name: n.into(), path: t.0.join(n) };
+        std::fs::create_dir_all(t.0.join("Dropbox").join("Hex Launcher").join("Sync")).unwrap();
+        std::fs::create_dir_all(t.0.join("nas").join("Hex Launcher").join("Sync")).unwrap();
+        let o = offers(&FixedClouds(vec![f("OneDrive", CloudKind::OneDrive), f("Dropbox", CloudKind::Dropbox), f("nas", CloudKind::Network)]));
+        let names: Vec<(&str, bool)> = o.iter().map(|o| (o.folder.name.as_str(), o.in_use)).collect();
+        assert_eq!(names, [("Dropbox", true), ("OneDrive", false), ("nas", false)], "a share is not looked at");
+        let json = serde_json::to_value(&o[0]).unwrap();
+        assert!(json["path"].is_string() && json["kind"] == "dropbox" && json["inUse"] == true);
+    }
+
+    #[test]
+    fn the_library_of_another_computer_is_found_without_a_trace() {
+        let t = Tmp::new("other");
+        let mut b = t.pc("b");
+        let cloud = |n: &str| CloudFolder { kind: CloudKind::OneDrive, name: n.into(), path: t.0.join(n) };
+        std::fs::create_dir_all(t.0.join("empty")).unwrap();
+        let clouds: &'static FixedClouds = Box::leak(Box::new(FixedClouds(vec![cloud("empty"), cloud("cloud")])));
+        let me = t.0.join("me");
+        std::fs::create_dir_all(&me).unwrap();
+        assert!(other_library(&me, clouds).is_none());
+        assert_eq!(std::fs::read_dir(t.0.join("empty")).unwrap().count(), 0, "only looked at");
+        b.sync(T).unwrap();
+        let (f, names) = other_library(&me, clouds).unwrap();
+        assert_eq!((f.name.as_str(), names.len()), ("cloud", 1));
+        // iCloud has the file, this Mac does not yet
+        std::fs::rename(b.file(), b.file().with_file_name(format!(".{}.icloud", file_name(&b.c)))).unwrap();
+        assert_eq!(other_library(&me, clouds).unwrap().1.len(), 0);
     }
 
     #[test]
@@ -687,7 +859,8 @@ mod tests {
         let made = std::cell::Cell::new(0);
         let go = |a: &mut Pc, now: i64, ok: bool| {
             let d = Data { root: a.root.clone(), store: &a.store, shop: &a.shop, display: &a.display, launch: &a.launch, room: Default::default() };
-            run_once(&d, &mut a.c, now, &|| {
+            let files = a.read()?;
+            run_once(&d, &mut a.c, files, now, &|| {
                 made.set(made.get() + 1);
                 if ok {
                     Ok(())

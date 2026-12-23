@@ -1,6 +1,7 @@
 // Account cards: one pure model (text + actions per AccountInfo) shared by the wizard step and the Settings page.
 import { t, plural } from '../i18n.js';
 import { sourceName, byLauncherOrder } from '../util.js';
+import { launcherFound, launcherInfo } from '../state.js';
 import { accountSignIn, accountCancel, accountSignOut, accountSync, openDownload, openLauncher } from '../actions.js';
 import { openMenu } from './menu.js';
 
@@ -50,6 +51,9 @@ export function accountModel(a) {
   if (a.source === 'steam' && a.localName) sub = sub ? sub + '  ·  ' + t('acc.local', { name: a.localName }) : t('acc.local', { name: a.localName });
   return { name: sourceName(a.source), beta: !!a.beta, status, sub, tone, actions };
 }
+
+/** There is a sign that the user has this store: an account, its launcher, or games from it. */
+export const usesStore = (a) => !!a.launcherInstalled || !['signedOut', 'unsupported'].includes(a.state) || launcherFound(launcherInfo(a.source));
 
 /** Signing out deletes the key and the owned list: it asks first, "Cancel" is the pre-selected item. */
 function confirmSignOut(a, anchor) {

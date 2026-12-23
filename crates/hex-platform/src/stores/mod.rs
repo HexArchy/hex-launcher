@@ -177,6 +177,13 @@ pub fn marker(store: StoreId) -> &'static [&'static str] {
 pub fn clients(store: StoreId, os: Os, home: &Path) -> Vec<(PathBuf, InstallVariant)> {
     use InstallVariant::*;
     let apps = |name: &str| vec![(PathBuf::from("/Applications").join(name), AppBundle), (home.join("Applications").join(name), AppBundle)];
+    // Flatpak writes a small start script for every app, for the whole system or for one user
+    let with_flatpak = |native: [&str; 2], id: &str| {
+        let mut v: Vec<_> = native.iter().map(|p| (PathBuf::from(p), Native)).collect();
+        v.push((home.join(".local/share/flatpak/exports/bin").join(id), Flatpak));
+        v.push((PathBuf::from("/var/lib/flatpak/exports/bin").join(id), Flatpak));
+        v
+    };
     match (store, os) {
         (StoreId::Steam, Os::Macos) => apps("Steam.app"),
         (StoreId::Epic, Os::Macos) => apps("Epic Games Launcher.app"),
@@ -184,17 +191,44 @@ pub fn clients(store: StoreId, os: Os, home: &Path) -> Vec<(PathBuf, InstallVari
         (StoreId::BattleNet, Os::Macos) => apps("Battle.net.app"),
         (StoreId::Heroic, Os::Macos) => apps("Heroic.app"),
         (StoreId::Steam, Os::Linux) => vec![(PathBuf::from("/usr/bin/steam"), Native), (PathBuf::from("/usr/games/steam"), Native)],
-        (StoreId::Heroic, Os::Linux) => vec![(PathBuf::from("/usr/bin/heroic"), Native), (PathBuf::from("/opt/Heroic/heroic"), Native)],
-        (StoreId::Lutris, Os::Linux) => vec![(PathBuf::from("/usr/bin/lutris"), Native), (PathBuf::from("/usr/games/lutris"), Native)],
+        (StoreId::Heroic, Os::Linux) => with_flatpak(["/usr/bin/heroic", "/opt/Heroic/heroic"], "com.heroicgameslauncher.hgl"),
+        (StoreId::Lutris, Os::Linux) => with_flatpak(["/usr/bin/lutris", "/usr/games/lutris"], "net.lutris.Lutris"),
         _ => Vec::new(),
     }
 }
 
+/// The data folder in use: the first candidate with a marker. Two Steams (a distribution package and a Flatpak) may both be there:
+/// the one somebody signed in to wins, so everything in Hex talks to the same one.
+pub fn data_root(store: StoreId, os: Os, home: &Path, xdg_config: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<(PathBuf, InstallVariant)> {
+    let marks = marker(store);
+    let mut found = candidates(store, os, home, xdg_config);
+    found.retain(|(p, _)| marks.is_empty() || marks.iter().any(|m| exists(&p.join(m))));
+    let used = |p: &Path| store == StoreId::Steam && exists(&p.join("config").join("loginusers.vdf"));
+    let at = found.iter().position(|(p, _)| used(p)).unwrap_or(0);
+    (at < found.len()).then(|| found.swap_remove(at))
+}
+
+/// The program (and its first arguments) of the Steam whose data folder is `root` on Linux.
+pub fn steam_command(root: &Path) -> Vec<std::ffi::OsString> {
+    let s = root.to_string_lossy().replace('\\', "/");
+    if s.contains("/.var/app/com.valvesoftware.Steam/") {
+        return ["flatpak", "run", "com.valvesoftware.Steam"].map(Into::into).to_vec();
+    }
+    if s.contains("/snap/steam/") {
+        return ["snap", "run", "steam"].map(Into::into).to_vec();
+    }
+    let script = root.join("steam.sh");
+    let on_path = std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("steam").is_file()));
+    vec![if !on_path && script.is_file() { script.into_os_string() } else { "steam".into() }]
+}
+
 /// Pure decision over an `exists` probe: first candidate with a marker wins; otherwise a client alone counts.
 pub fn locate_with(store: StoreId, os: Os, home: &Path, xdg_config: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<StoreInstall> {
-    let client = clients(store, os, home).into_iter().find(|(p, _)| exists(p));
-    let marks = marker(store);
-    let root = candidates(store, os, home, xdg_config).into_iter().find(|(p, _)| marks.is_empty() || marks.iter().any(|m| exists(&p.join(m))));
+    let root = data_root(store, os, home, xdg_config, &exists);
+    let mut found: Vec<_> = clients(store, os, home).into_iter().filter(|(p, _)| exists(p)).collect();
+    // the program that goes with the data folder, when there are two
+    let at = root.as_ref().and_then(|(_, v)| found.iter().position(|(_, c)| c == v)).unwrap_or(0);
+    let client = (!found.is_empty()).then(|| found.swap_remove(at));
     match (root, client) {
         (Some((root, variant)), client) => Some(StoreInstall { store, root: Some(root), client: client.map(|c| c.0), variant }),
         (None, Some((client, variant))) => Some(StoreInstall { store, root: None, client: Some(client), variant }),
@@ -234,10 +268,10 @@ impl StoreLocator for FsLocator {
 
     fn games(&self) -> Result<Vec<ExternalGame>> {
         use crate::error::{Capability, PlatformError, Reason};
-        let root = self.locate()?.and_then(|i| i.root);
+        let (root, client) = self.locate()?.map(|i| (i.root, i.client)).unwrap_or_default();
         match self.store {
             StoreId::Heroic => Ok(root.map(|r| heroic::read_library(&r)).unwrap_or_default()),
-            StoreId::Lutris => Ok(lutris::installed_games(root.as_deref())),
+            StoreId::Lutris => Ok(lutris::installed_games(root.as_deref(), client.as_deref())),
             // Steam and Epic libraries are read by hex-sources.
             _ => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented)),
         }
@@ -264,6 +298,16 @@ mod tests {
     }
 
     #[test]
+    fn a_flatpak_launcher_has_a_program_to_start() {
+        let home = Path::new("/home/u");
+        let (data, script) = ("/home/u/.var/app/net.lutris.Lutris/data/lutris/pga.db", "/var/lib/flatpak/exports/bin/net.lutris.Lutris");
+        let i = locate_with(StoreId::Lutris, Os::Linux, home, None, probe(&[data, script, "/usr/bin/lutris"])).unwrap();
+        assert_eq!((i.variant, i.client.as_deref()), (InstallVariant::Flatpak, Some(Path::new(script))));
+        let i = locate_with(StoreId::Lutris, Os::Linux, home, None, probe(&["/home/u/.local/share/lutris/pga.db", script, "/usr/bin/lutris"])).unwrap();
+        assert_eq!(i.client.as_deref(), Some(Path::new("/usr/bin/lutris")));
+    }
+
+    #[test]
     fn steam_on_linux_prefers_the_symlink_then_flatpak() {
         let home = Path::new("/home/u");
         let i = locate_with(StoreId::Steam, Os::Linux, home, None, probe(&["/home/u/.local/share/Steam/steamapps"])).unwrap();
@@ -273,6 +317,19 @@ mod tests {
         assert_eq!(i.variant, InstallVariant::Flatpak);
         // an empty leftover folder without steamapps does not count
         assert!(locate_with(StoreId::Steam, Os::Linux, home, None, probe(&["/home/u/.local/share/Steam"])).is_none());
+    }
+
+    #[test]
+    fn of_two_steams_the_signed_in_one_is_used() {
+        let (home, flat) = (Path::new("/home/u"), "/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam");
+        let (native, flat_apps, users) = ("/home/u/.local/share/Steam/steamapps", format!("{flat}/steamapps"), format!("{flat}/config/loginusers.vdf"));
+        let i = locate_with(StoreId::Steam, Os::Linux, home, None, probe(&[native, &flat_apps])).unwrap();
+        assert_eq!(i.variant, InstallVariant::Native);
+        let i = locate_with(StoreId::Steam, Os::Linux, home, None, probe(&[native, &flat_apps, &users])).unwrap();
+        assert_eq!(i.variant, InstallVariant::Flatpak);
+        assert_eq!(steam_command(&i.root.unwrap())[0], "flatpak");
+        assert_eq!(steam_command(Path::new("/home/u/snap/steam/common/.local/share/Steam"))[0], "snap");
+        assert_eq!(steam_command(Path::new("/nowhere/Steam")), ["steam"]);
     }
 
     #[test]

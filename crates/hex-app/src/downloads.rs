@@ -183,7 +183,7 @@ pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
 /// Exhaustive on purpose: a new source does not compile until someone decides how it downloads. `official` is the safe answer.
 fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<Box<dyn DownloadBackend>> {
     Some(match s {
-        Source::Steam => Box::new(SteamBackend::new(steam_root.map(Path::to_path_buf))),
+        Source::Steam => Box::new(SteamBackend::new(steam_root.map(Path::to_path_buf)).keep_running(crate::platform::get().steam().is_our_host())),
         Source::Epic => {
             let (manifests, installed_dat, user) = hex_sources::EpicSource::new().state_files();
             let official = official(app, s);
@@ -359,6 +359,8 @@ mod tests {
         assert!(runs_in(Os::Windows, &p(r"D:\Games\Alan Wake 2\aw2.exe"), &p(r"d:\games\alan wake 2\")));
         assert!(!runs_in(Os::Windows, &p(r"D:\Games\Alan Wake 2 Tools\x.exe"), &p(r"D:\Games\Alan Wake 2")));
         assert!(!runs_in(Os::Windows, &p(r"D:\x.exe"), &p(r"D:\")), "a whole drive is not a game folder");
+        assert!(runs_in(Os::Macos, &p("/Applications/Hades.app/Contents/MacOS/Hades"), &p("/Applications/Hades.app")));
+        assert!(!runs_in(Os::Macos, &p("/Applications/Hades.app/Contents/MacOS/Hades"), &p("/Applications")), "nor is the folder of all apps");
         assert!(!runs_in(Os::Windows, &p(r"\\nas\games\x.exe"), &p(r"\\nas\games")), "nor is a whole share");
         assert!(runs_in(Os::Linux, &p("/mnt/ssd/Hades/hades"), &p("/mnt/ssd/Hades")));
         assert!(!runs_in(Os::Linux, &p("/home/x"), &p("/home")) && !runs_in(Os::Macos, &p("/x"), &p("/")));
