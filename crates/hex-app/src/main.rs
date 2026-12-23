@@ -42,6 +42,7 @@ mod setup;
 mod shop;
 mod signins;
 mod social;
+mod speech;
 mod stage;
 mod state;
 mod stats;
@@ -446,6 +447,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             platform::platform_capabilities,
+            speech::screen_reader,
+            speech::speak_aloud,
             stage::stage_begin,
             stage::stage_handoff,
             stage::stage_end,

@@ -442,6 +442,21 @@ impl SystemInfo for LinuxSystem {
     fn high_contrast(&self) -> bool {
         crate::desktop::high_contrast()
     }
+    fn screen_reader(&self) -> bool {
+        crate::desktop::screen_reader()
+    }
+    /// WebKitGTK is mostly built without voices. `spd-say` belongs to speech-dispatcher, which Orca uses too.
+    fn speak(&self, text: &str, lang: &str) -> Result<()> {
+        let quick = Duration::from_secs(3);
+        if crate::linux::which("spd-say").is_none() {
+            return Err(PlatformError::unsupported(Capability::SystemInfo, Reason::MissingDependency));
+        }
+        unix::run_capture("spd-say", &["--cancel"], quick);
+        if !text.is_empty() {
+            unix::run_capture("spd-say", &["--language", if lang == "ru" { "ru" } else { "en" }, "--", text], quick);
+        }
+        Ok(())
+    }
     fn window_positions(&self) -> bool {
         let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
         !wayland || std::env::var("GDK_BACKEND").as_deref() == Ok("x11")

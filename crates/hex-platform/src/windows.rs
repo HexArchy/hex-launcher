@@ -354,6 +354,20 @@ impl SystemInfo for WinSystem {
             .map_or(100, |v| v.clamp(100, 225))
     }
 
+    /// The flag every reader sets, except Narrator, which leaves a note in its own key.
+    fn screen_reader(&self) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETSCREENREADER};
+        use winreg::{enums::*, RegKey};
+        let mut on: i32 = 0;
+        // SAFETY: SPI_GETSCREENREADER writes one BOOL to the pointer, which lives through the call.
+        let known = unsafe { SystemParametersInfoW(SPI_GETSCREENREADER, 0, std::ptr::from_mut(&mut on).cast(), 0) } != 0;
+        known && on != 0
+            || RegKey::predef(HKEY_CURRENT_USER)
+                .open_subkey_with_flags(r"Software\Microsoft\Narrator\NoRoam", KEY_READ)
+                .and_then(|k| k.get_value::<u32, _>("RunningState"))
+                .is_ok_and(|v| v != 0)
+    }
+
     fn os_line(&self) -> String {
         use winreg::{enums::*, RegKey};
         const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";

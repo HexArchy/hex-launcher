@@ -71,6 +71,8 @@ pub struct Settings {
     pub text_size: String,
     /// Higher contrast: "auto" (follows the OS), "on" or "off".
     pub contrast: String,
+    /// A voice of the system reads what has the focus (off by default).
+    pub read_aloud: bool,
     /// Keep running in the notification area when the window is closed (the tray icon quits for real).
     pub tray: bool,
     /// Start hidden (in the tray when it is on, else minimised).
@@ -129,6 +131,7 @@ impl Default for Settings {
             ui_scale: 100,
             text_size: "auto".into(),
             contrast: "auto".into(),
+            read_aloud: false,
             tray: false,
             start_minimized: false,
             big_screen: false,

@@ -125,6 +125,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `open_external` | `{url}` | `null`; https on a Steam host only |
 | `path_list` / `path_picked` | `{dir: string\|null}` / `{path: string\|null}` | `{path, parent, folders[{name, path}], files[{name, path}]}` / `null`: the file list in the page when the system has no dialog; works only while a `pick-path` question is open |
 | `platform_capabilities` | none | `{os, capabilities[{capability, support}], features}`, see `docs/platform.md` |
+| `screen_reader` | none | `bool`: a screen reader runs, the built-in speech keeps quiet |
+| `speak_aloud` | `{text, lang}` | `bool`: said by a voice of the system (`""` = stop). `false` on Windows and macOS, where the page speaks by itself |
 | `mac_pads` | none | `{name, battery, charging}[]` (empty off macOS) |
 | `haptic` | `{name}` | `bool`; `false`: the page may use the browser's Gamepad API. Names: `focus edge select back open launch error trophy preview` |
 | `haptic_status` | none | `{kind, conn}[]` |
@@ -182,7 +184,7 @@ interface LauncherSummary { source:Source; name:string; installed:boolean; gameC
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[]; collections:string[]; smart:SmartCollection[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"|"hidden"; sort:"recent"|"name"|"time"|"size";
   launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
-  textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/;
+  textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/; readAloud:boolean /*a voice of the system names what has the focus; default false*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; lightBar:"keep"|"dim"|"off";

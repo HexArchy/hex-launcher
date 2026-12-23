@@ -145,6 +145,7 @@ third column has been seen on a screen yet.
 | Open and folder panels | compiles (`macos_desk.rs`: `NSOpenPanel` in Hex's own process) | the panel itself |
 | System menu | `pmset`, `networksetup` parsing | volume, sleep, restart and shut down (Automation question on first use); switching the output is not offered |
 | Text size, contrast | `FontSizeCategory` parser | the value of a changed setting; `prefers-contrast` in WKWebView |
+| Read the screen aloud | compiles (`defaults read com.apple.universalaccess` for VoiceOver) | whether that key may be read; the voices of WKWebView |
 | Keys, trackpad, full screen | step counter for wheel and trackpad (Node) | ⌘ shortcuts against the menu bar, green button |
 | Permission texts, `ru.lproj` | `plutil -lint`, present in the bundle | how the questions look |
 
@@ -165,6 +166,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | Save copies | folder rules, prefix of Steam, Heroic (a game's own setting) and Lutris, home of a sandboxed Steam | a copy and a restore with a real game |
 | Gallery | Steam's folders | GStreamer codecs |
 | Text size, contrast, folder dialog | compiles (desktop portal over D-Bus) | all of it; whether WebKitGTK already applies GNOME's text size |
+| Read the screen aloud | compiles (`org.a11y.Status` for Orca, `spd-say` as the voice where WebKitGTK has none) | all of it |
 | No dialog on this system | list of folders in the page, tried with keys against the mock at 1280x800 | with the Deck's own controls |
 | Tray | compiles (`StatusNotifierWatcher` is asked; hidden without one) | GNOME with and without the extension |
 | System menu | `pactl` and `wpctl` parsers | sound, logind |
