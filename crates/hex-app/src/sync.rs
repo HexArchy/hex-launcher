@@ -50,6 +50,8 @@ pub struct Config {
     backups: bool,
     /// When the last weekly backup went there.
     weekly_at: i64,
+    /// The file of this PC also says which games are installed on it.
+    tell: bool,
 }
 
 /// The shared folder, when the user wants backups in it.
@@ -88,12 +90,67 @@ pub struct Device {
     pub here: bool,
 }
 
+/// A PC that shares the folder, and the ids of the games installed on it when it says so. Kept in memory only.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct OtherPc {
+    pub device: String,
+    pub label: String,
+    pub installed: Option<std::collections::HashSet<String>>,
+}
+
+static OTHERS: Mutex<Vec<OtherPc>> = Mutex::new(Vec::new());
+
+/// The other PCs as of the last run.
+pub(crate) fn others() -> Vec<OtherPc> {
+    OTHERS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The library is synced, and with the list of what is installed here.
+pub(crate) fn told(root: &Path) -> (bool, bool) {
+    let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).unwrap_or_default();
+    (c.enabled, c.enabled && c.tell)
+}
+
+/// Version of the `pc` part of the file: `{ "v": 1, "installed": [game ids] }`. A Hex that does not know it skips it.
+const PC_PART: u64 = 1;
+const MAX_INSTALLED: usize = 20_000;
+
+/// Ids only: never a folder, a size or a name. Sorted, so an unchanged list is an unchanged file.
+fn installed_here(st: &hex_store::Store) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for g in st.games() {
+        if g.installed {
+            v.push(g.id);
+        }
+        v.extend(g.copies.into_iter().filter(|c| c.installed).map(|c| c.id));
+    }
+    v.retain(|i| good_installed(i));
+    v.sort();
+    v.dedup();
+    v.truncate(MAX_INSTALLED);
+    v
+}
+
+fn good_installed(id: &str) -> bool {
+    id.len() <= 200 && hex_store::libdata::good_id(id) && !libsync::is_path(id)
+}
+
+fn read_installed(o: &Map<String, Value>) -> Option<Vec<String>> {
+    let pc = o.get("pc")?;
+    if pc.get("v").and_then(Value::as_u64) != Some(PC_PART) {
+        return None;
+    }
+    let list = pc.get("installed")?.as_array()?;
+    Some(list.iter().take(MAX_INSTALLED).filter_map(Value::as_str).filter(|i| good_installed(i)).map(str::to_string).collect())
+}
+
 struct Found {
     path: PathBuf,
     device: String,
     label: String,
     at: i64,
     doc: Doc,
+    installed: Option<Vec<String>>,
 }
 
 fn parse(path: &Path, bytes: &[u8]) -> Result<Found, BadFile> {
@@ -109,8 +166,9 @@ fn parse(path: &Path, bytes: &[u8]) -> Result<Found, BadFile> {
     }
     let text = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().chars().filter(|c| !c.is_control()).take(40).collect::<String>();
     let (device, label, at) = (text("device"), text("label"), o.get("at").and_then(Value::as_i64).unwrap_or(0));
+    let installed = read_installed(&o);
     let doc = serde_json::from_value(o.remove("doc").unwrap_or_default()).map_err(|_| BadFile::Damaged)?;
-    Ok(Found { path: path.to_path_buf(), device, label, at, doc })
+    Ok(Found { path: path.to_path_buf(), device, label, at, doc, installed })
 }
 
 /// Everything readable in the folder, and how many files could not be used now (`waiting`), are still in the cloud (`away`) or need
@@ -167,6 +225,7 @@ pub struct Report {
     pub waiting: usize,
     pub away: usize,
     pub newer: usize,
+    pub(crate) others: Vec<OtherPc>,
 }
 
 /// One run with what was read from the folder. `safety` makes a backup; it is asked for at most once a day, before changes from
@@ -193,7 +252,7 @@ fn run_once(d: &Data, c: &mut Config, files: Folder, now_ms: i64, safety: &dyn F
         }
     }
     // the store stays locked from reading the library to writing it: a click in between is not lost
-    let (doc, changed) = {
+    let (doc, changed, installed) = {
         let mut st = d.store.lock().map_err(|e| fail(&e))?;
         // the replica must not know a click that a crash can still take away: its absence would look like the user undoing it
         st.flush().map_err(|e| fail(&e))?;
@@ -208,14 +267,14 @@ fn run_once(d: &Data, c: &mut Config, files: Folder, now_ms: i64, safety: &dyn F
             changed = differs(&l, &lib);
             st.replace_library(l).map_err(|e| fail(&e))?;
         }
-        (o.replica.doc, changed)
+        (o.replica.doc, changed, c.tell.then(|| installed_here(&st)))
     };
 
     let name = file_name(c);
     let mine = files.dir.join(&name);
     // a cloud may have changed the case of the name
     let is_mine = |p: &Path| p.parent() == Some(&files.dir) && p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(&name));
-    let same = files.found.iter().find(|f| is_mine(&f.path) && f.doc == doc);
+    let same = files.found.iter().find(|f| is_mine(&f.path) && f.doc == doc && f.installed == installed);
     let mut at = same.map_or(0, |f| f.at);
     if same.is_none() {
         at = now_ms / 1000;
@@ -226,12 +285,21 @@ fn run_once(d: &Data, c: &mut Config, files: Folder, now_ms: i64, safety: &dyn F
         for (k, v) in [("device", json!(c.device)), ("label", json!(crate::platform::get().system().computer_name())), ("at", json!(at)), ("doc", json!(doc))] {
             o.insert(k.into(), v);
         }
+        if let Some(i) = &installed {
+            o.insert("pc".into(), json!({ "v": PC_PART, "installed": i }));
+        }
         let bytes = sealed::seal(o).map_err(|e| fail(&e))?;
         within(WRITE_WAIT, move || sealed::write_atomic(&mine, &bytes)).and_then(Result::ok).ok_or("noWrite")?;
     }
 
     let mut by_id: BTreeMap<String, Device> = BTreeMap::new();
+    let mut others: BTreeMap<String, (i64, OtherPc)> = BTreeMap::new();
     for f in &files.found {
+        // a "conflicted copy" is an older word of the same PC
+        if f.device != c.device && others.get(&f.device).is_none_or(|(at, _)| f.at > *at) {
+            let installed = f.installed.as_ref().map(|l| l.iter().cloned().collect());
+            others.insert(f.device.clone(), (f.at, OtherPc { device: f.device.clone(), label: f.label.clone(), installed }));
+        }
         let e = by_id.entry(f.device.clone()).or_insert_with(|| Device { label: String::new(), at: i64::MIN, here: false });
         if f.at > e.at {
             *e = Device { label: f.label.clone(), at: f.at, here: false };
@@ -240,7 +308,8 @@ fn run_once(d: &Data, c: &mut Config, files: Folder, now_ms: i64, safety: &dyn F
     by_id.insert(c.device.clone(), Device { label: crate::platform::get().system().computer_name(), at, here: true });
     let mut devices: Vec<Device> = by_id.into_values().collect();
     devices.sort_by_key(|x| (!x.here, -x.at));
-    Ok(Report { changed, devices, waiting: files.waiting, away: files.away, newer: files.newer })
+    let others = others.into_values().map(|(_, o)| o).collect();
+    Ok(Report { changed, devices, waiting: files.waiting, away: files.away, newer: files.newer, others })
 }
 
 /// Whether the user would see a difference (the run counter alone is none).
@@ -399,6 +468,7 @@ fn run(app: &AppHandle) -> CmdResult<()> {
                 crate::commands::emit_library_if_changed(app);
             }
             weekly_backup(&d);
+            *OTHERS.lock().unwrap_or_else(|e| e.into_inner()) = r.others;
             live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.away, s.newer) = (now_unix(), None, r.devices, r.waiting, r.away, r.newer));
             Ok(())
         }
@@ -564,6 +634,7 @@ pub async fn sync_enable(app: AppHandle, on: bool) -> CmdResult<Status> {
             let _one = backup::exclusive();
             c.enabled = false;
             save_config(&root, &c).map_err(|_| "failed")?;
+            OTHERS.lock().unwrap_or_else(|e| e.into_inner()).clear();
         }
         status(&app)
     })
@@ -585,6 +656,22 @@ pub async fn sync_backups(app: AppHandle, on: bool) -> CmdResult<Status> {
             let _ = run(&app);
         }
         status(&app)
+    })
+    .await
+}
+
+/// Also say which games are installed on this PC, so another one can offer to play them from here. Off takes the list out of the file.
+#[tauri::command]
+pub async fn stream_tell(app: AppHandle, on: bool) -> CmdResult<()> {
+    blocking(move || {
+        let root = root_of(&app)?;
+        {
+            let _one = backup::exclusive();
+            let mut c = load_config(&root);
+            c.tell = on;
+            save_config(&root, &c).map_err(|_| "failed")?;
+        }
+        run(&app)
     })
     .await
 }
@@ -671,6 +758,41 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_pc_says_what_it_has_only_when_asked_to() {
+        let t = Tmp::new("tell");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        a.sync(T).unwrap();
+        let r = b.sync(T).unwrap();
+        assert_eq!((r.others.len(), r.others[0].installed.clone()), (1, None));
+        let text = |p: &Pc| String::from_utf8(std::fs::read(p.file()).unwrap()).unwrap();
+        assert!(!text(&a).contains("\"pc\""));
+        a.c.tell = true;
+        a.sync(T + 1000).unwrap();
+        assert!(text(&a).contains("\"pc\"") && !text(&a).contains("installDir"));
+        let r = b.sync(T + 1000).unwrap();
+        let has = r.others[0].installed.clone().unwrap();
+        assert!(has.contains("steam:1") && has.len() == 2);
+        // nothing new: the file stays as it is; switched off, the list goes
+        let before = text(&a);
+        a.sync(T + 60_000).unwrap();
+        assert_eq!(text(&a), before);
+        a.c.tell = false;
+        a.sync(T + 120_000).unwrap();
+        assert!(!text(&a).contains("\"pc\""));
+        assert_eq!(b.sync(T + 120_000).unwrap().others[0].installed, None);
+    }
+
+    #[test]
+    fn an_odd_list_of_another_pc_is_cut_down_to_ids() {
+        let read = |v: Value| read_installed(v.as_object().unwrap());
+        assert_eq!(read(json!({})), None);
+        assert_eq!(read(json!({"pc": {"v": 2, "installed": ["steam:1"]}})), None, "a newer kind of list");
+        assert_eq!(read(json!({"pc": {"v": 1, "installed": "steam:1"}})), None);
+        let odd = json!({"pc": {"v": 1, "installed": ["steam:1", 5, null, "x", "custom:C:\\Games\\a.exe", "steam:2\n", "y:".to_string() + &"z".repeat(400)]}});
+        assert_eq!(read(odd).unwrap(), ["steam:1"]);
     }
 
     #[test]

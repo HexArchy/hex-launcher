@@ -7,7 +7,7 @@ use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub struct AppState {
     pub store: Arc<Mutex<Store>>,
@@ -89,13 +89,22 @@ struct Sink {
     open: hex_store::playlog::OpenSessions,
 }
 
+impl Sink {
+    /// Played on another PC (`stream`): the screen mode and the saves of this one have nothing to do with it.
+    fn away(&self, id: &str) -> bool {
+        self.app.try_state::<AppState>().is_some_and(|s| s.launch.is_away(id))
+    }
+}
+
 impl LaunchSink for Sink {
     fn state(&self, event: GameStateEvent) {
         // with the play line this tells "never started" (stopped without running) from "started and closed" in a friend's log
         if event.state != hex_core::GameRunState::Launching {
             crate::diag::note(&format!("game {}: {:?}", event.id, event.state).to_lowercase());
         }
-        crate::sysmod::on_game_state(&self.app, &event.id, event.state);
+        if !self.away(&event.id) {
+            crate::sysmod::on_game_state(&self.app, &event.id, event.state);
+        }
         crate::haptics::on_game_state(&event.id, event.state);
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }
@@ -108,6 +117,9 @@ impl LaunchSink for Sink {
             }
         }
         let _ = crate::commands::emit_library_changed(&self.app);
+        if self.away(game_id) {
+            return; // its saves are on the other PC
+        }
         crate::trophies::on_session_end(&self.app, game_id);
         crate::saves::on_session_end(&self.app, game_id);
     }
