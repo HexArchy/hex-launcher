@@ -42,6 +42,75 @@ impl RealEnv {
     }
 }
 
+/// The Mac client: who is signed in, what runs and how to quit it ([`hex_accounts::steam_client`] says where that is read).
+#[cfg(target_os = "macos")]
+pub(crate) mod mac {
+    use hex_accounts::steam_client as client;
+    use std::io::{self, Read, Seek, SeekFrom};
+    use std::path::{Path, PathBuf};
+    use std::sync::{Mutex, PoisonError};
+    use std::time::{Duration, Instant};
+
+    /// Pid of the client, 0 when it does not run. `registry.vdf` keeps the pid of a client that is long gone.
+    pub fn pid() -> u32 {
+        let all = crate::platform::get().launcher().processes().unwrap_or_default();
+        all.iter().find(|p| p.name == "steam_osx").map_or(0, |p| p.pid)
+    }
+
+    pub fn active_user(root: &Path) -> u32 {
+        let tail = || -> io::Result<String> {
+            let mut f = std::fs::File::open(root.join("logs").join("connection_log.txt"))?;
+            let len = f.metadata()?.len();
+            f.seek(SeekFrom::Start(len.saturating_sub(128 << 10)))?;
+            let mut b = Vec::new();
+            f.read_to_end(&mut b)?;
+            Ok(String::from_utf8_lossy(&b).into_owned())
+        };
+        tail().map(|t| client::signed_in(&t)).unwrap_or(0)
+    }
+
+    /// The Steam game that runs now (0: none), however it was started. Asked several times a second while a game starts.
+    pub fn running_app() -> u32 {
+        static LAST: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((at, id)) = *last {
+            if at.elapsed() < Duration::from_secs(1) {
+                return id;
+            }
+        }
+        let all = crate::platform::get().launcher().processes().unwrap_or_default();
+        let id = all.iter().filter_map(|p| client::game_folder(p.image.as_deref()?)).find_map(|(lib, dir)| client::app_of_folder(&lib, &dir)).unwrap_or(0);
+        *last = Some((Instant::now(), id));
+        id
+    }
+
+    /// `open -a Steam` with arguments only brings a running client forward, so quitting goes the way of Cmd+Q.
+    pub fn shutdown() -> io::Result<()> {
+        match pid() {
+            0 => Ok(()),
+            p => match crate::platform::get().launcher().close_gracefully(&[p]) {
+                Ok(1) => Ok(()),
+                _ => Err(io::Error::other("Steam did not take the quit request")),
+            },
+        }
+    }
+
+    /// In the background, without taking the focus. CrossOver makes launchers named Steam as well, so not by name.
+    pub fn start(silent: bool) -> io::Result<()> {
+        let mut args: Vec<String> = vec!["-g".into()];
+        let home = super::unix::home().unwrap_or_default();
+        match [PathBuf::from("/Applications/Steam.app"), home.join("Applications/Steam.app")].into_iter().find(|p| p.is_dir()) {
+            Some(p) => args.extend(["-a".into(), p.to_string_lossy().into_owned()]),
+            None => args.extend(["-b".into(), "com.valvesoftware.steam".into()]),
+        }
+        if silent {
+            args.extend(["-j", "--args", "-silent"].map(String::from));
+        }
+        let ok = std::process::Command::new("/usr/bin/open").args(args).status()?.success();
+        ok.then_some(()).ok_or_else(|| io::Error::other("Steam could not be started"))
+    }
+}
+
 /// The Linux / macOS side: `registry.vdf`, `/proc` or `ps`, and the `steam` command.
 #[cfg(not(windows))]
 mod unix {
@@ -58,6 +127,7 @@ mod unix {
     }
 
     /// Is `pid` alive and really Steam (a stale pid in `registry.vdf` may belong to anything by now)?
+    #[cfg(not(target_os = "macos"))]
     pub fn is_steam(pid: u32) -> bool {
         if pid == 0 {
             return false;
@@ -82,11 +152,9 @@ mod unix {
         Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
 
-    /// What starts Steam: `steam` on the PATH, else the folder's `steam.sh` (Linux); the app bundle (macOS).
+    /// What starts Steam: `steam` on the PATH, else the folder's `steam.sh`.
+    #[cfg(not(target_os = "macos"))]
     pub fn steam_command(root: &Path) -> (PathBuf, Vec<String>) {
-        if cfg!(target_os = "macos") {
-            return (PathBuf::from("/usr/bin/open"), vec!["-a".into(), "Steam".into(), "--args".into()]);
-        }
         let on_path = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join("steam")).find(|c| c.is_file()));
         (on_path.unwrap_or_else(|| root.join("steam.sh")), Vec::new())
     }
@@ -166,7 +234,9 @@ impl SteamEnv for RealEnv {
     fn active_account_id(&self) -> u32 {
         #[cfg(windows)]
         return win::read_active("ActiveUser");
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        return mac::active_user(&self.root);
+        #[cfg(not(any(windows, target_os = "macos")))]
         self.registry().active_user
     }
     fn set_auto_login(&self, account: &str) -> io::Result<()> {
@@ -195,19 +265,25 @@ impl SteamEnv for RealEnv {
     fn running_app_id(&self) -> u32 {
         #[cfg(windows)]
         return win::running_app();
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        return mac::running_app();
+        #[cfg(not(any(windows, target_os = "macos")))]
         self.registry().running_app_id
     }
     fn running(&self) -> bool {
         #[cfg(windows)]
         return win::is_steam(win::read_active("pid"));
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        return mac::pid() != 0;
+        #[cfg(not(any(windows, target_os = "macos")))]
         unix::is_steam(self.registry().pid)
     }
     fn started_silent(&self) -> bool {
         #[cfg(windows)]
         return win::command_line(win::read_active("pid")).is_some_and(|l| l.to_ascii_lowercase().contains("-silent"));
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        return unix::command_line(mac::pid()).is_some_and(|l| l.contains("-silent"));
+        #[cfg(not(any(windows, target_os = "macos")))]
         unix::command_line(self.registry().pid).is_some_and(|l| l.to_ascii_lowercase().contains("-silent"))
     }
     fn shutdown(&self) -> io::Result<()> {
@@ -216,7 +292,9 @@ impl SteamEnv for RealEnv {
         }
         #[cfg(windows)]
         return std::process::Command::new(self.exe()).arg("-shutdown").current_dir(&self.root).spawn().map(|_| ());
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        return mac::shutdown();
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let (exe, mut args) = unix::steam_command(&self.root);
             args.push("-shutdown".into());
@@ -235,7 +313,9 @@ impl SteamEnv for RealEnv {
             }
             c.current_dir(&self.root).spawn().map(|_| ())
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        return mac::start(silent);
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let (exe, mut args) = unix::steam_command(&self.root);
             if silent {

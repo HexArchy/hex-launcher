@@ -563,6 +563,24 @@ impl Ctx<'_> {
     }
 }
 
+/// On a Mac a program is a folder: `Game.app` with `Contents` in it.
+fn is_app(low: &str, path: &Path) -> bool {
+    cfg!(target_os = "macos") && low.ends_with(".app") && path.join("Contents").is_dir()
+}
+
+/// Does the app call itself a game (`LSApplicationCategoryType` in Info.plist, as text or binary)?
+fn says_game(app: &Path) -> bool {
+    const KEY: &[u8] = b"public.app-category.";
+    let p = app.join("Contents").join("Info.plist");
+    if !cfg!(target_os = "macos") || std::fs::metadata(&p).map_or(true, |m| m.len() > 1024 * 1024) {
+        return false;
+    }
+    let Ok(b) = std::fs::read(&p) else { return false };
+    let Some(rest) = b.windows(KEY.len()).position(|w| w == KEY).and_then(|i| b.get(i + KEY.len()..)) else { return false };
+    let n = rest.iter().take_while(|c| c.is_ascii_lowercase() || **c == b'-').count();
+    rest.get(..n).is_some_and(|c| c.ends_with(b"games"))
+}
+
 fn game_file(n: &str) -> bool {
     const NAMES: &[&str] =
         &["unityplayer.dll", "data.win", "gameassembly.dll", "fna.dll", "monogame.framework.dll", "steam_appid.txt", "package.nw", "oggdec.dll"];
@@ -603,7 +621,11 @@ fn read_tree(dir: &Path, cx: &Ctx, depth_max: usize) -> Tree {
             let os = e.file_name();
             let Some(name) = os.to_str() else { continue }; // cannot be stored or started
             let low = name.to_lowercase();
-            if ft.is_dir() {
+            if ft.is_dir() && is_app(&low, &e.path()) {
+                // no `sign_top`: several apps side by side are several games, not one game's folder
+                t.sign |= says_game(&e.path());
+                t.exes.push(Exe { path: e.path(), depth, size: 0 });
+            } else if ft.is_dir() {
                 // EA keeps its own `__Installer`; other games ship a folder of that name without the EA list
                 let mark = store_mark(&low, true) && (low != "__installer" || e.path().join("installerdata.xml").is_file());
                 t.store |= depth == 0 && mark;
@@ -882,7 +904,9 @@ fn loose(p: &Path, cx: &Ctx) -> Found {
     let (prod, desc) = (cx.versions)(p);
     let title = [prod, desc].into_iter().flatten().find(|s| usable(s)).unwrap_or_else(|| pick_title(&[], p, None));
     let program = Program { path: p.to_path_buf(), rel: name_of(p), args: vec![], cwd: None };
-    Found { dir: p.to_path_buf(), title: clip_title(&title), programs: vec![program], sure: Sure::Low, why: Some(Why::Loose) }
+    // /Applications is full of apps that are not games
+    let sure = if says_game(p) { Sure::Medium } else { Sure::Low };
+    Found { dir: p.to_path_buf(), title: clip_title(&title), programs: vec![program], sure, why: Some(Why::Loose) }
 }
 
 /// Looks at `root`. `progress(done, total)` is called per folder; `cancel` stops within one folder read.
@@ -911,6 +935,8 @@ pub fn scan(root: &Path, known: &Known, lim: &Limits, versions: Versions, cancel
         let low = name.to_lowercase();
         if ft.is_symlink() {
             rep.skipped.links += 1;
+        } else if ft.is_dir() && is_app(&low, &e.path()) {
+            top_exes.push(e.path());
         } else if ft.is_dir() {
             let system = low.starts_with(['$', '.']) || low == "system volume information" || (root.parent().is_none() && SYSTEM_DIRS.contains(&low.as_str()));
             if !system {

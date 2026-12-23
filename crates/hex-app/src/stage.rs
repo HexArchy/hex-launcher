@@ -1447,14 +1447,16 @@ mod win {
         false
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn steam_running_appid() -> Option<u32> {
+        Some(crate::steamswitch::mac::running_app())
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub fn steam_running_appid() -> Option<u32> {
         let home = std::env::var_os("HOME")?;
         let home = std::path::Path::new(&home);
-        let files = if cfg!(target_os = "macos") {
-            vec![home.join("Library/Application Support/Steam/registry.vdf")]
-        } else {
-            vec![home.join(".steam/registry.vdf"), home.join(".var/app/com.valvesoftware.Steam/.steam/registry.vdf")]
-        };
+        let files = [home.join(".steam/registry.vdf"), home.join(".var/app/com.valvesoftware.Steam/.steam/registry.vdf")];
         files.iter().find_map(|p| std::fs::read_to_string(p).ok()).and_then(|t| super::running_appid_in_vdf(&t))
     }
 
@@ -1469,8 +1471,8 @@ mod win {
     }
 }
 
-/// `"RunningAppID"  "1282100"` in Steam's `registry.vdf` (Linux, macOS). 0 = nothing runs.
-#[cfg_attr(windows, allow(dead_code))]
+/// `"RunningAppID"  "1282100"` in Steam's `registry.vdf` (Linux). 0 = nothing runs.
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 fn running_appid_in_vdf(text: &str) -> Option<u32> {
     let i = text.find("\"RunningAppID\"")? + "\"RunningAppID\"".len();
     let rest = &text[i..];

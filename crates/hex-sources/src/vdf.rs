@@ -169,16 +169,41 @@ impl<'a> Rd<'a> {
     fn u32(&mut self) -> Result<u32, String> {
         Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
     }
-    fn cstr(&mut self) -> Result<String, String> {
+    fn cbytes(&mut self) -> Result<&'a [u8], String> {
         let rest = &self.b[self.p..];
         let n = rest.iter().position(|&c| c == 0).ok_or("unterminated string")?;
-        let s = String::from_utf8_lossy(&rest[..n]).into_owned();
         self.p += n + 1;
-        Ok(s)
+        Ok(&rest[..n])
+    }
+    fn cstr(&mut self) -> Result<String, String> {
+        Ok(String::from_utf8_lossy(self.cbytes()?).into_owned())
     }
 }
 
-fn bin_object(r: &mut Rd, strings: Option<&[String]>, depth: usize) -> Result<Vec<(String, Vdf)>, String> {
+/// The value of a plain key as [`Vdf::Str`] holds it.
+fn scalar(t: u8, r: &mut Rd) -> Result<String, String> {
+    Ok(match t {
+        1 => r.cstr()?,
+        2 | 4 | 6 => (r.u32()? as i32).to_string(),
+        3 => f32::from_le_bytes(r.take(4)?.try_into().unwrap()).to_string(),
+        5 => {
+            let mut units = Vec::new();
+            loop {
+                let u = u16::from_le_bytes(r.take(2)?.try_into().unwrap());
+                if u == 0 {
+                    break;
+                }
+                units.push(u);
+            }
+            String::from_utf16_lossy(&units)
+        }
+        7 => u64::from_le_bytes(r.take(8)?.try_into().unwrap()).to_string(),
+        0x0A => i64::from_le_bytes(r.take(8)?.try_into().unwrap()).to_string(),
+        other => return Err(format!("unknown kv type {other}")),
+    })
+}
+
+fn bin_object(r: &mut Rd, strings: Option<&[&[u8]]>, depth: usize) -> Result<Vec<(String, Vdf)>, String> {
     if depth > 64 {
         return Err("nesting too deep".into());
     }
@@ -191,31 +216,101 @@ fn bin_object(r: &mut Rd, strings: Option<&[String]>, depth: usize) -> Result<Ve
         let key = match strings {
             Some(tab) => {
                 let i = r.u32()? as usize;
-                tab.get(i).cloned().ok_or("bad string index")?
+                String::from_utf8_lossy(tab.get(i).ok_or("bad string index")?).into_owned()
             }
             None => r.cstr()?,
         };
-        let val = match t {
-            0 => Vdf::Obj(bin_object(r, strings, depth + 1)?),
-            1 => Vdf::Str(r.cstr()?),
-            2 | 4 | 6 => Vdf::Str((r.u32()? as i32).to_string()),
-            3 => Vdf::Str(f32::from_le_bytes(r.take(4)?.try_into().unwrap()).to_string()),
-            5 => {
-                let mut units = Vec::new();
-                loop {
-                    let u = u16::from_le_bytes(r.take(2)?.try_into().unwrap());
-                    if u == 0 {
-                        break;
-                    }
-                    units.push(u);
-                }
-                Vdf::Str(String::from_utf16_lossy(&units))
-            }
-            7 => Vdf::Str(u64::from_le_bytes(r.take(8)?.try_into().unwrap()).to_string()),
-            0x0A => Vdf::Str(i64::from_le_bytes(r.take(8)?.try_into().unwrap()).to_string()),
-            other => return Err(format!("unknown kv type {other}")),
-        };
+        let val = if t == 0 { Vdf::Obj(bin_object(r, strings, depth + 1)?) } else { Vdf::Str(scalar(t, r)?) };
         items.push((key, val));
+    }
+}
+
+/// Steps over a plain value without building it.
+fn skip_scalar(t: u8, r: &mut Rd) -> Result<(), String> {
+    match t {
+        1 => {
+            r.cbytes()?;
+        }
+        2 | 3 | 4 | 6 => {
+            r.take(4)?;
+        }
+        5 => while r.take(2)? != [0u8, 0] {},
+        7 | 0x0A => {
+            r.take(8)?;
+        }
+        other => return Err(format!("unknown kv type {other}")),
+    }
+    Ok(())
+}
+
+/// Where the walk through one app's tree is: only `appinfo` -> `common` -> `name` / `type` are kept, the rest (most of a file that
+/// can be hundreds of megabytes) is stepped over. The first match of a key counts, and the whole entry is still checked for damage.
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    Root,
+    AppInfo,
+    Common,
+    Elsewhere,
+}
+
+#[derive(Default)]
+struct Found {
+    app: bool,
+    common: bool,
+    name: Option<Option<String>>,
+    kind: Option<Option<String>>,
+}
+
+fn walk_app(r: &mut Rd, strings: Option<&[&[u8]]>, depth: usize, at: At, f: &mut Found) -> Result<(), String> {
+    if depth > 64 {
+        return Err("nesting too deep".into());
+    }
+    loop {
+        let t = r.u8()?;
+        if t == 8 {
+            return Ok(());
+        }
+        let key: &[u8] = match strings {
+            Some(tab) => {
+                let i = r.u32()? as usize;
+                tab.get(i).copied().ok_or("bad string index")?
+            }
+            None => r.cbytes()?,
+        };
+        let is = |name: &str| key.eq_ignore_ascii_case(name.as_bytes());
+        if t == 0 {
+            let next = match at {
+                At::Root if !f.app && is("appinfo") => {
+                    f.app = true;
+                    At::AppInfo
+                }
+                At::AppInfo if !f.common && is("common") => {
+                    f.common = true;
+                    At::Common
+                }
+                At::Common if f.name.is_none() && is("name") => {
+                    f.name = Some(None);
+                    At::Elsewhere
+                }
+                At::Common if f.kind.is_none() && is("type") => {
+                    f.kind = Some(None);
+                    At::Elsewhere
+                }
+                _ => At::Elsewhere,
+            };
+            walk_app(r, strings, depth + 1, next, f)?;
+            continue;
+        }
+        match at {
+            At::Common if f.name.is_none() && is("name") => f.name = Some(Some(scalar(t, r)?)),
+            At::Common if f.kind.is_none() && is("type") => f.kind = Some(Some(scalar(t, r)?)),
+            _ => {
+                f.app |= at == At::Root && is("appinfo");
+                // a plain `common` hides a later object of that name, as a first-match lookup would
+                f.common |= at == At::AppInfo && is("common");
+                skip_scalar(t, r)?;
+            }
+        }
     }
 }
 
@@ -223,9 +318,10 @@ fn bin_object(r: &mut Rd, strings: Option<&[String]>, depth: usize) -> Result<Ve
 /// A damaged entry is skipped; a damaged header is an error.
 pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
     let mut out = HashMap::new();
-    each_app(data, None, |appid, tree| {
-        if let Some(common) = tree.path(&["appinfo", "common"]) {
-            out.insert(appid, AppMeta { name: common.get_str("name").map(str::to_string), kind: common.get_str("type").map(str::to_string) });
+    each_app(data, None, |appid, r, strings| {
+        let mut f = Found::default();
+        if walk_app(r, strings, 0, At::Root, &mut f).is_ok() && f.common {
+            out.insert(appid, AppMeta { name: f.name.flatten(), kind: f.kind.flatten() });
         }
     })?;
     Ok(out)
@@ -234,11 +330,12 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
 /// The `appinfo` tree of one app (`common`, `config`, `depots`); the others are skipped without being decoded.
 pub fn appinfo_entry(data: &[u8], appid: u32) -> Option<Vdf> {
     let mut found = None;
-    each_app(data, Some(appid), |_, tree| found = tree.get("appinfo").cloned()).ok()?;
+    each_app(data, Some(appid), |_, r, strings| found = bin_object(r, strings, 0).ok().and_then(|root| Vdf::Obj(root).get("appinfo").cloned())).ok()?;
     found
 }
 
-fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &Vdf)) -> Result<(), String> {
+/// Calls `f` with the body of every app, or of `only` that one.
+fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Option<&[&[u8]]>)) -> Result<(), String> {
     let mut r = Rd { b: data, p: 0 };
     let magic = r.u32()?;
     if magic >> 8 != 0x075644 {
@@ -249,14 +346,14 @@ fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &Vdf)) -> Res
         return Err(format!("unsupported appinfo version {version:#x}"));
     }
     let _universe = r.u32()?;
-    let mut strings: Option<Vec<String>> = None;
+    let mut strings: Option<Vec<&[u8]>> = None;
     if version >= 0x29 {
         let off = u64::from_le_bytes(r.take(8)?.try_into().unwrap()) as usize;
         let mut t = Rd { b: data, p: off };
         let count = t.u32()? as usize;
         let mut v = Vec::with_capacity(count.min(1 << 20));
         for _ in 0..count {
-            v.push(t.cstr()?);
+            v.push(t.cbytes()?);
         }
         strings = Some(v);
     }
@@ -272,8 +369,7 @@ fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &Vdf)) -> Res
             continue;
         }
         let mut br = Rd { b: &body[hdr..], p: 0 };
-        let Ok(root) = bin_object(&mut br, strings.as_deref(), 0) else { continue };
-        f(appid, &Vdf::Obj(root));
+        f(appid, &mut br, strings.as_deref());
         if only.is_some() {
             break;
         }

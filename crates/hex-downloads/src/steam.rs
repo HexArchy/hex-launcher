@@ -115,7 +115,9 @@ impl SteamBackend {
         let common = info.get("common")?;
         let released = common.get_str("releasestate").is_none_or(|s| s.eq_ignore_ascii_case("released"));
         let game = common.get_str("type").is_some_and(|t| t.eq_ignore_ascii_case("game") || t.eq_ignore_ascii_case("demo"));
-        if common.get("eulas").is_some() || !released || !game {
+        // Steam on a Mac installs only what has a Mac version; its own dialog says so
+        let here = !cfg!(target_os = "macos") || common.get_str("oslist").is_some_and(|l| l.split(',').any(|o| o.trim() == "macos"));
+        if common.get("eulas").is_some() || !released || !game || !here {
             return None;
         }
         Some((common.get_str("name").unwrap_or("").to_string(), info.path(&["config", "installdir"])?.as_str()?.to_string()))
@@ -356,6 +358,7 @@ pub(crate) mod tests {
         s(&mut kv, "name", "New Game");
         s(&mut kv, "type", "Game");
         s(&mut kv, "releasestate", state);
+        s(&mut kv, "oslist", "windows,macos,linux");
         if eula {
             open(&mut kv, "eulas");
             kv.push(8);

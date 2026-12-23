@@ -286,13 +286,7 @@ fn real_root(path: &str) -> CmdResult<PathBuf> {
 /// The system's folder dialog. `None`: cancelled.
 #[tauri::command]
 pub async fn folder_pick(app: AppHandle, title: String) -> CmdResult<Option<String>> {
-    #[cfg(windows)]
-    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
-    #[cfg(not(windows))]
-    let hwnd = {
-        let _ = &app;
-        0isize
-    };
+    let hwnd = crate::folderpick::owner(&app);
     let picked = tauri::async_runtime::spawn_blocking(move || crate::folderpick::pick_folder(hwnd, &title)).await.map_err(err)?;
     let picked = picked.and_then(|p| p.to_str().map(str::to_string));
     if let Some(p) = &picked {

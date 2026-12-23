@@ -14,7 +14,8 @@ pub fn known(steam: impl Fn() -> Option<PathBuf>) -> Vec<Root> {
             (v, c, n, steam())
         }
     };
-    let v = videos.as_deref();
+    // Game Bar, AMD and NVIDIA record on Windows only: ~/Movies holds the user's own films
+    let v = videos.as_deref().filter(|_| !cfg!(target_os = "macos"));
     let all = [
         (Kind::Steam, steam.map(|s| s.join("userdata"))),
         (Kind::Gamebar, captures.or_else(|| v.map(|v| v.join("Captures")))),

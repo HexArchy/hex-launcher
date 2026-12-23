@@ -275,7 +275,7 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         let open = MenuItem::with_id(app, "open", open_l, true, None::<&str>)?;
         let quit_item = MenuItem::with_id(app, "quit", quit_l, true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&open, &quit_item])?;
-        let mut b = TrayIconBuilder::with_id(TRAY_ID).tooltip("Hex Launcher").menu(&menu).show_menu_on_left_click(false);
+        let mut b = TrayIconBuilder::with_id(TRAY_ID).tooltip("Hex Launcher").menu(&menu).show_menu_on_left_click(cfg!(target_os = "macos"));
         if let Some(icon) = app.default_window_icon() {
             b = b.icon(icon.clone());
         }
@@ -286,7 +286,10 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         })
         .on_tray_icon_event(|tray, ev| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
-                show_main(tray.app_handle());
+                // in the menu bar a click opens the menu
+                if !cfg!(target_os = "macos") {
+                    show_main(tray.app_handle());
+                }
             }
         })
         .build(app)?;

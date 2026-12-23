@@ -8,7 +8,8 @@ import { isAskOpen, askCommand } from './parts/ask.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
 import { isStageOpen, stageCommand } from './parts/stage.js';
 import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
-import { t } from './i18n.js';
+import { t, IS_MAC } from './i18n.js';
+import { wheelSteps } from './wheel.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
@@ -41,6 +42,7 @@ const SPACE_ACCEPTS = new Set([
   'manage',
   'folderscan',
   'artpick',
+  'artedit',
   'arrange',
   'storage',
   'saves',
@@ -141,6 +143,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'friends') return v.friends.command(cmd);
     if (state.overlay === 'manage') return v.manage.command(cmd);
     if (state.overlay === 'artpick') return v.artpick.command(cmd);
+    if (state.overlay === 'artedit') return v.artedit.command(cmd);
     if (state.overlay === 'copies') return v.copies.command(cmd);
     if (state.overlay === 'whatplay') return v.whatplay.command(cmd);
     if (state.overlay === 'arrange') return v.arrange.command(cmd);
@@ -183,16 +186,24 @@ export function mountInput(v) {   // v: the mounted views by name
   };
 
   // the system menu opens from text fields too, which keep their keys to themselves: capture phase
+  // The Mac's own way to the keys a Mac keyboard lacks or keeps for itself. By `code`: the letters move in other layouts.
+  const macKey = (e) => {
+    if (!IS_MAC || !e.metaKey) return null;
+    const mods = (e.shiftKey ? 'S' : '') + (e.altKey ? 'A' : '') + (e.ctrlKey ? 'C' : '');
+    return { 'S:KeyM': 'system', 'C:KeyF': 'fullscreen', 'A:KeyF': 'filters', ':Comma': 'settings', ':ArrowLeft': 'prevTab', ':ArrowRight': 'nextTab', ':Enter': 'menu', ':KeyF': 'search', ':KeyK': 'search' }[mods + ':' + e.code] || null;
+  };
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'F10' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (macKey(e) !== 'system' && (e.key !== 'F10' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
     e.preventDefault(); setMode('kbd', true); root.classList.add('kbd'); dispatch('system', e.repeat);
   }, true);
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     setMode('kbd', true);
-    if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); return; }
+    const mk = macKey(e);
+    if (e.key === 'F11' || mk === 'fullscreen') { e.preventDefault(); if (!e.repeat) toggleFullscreen(); return; }
     if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); dispatch(e.shiftKey ? 'up' : 'down'); return; }
     if (e.target.tagName === 'INPUT') return;   // text fields handle their own keys
+    if (mk) { e.preventDefault(); root.classList.add('kbd'); if (!e.repeat) dispatch(mk); return; }
     if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); dispatch('search'); return; }
     if (e.ctrlKey && e.key === ',') { e.preventDefault(); dispatch('settings'); return; }
     if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); dispatch(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
@@ -267,19 +278,13 @@ export function mountInput(v) {   // v: the mounted views by name
       else if (v.storepage.inDetails()) v.storepage.wheel(dir);
     }
   }
-  let wheelAcc = 0, wheelAt = 0;
+  const wheelStep = wheelSteps(IS_MAC);
   window.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && Math.abs(e.deltaX) + Math.abs(e.deltaY) > 0) unkbd(true);
     if (isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen()) { return; }
     if (state.overlay) return;
-    const now = performance.now();
-    if (now - wheelAt > 250) wheelAcc = 0;
-    wheelAt = now;
-    wheelAcc += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-    if (Math.abs(wheelAcc) < 40) return;
-    const dir = wheelAcc > 0 ? 1 : -1;
-    wheelAcc = 0;
-    wheelNav(dir, e);
+    const dir = wheelStep(e, performance.now());
+    if (dir) wheelNav(dir, e);
   }, { passive: true });
   window.addEventListener('blur', closeMenu);
 

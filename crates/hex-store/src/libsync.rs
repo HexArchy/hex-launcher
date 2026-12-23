@@ -162,7 +162,8 @@ fn view(lib: &Value) -> View {
     let mut custom = BTreeMap::new();
     for (id, d) in entries("custom") {
         let target = d["target"].as_str().unwrap_or_default();
-        let title = &lib["scanned"][id]["title"];
+        let named = &lib["userEdits"][id]["title"];
+        let title = if named.is_string() { named } else { &lib["scanned"][id]["title"] };
         if d["kind"] == "uri" {
             custom.insert(id.clone(), json!({ "title": title, "uri": target }));
         } else {
@@ -304,9 +305,7 @@ fn apply(lib: &mut Value, old: &Doc, new: &mut Doc, groups: &[Vec<String>], all:
             continue;
         }
         if here.is_some() {
-            if let Some(g) = slot(top, "scanned").get_mut(&id) {
-                g["title"] = title.into();
-            }
+            rename_custom(top, &id, title);
             continue;
         }
         let def = match (v["uri"].as_str(), v["exe"].as_str()) {
@@ -383,6 +382,35 @@ fn apply(lib: &mut Value, old: &Doc, new: &mut Doc, groups: &[Vec<String>], all:
         let ok = serde_json::from_value::<hex_core::UserState>(Value::Object(u.clone())).is_ok();
         if ok && had.as_ref() != Some(&u) && (had.is_some() || u.values().any(|v| !is_blank(v))) {
             slot(top, "user").insert(id.clone(), Value::Object(u));
+        }
+    }
+}
+
+/// Another PC renamed a game added by hand. The name is an edit (see `useredits`): the title it was added with still groups it.
+fn rename_custom(top: &mut Obj, id: &str, title: &str) {
+    let own = top.get("scanned").is_some_and(|s| s[id]["title"] == title);
+    let edits = slot(top, "userEdits");
+    let now = edits.get(id).cloned().unwrap_or_else(|| json!({}));
+    if now["title"] == title || (own && now["title"].is_null()) {
+        return;
+    }
+    let n = now["n"].as_u64();
+    let next = edits.values().filter_map(|e| e["n"].as_u64()).max().unwrap_or(0) + 1;
+    // copies with the same number share one edit
+    let mut ids: Vec<String> = edits.iter().filter(|(_, e)| n.is_some() && e["n"].as_u64() == n).map(|(i, _)| i.clone()).collect();
+    if ids.is_empty() {
+        ids.push(id.to_string());
+    }
+    for i in ids {
+        let e = slot(edits, &i);
+        e.insert("n".into(), next.into());
+        if own {
+            e.remove("title");
+        } else {
+            e.insert("title".into(), title.into());
+        }
+        if e.len() == 1 {
+            edits.remove(&i);
         }
     }
 }
@@ -857,5 +885,30 @@ mod tests {
         }
         let back: Doc = serde_json::from_str(&serde_json::to_string(&want).unwrap()).unwrap();
         assert_eq!(back, want);
+    }
+
+    #[test]
+    fn a_new_name_of_a_game_added_by_hand_and_its_reset_reach_the_other_pc() {
+        let mut a =
+            Pc::new("a", json!({ "custom": { "custom:1": { "kind": "exe", "target": "D:\\g\\a.exe" } }, "scanned": { "custom:1": { "title": "a_game" } } }));
+        let mut b = Pc::new("b", json!({}));
+        let mut f = BTreeMap::new();
+        a.sync(&mut f, T);
+        b.sync(&mut f, T + 1);
+        a.lib["userEdits"] = json!({ "custom:1": { "title": "Hades", "n": 1 } });
+        b.lib["userEdits"] = json!({ "custom:1": { "cover": { "file": "c.jpg" }, "n": 4 }, "steam:1": { "cover": { "file": "c.jpg" }, "n": 4 } });
+        a.sync(&mut f, T + 10);
+        b.sync(&mut f, T + 11);
+        assert_eq!(b.lib["scanned"]["custom:1"]["title"], "a_game", "copies are grouped as before");
+        let e = &b.lib["userEdits"];
+        assert_eq!((&e["custom:1"]["title"], &e["custom:1"]["cover"]["file"], &e["custom:1"]), (&json!("Hades"), &json!("c.jpg"), &e["steam:1"]));
+        a.lib["userEdits"] = json!({});
+        a.sync(&mut f, T + 20);
+        b.sync(&mut f, T + 21);
+        assert_eq!(b.lib["userEdits"]["custom:1"], json!({ "cover": { "file": "c.jpg" }, "n": 6 }));
+        let before = (a.lib.clone(), b.lib.clone());
+        a.sync(&mut f, T + 30);
+        b.sync(&mut f, T + 31);
+        assert_eq!((a.lib, b.lib), before);
     }
 }

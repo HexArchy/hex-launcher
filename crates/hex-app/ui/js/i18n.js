@@ -2,6 +2,8 @@
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
+import * as edits from './i18nedit.js';
+import * as mac from './i18nmac.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -304,13 +306,13 @@ const ru = {
   'set.d.clearArt': 'Очистить кэш картинок', 'set.d.clearArtHint': 'Скачанные обложки и фоны; загрузятся заново',
   'set.d.clearAsk': 'Очистить {what}?', 'set.d.clearDo': 'Очистить', 'set.d.storeWhat': 'кэш магазина', 'set.d.artWhat': 'кэш картинок', 'set.d.empty': 'Пусто', 'set.d.cleared': 'Кэш очищен',
   'set.d.working': 'Работаю…',
-  'bk.head': 'Резервные копии', 'bk.headOther': 'Кэш и диагностика', 'bk.make': 'Создать копию', 'bk.makeHint': 'Избранное, статусы, коллекции, время в играх, свои игры и фоны, желаемое и настройки. Паролей, ключей и входов в аккаунты в копии нет',
+  'bk.head': 'Резервные копии', 'bk.headOther': 'Кэш и диагностика', 'bk.make': 'Создать копию', 'bk.makeHint': 'Избранное, статусы, коллекции, время в играх, свои игры, названия и картинки, желаемое и настройки. Паролей, ключей и входов в аккаунты в копии нет',
   'bk.made': 'Копия создана', 'bk.makeFail': 'Не удалось создать копию', 'set.cat.restore': 'Восстановить из копии', 'bk.restoreHint': 'Сначала покажу, что в копии и что изменится',
   'bk.intro': 'Копия с другого ПК? Положите её файл в папку копий, и она появится здесь.', 'bk.none': 'Копий пока нет. Файл с другого ПК положите в папку копий, и он появится здесь.',
   'bk.auto': 'Автоматическая, перед изменениями', 'bk.byYou': 'Создана вами', 'bk.folder': 'Открыть папку копий', 'bk.folderHint': 'Чтобы перенести файл на другой ПК или с него',
   'bk.reading': 'Читаю копию…', 'bk.from': 'Версия Hex: {v}', 'bk.profile': 'профиль: {n}', 'bk.oldFile': 'Копия старой версии Hex', 'bk.kb': '{n} КБ', 'bk.count': '{n} {w}', 'u.collection': 'коллекция|коллекции|коллекций',
   'bk.p.library': 'Библиотека', 'bk.p.settings': 'Настройки', 'bk.p.settingsHint': 'Заменят нынешние. Обои и автозапуск останутся как есть', 'bk.p.wishlist': 'Желаемое', 'bk.p.options': 'Параметры запуска и экрана',
-  'bk.fav': 'в избранном: {n}', 'bk.status': 'со статусом: {n}', 'bk.played': 'сыграно: {t}', 'bk.custom': 'своих игр: {n}', 'bk.customMissing': 'нет на этом ПК: {n}', 'bk.bg': 'своих фонов: {n}', 'bk.bgMissing': 'фонов нет в копии: {n}',
+  'bk.fav': 'в избранном: {n}', 'bk.status': 'со статусом: {n}', 'bk.played': 'сыграно: {t}', 'bk.custom': 'своих игр: {n}', 'bk.customMissing': 'нет на этом ПК: {n}', 'bk.looks': 'своё название или картинки: {n}', 'bk.looksMissing': 'картинок нет в копии: {n}',
   'bk.how': 'Как восстановить', 'bk.merge': 'Добавить к тому, что есть', 'bk.replace': 'Сделать как в копии',
   'bk.ef.games': 'обновится игр: {n}', 'bk.ef.colAdd': 'новых коллекций: {n}', 'bk.ef.cusAdd': 'своих игр добавится: {n}', 'bk.ef.keeps': 'ничего не удалится', 'bk.ef.lose': 'потеряют отметки или время: {n}', 'bk.ef.colDel': 'коллекций удалится: {n}', 'bk.ef.cusDel': 'своих игр уберётся: {n}', 'bk.ef.wishDel': 'уйдёт из желаемого: {n}', 'bk.ef.same': 'ничего не потеряется',
   'bk.do': 'Восстановить', 'bk.doHint': 'Сначала сохраню копию того, что есть сейчас', 'bk.askMerge': 'Добавить данные из копии?', 'bk.askReplace': 'Заменить нынешние данные данными из копии?', 'bk.done': 'Готово, данные восстановлены',
@@ -375,7 +377,7 @@ const ru = {
   'cg.err.missing': 'файл не найден', 'cg.err.kind': 'нужен .exe, ярлык или ссылка на игру', 'cg.err.lnk': 'у ярлыка нет программы', 'cg.err.other': 'что-то пошло не так',
   'cg.dropRejected': 'Перетащите .exe, ярлык или ссылку на игру', 'cg.artOffline': 'Нет сети: картинки подберём позже',
   'cg.artNone': 'Картинки не нашлись. Их можно выбрать в «Управление игрой»', 'cg.saved': 'Сохранено', 'cg.removed': '«{title}» убрана из библиотеки', 'cg.running': 'Игра запущена',
-  'cg.sec': 'Игра в библиотеке', 'cg.name': 'Название', 'cg.nameHint': 'Так игра называется в библиотеке', 'cg.file': 'Файл запуска', 'cg.art': 'Картинки', 'cg.artHint': 'Выбрать, чьи картинки показывать',
+  'cg.sec': 'Игра в библиотеке', 'cg.file': 'Файл запуска',
   'cg.remove': 'Убрать из библиотеки', 'cg.removeHint': 'Файл игры не удаляется', 'cg.removeAsk': 'Убрать «{title}» из библиотеки?', 'cg.removeYes': 'Убрать', 'cg.removeNo': 'Оставить',
   // папка с играми
   'fs.menu': 'Добавить папку с играми…', 'fs.title': 'Папка с играми', 'fs.u.games': 'игру|игры|игр',
@@ -901,13 +903,13 @@ const en = {
   'set.d.clearArt': 'Clear picture cache', 'set.d.clearArtHint': 'Downloaded covers and backgrounds; they are fetched again',
   'set.d.clearAsk': 'Clear the {what}?', 'set.d.clearDo': 'Clear', 'set.d.storeWhat': 'store cache', 'set.d.artWhat': 'picture cache', 'set.d.empty': 'Empty', 'set.d.cleared': 'Cache cleared',
   'set.d.working': 'Working…',
-  'bk.head': 'Backups', 'bk.headOther': 'Cache and diagnostics', 'bk.make': 'Create a backup', 'bk.makeHint': 'Favourites, statuses, collections, play time, your own games and backgrounds, wishlist and settings. No passwords, keys or account sign-ins',
+  'bk.head': 'Backups', 'bk.headOther': 'Cache and diagnostics', 'bk.make': 'Create a backup', 'bk.makeHint': 'Favourites, statuses, collections, play time, games, names and pictures you added, wishlist and settings. No passwords, keys or account sign-ins',
   'bk.made': 'Backup created', 'bk.makeFail': 'Could not create the backup', 'set.cat.restore': 'Restore from a backup', 'bk.restoreHint': 'Shows what is inside and what would change first',
   'bk.intro': 'A backup from another PC? Put its file in the backups folder and it shows up here.', 'bk.none': 'No backups yet. Put a file from another PC in the backups folder and it shows up here.',
   'bk.auto': 'Automatic, before a change', 'bk.byYou': 'Made by you', 'bk.folder': 'Open the backups folder', 'bk.folderHint': 'To move a file to another PC or from it',
   'bk.reading': 'Reading the backup…', 'bk.from': 'Hex version: {v}', 'bk.profile': 'profile: {n}', 'bk.oldFile': 'Made by an old version of Hex', 'bk.kb': '{n} KB', 'bk.count': '{n} {w}', 'u.collection': 'collection|collections|collections',
   'bk.p.library': 'Library', 'bk.p.settings': 'Settings', 'bk.p.settingsHint': 'Replace the current ones. Wallpaper and autostart stay', 'bk.p.wishlist': 'Wishlist', 'bk.p.options': 'Launch and display options',
-  'bk.fav': 'favourites: {n}', 'bk.status': 'with a status: {n}', 'bk.played': 'played: {t}', 'bk.custom': 'added by you: {n}', 'bk.customMissing': 'not on this PC: {n}', 'bk.bg': 'chosen backgrounds: {n}', 'bk.bgMissing': 'backgrounds not in the file: {n}',
+  'bk.fav': 'favourites: {n}', 'bk.status': 'with a status: {n}', 'bk.played': 'played: {t}', 'bk.custom': 'added by you: {n}', 'bk.customMissing': 'not on this PC: {n}', 'bk.looks': 'own name or pictures: {n}', 'bk.looksMissing': 'pictures not in the file: {n}',
   'bk.how': 'How to restore', 'bk.merge': 'Add to what is here', 'bk.replace': 'Make it like the backup',
   'bk.ef.games': 'games updated: {n}', 'bk.ef.colAdd': 'new collections: {n}', 'bk.ef.cusAdd': 'your games added: {n}', 'bk.ef.keeps': 'nothing is removed', 'bk.ef.lose': 'games losing marks or time: {n}', 'bk.ef.colDel': 'collections removed: {n}', 'bk.ef.cusDel': 'your games removed: {n}', 'bk.ef.wishDel': 'leaving the wishlist: {n}', 'bk.ef.same': 'nothing is lost',
   'bk.do': 'Restore', 'bk.doHint': 'A backup of what is here now is saved first', 'bk.askMerge': 'Add the data from the backup?', 'bk.askReplace': 'Replace the current data with the backup?', 'bk.done': 'Done, your data is restored',
@@ -972,7 +974,7 @@ const en = {
   'cg.err.missing': 'file not found', 'cg.err.kind': 'pick an .exe, a shortcut or a game link', 'cg.err.lnk': 'the shortcut has no program', 'cg.err.other': 'something went wrong',
   'cg.dropRejected': 'Drop an .exe, a shortcut or a game link', 'cg.artOffline': 'No network: pictures will be found later',
   'cg.artNone': 'No pictures found. Pick them in "Manage game"', 'cg.saved': 'Saved', 'cg.removed': '"{title}" removed from the library', 'cg.running': 'The game is running',
-  'cg.sec': 'Game in the library', 'cg.name': 'Name', 'cg.nameHint': 'How the game is called in the library', 'cg.file': 'Launch file', 'cg.art': 'Pictures', 'cg.artHint': 'Choose whose pictures to show',
+  'cg.sec': 'Game in the library', 'cg.file': 'Launch file',
   'cg.remove': 'Remove from library', 'cg.removeHint': 'The game file is not deleted', 'cg.removeAsk': 'Remove "{title}" from the library?', 'cg.removeYes': 'Remove', 'cg.removeNo': 'Keep',
   // folder of games
   'fs.menu': 'Add a folder of games…', 'fs.title': 'Folder of games', 'fs.u.games': 'game|games',
@@ -1241,6 +1243,9 @@ const OS_TEXT = {
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
+Object.assign(ru, edits.ru); Object.assign(en, edits.en);
+export const IS_MAC = OS === 'mac';
+if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };
 let current = 'ru';
 

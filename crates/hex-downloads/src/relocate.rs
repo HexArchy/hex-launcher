@@ -5,7 +5,7 @@ use hex_core::DownloadIssue;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 const SUFFIX: &str = ".hex-moving";
@@ -16,9 +16,26 @@ pub struct Listed {
     pub rel: PathBuf,
     pub len: u64,
     pub modified: Option<SystemTime>,
+    /// A symbolic link (Mac apps and Linux games are full of them) and what it says.
+    pub link: Option<PathBuf>,
 }
 
-/// Every file under `root`. A link or junction is an error: following it could copy or delete something that is not the game.
+/// Does a link at `rel` stay inside the folder it lies in? Judged by its text alone.
+fn stays_inside(rel: &Path, target: &Path) -> bool {
+    let mut depth = rel.components().count().saturating_sub(1);
+    for c in target.components() {
+        match c {
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            Component::ParentDir if depth > 0 => depth -= 1,
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Every file under `root`. On Unix a link that stays inside is listed as a link. Any other link, and every link or junction on
+/// Windows, is an error: following it could copy or delete something that is not the game.
 pub fn list(root: &Path) -> io::Result<Vec<Listed>> {
     if fs::symlink_metadata(root)?.file_type().is_symlink() {
         return Err(io::Error::other("the folder is a link"));
@@ -29,12 +46,16 @@ pub fn list(root: &Path) -> io::Result<Vec<Listed>> {
             let e = e?;
             let (t, r) = (e.file_type()?, rel.join(e.file_name()));
             if t.is_symlink() {
-                return Err(io::Error::other("link inside the folder"));
+                let target = fs::read_link(e.path())?;
+                if cfg!(windows) || !stays_inside(&r, &target) {
+                    return Err(io::Error::other("link inside the folder"));
+                }
+                out.push(Listed { rel: r, len: 0, modified: None, link: Some(target) });
             } else if t.is_dir() {
                 todo.push(r);
             } else {
                 let m = e.metadata()?;
-                out.push(Listed { rel: r, len: m.len(), modified: m.modified().ok() });
+                out.push(Listed { rel: r, len: m.len(), modified: m.modified().ok(), link: None });
             }
         }
     }
@@ -96,6 +117,15 @@ fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMu
         if let Some(d) = dst.parent() {
             fs::create_dir_all(d)?;
         }
+        if let Some(target) = &f.link {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(target, &dst)?;
+            let _ = target;
+            if !progress(0) {
+                return Ok(false);
+            }
+            continue;
+        }
         let (mut r, mut w) = (fs::File::open(from.join(&f.rel))?, fs::File::create(&dst)?);
         let mut n = 0u64;
         loop {
@@ -125,7 +155,7 @@ fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMu
 
 /// The original is still what was listed and the copy has every file in full size.
 pub fn complete(from: &Path, to: &Path, files: &[Listed]) -> bool {
-    let same = |a: &[Listed], b: &[Listed]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.rel == y.rel && x.len == y.len);
+    let same = |a: &[Listed], b: &[Listed]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.rel == y.rel && x.len == y.len && x.link == y.link);
     list(from).is_ok_and(|now| now == files) && list(&temp_name(to)).is_ok_and(|c| same(&c, files))
 }
 
@@ -145,7 +175,7 @@ pub fn settle(to: &Path) -> io::Result<()> {
     fs::rename(temp_name(to), to)
 }
 
-/// Deletes a folder made of plain files and folders; refuses when a link is inside. Missing is fine.
+/// Deletes a folder [`list`] accepts (links go as links, never what they point to); refuses any other. Missing is fine.
 pub fn delete_tree(p: &Path) -> io::Result<()> {
     match list(p) {
         Ok(_) => fs::remove_dir_all(p),
@@ -247,7 +277,7 @@ mod tests {
         let d = Dir::new("rel");
         let (from, to) = game(&d);
         let mut files = list(&from).unwrap();
-        files.push(Listed { rel: "zz-missing".into(), len: 1, modified: None });
+        files.push(Listed { rel: "zz-missing".into(), len: 1, modified: None, link: None });
         assert_eq!(copy(&from, &to, &files, &mut |_| true), Err(DownloadIssue::MoveFailed));
         assert!(!temp_name(&to).exists() && from.join("game.exe").exists());
     }
@@ -263,6 +293,44 @@ mod tests {
         d.put("b/G/other", "x");
         assert_eq!(copy(&from, &to, &files, &mut |_| true), Err(DownloadIssue::FolderTaken));
         assert!(d.0.join("b/G/other").exists());
+    }
+
+    /// The shape of a Mac app: a framework with version links and a program that must stay executable.
+    #[cfg(unix)]
+    #[test]
+    fn links_inside_and_the_executable_bit_survive() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        d.put("a/G/G.app/Contents/Frameworks/F.framework/Versions/A/F", "lib");
+        d.put("a/G/G.app/Contents/MacOS/G", "run");
+        std::fs::set_permissions(from.join("G.app/Contents/MacOS/G"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let fw = from.join("G.app/Contents/Frameworks/F.framework");
+        symlink("A", fw.join("Versions/Current")).unwrap();
+        symlink("Versions/Current/F", fw.join("F")).unwrap();
+        let files = list(&from).unwrap();
+        assert_eq!(copy(&from, &to, &files, &mut |_| true), Ok(true));
+        assert!(complete(&from, &to, &files));
+        settle(&to).unwrap();
+        delete_tree(&from).unwrap();
+        let fw = to.join("G.app/Contents/Frameworks/F.framework");
+        assert_eq!(std::fs::read_link(fw.join("Versions/Current")).unwrap(), Path::new("A"));
+        assert_eq!(std::fs::read_to_string(fw.join("F")).unwrap(), "lib");
+        assert_eq!(std::fs::metadata(to.join("G.app/Contents/MacOS/G")).unwrap().permissions().mode() & 0o777, 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_that_leaves_the_folder_is_refused_and_its_target_stays() {
+        let d = Dir::new("rel");
+        let (from, _) = game(&d);
+        d.put("a/mine/save", "x");
+        for target in ["../mine", "/etc", "data/../../mine"] {
+            std::os::unix::fs::symlink(target, from.join("out")).unwrap();
+            assert!(list(&from).is_err() && delete_tree(&from).is_err(), "{target}");
+            std::fs::remove_file(from.join("out")).unwrap();
+        }
+        assert!(d.0.join("a/mine/save").exists() && from.join("game.exe").exists());
     }
 
     #[test]
