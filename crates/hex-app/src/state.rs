@@ -165,7 +165,11 @@ impl AppState {
         let offers = root.join("ea-offers.json");
         seed_ea_offers(&store, &offers);
         let choice_file = root.join("thirdparty-choice.json");
-        let sources = all_sources_with(&SourceOptions { ea_offer_cache: Some(offers), thirdparty_choice: Some(choice_file.clone()) });
+        let sources = all_sources_with(&SourceOptions {
+            ea_offer_cache: Some(offers),
+            thirdparty_choice: Some(choice_file.clone()),
+            itch_library: Some(root.join("itch").join("library.json")),
+        });
         let images = store.lock().map_err(|_| "store lock")?.image_index();
         let accounts = Arc::new(hex_accounts::Accounts::open(&root));
         Ok(AppState {

@@ -153,7 +153,7 @@ impl Host for RealHost {
 }
 
 /// The store's own install link, or its window.
-fn official(app: &AppHandle, source: Source) -> Official {
+pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
     let (a, b) = (app.clone(), app.clone());
     let installed = app.state::<AppState>().sources.iter().find(|s| s.id() == source).is_some_and(|s| s.detect().installed);
     Official {
@@ -188,7 +188,9 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
             let db = hex_sources::util::program_data().map(|p| p.join("Battle.net").join("Agent").join("product.db"));
             Box::new(BattleNetBackend { db, official: official(app, s), cache: Mutex::default() })
         }
-        Source::Gog | Source::Ea | Source::Ubisoft | Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
+        // with butler once somebody is signed in, until then like the others below
+        Source::Itch => Box::new(crate::itch::get(app, || official(app, s))),
+        Source::Gog | Source::Ea | Source::Ubisoft | Source::Xbox | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
         // other launchers' libraries and the user's own files: nothing to download from here
         Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => return None,
     })
@@ -220,7 +222,14 @@ fn code(i: DownloadIssue) -> String {
     serde_json::to_value(i).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 
-fn request_for(app: &AppHandle, id: &str, action: DownloadAction, target: Option<PathBuf>, size: Option<u64>) -> CmdResult<DownloadRequest> {
+fn request_for(
+    app: &AppHandle,
+    id: &str,
+    action: DownloadAction,
+    target: Option<PathBuf>,
+    size: Option<u64>,
+    variant: Option<String>,
+) -> CmdResult<DownloadRequest> {
     let game = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.game(id);
     let (source, native) = id.split_once(':').ok_or("unknown game")?;
     let source = Source::ALL.iter().copied().find(|s| s.as_str() == source).ok_or("unknown game")?;
@@ -234,6 +243,7 @@ fn request_for(app: &AppHandle, id: &str, action: DownloadAction, target: Option
         owned: game.as_ref().is_some_and(|g| g.owned || g.installed),
         install_dir: game.as_ref().and_then(|g| g.install_dir.clone()),
         size_bytes: game.and_then(|g| g.size_bytes).or(size),
+        variant,
         at: 0,
     })
 }
@@ -256,14 +266,21 @@ pub async fn downloads_stores(app: AppHandle) -> CmdResult<Vec<BackendInfo>> {
 /// What an action would do and which folders can be chosen. Changes nothing.
 /// `size`: bytes the game needs, when the page has learned it from the store and the library does not know it.
 #[tauri::command]
-pub async fn downloads_plan(app: AppHandle, id: String, action: DownloadAction, size: Option<u64>) -> CmdResult<DownloadPlan> {
-    blocking(move || service(&app).plan(&request_for(&app, &id, action, None, size)?).map_err(code)).await
+pub async fn downloads_plan(app: AppHandle, id: String, action: DownloadAction, size: Option<u64>, variant: Option<String>) -> CmdResult<DownloadPlan> {
+    blocking(move || service(&app).plan(&request_for(&app, &id, action, None, size, variant)?).map_err(code)).await
 }
 
-/// `target` is one of the folders of the plan; anything else is refused by the backend.
+/// `target` is one of the folders of the plan and `variant` one of its variants; anything else is refused by the backend.
 #[tauri::command]
-pub async fn downloads_request(app: AppHandle, id: String, action: DownloadAction, target: Option<PathBuf>, size: Option<u64>) -> CmdResult<ActionRoute> {
-    blocking(move || service(&app).request(request_for(&app, &id, action, target, size)?).map_err(code)).await
+pub async fn downloads_request(
+    app: AppHandle,
+    id: String,
+    action: DownloadAction,
+    target: Option<PathBuf>,
+    size: Option<u64>,
+    variant: Option<String>,
+) -> CmdResult<ActionRoute> {
+    blocking(move || service(&app).request(request_for(&app, &id, action, target, size, variant)?).map_err(code)).await
 }
 
 #[tauri::command]

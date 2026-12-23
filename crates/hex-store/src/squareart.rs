@@ -996,14 +996,17 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     rep
 }
 
-/// Covers of installed itch.io games that have none from another store (see `itchart`).
+/// Covers of itch.io games (installed, or owned by the account signed in to Hex) that have none from another store (see `itchart`).
 fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, on_change: &(dyn Fn() + Sync)) {
     let due: Vec<(&Job, &str)> =
-        jobs.iter().filter(|j| j.installed && j.cover.is_none()).filter_map(|j| Some((j, j.ids.iter().find_map(|i| i.strip_prefix("itch:"))?))).collect();
+        jobs.iter().filter(|j| j.cover.is_none()).filter_map(|j| Some((j, j.ids.iter().find_map(|i| i.strip_prefix("itch:"))?))).collect();
     if due.is_empty() {
         return;
     }
-    let urls = hex_sources::itch::cover_urls();
+    let mut urls = hex_sources::itch::cover_urls();
+    if let Some(root) = store.lock().ok().map(|s| s.paths().root.clone()) {
+        urls.extend(hex_sources::itch::HexLibrary::read(&root.join("itch").join("library.json")).covers());
+    }
     let mut changed = false;
     for (j, native) in due {
         let Some(url) = urls.get(native) else { continue };

@@ -89,6 +89,10 @@ const RAW = [
   ['thirdparty', 'minecraft', 'Minecraft', true, 0, 480, 2, false, false, false],
 ];
 
+// design-time &itch: signing in to itch.io is possible, one more of its games is not installed (mockdownloads.js); &itchin signed in
+const MOCK_ITCH = typeof location !== 'undefined' && location.hash.includes('&itch');
+if (MOCK_ITCH) RAW.push(['itch', '1002', 'Paper Harbor', false, 1, 0, null, false, false, true]);
+
 // design-time #macos: two Windows games in a CrossOver bottle
 if (typeof location !== 'undefined' && /[&#]macos(?=&|$)/.test(location.hash)) {
   RAW.push(['crossover', 'crossover:Games/steam/2050650', 'Resident Evil 4', true, 67, 22, 4, false, false, true]);
@@ -215,20 +219,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ACC_MODE = (/acc=(\w+)/.exec(location.hash) || [])[1] || 'mixed';
 const ACC_BASE = (source, over = {}) => ({
   source, name: SOURCE_NAMES[source], launcherInstalled: ACC_MODE === 'nolaunch' ? false : LAUNCHER_INSTALLED[source], canSignIn: ['steam', 'epic', 'ea', 'gog'].includes(source), beta: source === 'ea',
-  state: ['steam', 'epic', 'ea', 'gog'].includes(source) ? 'signedOut' : 'unsupported', displayName: null, ownedCount: null, lastSync: null, localName: source === 'steam' ? 'Hexagon' : null, error: null, accountId: null, ...over,
+  state: ['steam', 'epic', 'ea', 'gog', 'itch'].includes(source) ? 'signedOut' : 'unsupported', displayName: null, ownedCount: null, lastSync: null, localName: source === 'steam' ? 'Hexagon' : null, error: null, accountId: null, ...over,
 });
-const NAMES = { steam: 'hexplayer', epic: 'Hex_Player', ea: 'HexPlayer88', gog: 'hexplayer' };
-const COUNTS = { steam: 214, epic: 38, ea: 9, gog: 61 };
+const NAMES = { itch: 'hexplayer', steam: 'hexplayer', epic: 'Hex_Player', ea: 'HexPlayer88', gog: 'hexplayer' };
+const COUNTS = { itch: 12, steam: 214, epic: 38, ea: 9, gog: 61 };
 const IDS = { steam: '76561198000000001', epic: '8a1b2c3d4e5f60718293a4b5c6d7e8f9', ea: null, gog: '48628349107654321' };   // same Steam id as the first account in mocksteam.js
 const SIGNED = (s, over = {}) => ACC_BASE(s, { state: 'signedIn', displayName: NAMES[s], ownedCount: COUNTS[s], lastSync: NOW - 600, accountId: IDS[s], ...over });
-const ACC_SRC = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft'];
+const ACC_SRC = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', ...(MOCK_ITCH ? ['itch'] : [])];
 let accounts = ACC_MODE === 'none' ? [] : ACC_SRC.map((s) => {
   if (ACC_MODE === 'in') return ['steam', 'epic', 'ea', 'gog'].includes(s) ? SIGNED(s) : ACC_BASE(s);
   if (ACC_MODE === 'busy') return s === 'steam' ? ACC_BASE(s, { state: 'signingIn' }) : s === 'gog' ? SIGNED(s, { state: 'syncing' }) : s === 'epic' ? SIGNED(s) : ACC_BASE(s);
   if (ACC_MODE === 'err') return s === 'steam' ? ACC_BASE(s, { error: 'sign-in-timeout' }) : s === 'epic' ? ACC_BASE(s, { error: 'window-failed' }) : s === 'ea' ? SIGNED(s, { error: 'ea-site-changed' }) : s === 'gog' ? SIGNED(s, { state: 'expired' }) : ACC_BASE(s);
   if (ACC_MODE === 'mixed') return s === 'steam' ? SIGNED(s, { error: 'sync-partial' }) : s === 'gog' ? SIGNED(s, { state: 'expired' }) : ACC_BASE(s);
   return ACC_BASE(s);
-});
+}).map((a) => (a.source === 'itch' && location.hash.includes('&itchin') ? SIGNED('itch') : a));
 let signRun = 0;
 const setAcc = (source, over) => { accounts = accounts.map((a) => (a.source === source ? { ...a, ...over } : a)); const a = accounts.find((x) => x.source === source); emit('account-changed', { ...a }); return { ...a }; };
 const accOf = (source) => { const a = accounts.find((x) => x.source === source); if (!a) throw 'unknown source'; return a; };

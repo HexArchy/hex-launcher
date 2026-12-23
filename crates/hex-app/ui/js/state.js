@@ -91,6 +91,7 @@ export const state = {
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
   addonBroken: [],     // addons_broken: folders in the addons folder that Hex cannot use ({ folder, message })
   addonDev: false,     // developer mode for addons (js/addondev.js)
+  hexItch: [],         // ids of the itch.io games Hex installed itself (it can uninstall them)
   addonDownloads: [],  // downloads of addon stores, shaped like DownloadItem (js/addonstores.js)
   addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
   baseGames: [],       // the library as the backend sent it (built-in integrations)

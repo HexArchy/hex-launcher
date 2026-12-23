@@ -275,6 +275,7 @@ impl DownloadBackend for SteamBackend {
                 bytes_total: total,
                 estimated,
                 speed_bps: speed.filter(|_| state == DownloadState::Downloading),
+                wait: None,
                 folder: Some(f.library),
             });
         }
@@ -394,6 +395,7 @@ pub(crate) mod tests {
             owned: true,
             install_dir: None,
             size_bytes: None,
+            variant: None,
             at: 0,
         }
     }

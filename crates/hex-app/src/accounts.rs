@@ -85,7 +85,7 @@ pub(crate) fn new_nonce() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-fn app_is_ru(app: &AppHandle) -> bool {
+pub(crate) fn app_is_ru(app: &AppHandle) -> bool {
     let lang = app.state::<AppState>().store.lock().map(|st| st.settings().language).unwrap_or_default();
     lang == "ru" || (lang != "en" && crate::setup::system_language() == "ru")
 }
@@ -735,7 +735,8 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
 
 #[tauri::command(async)]
 pub fn get_accounts(app: AppHandle) -> Vec<AccountInfo> {
-    hex_accounts::card_sources().into_iter().map(|s| card(&app, s)).collect()
+    // itch.io signs in through its own tool, not through this file
+    hex_accounts::card_sources().into_iter().map(|s| card(&app, s)).chain(crate::itch::card(&app)).collect()
 }
 
 fn parse_store(s: Source) -> Result<Source, String> {
@@ -760,6 +761,9 @@ fn parse_store(s: Source) -> Result<Source, String> {
 
 #[tauri::command]
 pub async fn sign_in(app: AppHandle, source: Source) -> Result<AccountInfo, String> {
+    if source == Source::Itch {
+        return tauri::async_runtime::spawn_blocking(move || crate::itch::sign_in(&app)).await.map_err(|e| e.to_string())?;
+    }
     let s = parse_store(source)?;
     if !hex_accounts::can_sign_in(s) {
         return Err(format!("unsupported: {} has no public library API", s.as_str()));
@@ -769,6 +773,7 @@ pub async fn sign_in(app: AppHandle, source: Source) -> Result<AccountInfo, Stri
 
 #[tauri::command]
 pub fn cancel_sign_in(app: AppHandle) -> Result<(), String> {
+    crate::itch::cancel_sign_in();
     if let Some(slot) = lock(&app.state::<AppState>().signin).as_ref() {
         slot.cancel.store(true, Ordering::SeqCst);
     }
@@ -777,12 +782,18 @@ pub fn cancel_sign_in(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn sync_account(app: AppHandle, source: Source) -> Result<AccountInfo, String> {
+    if source == Source::Itch {
+        return tauri::async_runtime::spawn_blocking(move || crate::itch::sync(&app)).await.map_err(|e| e.to_string())?;
+    }
     let s = parse_store(source)?;
     tauri::async_runtime::spawn_blocking(move || sync_blocking(&app, s)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, String> {
+    if source == Source::Itch {
+        return tauri::async_runtime::spawn_blocking(move || crate::itch::sign_out(&app)).await.map_err(|e| e.to_string())?;
+    }
     let s = parse_store(source)?;
     tauri::async_runtime::spawn_blocking(move || {
         // A sign-in window of this store would hold its profile folder, and so would the hidden refresh window.
@@ -888,6 +899,7 @@ pub fn start_background_sync(app: &AppHandle) {
                 let _ = sync_blocking(&app, s);
             }
         }
+        crate::itch::sync_at_start(&app);
     });
 }
 

@@ -1,7 +1,10 @@
 // Mock of the download commands (see crates/hex-app/src/downloads.rs). Design-time: #downloads shows every kind of row,
-// &dlnone an empty screen, &dlbusy a download that cannot be paused now, &dlfull no drive with room, &dlquiet nothing at the start (installs still work), &dlclosed a move that needs the client closed.
+// &dlnone an empty screen, &dlbusy a download that cannot be paused now, &dlfull no drive with room, &dlquiet nothing at the start (installs still work), &dlclosed a move that needs the client closed,
+// &itch itch.io with butler: Hex does everything itself (mock.js adds the account card and a game that is not installed).
 const H = typeof location === 'undefined' ? '' : location.hash;
 const GB = 1024 ** 3;
+
+const ITCH = H.includes('itch');
 
 export function makeDownloadCommands({ find, emit, NOW }) {
   const act = (action, route) => ({ action, route });
@@ -12,6 +15,7 @@ export function makeDownloadCommands({ find, emit, NOW }) {
   let active = !full ? [] : [
     item('steam:271590', 'Grand Theft Auto V', { state: 'downloading', bytesDone: 31.4 * GB, bytesTotal: 105 * GB, estimated: true, speedBps: 24.6 * 1024 ** 2, etaSecs: 3060, actions: [...(H.includes('dlbusy') ? [] : [act('pause', 'clientStops')]), act('cancel', 'clientWindow'), OPEN] }),
     item('steam:1086940', "Baldur's Gate 3", { kind: 'update', state: 'paused', bytesDone: 2.1 * GB, bytesTotal: 6 * GB, drive: 'C:', actions: [act('resume', 'clientRestart'), OPEN] }),
+    ...(ITCH ? [item('itch:1002', 'Paper Harbor', { state: 'downloading', external: false, folder: 'D:\\Games\\itch.io', bytesDone: 210 * 1024 ** 2, bytesTotal: 640 * 1024 ** 2, speedBps: 8.2 * 1024 ** 2, etaSecs: 52, actions: [act('pause', 'quiet'), act('cancel', 'quiet')] })] : []),
     item('steam:1145360', 'Hades', { external: false, wait: 'gameRunning', bytesTotal: 15 * GB, actions: [act('cancel', 'quiet')] }),
     item('riot:valorant', 'VALORANT', { kind: 'update', wait: 'storeQueue', folder: null, drive: null, actions: [act('update', 'quiet'), OPEN] }),
   ];
@@ -33,12 +37,19 @@ export function makeDownloadCommands({ find, emit, NOW }) {
   return {
     downloads_view: async () => view(),
     downloads_stores: async () => [
+      ...(ITCH ? [{ source: 'itch', level: 'full', actions: ['install', 'update', 'pause', 'resume', 'cancel'].map((a) => act(a, 'quiet')), driveChoice: true, watches: true, showsProgress: true, showsSpeed: true, installed: false }] : []),
       { source: 'steam', level: 'startAndWatch', actions: [act('install', 'clientRestart'), act('update', 'clientRestart'), act('pause', 'clientStops'), act('resume', 'clientRestart'), act('move', 'clientRestart'), act('cancel', 'clientWindow'), OPEN], driveChoice: true, watches: true, showsProgress: true, showsSpeed: true, installed: true },
       { source: 'epic', level: 'startAndWatch', actions: [act('install', 'clientWindow'), act('move', 'clientClosed'), OPEN], driveChoice: false, watches: true, showsProgress: false, showsSpeed: false, installed: true },
       { source: 'riot', level: 'startAndWatch', actions: [act('update', 'quiet'), act('install', 'clientWindow'), OPEN], driveChoice: false, watches: true, showsProgress: false, showsSpeed: false, installed: true },
     ],
-    downloads_plan: async ({ id, action, size }) => {
+    itch_games: async () => (ITCH ? ['itch:1001'] : []),
+    downloads_plan: async ({ id, action, size, variant }) => {
       const g = find(id);
+      if (ITCH && id.startsWith('itch:')) {
+        const variants = [{ id: '11', name: 'Paper Harbor 1.4 (Windows)', sizeBytes: 640 * 1024 ** 2 }, { id: '12', name: 'Paper Harbor demo', sizeBytes: 90 * 1024 ** 2 }];
+        const targets = [['C:', 'C:\\Users\\Player\\Games\\itch.io', 41], ['D:', 'D:\\Games\\itch.io', 812]].map(([drive, path, gb], i) => ({ path, drive, freeBytes: gb * GB, isDefault: !i, fits: true }));
+        return { id, action, route: 'quiet', targets, preferred: 0, sizeBytes: (variants.find((v) => v.id === variant) || variants[0]).sizeBytes, variants };
+      }
       if (action === 'install' && !steam(id)) return { id, action, route: 'clientWindow', targets: [], preferred: 0, sizeBytes: null };
       const targets = [{ path: 'C:\\Program Files (x86)\\Steam', drive: 'C:', freeBytes: 41 * GB, isDefault: true }, { path: 'E:\\SteamLibrary', drive: 'E:', freeBytes: (H.includes('dlfull') ? 20 : 812) * GB, isDefault: false }];
       const need = (g && g.sizeBytes) || size || null;
@@ -48,6 +59,12 @@ export function makeDownloadCommands({ find, emit, NOW }) {
     },
     downloads_request: async ({ id, action, target }) => {
       const g = find(id) || { title: id };
+      if (ITCH && id.startsWith('itch:') && (action === 'pause' || action === 'resume')) {
+        const on = action === 'resume';
+        active = active.map((d) => (d.id === id ? { ...d, state: on ? 'downloading' : 'paused', speedBps: on ? 8.2 * 1024 ** 2 : null, etaSecs: null, actions: [act(on ? 'pause' : 'resume', 'quiet'), act('cancel', 'quiet')] } : d));
+        push();
+        return 'quiet';
+      }
       if (action === 'cancel') {
         const own = active.some((d) => d.id === id && !d.external);
         if (own) { active = active.filter((d) => d.id !== id); push(); }

@@ -168,6 +168,7 @@ fn seen(id: &str, title: Option<&str>, kind: DownloadKind, state: DownloadState,
         bytes_total: None,
         estimated: false,
         speed_bps: None,
+        wait: None,
         folder: dir.map(PathBuf::from),
     }
 }
@@ -288,6 +289,7 @@ mod tests {
             owned: true,
             install_dir: None,
             size_bytes: None,
+            variant: None,
             at: 0,
         }
     }

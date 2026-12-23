@@ -246,7 +246,7 @@ impl Components {
 
     /// Downloads, verifies, unpacks and replaces. The caller has set `busy`.
     fn install_blocking(&self, notify: &dyn Fn()) -> Result<(), String> {
-        let scratch = self.tools.join(".download");
+        let scratch = self.tools.join(format!(".download-{}", self.spec.id));
         let _ = std::fs::remove_dir_all(&scratch);
         std::fs::create_dir_all(&scratch).map_err(|e| format!("cannot create {}: {e}", scratch.display()))?;
         let result = (|| {
@@ -491,7 +491,7 @@ mod tests {
         let done = wait_idle(&c);
         assert_eq!(done.state, ComponentState::Ready, "{done:?}");
         assert!(tools.join("tool/t.exe").is_file() && tools.join("tool/models/m.bin").is_file());
-        assert!(!tools.join(".download").exists(), "scratch removed");
+        assert!(!tools.join(".download-tool").exists(), "scratch removed");
         assert!(c.engine().is_some());
         {
             // the final event arrives from the install thread
@@ -516,7 +516,7 @@ mod tests {
         let i = wait_idle(&bad);
         assert_eq!(i.state, ComponentState::Failed);
         assert!(i.error.unwrap().contains("checksum"));
-        assert!(!d.join("tools2/tool").exists() && !d.join("tools2/.download").exists());
+        assert!(!d.join("tools2/tool").exists() && !d.join("tools2/.download-tool").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -570,7 +570,7 @@ mod tests {
         let i = c.info();
         assert_eq!(i.state, ComponentState::Absent);
         assert!(i.error.is_none());
-        assert!(!d.join(".download").exists());
+        assert!(!d.join(".download-x").exists());
         assert!(c.start_install(|_| {}).is_ok());
         c.cancel();
         let _ = std::fs::remove_dir_all(&d);

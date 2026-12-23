@@ -5,12 +5,14 @@
 //! - [`service::DownloadService`] keeps the queue and the history, polls, and carries the steps out.
 //! - [`safe`] is the only place that writes to files of another launcher: journal, backup, atomic write, read back, roll back.
 //! - [`relocate`] copies a game folder to another drive.
+//! - [`butler`] is the one store Hex drives itself: itch.io, with the store's own command-line tool and no store window.
 //!
 //! What Hex never does here: kill a client, close it while a game runs or something downloads, or install past an ownership check,
 //! a licence agreement or a purchase (those installs go to the store's own window).
 
 pub mod acf;
 pub mod battlenet;
+pub mod butler;
 pub mod epic;
 pub mod official;
 pub mod relocate;

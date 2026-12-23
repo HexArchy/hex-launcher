@@ -21,6 +21,7 @@ mod gamelookup;
 mod haptics;
 mod hardware;
 mod images;
+mod itch;
 mod launchopts;
 mod macpads;
 mod mcp;
@@ -425,6 +426,7 @@ fn main() {
             downloads::downloads_plan,
             downloads::downloads_request,
             downloads::downloads_clear,
+            itch::itch_games,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,
@@ -676,6 +678,7 @@ fn main() {
         app.run(|app, event| {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
+                itch::shutdown();
                 sysmod::shutdown_cleanup(app);
             }
         });

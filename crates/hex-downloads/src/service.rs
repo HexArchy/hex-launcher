@@ -215,10 +215,12 @@ impl DownloadService {
             t.free_bytes = self.host.free_bytes(&t.path);
             t.drive = self.host.drive_name(&t.path);
         }
-        let need = req.size_bytes.map(|n| if req.action == DownloadAction::Move { n + SPARE } else { n });
+        let (variants, size) = if b.drives() && route == ActionRoute::Quiet { b.offer(req)? } else { (Vec::new(), None) };
+        let size_bytes = size.or(req.size_bytes);
+        let need = size_bytes.map(|n| if req.action == DownloadAction::Move { n + SPARE } else { n });
         let preferred = choose(&mut targets, need);
         let route = self.seen_route(route, req.source);
-        Ok(DownloadPlan { id: req.id.clone(), action: req.action, route, targets, preferred, size_bytes: req.size_bytes })
+        Ok(DownloadPlan { id: req.id.clone(), action: req.action, route, targets, preferred, size_bytes, variants })
     }
 
     /// Does it now (a window or link of the store) or puts it in the queue. Answers what the user will see of the client.
@@ -230,6 +232,14 @@ impl DownloadService {
         let route = b.route(&req)?;
         if route == ActionRoute::ClientStops {
             return self.pause(b, &req).map(|()| route);
+        }
+        if b.drives() && route == ActionRoute::Quiet {
+            b.act(&req)?;
+            // a failure from before is history now
+            self.lock().saved.recent.retain(|r| r.id != req.id || r.state != DownloadState::Failed);
+            self.tick();
+            self.wake();
+            return Ok(route);
         }
         if !matches!(route, ActionRoute::ClientRestart | ActionRoute::ClientClosed) {
             if let BackendStep::Open(cmd) = b.step(&req)? {
@@ -390,6 +400,9 @@ impl DownloadService {
 
     /// One look at every store.
     pub fn tick(&self) {
+        for b in self.backends.iter().filter(|b| b.drives()) {
+            b.keep(self.host.game_running() || (b.has_work() && self.host.game_running_now()));
+        }
         let quiet = {
             let s = self.lock();
             s.op.is_none() && s.saved.queue.is_empty() && !s.view.active.iter().any(|i| i.state.is_busy())
@@ -446,8 +459,23 @@ impl DownloadService {
             (Some(v), Some(d), Some(t)) if v > 0 && t > d => Some((t - d) / v),
             _ => None,
         };
+        let drives = self.backend(source).is_some_and(|b| b.drives());
         let mut wanted = Vec::new();
         match o.state {
+            _ if drives => {
+                let planned = o.wait == Some(DownloadWait::StoreQueue);
+                wanted.extend(match o.state {
+                    DownloadState::Paused => Some(DownloadAction::Resume),
+                    DownloadState::Failed => Some(DownloadAction::Update),
+                    DownloadState::Queued if planned => Some(DownloadAction::Update),
+                    // an installer that is running cannot be stopped half-way
+                    DownloadState::Installing => None,
+                    _ => Some(DownloadAction::Pause),
+                });
+                if !planned && o.kind != DownloadKind::Install {
+                    wanted.push(DownloadAction::Cancel);
+                }
+            }
             DownloadState::Paused => wanted.push(DownloadAction::Resume),
             DownloadState::Queued | DownloadState::Failed => wanted.push(DownloadAction::Update),
             DownloadState::Downloading => wanted.push(DownloadAction::Pause),
@@ -462,7 +490,7 @@ impl DownloadService {
             title,
             kind: o.kind,
             state: o.state,
-            wait: (o.state == DownloadState::Queued).then_some(DownloadWait::StoreQueue),
+            wait: if drives { o.wait } else { (o.state == DownloadState::Queued).then_some(o.wait.unwrap_or(DownloadWait::StoreQueue)) },
             issue: o.issue,
             bytes_done: o.bytes_done,
             bytes_total: o.bytes_total,
