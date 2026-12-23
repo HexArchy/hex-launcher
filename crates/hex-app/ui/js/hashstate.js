@@ -25,6 +25,11 @@ export function applyHash() {
   if (flag('gamerun') != null) { const g = homeGames()[1]; if (g) set({ running: { [g.id]: 'running' } }); }
   if (flag('system') != null) setTimeout(() => import('./parts/couch.js').then((m) => m.openCouch(flag('system'))), 900);   // over any screen
   if (flag('bug') != null) setTimeout(() => import('./actions.js').then((m) => m.reportBug(flag('bug'))), 900);   // &bug=<text>: what a bug report with this text would send
+  if (/&sm(two|steam)?(?=&|$)/.test(location.hash)) import('./stream.js').then((m) => m.loadStream());   // &sm: the other PC is known at once, for a game's menu
+  if (flag('smrun') != null) setTimeout(() => Promise.all([import('./stream.js'), import('./parts/streamplay.js')]).then(async ([s, p]) => {   // &smrun: play the game in focus from the first PC that offers it (mockstream.js)
+    await s.loadStream(); const g = homeGames().find((x) => x.id === state.focusId) || homeGames()[0], o = s.offersOf(g)[0];
+    if (o) p.playFrom(g, o.pc, o.how);
+  }), 900);
   if (flag('play') != null) setTimeout(() => import('./actions.js').then((m) => m.play(flag('play'))), 900);   // &play=<game id> (mock: &licence, &prelaunch=<kind>)
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
@@ -91,7 +96,7 @@ export function replayKeys() {
   const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
   if (!m) return;
   const seq = m[1].split('.');
-  let t = /&(manage|saves|artedit|copies)/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
+  let t = /&(manage|saves|artedit|copies|sm\w*(?=&|$))/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);
