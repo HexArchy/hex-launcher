@@ -142,7 +142,7 @@ export function mountStorage(root) {
     const m = data ? data.measure : { state: 'idle' };
     tool.textContent = !data ? t('cat.retry') : busy() ? t('dsk.stop') : t('dsk.refresh');
     tools.hidden = !data && !failed;
-    note.textContent = state.refreshing ? t('fr.loading') : m.state === 'running' ? t('dsk.measuring', { d: Math.min(m.done + 1, m.total), n: m.total }) : m.state === 'paused' ? t('dsk.paused') : '';
+    note.textContent = state.refreshing ? t('store.retrying') : m.state === 'running' ? t('dsk.measuring', { d: Math.min(m.done + 1, m.total), n: m.total }) : m.state === 'paused' ? t('dsk.paused') : '';
   }
 
   function render(animate = false) {

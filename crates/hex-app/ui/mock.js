@@ -16,6 +16,7 @@ import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
 import { makeEdits } from './mockedit.js';
 import { makeSavesCommands } from './mocksaves.js';
+import { makeFolderCommands } from './mockfolders.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
 import { makeDownloadCommands } from './mockdownloads.js';
@@ -113,6 +114,7 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   installDir: installed ? `D:\\Games\\${title.replace(/[^\w ]/g, '')}` : null,
   sizeBytes: installed ? gb * 1024 ** 3 : null,
   playtimeSecs: hours * H,
+  playtimeFrom: ['steam', 'epic', 'gog', 'ea', 'itch', 'hydra'].includes(source) ? 'store' : 'hex',
   lastPlayed: ago == null ? null : Math.floor(NOW - ago * D),
   cover: withArt ? art(600, 900, i, title) : null,
   hero: withArt ? art(1920, 1080, i, title) : null,
@@ -170,7 +172,7 @@ let settings = {
   view: 'home', segment: 'installed', sort: 'recent', launcher: null,
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
-  language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, autostart: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100,
+  language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, autostart: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
   tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [],
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
@@ -293,6 +295,7 @@ const commands = {
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
+  ...makeFolderCommands({ games, emit, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);
@@ -395,7 +398,7 @@ const commands = {
   get_components: () => [{ ...comp }],
   get_data_notices: () => [],
   get_environment: () => ({ version: '0.1.0', systemLanguage: location.hash.includes('sys=ru') ? 'ru' : location.hash.includes('sys=en') ? 'en' : (navigator.language || 'en').startsWith('ru') ? 'ru' : 'en',
-    vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, sandboxOff: location.hash.includes('nosandbox') }),
+    vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, textScale: +((/systext=(\d+)/.exec(location.hash) || [])[1]) || 100, sandboxOff: location.hash.includes('nosandbox') }),
   detect_launchers: async () => {
     await sleep(location.hash.includes('slowscan') ? 60000 : 900);
     const l = library(); emit('library-changed', l);

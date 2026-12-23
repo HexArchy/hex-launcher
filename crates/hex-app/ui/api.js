@@ -254,6 +254,15 @@ export const api = {
   updateCustomGame: (id, title, path) => call('update_custom_game', { id, title: title ?? null, path: path || null }),
   removeCustomGame: (id) => call('remove_custom_game', { id }),
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
+  folderList: () => call('folder_list'),
+  folderForget: (path) => call('folder_forget', { path }),
+  folderPick: (title) => call('folder_pick', { title }),
+  folderScanStart: (path) => call('folder_scan_start', { path }),
+  folderScanState: () => call('folder_scan_state'),
+  folderScanCancel: () => call('folder_scan_cancel'),
+  folderScanEdit: (id, { title, program, path }) => call('folder_scan_edit', { id, title: title ?? null, program: program ?? null, path: path ?? null }),
+  folderScanAdd: (ids) => call('folder_scan_add', { ids }),
+  folderScanUndo: () => call('folder_scan_undo'),
   artCandidates: (id, query, auto) => call('art_candidates', { id, query: query || null, auto: !!auto }),
   setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
   setUserTitle: (id, title) => call('set_user_title', { id, title: title || null }),
@@ -300,8 +309,29 @@ export const api = {
   addonsTasksDue: () => call('addons_tasks_due'),
   addonsWarnings: () => call('addons_warnings'),
   addonsWallpaperApply: (addon, id) => call('addons_wallpaper_apply', { addon, id }),
+  addonsBroken: () => call('addons_broken'),
+  addonsEvent: (name, data) => call('addons_event', { name, data }),
+  addonsStoreAnswer: (id, store, kind, value) => call('addons_store_answer', { id, store, kind, value: value === undefined ? null : value }),
+  addonsDrives: () => call('addons_drives'),
+  // developer mode for addons
+  addonsDevGet: () => call('addons_dev_get'),
+  addonsDevSet: (on) => call('addons_dev_set', { on }),
+  addonsDevLink: (path) => call('addons_dev_link', { path }),
+  addonsDevCreate: (path, name) => call('addons_dev_create', { path, name }),
+  addonsDevReload: (id) => call('addons_dev_reload', { id }),
+  addonsDevPoll: () => call('addons_dev_poll'),
+  addonsDevCheck: (target) => call('addons_dev_check', { target }),
+  addonsDevPack: (id) => call('addons_dev_pack', { id }),
+  addonsDevLog: (id, after) => call('addons_dev_log', { id, after: after || 0 }),
+  addonsDevLogClear: (id) => call('addons_dev_log_clear', { id }),
+  addonsDevNote: (id, level, text) => call('addons_dev_note', { id, level, text }),
   addonsCheckUpdates: () => call('addons_check_updates'),   // hidden: only with HEX_ADDONS_REGISTRY set
 };
+
+/** Subscribe to a backend event by name (for one that has no function of its own here). Returns Promise<unlisten>. */
+export async function onBackendEvent(name, fn) {
+  return (await getBackend()).listen(name, (e) => fn(e.payload));
+}
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
 export async function onLibraryChanged(fn) {
@@ -404,6 +434,16 @@ export async function onSteamAccountsChanged(fn) {
 /** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
 export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+}
+
+/** Subscribe to `folder-scan` (payload: { phase, done, total }): progress of the folder search; any phase but `scan` means "ask for the state again". */
+export async function onFolderScan(fn) {
+  return (await getBackend()).listen('folder-scan', (e) => fn(e.payload));
+}
+
+/** Subscribe to `folder-drop` (payload: the path of a folder dropped on the window). */
+export async function onFolderDrop(fn) {
+  return (await getBackend()).listen('folder-drop', (e) => fn(e.payload));
 }
 
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */

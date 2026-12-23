@@ -62,6 +62,10 @@ pub struct Settings {
     pub disabled_sources: Vec<Source>,
     /// Interface size in percent (UI_SCALE_MIN..=UI_SCALE_MAX); 100 = the design size.
     pub ui_scale: u32,
+    /// Text size: one of TEXT_SIZES. "auto" follows the text size set in the OS.
+    pub text_size: String,
+    /// Higher contrast: "auto" (follows the OS), "on" or "off".
+    pub contrast: String,
     /// Keep running in the notification area when the window is closed (the tray icon quits for real).
     pub tray: bool,
     /// Start hidden (in the tray when it is on, else minimised).
@@ -116,6 +120,8 @@ impl Default for Settings {
             autostart: false,
             disabled_sources: Vec::new(),
             ui_scale: 100,
+            text_size: "auto".into(),
+            contrast: "auto".into(),
             tray: false,
             start_minimized: false,
             big_screen: false,
@@ -137,6 +143,7 @@ impl Settings {
     pub const COVER_MAX: u32 = 360;
     pub const UI_SCALE_MIN: u32 = 80;
     pub const UI_SCALE_MAX: u32 = 150;
+    pub const TEXT_SIZES: [&'static str; 4] = ["auto", "standard", "large", "largest"];
     pub const HOME_ROWS_MAX: usize = 80;
     pub const HOME_PINS_MAX: usize = 60;
     pub const THEMES: [&'static str; 3] = ["dark", "graphite", "black"];
@@ -146,6 +153,12 @@ impl Settings {
     pub fn clamped(mut self) -> Self {
         self.cover_size = self.cover_size.clamp(Self::COVER_MIN, Self::COVER_MAX);
         self.ui_scale = self.ui_scale.clamp(Self::UI_SCALE_MIN, Self::UI_SCALE_MAX);
+        if !Self::TEXT_SIZES.contains(&self.text_size.as_str()) {
+            self.text_size = "auto".into();
+        }
+        if !matches!(self.contrast.as_str(), "auto" | "on" | "off") {
+            self.contrast = "auto".into();
+        }
         self.disabled_sources.retain(|s| *s != Source::Custom);
         self.disabled_sources.sort_by_key(|s| s.as_str());
         self.disabled_sources.dedup();
@@ -228,6 +241,8 @@ mod tests {
             "autostart",
             "disabledLaunchers",
             "uiScale",
+            "textSize",
+            "contrast",
             "tray",
             "startMinimized",
             "bigScreen",
@@ -250,6 +265,17 @@ mod tests {
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v["setupDone"], true);
         assert!(v.get("onboarded").is_none());
+    }
+
+    #[test]
+    fn text_size_and_contrast_are_validated() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.text_size.as_str(), old.contrast.as_str()), ("auto", "auto"));
+        let ok: Settings = serde_json::from_str(r#"{"textSize":"largest","contrast":"on"}"#).unwrap();
+        let ok = ok.clamped();
+        assert_eq!((ok.text_size.as_str(), ok.contrast.as_str()), ("largest", "on"));
+        let bad = Settings { text_size: "huge".into(), contrast: "yes".into(), ..Default::default() }.clamped();
+        assert_eq!((bad.text_size.as_str(), bad.contrast.as_str()), ("auto", "auto"));
     }
 
     #[test]

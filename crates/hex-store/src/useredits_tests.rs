@@ -285,3 +285,18 @@ fn an_older_background_moves_in_once_and_damaged_entries_cost_only_themselves() 
     l.st = Store::open(Paths::new(&l.dir)).unwrap();
     assert_eq!(l.st.library().games.len(), 2);
 }
+
+#[test]
+fn games_of_an_added_folder_take_the_look_of_their_tile_and_leave_it_whole_when_taken_back() {
+    let mut l = lib("folder");
+    l.st.set_user_title("steam:1", Some("Rip")).unwrap();
+    set(&mut l.st, "steam:1", EditField::Cover);
+    let exe = l.dir.join("doom.exe");
+    std::fs::write(&exe, b"x").unwrap();
+    let r = crate::custom::resolve_file(&exe, |p| p.is_file()).unwrap();
+    let added = l.st.add_custom_many(&[(r, "Doom".into())]).unwrap();
+    let id = added[0].clone().unwrap().0;
+    assert_eq!((name(&l.st, &id), l.st.lib.user_edits.contains_key(&id)), ("Rip/Doom".into(), true));
+    assert_eq!(l.st.remove_custom_many(&[id]).unwrap(), 1);
+    assert_eq!((name(&l.st, "steam:1"), files(&l)), ("Rip/Doom".into(), 1));
+}

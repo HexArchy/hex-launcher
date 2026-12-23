@@ -141,7 +141,7 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
     Ok(Resolved { def, name_hint: stem(path) })
 }
 
-fn split_args(s: &str) -> Vec<String> {
+pub(crate) fn split_args(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let (mut cur, mut quoted, mut any) = (String::new(), false, false);
     for c in s.chars() {
@@ -323,7 +323,7 @@ const GENERIC_PRODUCTS: [&str; 14] = [
     "nwjs",
     "chromium",
 ];
-const GENERIC_DIRS: [&str; 22] = [
+pub(crate) const GENERIC_DIRS: [&str; 22] = [
     "bin",
     "bin32",
     "bin64",
@@ -348,7 +348,7 @@ const GENERIC_DIRS: [&str; 22] = [
     "windowsnoeditor",
 ];
 
-fn usable(s: &str) -> bool {
+pub(crate) fn usable(s: &str) -> bool {
     let t = s.trim();
     let l = t.to_lowercase();
     t.chars().count() >= 2
@@ -359,7 +359,7 @@ fn usable(s: &str) -> bool {
 }
 
 /// "ShooterGame-Win64-Shipping" -> "Shooter Game Win64 Shipping", "my_game" -> "my game".
-fn clean_stem(s: &str) -> String {
+pub(crate) fn clean_stem(s: &str) -> String {
     let mut out = String::new();
     let mut prev: Option<char> = None;
     for c in s.chars() {

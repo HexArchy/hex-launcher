@@ -79,7 +79,7 @@ export function mountCopies(root) {
 
   function copyRow(c, g) {
     const chosen = copies.some((x) => x.preferred), front = copies.find((x) => x.front);
-    const facts = [c.installed ? t('cp.installed') : t('cp.notInstalled'), c.installed ? fmtSize(c.sizeBytes) : '', c.playtimeSecs >= 60 ? fmtPlaytime(c.playtimeSecs) : ''];
+    const facts = [c.installed ? t('cp.installed') : t('cp.notInstalled'), c.installed ? fmtSize(c.sizeBytes) : '', c.playtimeSecs >= 60 ? (c.playtimeFrom === 'hex' ? t('cp.viaHex', { t: fmtPlaytime(c.playtimeSecs) }) : fmtPlaytime(c.playtimeSecs)) : ''];
     if (c.title !== g.title) facts.unshift(short(c.title, 44));
     if (c.preferred && !c.front && front) facts.push(t('cp.instead', { store: sourceName(front.source) }));
     return { key: 'c-' + c.id, kind: 'radio', lead: c.source, label: sourceName(c.source), desc: facts.filter(Boolean).join('  ·  '), on: chosen ? c.preferred : c.front, run: () => prefer(c), more: () => more(c) };
@@ -88,7 +88,7 @@ export function mountCopies(root) {
   function listRows(g) {
     if (failed) return [{ key: 'fail', kind: 'info', quiet: true, label: t('cp.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: load }];
     const join = { key: 'join', kind: 'action', chev: true, label: t('cp.join'), desc: t('cp.joinHint'), run: () => show('join') };
-    if (!copies) return [{ key: 'intro', kind: 'info', label: t('fr.loading') }, join];
+    if (!copies) return [{ key: 'intro', kind: 'info', label: t('store.loading') }, join];
     return [{ key: 'intro', kind: 'info', label: t('cp.intro') }, ...copies.map((c) => copyRow(c, g)), join];
   }
 

@@ -11,7 +11,7 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher } from '../actions.js';
+import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher, openFolder } from '../actions.js';
 import { canMove, moveMenu } from '../downloads.js';
 import { openArtEdit } from './artedit.js';
 import { openCopies, copyNames } from './copies.js';
@@ -110,14 +110,15 @@ export function mountManage(root) {
             on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
         }
         if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
-      } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('fr.loading') });
+      } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('store.loading') });
     }
+    const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
     if (g.installed && state.display) {
-      head('screen', t('mg.screen'));
+      launchHead();
       rows.push({ key: 'disp', kind: 'action', chev: true, label: t('disp.title'), desc: t('mg.screenHint'), value: prefText(g.id) || t('disp.none'), run: () => displayMenu(g) });
     }
     if (g.source === 'steam' && steamList().length) {
-      head('account', t('mg.account'));
+      launchHead();
       const cur = steamActive() || steamList()[0], many = canSwitchSteam();
       rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
@@ -133,8 +134,9 @@ export function mountManage(root) {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
+    if (g.source !== 'thirdparty' || g.installDir) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
+    if (g.installDir) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
     if (g.source !== 'thirdparty') {
-      head('files', t('mg.files'));
       rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });

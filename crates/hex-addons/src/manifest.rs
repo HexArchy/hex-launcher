@@ -71,6 +71,9 @@ impl Text {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Manifest {
+    /// Editor help only (`"$schema": "./hexaddon.schema.json"`).
+    #[serde(default, rename = "$schema", skip_serializing)]
+    pub schema: Option<String>,
     /// Reverse-dns, lower case: `dev.example.random-game`.
     pub id: String,
     pub name: Text,
@@ -135,6 +138,12 @@ pub struct Contributes {
     /// Scheduled background tasks.
     #[serde(default)]
     pub tasks: Vec<TaskDef>,
+    /// Stores this addon provides: games, installs, downloads (API 2).
+    #[serde(default)]
+    pub stores: Vec<StoreDef>,
+    /// What the addon wants to be told about: `["game.started"]` (API 2).
+    #[serde(default)]
+    pub events: Vec<String>,
     /// Language files for `hex.i18n.t`: `{ "ru": "locales/ru.json", "en": "locales/en.json" }`.
     #[serde(default)]
     pub locales: BTreeMap<String, String>,
@@ -147,6 +156,15 @@ pub struct StoreSource {
     pub title: Text,
     /// `deals` (a list) or `prices` (asked with a game title).
     pub kind: String,
+}
+
+/// A store the addon provides. `capabilities` says what it can do; Hex shows no button for the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StoreDef {
+    pub id: String,
+    pub name: Text,
+    pub capabilities: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,6 +209,10 @@ pub struct ThemeDef {
     pub id: String,
     pub name: Text,
     pub vars: BTreeMap<String, String>,
+}
+
+fn event_names() -> String {
+    crate::perms::EVENTS.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ")
 }
 
 /// `[a-z0-9]` labels with `-` inside, at least two labels: `dev.example.thing`.
@@ -311,11 +333,13 @@ impl Manifest {
             || !c.metadata.is_empty()
             || !c.launch_hooks.is_empty()
             || !c.commands.is_empty()
-            || !c.tasks.is_empty();
+            || !c.tasks.is_empty()
+            || !c.stores.is_empty()
+            || !c.events.is_empty();
         if needs_code && self.entry.is_none() {
             return bad(
                 "entry",
-                "required when the addon contributes anything that runs code (sections, actions, sources, a provider, panels, hooks, commands, tasks)",
+                "required when the addon contributes anything that runs code (sections, actions, sources, a provider, panels, hooks, commands, tasks, stores, events)",
             );
         }
         let need = |cond: bool, field: &str, p: Permission| -> Result<(), ManifestError> {
@@ -336,6 +360,16 @@ impl Manifest {
         need(!c.launch_hooks.is_empty(), "contributes.launchHooks", Permission::LaunchHooks)?;
         need(!c.commands.is_empty(), "contributes.commands", Permission::Commands)?;
         need(!c.tasks.is_empty(), "contributes.tasks", Permission::Background)?;
+        need(!c.stores.is_empty(), "contributes.stores", Permission::StoreProvider)?;
+        for e in &c.events {
+            let p = crate::perms::event_need(e)
+                .ok_or_else(|| ManifestError { field: "contributes.events".into(), message: format!("unknown event {e:?}; one of: {}", event_names()) })?;
+            need(true, &format!("the event {e}"), p)?;
+        }
+        need(perms.contains(&Permission::GamesActivity), "games.activity", Permission::GamesRead)?;
+        if let Some(p) = perms.iter().find(|p| p.since() > self.api_version) {
+            return bad("apiVersion", &format!("{p} needs \"apiVersion\": {}", p.since()));
+        }
         self.validate_overrides(&perms)?;
         for (field, list) in [
             ("contributes.homeSections", &c.home_sections),
@@ -408,6 +442,15 @@ impl Manifest {
         unique_ids("contributes.wallpapers", c.wallpapers.iter().map(|s| &s.id))?;
         unique_ids("contributes.launchHooks", c.launch_hooks.iter().map(|s| &s.id))?;
         unique_ids("contributes.tasks", c.tasks.iter().map(|s| &s.id))?;
+        unique_ids("contributes.stores", c.stores.iter().map(|s| &s.id))?;
+        for s in &c.stores {
+            s.name.check(&format!("contributes.stores.{}.name", s.id), 32, true)?;
+            crate::store::validate_capabilities(&s.capabilities)
+                .map_err(|e| ManifestError { field: format!("contributes.stores.{}.capabilities", s.id), message: e })?;
+        }
+        if c.events.iter().collect::<BTreeSet<_>>().len() != c.events.len() {
+            return bad("contributes.events", "an event is listed twice");
+        }
         for s in &c.store_sources {
             s.title.check(&format!("contributes.storeSources.{}.title", s.id), 48, true)?;
             if s.kind != "deals" && s.kind != "prices" {
@@ -490,7 +533,7 @@ mod tests {
     fn versions_and_api() {
         assert!(with(|v| v["version"] = "1.0".into()).is_err());
         assert!(with(|v| v["apiVersion"] = 0.into()).is_err());
-        let e = with(|v| v["apiVersion"] = 2.into()).unwrap_err();
+        let e = with(|v| v["apiVersion"] = 99.into()).unwrap_err();
         assert_eq!(e.field, "apiVersion");
         assert!(e.message.contains("newer"));
     }

@@ -21,7 +21,7 @@ pub struct ScannedGame {
     pub install_dir: Option<PathBuf>,
     #[serde(default)]
     pub size_bytes: Option<u64>,
-    /// Playtime the launcher itself reports (Steam does); store keeps the max with its own tracking.
+    /// Playtime the launcher itself reports; 0 = it reports none (see [`Hours`]).
     #[serde(default)]
     pub playtime_secs: u64,
     /// Unix seconds.
@@ -99,6 +99,45 @@ pub struct UserState {
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
+/// Who counted the play time a game shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayedFrom {
+    /// The game's own launcher or store account.
+    Store,
+    /// Taken over from Playnite, with what Hex saw since.
+    Playnite,
+    #[default]
+    Hex,
+}
+
+/// The counts behind [`Game::playtime_secs`]. Counts of different clients are never added together: Steam also counts while
+/// the EA app it opened is running.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Hours {
+    /// What the launcher or the store account says.
+    pub store: u64,
+    /// The counter in [`UserState`]: Hex's sessions, on top of an imported number if there was one.
+    pub counter: u64,
+    /// The recorded sessions of Hex alone.
+    pub sessions: u64,
+    pub imported: bool,
+}
+
+impl Hours {
+    /// The number to show and whose it is: the larger one. The store's normally is; Hex's is while the store lags behind or is offline.
+    pub fn shown(self) -> (u64, PlayedFrom) {
+        let own = self.counter.max(self.sessions);
+        if self.store > 0 && self.store >= own {
+            (self.store, PlayedFrom::Store)
+        } else if self.imported && self.counter > self.sessions {
+            (own, PlayedFrom::Playnite)
+        } else {
+            (own, PlayedFrom::Hex)
+        }
+    }
+}
+
 /// One copy behind a tile that has several (see [`Game::copies`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,6 +161,10 @@ pub struct Game {
     pub install_dir: Option<PathBuf>,
     pub size_bytes: Option<u64>,
     pub playtime_secs: u64,
+    #[serde(default)]
+    pub playtime_from: PlayedFrom,
+    #[serde(skip)]
+    pub hours: Hours,
     pub last_played: Option<i64>,
     pub cover: Option<PathBuf>,
     /// Square key art with the logo (Xbox box art, or composed from hero + logo) for the home-row tiles; the library keeps `cover`.
@@ -157,6 +200,13 @@ pub struct Game {
 impl Game {
     /// Merge scan data with user state. Playtime and last_played take the larger value.
     pub fn merge(scanned: ScannedGame, user: &UserState) -> Game {
+        let hours = Hours {
+            store: scanned.playtime_secs,
+            counter: user.playtime_secs,
+            sessions: user.sessions.iter().fold(0, |a, s| a.saturating_add(s.secs)),
+            imported: false,
+        };
+        let (playtime_secs, playtime_from) = hours.shown();
         Game {
             id: scanned.id(),
             source: scanned.source,
@@ -165,7 +215,9 @@ impl Game {
             owned: scanned.installed,
             install_dir: scanned.install_dir,
             size_bytes: scanned.size_bytes,
-            playtime_secs: scanned.playtime_secs.max(user.playtime_secs),
+            playtime_secs,
+            playtime_from,
+            hours,
             last_played: match (scanned.last_played, user.last_played) {
                 (Some(a), Some(b)) => Some(a.max(b)),
                 (a, b) => a.or(b),

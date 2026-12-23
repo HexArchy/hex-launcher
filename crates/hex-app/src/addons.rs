@@ -172,23 +172,34 @@ pub async fn addons_call(app: tauri::AppHandle, id: String, method: String, para
         Outcome::Value(v) => CallReply { value: v, effect: None },
         Outcome::Toast(t) => CallReply { value: json!(true), effect: Some(json!({ "kind": "toast", "text": t })) },
         Outcome::Notify { title, body } => CallReply { value: json!(true), effect: Some(json!({ "kind": "notify", "title": title, "body": body })) },
-        Outcome::Games => {
+        Outcome::Refresh => CallReply { value: json!(true), effect: Some(json!({ "kind": "refresh" })) },
+        Outcome::Games { activity, id: only } => {
+            let single = only.is_some();
             let list = tauri::async_runtime::spawn_blocking(move || {
                 let state = app.state::<AppState>();
                 let lib = state.store.lock().map(|s| s.library()).ok();
                 lib.map(|l| {
                     l.games
                         .iter()
-                        .filter(|g| !g.hidden)
+                        .filter(|g| !g.hidden && only.as_ref().is_none_or(|id| g.id == *id))
                         .take(2000)
-                        .map(|g| json!({ "id": g.id, "title": g.title, "source": g.source.as_str(), "installed": g.installed }))
+                        .map(|g| {
+                            let mut v = json!({ "id": g.id, "title": g.title, "source": g.source.as_str(), "installed": g.installed });
+                            if activity {
+                                v["lastPlayed"] = json!(g.last_played);
+                                v["playtimeSeconds"] = json!(g.playtime_secs);
+                                v["favorite"] = json!(g.favorite);
+                            }
+                            v
+                        })
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default()
             })
             .await
             .unwrap_or_default();
-            CallReply { value: Value::Array(list), effect: None }
+            let value = if single { list.into_iter().next().unwrap_or(Value::Null) } else { Value::Array(list) };
+            CallReply { value, effect: None }
         }
         Outcome::Fetch(req) => {
             let r = tauri::async_runtime::spawn_blocking(move || hex_addons::net::execute(&req))
