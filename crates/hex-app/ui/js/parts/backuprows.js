@@ -49,6 +49,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     busy = 'restore'; rerender();
     try {
       const r = await api.backupRestore(cur.name, [...chosen], replace);
+      busy = 'done'; rerender();   // still busy: the page starts again in a moment
       toast(t('bk.done'), 4000);
       set({ settings: { ...r.settings } });
       setTimeout(() => location.reload(), 1200);   // language and size are applied once, at start
