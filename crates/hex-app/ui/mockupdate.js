@@ -1,8 +1,22 @@
 // Mock of the program's own update (crates/hex-app/src/updater.rs). Design-time flags:
+// `upd` with &bare: the release has no news blocks, so only English has something to show.
 // &upd[=ask|download|wait|install|refused|failed] the update screens (bare: the question, "Update" plays the download), &upd=done / &upd=undone the start after an update.
 const H = typeof location === 'undefined' ? '' : decodeURIComponent(location.hash);
 
-const NOTES = `A calmer first start, updates that stay out of the way, and prices from more stores.
+const NEWS = `### In short
+- A new setup program: one screen, one button
+- Updates have their own quiet screen
+- Prices from GOG and Epic, each store with its own switch
+- Installed Epic games are found on every PC
+
+### Коротко
+- Новая программа установки: один экран, одна кнопка
+- У обновлений теперь свой спокойный экран
+- Цены из GOG и Epic, каждый магазин можно выключить
+- Установленные игры Epic находятся на любом компьютере
+
+`;
+const NOTES = (/&bare\b/.test(H) ? '' : NEWS) + `A calmer first start, updates that stay out of the way, and prices from more stores.
 
 ### Added
 - **A new setup program.** One screen, one button, and it says what it is doing.

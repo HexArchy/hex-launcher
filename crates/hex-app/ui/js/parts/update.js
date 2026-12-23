@@ -4,7 +4,7 @@
 import { h } from '../dom.js';
 import { api, onBackendEvent } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
-import { t } from '../i18n.js';
+import { t, lang } from '../i18n.js';
 import { unitPx } from '../scale.js';
 import { shortNotes } from '../notes.js';
 import { facetMark } from './mark.js';
@@ -56,18 +56,22 @@ function closeCard() {
 }
 
 const MOST = 6;
+/** The news in the user's language, or null: foreign words are not shown (`changes` offers the page of the release). */
 function newsList(text) {
-  const { intro, items } = shortNotes(text);
+  const { intro, items } = shortNotes(text, lang());
   if (!intro && !items.length) return null;
   const rest = items.length - MOST;
   return h('div', { class: 'upd-news' }, intro ? h('p', null, intro) : null,
     items.length ? h('ul', null, items.slice(0, MOST).map((s) => h('li', null, s)), rest > 0 ? h('li', { class: 'more' }, t('upd.more', { n: rest })) : null) : null);
 }
 
+const changes = (list) => (list ? [list, []] : [h('p', null, t('upd.elsewhere')), [button(t('upd.page'), () => answer('page'), 'ghost')]]);
+
 function askCard() {
+  const [body, link] = changes(newsList(upd.notes));
   const later = () => { answer('no'); upd = null; sync(); toast(t('upd.later')); };
-  openCard('upd-ask', t('upd.title', { v: upd.version }), [h('p', null, t('upd.sub', { v: upd.current })), newsList(upd.notes)],
-    [button(t('upd.yes'), () => { away = false; answer('yes', place()); }), button(t('upd.no'), later, 'ghost')], later);
+  openCard('upd-ask', t('upd.title', { v: upd.version }), [h('p', null, t('upd.sub', { v: upd.current })), body],
+    [button(t('upd.yes'), () => { away = false; answer('yes', place()); }), button(t('upd.no'), later, 'ghost'), ...link], later);
 }
 function badCard() {
   const close = () => { answer('seen'); upd = null; sync(); };
@@ -80,8 +84,9 @@ function newsCard() {
   const n = news;
   const close = () => { news = null; sync(); };
   const title = n.ok ? t('upd.done', { v: n.version }) : t('upd.failed');
-  openCard('upd-news', title, n.ok ? [newsList(n.notes)] : [h('p', null, t('upd.undone'))],
-    n.ok ? [button(t('upd.ok'), close)] : [button(t('upd.again'), () => { close(); retry = true; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
+  const [body, link] = n.ok ? changes(newsList(n.notes)) : [h('p', null, t('upd.undone')), []];
+  openCard('upd-news', title, [body],
+    n.ok ? [button(t('upd.ok'), close), ...link] : [button(t('upd.again'), () => { close(); retry = true; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
 }
 
 /** The picture of the update that runs. The bar shows bytes that arrived, never a guess. */

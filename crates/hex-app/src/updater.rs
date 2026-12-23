@@ -159,9 +159,15 @@ pub fn update_view(app: AppHandle) -> View {
 
 /// `taken`: the question is on the screen. `yes` (with the `place` to come back to) and `no` answer it. `place`: the user moved on
 /// during the download. `seen`: a failure was read.
+/// `page`: open the page of this release in the browser.
 /// `again`: ask about the update that was put off. Returns false when there is nothing to answer.
 #[tauri::command]
 pub fn update_answer(answer: String, place: Option<serde_json::Value>) -> bool {
+    if answer == "page" {
+        // the version asked about, or after an update the one that runs
+        let version = desk().as_ref().and_then(|d| d.state.as_ref().map(|s| s.version.clone())).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into());
+        return page_url(&version).is_some_and(|u| crate::platform::get().launcher().open_uri(&u).is_ok());
+    }
     let mut g = desk();
     let Some(d) = g.as_mut() else { return false };
     let phase = d.state.as_ref().map(|s| s.phase);
@@ -237,6 +243,23 @@ fn busy(app: &AppHandle) -> bool {
     app.try_state::<crate::state::AppState>().is_some_and(|s| s.launch.any_active()) || crate::downloads::working()
 }
 
+/// The page of a version, for the release notes in full. `None` for a version that is not one.
+fn page_url(version: &str) -> Option<String> {
+    let ok = !version.is_empty() && version.len() < 40 && version.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c));
+    ok.then(|| format!("https://github.com/HexArchy/hex-launcher/releases/tag/v{version}"))
+}
+
+/// The block of the release notes in this language (`ui/js/notes.js` reads the same for the card). Russian without a block has nothing:
+/// foreign words are not shown. The rest of the notes is English.
+fn news(notes: &str, russian: bool) -> Option<String> {
+    let title = if russian { "Коротко" } else { "In short" };
+    let mut lines = notes.lines().skip_while(|l| l.strip_prefix("###").map(str::trim) != Some(title)).skip(1).take_while(|l| !l.starts_with('#')).peekable();
+    let text = if lines.peek().is_some() || russian { lines.collect::<Vec<_>>().join("\n") } else { notes.to_string() };
+    let text = text.trim();
+    let short: String = text.chars().take(600).collect();
+    (!short.is_empty()).then(|| if short.len() < text.len() { format!("{short}…") } else { short })
+}
+
 /// Asks in the page, or with the system's own box when the page does not take the question. True: update now.
 fn ask(app: &AppHandle, ask: &State) -> bool {
     if let Some(d) = desk().as_mut() {
@@ -251,8 +274,10 @@ fn ask(app: &AppHandle, ask: &State) -> bool {
     crate::diag::step("the page did not take the update question: asking with a system box");
     show(app, None);
     let State { version, current, notes, .. } = ask;
-    let notes = if notes.chars().count() > 600 { format!("{}…", notes.chars().take(600).collect::<String>()) } else { notes.clone() };
-    crate::setup::ask_yes_no(&if crate::setup::system_language() == "ru" {
+    let russian = crate::setup::system_language() == "ru";
+    // without news in this language: only the version and where to read about it
+    let notes = news(notes, russian).or_else(|| page_url(version)).unwrap_or_default();
+    crate::setup::ask_yes_no(&if russian {
         format!("Вышла новая версия Hex Launcher: {version} (у вас {current}).\n\n{notes}\n\nОбновить сейчас? Hex Launcher закроется, установит обновление и откроется снова.")
     } else {
         format!("A new version of Hex Launcher is out: {version} (you have {current}).\n\n{notes}\n\nUpdate now? Hex Launcher closes, installs the update and opens again.")
@@ -395,6 +420,18 @@ mod tests {
         std::fs::write(&p, b"{").unwrap();
         assert_eq!(take_record(&p, "0.5.1"), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_system_box_speaks_one_language() {
+        let n = "### In short\n- Calm\n\n### Коротко\n- Спокойно\n\n### Added\n- **Long.** Story";
+        assert_eq!(news(n, false).as_deref(), Some("- Calm"));
+        assert_eq!(news(n, true).as_deref(), Some("- Спокойно"));
+        assert_eq!(news("### Added\n- Words", true), None);
+        assert_eq!(news("### Added\n- Words", false).as_deref(), Some("### Added\n- Words"));
+        assert!(news(&"я".repeat(900), false).unwrap().ends_with('…'));
+        assert_eq!(page_url("0.5.0").as_deref(), Some("https://github.com/HexArchy/hex-launcher/releases/tag/v0.5.0"));
+        assert_eq!(page_url("0.5.0/../../x"), None);
     }
 
     /// One test, because there is one desk.

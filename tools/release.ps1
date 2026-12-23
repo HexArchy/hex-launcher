@@ -14,8 +14,13 @@ $keyFile = if ($env:HEX_UPDATE_KEY) { $env:HEX_UPDATE_KEY } else { Join-Path $en
 if (-not (Test-Path $keyFile)) { throw "update key not found: $keyFile" }
 $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content -LiteralPath $keyFile -Raw).Trim()
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''
-& (Join-Path $PSScriptRoot 'build-installer.ps1')
 $ver = (Get-Content (Join-Path $root 'crates\hex-app\tauri.conf.json') -Raw | ConvertFrom-Json).version
+# the section of CHANGELOG.md; stops before the build when the news for the update card is missing in a language
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
+$section = @(& node (Join-Path $PSScriptRoot 'release-notes.mjs') $ver)
+if ($LASTEXITCODE -ne 0) { throw 'CHANGELOG.md is not ready for this release, see the lines above' }
+if (-not $Notes) { $Notes = $section -join "`n" }
+& (Join-Path $PSScriptRoot 'build-installer.ps1')
 $tgt = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $sig = Get-ChildItem -Path (Join-Path $tgt 'release\bundle\nsis') -Filter "*_${ver}_x64-setup.exe.sig" | Select-Object -First 1
 if (-not $sig) { throw 'no updater signature (.sig) produced' }

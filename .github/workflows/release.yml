@@ -55,6 +55,7 @@ jobs:
           [ "$ver" = "$conf" ] || { echo "::error::tag $TAG != tauri.conf.json version $conf"; exit 1; }
           [ "$ver" = "$ws" ]   || { echo "::error::tag $TAG != Cargo.toml workspace version $ws"; exit 1; }
           grep -q "^## \[$ver\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## [$ver]' section"; exit 1; }
+          node tools/release-notes.mjs "$ver" > /dev/null || { echo "::error::the news for the update card is not ready (### In short, ### Коротко), see the lines above"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::tagged commit is not on master"; exit 1; }
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
@@ -240,8 +241,7 @@ jobs:
       - name: Release notes from CHANGELOG.md
         run: |
           set -euo pipefail
-          awk -v h="## [$VER]" 'index($0,h)==1 {on=1; next} on && /^## \[/ {exit} on {print}' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
-          [ -s release-notes.md ] || { echo "::error::empty CHANGELOG section for $VER"; exit 1; }
+          node tools/release-notes.mjs "$VER" > release-notes.md   # stops when the news is missing in a language
           cat release-notes.md
       - name: latest.json and SHA256SUMS.txt
         run: |
