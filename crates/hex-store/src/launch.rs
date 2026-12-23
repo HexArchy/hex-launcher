@@ -151,6 +151,11 @@ impl LaunchService {
         }
     }
 
+    /// Undoes `shutdown_and_wait` when the launcher stays open after all (the update installer could not start).
+    pub fn resume(&self) {
+        self.shutdown.store(false, Ordering::SeqCst);
+    }
+
     /// Run a command with no tracking (install, open launcher).
     pub fn run_untracked(&self, cmd: &LaunchCmd) -> Result<(), LaunchError> {
         self.execute(cmd)
@@ -839,6 +844,23 @@ mod tests {
         assert_eq!(t.abort(), Some(Session { start: 6400, secs: 60 }));
     }
 
+    #[test]
+    fn a_night_with_the_lid_closed_adds_nothing_at_the_real_poll_rate() {
+        let t0 = Instant::now();
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        for s in (0..=600).step_by(2) {
+            t.tick(at(t0, s), 1000 + s as i64, true);
+        }
+        // eight hours asleep with the game open, then an hour is played
+        let (night, wake) = (8 * 3600, 1600 + 8 * 3600);
+        let m = 600 + if MONOTONIC_SLEEPS { 0 } else { night };
+        assert_eq!(t.tick(at(t0, m), wake, true), Tick::Split(Some(Session { start: 1000, secs: 600 })));
+        for s in (2..=3600).step_by(2) {
+            t.tick(at(t0, m + s), wake + s as i64, true);
+        }
+        assert_eq!(t.abort(), Some(Session { start: wake, secs: 3600 }));
+    }
+
     // Service with a fake process list: nothing is executed.
 
     #[derive(Default)]
@@ -967,6 +989,8 @@ mod tests {
         assert!(!svc.any_active());
         assert!(matches!(svc.play(&game("2", None, None), &LaunchCmd::uri("steam://rungameid/2")), Err(LaunchError::Start(_))));
         assert!(svc.shutdown_and_wait(Duration::from_millis(10)), "second call is harmless");
+        svc.resume();
+        svc.play(&game("2", None, None), &LaunchCmd::uri("steam://rungameid/2")).unwrap();
     }
 
     #[test]
@@ -988,7 +1012,7 @@ mod tests {
         let seen2 = seen.clone();
         let sink = StoreSink::new(store.clone(), |_| {}, move |p| seen2.lock().unwrap().push(p.games[0].playtime_secs));
         sink.session("steam:1", Session { start: 1, secs: 90 });
-        sink.session("steam:404", Session { start: 1, secs: 90 });
+        sink.session("custom:404", Session { start: 1, secs: 90 });
         assert_eq!(*seen.lock().unwrap(), vec![90]);
         let _ = std::fs::remove_dir_all(&d);
     }

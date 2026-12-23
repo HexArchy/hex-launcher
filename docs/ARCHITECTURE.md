@@ -98,6 +98,7 @@ Events (Tauri `listen`):
 |---|---|
 | `library-changed` | `LibraryPayload` |
 | `storage-changed` | `{state: idle\|running\|paused, done, total}` (measuring progress; sizes or removals may have changed) |
+| `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped"}` |
 | `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"gone"}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
@@ -178,7 +179,7 @@ All files below `<data root>\covers` are served, including every `heroes` entry.
 
 ## Persistence (hex-store)
 
-`<data root>\` (`HEX_DATA`, else `<exe dir>\data` if it exists, else `%USERPROFILE%\.hex-launcher`; WebView2 profile in `webview\`): `library.json` (`scanned` = live scans, `imported` = Playnite import layer, `user`, `launchers`), `settings.json`, `covers/`.
+`<data root>\` (`HEX_DATA`, else `<exe dir>\data` if it exists, else `%USERPROFILE%\.hex-launcher`; WebView2 profile in `webview\`): `library.json` (`scanned` = live scans, `imported` = Playnite import layer, `user`, `launchers`), `settings.json`, `open-sessions.json` (journal of running games, see Play log), `covers/`.
 Every file carries `schemaVersion`; writes are temp file + fsync + rename; a file with a newer schema is refused, never overwritten.
 A failing source keeps its previous games. `Store` is wrapped in `Arc<Mutex<_>>` by the app.
 
@@ -476,6 +477,9 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
 * **Play log** (`hex_store::playlog`): sessions live in `UserState.sessions` of `library.json`, at most 2000 per game (older ones are merged per day, then dropped; `playtimeSecs` is a counter of its own and
   never changes by that). `open-sessions.json` in the profile's folder notes running games once a minute (`LaunchSink::checkpoint`); what a crash leaves there is recorded once at the next start, then the file goes.
+  It is `{ open: { id: { start, secs } }, unsaved: [[id, { start, secs }]] }`: a finished session moves to `unsaved` in its final form before it goes into the library and leaves only when `library.json` is on disk
+  (`OpenSessions::record`). A session that overlaps a recorded one of the same game is the same play and never counts again. A journal that cannot be read (held by a program, newer schema) is not overwritten.
+  `live-sessions.json` (`{ sessions: { id: { start, secs } } }`, the journal of some development builds) is read at start too and removed; nothing writes it. A game a rescan dropped while it ran keeps its time.
   A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
   each count their own time. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
   `play_history(tzOffsetMin) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
