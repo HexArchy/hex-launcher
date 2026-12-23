@@ -13,6 +13,7 @@
 
 pub mod autostart;
 pub mod caps;
+pub mod clientwin;
 pub mod clouds;
 pub mod couch;
 #[cfg(target_os = "linux")]
@@ -45,6 +46,7 @@ pub mod windows;
 mod platform;
 
 pub use caps::*;
+pub use clientwin::ClientWindows;
 pub use couch::{AudioControl, PowerControl, SystemStatus};
 pub use drives::{DriveInfo, DriveKind};
 pub use error::{Capability, PlatformError, Reason, Result};

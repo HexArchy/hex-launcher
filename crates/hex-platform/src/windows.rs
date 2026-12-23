@@ -9,6 +9,7 @@
 
 #![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
 pub mod audio;
+pub mod clientwin;
 pub mod display;
 pub mod elevation;
 pub mod gamepad;
@@ -50,6 +51,7 @@ pub fn parts() -> Parts {
         audio: Arc::new(audio::WinAudio),
         power: Arc::new(power::WinPower),
         status: Arc::new(power::WinStatus),
+        windows: Arc::new(clientwin::WinClientWindows),
         stores: Vec::new(),
         tray: Support::Full,
     }

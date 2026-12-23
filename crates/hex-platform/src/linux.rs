@@ -44,6 +44,7 @@ pub fn parts() -> Parts {
         audio: Arc::new(crate::couch_linux::Pactl),
         power: Arc::new(crate::couch_linux::Logind),
         status: Arc::new(crate::couch_linux::SysfsStatus),
+        windows: Arc::new(Unsupported(Reason::NotImplemented)),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         stores: stores_for(Os::Linux)
             .iter()
