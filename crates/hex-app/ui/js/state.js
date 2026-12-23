@@ -65,6 +65,8 @@ export const state = {
   overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | artedit | saves | copies | folderscan | downloads
   downloads: { active: [], recent: [], speedBps: 0 },   // downloads_view / downloads-changed
   dlStores: [],        // downloads_stores: what each store supports here
+  prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
+  card: null,          // the card of parts/prompt.js on screen
   downloadsFrom: null, // overlay to go back to from Downloads
   artPickId: null,     // the game of the "Картинки игры" screen
   artEditId: null,     // the game of the "Название и картинки" screen
@@ -181,6 +183,8 @@ export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
+/** False when this system has no such part (platform_capabilities); everything is shown until that is known. */
+export const feature = (k) => !state.platform || state.platform.features[k] !== false;
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');
 /** CrossOver or Whisky is on this Mac (its source was detected). */
 export const hasCrossover = () => (state.launchers || []).some((l) => l.source === 'crossover' && l.installed);

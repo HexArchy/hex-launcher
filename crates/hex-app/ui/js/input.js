@@ -5,6 +5,7 @@ import { state, set, inTray, feature } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
+import { isPromptOpen, promptCommand, promptScroll } from './parts/prompt.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
 import { isStageOpen, stageCommand } from './parts/stage.js';
 import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
@@ -117,7 +118,7 @@ export function mountInput(v) {   // v: the mounted views by name
   function dispatch(cmd, repeat) {
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
-    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen()) return dispatchInner(cmd);
+    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPromptOpen()) return dispatchInner(cmd);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
     const handled = dispatchInner(cmd);
@@ -132,6 +133,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isAskOpen()) return askCommand(cmd);
     if (isSheetOpen()) return sheetCommand(cmd);
     if (isMenuOpen()) return menuCommand(cmd);
+    if (isPromptOpen()) return promptCommand(cmd);
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
@@ -214,7 +216,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); dispatch('mark'); return; }
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
     if (e.key === 'Tab') { root.classList.add('kbd'); return; }
-    if (e.key === ' ' && (isCouchOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
+    if (e.key === ' ' && (isCouchOpen() || isPromptOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
     const cmd = KEYS[e.key];
     if (cmd) {
       if (e.repeat && cmd === 'accept' && isOskOpen()) { e.preventDefault(); return; }
@@ -223,7 +225,7 @@ export function mountInput(v) {   // v: the mounted views by name
       if (dispatch(cmd, e.repeat)) e.preventDefault();
       return;
     }
-    if (e.key.length === 1 && e.key !== ' ' && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !state.overlay) {   // typing anywhere starts a search
+    if (e.key.length === 1 && e.key !== ' ' && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !isPromptOpen() && !state.overlay) {   // typing anywhere starts a search
       e.preventDefault();
       v.search.open(e.key);
     }
@@ -281,7 +283,7 @@ export function mountInput(v) {   // v: the mounted views by name
   const wheelStep = wheelSteps(IS_MAC);
   window.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && Math.abs(e.deltaX) + Math.abs(e.deltaY) > 0) unkbd(true);
-    if (isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen()) { return; }
+    if (isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen() || isPromptOpen()) { return; }
     if (state.overlay) return;
     const dir = wheelStep(e, performance.now());
     if (dir) wheelNav(dir, e);
@@ -303,6 +305,7 @@ export function mountInput(v) {   // v: the mounted views by name
   };
   function stick(dy, dt) {
     if (isCouchOpen() || isOskOpen() || isAskOpen() || isMenuOpen()) return;
+    if (isPromptOpen()) { promptScroll(dy * 2400 * unitPx() * (dt / 1000)); return; }
     if (!state.overlay && !isSheetOpen() && (state.screen === 'page' || state.screen === 'storepage')) {
       if (Math.abs(dy) > 0.6 && armed) { armed = false; wheelNav(dy > 0 ? 1 : -1); }
       else if (Math.abs(dy) < 0.3) armed = true;

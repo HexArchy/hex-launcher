@@ -24,6 +24,9 @@ static CARD: Mutex<(Option<AccountState>, Option<&'static str>)> = Mutex::new((N
 /// Public, not a secret: the sign-in is protected by PKCE.
 const CLIENT_ID: &str = "057c22e30fedeb42064a804a2ad46a10";
 
+/// `play` answers this when the licence of an itch.io game was not accepted yet; the UI then shows it.
+const LICENCE: &str = "licence";
+
 fn client_id() -> String {
     crate::devenv::var("HEX_ITCH_CLIENT_ID").or_else(|| option_env!("HEX_ITCH_CLIENT_ID").map(str::to_string)).unwrap_or_else(|| CLIENT_ID.to_string())
 }
@@ -209,6 +212,23 @@ pub fn uninstall(app: &AppHandle, game_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The licence the user has to read before this game can start; `None` when there is nothing to ask. The text is butler's, whole.
+#[tauri::command(async)]
+pub fn itch_licence(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    let Some(native) = id.strip_prefix("itch:") else { return Ok(None) };
+    if crate::devenv::is_set("HEX_DRY_RUN") {
+        return Ok(None);
+    }
+    itch(&app).licence(native).map_err(|e| format!("{e:?}"))
+}
+
+/// Passes the user's own choice on to butler. True: accepted, the game can start.
+#[tauri::command(async)]
+pub fn itch_licence_answer(app: AppHandle, id: String, accept: bool) -> Result<bool, String> {
+    let native = id.strip_prefix("itch:").ok_or("not an itch.io game")?;
+    itch(&app).answer_licence(native, accept).map_err(|e| format!("{e:?}"))
+}
+
 fn library(state: &AppState) -> HexLibrary {
     let root = state.store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|_| hex_store::Paths::default_root());
     HexLibrary::read(&root.join("itch").join("library.json"))
@@ -229,6 +249,10 @@ pub fn itch_games(app: AppHandle) -> Vec<String> {
 /// (they belong to the game, so then it is started directly).
 pub fn prepare_launch(state: &AppState, game: &hex_core::Game, cmd: LaunchCmd, own_args: bool) -> Result<LaunchCmd, String> {
     let lib = library(state);
+    // started directly the game would skip butler's question, so nothing starts before it is answered
+    if lib.cave(game.native_id()).is_some_and(|c| hex_downloads::butler::licence::pending(&c.dir)) {
+        return Err(LICENCE.into());
+    }
     if !lib.is_butler(&cmd) {
         return Ok(cmd);
     }

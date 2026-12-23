@@ -196,7 +196,7 @@ fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens:
         return "none";
     }
     if manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some() {
-        return if g.source == Source::Steam { "direct" } else { "page" };
+        return if crate::launchopts::asks_itself(g.source) { "direct" } else { "page" };
     }
     let can = *opens.entry(g.source).or_insert_with(|| sources.iter().any(|s| s.id() == g.source && s.open_launcher_cmd().is_ok()));
     if can {
@@ -452,7 +452,10 @@ pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static st
         match how {
             "hex" => crate::itch::uninstall(&app, &id)?,
             "direct" | "page" => crate::launchopts::game_uninstall(app.clone(), app.state(), id)?,
-            "launcher" => crate::commands::open_launcher(app.state(), game.source)?,
+            "launcher" => {
+                crate::prompts::expect(&app, game.source, Some(&game.id), crate::prompts::watch::Why::Uninstall);
+                crate::commands::open_client(&state, game.source)?;
+            }
             _ => return Err("this game has no launcher that can remove it".into()),
         }
         crate::diag::note(&format!("removal of {} handed to its launcher ({how})", game.id));

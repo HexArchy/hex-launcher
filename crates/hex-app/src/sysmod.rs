@@ -338,6 +338,13 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
     }
 }
 
+/// What the tray icon says when the mouse is over it.
+pub fn tray_tip(app: &AppHandle, line: Option<&str>) {
+    if let Some(t) = app.tray_by_id(TRAY_ID) {
+        let _ = t.set_tooltip(Some(line.map_or_else(|| "Hex Launcher".to_string(), |l| format!("Hex Launcher: {l}"))));
+    }
+}
+
 // ---- display ----------------------------------------------------------------------------------------------------------------
 
 pub fn restore_display() {

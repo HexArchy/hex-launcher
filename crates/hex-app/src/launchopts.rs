@@ -238,6 +238,11 @@ fn pct(s: &str) -> String {
     o
 }
 
+/// Stores whose client is an exe called with the game's name: arguments cannot be passed on to the game.
+fn client_starts(s: Source) -> bool {
+    matches!(s, Source::Riot | Source::BattleNet | Source::Rockstar | Source::Xbox)
+}
+
 /// The command to run for this game once the user's options are applied. Without a chosen exe, arguments reach Steam
 /// (`steam://run/<id>//<args>/`) and direct launches; launchers that start games through a URI cannot take them.
 pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
@@ -257,6 +262,8 @@ pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
         return cmd;
     }
     match cmd {
+        // the client starts the game: these arguments would reach the client
+        cmd if client_starts(game.source) => cmd,
         // itch.io's tool starts the game: these arguments would reach the tool
         LaunchCmd::Exe { args: ref base, .. } if game.source == Source::Itch && base.iter().any(|a| a == "launch") => cmd,
         LaunchCmd::Exe { exe, args: mut base, cwd } => {
@@ -296,10 +303,17 @@ pub fn manage_uri(source: Source, native_id: &str, what: Manage) -> Option<Strin
     }
 }
 
+/// The client asks right away and removes the game itself; the others open a page with the button.
+pub(crate) fn asks_itself(s: Source) -> bool {
+    matches!(s, Source::Steam | Source::Ubisoft | Source::Rockstar)
+}
+
 /// The command behind verify / uninstall: a launcher link, or the game's page in Windows settings for an Xbox / Store game.
 pub(crate) fn manage_cmd(source: Source, native_id: &str, what: Manage) -> Option<LaunchCmd> {
     match (source, what) {
         (Source::Xbox, Manage::Uninstall) => hex_sources::xbox::uninstall_cmd(native_id),
+        (Source::Ubisoft, Manage::Uninstall) => hex_sources::ubisoft::uninstall_cmd(native_id),
+        (Source::Rockstar, Manage::Uninstall) => hex_sources::rockstar::uninstall_cmd(native_id),
         _ => manage_uri(source, native_id, what).map(LaunchCmd::uri),
     }
 }
@@ -338,8 +352,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = g.source == Source::Steam
             || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))
-            // the Rockstar launcher gets the folder and Explorer the app id, not arguments for the game
-            || (!matches!(g.source, Source::Rockstar | Source::Xbox)
+            || (!client_starts(g.source)
                 && matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. })));
         let uninstall = manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some();
         let skip = g.install_dir.as_deref().filter(|_| direct && !own_file).and_then(skip_arg).map(str::to_string);
@@ -352,7 +365,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             args_direct: direct,
             can_verify: g.installed && manage_uri(g.source, g.native_id(), Manage::Verify).is_some(),
             can_uninstall: g.installed && (uninstall || crate::itch::has(&app, &id)),
-            manage_opens_page: g.source != Source::Steam,
+            manage_opens_page: !asks_itself(g.source),
         })
     })
     .await
@@ -376,19 +389,24 @@ pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, 
     state.launch_opts.set(&id, Opts { args, exe, skip_launcher })
 }
 
-fn manage(state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
+fn manage(app: &tauri::AppHandle, state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
     let g = game_of(state, id)?;
     if !g.installed {
         return Err("game is not installed".into());
     }
     let cmd = manage_cmd(g.source, g.native_id(), what).ok_or("this launcher has no such link")?;
+    let why = match what {
+        Manage::Verify => crate::prompts::watch::Why::Verify,
+        Manage::Uninstall => crate::prompts::watch::Why::Uninstall,
+    };
+    crate::prompts::expect(app, g.source, Some(id), why);
     state.launch.run_untracked(&cmd).map_err(|e| e.to_string())
 }
 
 /// Asks the game's launcher to verify the game files.
 #[tauri::command(async)]
-pub fn game_verify(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    manage(&state, &id, Manage::Verify)
+pub fn game_verify(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    manage(&app, &state, &id, Manage::Verify)
 }
 
 /// Asks the game's launcher to uninstall the game. The launcher confirms with the user. An itch.io game Hex installed is deleted
@@ -398,7 +416,7 @@ pub fn game_uninstall(app: AppHandle, state: State<'_, AppState>, id: String) ->
     if crate::itch::has(&app, &id) {
         return crate::itch::uninstall(&app, &id);
     }
-    manage(&state, &id, Manage::Uninstall)
+    manage(&app, &state, &id, Manage::Uninstall)
 }
 
 #[cfg(test)]
@@ -450,6 +468,10 @@ mod tests {
         assert_eq!(apply(epic.clone(), &g, &o), epic);
         let direct = apply(LaunchCmd::exe("a.exe", vec!["-base".into()]), &g, &o);
         assert_eq!(direct, LaunchCmd::exe("a.exe", vec!["-base".into(), "-x".into()]));
+        for s in [Source::Riot, Source::BattleNet, Source::Rockstar] {
+            let client = LaunchCmd::exe("client.exe", vec!["--start".into()]);
+            assert_eq!(apply(client.clone(), &game(s, "a", None), &o), client, "{s:?}: not for the client");
+        }
     }
 
     #[test]
@@ -525,6 +547,8 @@ mod tests {
         assert_eq!(manage_uri(Source::Steam, "7 30&x", Manage::Verify), None);
         assert_eq!(manage_uri(Source::Steam, "abc", Manage::Verify), None);
         assert_eq!(manage_uri(Source::Epic, "Sugar", Manage::Verify), None);
+        assert_eq!(manage_cmd(Source::Ubisoft, "5059", Manage::Uninstall), Some(LaunchCmd::uri("uplay://uninstall/5059")));
+        assert_eq!(manage_cmd(Source::Ubisoft, "5059", Manage::Verify), None);
     }
 
     #[test]

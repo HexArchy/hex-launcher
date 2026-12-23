@@ -9,6 +9,7 @@ import { state, set, gameById, subscribe } from '../state.js';
 import { t } from '../i18n.js';
 import { pickHero, devW } from './art.js';
 import { hintNode } from './glyphs.js';
+import { promptTitle } from '../prompts.js';
 import { sourceShort, fmtDur } from '../util.js';
 import { toast } from './toast.js';
 
@@ -103,7 +104,7 @@ async function heroArt(game) {
 
 function statusText(game, phase) {
   // a pre-launcher or Steam's launch-arguments question is above the screen and waits for the user
-  if (st && st.id === game.id && st.pre) return t(st.pre === 'steam' ? 'stage.preSteam' : 'stage.preGame');
+  if (st && st.id === game.id && st.pre) return st.pre === 'steam' ? t('stage.preSteam') : st.pre === 'game' ? t('stage.preGame') : promptTitle(st.pre === 'store' ? 'window' : st.pre, game.source);
   if (phase === 'stuck') return t('play.stuck');
   if (phase === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
   return t('play.launching');
@@ -151,6 +152,9 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   const glow = h('i', { class: 'stage-glow' });
   const status = h('span', { class: 'stage-status' }, statusText(game, phase()));
   const load = h('div', { class: 'stage-load' }, h('div', { class: 'stage-bar' }, h('i')), status);
+  const showIt = h('button', { type: 'button', onclick: () => stageCommand('accept') }), padNote = h('span', { class: 'stage-pad' }, t('pr.pad'));
+  const asks = h('div', { class: 'stage-actions', hidden: true }, showIt, padNote);
+  load.append(asks);
   const hint = h('button', { class: 'stage-hint', type: 'button', onclick: () => leave() });
   const veil = h('i', { class: 'stage-veil' });
   const artLayer = art ? h('div', { class: 'stage-art' }, art) : null;
@@ -176,7 +180,13 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   document.body.append(root);
   if (s.logoHome) s.logoHome.style.opacity = '0';
 
-  const paintHint = () => hint.replaceChildren(hintNode('back', 'stage.back', state.input === 'pad' ? 'pad' : 'kbd', state.padKind));
+  const paintHint = () => {
+    const mode = state.input === 'pad' ? 'pad' : 'kbd';
+    hint.replaceChildren(hintNode('back', 'stage.back', mode, state.padKind));
+    asks.hidden = !s.pre;
+    padNote.hidden = mode !== 'pad';
+    if (s.pre) { showIt.replaceChildren(hintNode('accept', 'pr.show', mode, state.padKind)); hint.classList.add('on'); }
+  };
   paintHint();
   let lastText = '';
   s.paint = () => {
@@ -371,6 +381,7 @@ export function leave(reason = 'cancel') {
 /** Back leaves; every other key or pad button is swallowed so nothing navigates under the screen. */
 export function stageCommand(cmd) {
   if (cmd === 'back' && st && st.phase === 'cover') leave();
+  if (cmd === 'accept' && st && st.pre) api.stageShow().catch((e) => console.error(e));
   return true;
 }
 
@@ -399,5 +410,6 @@ export function bindStage() {
     e.preventDefault();
     e.stopImmediatePropagation();
     if ((e.key === 'Escape' || e.key === 'Backspace') && !e.repeat) stageCommand('back');
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) stageCommand('accept');
   }, true);
 }

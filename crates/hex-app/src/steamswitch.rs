@@ -93,6 +93,11 @@ pub(crate) fn steam_running_app(app: &AppHandle) -> u32 {
     env(app).map_or(0, |e| sw::SteamEnv::running_app_id(&e))
 }
 
+/// Steam runs and nobody is signed in: the window it shows is the sign-in.
+pub(crate) fn nobody_signed_in(app: &AppHandle) -> bool {
+    env(app).is_some_and(|e| sw::SteamEnv::running(&e) && sw::SteamEnv::active_account_id(&e) == 0)
+}
+
 fn emit_view(app: &AppHandle) {
     if let Some(e) = env(app) {
         let _ = app.emit(EVENT, sw::view(&e));
@@ -158,6 +163,8 @@ fn run_switch(app: &AppHandle, steam_id: &str, play_id: Option<&str>) -> CmdResu
     if steam_game_active(app) {
         return Err("game-running".into());
     }
+    // the other account may have to sign in again, in Steam's window
+    crate::prompts::expect(app, Source::Steam, None, crate::prompts::watch::Why::Restart);
     let done = sw::switch(&env, steam_id, sw::SHUTDOWN_WAIT).map_err(|e| e.code().to_string());
     emit_view(app);
     let status = match done? {

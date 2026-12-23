@@ -17,6 +17,8 @@ import { mountLibrary } from './views/library.js';
 import { mountSearch } from './views/search.js';
 import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { bindDownloads } from './downloads.js';
+import { bindPrompts } from './prompts.js';
+import { mountPrompts } from './parts/prompt.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountCustomDrop } from './custom.js';
@@ -109,7 +111,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('addonDownloads') || keys.has('settings')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('settings')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
@@ -122,6 +124,8 @@ async function boot() {
   bindTrophyEvents();
   bindSteamEvents();
   bindDownloads();
+  mountPrompts();
+  bindPrompts();
   loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
   // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)

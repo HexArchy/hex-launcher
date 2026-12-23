@@ -1,6 +1,7 @@
 //! Downloads: the Tauri side. The queue, the polling and every write to a store's files are in `hex-downloads`; this file gives
 //! it the real processes, games and links ([`RealHost`]) and the commands. Nothing is closed or started under `HEX_DRY_RUN` or tests.
 
+use crate::prompts::watch::Why;
 use crate::state::AppState;
 use crate::steamswitch::RealEnv;
 use hex_accounts::steamswitch::SteamEnv;
@@ -49,9 +50,9 @@ impl RealHost {
 
 /// Does one of these programs run from one of these folders? Paths only: no process is opened.
 fn runs_in(os: Os, images: &[PathBuf], dirs: &[PathBuf]) -> bool {
-    // counted on the key: `Path` splits by the rules of the system it was built for
-    let deep = |k: &String| k.split(['/', '\\']).filter(|p| !p.is_empty()).count() > 1;
-    let dirs: Vec<String> = dirs.iter().map(|d| path_key(os, d)).filter(deep).collect();
+    // counted in the key, not by `Path`: that one splits by the rules of the system Hex runs on. A share is `//server/name`
+    let inside = |k: &String| k.split('/').filter(|p| !p.is_empty()).count() > if k.starts_with("//") { 2 } else { 1 };
+    let dirs: Vec<String> = dirs.iter().map(|d| path_key(os, d)).filter(inside).collect();
     images.iter().map(|p| path_key(os, p)).any(|p| dirs.iter().any(|d| key_within(&p, d)))
 }
 
@@ -114,6 +115,8 @@ impl Host for RealHost {
     }
     fn start_quiet(&self, s: Source) -> io::Result<()> {
         hands_off()?;
+        // "in the tray" can still end in a sign-in window
+        crate::prompts::expect(&self.app, s, None, Why::Restart);
         match (&self.steam, s) {
             (Some(e), Source::Steam) => e.start(true),
             _ => Ok(()),
@@ -132,6 +135,9 @@ impl Host for RealHost {
         let away = || short_name(os, &detached_root(os, p).unwrap_or_else(|| p.to_path_buf()));
         drive_for(os, &drives, p).map_or_else(away, |d| d.name.clone())
     }
+    fn question(&self, s: Source) -> Option<String> {
+        crate::prompts::question(s)
+    }
     fn title(&self, id: &str) -> Option<String> {
         self.app.state::<AppState>().store.lock().ok()?.shown_title(id)
     }
@@ -139,6 +145,7 @@ impl Host for RealHost {
         std::thread::sleep(d);
     }
     fn changed(&self, view: &DownloadsView) {
+        crate::prompts::downloads(&self.app, view);
         let _ = self.app.emit(EVENT_DOWNLOADS_CHANGED, view);
     }
     fn finished(&self, item: &DownloadItem) {
@@ -216,6 +223,20 @@ fn service(app: &AppHandle) -> Arc<DownloadService> {
         .clone()
 }
 
+/// Steam's own list says the game has a licence agreement, which Steam shows before an install.
+pub(crate) fn has_agreement(app: &AppHandle, id: &str) -> bool {
+    let app_id = id.strip_prefix("steam:").and_then(|n| n.parse().ok());
+    let root = hex_store::steamart::steam_root_from(&app.state::<AppState>().sources);
+    app_id.zip(root).is_some_and(|(a, r)| hex_downloads::steam::has_agreement(&r, a))
+}
+
+/// A question of a store came or went.
+pub(crate) fn questions_changed() {
+    if let Some(s) = SERVICE.get() {
+        s.questions_changed();
+    }
+}
+
 pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("hex-downloads-start".into()).spawn(move || {
@@ -291,7 +312,26 @@ pub async fn downloads_request(
     size: Option<u64>,
     variant: Option<String>,
 ) -> CmdResult<ActionRoute> {
-    blocking(move || service(&app).request(request_for(&app, &id, action, target, size, variant)?).map_err(code)).await
+    blocking(move || {
+        let req = request_for(&app, &id, action, target, size, variant)?;
+        let source = req.source;
+        // before the command: only what opens afterwards is a question
+        let why = match action {
+            DownloadAction::Install => Some(Why::Install),
+            DownloadAction::OpenClient => Some(Why::Open),
+            DownloadAction::Update => Some(Why::Verify),
+            DownloadAction::Pause | DownloadAction::Resume | DownloadAction::Cancel | DownloadAction::Move => None,
+        };
+        if let Some(w) = why {
+            crate::prompts::expect(&app, source, Some(&id), w);
+        }
+        let route = service(&app).request(req);
+        if why.is_some() && route != Ok(ActionRoute::ClientWindow) {
+            crate::prompts::nothing_asked(&app, source);
+        }
+        route.map_err(code)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -321,5 +361,8 @@ mod tests {
         assert!(!runs_in(Os::Windows, &p(r"D:\x.exe"), &p(r"D:\")), "a whole drive is not a game folder");
         assert!(runs_in(Os::Macos, &p("/Applications/Hades.app/Contents/MacOS/Hades"), &p("/Applications/Hades.app")));
         assert!(!runs_in(Os::Macos, &p("/Applications/Hades.app/Contents/MacOS/Hades"), &p("/Applications")), "nor is the folder of all apps");
+        assert!(!runs_in(Os::Windows, &p(r"\\nas\games\x.exe"), &p(r"\\nas\games")), "nor is a whole share");
+        assert!(runs_in(Os::Linux, &p("/mnt/ssd/Hades/hades"), &p("/mnt/ssd/Hades")));
+        assert!(!runs_in(Os::Linux, &p("/home/x"), &p("/home")) && !runs_in(Os::Macos, &p("/x"), &p("/")));
     }
 }

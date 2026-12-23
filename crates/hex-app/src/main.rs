@@ -33,6 +33,7 @@ mod notify;
 mod platform;
 mod prepare;
 mod profiles;
+mod prompts;
 mod riotinfo;
 mod saves;
 mod setup;
@@ -445,6 +446,12 @@ fn main() {
             stage::stage_begin,
             stage::stage_handoff,
             stage::stage_end,
+            stage::stage_show,
+            prompts::prompts_view,
+            prompts::prompt_show,
+            prompts::prompt_dismiss,
+            itch::itch_licence,
+            itch::itch_licence_answer,
             downloads::downloads_view,
             downloads::downloads_stores,
             downloads::downloads_plan,
