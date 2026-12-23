@@ -102,6 +102,16 @@ pub fn key_within(inner: &str, outer: &str) -> bool {
     outer == "/" || inner == outer || inner.strip_prefix(outer).is_some_and(|r| r.starts_with('/'))
 }
 
+/// May the user make this folder: its nearest folder that exists is theirs to write in? On Linux `/` or `/var` can be drives of their
+/// own that belong to root. Windows answers yes: its rights are only known by trying.
+pub fn may_make(dir: &Path) -> bool {
+    let Some(there) = dir.ancestors().find(|a| a.exists()) else { return false };
+    #[cfg(unix)]
+    return crate::unix::writable(there);
+    #[cfg(not(unix))]
+    there.is_dir()
+}
+
 /// The drive a path is on: the longest mount point above it.
 pub fn drive_for<'a>(os: Os, drives: &'a [DriveInfo], p: &Path) -> Option<&'a DriveInfo> {
     let key = path_key(os, p);
@@ -460,6 +470,15 @@ mod tests {
             total: 10,
             free: 5,
             mounts: mounts.iter().map(PathBuf::from).collect(),
+        }
+    }
+
+    #[test]
+    fn a_new_folder_needs_a_parent_that_may_be_written() {
+        assert!(may_make(&std::env::temp_dir().join("hex-new").join("Games")));
+        // root may write anywhere
+        if cfg!(target_os = "linux") && !may_make(Path::new("/root/x")) {
+            assert!(!may_make(Path::new("/usr/Games/itch.io")));
         }
     }
 
