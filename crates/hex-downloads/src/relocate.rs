@@ -118,7 +118,6 @@ fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMu
         }
         w.sync_data()?;
         // a program without its executable bit does not start
-        #[cfg(unix)]
         fs::set_permissions(&dst, r.metadata()?.permissions())?;
     }
     Ok(true)
@@ -133,8 +132,8 @@ pub fn complete(from: &Path, to: &Path, files: &[Listed]) -> bool {
 /// Some program holds a file of the folder open, so the game (or an editor, a mod tool) is running from it.
 /// Only this program's own open is tried; nothing is written.
 pub fn in_use(root: &Path, files: &[Listed]) -> bool {
-    // sharing or lock violation; on Unix "text file busy" (a running program)
-    let held: &[i32] = if cfg!(windows) { &[32, 33] } else { &[26] };
+    // "text file busy" of Unix (a running program), sharing and lock violation of Windows; none of them means anything else here
+    let held = [26, 32, 33];
     files.iter().any(|f| fs::OpenOptions::new().write(true).open(root.join(&f.rel)).is_err_and(|e| e.raw_os_error().is_some_and(|c| held.contains(&c))))
 }
 
