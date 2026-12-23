@@ -52,6 +52,8 @@ pub struct Wishlist {
     pub ignored: Vec<String>,
     /// Recently opened store pages, newest first (capped).
     pub recent: Vec<RecentEntry>,
+    /// Giveaways of wishlist games already announced (`key|end`, capped).
+    pub free_told: Vec<String>,
     /// The stored file could not be read: never written in this session.
     #[serde(skip)]
     pub read_only: bool,
@@ -217,6 +219,20 @@ impl Wishlist {
         self.recent.retain(|r| r.key != key);
         self.recent.insert(0, RecentEntry { key: key.into(), title: title.into(), at: now });
         self.recent.truncate(RECENT_MAX);
+    }
+
+    /// `true` the first time this giveaway of a wishlist game is seen; sets the badge.
+    pub fn note_wish_free(&mut self, key: &str, ends_at: Option<i64>, now: i64) -> bool {
+        let id = format!("{key}|{}", ends_at.unwrap_or(0));
+        if self.free_told.contains(&id) {
+            return false;
+        }
+        self.free_told.push(id);
+        if self.free_told.len() > 100 {
+            self.free_told.remove(0);
+        }
+        self.badge_since = Some(now);
+        true
     }
 
     /// Free games not seen yet; sets the badge when there are some.

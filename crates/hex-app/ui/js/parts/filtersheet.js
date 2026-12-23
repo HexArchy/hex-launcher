@@ -16,7 +16,7 @@ let draft = null, meta = null, onApply = null, start = null;
 let view = 'main';           // main | tags | all (every tag, filtered by typing)
 let rows = [], f = 0;        // main view rows, focused row
 let tagCells = [], tf = 0, tcol = 0;   // tag picker cells, focused cell, remembered column
-let custom = null;           // another screen's sheet: { title, rows(draft, helpers), defaults(), hint }
+let custom = null;           // another screen's sheet: { title, rows(draft, helpers), defaults(), hint, show | showText(draft): the main button }
 const COLS = 3;
 
 export const isSheetOpen = () => open;
@@ -74,7 +74,7 @@ function drawMain() {
     let node;
     if (r.kind === 'buttons') {
       const reset = h('button', { class: 'fs-btn', type: 'button', tabindex: '-1', onclick: () => { r.sel = 0; f = i; doReset(); } }, t('sheet.reset'));
-      const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true) }, t('sheet.show'));
+      const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true) }, (custom && custom.show) || t('sheet.show'));
       node = h('div', { class: 'fs-row buttons' }, reset, show);
       r.btns = [reset, show];
     } else {
@@ -101,6 +101,7 @@ function refresh() {
     if (r.kind === 'toggle') { r.val.classList.toggle('on', !!r.on()); r.node.setAttribute('role', 'switch'); r.node.setAttribute('aria-checked', String(!!r.on())); }
     if (r.kind === 'toggle') r.node.classList.toggle('is-on', !!r.on());
   });
+  if (custom && custom.showText) rows.find((r) => r.kind === 'buttons').btns[1].textContent = custom.showText(draft);
   paintMain();
 }
 

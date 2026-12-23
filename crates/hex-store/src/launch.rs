@@ -5,6 +5,9 @@
 //! processes, because anti-cheats flag that. The first hit emits `running`. After `exit_grace` without a match it
 //! records a `Session` and emits `stopped`; the grace bridges bootstrap-exe to real-exe hand-offs.
 //!
+//! Time the computer slept is not play time: a gap of a minute or more between two polls is left out, one of half an hour
+//! or more also ends the session, and a new one starts after it. A corrected system clock moves the start with it.
+//!
 //! Without an install dir an `Exe` is tracked under its own folder. A `Uri` cannot be tracked: it emits `stopped`
 //! after `untracked_stop_after`, with no session.
 
@@ -29,6 +32,9 @@ pub enum LaunchError {
 pub trait LaunchSink: Send + Sync + 'static {
     fn state(&self, event: GameStateEvent);
     fn session(&self, game_id: &str, session: Session);
+    /// How far a running game has got, so a crash of the launcher does not lose the session. `None`: nothing is open any
+    /// more (called after `session`).
+    fn checkpoint(&self, _game_id: &str, _open: Option<Session>) {}
 }
 
 /// Tunables. `dry_run` only validates commands and still tracks, so tests with a fake `ProcessSource` run the
@@ -44,6 +50,8 @@ pub struct LaunchOptions {
     /// Sessions shorter than this are discarded (crash on start, launcher hiccup).
     pub min_session_secs: u64,
     pub untracked_stop_after: Duration,
+    /// A running game is noted this often (`LaunchSink::checkpoint`).
+    pub checkpoint: Duration,
 }
 
 impl Default for LaunchOptions {
@@ -55,6 +63,7 @@ impl Default for LaunchOptions {
             exit_grace: Duration::from_secs(8),
             min_session_secs: 5,
             untracked_stop_after: Duration::from_secs(15),
+            checkpoint: Duration::from_secs(60),
         }
     }
 }
@@ -140,6 +149,11 @@ impl LaunchService {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// Undoes `shutdown_and_wait` when the launcher stays open after all (the update installer could not start).
+    pub fn resume(&self) {
+        self.shutdown.store(false, Ordering::SeqCst);
     }
 
     /// Run a command with no tracking (install, open launcher).
@@ -259,6 +273,17 @@ pub struct Matcher {
     dir_trusted: bool,
     /// With an untrusted folder only processes of this exe (lowercase file name or relative path) are closed.
     quit_exe: Option<String>,
+    /// Xbox / Microsoft Store game: lowercase `(identity name + "_", "_" + publisher id)` of its package. Its processes may be
+    /// reported under `WindowsApps\<full package name>\` instead of the game folder, and that name changes with every update.
+    package: Option<(String, String)>,
+}
+
+/// The package of a `shell:AppsFolder\<name>_<publisher>!<app>` launch.
+fn package_of(cmd: &LaunchCmd) -> Option<(String, String)> {
+    let LaunchCmd::Exe { args, .. } = cmd else { return None };
+    let (family, _) = args.first()?.strip_prefix("shell:AppsFolder\\")?.split_once('!')?;
+    let (name, publisher) = family.split_once('_')?;
+    Some((format!("{}_", name.to_lowercase()), format!("_{}", publisher.to_lowercase())))
 }
 
 /// Path separator of the process image paths on this OS.
@@ -351,10 +376,15 @@ impl Matcher {
             hint: hint.map(norm_hint).filter(|h| !h.is_empty()),
             dir_trusted: dir.is_some_and(|d| !is_shared_dir(&norm_path(&d.to_string_lossy()))),
             quit_exe: None,
+            package: None,
         }
     }
 
     fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
+        // started by Explorer, whose own folder (Windows) must never stand for the game
+        if game.source == hex_core::Source::Xbox {
+            return Matcher { package: package_of(cmd), ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
+        }
         if let Some(d) = game.install_dir.as_deref() {
             return Matcher::new(Some(d), game.exe_hint.as_deref());
         }
@@ -377,11 +407,22 @@ impl Matcher {
     }
 
     pub fn can_track(&self) -> bool {
-        self.dir.is_some()
+        self.dir.is_some() || self.package.is_some()
+    }
+
+    /// The process runs from the game's package folder.
+    fn in_package(&self, p: &ProcInfo) -> bool {
+        let (Some((name, publisher)), Some(img)) = (&self.package, &p.image) else { return false };
+        let img = norm_path(&img.to_string_lossy());
+        let Some((_, rest)) = img.split_once("\\windowsapps\\") else { return false };
+        rest.split_once('\\').is_some_and(|(folder, _)| folder.starts_with(name) && folder.ends_with(publisher))
     }
 
     /// Like [`Matcher::matches`] but ignores the exe hint: any process of the game folder (used to close a game).
     pub fn matches_dir(&self, p: &ProcInfo) -> bool {
+        if self.in_package(p) {
+            return true;
+        }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
         let img = norm_path(&img.to_string_lossy());
         if !inside(&img, dir) {
@@ -398,6 +439,9 @@ impl Matcher {
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {
+        if self.in_package(p) {
+            return true;
+        }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
         let img = norm_path(&img.to_string_lossy());
         if !inside(&img, dir) {
@@ -416,6 +460,9 @@ pub enum Tick {
     Idle,
     /// First matching process seen.
     Started,
+    /// The computer slept for long and the game is still there: the part before is a session of its own (`Some` when long
+    /// enough to keep).
+    Split(Option<Session>),
     /// Finished. `Some` when a session long enough to keep was played.
     Stopped(Option<Session>),
 }
@@ -425,29 +472,79 @@ pub struct Tracker {
     opts: LaunchOptions,
     t0: Instant,
     running: Option<Running>,
+    /// The previous poll: monotonic and wall clock.
+    prev: Option<(Instant, i64)>,
 }
 
 struct Running {
     start_unix: i64,
-    started: Instant,
+    /// Time played up to `last_seen`, without sleep.
+    played: Duration,
     last_seen: Instant,
 }
 
+/// Polls come every few seconds, so a longer gap means the computer slept.
+const SLEEP_GAP: Duration = Duration::from_secs(60);
+/// After a sleep this long (a night, not a break) playing on is a new session.
+const SPLIT_GAP: Duration = Duration::from_secs(30 * 60);
+/// A wall clock step smaller than this (seconds) is ordinary drift.
+const CLOCK_STEP: i64 = 120;
+/// Windows' monotonic clock keeps running during sleep; the Unix ones stop, so there only the wall clock shows it.
+const MONOTONIC_SLEEPS: bool = cfg!(not(windows));
+
 impl Tracker {
     pub fn new(opts: LaunchOptions, now: Instant) -> Tracker {
-        Tracker { opts, t0: now, running: None }
+        Tracker { opts, t0: now, running: None, prev: None }
     }
 
     pub fn is_running(&self) -> bool {
         self.running.is_some()
     }
 
-    /// Feed one observation. `now_unix` is only used to stamp the session start.
+    /// The session so far, while the game runs.
+    pub fn open_session(&self) -> Option<Session> {
+        self.running.as_ref().map(|r| Session { start: r.start_unix, secs: r.played.as_secs() })
+    }
+
+    /// How long the computer slept since the previous poll; a corrected wall clock moves the start of an open session.
+    fn slept(&mut self, now: Instant, now_unix: i64) -> Duration {
+        let Some((at, unix)) = self.prev.replace((now, now_unix)) else { return Duration::ZERO };
+        let gap = now.duration_since(at);
+        let step = now_unix.saturating_sub(unix).saturating_sub(gap.as_secs() as i64);
+        if MONOTONIC_SLEEPS && step >= SLEEP_GAP.as_secs() as i64 {
+            return gap + Duration::from_secs(step as u64);
+        }
+        if step.abs() >= CLOCK_STEP {
+            if let Some(r) = &mut self.running {
+                r.start_unix = r.start_unix.saturating_add(step);
+            }
+        }
+        if gap < SLEEP_GAP {
+            return Duration::ZERO;
+        }
+        // the gap is not waiting for the game to appear or to come back either
+        self.t0 += gap;
+        if let Some(r) = &mut self.running {
+            r.last_seen += gap;
+        }
+        gap
+    }
+
+    /// Feed one observation. `now_unix` stamps the session start and shows sleep and clock changes.
     pub fn tick(&mut self, now: Instant, now_unix: i64, found: bool) -> Tick {
+        let slept = self.slept(now, now_unix);
+        if slept >= SPLIT_GAP && self.running.is_some() {
+            let before = self.finish();
+            if !found {
+                return Tick::Stopped(before);
+            }
+            self.running = Some(Running { start_unix: now_unix, played: Duration::ZERO, last_seen: now });
+            return Tick::Split(before);
+        }
         match &mut self.running {
             None => {
                 if found {
-                    self.running = Some(Running { start_unix: now_unix, started: now, last_seen: now });
+                    self.running = Some(Running { start_unix: now_unix, played: Duration::ZERO, last_seen: now });
                     Tick::Started
                 } else if now.duration_since(self.t0) >= self.opts.start_timeout {
                     Tick::Stopped(None)
@@ -457,6 +554,7 @@ impl Tracker {
             }
             Some(r) => {
                 if found {
+                    r.played += now.duration_since(r.last_seen);
                     r.last_seen = now;
                     Tick::Idle
                 } else if now.duration_since(r.last_seen) >= self.opts.exit_grace {
@@ -475,7 +573,7 @@ impl Tracker {
 
     fn finish(&mut self) -> Option<Session> {
         let r = self.running.take()?;
-        let secs = r.last_seen.duration_since(r.started).as_secs();
+        let secs = r.played.as_secs();
         (secs >= self.opts.min_session_secs).then_some(Session { start: r.start_unix, secs })
     }
 }
@@ -502,6 +600,7 @@ impl Job {
         if let Some(s) = session {
             self.sink.session(&self.id, s);
         }
+        self.sink.checkpoint(&self.id, None);
         self.emit(GameRunState::Stopped);
     }
 
@@ -524,12 +623,26 @@ impl Job {
         }
         let me = std::process::id();
         let mut tr = Tracker::new(self.opts.clone(), Instant::now());
+        let mut noted = Instant::now();
         loop {
             let found = self.procs.snapshot().iter().any(|p| p.pid != me && self.matcher.matches(p));
             match tr.tick(Instant::now(), now_unix(), found) {
                 Tick::Idle => {}
-                Tick::Started => self.emit(GameRunState::Running),
+                Tick::Started => {
+                    self.sink.checkpoint(&self.id, tr.open_session());
+                    self.emit(GameRunState::Running);
+                }
+                Tick::Split(s) => {
+                    if let Some(s) = s {
+                        self.sink.session(&self.id, s);
+                    }
+                    self.sink.checkpoint(&self.id, tr.open_session());
+                }
                 Tick::Stopped(s) => return self.finish(s),
+            }
+            if tr.is_running() && noted.elapsed() >= self.opts.checkpoint {
+                noted = Instant::now();
+                self.sink.checkpoint(&self.id, tr.open_session());
             }
             if !self.nap(self.opts.poll) {
                 let s = tr.abort();
@@ -724,6 +837,80 @@ mod tests {
         assert_eq!(t.abort(), None);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn an_xbox_game_is_followed_by_its_folder_and_its_package_never_by_explorer() {
+        let mut s = ScannedGame::new(Source::Xbox, "Contoso.Racer_8wekyb3d8bbwe", "Racer", true);
+        s.install_dir = Some("D:\\XboxGames\\Racer\\Content".into());
+        let cmd = LaunchCmd::exe("C:\\Windows\\explorer.exe", vec!["shell:AppsFolder\\Contoso.Racer_8wekyb3d8bbwe!Game".into()]);
+        let at = |p: &str| ProcInfo { pid: 1, name: "x.exe".into(), image: Some(p.into()) };
+        let (racer, other) = (
+            "C:\\Program Files\\WindowsApps\\Contoso.Racer_2.1.0.0_x64__8wekyb3d8bbwe\\bin\\r.exe",
+            "C:\\Program Files\\WindowsApps\\Contoso.RacerTool_1.0_x64__8wekyb3d8bbwe\\r.exe",
+        );
+        let m = Matcher::for_game(&Game::merge(s.clone(), &UserState::default()), &cmd);
+        for (p, yes) in [("D:\\XboxGames\\Racer\\Content\\r.exe", true), (racer, true), (other, false), ("C:\\Windows\\explorer.exe", false)] {
+            assert_eq!((m.matches(&at(p)), m.matches_dir(&at(p))), (yes, yes), "{p}");
+        }
+        s.install_dir = None;
+        let m = Matcher::for_game(&Game::merge(s, &UserState::default()), &cmd);
+        assert!(m.can_track() && m.matches(&at(racer)) && !m.matches_dir(&at("C:\\Windows\\explorer.exe")));
+    }
+
+    #[test]
+    fn sleep_is_not_play_time_and_a_night_starts_a_new_session() {
+        let t0 = Instant::now();
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        // on Unix the monotonic clock stands still during sleep
+        let sleep = |s: u64| if MONOTONIC_SLEEPS { 0 } else { s };
+        assert_eq!(t.tick(at(t0, 0), 1000, true), Tick::Started);
+        assert_eq!(t.tick(at(t0, 50), 1050, true), Tick::Idle);
+        // ten minutes of sleep: the same session goes on
+        let m = 50 + sleep(600);
+        assert_eq!(t.tick(at(t0, m), 1650, true), Tick::Idle);
+        assert_eq!(t.tick(at(t0, m + 40), 1690, true), Tick::Idle);
+        assert_eq!(t.open_session(), Some(Session { start: 1000, secs: 90 }));
+        // eight hours: the evening is one session, the morning another
+        let m = m + 40 + sleep(28_800);
+        assert_eq!(t.tick(at(t0, m), 30_490, true), Tick::Split(Some(Session { start: 1000, secs: 90 })));
+        assert_eq!(t.tick(at(t0, m + 30), 30_520, true), Tick::Idle);
+        assert_eq!(t.abort(), Some(Session { start: 30_490, secs: 30 }));
+        // the game did not survive the night
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        t.tick(at(t0, 0), 1000, true);
+        t.tick(at(t0, 20), 1020, true);
+        assert_eq!(t.tick(at(t0, 20 + sleep(28_800)), 29_820, false), Tick::Stopped(Some(Session { start: 1000, secs: 20 })));
+    }
+
+    #[test]
+    fn a_corrected_clock_moves_the_start_not_the_length() {
+        let t0 = Instant::now();
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        t.tick(at(t0, 0), 10_000, true);
+        t.tick(at(t0, 30), 10_030, true);
+        // set back by an hour
+        t.tick(at(t0, 32), 6432, true);
+        t.tick(at(t0, 60), 6460, true);
+        assert_eq!(t.abort(), Some(Session { start: 6400, secs: 60 }));
+    }
+
+    #[test]
+    fn a_night_with_the_lid_closed_adds_nothing_at_the_real_poll_rate() {
+        let t0 = Instant::now();
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        for s in (0..=600).step_by(2) {
+            t.tick(at(t0, s), 1000 + s as i64, true);
+        }
+        // eight hours asleep with the game open, then an hour is played
+        let (night, wake) = (8 * 3600, 1600 + 8 * 3600);
+        let m = 600 + if MONOTONIC_SLEEPS { 0 } else { night };
+        assert_eq!(t.tick(at(t0, m), wake, true), Tick::Split(Some(Session { start: 1000, secs: 600 })));
+        for s in (2..=3600).step_by(2) {
+            t.tick(at(t0, m + s), wake + s as i64, true);
+        }
+        assert_eq!(t.abort(), Some(Session { start: wake, secs: 3600 }));
+    }
+
     // Service with a fake process list: nothing is executed.
 
     #[derive(Default)]
@@ -756,6 +943,7 @@ mod tests {
             exit_grace: Duration::from_millis(60),
             min_session_secs: 0,
             untracked_stop_after: Duration::from_millis(50),
+            checkpoint: Duration::from_millis(10),
         }
     }
 
@@ -851,6 +1039,8 @@ mod tests {
         assert!(!svc.any_active());
         assert!(matches!(svc.play(&game("2", None, None), &LaunchCmd::uri("steam://rungameid/2")), Err(LaunchError::Start(_))));
         assert!(svc.shutdown_and_wait(Duration::from_millis(10)), "second call is harmless");
+        svc.resume();
+        svc.play(&game("2", None, None), &LaunchCmd::uri("steam://rungameid/2")).unwrap();
     }
 
     #[test]
@@ -872,7 +1062,7 @@ mod tests {
         let seen2 = seen.clone();
         let sink = StoreSink::new(store.clone(), |_| {}, move |p| seen2.lock().unwrap().push(p.games[0].playtime_secs));
         sink.session("steam:1", Session { start: 1, secs: 90 });
-        sink.session("steam:404", Session { start: 1, secs: 90 });
+        sink.session("custom:404", Session { start: 1, secs: 90 });
         assert_eq!(*seen.lock().unwrap(), vec![90]);
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -175,6 +175,7 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund --ignore-scripts
       - run: npx eslint .
+      - run: npm test
 
   ui-e2e:
     name: ui-e2e

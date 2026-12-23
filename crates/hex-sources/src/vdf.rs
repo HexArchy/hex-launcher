@@ -203,6 +203,28 @@ fn scalar(t: u8, r: &mut Rd) -> Result<String, String> {
     })
 }
 
+fn bin_object(r: &mut Rd, strings: Option<&[&[u8]]>, depth: usize) -> Result<Vec<(String, Vdf)>, String> {
+    if depth > 64 {
+        return Err("nesting too deep".into());
+    }
+    let mut items = Vec::new();
+    loop {
+        let t = r.u8()?;
+        if t == 8 {
+            return Ok(items);
+        }
+        let key = match strings {
+            Some(tab) => {
+                let i = r.u32()? as usize;
+                String::from_utf8_lossy(tab.get(i).ok_or("bad string index")?).into_owned()
+            }
+            None => r.cstr()?,
+        };
+        let val = if t == 0 { Vdf::Obj(bin_object(r, strings, depth + 1)?) } else { Vdf::Str(scalar(t, r)?) };
+        items.push((key, val));
+    }
+}
+
 /// Steps over a plain value without building it.
 fn skip_scalar(t: u8, r: &mut Rd) -> Result<(), String> {
     match t {
@@ -295,6 +317,25 @@ fn walk_app(r: &mut Rd, strings: Option<&[&[u8]]>, depth: usize, at: At, f: &mut
 /// Parse Steam's binary `appinfo.vdf` (versions 39, 40, 41) into `appid -> AppMeta`.
 /// A damaged entry is skipped; a damaged header is an error.
 pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
+    let mut out = HashMap::new();
+    each_app(data, None, |appid, r, strings| {
+        let mut f = Found::default();
+        if walk_app(r, strings, 0, At::Root, &mut f).is_ok() && f.common {
+            out.insert(appid, AppMeta { name: f.name.flatten(), kind: f.kind.flatten() });
+        }
+    })?;
+    Ok(out)
+}
+
+/// The `appinfo` tree of one app (`common`, `config`, `depots`); the others are skipped without being decoded.
+pub fn appinfo_entry(data: &[u8], appid: u32) -> Option<Vdf> {
+    let mut found = None;
+    each_app(data, Some(appid), |_, r, strings| found = bin_object(r, strings, 0).ok().and_then(|root| Vdf::Obj(root).get("appinfo").cloned())).ok()?;
+    found
+}
+
+/// Calls `f` with the body of every app, or of `only` that one.
+fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Option<&[&[u8]]>)) -> Result<(), String> {
     let mut r = Rd { b: data, p: 0 };
     let magic = r.u32()?;
     if magic >> 8 != 0x075644 {
@@ -317,7 +358,6 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
         strings = Some(v);
     }
     let hdr = if version >= 0x28 { 60 } else { 40 };
-    let mut out = HashMap::new();
     while let Ok(appid) = r.u32() {
         if appid == 0 {
             break;
@@ -325,16 +365,16 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
         let Ok(size) = r.u32() else { break };
         let size = size as usize;
         let Ok(body) = r.take(size) else { break };
-        if size < hdr {
+        if size < hdr || only.is_some_and(|o| o != appid) {
             continue;
         }
         let mut br = Rd { b: &body[hdr..], p: 0 };
-        let mut f = Found::default();
-        if walk_app(&mut br, strings.as_deref(), 0, At::Root, &mut f).is_ok() && f.common {
-            out.insert(appid, AppMeta { name: f.name.flatten(), kind: f.kind.flatten() });
+        f(appid, &mut br, strings.as_deref());
+        if only.is_some() {
+            break;
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 #[cfg(test)]

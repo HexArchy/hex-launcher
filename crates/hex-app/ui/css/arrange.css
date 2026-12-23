@@ -1,0 +1,23 @@
+/* "Arrange Home": the Settings frame with a narrower list and a small picture of Home on the right. */
+.arrange .st-list { top: calc(170 * var(--u)); width: calc(1080 * var(--u)); padding-bottom: calc(70 * var(--u)); }
+.ar-prev { position: absolute; left: calc(1410 * var(--u)); right: calc(120 * var(--u)); top: calc(190 * var(--u)); bottom: calc(130 * var(--u)); pointer-events: none; }
+.ar-cap { margin: 0 0 calc(20 * var(--u)); font-size: calc(30 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.6, var(--dim))); }
+.ar-screen { position: absolute; left: 0; right: 0; top: calc(62 * var(--u)); bottom: 0; overflow: hidden; border-radius: calc(34 * var(--u)); background: rgba(255, 255, 255, .05); }
+.ar-top { position: absolute; left: calc(44 * var(--u)); top: calc(44 * var(--u)); right: 0; height: calc(170 * var(--u)); }
+.ar-view { position: absolute; left: 0; right: 0; top: calc(214 * var(--u)); bottom: 0; overflow: hidden; }
+.ar-rows { transition: transform 320ms var(--ease); }
+.ar-row { position: absolute; left: calc(44 * var(--u)); top: 0; opacity: .7; transition: transform 320ms var(--ease), opacity 200ms ease; }
+.ar-row.cur { opacity: 1; }
+.ar-row b { display: block; height: calc(8 * var(--u) + 40 * var(--ut)); font-size: calc(30 * var(--ut)); font-weight: 600; line-height: calc(40 * var(--ut)); white-space: nowrap; }
+.ar-strip { display: flex; gap: calc(16 * var(--u)); }
+.ar-tile { position: relative; display: block; flex: none; }
+.ar-tile .face { position: absolute; inset: 0; overflow: hidden; border-radius: calc(18 * var(--u)); background: #1a1f28; }
+.ar-tile .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.ar-tile .ph { position: absolute; inset: 0; background: #181d26; }
+.ar-tile .ph span, .ar-tile .cap { display: none; }   /* a title would be too small to read here */
+.ar-tile.wide { width: calc(220 * var(--u)); height: calc(130 * var(--u)); }
+.ar-tile.sq { position: absolute; left: 0; top: 0; width: calc(84 * var(--u)); height: calc(84 * var(--u)); transition: transform 320ms var(--ease); }
+.ar-tile.sq .face { transform-origin: 0 0; transition: transform 320ms var(--ease); }
+.ar-tile.sq.first .face { transform: scale(1.7); }
+/* a pinned game: a short white line over its tile */
+.ar-tile.sq.pin::before { content: ""; position: absolute; left: calc(26 * var(--u)); top: calc(-18 * var(--u)); width: calc(32 * var(--u)); height: calc(5 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, .85); }

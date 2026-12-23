@@ -270,6 +270,32 @@ pub fn decode_text(bytes: &[u8]) -> String {
     s.trim_start_matches('\u{feff}').to_string()
 }
 
+/// `2026-12-01T12:00:00.5Z` or with an offset (`+03:00`), date and time split by `T` or a space -> Unix seconds.
+pub fn unix_seconds(s: &str) -> Option<i64> {
+    let s = s.trim();
+    let n = |a: usize, b: usize| s.get(a..b).filter(|x| x.bytes().all(|c| c.is_ascii_digit())).and_then(|x| x.parse::<i64>().ok());
+    let (y, m, d, h, mi, sec) = (n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    if !(1970..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    // days since 1970-01-01 in the Gregorian calendar, years counted from March
+    let (yy, mm) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+    let days = yy * 365 + yy / 4 - yy / 100 + yy / 400 + (mm * 153 + 2) / 5 + d - 1 - 719_468;
+    let tail = s.get(19..)?.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    let offset = match (tail.as_bytes().first(), tail.get(1..3), tail.get(4..6)) {
+        (Some(sign @ (b'+' | b'-')), Some(oh), Some(om)) => {
+            let o = oh.parse::<i64>().ok()? * 3600 + om.parse::<i64>().ok()? * 60;
+            if *sign == b'+' {
+                o
+            } else {
+                -o
+            }
+        }
+        _ => 0,
+    };
+    Some(days * 86400 + h * 3600 + mi * 60 + sec - offset)
+}
+
 /// Lowercase ASCII slug: non-alphanumerics become `-`, runs collapse, ends trimmed.
 pub fn slugify(s: &str) -> String {
     let mut out = String::new();

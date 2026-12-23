@@ -1,9 +1,11 @@
 //! Play statistics from the session log (every finished session is stored with the game: start time and seconds).
 //!
 //! `build` is pure: it takes the sessions, "now" and the UI's time zone offset, so the day, week and month borders are
-//! tested without a clock. A session counts for the local day it started on.
+//! tested without a clock. A session that crosses local midnight counts on both days, each with its own part of the time.
 
 use crate::state::AppState;
+use hex_core::Session;
+use hex_store::playlog::{self, GameSessions, PlayHistory};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tauri::{AppHandle, Manager};
@@ -86,6 +88,20 @@ pub struct Stats {
     pub months: Vec<String>,
 }
 
+/// A session's share of one local day.
+struct Part<'a> {
+    row: &'a Row,
+    /// Index of the session, so its parts count as one session.
+    n: usize,
+    day: i64,
+    secs: u64,
+}
+
+fn parts_of(rows: &[Row], tz_min: i32) -> Vec<Part<'_>> {
+    let split = |row: &Row| playlog::split_days(Session { start: row.start, secs: row.secs }, tz_min);
+    rows.iter().enumerate().flat_map(|(n, row)| split(row).into_iter().map(move |p| Part { row, n, day: p.day, secs: p.secs })).collect()
+}
+
 /// Days since 1970-01-01 (local) of a unix time.
 fn day_of(ts: i64, tz_min: i32) -> i64 {
     (ts + tz_min as i64 * 60).div_euclid(DAY)
@@ -110,13 +126,15 @@ fn date_text(days: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-fn top_of<'a>(rows: impl Iterator<Item = &'a Row>, n: usize) -> Vec<TopGame> {
+fn top_of<'a>(parts: impl Iterator<Item = &'a Part<'a>>, n: usize) -> Vec<TopGame> {
+    let mut seen = BTreeSet::new();
     let mut by: HashMap<String, TopGame> = HashMap::new();
-    for r in rows {
+    for p in parts {
+        let r = p.row;
         let key = r.title.trim().to_lowercase();
         let e = by.entry(key).or_insert_with(|| TopGame { id: r.id.clone(), title: r.title.clone(), secs: 0, sessions: 0 });
-        e.secs += r.secs;
-        e.sessions += 1;
+        e.secs += p.secs;
+        e.sessions += u32::from(seen.insert(p.n));
     }
     let mut v: Vec<TopGame> = by.into_values().collect();
     v.sort_by(|a, b| b.secs.cmp(&a.secs).then(a.title.cmp(&b.title)));
@@ -124,13 +142,14 @@ fn top_of<'a>(rows: impl Iterator<Item = &'a Row>, n: usize) -> Vec<TopGame> {
     v
 }
 
-fn period<'a>(rows: impl Iterator<Item = &'a Row>) -> Period {
+fn period<'a>(parts: impl Iterator<Item = &'a Part<'a>>) -> Period {
     let mut p = Period::default();
+    let mut seen = BTreeSet::new();
     let mut games = BTreeSet::new();
-    for r in rows {
-        p.secs += r.secs;
-        p.sessions += 1;
-        games.insert(r.title.trim().to_lowercase());
+    for x in parts {
+        p.secs += x.secs;
+        p.sessions += u32::from(seen.insert(x.n));
+        games.insert(x.row.title.trim().to_lowercase());
     }
     p.games = games.len() as u32;
     p
@@ -142,32 +161,30 @@ fn out(r: &Row) -> SessionOut {
 
 pub fn build(rows: &[Row], now: i64, tz_min: i32, month: Option<&str>) -> Stats {
     let today = day_of(now, tz_min);
-    let in_last = |r: &&Row, n: i64| {
-        let d = day_of(r.start, tz_min);
-        d <= today && d > today - n
-    };
+    let parts = parts_of(rows, tz_min);
+    let in_last = |p: &&Part, n: i64| p.day <= today && p.day > today - n;
     let mut s = Stats {
         total_secs: rows.iter().map(|r| r.secs).sum(),
         total_sessions: rows.len() as u32,
-        today: period(rows.iter().filter(|r| in_last(r, 1))),
-        week: period(rows.iter().filter(|r| in_last(r, 7))),
-        month: period(rows.iter().filter(|r| in_last(r, 30))),
+        today: period(parts.iter().filter(|p| in_last(p, 1))),
+        week: period(parts.iter().filter(|p| in_last(p, 7))),
+        month: period(parts.iter().filter(|p| in_last(p, 30))),
         ..Default::default()
     };
     let mut per_day: BTreeMap<i64, u64> = BTreeMap::new();
-    for r in rows.iter().filter(|r| in_last(r, 30)) {
-        *per_day.entry(day_of(r.start, tz_min)).or_default() += r.secs;
+    for p in parts.iter().filter(|p| in_last(p, 30)) {
+        *per_day.entry(p.day).or_default() += p.secs;
     }
     s.days = (today - 29..=today).map(|d| DayBar { date: date_text(d), secs: per_day.get(&d).copied().unwrap_or(0) }).collect();
-    s.top = top_of(rows.iter().filter(|r| in_last(r, 30)), 8);
+    s.top = top_of(parts.iter().filter(|p| in_last(p, 30)), 8);
     let mut latest: Vec<&Row> = rows.iter().collect();
     latest.sort_by_key(|r| std::cmp::Reverse(r.start));
     s.recent = latest.iter().take(8).map(|r| out(r)).collect();
 
-    let mut months: BTreeSet<(i32, u32)> = rows
+    let mut months: BTreeSet<(i32, u32)> = parts
         .iter()
-        .map(|r| {
-            let c = civil(day_of(r.start, tz_min));
+        .map(|p| {
+            let c = civil(p.day);
             (c.0, c.1)
         })
         .collect();
@@ -175,7 +192,7 @@ pub fn build(rows: &[Row], now: i64, tz_min: i32, month: Option<&str>) -> Stats 
     months.insert((now_c.0, now_c.1));
     s.months = months.iter().rev().map(|(y, m)| format!("{y:04}-{m:02}")).collect();
     let (y, m) = month.and_then(parse_month).unwrap_or((now_c.0, now_c.1));
-    s.monthly = month_view(rows, tz_min, y, m);
+    s.monthly = month_view(&parts, y, m);
     s
 }
 
@@ -197,14 +214,14 @@ fn first_day(y: i32, m: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-fn month_view(rows: &[Row], tz_min: i32, y: i32, m: u32) -> MonthView {
+fn month_view(parts: &[Part], y: i32, m: u32) -> MonthView {
     let first = first_day(y, m);
     let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
     let len = first_day(ny, nm) - first;
-    let mine: Vec<&Row> = rows.iter().filter(|r| (first..first + len).contains(&day_of(r.start, tz_min))).collect();
+    let mine: Vec<&Part> = parts.iter().filter(|p| (first..first + len).contains(&p.day)).collect();
     let mut per_day: BTreeMap<i64, u64> = BTreeMap::new();
-    for r in &mine {
-        *per_day.entry(day_of(r.start, tz_min)).or_default() += r.secs;
+    for p in &mine {
+        *per_day.entry(p.day).or_default() += p.secs;
     }
     let p = period(mine.iter().copied());
     MonthView {
@@ -237,6 +254,37 @@ pub async fn get_stats(app: AppHandle, tz_offset_min: i32, month: Option<String>
     .map_err(|e| e.to_string())?
 }
 
+/// Days the history screen shows; older ones are in the month view.
+const HISTORY_DAYS: usize = 60;
+/// Sessions a game's second screen shows.
+const GAME_SESSIONS: usize = 20;
+
+/// What was played, day by day, newest first.
+#[tauri::command]
+pub async fn play_history(app: AppHandle, tz_offset_min: i32) -> Result<PlayHistory, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let rows = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.all_sessions();
+        Ok(playlog::history(&rows, tz_offset_min.clamp(-14 * 60, 14 * 60), HISTORY_DAYS, date_text))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The latest sessions of one game, all its copies together.
+#[tauri::command]
+pub async fn game_sessions(app: AppHandle, id: String) -> Result<GameSessions, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (rows, ids) = {
+            let st = state.store.lock().map_err(|e| e.to_string())?;
+            (st.all_sessions(), st.copies(&id).into_iter().map(|g| g.id).collect::<BTreeSet<_>>())
+        };
+        Ok(playlog::game_sessions(&rows, &ids, GAME_SESSIONS))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +312,15 @@ mod tests {
         let rows = vec![late.clone(), row("A", 0, 1, 100)];
         assert_eq!(build(&rows, NOW, 0, None).today.secs, 100);
         assert_eq!(build(&rows, NOW, 180, None).today.secs, 700);
+    }
+
+    #[test]
+    fn a_session_over_midnight_counts_on_both_days() {
+        let r = Row { id: "a".into(), title: "A".into(), start: NOW / DAY * DAY - 1800, secs: 5400 };
+        let s = build(std::slice::from_ref(&r), NOW, 0, None);
+        assert_eq!((s.today.secs, s.today.sessions), (3600, 1));
+        assert_eq!((s.week.secs, s.week.sessions, s.total_secs), (5400, 1, 5400));
+        assert_eq!((s.days[28].secs, s.days[29].secs, s.top[0].secs, s.top[0].sessions), (1800, 3600, 5400, 1));
     }
 
     #[test]

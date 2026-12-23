@@ -25,7 +25,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn mime(path: &std::path::Path) -> &'static str {
+pub(crate) fn mime(path: &std::path::Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
@@ -64,8 +64,9 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
     let raw = request.uri().path().trim_start_matches('/').to_string();
     let origin = request.headers().get("origin").and_then(|v| v.to_str().ok()).and_then(cors_origin).map(str::to_string);
     let w = wanted_width(request.uri().query());
+    let range = request.headers().get("range").and_then(|v| v.to_str().ok()).map(str::to_string);
     let app = ctx.app_handle().clone();
-    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &raw, w, origin.as_deref())));
+    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &raw, w, range.as_deref(), origin.as_deref())));
 }
 
 /// `?w=<px>` of the request: the width the picture is shown at (device pixels). Anything else is ignored.
@@ -84,9 +85,9 @@ fn max_resizes() -> usize {
 }
 static RESIZING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
 
-struct Slot;
+pub(crate) struct Slot;
 impl Slot {
-    fn take() -> Slot {
+    pub(crate) fn take() -> Slot {
         let mut n = RESIZING.0.lock().unwrap_or_else(|e| e.into_inner());
         while *n >= max_resizes() {
             n = RESIZING.1.wait(n).unwrap_or_else(|e| e.into_inner());
@@ -128,13 +129,17 @@ fn pick_file(state: &AppState, path: PathBuf, w: Option<u32>) -> PathBuf {
     }
 }
 
-fn serve(app: &tauri::AppHandle, raw: &str, w: Option<u32>, origin: Option<&str>) -> Response<Vec<u8>> {
+fn serve(app: &tauri::AppHandle, raw: &str, w: Option<u32>, range: Option<&str>, origin: Option<&str>) -> Response<Vec<u8>> {
     let path = PathBuf::from(percent_decode(raw));
     let Some(state) = app.try_state::<AppState>() else { return status(503) };
     if hex_store::is_unc(&path) {
         return status(403);
     }
-    if !(state.images.allowed(&path) || crate::extras::screenshot_allowed(&path)) {
+    // the user's screenshots and clips: its own index is the allow-list (media/mod.rs)
+    if let Some(r) = crate::media::serve(app, &path, w, range, origin) {
+        return r;
+    }
+    if !state.images.allowed(&path) {
         return status(403);
     }
     let path = pick_file(&state, path, w);

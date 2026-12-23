@@ -4,15 +4,15 @@
 // This is the model; the view only draws it.
 import { t, plural } from '../i18n.js';
 import { state } from '../state.js';
-import { sourceName } from '../util.js';
+import { sourceName, byLauncherOrder } from '../util.js';
 import { steamList, switchSteam, forgetSteam } from '../steam.js';
 import { accountSignIn, accountCancel, accountSync, accountSignOut, openLauncher, openDownload } from '../actions.js';
 import { xboxSignIn, xboxCancel, xboxSignOut } from '../friends.js';
 import { accountModel } from './accounts.js';
 import { openMenu } from './menu.js';
 
-/** Order of the list: the stores that can sign in first, Xbox, then the ones that only show installed games. */
-export const ACC_PLATFORMS = ['steam', 'ea', 'epic', 'gog', 'ubisoft', 'battlenet', 'xbox', 'riot'];
+/** The platforms of the page, in the one launcher order. */
+export const ACC_PLATFORMS = byLauncherOrder(['steam', 'ea', 'epic', 'gog', 'ubisoft', 'battlenet', 'xbox', 'riot'], (p) => p);
 
 const games = (n) => t('acc.games', { n, w: plural('u.game', n) });
 const gamesPc = (n) => t('acc.gamesPc', { n, w: plural('u.game', n) });

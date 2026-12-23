@@ -9,7 +9,9 @@ permissions, remove). There is no store UI and no promotion inside the launcher.
 
 ## Contents
 
-1. [Quick start](#quick-start)
+1. [Your first add-on in ten minutes](#your-first-add-on-in-ten-minutes)
+   ([when something does not work](#when-something-does-not-work), [versions and compatibility](#versions-and-compatibility),
+   [events](#events), [a store of your own](#a-store-of-your-own))
 2. [Package and manifest](#package-and-manifest)
 3. [Permissions](#permissions)
 4. [Extension points](#extension-points)
@@ -24,10 +26,139 @@ permissions, remove). There is no store UI and no promotion inside the launcher.
 13. [Testing](#testing)
 14. [Planned](#planned)
 
-## Quick start
+## Your first add-on in ten minutes
+
+You need Hex Launcher and a text editor. No build step, no packages, no account.
+
+1. **Switch developer mode on.** Settings > Add-ons > For developers > Developer mode. It is off by default, and switching it off again
+   also stops every add-on that runs from a folder.
+2. **Create the add-on.** "New add-on…" on the same page: type a name, then the full path of a new folder, for example `D:\addons\hello`. Hex
+   writes a working example there and connects it.
+3. **Allow it.** The add-on's page opens. "Allow and turn on" grants what the manifest asks for, here one row on Home. Permissions work
+   in developer mode exactly as they do for everybody.
+4. **Look at it.** On Home go to the last tile (Library) and press Down, or click the arrow that opens the rows. For everybody else the row is
+   off until they turn it on in Settings > Home.
+5. **Change it.** Open `main.js`, change a title, save. Within a second or two Hex says it restarted the add-on, and the row is new. No version
+   bump and no reinstall. If the new files are wrong, Hex says what is wrong and the last good version keeps running.
+6. **See what it does.** For developers > the add-on > Log shows `hex.log.*`, `console.*`, errors with the line in your file, and what Hex
+   dropped from your answers and why.
+7. **Share it.** "Check" lists mistakes and how to fix them. "Make a .hexaddon file" writes `<id>-<version>.hexaddon` and its `.sha256` next to
+   your folder. Change `id` and `author` in the manifest first: `dev.example...` is a placeholder.
+
+What is in the folder:
+
+| file | |
+|---|---|
+| `hexaddon.json` | the manifest: who you are, what you add, what you ask for |
+| `main.js` | your code; the one global is `hex` |
+| `hexaddon.d.ts`, `jsconfig.json`, `hexaddon.schema.json` | completion and checks in editors such as VS Code. Never packed. |
+
+The same files are in [`sdk/`](../sdk). Samples to copy from, in [`examples/addons/`](../examples/addons):
+
+| sample | shows |
+|---|---|
+| `forgotten-games` | a Home row from the library, a setting, an event |
+| `theme-fjord`, `theme-dusk` | a theme, no code at all |
+| `mock-store` | a store backend with simulated downloads: install, drive choice, pause, move, update, uninstall |
+| `random-game` | a Home row written for API 1 |
+| `ea-fix` | replacing a built-in integration |
+
+To try one, copy it out of the repository and use "Run from a folder…".
+
+### When something does not work
+
+| you see | it means |
+|---|---|
+| The folder is listed under "Could not be read" | the reason is on the row. Most often: a folder dropped into the add-ons folder must be **named like its `id`**. "Run from a folder…" accepts any name. |
+| `... is not in "permissions" of hexaddon.json` | add it to `permissions` in `hexaddon.json` |
+| `... is not granted by the user` | the user has not allowed it. `hex.permissions.has(name)` tells without failing. |
+| `needs "apiVersion": 2` | the manifest says 1 and uses something newer |
+| The row is not on Home | an installed add-on's row is off until the user turns it on in Settings > Home |
+| A tile is missing | Log says how many entries were dropped and shows one. Usually an `id` with spaces, no `title`, or a `launch` Hex does not open. |
+| `rate_limited` | too many calls, see [Sandbox and limits](#sandbox-and-limits). Load a list once, not per game. |
+| `... is not listed in "contributes.events"` | declare the event in the manifest |
+| The add-on switched itself off | three errors or timeouts in ten minutes. Not in developer mode for a connected folder: there you only get the message. |
+
+### Versions and compatibility
+
+`apiVersion` in the manifest is a promise from Hex: **an add-on gets the API it was written for, for as long as Hex supports that number.**
+`hex.apiVersion` is that number; `(await hex.info()).hostApiVersion` is the newest this Hex speaks.
+
+* This Hex speaks **1 and 2**. Add-ons for 1 run unchanged.
+* **Within a version** Hex only adds: new methods, new optional fields, new events, new error codes. Ignore fields and codes you do not know.
+  Names, meanings and types of what exists stay.
+* **A breaking change needs a new number.** Add-ons written for the old one keep working after the new one appears. Removing
+  an old version is announced in advance, in the changelog.
+* **Security is the exception.** A hole is closed at once, for every version.
+* Limits (sizes, rates) may be raised at any time. Lowering one counts as a breaking change.
+* Not covered: the look of the screens, the message protocol between frame and host, and everything in [Planned](#planned).
+
+API 2 adds: `hex.log`, `hex.events`, `hex.refresh`, `hex.permissions`, `hex.games.get`, a fallback for `hex.storage.get`, `await` at the top level of
+the script, `error.method`, stores (`contributes.stores`), and the permissions `games.activity`, `events.*` and `store.provider`.
+
+### Events
+
+A handler (`hex.on`) answers a question of Hex. An event (`hex.events.on`) tells you something happened, and nobody waits for you.
+
+```json
+"permissions": ["events.games", "games.read"],
+"contributes": { "events": ["game.stopped"] }
+```
+```js
+const off = hex.events.on('game.stopped', ({ game, seconds }) => hex.log.info(game.title, seconds));
+off();   // stop listening
+```
+
+| event | permission | data |
+|---|---|---|
+| `library.changed` | `events.library` | `{ total, installed }`, with `games.read` also `added` and `removed` (ids) |
+| `game.started` | `events.games` | `{ game }`; without `games.read` only its `id` |
+| `game.stopped` | `events.games` | `{ game, seconds }` |
+| `download.changed` | `events.downloads` | `{ id, source, kind, state, issue, error, bytesDone, bytesTotal, speedBps, etaSecs }`, with `games.read` also `title`. On every change of state, and at most every 2 s while bytes arrive |
+
+Events arrive while Hex runs; what happened while it was closed is not replayed. Hex starts your script when an event is due, so do not rely
+on variables from an hour ago: use `hex.storage`.
+
+### A store of your own
+
+An add-on can be the backend of a store. Its games stand in the library next to the others, and the user installs, pauses and starts them
+there. Permission `store.provider`.
+
+```json
+"contributes": { "stores": [{ "id": "main", "name": "My store", "capabilities": ["library", "launch", "install", "pause", "cancel", "progress"] }] }
+```
+
+Downloads of your store stand in the common Downloads screen and count in the top bar, with the actions you declared.
+
+Declare only what works: Hex shows exactly those actions, and calls nothing else.
+
+| capability | handlers | |
+|---|---|---|
+| `library` (required) | `store.library` `{ store, lang }` | `[{ id, title, subtitle?, installed?, updateAvailable?, version?, sizeBytes?, art? }]` |
+| `launch` | `store.launch` `{ store, game, lang }` | `{ launch: { url } }`, or `{ launch: { exe } }` with `launch.exe` |
+| `install`, `update`, `uninstall`, `cancel` | `store.<name>` | start and answer at once |
+| `pause` | `store.pause`, `store.resume` | |
+| `move` | `store.move` `{ ..., target }` | the user picked another drive |
+| `driveChoice` | `target` in `store.install` | `{ drive: "D:", freeBytes }`: a letter and its free space, never a path |
+| `progress` | `store.downloads` `{ store, lang }` | asked about once a second while something is active |
+
+`store.downloads` answers `[{ game, title?, kind?, state, bytesDone?, bytesTotal?, speedBps?, issue?, error? }]`:
+
+* `kind`: `install`, `update`, `move`.
+* `state`: `queued`, `preparing`, `downloading`, `paused`, `verifying`, `installing`, `done`, `failed`. The names are those of Hex's own downloads.
+* Keep a `done` or `failed` entry in the list for a few seconds at least: that is how Hex learns the result.
+* `error` is shown to the user as you wrote it. So is the message of an `Error` thrown in an action: `throw new Error('Sign in on example.com first')`.
+
+**What a store add-on cannot do.** It has no access to files or processes, so it cannot write a game to the disk itself. It talks to something
+that can: your web service through `net:<host>`, a link that opens your client, or with `launch.exe` your program in a folder the user
+picked. `mock-store` only pretends. Downloads that Hex performs for an add-on are under [Planned](#planned).
+
+### By hand
+
+Without developer mode an add-on is a folder with two files. The folder is named like the `id`:
 
 ```
-my-addon/
+dev.example.hello/
   hexaddon.json
   main.js
 ```
@@ -56,15 +187,13 @@ hex.on('home.section', async () => ({ items: [{ id: 'a', title: 'Hello from an a
 Put the folder into `%USERPROFILE%\.hex-launcher\addons\` (Settings > Add-ons > "Open the add-ons folder"), or use Settings > Add-ons >
 "Install from a file or folder…". A new add-on starts **off** with nothing granted: open it, review the permissions, "Allow and turn on".
 
-Two complete samples live in [`examples/addons/`](../examples/addons): `random-game` (a Home row with code and settings) and
-`theme-dusk` (a theme, no code at all).
-
 ## Package and manifest
 
 A package is a **folder** or a **`.hexaddon` file** (a zip with `hexaddon.json` at the top; a single top-level folder is accepted).
 
 Allowed files: `.js`, `.json`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.txt`, `.md`. Anything else (exe, dll, wasm, bat, ps1, lnk, svg, html)
-refuses the whole package: **add-ons carry no native code**. Limits: 200 files, 2 MB per file, 8 MB in total, entry script up to 512 KB,
+refuses the whole package: **add-ons carry no native code**. Development files (`.ts`, `.map`, `jsconfig.json`, `package.json`, the schema, `node_modules`) are skipped.
+ Limits: 200 files, 2 MB per file, 8 MB in total, entry script up to 512 KB,
 no `..` or absolute paths, no links. Files that start with `.` are ignored.
 
 `hexaddon.json` (unknown fields are an error, so typos are caught):
@@ -74,7 +203,7 @@ no `..` or absolute paths, no links. Files that start with `.` are ignored.
 | `id` | reverse-dns, lower case, `a-z 0-9 -`, 2+ labels, up to 64: `dev.example.my-addon`. The folder name equals the id. |
 | `name` | string or `{ "ru": "...", "en": "..." }` (up to 48 characters). The UI falls back to `en`, then to any language. |
 | `version` | semantic version `1.2.3` or `1.2.3-beta.1`. |
-| `apiVersion` | the `hex` API version the add-on is written for. This build speaks `1`; a higher number is refused ("needs a newer Hex Launcher"). |
+| `apiVersion` | the `hex` API version the add-on is written for. This build speaks `1` and `2`; a higher number is refused ("needs a newer Hex Launcher"). |
 | `author` | up to 64 characters. |
 | `description` | optional, string or per-language map, up to 240 characters. |
 | `icon` | optional, a png / jpg / webp inside the package. |
@@ -96,6 +225,11 @@ a permission that is declared but not granted fails with `denied`.
 |---|---|---|
 | `storage` | low | `hex.storage.*` (private key-value store, quotas) |
 | `notifications` | low | `hex.toast`, `hex.notify` |
+| `games.activity` | medium | play time, last launch and favourites in `hex.games.*` (API 2) |
+| `events.library` | low | the event `library.changed` (API 2) |
+| `events.games` | medium | `game.started`, `game.stopped` (API 2) |
+| `events.downloads` | medium | `download.changed` (API 2) |
+| `store.provider` | medium | a store of its own, see [A store of your own](#a-store-of-your-own) (API 2) |
 | `games.read` | medium | `hex.games.list` (titles of the library), the game passed to game actions, `game` references in tiles |
 | `home.sections` | low | rows on Home |
 | `game.actions` | low | items in "Manage game" |
@@ -118,7 +252,7 @@ a permission that is declared but not granted fails with `denied`.
 
 `contributes.homeSections: [{ "id": "random", "title": "..." }]`, permission `home.sections`, handler `home.section`.
 
-The row appears in the section picker on Home next to "Continue", "Favourites"... Handler input `{ section, lang }`, answer
+The user turns the row on in Settings > Home (off by default; on for an add-on connected from a folder in developer mode). It then opens with Down on the Library tile or with the arrow in the corner. Handler input `{ section, lang }`, answer
 `{ items: [tile, ...] }` (or a bare array), up to 30 tiles:
 
 ```js
@@ -173,17 +307,22 @@ Add-on code runs in a Worker; the global `hex` is all it has. Every call returns
 
 | call | permission | |
 |---|---|---|
-| `hex.apiVersion` | | `1` |
-| `hex.info()` | | `{ apiVersion, version }` |
+| `hex.apiVersion` | | the `apiVersion` of your manifest |
+| `hex.info()` | | `{ apiVersion, hostApiVersion, version }` |
+| `hex.log.debug / info / warn / error(...)` | | a line in the developer log; nothing outside developer mode (API 2) |
+| `hex.events.on(name, fn)` | `events.*` | see [Events](#events) (API 2) |
+| `hex.refresh()` | | asks Hex to request your rows, games and stores again; a burst of 3, then one per 10 s (API 2) |
+| `hex.permissions.list()` / `has(name)` | | what the user has granted (API 2) |
+| `hex.games.get(id)` | `games.read` | one game or `null` (API 2) |
 | `hex.on(name, handler)` | | `home.section`, `game.action`, `library.games`, `tile.activate`, `provider.library`, `provider.launch`, `provider.art`, `provider.storeData`, `game.panel`, `store.data`, `metadata.get`, `launch.before`, `launch.after`, `command.run`, `task.run`. The handler may be async; it gets one object (with `lang`) and returns plain JSON. |
 | `hex.i18n.t(key, vars?)` | | text from the add-on's own language files in the UI language, see [Localisation](#localisation); `hex.i18n.lang` is the language |
 | `hex.settings.get()` | | current values of the declared settings (defaults filled in) |
-| `hex.storage.get(key)` | `storage` | value or `null` |
+| `hex.storage.get(key, fallback?)` | `storage` | value, else `fallback`, else `null` |
 | `hex.storage.set(key, value)` | `storage` | any JSON; keys `[A-Za-z0-9._:-]`, up to 64 characters |
 | `hex.storage.remove(key)` / `hex.storage.keys()` | `storage` | |
 | `hex.toast(text)` | `notifications` | |
 | `hex.notify(title, body?)` | `notifications` | |
-| `hex.games.list()` | `games.read` | `[{ id, title, source, installed }]` (hidden games left out) |
+| `hex.games.list()` | `games.read` | `[{ id, title, source, installed }]` (hidden games left out), with `games.activity` also `lastPlayed`, `playtimeSeconds`, `favorite` |
 | `hex.net.fetch(url, { method, headers, body })` | `net:<host>` | `{ status, ok, text, truncated, json() }` |
 
 Storage quotas per add-on: 128 keys, 32 KB per value, 256 KB in total. It is deleted with the add-on.
@@ -196,7 +335,8 @@ followed** (the 3xx answer is returned), the answer is cut at 512 KB, the reques
 Message protocol (for anyone building another host or a test harness): the host page talks to the sandbox frame with `postMessage`:
 
 ```
-host  -> frame : { t: 'boot', code }                 start the worker with the add-on's script
+host  -> frame : { t: 'boot', code, api, events, dev } start the worker with the add-on's script
+host -> worker : { t: 'event', name, data }          something happened; no answer
 frame -> host  : { t: 'frame' } { t: 'ready' } { t: 'fatal', error }
 worker -> host : { t: 'call', id, method, params }   an add-on calling hex.*
 host -> worker : { t: 'reply', id, ok, value | error: { code, message } }
@@ -372,13 +512,15 @@ exposes two commands behind a hidden flag (`HEX_ADDONS_REGISTRY=https://.../inde
 
 ## Planned
 
-Not available in API 1 (the manifest refuses them instead of ignoring them):
+Not available yet (the manifest refuses them instead of ignoring them):
 
+* **Downloads that Hex performs for a store add-on**: the add-on names files on a declared host with their size and sha-256, Hex downloads,
+  checks and unpacks them into a folder of its own on the chosen drive. The add-on never sees a path.
 * Overriding `install`, `uninstall`, `friends`, `achievements` and **`signIn`** of a built-in integration. The design: the add-on declares
   `signIn: { hosts: [...] }`; the host opens its own sign-in window restricted to those hosts, keeps the resulting tokens in its vault
   and gives the add-on only scoped results (signed in or not, a display name) through a handler; the add-on never reads a token.
 * Applying `provider.storeData` and the art of `metadata.get` inside the built-in store screens and game art (today `storeData` is routed
-  and sanitised, and store sources would show as Home rows, which the interface no longer opens (13.12.2026); art from metadata providers is not applied yet).
+  and sanitised, and store sources are not shown as Home rows; art from metadata providers is not applied yet).
 * Persisting the scheduled-task clock across restarts (it restarts with the app), a notification-centre entry for `hex.notify`.
 
 ## Testing
@@ -388,4 +530,4 @@ Not available in API 1 (the manifest refuses them instead of ignoring them):
   strikes, themes, settings schema, package safety (zip-slip, native code, sizes), signatures and index parsing, and that the bundled
   examples are valid.
 * UI: `ui/mock.js` mirrors every `addons_*` command (`ui/mockaddons.js`) with three sample add-ons; design flags `#noaddons` (empty list)
-  and `#addonslow` (an add-on that never answers). Route `#settings/addons`.
+  `#addonslow` (an add-on that never answers), `#addondev` (developer mode with the practice store) and `#addonbroken` (a folder Hex cannot read). Route `#settings/addons`.

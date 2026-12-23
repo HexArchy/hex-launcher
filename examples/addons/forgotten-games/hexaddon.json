@@ -1,0 +1,17 @@
+{
+  "id": "dev.hex.forgotten-games",
+  "name": { "ru": "Забытые игры", "en": "Forgotten games" },
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "Hex Launcher",
+  "description": { "ru": "Ряд на главной: установленные игры, в которые вы давно не играли", "en": "A row on Home: installed games you have not played for a while" },
+  "entry": "main.js",
+  "permissions": ["home.sections", "games.read", "games.activity", "events.games"],
+  "contributes": {
+    "homeSections": [{ "id": "forgotten", "title": { "ru": "Давно не играли", "en": "Not played for a while" } }],
+    "events": ["game.stopped"],
+    "settings": [
+      { "key": "days", "type": "number", "label": { "ru": "Сколько дней без игры", "en": "Days without playing" }, "min": 7, "max": 730, "default": 60 }
+    ]
+  }
+}

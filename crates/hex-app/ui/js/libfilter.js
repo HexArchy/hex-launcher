@@ -1,11 +1,13 @@
 // Library filters: genre (from Steam appdetails that are already cached), play status, collection, title text.
 // One sheet (parts/filtersheet.js with a custom spec), one short summary on the screen, one reset. No DOM here except the sheet spec.
 import { api } from './ipc.js';
-import { state, set, NO_FILTER, filtersActive, knownGenres, STATUSES, tabLaunchers, persistView, onMac } from './state.js';
+import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames } from './state.js';
 import { sourceShort } from './util.js';
-import { lang, t } from './i18n.js';
-import { openFilters } from './parts/filtersheet.js';
+import { lang, t, plural } from './i18n.js';
+import { toast } from './parts/toast.js';
+import { openFilters, closeFilters } from './parts/filtersheet.js';
 import { askText } from './parts/ask.js';
+import { rulesOf, needsData } from './rules.js';
 
 const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
@@ -25,7 +27,7 @@ export async function loadGenres({ warm = false } = {}) {
   try {
     const [g, p] = await Promise.all([api.libraryGenres(storeLang()), api.libraryPlatforms(storeLang()).catch(() => ({}))]);
     const patch = {};
-    if (!sameGenres(g, state.genres)) patch.genres = g;
+    if (!sameGenres(g, state.genres)) { patch.genres = g; if (homeNeedsData()) patch.libVer = state.libVer + 1; }
     // Home on macOS is built from the platforms: a change re-lists it (libVer)
     if (!samePlatforms(p, state.platforms)) {
       // what can run here: native, or a Windows build that runs well under Wine (shown once CrossOver is installed)
@@ -36,6 +38,19 @@ export async function loadGenres({ warm = false } = {}) {
     if (Object.keys(patch).length) set(patch);
   } catch (e) { console.error(e); }
   if (warm) api.warmGenres(storeLang()).catch(() => {});
+  loadHours(warm && (filterNeedsData() || homeNeedsData()));
+}
+
+/** A smart collection on Home depends on genres or hours, so Home is listed again when they arrive. */
+const homeNeedsData = () => state.smart.some((x) => needsData(x.rules));
+
+/** Hours to beat that are on disk; `warm` also looks a few missing ones up in the background (only with the switch on). */
+export async function loadHours(warm = false) {
+  try {
+    const r = await api.libraryHltb(warm);
+    const same = JSON.stringify(r.hours) === JSON.stringify(state.hours);
+    set({ hltbOn: r.enabled, ...(same ? {} : { hours: r.hours, ...(homeNeedsData() ? { libVer: state.libVer + 1 } : {}) }) });
+  } catch (e) { console.error(e); }
 }
 
 export function setFilter(patch) { set({ libFilter: { ...state.libFilter, ...patch }, libFocusId: null }); }
@@ -45,44 +60,103 @@ export function resetLibraryFilters() { set({ libFilter: NO_FILTER(), launcher: 
 
 export const statusLabel = (s) => t('st.' + s);
 
+/** The filter sheet's fields plus the launcher, as rules. */
+const rules = (f = state.libFilter, launcher = state.launcher) => rulesOf({ ...f, source: launcher });
+
 /** How many filters narrow the library right now (the badge on the Фильтры button). */
-export const filterCount = (f = state.libFilter) => (state.launcher ? 1 : 0) + (f.genre != null ? 1 : 0) + (f.status ? 1 : 0) + (f.collection ? 1 : 0) + (f.text.trim() ? 1 : 0);
+export const filterCount = () => Object.keys(rules()).length + (state.libFilter.smart ? 1 : 0);
+
+/** Everything that narrows the library now, the tab included: what "save as a collection" saves. */
+export function currentRules() {
+  const s = smartById(state.libFilter.smart);
+  return { ...(s ? s.rules : {}), ...rules(), ...(state.segment === 'installed' ? { installed: true } : state.segment === 'favorites' ? { favorite: true } : {}) };
+}
+
+const rangeText = (r, unit) => t(r.min == null ? 'r.to' : r.max == null ? 'r.from' : 'r.span', { a: r.min, b: r.max, n: r.min ?? r.max, u: t(unit) });
+const playedText = (v) => (v.never ? t('lf.never') : v.withinDays ? (v.withinDays === 30 ? t('lf.month') : t('lf.within', { n: v.withinDays })) : v.notForDays === 180 ? t('lf.halfYear') : t('lf.notFor', { n: v.notForDays }));
+const genreName = (id) => (knownGenres().find((x) => x.id === id) || { name: '#' + id }).name;
+
+/** A rule set in words, one part per rule. */
+function parts(r) {
+  const out = [];
+  if (r.text) out.push('«' + r.text + '»');   // the query first: it is what gets cut last
+  if (r.source) out.push(sourceShort(r.source));
+  if (r.genre != null) out.push(genreName(r.genre));
+  if (r.status) out.push(statusLabel(r.status));
+  if (r.collection) out.push(r.collection);
+  if (r.timeToBeat) out.push(rangeText(r.timeToBeat, 'r.hours'));
+  if (r.played) out.push(playedText(r.played));
+  if (r.size) out.push(rangeText(r.size, 'size.gb'));
+  if (r.installed != null) out.push(t(r.installed ? 'lf.instYes' : 'lf.instNo'));
+  if (r.favorite) out.push(t('lib.favorites'));
+  return out;
+}
+export const rulesText = (r) => parts(rulesOf(r)).join(' · ');
 
 /** "«dark» · Экшены · Играю" (at most three parts, then "+N"). */
-export function filterSummary(f = state.libFilter) {
-  const parts = [];
-  if (f.text.trim()) parts.push('«' + f.text.trim() + '»');   // the query first: it is what gets cut last
-  if (state.launcher) parts.push(sourceShort(state.launcher));
-  if (f.genre != null) { const g = knownGenres().find((x) => x.id === f.genre); parts.push(g ? g.name : '#' + f.genre); }
-  if (f.status) parts.push(statusLabel(f.status));
-  if (f.collection) parts.push(f.collection);
-  return parts.length > 3 ? [...parts.slice(0, 3), '+' + (parts.length - 3)].join(' · ') : parts.join(' · ');
+export function filterSummary() {
+  const s = smartById(state.libFilter.smart), p = [...(s ? [s.name] : []), ...parts(rules())];
+  return p.length > 3 ? [...p.slice(0, 3), '+' + (p.length - 3)].join(' · ') : p.join(' · ');
+}
+
+const HOURS = [{ max: 5 }, { max: 10 }, { min: 10, max: 30 }, { min: 30 }];
+const PLAYED = [{ never: true }, { withinDays: 30 }, { notForDays: 180 }];
+const SIZES = [{ max: 10 }, { min: 10, max: 50 }, { min: 50 }, { min: 100 }];
+/** The choices of a row; a value saved by another build that is not among them is offered too. */
+const options = (list, cur) => [null, ...list, ...(cur != null && !list.some((x) => JSON.stringify(x) === JSON.stringify(cur)) ? [cur] : [])];
+
+/** The rows of the library's sheet. `edit`: the conditions of a smart collection instead of the library's own filter. */
+function sheetRows(draft, choice, edit) {
+  const row = (id, label, list, text, any = 'lf.any') => choice(id, t(label), options(list, draft[id]), () => draft[id], (v) => { draft[id] = v; }, (v) => (v == null ? t(any) : text(v)));
+  // the collection row lists ordinary and smart ones together
+  const coll = [null, ...state.collections.map((name) => ({ name })), ...(edit ? [] : state.smart.map((s) => ({ smart: s.id })))];
+  return [
+    row('launcher', 'lib.source', tabLaunchers().map((l) => l.source), sourceShort, 'lib.allLaunchers'),
+    ...(edit ? [row('installed', 'lf.installed', [true, false], (v) => t(v ? 'lf.instYes' : 'lf.instNo'), 'lf.anyI')] : []),
+    row('genre', 'lf.genre', knownGenres().map((g) => g.id), genreName),
+    row('status', 'lf.status', ['open', ...STATUSES], statusLabel),
+    choice('collection', t('lf.collection'), coll, () => (draft.smart ? { smart: draft.smart } : draft.collection ? { name: draft.collection } : null),
+      (v) => { draft.collection = (v && v.name) || null; draft.smart = (v && v.smart) || null; }, (v) => (!v ? t('lf.anyF') : v.name || (smartById(v.smart) || {}).name || '')),
+    ...(state.hltbOn || draft.timeToBeat || Object.keys(state.hours).length ? [row('timeToBeat', 'lf.ttb', HOURS, (v) => rangeText(v, 'r.hours'), 'lf.anyN')] : []),
+    row('played', 'lf.played', PLAYED, playedText),
+    row('size', 'lf.size', SIZES, (v) => rangeText(v, 'size.gb')),
+    ...(edit ? [{ id: 'favorite', label: t('lf.favOnly'), kind: 'toggle', value: () => '', on: () => draft.favorite === true, flip: () => { draft.favorite = draft.favorite ? null : true; } }] : []),
+    { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? '«' + draft.text.trim() + '»' : t('lf.unset')),
+      edit: async (refresh) => { const v = await askText({ title: t('lf.textAsk'), placeholder: draft.text, okLabel: t('ask.ok'), maxLength: 60 }); if (v != null) { draft.text = v; refresh(); } } },
+  ];
 }
 
 const spec = {
   get title() { return t('lf.title'); },
   get hint() { return t('lf.hint'); },
   defaults: () => ({ ...NO_FILTER(), launcher: null }),
-  rows(draft, { choice }) {
-    const genres = knownGenres();
-    return [
-      choice('launcher', t('lib.source'), [null, ...tabLaunchers().map((l) => l.source)], () => draft.launcher, (v) => { draft.launcher = v; }, (v) => (v ? sourceShort(v) : t('lib.allLaunchers'))),
-      choice('genre', t('lf.genre'), [null, ...genres.map((g) => g.id)], () => draft.genre, (v) => { draft.genre = v; },
-        (v) => (v == null ? t('lf.any') : (genres.find((g) => g.id === v) || { name: '#' + v }).name)),
-      choice('status', t('lf.status'), [null, ...STATUSES], () => draft.status, (v) => { draft.status = v; }, (v) => (v ? statusLabel(v) : t('lf.any'))),
-      choice('collection', t('lf.collection'), [null, ...state.collections], () => draft.collection, (v) => { draft.collection = v; }, (v) => v || t('lf.anyF')),
-      { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? '«' + draft.text.trim() + '»' : t('lf.unset')),
-        edit: async (refresh) => { const v = await askText({ title: t('lf.textAsk'), placeholder: draft.text, okLabel: t('ask.ok'), maxLength: 60 }); if (v != null) { draft.text = v; refresh(); } } },
-    ];
-  },
+  showText: ({ launcher, ...f }) => { const n = libraryGames({ ...NO_FILTER(), ...f }, launcher).length; return n ? t('sheet.showN', { n: `${n} ${plural('u.gameSee', n)}` }) : t('sheet.showNone'); },
+  rows: (draft, { choice }) => [...sheetRows(draft, choice, false),
+    { id: 'save', label: t('sc.save'), kind: 'text', value: () => '', edit: async () => {
+      const { launcher, ...f } = draft;
+      if (!Object.keys(rules(f, launcher)).length) { toast(t('sc.nothing')); return; }
+      closeFilters();
+      applyFilter(draft);
+      (await import('./smart.js')).saveSmart();
+    } }],
 };
+
+function applyFilter(q) {
+  const { launcher, ...f } = q;
+  set({ libFilter: { ...NO_FILTER(), ...f }, launcher: launcher || null, libFocusId: null });
+  persistView();
+  if (f.timeToBeat) loadHours(true);
+}
 
 /** The one filters sheet of the library. Applies when it closes. */
 export function openLibraryFilters() {
   loadGenres({ warm: true });
-  openFilters({ ...state.libFilter, launcher: state.launcher }, null, (q) => {
-    const { launcher, ...f } = q;
-    set({ libFilter: { ...NO_FILTER(), ...f }, launcher: launcher || null, libFocusId: null });
-    persistView();
-  }, spec);
+  openFilters({ ...state.libFilter, launcher: state.launcher }, null, applyFilter, spec);
+}
+
+/** The same sheet for the conditions of a smart collection. `done(draft)` runs when it closes with changes. */
+export function editRules(name, known, partly, done) {
+  const { source, ...f } = known, none = () => ({ ...NO_FILTER(), launcher: null, installed: null, favorite: null });
+  openFilters({ ...none(), ...f, launcher: source || null }, null, ({ launcher, ...q }) => done({ ...q, source: launcher }),
+    { title: name, hint: t(partly ? 'sc.partly' : 'sc.hint'), show: t('lo.save'), defaults: none, rows: (draft, { choice }) => sheetRows(draft, choice, true) });
 }

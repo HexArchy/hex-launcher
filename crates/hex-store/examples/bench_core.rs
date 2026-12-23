@@ -286,4 +286,14 @@ fn main() {
     bench("square pass, all cached", r.min(3), || hex_store::squareart::run_pass(&store, None, &sq, &on_change));
     let json = serde_json::to_vec(&store.lock().unwrap().library()).unwrap();
     println!("sum after   {:016x}", fnv(&json));
+    // the same library after the user joined two games: tiles no longer follow from the titles alone
+    let joined = base.join(format!("joined-{n}"));
+    let _ = std::fs::remove_dir_all(&joined);
+    std::fs::create_dir_all(&joined).unwrap();
+    std::fs::copy(data.join("library.json"), joined.join("library.json")).unwrap();
+    let mut st = Store::open(Paths::new(&joined)).unwrap();
+    let ids = st.copy_ids();
+    st.join_games(&ids[1], &ids[ids.len() / 2]).unwrap();
+    bench("tile(id), games joined", r, || st.tile(&ids[1]));
+    println!("sum joined  {:016x}", fnv(&serde_json::to_vec(&(st.library(), st.copies(&ids[1]))).unwrap()));
 }

@@ -1,4 +1,4 @@
-// Trophies overview (overlay): totals per rarity tier, recent unlocks, games by completion. Reached from Settings.
+// Trophies overview (overlay): totals per rarity tier, recent unlocks, games by completion. Reached from Settings and from the library tile of Home.
 // Enter opens a game's trophy list (gametro.js). Trophies are Steam achievements of the signed-in account (see js/trophies.js).
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
@@ -8,7 +8,8 @@ import { TIERS, tierName, tlang, cup, lineText, trophyIcon, rarityText } from '.
 import { reveal } from '../nav.js';
 import { openGameTrophies } from './gametro.js';
 
-export const openTrophies = () => set({ overlay: 'trophies' });
+let from = 'settings';   // where the screen was opened from: 'settings' | null (Home)
+export const openTrophies = (origin = null) => { from = origin; set({ overlay: 'trophies' }); };
 
 const when = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -37,7 +38,7 @@ export function mountTrophies(root) {
     render(mode !== 'view');
   }
 
-  function leave() { set({ overlay: 'settings', settingsPage: null }); }
+  function leave() { set(from ? { overlay: 'settings', settingsPage: 'trophies' } : { overlay: null }); }
 
   const reg = (el, run) => {
     const i = items.length;
@@ -72,7 +73,7 @@ export function mountTrophies(root) {
       h('section', { class: 'stt-sec' }, h('h2', null, t('tro.recent')),
         d.recent.length ? h('div', { class: 'tro-recent' }, d.recent.slice(0, 5).map(recentRow)) : h('p', { class: 'stt-none' }, t('tro.none'))));
     const right = h('div', { class: 'stt-col' },
-      h('div', { class: 'stt-tiles' }, plain(d.earned, t('tro.earned')), plain(d.platinums, t('tro.platinums'))),
+      h('section', { class: 'stt-sec' }, h('h2', null, t('tro.total')), h('div', { class: 'stt-tiles' }, plain(d.earned, t('tro.earned')), plain(d.platinums, t('tro.platinums')))),
       h('section', { class: 'stt-sec' }, h('h2', null, t('tro.byGame')),
         d.games.length ? h('div', { class: 'stt-games' }, d.games.map(gameRow)) : h('p', { class: 'stt-none' }, t('tro.none'))));
     return h('div', { class: 'stt-cols' }, left, right);
