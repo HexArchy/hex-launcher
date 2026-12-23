@@ -45,7 +45,7 @@ pub enum Zone {
 }
 
 const SCREENS: [&str; 5] = ["home", "library", "page", "store", "storepage"];
-const OVERLAYS: [&str; 6] = ["", "search", "stats", "trophies", "gametro", "whatplay"];
+const OVERLAYS: [&str; 7] = ["", "search", "stats", "trophies", "gametro", "whatplay", "patchnotes"];
 /// The question for a line of text is as open as the screen it came from. Filters only change what a list shows.
 const LAYERS: [&str; 4] = ["", "ask", "keys", "filters"];
 /// Not even Back: these ask for a decision, and Back is one.
