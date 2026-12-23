@@ -214,7 +214,7 @@ export function mountFolderScan(root) {
     { key: 'ok', kind: 'info', label: t('fs.done', { n: games(job.added) }) },
     { key: 'lib', kind: 'action', chev: true, label: t('fs.library'), run: () => { reset(); set({ overlay: null, screen: 'library' }); } },
     { key: 'other', kind: 'action', chev: true, label: t('fs.other'), run: reset },
-    { key: 'undo', kind: 'action', label: t('fs.undo', { n: games(job.added) }), desc: t('cg.removeHint'), run: undo },
+    { key: 'undo', kind: 'action', label: t('fs.undo', { n: games(job.added) }), desc: t('fs.undoHint'), run: undo },
   ];
 
   function render(animate = false) {
