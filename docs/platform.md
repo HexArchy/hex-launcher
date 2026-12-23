@@ -82,7 +82,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 | Tray / start minimised | ✓ | ◐ needs libayatana-appindicator; GNOME needs the AppIndicator extension | — in Game Mode | ✓ menu bar |
 | Library sync and backups through a cloud folder | ✓ OneDrive first; iCloud for Windows, Dropbox, Google Drive, Nextcloud, Syncthing | ✓ Nextcloud / ownCloud, Syncthing, Dropbox, OneDrive client, mounted drives; no cloud of the system's own | ◐ same, set up in Desktop Mode | ✓ iCloud Drive first; the others in `~/Library/CloudStorage` |
 | Save copies: where games write | ✓ redirected folders from the system | ✓ XDG folders and every Wine / Proton prefix of the game (Steam, Heroic, Lutris), home of a Flatpak or Snap Steam | ✓ | ✓ `~/Library`, bottles |
-| Message box before the window exists (start-up failure, update question) | ✓ | ✓ zenity / kdialog, else a notification (text only) | ◐ same, untested | ✓ system alert |
+| Message box before the window exists (start-up failure, update question) | ✓ | ✓ zenity / kdialog, else a notification (text only) | ◐ texts only: a gamepad cannot answer the box, so the update question waits for Desktop Mode | ✓ system alert |
 | Folder and file dialogs | ✓ | ✓ portal, else a list in the page | ✓ list in the page (Game Mode) | ✓ |
 | Start with the system | ✓ Run key | ✓ `~/.config/autostart/hex-launcher.desktop` | ◐ Desktop Mode | ✓ LaunchAgent `local.hex.launcher` |
 | Moonlight host entry | ✓ Vibepollo / Apollo / Sunshine | ✓ Sunshine (native / AppImage / Flatpak) | ◐ Sunshine if installed | ✓ Sunshine |

@@ -18,7 +18,7 @@ pub enum Role {
 fn programs(s: Source) -> (&'static [&'static str], &'static [&'static str]) {
     match s {
         Source::Steam => {
-            (&["steam.exe", "steamwebhelper.exe", "steam_osx", "steam", "steamwebhelper", "steam helper"], &["steam", "steam.app", "steam.appbundle"])
+            (&["steam.exe", "steamwebhelper.exe", "steam_osx", "steam", "steamwebhelper", "steam helper"], &["steam", ".steam", "steam.app", "steam.appbundle"])
         }
         Source::Epic => {
             (&["epicgameslauncher.exe", "epicwebhelper.exe", "epicgameslauncher", "epicgameslauncher-mac-shipping"], &["epic games", "epic games launcher.app"])
@@ -29,7 +29,7 @@ fn programs(s: Source) -> (&'static [&'static str], &'static [&'static str]) {
         Source::BattleNet => (&["battle.net.exe", "battle.net launcher.exe", "agent.exe", "battle.net"], &["battle.net", "battle.net.app"]),
         Source::Riot => (&["riotclientservices.exe", "riotclientux.exe", "riot client.exe", "riotclientuxrender.exe"], &["riot client"]),
         Source::Xbox => (&["xboxpcapp.exe", "xboxpcappft.exe", "winstore.app.exe"], &["microsoft.gamingapp_", "microsoft.windowsstore_"]),
-        Source::Itch => (&["itch.exe", "itch"], &["itch", "itch.app"]),
+        Source::Itch => (&["itch.exe", "itch"], &["itch", ".itch", "itch.app"]),
         Source::Amazon => (&["amazon games.exe", "amazon games ui.exe"], &["amazon games"]),
         Source::Rockstar => (&["launcher.exe", "launcherpatcher.exe", "socialclubhelper.exe"], &["rockstar games"]),
         // other launchers' libraries and the user's own files have no client that could ask
@@ -118,6 +118,18 @@ mod tests {
         assert_eq!((r.len(), r.get(&1), r.get(&2)), (2, Some(&Role::Client), Some(&Role::Client)));
         assert_eq!(roles(Source::Epic, &ps).into_keys().collect::<Vec<_>>(), [6]);
         assert!(roles(Source::Custom, &ps).is_empty());
+        // Linux: the usual folder, Debian's package, Flatpak; and a game that Steam started
+        let linux = [
+            proc(1, 0, "/home/x/.local/share/Steam/ubuntu12_32/steam"),
+            proc(2, 1, "/home/x/.steam/debian-installation/ubuntu12_64/steamwebhelper"),
+            proc(3, 0, "/home/x/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamrt64/steam"),
+            proc(4, 1, "/home/x/.local/share/Steam/steamapps/common/Fake/steam"),
+            proc(5, 0, "/home/x/.itch/app-26.1.9/itch"),
+        ];
+        let mut pids: Vec<u32> = roles(Source::Steam, &linux).into_keys().collect();
+        pids.sort_unstable();
+        assert_eq!(pids, [1, 2, 3]);
+        assert_eq!(roles(Source::Itch, &linux).into_keys().collect::<Vec<_>>(), [5]);
         let xbox = [proc(1, 0, r"C:\Program Files\WindowsApps\Microsoft.GamingApp_2612.1001_x64__8wekyb3d8bbwe\XboxPcApp.exe")];
         assert_eq!(roles(Source::Xbox, &xbox).len(), 1);
         let mut unknown = ps[0].clone();

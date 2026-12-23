@@ -156,7 +156,13 @@ fn path_of_uri(uri: &str) -> Option<PathBuf> {
 }
 
 /// A box of the desktop (no portal has one); without zenity and kdialog a text at least becomes a notification, a question cannot.
+/// Game Mode: a gamepad cannot answer such a box, so nothing is asked there.
 pub fn message(tone: Tone, ask: bool, text: &str) -> Option<bool> {
+    // without a screen zenity ends as if the box had been read
+    let screen = ["WAYLAND_DISPLAY", "DISPLAY"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()));
+    if !screen || (ask && crate::host::game_mode()) {
+        return None;
+    }
     // a program that could not even start does not count as an answer
     let run = |p: &str, args: &[&str]| {
         crate::linux::which(p)?;

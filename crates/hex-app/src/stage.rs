@@ -771,6 +771,8 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
         // foreground, and a minimised game window
         let (mut known_last, mut iconic_last): (Option<(isize, PreKind)>, Option<isize>) = (None, None);
         let mut keep_at = Instant::now();
+        // a pre-launcher runs, seen at the last scan
+        let mut pre_runs = false;
         let mut last_kind = None;
         let mut last_real: Vec<u32> = Vec::new();
         let mut activate_after = false;
@@ -785,7 +787,8 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
             }
             let (fg, owner) = win::foreground(&app);
             let steam_on = steam.is_some_and(|a| crate::platform::get().steam().running_app() == Some(a));
-            let running_hint = !pids.is_empty() || steam_on;
+            // REDlauncher's folder is not the game's: where nobody says whose window is in front, it needs the screen like the game
+            let running_hint = !pids.is_empty() || steam_on || pre_runs;
             let kind = classify(fg, owner, ours, me, &pids, tracked, running_hint, &mut name_of);
             if last_kind != Some((kind, owner)) {
                 // log only: which window kept the screen up (an anti-cheat launcher, a splash, ours)
@@ -812,6 +815,7 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                 if !pre.is_up() {
                     // REDlauncher and Paradox's launcher run from a folder of their own
                     let mut all = launch.prelauncher_pids(&id);
+                    pre_runs = !all.is_empty();
                     all.extend(&pids);
                     for (w, pid) in win::windows_of(&all) {
                         let name = name_of(pid);
@@ -994,6 +998,9 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
         let mut play = Play::new(limits, steam.is_some());
         let mut front = Front::new(Instant::now());
         let mut front_owner: (u32, bool) = (0, false);
+        // Linux: the screen was given to a window nobody could name, perhaps a pre-launcher's. The user is busy there: no return yet
+        let unnamed = game_hwnd == -1;
+        let (mut pre_at, mut pre_runs) = (Instant::now(), unnamed && !launch.prelauncher_pids(&id).is_empty());
         let recover = loop {
             std::thread::sleep(Duration::from_millis(150));
             if !live() {
@@ -1011,11 +1018,15 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                 steam_seen |= r;
                 r
             });
+            if unnamed && pre_at.elapsed() >= Duration::from_millis(1000) {
+                pre_runs = !launch.prelauncher_pids(&id).is_empty();
+                pre_at = Instant::now();
+            }
             // Steam: RunningAppID once it has been seen; others: the game's processes (by folder), else its exe
             let alive = match steam_alive {
                 Some(r) if steam_seen => r,
                 // a pre-launcher or crash box left open is not the game
-                _ if tracked => pids.iter().any(|&p| !name_of(p).is_some_and(|n| is_prelauncher_exe(&n) || hex_store::prelaunch::is_crash_box(&n))),
+                _ if tracked => pre_runs || pids.iter().any(|&p| !name_of(p).is_some_and(|n| is_prelauncher_exe(&n) || hex_store::prelaunch::is_crash_box(&n))),
                 _ => game_exe.is_some() && exe_alive || game_exe.is_none() && launch.is_active(&id),
             };
             let (fg, owner) = win::foreground(&app);

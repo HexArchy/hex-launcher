@@ -90,6 +90,15 @@ pub(crate) fn free_bytes(path: &Path) -> Result<u64> {
     space(path).map(|s| s.1)
 }
 
+/// May this user make files in the folder? Also no on a file system that is mounted read-only.
+#[allow(unsafe_code, reason = "libc syscalls")]
+pub(crate) fn writable(dir: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return false };
+    // SAFETY: `c` is a valid C string for the whole call.
+    unsafe { libc::access(c.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
+}
+
 /// Total bytes, and those free for this user.
 #[allow(unsafe_code, reason = "libc syscalls")]
 pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
