@@ -179,6 +179,10 @@ pub trait SystemInfo: Send + Sync {
     fn text_scale(&self) -> u32 {
         100
     }
+    /// The user asked the OS for more contrast. `false` where the page finds out by itself (Windows, macOS).
+    fn high_contrast(&self) -> bool {
+        false
+    }
     /// One line for diagnostics ("Windows 11 Pro build 26300", "Ubuntu 24.04 LTS", "macOS 15.2").
     fn os_line(&self) -> String;
     fn free_bytes(&self, path: &Path) -> Result<u64>;

@@ -49,7 +49,11 @@ pub fn parts() -> Parts {
             .iter()
             .map(|&s| Arc::new(FsLocator::new(s, Os::Linux, home.clone(), xdg_config.clone())) as Arc<dyn StoreLocator>)
             .collect(),
-        tray: Support::Partial("needs libayatana-appindicator3; GNOME needs the AppIndicator extension"),
+        tray: if crate::desktop::has_tray() {
+            Support::Partial("needs libayatana-appindicator3; GNOME needs the AppIndicator extension")
+        } else {
+            Support::Unsupported(Reason::MissingDependency)
+        },
     }
 }
 
@@ -75,6 +79,17 @@ pub fn file_uri(p: &Path) -> String {
 impl ProcessLauncher for XdgLauncher {
     fn open_uri(&self, uri: &str) -> Result<()> {
         check_uri(uri)?;
+        // to the Steam whose library Hex shows: the desktop's handler for steam: links may be another installation
+        if uri.to_ascii_lowercase().starts_with("steam:") {
+            if let Some(root) = steam_root() {
+                let mut cmd = crate::stores::steam_command(&root);
+                cmd.push(uri.into());
+                let args: Vec<String> = cmd[1..].iter().map(|a| a.to_string_lossy().into_owned()).collect();
+                if unix::spawn_detached(Path::new(&cmd[0]), &args, None).is_ok() {
+                    return Ok(());
+                }
+            }
+        }
         unix::run_detached("xdg-open", &[OsStr::new(uri)])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
@@ -116,6 +131,75 @@ impl ProcessLauncher for XdgLauncher {
     }
 }
 
+/// The data folder of the Steam in use, links resolved.
+pub fn steam_root() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME").filter(|h| !h.is_empty())?);
+    let (root, _) = crate::stores::data_root(crate::stores::StoreId::Steam, Os::Linux, &home, None, Path::exists)?;
+    Some(std::fs::canonicalize(&root).unwrap_or(root))
+}
+
+fn args_of(dir: &Path) -> Vec<String> {
+    let raw = std::fs::read(dir.join("cmdline")).unwrap_or_default();
+    raw.split(|c| *c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()
+}
+
+fn pids(proc: &Path) -> Vec<(u32, PathBuf)> {
+    let mut v: Vec<(u32, PathBuf)> =
+        std::fs::read_dir(proc).into_iter().flatten().flatten().filter_map(|e| Some((e.file_name().to_str()?.parse().ok()?, e.path()))).collect();
+    v.sort_by_key(|(p, _)| *p);
+    v
+}
+
+/// The client process of the Steam in `root` and its arguments. Not by the pid in `registry.vdf`: a sandbox counts its own pids.
+pub fn steam_client(root: &Path) -> Option<(u32, Vec<String>)> {
+    let p = proc_snapshot(Path::new("/proc")).into_iter().find(|p| p.name == "steam" && p.image.as_ref().is_some_and(|i| i.starts_with(root)))?;
+    Some((p.pid, args_of(&Path::new("/proc").join(p.pid.to_string()))))
+}
+
+/// The game Steam runs now: it wraps every game in `reaper SteamLaunch AppId=N -- ...`. A `reaper` that runs Hex itself (added to
+/// Steam as a non-Steam game) does not count. `RunningAppID` in `registry.vdf` is written late, so it is not asked.
+pub fn steam_running_app() -> Option<u32> {
+    running_app_in(Path::new("/proc"), std::process::id())
+}
+
+/// See [`steam_running_app`]; `proc` and `me` for tests. The game started last wins.
+pub fn running_app_in(proc: &Path, me: u32) -> Option<u32> {
+    // `pid (name with ) in it) S ppid ...`
+    let parent = |pid: u32| -> Option<u32> {
+        let t = std::fs::read_to_string(proc.join(pid.to_string()).join("stat")).ok()?;
+        t.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+    };
+    let above: Vec<u32> = std::iter::successors(Some(me), |p| parent(*p).filter(|p| *p > 1)).take(64).collect();
+    pids(proc)
+        .into_iter()
+        .rev()
+        .filter(|(pid, dir)| !above.contains(pid) && std::fs::read_to_string(dir.join("comm")).is_ok_and(|c| c.trim() == "reaper"))
+        .find_map(|(_, dir)| args_of(&dir).iter().skip_while(|a| *a != "SteamLaunch").find_map(|a| a.strip_prefix("AppId=")?.parse().ok()))
+}
+
+/// The kernel shows a program in Flatpak under the paths of its sandbox, where the private folder `~/.var/app/<id>` is the home
+/// folder. Its cgroup names the app: `.../app-flatpak-com.valvesoftware.Steam-1234.scope`.
+pub fn out_of_flatpak(image: &Path, home: &Path, cgroup: &str) -> Option<PathBuf> {
+    let rel = image.strip_prefix(home).ok().filter(|r| !r.starts_with(".var/app"))?;
+    let scope = cgroup.lines().find_map(|l| l.split_once("app-flatpak-")).map(|(_, s)| s.split(['/', '\n']).next().unwrap_or(s))?;
+    let id = scope.rsplit_once('-')?.0;
+    Some(home.join(".var/app").join(id).join(rel))
+}
+
+/// The image as the install folders of Hex name it: links resolved (`/home` is one on Fedora Atomic), out of the sandbox.
+fn host_image(image: PathBuf, dir: &Path, wine: bool, home: Option<&Path>) -> PathBuf {
+    if let Some(p) = home.filter(|h| image.starts_with(h)).and_then(|h| out_of_flatpak(&image, h, &std::fs::read_to_string(dir.join("cgroup")).ok()?)) {
+        if p.exists() {
+            return p;
+        }
+    }
+    if wine {
+        std::fs::canonicalize(&image).unwrap_or(image)
+    } else {
+        image
+    }
+}
+
 /// Wine / Proton keep the Windows program in argv[0] (`Z:\home\u\Games\x\game.exe`, `C:\Program Files\x\game.exe`) while
 /// `/proc/<pid>/exe` is the wine preloader. `Z:` is the whole Unix file system in every Wine prefix.
 pub fn wine_image(argv0: &str) -> Option<PathBuf> {
@@ -138,6 +222,7 @@ fn is_wine_loader(name: &str) -> bool {
 /// One pass over `/proc` (any root for tests). Never opens a process: only reads `comm`, `cmdline` and the `exe` link.
 pub fn proc_snapshot(root: &Path) -> Vec<ProcInfo> {
     let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
+    let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
     let mut out: Vec<ProcInfo> = rd
         .flatten()
         .filter_map(|e| {
@@ -149,6 +234,7 @@ pub fn proc_snapshot(root: &Path) -> Vec<ProcInfo> {
             let exe_name = exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
             let wine = exe_name.as_deref().is_some_and(is_wine_loader) || comm.to_ascii_lowercase().ends_with(".exe");
             let image = if wine { argv0.as_deref().and_then(wine_image).or(exe) } else { exe };
+            let image = image.map(|i| host_image(i, &dir, wine, home.as_deref()));
             let name =
                 image.as_ref().and_then(|p| p.to_string_lossy().rsplit(['/', '\\']).next().map(str::to_string)).filter(|n| !n.is_empty()).unwrap_or(comm);
             (!name.is_empty()).then_some(ProcInfo { pid, name, image })
@@ -164,7 +250,8 @@ pub struct NotifySend;
 
 impl Notifier for NotifySend {
     fn support(&self) -> Support {
-        if which("notify-send").is_some() {
+        // nothing shows them over the one window of Game Mode
+        if which("notify-send").is_some() && !crate::host::game_mode() {
             Support::Full
         } else {
             Support::Unsupported(Reason::MissingDependency)
@@ -194,7 +281,7 @@ impl Elevation for Pkexec {
         if !exe.is_absolute() {
             return Err(PlatformError::Invalid("pkexec needs an absolute program path".into()));
         }
-        let st = std::process::Command::new("pkexec").arg(exe).args(args).status()?;
+        let st = crate::host::host_command("pkexec").arg(exe).args(args).status()?;
         Ok(st.code().unwrap_or(-1))
     }
 }
@@ -231,6 +318,12 @@ impl SystemInfo for LinuxSystem {
             Ok(k) => format!("{name} (kernel {})", k.trim()),
             Err(_) => name,
         }
+    }
+    fn text_scale(&self) -> u32 {
+        crate::desktop::text_scale()
+    }
+    fn high_contrast(&self) -> bool {
+        crate::desktop::high_contrast()
     }
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)
@@ -293,6 +386,39 @@ mod tests {
         assert_eq!(p[1].image.as_deref(), Some(Path::new("/home/u/Games/Hades/Hades.exe")));
         assert_eq!(p[2].name, "kworker");
         assert!(p[2].image.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_sandboxed_game_is_found_in_its_real_folder() {
+        let cg = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-com.valvesoftware.Steam-4242.scope\n";
+        let see = |p: &str, cg: &str| out_of_flatpak(Path::new(p), Path::new("/home/u"), cg);
+        assert_eq!(
+            see("/home/u/.local/share/Steam/steamapps/common/X/x", cg).unwrap(),
+            Path::new("/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/X/x")
+        );
+        assert_eq!(see("/run/media/u/SD/x", cg), None);
+        assert_eq!(see("/home/u/.var/app/com.valvesoftware.Steam/x", cg), None);
+        assert_eq!(see("/home/u/x", "0::/user.slice/session-2.scope\n"), None);
+    }
+
+    #[test]
+    fn the_running_steam_game_is_not_hex_itself() {
+        let root = std::env::temp_dir().join(format!("hexplat-reaper-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mk = |pid: u32, ppid: u32, comm: &str, cmd: &str| {
+            let d = root.join(pid.to_string());
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("comm"), comm).unwrap();
+            std::fs::write(d.join("cmdline"), cmd.replace(' ', "\0")).unwrap();
+            std::fs::write(d.join("stat"), format!("{pid} (a ) b) S {ppid} 1 1 0")).unwrap();
+        };
+        mk(10, 1, "steam\n", "steam -silent");
+        mk(20, 10, "reaper\n", "/s/ubuntu12_32/reaper SteamLaunch AppId=3000000000 -- hex");
+        mk(21, 20, "hex-launcher\n", "hex");
+        assert_eq!(running_app_in(&root, 21), None);
+        mk(30, 10, "reaper\n", "/s/ubuntu12_32/reaper SteamLaunch AppId=1145360 -- game AppId=7");
+        assert_eq!(running_app_in(&root, 21), Some(1145360));
         let _ = std::fs::remove_dir_all(&root);
     }
 

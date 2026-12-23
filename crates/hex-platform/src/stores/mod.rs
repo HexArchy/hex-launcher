@@ -187,11 +187,35 @@ pub fn clients(store: StoreId, os: Os, home: &Path) -> Vec<(PathBuf, InstallVari
     }
 }
 
+/// The data folder in use: the first candidate with a marker. Two Steams (a distribution package and a Flatpak) may both be there:
+/// the one somebody signed in to wins, so everything in Hex talks to the same one.
+pub fn data_root(store: StoreId, os: Os, home: &Path, xdg_config: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<(PathBuf, InstallVariant)> {
+    let marks = marker(store);
+    let mut found = candidates(store, os, home, xdg_config);
+    found.retain(|(p, _)| marks.is_empty() || marks.iter().any(|m| exists(&p.join(m))));
+    let used = |p: &Path| store == StoreId::Steam && exists(&p.join("config").join("loginusers.vdf"));
+    let at = found.iter().position(|(p, _)| used(p)).unwrap_or(0);
+    (at < found.len()).then(|| found.swap_remove(at))
+}
+
+/// The program (and its first arguments) of the Steam whose data folder is `root` on Linux.
+pub fn steam_command(root: &Path) -> Vec<std::ffi::OsString> {
+    let s = root.to_string_lossy().replace('\\', "/");
+    if s.contains("/.var/app/com.valvesoftware.Steam/") {
+        return ["flatpak", "run", "com.valvesoftware.Steam"].map(Into::into).to_vec();
+    }
+    if s.contains("/snap/steam/") {
+        return ["snap", "run", "steam"].map(Into::into).to_vec();
+    }
+    let script = root.join("steam.sh");
+    let on_path = std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("steam").is_file()));
+    vec![if !on_path && script.is_file() { script.into_os_string() } else { "steam".into() }]
+}
+
 /// Pure decision over an `exists` probe: first candidate with a marker wins; otherwise a client alone counts.
 pub fn locate_with(store: StoreId, os: Os, home: &Path, xdg_config: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<StoreInstall> {
     let client = clients(store, os, home).into_iter().find(|(p, _)| exists(p));
-    let marks = marker(store);
-    let root = candidates(store, os, home, xdg_config).into_iter().find(|(p, _)| marks.is_empty() || marks.iter().any(|m| exists(&p.join(m))));
+    let root = data_root(store, os, home, xdg_config, &exists);
     match (root, client) {
         (Some((root, variant)), client) => Some(StoreInstall { store, root: Some(root), client: client.map(|c| c.0), variant }),
         (None, Some((client, variant))) => Some(StoreInstall { store, root: None, client: Some(client), variant }),
@@ -270,6 +294,19 @@ mod tests {
         assert_eq!(i.variant, InstallVariant::Flatpak);
         // an empty leftover folder without steamapps does not count
         assert!(locate_with(StoreId::Steam, Os::Linux, home, None, probe(&["/home/u/.local/share/Steam"])).is_none());
+    }
+
+    #[test]
+    fn of_two_steams_the_signed_in_one_is_used() {
+        let (home, flat) = (Path::new("/home/u"), "/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam");
+        let (native, flat_apps, users) = ("/home/u/.local/share/Steam/steamapps", format!("{flat}/steamapps"), format!("{flat}/config/loginusers.vdf"));
+        let i = locate_with(StoreId::Steam, Os::Linux, home, None, probe(&[native, &flat_apps])).unwrap();
+        assert_eq!(i.variant, InstallVariant::Native);
+        let i = locate_with(StoreId::Steam, Os::Linux, home, None, probe(&[native, &flat_apps, &users])).unwrap();
+        assert_eq!(i.variant, InstallVariant::Flatpak);
+        assert_eq!(steam_command(&i.root.unwrap())[0], "flatpak");
+        assert_eq!(steam_command(Path::new("/home/u/snap/steam/common/.local/share/Steam"))[0], "snap");
+        assert_eq!(steam_command(Path::new("/nowhere/Steam")), ["steam"]);
     }
 
     #[test]
