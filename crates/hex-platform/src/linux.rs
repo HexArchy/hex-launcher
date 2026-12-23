@@ -52,6 +52,8 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(LinuxDialogs),
         clipboard: Arc::new(LinuxClipboard),
         windows: Arc::new(crate::clientwin_linux::X11Windows),
+        pads: Arc::new(crate::padread_linux::JoystickPads),
+        pointer: Arc::new(crate::pointer_linux::XtestPointer),
         lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         moonlight: Arc::new(LinuxMoonlight { home: home.clone(), xdg_config: xdg_config.clone() }),

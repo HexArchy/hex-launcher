@@ -24,6 +24,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
   (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients and their installers; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
+  `PadReader` (`padread.rs`: buttons and sticks while another program is in front) and `PointerControl` (`pointer.rs`: pointer, click, wheel, Escape, on-screen keyboard; it sends what it is told, `hex-app/src/padmouse` decides when),
   `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login).
   The tray is Tauri's own and is reported only as a support level.
 - **Typed "not here".** Every trait except `SteamClient` has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
@@ -65,6 +66,8 @@ What `support()` answers (Windows: `Full` for all of them):
 | `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
 | `clipboard` | Partial with `wl-copy` (Wayland) or `xclip` (X11): a picture as PNG, other files as their address; else, and in Game Mode, `MissingDependency` | Full |
 | `clientWindows` | Full on X11 (Partial when the window manager lists no windows), Unsupported elsewhere | Partial: the whole app |
+| `padReader` | Full: `/dev/input/js*` | Full: GameController, also in the background while a session is open |
+| `pointer` | Full on X11 (XTEST), Unsupported on Wayland and in Game Mode; the keyboard is `onboard` or `florence` when installed | Partial: needs the Accessibility permission; Keyboard Viewer |
 | `tray` | Partial; Unsupported in Game Mode | Full |
 | `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
 | `streamClient` | Full: PATH, Flatpak, Snap; `Moonlight.conf` | Full: `/Applications`; the preferences file |
@@ -104,6 +107,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
 | Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
 | Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
+| The pad as a mouse in a store's window | ✓ `SendInput`, touch keyboard; not in windows with administrator rights. XInput pads, DualSense, DualShock 4, Switch Pro | ◐ X11 only | — Game Mode (Steam Input does it) | ◐ after the Accessibility permission |
 | Gallery: copy a picture to the clipboard | ✓ | ✓ with `wl-clipboard` or `xclip` installed; without them the menu does not offer it | ✓ same (Desktop Mode) | ✓ |
 | MCP server for AI assistants | ✓ | — | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
@@ -187,7 +191,8 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | Capability or condition | What happens in the UI |
 |---|---|
 | `display_info` finds no HDR and at most one mode (always without `displayControl`) | the "Экран" section of "Управление игрой" and `menu.display` disappear |
-| `gamepad` unsupported (`features.haptics`) | the whole section Settings > Геймпад hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
+| `gamepad` unsupported (`features.haptics`) | the vibration row in Settings > Геймпад hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
+| `pointer`, `padReader` or `clientWindows` unsupported (`pad_mouse_view.usable`) | the row "Геймпад вместо мыши" hides, and a store's question says that its window needs a mouse |
 | `notifier` unsupported | the "Уведомления системы" toggle hides (the notification centre stays) |
 | `tray` unsupported, or no tray on this desktop | the tray toggle hides |
 | `phone` false (no secret store) | the Phone row in Settings hides |

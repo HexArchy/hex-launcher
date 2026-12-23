@@ -34,6 +34,7 @@ mod media;
 mod mods;
 mod news;
 mod notify;
+mod padmouse;
 mod phone;
 mod platform;
 mod prepare;
@@ -744,6 +745,9 @@ fn main() {
             social::social_set,
             haptics::haptic,
             haptics::haptic_status,
+            padmouse::pad_mouse_view,
+            padmouse::pad_mouse_ask,
+            padmouse::pad_is_ours,
             vibepollo::vibepollo_status,
             vibepollo::vibepollo_add,
             vibepollo::vibepollo_remove,

@@ -96,6 +96,10 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
     // design-time: #nopad = no pad Hex can drive itself, #xpad = an Xbox pad; the page falls back to the Gamepad API on false
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
     mac_pads: async () => (flag('macos') && !flag('nopad') ? [{ name: 'Xbox Wireless Controller', battery: 80, charging: false }, { name: 'DualSense Wireless Controller', battery: 35, charging: true }] : []),
+    // design-time: #nopadmouse = not possible here (Wayland), #macos&noax = the permission is missing
+    pad_mouse_view: async () => { const usable = !flag('nopadmouse'), allowed = usable && !flag('noax'); return { usable, allowed, ready: allowed && getSettings().padMouse }; },
+    pad_mouse_ask: async () => {},
+    pad_is_ours: async () => true,
     haptic_status: async () => (flag('nopad') ? [] : flag('xpad') ? [{ kind: 'xbox', conn: '' }] : [{ kind: 'dualsense', conn: 'usb' }]),
   };
 }

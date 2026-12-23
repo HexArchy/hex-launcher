@@ -240,6 +240,12 @@ impl LaunchService {
         !lock(&self.active).is_empty()
     }
 
+    /// Whether a launched game's own processes run right now (a launch that still waits for its store is not a running game).
+    pub fn any_running(&self) -> bool {
+        let ids: Vec<String> = lock(&self.active).iter().cloned().collect();
+        ids.iter().any(|id| !self.game_pids(id).is_empty())
+    }
+
     /// Pids of the processes `quit_game` would touch right now (empty when the game is not active).
     pub fn game_pids(&self, game_id: &str) -> Vec<u32> {
         if !self.is_active(game_id) {

@@ -18,7 +18,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
-    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: 'auto', padDeadZone: 15, padMouse: true, lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null,
     homeRows: [], homePins: [],
   },
   components: {},      // id -> ComponentInfo
@@ -81,6 +81,8 @@ export const state = {
   env: null,           // get_environment
   scanFailed: false,
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
+  padSwap: false,      // "yes" is the right button on the pad in use
+  padMouse: false,     // the pad works as a mouse in a store's window (js/pads.js)
   padKind: 'xbox',     // controller family of the active pad: ps | xbox | switch | generic (button glyphs)
   accounts: [],
   accLost: null,       // true: the account list could not be read and there is none to show; null: not asked yet

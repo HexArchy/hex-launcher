@@ -9,7 +9,7 @@ import { state, set, gameById, subscribe } from '../state.js';
 import { t } from '../i18n.js';
 import { pickHero, devW } from './art.js';
 import { hintNode } from './glyphs.js';
-import { promptTitle } from '../prompts.js';
+import { promptTitle, padText } from '../prompts.js';
 import { sourceShort, fmtDur } from '../util.js';
 import { toast } from './toast.js';
 
@@ -153,7 +153,7 @@ export async function openStage(game, { phase = () => 'start', from = '' } = {})
   const glow = h('i', { class: 'stage-glow' });
   const status = h('span', { class: 'stage-status' }, statusText(game, phase()));
   const load = h('div', { class: 'stage-load' }, h('div', { class: 'stage-bar' }, h('i')), status);
-  const showIt = h('button', { type: 'button', onclick: () => stageCommand('accept') }), padNote = h('span', { class: 'stage-pad' }, t('pr.pad'));
+  const showIt = h('button', { type: 'button', onclick: () => stageCommand('accept') }), padNote = h('span', { class: 'stage-pad' });
   const asks = h('div', { class: 'stage-actions', hidden: true }, showIt, padNote);
   load.append(asks);
   const hint = h('button', { class: 'stage-hint', type: 'button', onclick: () => leave() });
@@ -186,6 +186,7 @@ export async function openStage(game, { phase = () => 'start', from = '' } = {})
     hint.replaceChildren(hintNode('back', 'stage.back', mode, state.padKind));
     asks.hidden = !s.pre;
     padNote.hidden = mode !== 'pad';
+    if (s.pre) padNote.textContent = padText(s.pre);
     if (s.pre) { showIt.replaceChildren(hintNode('accept', 'pr.show', mode, state.padKind)); hint.classList.add('on'); }
   };
   paintHint();
