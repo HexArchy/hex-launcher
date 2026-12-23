@@ -19,7 +19,7 @@ impl hex_platform::Sealer for Plain {
 
 struct Folder(PathBuf);
 impl Folder {
-    fn of_0_4_9(name: &str) -> Folder {
+    fn of(fixture: &str, name: &str) -> Folder {
         fn copy(from: &Path, to: &Path) {
             std::fs::create_dir_all(to).unwrap();
             for e in std::fs::read_dir(from).unwrap().flatten() {
@@ -33,7 +33,7 @@ impl Folder {
         }
         let d = std::env::temp_dir().join(format!("hex-test-upgrade-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/0.4.9"), &d);
+        copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(fixture), &d);
         Folder(d)
     }
     fn start(&self) -> Opened {
@@ -140,7 +140,7 @@ fn check(d: &Folder, o: &Opened) {
 
 #[test]
 fn everything_of_0_4_9_is_there_and_starting_changes_no_file() {
-    let d = Folder::of_0_4_9("start");
+    let d = Folder::of("0.4.9", "start");
     let before = d.files();
     for _ in 0..2 {
         check(&d, &d.start());
@@ -156,7 +156,7 @@ fn everything_of_0_4_9_is_there_and_starting_changes_no_file() {
 
 #[test]
 fn the_first_scan_after_the_update_announces_and_shows_nothing_by_itself() {
-    let d = Folder::of_0_4_9("scan");
+    let d = Folder::of("0.4.9", "scan");
     let mut seen = None;
     for _ in 0..2 {
         let o = d.start();
@@ -174,4 +174,45 @@ fn the_first_scan_after_the_update_announces_and_shows_nothing_by_itself() {
         assert!(seen.is_none_or(|s| s == files), "the second start changes nothing");
         seen = Some(files);
     }
+}
+
+/// `0.4.9-after-newer`: this version filled the folder of the first fixture further (Xbox and itch games, a rating, a note, a name, a
+/// smart collection, a split and a joined game, one sync), then 0.4.9 opened it, scanned, made Bought Later a favourite, changed the
+/// theme and saved both files.
+#[test]
+fn a_visit_to_0_4_9_loses_nothing_and_does_not_look_like_deletions_to_sync() {
+    use hex_store::libsync::run;
+    let d = Folder::of("0.4.9-after-newer", "back");
+    let o = d.start();
+    let st = o.store.lock().unwrap();
+    let tile = |id: &str| st.tile(id).unwrap_or_else(|| panic!("{id} is gone"));
+    assert_eq!((tile("steam:10").rating, st.note("steam:10").unwrap().as_deref()), (Some(5), Some("a note")));
+    assert_eq!(st.shown_title("epic:Moth").as_deref(), Some("My Moth"));
+    assert!(tile("steam:20").hidden && tile("steam:20").copies.len() == 2 && tile("itch:7").favorite);
+    assert_eq!((tile("steam:30").copies.len(), tile("epic:Moth").copies.len(), st.smart_collections().len()), (0, 2, 1));
+    let s = st.settings();
+    assert_eq!((s.disabled_sources, s.launcher), (vec![Source::Riot, Source::Rockstar], Some(Source::Itch)));
+    assert_eq!((s.home_pins, s.text_size.as_str(), s.theme.as_str()), (vec!["itch:7".to_string()], "large", "graphite"));
+
+    // sync: the library it knows is the one from before the visit
+    let after = st.library_value().unwrap();
+    let mut before = after.clone();
+    before["user"]["steam:40"]["favorite"] = false.into();
+    before.as_object_mut().unwrap().remove("syncRev");
+    let (groups, now) = (st.copy_groups(), 1_800_000_000_000);
+    let known = run(&before, None, &[], &groups, "this", now).replica;
+    let next = run(&after, Some(&known), &[], &groups, "this", now + 1000);
+    let empty = serde_json::json!({ "user": {}, "collections": [], "custom": {}, "artLinks": {}, "scanned": {} });
+    let other = run(&empty, None, &[next.replica.doc], &[], "other", now + 2000).library.unwrap();
+    // its joined copy gets the favourite too, as a click in this version would have done
+    let mut user = after["user"].clone();
+    user["epic:Moth"]["favorite"] = true.into();
+    assert_eq!(next.library.unwrap()["user"], user);
+    for (id, u) in user.as_object().unwrap() {
+        for k in ["favorite", "hidden", "status", "rating", "note", "collections", "playtimeSecs"] {
+            let set = |v: &serde_json::Value| Some(v.clone()).filter(|v| !matches!(v.to_string().as_str(), "null" | "false" | "0" | "[]"));
+            assert_eq!(set(&other["user"][id][k]), set(&u[k]), "{id} {k}");
+        }
+    }
+    assert_eq!((&other["collections"], other["smartCollections"]["items"].as_array().map(Vec::len)), (&after["collections"], Some(1)));
 }
