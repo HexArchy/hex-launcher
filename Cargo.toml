@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-shop", "crates/hex-addons", "crates/hex-app", "crates/hex-e2e", "crates/hex-perf", "crates/hex-mcp", "crates/hex-mcp-dev", "crates/hex-platform", "crates/hex-downloads", "crates/hex-setup", "crates/hex-phone"]
+members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-shop", "crates/hex-addons", "crates/hex-addon-cli", "crates/hex-app", "crates/hex-e2e", "crates/hex-perf", "crates/hex-mcp", "crates/hex-mcp-dev", "crates/hex-platform", "crates/hex-downloads", "crates/hex-setup", "crates/hex-phone"]
 
 [workspace.package]
 version = "0.4.9"

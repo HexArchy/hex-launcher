@@ -1,13 +1,13 @@
 // The PS5-style row list shared by Settings and the game "Управление игрой" screen: keyed rows that are patched in place
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
-// kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | head (section title, not focusable) | block (an element of the page's own, `node`, always the same one; not focusable).
+// kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | card (what the page is about: picture, label, desc; not focusable) | head (section title, not focusable) | block (an element of the page's own, `node`, always the same one; not focusable).
 import { h, ico, enter } from '../dom.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
 import { reveal } from '../nav.js';
 
 const COLS = 4;   // tiles in a row (css/settings.css .st-list.tiled)
-const focusable = (r) => r.kind !== 'block' && r.kind !== 'info' && r.kind !== 'status' && r.kind !== 'head';
+const focusable = (r) => r.kind !== 'block' && r.kind !== 'info' && r.kind !== 'card' && r.kind !== 'status' && r.kind !== 'head';
 
 let filter = null;
 /** Rows left out everywhere. The public demo uses it for what a web page cannot do (site/demo/demo/pc.js). */
@@ -41,7 +41,7 @@ export function createRows(list) {
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
     const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.icon ? 'ic:' + r.icon : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
-    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : h('img', { class: 'st-thumb', src: r.thumb, alt: '', dataset: { shape: r.shape || '' } }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true' }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
+    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : h('img', { class: 'st-thumb', src: r.thumb, alt: '', dataset: { shape: r.shape || '' } }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true', dataset: { shape: r.shape || '' } }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
     el.querySelector('.st-more').hidden = !r.more;   // a "…" at the right edge: the row's own menu (also X / the menu key)
@@ -96,6 +96,7 @@ export function createRows(list) {
     },
     /** Move / accept; false for anything else. */
     command(cmd) {
+      if (!fIdx.length) return ['up', 'down', 'first', 'last', 'pageLeft', 'pageRight', 'accept'].includes(cmd);   // a page that is still loading
       if (tiles && (cmd === 'up' || cmd === 'down' || cmd === 'left' || cmd === 'right' || cmd === 'pageRight')) {
         const last = Math.floor((tiles - 1) / COLS) * COLS;   // where the last row of tiles starts
         if (fi < tiles) {
