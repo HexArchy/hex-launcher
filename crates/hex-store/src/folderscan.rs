@@ -109,6 +109,8 @@ pub struct Known {
     pub custom: Vec<String>,
     /// Folders to leave out (already offered), used by the background check ([`path_key`]).
     pub ignore: HashSet<String>,
+    /// Folders to look at last (offered before): a capped search then gets further each time ([`path_key`]).
+    pub last: HashSet<String>,
 }
 
 pub type Versions<'a> = &'a dyn Fn(&Path) -> (Option<String>, Option<String>);
@@ -918,7 +920,7 @@ pub fn scan(root: &Path, known: &Known, lim: &Limits, versions: Versions, cancel
             top_exes.push(e.path());
         }
     }
-    dirs.sort_by_key(|d| lower_name(d));
+    dirs.sort_by_key(|d| (known.last.contains(&path_key(d)), lower_name(d)));
     top_exes.sort();
 
     // the user may have picked one game's folder

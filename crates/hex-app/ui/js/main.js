@@ -28,6 +28,7 @@ import { mountFriends } from './views/friends.js';
 import { mountManage } from './views/manage.js';
 import { mountArtPick } from './views/artpick.js';
 import { mountCustomDrop } from './custom.js';
+import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { mountInput } from './input.js';
@@ -77,8 +78,9 @@ async function boot() {
   const friends = mountFriends($('friends'));
   const manage = mountManage($('manage'));
   const artpick = mountArtPick($('artpick'));
+  const folderscan = mountFolderScan($('folderscan'));
   mountCustomDrop();
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, folderscan });
   mountHints($('hints'));
   mountQuiet();
 

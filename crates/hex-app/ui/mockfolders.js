@@ -1,0 +1,94 @@
+// Mock of the folder scan (see crates/hex-app/src/folderscan.rs). Everything is made up; no folder is read.
+// Design-time: #folders[/review] with &fsslow (a long search), &fsempty (nothing found), &fsgone (the drive went away), &fsfirst (no remembered folders).
+const H = location.hash;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// folder, title, programs, sure, why, has a picture
+const SAMPLE = [
+  ['Hollow Knight', 'Hollow Knight', ['Hollow Knight.exe'], 'high', null, 1],
+  ['Hades II (v1.0) [GOG]', 'Hades II', ['Hades2.exe', 'x64Vk\\Hades2.exe'], 'high', null, 1],
+  ['Stardew_Valley_1.6.15', 'Stardew Valley', ['Stardew Valley.exe'], 'high', null, 1],
+  ['The Witcher 3 Wild Hunt', 'The Witcher 3: Wild Hunt', ['bin\\x64\\witcher3.exe', 'bin\\x64_dx12\\witcher3.exe', 'REDprelauncher.exe'], 'high', null, 1],
+  ['Disco Elysium', 'Disco Elysium', ['disco.exe'], 'high', null, 1],
+  ['Космические рейнджеры HD', 'Космические рейнджеры HD', ['Rangers.exe'], 'medium', 'name', 0],
+  ['STALKER', 'S.T.A.L.K.E.R.: Shadow of Chernobyl', ['bin\\XR_3DA.exe'], 'medium', 'name', 1],
+  ['Tyrian 2000', 'Tyrian 2000', ['DOSBOX\\dosbox.exe'], 'low', 'args', 0, '-conf "dosbox_tyrian.conf" -c exit'],
+  ['Two Doors', 'Two Doors', ['alpha.exe', 'omega.exe'], 'low', 'several', 0],
+  ['Old Launcher Game', 'Old Launcher Game', ['Start_launcher.exe'], 'low', 'launcher', 0],
+  ['Utilities', 'Utilities', ['cpuview.exe', 'gpuview.exe'], 'low', 'notGame', 0],
+];
+
+export function makeFolderCommands({ games, emit, art, library, NOW }) {
+  const idle = () => ({ phase: 'idle', root: '', done: 0, total: 0, rows: [], skipped: {}, capped: null, error: null, added: 0 });
+  let folders = H.includes('fsfirst') ? [] : [
+    { path: 'D:\\Games', lastScan: NOW - 6 * 86400, missing: false, fresh: 3 },
+    { path: 'F:\\Old games', lastScan: NOW - 90 * 86400, missing: true, fresh: 0 },
+  ];
+  let job = idle(), run = 0, ids = [], n = 0;
+  const copy = () => structuredClone(job);
+  const tick = () => emit('folder-scan', { phase: job.phase, done: job.done, total: job.total });
+
+  async function scan(my) {
+    const total = 42;
+    for (let i = 0; i <= total; i++) {
+      await sleep(H.includes('fsslow') ? 900 : 25);
+      if (my !== run) return;
+      job.done = i; job.total = total; tick();
+    }
+    const none = H.includes('fsempty') || H.includes('fsgone');
+    job.rows = none ? [] : SAMPLE.map(([dir, title, programs, sure, why, , args], id) => ({
+      id, title, dir: job.root + '\\' + dir, programs: [...programs], pick: 0, args: args || '', sure, why, edited: false, before: false, on: sure !== 'low', image: null,
+    }));
+    job.error = H.includes('fsgone') ? 'missing' : null;
+    job.skipped = { launcher: 4, added: 2, installer: 1, empty: 3, links: 0, unreadable: 0 };
+    job.phase = 'review'; tick();
+    for (const r of job.rows) {
+      if (!SAMPLE[r.id][5]) continue;
+      await sleep(120);
+      if (my !== run) return;
+      r.image = art(460, 215, r.id + 2, r.title); tick();
+    }
+  }
+
+  return {
+    folder_list: async () => structuredClone(folders),
+    folder_forget: async ({ path }) => { folders = folders.filter((f) => f.path !== path); },
+    folder_pick: async () => 'D:\\Games',
+    folder_scan_start: async ({ path }) => {
+      if (folders.some((f) => f.path === path && f.missing)) throw 'missing';
+      job = { ...idle(), phase: 'scan', root: path };
+      scan(++run);
+      return copy();
+    },
+    folder_scan_state: async () => copy(),
+    folder_scan_cancel: async () => { run++; job = idle(); },
+    folder_scan_edit: async ({ id, title, program, path }) => {
+      const r = job.rows.find((x) => x.id === id); if (!r) throw 'unknown row';
+      if (title) r.title = title;
+      if (path) { r.programs.push(path); r.pick = r.programs.length - 1; }
+      if (program != null) r.pick = program;
+      r.edited = true;
+      return structuredClone(r);
+    },
+    folder_scan_add: async ({ ids: want }) => {
+      const rows = job.rows.filter((r) => want.includes(r.id));
+      ids = rows.map((r) => {
+        const id = 'custom:f' + (++n);
+        games.push({ id, source: 'custom', title: r.title, installed: true, installDir: r.dir, sizeBytes: null, playtimeSecs: 0, lastPlayed: null, cover: null, hero: null, logo: null, icon: null,
+          favorite: false, hidden: false, exeHint: r.programs[r.pick].split('\\').pop(), owned: true, status: null, collections: [], addedAt: NOW });
+        return id;
+      });
+      folders = [{ path: job.root, lastScan: NOW, missing: false, fresh: 0 }, ...folders.filter((f) => f.path !== job.root)];
+      job = { ...job, phase: 'done', rows: [], added: ids.length };
+      emit('library-changed', library());
+      return { added: ids.length, existing: 0, failed: [] };
+    },
+    folder_scan_undo: async () => {
+      const gone = ids.length;
+      for (const id of ids) { const i = games.findIndex((g) => g.id === id); if (i >= 0) games.splice(i, 1); }
+      ids = []; job.added = 0;
+      emit('library-changed', library());
+      return gone;
+    },
+  };
+}

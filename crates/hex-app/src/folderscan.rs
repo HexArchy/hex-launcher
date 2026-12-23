@@ -217,7 +217,7 @@ fn known(app: &AppHandle) -> CmdResult<Known> {
     let state = app.state::<AppState>();
     let st = state.store.lock().map_err(err)?;
     let keys = |v: Vec<PathBuf>| v.iter().map(|p| path_key(p)).filter(|k| k.len() > 3).collect();
-    Ok(Known { store_dirs: keys(st.store_install_dirs()), custom: keys(st.custom_targets()), ignore: HashSet::new() })
+    Ok(Known { store_dirs: keys(st.store_install_dirs()), custom: keys(st.custom_targets()), ..Known::default() })
 }
 
 /// Looks for new games in the remembered folders. Adds nothing; `tell` puts a note into the notification centre.
@@ -423,7 +423,7 @@ pub fn folder_scan_start(app: AppHandle, path: String) -> CmdResult<ScanState> {
     let root_key = path_key(&root);
     let offered: HashSet<String> =
         file.folders.into_iter().find(|f| path_key(Path::new(&f.path)) == root_key).map(|f| f.offered.into_iter().collect()).unwrap_or_default();
-    let known = known(&app)?;
+    let known = Known { last: offered.clone(), ..known(&app)? };
     let cancel = Arc::new(AtomicBool::new(false));
     let (ticket, first) = {
         let mut j = locked(&JOB);

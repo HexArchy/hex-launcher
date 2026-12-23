@@ -111,7 +111,7 @@ fn folders_that_are_not_offered() {
         "Setups/setup_hades_1.38.exe|Setups/setup_hades_1.38-1.bin|Pictures/a.png|SteamLibrary/steamapps/common/Portal/portal.exe|\
          Fortnite/.egstore/a|Fortnite/Fortnite.exe|FC 25/__installer/installerdata.xml|FC 25/FC25.exe|Known/bin/known.exe|Mine/mine.exe|Fine/Fine.exe",
     );
-    let known = Known { store_dirs: vec![path_key(&t.0.join("Known"))], custom: vec![path_key(&t.0.join("Mine").join("mine.exe"))], ignore: HashSet::new() };
+    let known = Known { store_dirs: vec![path_key(&t.0.join("Known"))], custom: vec![path_key(&t.0.join("Mine").join("mine.exe"))], ..Known::default() };
     let r = run(&t.0, &known);
     assert_eq!(r.found.iter().map(|f| f.title.as_str()).collect::<Vec<_>>(), ["Fine"]);
     assert_eq!(r.skipped, Skipped { launcher: 4, added: 1, installer: 1, empty: 1, links: 0, unreadable: 0 });
