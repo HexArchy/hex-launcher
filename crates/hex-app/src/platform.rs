@@ -46,6 +46,8 @@ pub struct Features {
     pub accounts: bool,
     /// Steam account switching.
     pub steam_switch: bool,
+    /// The system can show a dialog to choose a file or a folder (not in Steam Deck's Game Mode).
+    pub dialogs: bool,
 }
 
 /// Pure: the answer for a platform value (tests build it from fakes).
@@ -65,6 +67,7 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
         windows_games: windows,
         accounts: usable(Capability::SecretStore),
         steam_switch: true,
+        dialogs: usable(Capability::Dialogs),
     };
     let mut caps = caps;
     if windows {

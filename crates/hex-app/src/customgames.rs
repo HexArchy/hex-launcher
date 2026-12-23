@@ -4,6 +4,7 @@
 //! Nothing is run here. A custom game starts through the normal launch service (`commands::play_impl`).
 
 use crate::state::AppState;
+use hex_platform::desk::Files;
 use hex_store::artlink::{self, Candidate};
 use hex_store::custom::{self, Resolved};
 use hex_store::steamart::{Fetcher, HttpFetcher};
@@ -215,7 +216,7 @@ pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
     });
 }
 
-/// The Windows "Open" dialog for a game file. `None` when the user cancels.
+/// The system dialog for a game file. `None` when the user cancels.
 #[tauri::command]
 pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> CmdResult<Option<String>> {
     let picked = pick_file(&app, title, filter, Files::Games).await?;
@@ -225,74 +226,10 @@ pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> Cm
     Ok(picked)
 }
 
-/// What the system dialog offers.
-#[derive(Clone, Copy)]
-pub(crate) enum Files {
-    Games,
-    Pictures,
-}
-
 pub(crate) async fn pick_file(app: &AppHandle, title: String, filter: String, files: Files) -> CmdResult<Option<String>> {
-    let hwnd = crate::folderpick::owner(app);
-    tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter, files)).await.map_err(err)
-}
-
-#[cfg(windows)]
-#[allow(unsafe_code, reason = "Win32 Open dialog")]
-fn open_dialog(hwnd: isize, title: &str, filter: &str, files: Files) -> Option<String> {
-    use windows_sys::Win32::UI::Controls::Dialogs::{
-        GetOpenFileNameW, OFN_DONTADDTORECENT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NODEREFERENCELINKS, OFN_PATHMUSTEXIST, OPENFILENAMEW,
-    };
-    let clean = |s: &str| s.replace('\0', " ");
-    // "label\0*.exe;*.lnk;*.url\0All files\0*.*\0\0"
-    let mut f: Vec<u16> = Vec::new();
-    let lbl = clean(filter);
-    let kinds = match files {
-        Files::Games => "*.exe;*.lnk;*.url",
-        Files::Pictures => "*.png;*.jpg;*.jpeg;*.ico;*.icns",
-    };
-    for part in [lbl.as_str(), kinds, "All files (*.*)", "*.*"] {
-        f.extend(part.encode_utf16());
-        f.push(0);
-    }
-    f.push(0);
-    let t: Vec<u16> = clean(title).encode_utf16().chain([0]).collect();
-    let mut file = vec![0u16; 32768];
-    // SAFETY: OPENFILENAMEW is plain data; all-zero is a valid initial value.
-    let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
-    ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
-    ofn.hwndOwner = hwnd as _;
-    ofn.lpstrFilter = f.as_ptr();
-    ofn.nFilterIndex = 1;
-    ofn.lpstrFile = file.as_mut_ptr();
-    ofn.nMaxFile = file.len() as u32;
-    ofn.lpstrTitle = t.as_ptr();
-    // NODEREFERENCELINKS: a picked shortcut stays the shortcut (its target, arguments and folder are read by the app)
-    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_DONTADDTORECENT | OFN_NODEREFERENCELINKS;
-    // SAFETY: every pointer in `ofn` (filter, file buffer, title) points into a Vec that outlives the call; lStructSize is set.
-    if unsafe { GetOpenFileNameW(&mut ofn) } == 0 {
-        return None;
-    }
-    let n = file.iter().position(|c| *c == 0).unwrap_or(file.len());
-    Some(String::from_utf16_lossy(&file[..n]))
-}
-#[cfg(target_os = "macos")]
-fn open_dialog(app: AppHandle, title: &str, _: &str, files: Files) -> Option<String> {
-    use hex_platform::macos_desk::Pick;
-    let what = match files {
-        Files::Games => Pick::Game,
-        Files::Pictures => Pick::Picture,
-    };
-    crate::macui::choose(&app, title, what)?.to_str().map(str::to_string)
-}
-#[cfg(not(any(windows, target_os = "macos")))]
-fn open_dialog(_: isize, title: &str, filter: &str, files: Files) -> Option<String> {
-    let kinds = match files {
-        Files::Games => "*",
-        Files::Pictures => "*.png *.jpg *.jpeg *.ico *.icns *.PNG *.JPG *.JPEG",
-    };
-    let clean = |s: &str| s.replace(['\0', '|'], " ");
-    crate::folderpick::pick_file(&clean(title), &clean(filter), kinds).map(|p| p.to_string_lossy().into_owned())
+    let app = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || crate::dialogs::pick_file(&app, &title, &filter, files)).await.map_err(err)?;
+    Ok(picked.map(|p| p.to_string_lossy().into_owned()))
 }
 
 /// Rename a custom game and/or point it at another file.

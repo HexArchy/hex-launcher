@@ -183,6 +183,15 @@ pub trait SystemInfo: Send + Sync {
     fn high_contrast(&self) -> bool {
         false
     }
+    /// The name the user knows this computer by; never empty.
+    fn computer_name(&self) -> String {
+        let name = ["COMPUTERNAME", "HOSTNAME"].iter().find_map(|k| std::env::var(k).ok()).or_else(|| std::fs::read_to_string("/etc/hostname").ok());
+        name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "PC".into())
+    }
+    /// Tells this computer from a copy of its files on another one.
+    fn machine_key(&self) -> String {
+        self.computer_name()
+    }
     /// One line for diagnostics ("Windows 11 Pro build 26300", "Ubuntu 24.04 LTS", "macOS 15.2").
     fn os_line(&self) -> String;
     fn free_bytes(&self, path: &Path) -> Result<u64>;
