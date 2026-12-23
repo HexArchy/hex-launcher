@@ -121,6 +121,43 @@ trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is o
   stays about 195 MB above the start (492 -> 686 MB; was 280 MB): decoders, media cache and the GPU video path of Chromium, which it keeps. A second cycle adds 10 MB, so
   the player itself does not leak (`rss_closed_2nd_mb`).
 
+## Rust side: scan, store, art passes
+
+Measured in-process by `crates/hex-store/examples/bench_core.rs` on a synthetic Steam library (no window, no network):
+
+    cargo run --release -p hex-store --example bench_core -- <scratch dir> [games] [reps]
+    cargo run --release -p hex-store --example bench_core -- <scratch dir> squares
+
+Before = 36149e8. Runs of the old and the new build alternated on the same PC while other builds were running, so the spread is wide. Each cell is the
+median of the run medians, with the lowest and highest run in brackets, in ms. 250 games: 5 runs each. 5000 games: 5 runs before, 6 after, unless noted.
+Checksums of the scan result (order included), the library, ids and groups were equal in every run of both builds.
+
+| step | 250 before | 250 after | 5000 before | 5000 after |
+|---|---|---|---|---|
+| Steam scan | 38 (33-43) | 13 (11-18) | 990 (580-1500) | 166 (113-227) |
+| Steam art pass, all art cached | 124 (116-149) | 20 (17-34) | 16944 (14049-19697) | 530 (258-741) |
+| library saves and sends in that pass | 8 | 0 | 156 | 0 |
+| save `library.json` | 6.6 (5.6-28.6) | 4.4 (4.1-4.9) | 105 (75-132) | 41 (27-60) |
+| cover check, no saved verdicts | 376 (295-473) | not measured | 9687 (4835-20009) | 6119 (4057-7635), 3 runs |
+| cover check, verdicts saved by an earlier start | the same as above | 5 (4-8) | the same as above | 286 (271-368), 3 runs |
+| all ids (`copy_ids`) | 0.37 (0.24-0.39) | 0.04 (0.04-0.08) | 18 (13-29) | 2.2 (1.3-2.9) |
+| one tile | 0.57 (0.55-0.61) | 0.15 (0.14-0.25) | 21 (16-32) | 6.2 (3.6-6.6) |
+
+No clear gain (the ranges overlap): opening the store (5000 games: 79 (60-104) -> 66 (33-85)), `library()` (36 (24-47) -> 32 (16-38)), and the square pass with
+everything cached (250 games: 23 (18-30) -> 18 (17-19); 5000 games: 473 (328-715) -> 647 and 703 in the two runs of the final build).
+
+First composition of 48 squares from 4K heroes: 1.2 s (1.1-1.5) with four threads on 16 cores, 1.9 s (1.4-2.3) with one thread when pinned to 4 cores, same
+pictures. The old build was not measured here, and the pinning also takes cores from the rest of the PC's load, so this is no before / after.
+
+Not measured: cold start of the real app, IPC time in the webview, idle CPU and binary size after these changes.
+
+Rules that keep it so:
+
+* No disk access while the store lock is held in a pass; look at the files first, then lock and apply.
+* A pass saves and reports only when something changed. Background work calls `emit_library_if_changed`, user actions `emit_library_changed`.
+* The page subscribes to events after its first `get_library`; events sent before that are repeated after 5 s and 20 s (`repeat_early_events`).
+* `cover-checks.json` is a cache of the Steam stand-in verdicts; deleting it costs one full check.
+
 ## Background mode, threads, weak PCs
 
 * `background.rs`: one supervisor thread (wakes every 2 s) puts the launcher in background mode while the window is hidden / minimised or a game runs:
@@ -131,7 +168,8 @@ trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is o
   `html.lite` switches blur / backdrop-filter / filters off after three long tasks (> 80 ms) within 10 s.
 * Threads: picture resizing uses `available_parallelism() - 2` workers (1 in background), each on the lowest thread priority and restored after (the
   blocking pool reuses threads); all launchers are scanned in parallel (`scan_all`, scoped threads, order kept). Not changed: friends / trophy / shop fetches
-  (already on their own threads, one request after the other per host), JSON load of the library (a few MB, below 20 ms).
+  (already on their own threads, one request after the other per host), JSON load of the library (about 3 ms with
+  250 games, about 65 ms with 5000).
 * Weak PC: `hex-perf --cores 2` pins the app and its WebView2 processes to 2 cores. Result with the same budgets (238 Hz): home keys / pad, game page, store,
   overlays p95 4.3 ms, no frame above 8 ms (one 67 ms frame in the first scenario after pinning, not repeated), library scroll p95 4.4 ms, p99 12.4 ms,
   input p95 15 ms, no long tasks.
