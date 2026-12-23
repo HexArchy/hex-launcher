@@ -173,6 +173,16 @@ export const api = {
   syncChoose: (path, title) => call('sync_choose', { path, title }),
   syncEnable: (on) => call('sync_enable', { on }),
   syncNow: () => call('sync_now'),
+  signinShareStatus: () => call('signin_share_status'),
+  signinShareEnable: (on) => call('signin_share_enable', { on }),
+  signinShareFolder: (path, title) => call('signin_share_folder', { path, title }),
+  signinShareFind: () => call('signin_share_find'),
+  signinShareAsk: () => call('signin_share_ask'),
+  signinShareCancel: () => call('signin_share_cancel'),
+  signinShareGive: (id, code) => call('signin_share_give', { id, code }),
+  signinShareIgnore: (id) => call('signin_share_ignore', { id }),
+  signinShareUnlink: (id) => call('signin_share_unlink', { id }),
+  signinShareSkip: (store) => call('signin_share_skip', { store }),
   backupRestore: (name, parts, replace) => call('backup_restore', { name, parts, replace }),
   listWallpapers: () => call('list_wallpapers'),
   openWallpapersFolder: () => call('open_wallpapers_folder'),
@@ -455,6 +465,11 @@ export async function onFolderDrop(fn) {
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `signin-share-changed`: a request, an answer or a removal of the sign-in transfer. */
+export async function onSigninShareChanged(fn) {
+  return (await getBackend()).listen('signin-share-changed', () => fn());
 }
 
 /** Subscribe to `sync-changed`: a sync between PCs started or ended. */
