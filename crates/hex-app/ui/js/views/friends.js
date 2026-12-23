@@ -3,7 +3,7 @@
 // Refreshes on open and every 2.5 minutes while open.
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, subscribe, takeOverlayAt } from '../state.js';
 import { t } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
@@ -132,6 +132,7 @@ export function mountFriends(root) {
   function renderPage(p) {
     const was = rows[fi] && rows[fi].key, top = list.scrollTop;
     rows = [];
+    backBtn.classList.remove('on', 'is-focus');
     const page = pages.render(stack[stack.length - 1].kind, p);
     title.textContent = page.title; sub.textContent = page.sub;
     lines.replaceChildren();
@@ -264,11 +265,18 @@ export function mountFriends(root) {
 
   // ---- life cycle
   function onOpen() {
+    const at = takeOverlayAt();   // back from a game's page: the same friend, on the row that opened it
     stack = []; who = null; pages.forget();
     data = null; failed = false; offOpen = false; fi = 0; sig = ''; rows = [{ el: more, run: () => moreMenu() }];
     loadFriendsCfg();
     render();
-    load(false).then(() => { if (state.overlay !== 'friends') return; if (fi === 0) { fi = rows.length > 1 ? 1 : 0; paint(); } load(true); });
+    load(false).then(() => {
+      if (state.overlay !== 'friends') return;
+      const p = at && at.friend && data && data.people.find((x) => x.key === at.friend);
+      if (p) { fi = Math.max(1, rows.findIndex((r) => r.person === p)); openPerson(p); fi = Math.max(0, rows.findIndex((r) => r.key === 'game')); paint(true); }
+      else if (fi === 0) { fi = rows.length > 1 ? 1 : 0; paint(); }
+      load(true);
+    });
     clearInterval(timer);
     timer = setInterval(() => { if (state.overlay === 'friends') load(true); }, EVERY);
     requestAnimationFrame(() => root.classList.add('shown'));

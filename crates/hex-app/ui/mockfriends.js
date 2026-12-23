@@ -1,7 +1,7 @@
 // Mock of the friends commands (see crates/hex-app/src/friends.rs; the merge mirrors hex-accounts/src/friends.rs).
 // Design-time: #...&nofriends (switched off), #...&nofacc (nothing connected), #...&fempty (no friends),
 // #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmock (use this mock inside the real app),
-// #...&social (invitations are on), &joincard (a friend can be joined), &privgames (Steam hides the friend's games), &joingone (the session is over).
+// #...&social (invitations are on), &joincard (a friend can be joined), &privgames (Steam hides the friend's games), &joingone (the session is over), &nowait (answers at once).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -183,7 +183,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
       changed();
     },
     social_games: async ({ key }) => {
-      await sleep(400);
+      if (!flag('nowait')) await sleep(400);
       const p = view().people.find((x) => x.key === key); if (!p || !social.on) throw 'off';
       const st = p.accounts.some((a) => a.platform === 'steam');
       const theirs = !st ? 'unknown' : flag('privgames') ? 'private' : 'shown';
@@ -193,7 +193,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     },
     // the verdicts take turns, so that every wording can be looked at: #...&verdict=<kind> fixes one
     social_check: async ({ key, id }) => {
-      await sleep(500);
+      if (!flag('nowait')) await sleep(500);
       const p = view().people.find((x) => x.key === key), g = games().find((x) => x.id === id); if (!p || !g) throw 'unknown game';
       const a = p.accounts.find((x) => x.platform === g.source) || p.accounts[0], same = a.platform === g.source;
       const want = /[&#]verdict=(\w+)/.exec(H);
@@ -202,7 +202,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
       return { title: g.title, verdict, copy: g.id, mine: g.source, installed: g.installed, friend: a.platform, friendId: a.id, better: flag('better'), has: same && a.platform === 'steam' ? true : null,
         url: kind === 'unknown' ? null : 'https://www.pcgamingwiki.com/wiki/X', link: g.source === 'steam' ? 'https://store.steampowered.com/app/' + g.id.split(':')[1] : null };
     },
-    social_session: async ({ id }) => { await sleep(400); return flag('mysession') ? `steam://joinlobby/${id.split(':')[1]}/109775241000000001/76561198000000001` : null; },
+    social_session: async ({ id }) => { if (!flag('nowait')) await sleep(400); return flag('mysession') ? `steam://joinlobby/${id.split(':')[1]}/109775241000000001/76561198000000001` : null; },
     social_join: async () => { await sleep(900); if (flag('joingone')) throw 'gone'; },
     friends_xbox_sign_in: async () => {
       busyXbox = true; await sleep(flag('slowsign') ? 60000 : 1800); busyXbox = false;

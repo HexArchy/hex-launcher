@@ -1,5 +1,5 @@
 // "Anna plays Deep Rock Galactic on Steam. You can join": one card in the corner with Join, Later and Mute. It takes no focus by itself:
-// the mouse clicks it, L3 or Ctrl J goes to it. Never over a game, the launch screen or the first start.
+// the mouse clicks it, L3 or Ctrl J goes to it. Never over a game, the launch screen, the first start or the friends list (it says the same).
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { state } from '../state.js';
@@ -43,7 +43,7 @@ export function joinCardCommand(cmd) {
 }
 
 export function showJoinCard(j) {
-  if (isStageOpen() || state.overlay === 'wizard' || Object.keys(state.running).length || document.hidden) return;
+  if (isStageOpen() || state.overlay === 'wizard' || state.overlay === 'friends' || Object.keys(state.running).length || document.hidden) return;
   closeJoinCard();
   const btn = (label, run) => h('button', { class: 'cbtn jc-b', type: 'button', tabindex: '-1', onclick: () => { closeJoinCard(); run(); } }, label);
   btns = [

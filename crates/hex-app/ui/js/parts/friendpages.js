@@ -36,7 +36,7 @@ export function makeFriendPages(ui) {
       kids.push(ui.row(t('soc.profileIn', { p: platformName(a.platform) }), many(a), () => ui.open(a, 'profile'), { key: 'p-' + a.platform + a.id }));
     }
     const g = p.game ? ownedGameFor(p.game) : null;
-    if (g) kids.push(ui.row(t('fr.openGame'), p.game.title, () => pageFromOverlay(g.id), { key: 'game' }));
+    if (g) kids.push(ui.row(t('fr.openGame'), p.game.title, () => pageFromOverlay(g.id, { friend: p.key }), { key: 'game' }));
     if (ui.social() && p.accounts.some((a) => a.platform === 'steam')) {
       const off = ui.muted().includes(p.key);
       kids.push(ui.row(t('soc.mute'), t('soc.muteHint'), async () => { try { await api.socialMute(p.key, !off); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } }, { key: 'mute', check: off }));

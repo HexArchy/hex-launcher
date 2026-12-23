@@ -138,3 +138,30 @@ Read 2026-12-23 in the sources named. No request was made with an account; all f
 * **Heroic**: `store/timestamp.json`, `totalPlayed` in minutes (`backend/launcher.ts`). **Lutris**: `playtimeSeconds` (new) or `playtime` = `str(timedelta)` in `--list-games --json` (`lutris/gui/application.py`).
 * **Not possible now**: Ubisoft (no sign-in in Hex, section 5), Battle.net, Riot, Rockstar and Amazon (no source found). 
 * **Xbox, possible but not done**: `GET titlehub.xboxlive.com/users/xuid(<xuid>)/titles/titlehistory/decoration/detail` (`pfn`, `titleId`), then `POST userstats.xboxlive.com/batch` with the statistic `MinutesPlayed` per title (Playnite `XboxAccountClient.cs`; empty for some accounts by its own comment). The token of the friends sign-in may do, but Settings tells the user that sign-in is used only for friends: the owner has to decide first.
+
+## 11. Writing, inviting and joining
+
+Read 2026-12-23. No request was made with an account. **C** = confirmed in the source named, **A** = assumed (no document says it, or the page refused to be read and only a search extract was seen).
+
+**No platform offers a third-party desktop launcher a documented way to read or send a friend's messages, or to receive or send its game invitations.** So Hex prepares, the user sends.
+
+| Platform | Read / send messages | Receive an invitation | Send an invitation | Join a friend |
+|---|---|---|---|---|
+| Steam | No. The Web API has no call to send; `IFriendMessagesService` (read) is listed only as undocumented (C, steamapi.xpaw.me/IFriendMessagesService). `steam://friends/message/<id>` opens the client's chat (A, Valve wiki by search extract) | No | Only a running game for its own appid (`ISteamFriends::InviteUserToGame`), or the user in the overlay (C, Steamworks docs) | **Yes**: `GetPlayerSummaries` gives `lobbysteamid` for a friend in a joinable lobby (A: seen in wrappers, steamlfg.gitbook.io and Darkened12/steam-api-wrapper, not on Valve's page), `steam://joinlobby/<appid>/<lobby>/<steamid>` is the profile's own "Join game" link (A) |
+| Epic | No API. The launcher has had a text chat since December 2025, no link into it is documented (A) | No | Only inside a game with the EOS overlay (C, EOS docs) | No |
+| EA | No API; the agreement forbids unauthorised third-party programs (C, ea.com/legal/user-agreement) | No | EA overlay only (A) | No |
+| Ubisoft | No API; only expressly permitted use (C, terms) | No | Overlay only (A) | No |
+| Battle.net | The public APIs do not expose friends (C, Blizzard API forum) | No | Client only | No |
+| Riot | Products must be registered and use supported services; chat is not one (C, developer.riotgames.com/policies/general) | No | Client only | No |
+| Xbox | No supported API for others (A) | No: invitations go to the title that owns them, `ms-xbl-<titleid>://` (C, MPSD docs) | Only a registered title through MPSD (C) | No |
+| GOG | Galaxy client and game SDK only (C) | No | Overlay only (A) | No |
+| Discord | Social SDK: DMs, lobbies, invitations, but only for an approved application, with a sign-in of its own; 100 DMs per 2 h per application before approval. RPC is closed to unapproved apps except testers (C, docs.discord.com) | For the application's own activity only | The same | The same |
+
+**Not shipped, because it endangers the account**: the Steam client protocol (Subscriber Agreement 4.B-4.D: unauthorised third-party software, termination without notice), Epic and Riot XMPP with the launcher's token, the Xbox messaging endpoints (undocumented; the Xbox sign-in in Hex is promised for friends only), Discord with a user token (self-bots are forbidden). Also left out: `gameserverip` of a Steam friend with `steam://connect` (it would send the user to an address a stranger chose).
+
+**Steam Web API terms**: 100,000 calls a day, only data the user asks for, no unsolicited messages (steamcommunity.com/dev/apiterms).
+
+### Can two copies play together
+* **PCGamingWiki**, licence CC BY-NC-SA 3.0, named on the page that shows the answer. `action=parse` works without an account; `cargoquery` does not any more. The template `Network/Multiplayer` has `online play`, `crossplay` (true, always on, limited, false, unknown), `crossplay platforms`, `crossplay notes`. By its editing guide crossplay is about **device families**, and a limit to one store or mode has to be entered as `limited` with "<X> version only". So `true` covers all PC stores (a deduction; Epic also requires crossplay between PC stores of multiplayer games since March 2023), and `false` says nothing about two PC stores.
+* **Steam's category "Cross-Platform Multiplayer" is not used**: Counter-Strike 2 has it (Windows and Linux), HELLDIVERS 2 and Valheim do not.
+* **Coverage**, 45 pages of a mixed library (44 on Steam) read 2026-12-23: an answer other than "unknown" for 43 of 44 with both on Steam, 39 of 44 for Steam with Epic, 29 of 44 for Steam with Xbox. Of these, 11 are "no online play" and a good part of the Epic answers are "not sold there". Measured by `social::together::tests::coverage`.

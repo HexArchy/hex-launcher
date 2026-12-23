@@ -93,7 +93,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
   overflow-wrap: anywhere; user-select: text; }
 
 /* a friend who can be joined: one card, no focus of its own */
-.joincard { position: absolute; right: calc(64 * var(--u)); top: calc(150 * var(--u)); z-index: 40; width: calc(880 * var(--u)); padding: calc(32 * var(--u)) calc(36 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(20, 24, 31, .98);
+.joincard { position: absolute; right: calc(64 * var(--u)); top: calc(150 * var(--u)); z-index: 40; width: calc(980 * var(--u)); padding: calc(32 * var(--u)) calc(36 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(20, 24, 31, .98);
   border: calc(2 * var(--u)) solid rgba(255, 255, 255, .1); box-shadow: 0 calc(24 * var(--u)) calc(70 * var(--u)) rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: calc(24 * var(--u));
   opacity: 0; transform: translate3d(calc(40 * var(--u)), 0, 0); transition: opacity var(--dur-fade) ease, transform var(--dur-sheet) var(--ease); }
 .joincard.shown { opacity: 1; transform: none; }
