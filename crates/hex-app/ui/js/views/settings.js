@@ -88,6 +88,7 @@ export function mountSettings(root) {
   const rl = createRows(list);
   let addonsFi = 0;
   let wantKey = null;   // the row a link points at; its page may still be loading
+  let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
@@ -118,7 +119,7 @@ export function mountSettings(root) {
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const goBack = () => { if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); load.extras(); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
   const open = (p) => { if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
@@ -374,7 +375,7 @@ export function mountSettings(root) {
         { key: 'intro', kind: 'info', label: t('set.x.intro') },
         { key: 'ach', kind: 'toggle', label: t('set.x.ach'), desc: t('set.x.achHint'), on: !!x.enabled, run: () => saveExtras({ enabled: !x.enabled }) },
         { key: 'profile', kind: 'action', chev: true, label: t('set.x.profile'), desc: t('set.x.profileHint'), value: x.profile || t('set.x.profileAuto'), run: () => profileFlow(x) },
-        { key: 'key', kind: 'nav', label: t('set.x.key'), desc: t('set.x.keyWhere'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => { const back = rootFi; wantKey = 'steam-key'; open('friends'); rootFi = back; } },
+        { key: 'key', kind: 'nav', label: t('wz.f.key'), desc: t('set.x.keyWhere'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => { const at = rootFi; wantKey = 'steam-key'; keyFrom = true; open('friends'); rootFi = at; } },
         { key: 'hltb', kind: 'toggle', label: t('set.x.hltb'), desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) },
       ];
     },
@@ -555,7 +556,7 @@ export function mountSettings(root) {
       root.hidden = !on;
       if (on) {
         const want = state.settingsPage; state.settingsPage = null;
-        page = null; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
+        page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
         if (want && pages[want]) open(want); else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
