@@ -317,6 +317,7 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
         .register_asynchronous_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
+            platform::get().paths().keep_private();
             diag::init();
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {

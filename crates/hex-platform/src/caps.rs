@@ -60,6 +60,8 @@ pub trait Paths: Send + Sync {
     /// Throw-away caches (store pages, art downloads).
     fn cache_dir(&self) -> PathBuf;
     fn log_dir(&self) -> PathBuf;
+    /// Makes Hex's own folders and closes them to other users of this PC. Windows profiles are private already.
+    fn keep_private(&self) {}
 }
 
 // ---- processes --------------------------------------------------------------------------------------------------------------------
