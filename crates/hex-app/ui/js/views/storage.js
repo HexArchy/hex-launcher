@@ -82,7 +82,7 @@ export function mountStorage(root) {
 
   function gameMenu(g, el) {
     const d = driveOf(g), tile = gameById(g.id), list = [];
-    if (g.remove !== 'none') list.push({ label: g.remove === 'direct' ? t('dsk.remove') : t('dsk.removeIn', { app: sourceApp(g.source) }), run: () => confirmRemove(g, el) });
+    if (g.remove !== 'none') list.push({ label: ['direct', 'hex'].includes(g.remove) ? t('dsk.remove') : t('dsk.removeIn', { app: sourceApp(g.source) }), run: () => confirmRemove(g, el) });
     if (tile) list.push({ label: t('menu.page'), run: () => { from = null; set({ overlay: null, pageId: g.id, pageFrom: ['home', 'library'].includes(state.screen) ? state.screen : 'home', screen: 'page' }); } });
     if (d && d.ready) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
     if (!list.length) { toast(t('dsk.offlineHint', { t: g.title })); return; }
@@ -91,11 +91,11 @@ export function mountStorage(root) {
 
   function confirmRemove(g, el) {
     const app = sourceApp(g.source);
-    const parts = [t('dsk.ask', { t: short(g.title, 30), app })];
+    const parts = [g.remove === 'hex' ? t('uninstall.askHex', { t: short(g.title, 30) }) : t('dsk.ask', { t: short(g.title, 30), app })];
     if (g.sharedWith) parts.push(t('dsk.askShared', { t: short(g.sharedWith, 24) }));
     else if (g.sizeBytes != null) parts.push(t('dsk.askFree', { s: fmtSize(g.sizeBytes) }));
 
-    openMenu(el.isConnected ? el : root, [{ label: t('ask.cancel'), run: () => {} }, { label: g.remove === 'direct' ? t('dsk.remove') : t('menu.openApp', { app }), run: () => remove(g) }], { title: parts.join(' '), align: 'right' });
+    openMenu(el.isConnected ? el : root, [{ label: t('ask.cancel'), run: () => {} }, { label: ['direct', 'hex'].includes(g.remove) ? t('dsk.remove') : t('menu.openApp', { app }), run: () => remove(g) }], { title: parts.join(' '), align: 'right' });
   }
 
   async function remove(g) {
@@ -103,7 +103,7 @@ export function mountStorage(root) {
       const how = await api.storageRemove(g.id);
       waiting.set(g.id, { title: g.title, drive: g.drive });
       const app = sourceApp(g.source);
-      toast(how === 'direct' ? t('uninstall.steam', { t: g.title }) : how === 'page' && g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : how === 'page' ? t('uninstall.page', { t: g.title, app }) : t('dsk.openedApp', { t: g.title, app }), 5000);
+      toast(how === 'hex' ? t('dsk.removed', { t: g.title }) : how === 'direct' ? t('uninstall.steam', { t: g.title }) : how === 'page' && g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : how === 'page' ? t('uninstall.page', { t: g.title, app }) : t('dsk.openedApp', { t: g.title, app }), 5000);
       load();
     } catch (e) { console.error(e); toast(t(state.running[g.id] ? 'dsk.isRunning' : 'uninstall.fail', { t: g.title })); }
   }

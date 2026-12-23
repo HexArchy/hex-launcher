@@ -3,10 +3,11 @@
 import { api, onDownloadsChanged } from './ipc.js';
 import { state, set, gameById } from './state.js';
 import { t } from './i18n.js';
-import { sourceApp, fmtSize, fmtDur } from './util.js';
+import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
 import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
 import { unitPx } from './scale.js';
+import { needOf } from './room.js';
 import { storeAction } from './addonstores.js';
 
 const BUSY = ['preparing', 'downloading', 'verifying', 'installing'];
@@ -28,9 +29,23 @@ export async function bindDownloads() {
   onDownloadsChanged((v) => set({ downloads: v }));
   try { set({ downloads: await api.downloadsView(), dlStores: await api.downloadsStores() }); }
   catch (e) { console.error(e); }
+  loadHexItch();
+}
+
+/** Which itch.io games are Hex's own installs. */
+export async function loadHexItch() {
+  try { set({ hexItch: (await api.itchGames()) || [] }); } catch (e) { console.error(e); }
+}
+
+/** After a sign-in or sign-out: a store can do more or less now. */
+export async function reloadStores() {
+  try { set({ dlStores: await api.downloadsStores() }); } catch (e) { console.error(e); }
 }
 
 export const storeInfo = (source) => state.dlStores.find((s) => s.source === source) || null;
+/** Hex does everything for this store itself (itch.io with butler): there may be no store window to go to. */
+const isFull = (source) => storeInfo(source)?.level === 'full';
+const hasWindow = (source) => !isFull(source) || storeInfo(source).actions.some((a) => a.action === 'openClient');
 export const canMove = (g) => !!g.installed && !!storeInfo(g.source)?.actions.some((a) => a.action === 'move');
 
 /** What the top bar shows: Hex's own queue and running work. Updates a store has merely planned stay quiet. */
@@ -45,6 +60,7 @@ const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 
 function stateText(d) {
   const app = appOf(d);
+  if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });
   if (d.state === 'queued') return t('dl.wait.' + (d.wait || 'next'), { app });
   if (d.kind === 'move' && d.state === 'downloading') return d.wait ? t('dl.wait.' + d.wait, { app }) : t('dl.s.moving');
   return t('dl.s.' + d.state);
@@ -61,13 +77,16 @@ export function describe(d) {
 const plain = (e) => (typeof e === 'string' && /^[a-zA-Z]+$/.test(e) ? e : 'storeError');
 
 /** Asks the backend; says what happens next, or what went wrong with the way to the store's own window. */
-async function send(d, action, target = null) {
+async function send(d, action, target = null, size = null, variant = null) {
   if (d.store) return storeAction(d.id, action);   // an addon's store: asked in its sandbox
   const app = sourceApp(d.source);
   try {
-    const route = await api.downloadsRequest(d.id, action, target);
+    const route = await api.downloadsRequest(d.id, action, target, size, variant);
     if (route === 'clientWindow' && action !== 'openClient') toast(t('dl.t.window', { app }));
+    else if (route === 'clientStops') toast(t('dl.t.paused', { app, t: d.title }));
     else if (action === 'cancel') toast(t('dl.t.cancelled'));
+    else if (action === 'pause') toast(t('dl.t.held', { t: d.title }));
+    else if (action === 'resume' && isFull(d.source)) toast(t('dl.t.resumed', { t: d.title }));
     else if (route !== 'clientWindow') toast(t(route === 'clientClosed' ? 'dl.t.closed' : 'dl.t.queued', { app, t: d.title }));
   } catch (e) {
     console.error(e);
@@ -85,7 +104,8 @@ const label = (d, a) => {
 export function retryAction(d) {
   const again = { install: 'install', update: 'update', move: 'move' }[d.kind];
   if (d.store) return d.retry ? { label: t('dl.retry'), run: () => send(d, again) } : null;
-  if (['unknownFormat', 'clientMissing', 'storeError'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient') };
+  if (d.issue === 'signIn') return { label: t('acc.reLogin'), run: () => import('./actions.js').then((m) => m.accountSignIn(d.source)) };
+  if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient') };
   return { label: t('dl.retry'), run: () => send(d, again, d.folder) };
 }
 
@@ -94,26 +114,38 @@ export function downloadMenu(d, el) {
   const order = [...d.actions].sort((a, b) => (a.action === 'cancel') - (b.action === 'cancel'));
   const list = order.map((a) => ({ label: label(d, a), run: () => send(d, a.action) }));
   if (!list.length) return;
-  const restart = d.actions.some((a) => a.route === 'clientRestart');
-  openMenu(el, list, { title: restart ? t('dl.restartNote', { app: sourceApp(d.source) }) : d.title });
+  const app = sourceApp(d.source), has = (route) => d.actions.some((a) => a.route === route);
+  // a download that could be paused at another moment: say why not now, the store's own window is in the list
+  const noPause = d.state === 'downloading' && !d.actions.some((a) => a.action === 'pause') && storeInfo(d.source)?.actions.some((a) => a.action === 'pause');
+  const note = has('clientStops') ? 'dl.pauseNote' : has('clientRestart') ? 'dl.restartNote' : noPause ? 'dl.noPause' : null;
+  openMenu(el, list, { title: note ? t(note, { app }) : d.title });
 }
 
-const targetLabel = (x, need) => {
-  const free = x.freeBytes == null ? '' : '  ·  ' + t('dl.free', { s: fmtSize(x.freeBytes) });
-  return x.path + free + (need && x.freeBytes != null && x.freeBytes < need ? '  ·  ' + t('dl.tooSmall') : '');
-};
+const targetLabel = (x) => [x.path, x.freeBytes == null ? null : t('dl.free', { s: fmtSize(x.freeBytes) }), x.fits === false ? t('dl.tooSmall') : null].filter(Boolean).join('  ·  ');
+
+// the button that was pressed, else the middle of the screen (gamepad: nothing has the DOM focus)
+const installAnchor = (el) => el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent) || null;
+const installPlace = (el) => (installAnchor(el) ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } });
 
 /** Install in Hex when the store allows it. False: the caller opens the store's own dialog. */
-export async function installHere(g, el) {
+export async function installHere(g, el, variant = null) {
+  const need = needOf(g.id), full = isFull(g.source);
   let plan;
-  try { plan = await api.downloadsPlan(g.id, 'install'); } catch (e) { console.error(e); return false; }
+  // itch.io is asked over the network what there is and how much room it takes
+  const slow = full ? setTimeout(() => toast(t('dl.t.asking', { app: sourceName(g.source) }), 6000), 500) : 0;
+  try { plan = await api.downloadsPlan(g.id, 'install', need, variant); }
+  catch (e) { console.error(e); if (!full) return false; toast(t('dl.issue.' + plain(e), { app: sourceName(g.source) }), 4200); return true; }
+  finally { clearTimeout(slow); }
+  if (plan.variants?.length > 1 && !variant) {
+    openMenu(installAnchor(el), plan.variants.map((v) => ({ label: [v.name, fmtSize(v.sizeBytes)].filter(Boolean).join('  ·  '), run: () => installHere(g, el, v.id) })), { ...installPlace(el), title: t('dl.which') });
+    return true;
+  }
   if (plan.route === 'clientWindow' || !plan.targets.length) return false;
   const app = sourceApp(g.source);
-  const list = plan.targets.map((x) => ({ label: targetLabel(x, plan.sizeBytes), run: () => send(g, 'install', x.path) }));
-  list.push({ sep: true, label: t('dl.inClient', { app }), run: () => api.install(g.id).catch((e) => { console.error(e); toast(t('toast.installFail', { t: g.title })); }) });
-  // the button that was pressed, else the middle of the screen (gamepad: nothing has the DOM focus)
-  const anchor = el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent);
-  openMenu(anchor || null, list, { ...(anchor ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } }), title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
+  const list = plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'install', x.path, need, variant) }));
+  if (plan.targets.every((x) => x.fits === false)) list.push({ sep: true, label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) });
+  if (hasWindow(g.source)) list.push({ sep: true, label: t('dl.inClient', { app }), run: () => api.install(g.id).catch((e) => { console.error(e); toast(t('toast.installFail', { t: g.title })); }) });
+  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
   return true;
 }
 
@@ -126,5 +158,5 @@ export async function moveMenu(id, el) {
   catch (e) { console.error(e); toast(t('dl.issue.' + plain(e), { app }), 4200); return; }
   if (!plan.targets.length) { toast(t('dl.noTargets', { app }), 4200); return; }
   const note = { clientRestart: 'dl.restartNote', clientClosed: 'dl.closeNote' }[plan.route];
-  openMenu(el, plan.targets.map((x) => ({ label: targetLabel(x, plan.sizeBytes), run: () => send(g, 'move', x.path) })), { title: t('dl.moveWhere') + (note ? ' ' + t(note, { app }) : '') });
+  openMenu(el, plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'move', x.path) })), { index: plan.preferred, title: t('dl.moveWhere') + (note ? ' ' + t(note, { app }) : '') });
 }

@@ -9,7 +9,7 @@ use hex_core::{
     DownloadState, DownloadTarget, FileEdit, ObservedDownload, Source, SourceError,
 };
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 const PATHS: [&str; 3] = ["InstallLocation", "StagingLocation", "ManifestLocation"];
@@ -68,6 +68,11 @@ fn rebase(value: &str, old: &str, new: &str) -> Option<String> {
     (rest.is_empty() || rest.starts_with(['/', '\\'])).then(|| format!("{new}{rest}"))
 }
 
+/// A folder for comparing: Epic writes the same one with either slash and in different case. Ends with a separator.
+fn place(p: &str) -> String {
+    format!("{}/", p.replace('\\', "/").trim_end_matches('/').to_lowercase())
+}
+
 /// `edited` parses and differs from `before` only in `PATHS`.
 fn only_paths_differ(before: &Value, edited: &str) -> bool {
     let strip = |v: Value| match v {
@@ -111,16 +116,14 @@ impl EpicBackend {
 
     fn relocate(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
         let bad = DownloadIssue::UnknownFormat;
-        let mut found: Vec<_> = self.items().into_iter().filter(|(_, _, v)| text(v, "AppName") == Some(&req.native_id)).collect();
-        let (path, raw, v) = found.pop().filter(|_| found.is_empty()).ok_or(bad)?;
+        let all = self.items();
+        let mut own = all.iter().filter(|(_, _, v)| text(v, "AppName") == Some(&req.native_id));
+        let (_, _, v) = own.next().filter(|_| own.next().is_none()).ok_or(bad)?;
         // the per-user launcher took this game over: the classic files no longer decide
         if self.user_installs().iter().any(|u| text(u, "artifactId") == Some(&req.native_id)) {
             return Err(bad);
         }
-        if v.get("FormatVersion").and_then(Value::as_u64) != Some(0) || !is(&v, "bIsIncompleteInstall", false) {
-            return Err(bad);
-        }
-        let old = text(&v, "InstallLocation").ok_or(bad)?.to_string();
+        let old = text(v, "InstallLocation").ok_or(bad)?.to_string();
         let from = PathBuf::from(&old);
         let to = req.target.as_ref().ok_or(bad)?.join(from.file_name().ok_or(bad)?);
         if !from.is_dir() || to == from || to.starts_with(&from) {
@@ -128,24 +131,39 @@ impl EpicBackend {
         }
         let new = to.to_string_lossy().into_owned();
 
-        let mut out = raw.clone();
-        for k in PATHS {
-            let Some(o) = text(&v, k) else { continue };
-            out = swap(&out, k, o, &rebase(o, &old, &new).ok_or(bad)?, 1).ok_or(bad)?;
+        // every add-on has a file of its own that names the same folder: they move together
+        let mut edits = Vec::new();
+        for (path, raw, v) in all {
+            let Some(at) = text(&v, "InstallLocation").filter(|l| place(l).starts_with(&place(&old))) else { continue };
+            // a game of its own inside this folder is not ours to move
+            if place(at) != place(&old) || v.get("FormatVersion").and_then(Value::as_u64) != Some(0) || !is(&v, "bIsIncompleteInstall", false) {
+                return Err(bad);
+            }
+            let mut out = raw.clone();
+            for k in PATHS {
+                let Some(o) = text(&v, k) else { continue };
+                out = swap(&out, k, o, &rebase(o, at, &new).ok_or(bad)?, 1).ok_or(bad)?;
+            }
+            if !only_paths_differ(&v, &out) {
+                return Err(bad);
+            }
+            edits.push(FileEdit { path, before: Some(raw.into_bytes()), after: Some(out.into_bytes()) });
         }
-        if !only_paths_differ(&v, &out) {
-            return Err(bad);
-        }
-        let mut edits = vec![FileEdit { path, before: Some(raw.into_bytes()), after: Some(out.into_bytes()) }];
 
         let dat = self.installed_dat.as_ref().ok_or(bad)?;
         if dat.exists() {
             let (raw, v) = json(dat).ok_or(bad)?;
             let list = v.get("InstallationList").and_then(Value::as_array).ok_or(bad)?;
             // the game and its add-ons name the same folder
-            let times = list.iter().filter(|e| text(e, "InstallLocation") == Some(&old)).count();
-            if times > 0 {
-                let out = swap(&raw, "InstallLocation", &old, &new, times).ok_or(bad)?;
+            let mut names: BTreeMap<&str, usize> = BTreeMap::new();
+            for at in list.iter().filter_map(|e| text(e, "InstallLocation")).filter(|l| place(l) == place(&old)) {
+                *names.entry(at).or_default() += 1;
+            }
+            if !names.is_empty() {
+                let mut out = raw.clone();
+                for (at, times) in names {
+                    out = swap(&out, "InstallLocation", at, &new, times).ok_or(bad)?;
+                }
                 let same = parse(&out).and_then(|a| Some(a.get("InstallationList")?.as_array()?.len())) == Some(list.len());
                 if !same {
                     return Err(bad);
@@ -168,6 +186,7 @@ fn seen(id: &str, title: Option<&str>, kind: DownloadKind, state: DownloadState,
         bytes_total: None,
         estimated: false,
         speed_bps: None,
+        wait: None,
         folder: dir.map(PathBuf::from),
     }
 }
@@ -227,7 +246,7 @@ impl DownloadBackend for EpicBackend {
         let mut v: Vec<PathBuf> = self.items().iter().filter_map(|(_, _, v)| parent(v)).filter(|p| p.is_dir()).collect();
         v.sort();
         v.dedup();
-        v.into_iter().map(|path| DownloadTarget { drive: crate::drive_of(&path), path, free_bytes: None, is_default: false }).collect()
+        v.into_iter().map(|path| DownloadTarget { path, drive: String::new(), free_bytes: None, fits: None, is_default: false }).collect()
     }
 
     fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
@@ -288,6 +307,7 @@ mod tests {
             owned: true,
             install_dir: None,
             size_bytes: None,
+            variant: None,
             at: 0,
         }
     }
@@ -330,6 +350,28 @@ mod tests {
         let at = |i: usize| text(&l["InstallationList"][i], "InstallLocation").unwrap().to_string();
         assert_eq!((at(0), at(1)), (new.clone(), new));
         assert!(at(2).ends_with("SugarRush"));
+    }
+
+    #[test]
+    fn add_ons_move_with_their_game_and_a_game_inside_the_folder_stops_it() {
+        let d = Dir::new("epic");
+        let b = setup(&d);
+        let sugar = d.0.join("Games").join("Sugar");
+        // the add-on's file writes the folder with the other slash
+        let other = PathBuf::from(sugar.to_string_lossy().replace('\\', "/"));
+        d.put("m/dlc.item", &item("SugarDlc", &other, false));
+        d.put("LauncherInstalled.dat", &dat(&[("Sugar", &sugar), ("SugarDlc", &other)]));
+        let BackendStep::Relocate { edits, .. } = b.step(&mv(&d)).unwrap() else { panic!() };
+        assert_eq!(edits.len(), 3);
+        let new = serde_json::to_string(&d.0.join("Other").join("Sugar").to_string_lossy()).unwrap();
+        for e in &edits {
+            let t = String::from_utf8(e.after.clone().unwrap()).unwrap();
+            assert!(t.contains(&new) && !t.contains("Games"), "{t}");
+        }
+        d.put("m/dlc.item", &item("SugarDlc", &sugar, true));
+        assert!(b.step(&mv(&d)).is_err(), "an add-on is still loading");
+        d.put("m/dlc.item", &item("Nested", &sugar.join("Nested"), false));
+        assert!(b.step(&mv(&d)).is_err());
     }
 
     #[test]

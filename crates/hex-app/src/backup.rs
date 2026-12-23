@@ -348,13 +348,19 @@ fn write_backup(d: &Data, dir: &Path, now: i64, profile: &str, auto: bool) -> Cm
 pub fn safety_backup(d: &Data) -> CmdResult<String> {
     let dir = backups_dir();
     let path = write_backup(d, &dir, hex_store::now_unix(), &profile_name(), true)?;
-    let mut autos: Vec<String> = list_in(&dir).into_iter().filter(|b| b.auto).map(|b| b.name).collect();
-    autos.sort();
-    autos.reverse();
-    for old in autos.iter().skip(KEEP_AUTO) {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for old in too_old(list_in(&dir), &name) {
         let _ = std::fs::remove_file(dir.join(old));
     }
-    Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+    Ok(name)
+}
+
+/// Automatic backups to delete. Never the one just made: after the clock was set back its name is not the newest.
+fn too_old(all: Vec<BackupEntry>, new: &str) -> Vec<String> {
+    let mut autos: Vec<String> = all.into_iter().filter(|b| b.auto && b.name != new).map(|b| b.name).collect();
+    autos.sort();
+    autos.reverse();
+    autos.split_off(autos.len().min(KEEP_AUTO - 1))
 }
 
 /// Reads a backup of any version. The error is a code the UI has a text for.
@@ -596,6 +602,15 @@ mod tests {
     use super::*;
     use hex_core::{ScannedGame, Session, Source};
     use hex_store::{custom, EditField, Paths};
+
+    #[test]
+    fn the_safety_backup_just_made_is_never_the_one_deleted() {
+        let e = |y: u32| BackupEntry { name: format!("{AUTO}{y}.json"), at: 0, size: 1, auto: true };
+        let all: Vec<_> = (2030..2042).map(e).chain([e(2026)]).collect();
+        let gone = too_old(all, &e(2026).name);
+        assert_eq!(gone, [e(2032).name, e(2031).name, e(2030).name]);
+        assert!(too_old(vec![e(1)], "x").is_empty());
+    }
 
     struct Pc {
         root: PathBuf,

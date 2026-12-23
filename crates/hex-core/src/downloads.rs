@@ -61,6 +61,8 @@ pub enum ActionRoute {
     ClientRestart,
     /// Nothing, but the client must not be running: Hex cannot close it, the user does.
     ClientClosed,
+    /// The client is closed through its own exit and stays closed until the download is resumed.
+    ClientStops,
     /// The client shows its own window or dialog.
     ClientWindow,
 }
@@ -116,6 +118,8 @@ pub enum DownloadWait {
     CloseClient,
     /// In the store's own queue.
     StoreQueue,
+    /// A pause: the client was asked to exit and is on its way out.
+    ClosingClient,
 }
 
 /// Why something failed. Codes, not text: the UI has the words.
@@ -139,6 +143,14 @@ pub enum DownloadIssue {
     /// The store reports an error of its own.
     StoreError,
     StartFailed,
+    /// The client must not be closed at this moment (a game or something else is running). Nothing was changed.
+    NotNow,
+    /// There is no newer version.
+    UpToDate,
+    /// The store wants the user to sign in again.
+    SignIn,
+    /// The store's own tool that Hex drives could not be fetched, checked or started.
+    ToolFailed,
 }
 
 /// One row of the Downloads screen.
@@ -178,8 +190,12 @@ pub struct DownloadItem {
 #[serde(rename_all = "camelCase")]
 pub struct DownloadTarget {
     pub path: PathBuf,
+    /// Name of the drive (`D:`), from the same drive list as the disk space screen. Filled in by the service.
     pub drive: String,
     pub free_bytes: Option<u64>,
+    /// `None`: the size of the game or the free space is not known.
+    #[serde(default)]
+    pub fits: Option<bool>,
     /// The store's own default.
     pub is_default: bool,
 }
@@ -194,6 +210,15 @@ pub struct DownloadsView {
     pub speed_bps: u64,
 }
 
+/// One of several things a store offers for a game (the game, a demo, another build). Only for stores Hex drives itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadVariant {
+    pub id: String,
+    pub name: String,
+    pub size_bytes: Option<u64>,
+}
+
 /// What the user can choose for one game: sent before a sheet is shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -203,8 +228,15 @@ pub struct DownloadPlan {
     pub route: ActionRoute,
     /// Empty: the store asks for the folder itself, or there is nothing to choose.
     pub targets: Vec<DownloadTarget>,
+    /// Index of the target to offer first: the store's default when the game fits there or the size is unknown, otherwise the
+    /// one with the most free space.
+    #[serde(default)]
+    pub preferred: usize,
     /// Bytes needed, when known.
     pub size_bytes: Option<u64>,
+    /// More than one: the user picks first, and the plan is asked for again with that choice.
+    #[serde(default)]
+    pub variants: Vec<DownloadVariant>,
 }
 
 /// A wish of the user, kept in Hex's queue until the store can take it.
@@ -225,6 +257,9 @@ pub struct DownloadRequest {
     pub install_dir: Option<PathBuf>,
     #[serde(default)]
     pub size_bytes: Option<u64>,
+    /// `DownloadVariant::id` the user picked.
+    #[serde(default)]
+    pub variant: Option<String>,
     #[serde(default)]
     pub at: i64,
 }
@@ -240,6 +275,8 @@ pub struct ObservedDownload {
     pub bytes_done: Option<u64>,
     pub bytes_total: Option<u64>,
     pub estimated: bool,
+    /// Why a queued one waits. `None`: it is in the store's own queue.
+    pub wait: Option<DownloadWait>,
     /// Bytes per second as the store reports it. `None`: the service works it out from `bytes_done`.
     pub speed_bps: Option<u64>,
     pub folder: Option<PathBuf>,
@@ -252,6 +289,8 @@ pub enum BackendStep {
     Open(LaunchCmd),
     /// Change these files while the client is closed, then start it in the tray.
     Edit(Vec<FileEdit>),
+    /// Close the client and leave it closed: the store has no other pause that can be reached from outside.
+    Close,
     /// Copy these folders (from, to) while the client may still run, close it, change the files, then delete the old folders.
     Relocate { folders: Vec<(PathBuf, PathBuf)>, edits: Vec<FileEdit> },
 }
@@ -288,6 +327,68 @@ pub trait DownloadBackend: Send + Sync {
     fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue>;
     /// The step itself, worked out from the files as they are at this moment.
     fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue>;
+
+    // ---- only for a store whose own command-line tool Hex drives (itch.io with butler): there the backend does the work itself
+
+    /// Requests with the route `Quiet` go to [`DownloadBackend::act`], and there is no store client that has a queue of its own.
+    fn drives(&self) -> bool {
+        false
+    }
+    /// What the store offers for this game and how much room it takes. May ask the network.
+    fn offer(&self, _req: &DownloadRequest) -> Result<(Vec<DownloadVariant>, Option<u64>), DownloadIssue> {
+        Ok((Vec::new(), None))
+    }
+    fn act(&self, _req: &DownloadRequest) -> Result<(), DownloadIssue> {
+        Err(DownloadIssue::StartFailed)
+    }
+    /// Unfinished work, running or not: the service then looks for running games more thoroughly.
+    fn has_work(&self) -> bool {
+        false
+    }
+    /// Called on every look, also while a game runs: go on, hold still, or end an idle tool.
+    fn keep(&self, _game_running: bool) {}
+}
+
+impl<T: DownloadBackend + ?Sized> DownloadBackend for std::sync::Arc<T> {
+    fn source(&self) -> Source {
+        (**self).source()
+    }
+    fn info(&self) -> BackendInfo {
+        (**self).info()
+    }
+    fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError> {
+        (**self).watch(client_running)
+    }
+    fn busy_elsewhere(&self) -> bool {
+        (**self).busy_elsewhere()
+    }
+    fn is_installed(&self, native_id: &str) -> bool {
+        (**self).is_installed(native_id)
+    }
+    fn targets(&self) -> Vec<DownloadTarget> {
+        (**self).targets()
+    }
+    fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
+        (**self).route(req)
+    }
+    fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
+        (**self).step(req)
+    }
+    fn drives(&self) -> bool {
+        (**self).drives()
+    }
+    fn offer(&self, req: &DownloadRequest) -> Result<(Vec<DownloadVariant>, Option<u64>), DownloadIssue> {
+        (**self).offer(req)
+    }
+    fn act(&self, req: &DownloadRequest) -> Result<(), DownloadIssue> {
+        (**self).act(req)
+    }
+    fn has_work(&self) -> bool {
+        (**self).has_work()
+    }
+    fn keep(&self, game_running: bool) {
+        (**self).keep(game_running);
+    }
 }
 
 pub const EVENT_DOWNLOADS_CHANGED: &str = "downloads-changed";

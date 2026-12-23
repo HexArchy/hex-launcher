@@ -7,7 +7,7 @@ import { openMenu } from './menu.js';
 const ERR = {
   'sign-in-timeout': 'acc.err.timeout', 'session-timeout': 'acc.err.timeout', 'window-failed': 'acc.err.window',
   'ea-token-not-captured': 'acc.err.ea', 'ea-site-changed': 'acc.err.ea',
-  'network': 'acc.err.network', 'rate-limited': 'acc.err.rate', 'sync-partial': 'acc.err.partial', 'profile-locked': 'acc.err.locked',
+  'butler-failed': 'acc.err.butler', 'network': 'acc.err.network', 'rate-limited': 'acc.err.rate', 'sync-partial': 'acc.err.partial', 'profile-locked': 'acc.err.locked',
   'session-expired': 'acc.err.expired', 'sign-in-failed': 'acc.err.signin', 'sync-failed': 'acc.err.sync', 'io': 'acc.err.sync',
 };
 /** Backend error codes are short diagnostics (`AccError::code` and the app's own); the user gets one plain sentence. */
