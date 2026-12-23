@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "at": 1785000005,
+      "body": "",
+      "id": 2,
+      "key": "a|b",
+      "kind": "found",
+      "read": false,
+      "title": "Bought Later"
+    },
+    {
+      "at": 1785000000,
+      "body": "199 ₽",
+      "id": 1,
+      "key": "steam:99",
+      "kind": "price",
+      "read": true,
+      "title": "Cheaper"
+    }
+  ],
+  "nextId": 2,
+  "schemaVersion": 1
+}

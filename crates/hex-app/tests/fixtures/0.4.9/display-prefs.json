@@ -1,0 +1,13 @@
+{
+  "games": {
+    "steam:10": {
+      "hdr": true,
+      "mode": {
+        "h": 1080,
+        "hz": 120,
+        "w": 1920
+      }
+    }
+  },
+  "schemaVersion": 1
+}

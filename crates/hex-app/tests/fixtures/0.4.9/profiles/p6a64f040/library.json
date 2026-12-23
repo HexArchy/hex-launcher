@@ -1,0 +1,52 @@
+{
+  "art": {},
+  "artFailed": {},
+  "artLinks": {},
+  "collections": [],
+  "custom": {},
+  "firstSeen": {
+    "steam:10": 0
+  },
+  "heroChecks": {},
+  "imported": {},
+  "launchers": [
+    [
+      "steam",
+      {
+        "exe": "C:\\L\\l.exe",
+        "installed": true
+      }
+    ]
+  ],
+  "linkTried": {},
+  "owned": {},
+  "scanned": {
+    "steam:10": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": "D:\\Games\\Counter-Strike",
+      "installed": true,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "10",
+      "playtimeSecs": 0,
+      "sizeBytes": 5000000000,
+      "source": "steam",
+      "title": "Counter-Strike"
+    }
+  },
+  "schemaVersion": 1,
+  "user": {
+    "steam:10": {
+      "collections": [],
+      "favorite": false,
+      "hidden": false,
+      "lastPlayed": null,
+      "playtimeSecs": 0,
+      "sessions": [],
+      "status": "playing"
+    }
+  }
+}
