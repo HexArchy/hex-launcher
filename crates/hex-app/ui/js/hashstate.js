@@ -1,4 +1,4 @@
-// Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
+// Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), &saves (its "Сохранения" screen, flags in mocksaves.js), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { set, setLibrary, homeGames, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
@@ -32,6 +32,7 @@ export function applyHash() {
     }
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage, add &keys=... to walk it
+    if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
     if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid({ tags: [19] }); else loadFront(); }
@@ -65,7 +66,7 @@ export function replayKeys() {
   const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
   if (!m) return;
   const seq = m[1].split('.');
-  let t = location.hash.includes('&manage') ? 1500 : 400;   // the manage screen opens at 1.1 s
+  let t = /&(manage|saves)/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);

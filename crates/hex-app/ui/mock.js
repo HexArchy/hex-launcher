@@ -10,6 +10,7 @@ import { makeMcpCommands } from './mockmcp.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
+import { makeSavesCommands } from './mocksaves.js';
 import { makeAddonCommands } from './mockaddons.js';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -261,6 +262,7 @@ const commands = {
   ...makeMcpCommands({ emit, NOW }),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeSteamCommands({ games, find, emit }),
+  ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
