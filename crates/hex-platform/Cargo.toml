@@ -30,6 +30,7 @@ windows = { version = "0.62", features = [
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
+    "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",
 ] }
 windows-sys = { version = "0.61", features = [
@@ -60,6 +61,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Threading",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Input_XboxController",
     "Win32_UI_Controls",
     "Win32_UI_Controls_Dialogs",
@@ -77,16 +79,18 @@ keyring = { version = "3", default-features = false, features = ["async-secret-s
 # Desktop portals (folder dialog, text size, contrast), tray check, logind. Already built for tauri-plugin-single-instance.
 zbus = "5.9"
 # Windows of store clients under X11. Pure Rust; libX11 (which GTK loads) ends the process when a window closes at the wrong moment.
-x11rb = { version = "0.13", features = ["randr", "res", "resource_manager"] }
+x11rb = { version = "0.13", features = ["randr", "res", "resource_manager", "xtest"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # the ordinary "quit" for apps, the open panel and the clipboard (same objc2 family Tauri already pulls in)
 objc2 = "0.6"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSEnumerator", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSWorkspace", "NSApplication", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSPasteboard"] }
 # windows of the store clients (both are in the build already, through Tauri)
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFDictionary", "CFNumber", "CFString"] }
-objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGError", "CGGeometry", "CGWindow"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGError", "CGEvent", "CGEventSource", "CGEventTypes", "CGGeometry", "CGRemoteOperation", "CGWindow"] }
+# controllers while a store's window is in front (hex-app reads their charge with the same crate)
+objc2-game-controller = { version = "0.3.2", default-features = false, features = ["std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerElement", "GCDevice", "GCExtendedGamepad", "GCPhysicalInputProfile"] }
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # DualSense / DualShock 4 output reports over IOKit (hidapi builds its C part with the Xcode toolchain).
 hidapi = { version = "2", default-features = false }

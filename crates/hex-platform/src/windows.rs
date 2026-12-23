@@ -17,6 +17,8 @@ pub mod elevation;
 pub mod folders;
 pub mod gamepad;
 mod padbattery;
+pub mod padread;
+pub mod pointer;
 pub mod power;
 pub mod procs;
 pub mod quiet;
@@ -61,9 +63,22 @@ pub fn parts() -> Parts {
         clipboard: Arc::new(desk::WinClipboard),
         steam: Arc::new(steam::WinSteam),
         windows: Arc::new(clientwin::WinClientWindows),
+        pads: Arc::new(padread::WinPads),
+        pointer: Arc::new(pointer::WinPointer),
         stores: Vec::new(),
         tray: Support::Full,
     }
+}
+
+/// Starts a program of the system the way Explorer does; needed for the ones that carry their own rights in the manifest.
+fn shell_open(exe: &Path) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNOACTIVATE};
+    let file: Vec<u16> = exe.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let none = std::ptr::null();
+    // SAFETY: `file` is NUL-terminated and outlives the call; the other texts may be null.
+    let r = unsafe { ShellExecuteW(std::ptr::null_mut(), none, file.as_ptr(), none, none, SW_SHOWNOACTIVATE) };
+    (r as isize > 32).then_some(()).ok_or_else(|| PlatformError::Other(format!("{} did not start", exe.display())))
 }
 
 // ---- DPAPI ---------------------------------------------------------------------------------------------------------------------------
