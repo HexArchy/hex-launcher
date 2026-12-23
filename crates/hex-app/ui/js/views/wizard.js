@@ -246,7 +246,7 @@ export function mountWizard(root) {
 
     window() {
       const tile = (full) => h('button', { class: 'wz-tile wz-f ringable' + (draft.fullscreen === full ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(draft.fullscreen === full),
-        'data-r': 'mode', 'data-k': full ? 'full' : 'window', onclick: () => { draft.fullscreen = full; render(false); } },
+        'data-r': 'mode', 'data-k': full ? 'full' : 'window', onclick: () => { draft.fullscreen = full; draft.winPicked = true; render(false); } },
       svg(full ? '<rect x="4" y="4" width="152" height="92" rx="8" fill="rgba(255,255,255,.9)"/><rect x="18" y="62" width="70" height="8" rx="4" fill="rgba(0,0,0,.35)"/><rect x="18" y="76" width="44" height="6" rx="3" fill="rgba(0,0,0,.2)"/>'
         : '<rect x="4" y="4" width="152" height="92" rx="8" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/><rect x="30" y="20" width="100" height="62" rx="7" fill="rgba(255,255,255,.9)"/><rect x="30" y="20" width="100" height="10" rx="5" fill="rgba(0,0,0,.28)"/>', '0 0 160 100', 'pic'),
       h('span', { class: 'n' }, t(full ? 'wz.win.full' : 'wz.win.window'), draft.fullscreen === full ? ico('check') : null),
@@ -320,9 +320,10 @@ export function mountWizard(root) {
   async function commit() {
     const c = comp();
     const patchObj = {
-      setupDone: true, downloadArt: draft.downloadArt, startFullscreen: draft.fullscreen, autostart: draft.autostart,
+      setupDone: true, downloadArt: draft.downloadArt, autostart: draft.autostart,
       disabledSources: [...draft.disabled], aiUpscale: !!(draft.ai && c && c.state === 'ready'),
     };
+    if (draft.winPicked) patchObj.startFullscreen = draft.fullscreen;   // big-screen mode is fullscreen too: that alone is no choice
     if (draft.language) patchObj.language = draft.language;
     if (mode === 'first') patchObj.setupOffer = 'new';
     await patchSettings(patchObj);
@@ -333,7 +334,7 @@ export function mountWizard(root) {
       if (!cfg || cfg.enabled !== on) await setFriendsCfg({ enabled: on });
     }
     if (draft.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
-    if (draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
+    if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
   }
 
   async function startPrepare() {
@@ -424,7 +425,7 @@ export function mountWizard(root) {
     const s = state.settings;
     bootLang = lang();
     draft.language = null; draft.disabled = new Set(s.disabledSources || []); draft.downloadArt = s.downloadArt !== false;
-    draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
+    draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.winPicked = false; draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false;
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
     fromSettings = state.wizardFrom === 'settings'; state.wizardFrom = null;
