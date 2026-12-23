@@ -347,7 +347,8 @@ impl DownloadBackend for SteamBackend {
         };
         let folder = |p: &Path| {
             let common = p.parent().is_some_and(|d| apps.iter().any(|a| same(d, &a.join("common"))));
-            common || apps.iter().any(|a| same(p, &a.join("workshop/content").join(id.to_string())))
+            // the Proton prefix (Linux) goes along with the game, see `relocate`
+            common || apps.iter().any(|a| ["workshop/content", "compatdata"].iter().any(|n| same(p, &a.join(n).join(id.to_string()))))
         };
         files.iter().all(|p| file(p)) && folders.iter().all(|(f, t)| folder(f) && folder(t))
     }
@@ -543,8 +544,11 @@ pub(crate) mod tests {
         assert_eq!((folders.len(), edits.len()), (2, 4));
         assert!(folders.iter().all(|(f, t)| f.starts_with(d.0.join("steam")) && t.starts_with(d.0.join("lib2"))));
         d.put("steam/steamapps/compatdata/1/pfx/drive_c/save", "x");
-        let BackendStep::Relocate { folders, .. } = b.step(&r).unwrap() else { panic!() };
+        let BackendStep::Relocate { folders, edits } = b.step(&r).unwrap() else { panic!() };
         assert!(folders.iter().any(|(_, t)| *t == d.0.join("lib2").join("steamapps").join("compatdata").join("1")), "the Proton prefix goes along");
+        let files: Vec<&Path> = edits.iter().map(|e| e.path.as_path()).collect();
+        assert!(b.may_recover("1", &files, &folders), "and a move with it can be put right after a crash");
+        assert!(!b.may_recover("2", &files, &folders), "not another game's prefix");
         // left behind, the save of a game without a cloud would be lost to it
         for (from, to) in &folders {
             let files = relocate::list(from).unwrap();
