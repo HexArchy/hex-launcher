@@ -116,14 +116,22 @@ impl crate::caps::Paths for FixedPaths {
     }
     #[cfg(unix)]
     fn keep_private(&self) {
-        use std::os::unix::fs::PermissionsExt;
         for d in own_dirs(&self.0) {
             let _ = std::fs::create_dir_all(&d);
-            let Ok(mode) = std::fs::metadata(&d).map(|m| m.permissions().mode()) else { continue };
+            let _ = self.close_to_others(&d);
+        }
+    }
+    fn close_to_others(&self, dir: &std::path::Path) -> crate::error::Result<()> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dir)?.permissions().mode();
             if mode & 0o077 != 0 {
-                let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(mode & 0o700));
+                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode & 0o700))?;
             }
         }
+        let _ = dir;
+        Ok(())
     }
 }
 

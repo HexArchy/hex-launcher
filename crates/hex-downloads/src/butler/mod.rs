@@ -4,7 +4,8 @@
 //!
 //! - [`tool`] fetches one pinned version, checks it and starts it; [`rpc`] talks to it; [`signin`] is the browser part.
 //! - Butler keeps its own database in `<profile>/itch/butler.db`, apart from the itch app's. The account's key is in there and nowhere
-//!   else: Hex never reads it. `library.json` (games, folders) and `queue.json` (rows, name) hold what Hex shows while butler is off.
+//!   else, unencrypted (butler offers no other place). Hex closes the folder to other users and reads the key only to erase it: butler
+//!   deletes the row at sign-out, but its bytes stay in the file. `library.json` (games, folders) and `queue.json` (rows, name) hold what Hex shows while butler is off.
 //! - Butler runs only while there is something to do and ends with Hex. Nothing downloads while a game runs.
 //! - Butler has no "pause" of its own. What it has: the queue can be stopped and started again, and a stopped download goes on from
 //!   the files in its staging folder. A pause here is that; with several downloads the paused one goes behind the others.
@@ -19,12 +20,13 @@ use hex_core::{
     DownloadState, DownloadTarget, DownloadVariant, DownloadWait, ObservedDownload, Source, SourceError,
 };
 use hex_sources::itch::{HexCave, HexLibrary, HexOwned};
+use hex_sources::sqlite::Db;
 use hex_sources::util::unix_seconds;
 use hex_store::persist::write_json_atomic;
 use rpc::{Answer, Events, Fault, Rpc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -159,6 +161,8 @@ pub struct Itch {
     turn: Mutex<()>,
     calls: AtomicU32,
     closed: AtomicBool,
+    /// Keys butler has forgotten whose bytes may still be in its file.
+    gone: Mutex<Vec<String>>,
 }
 
 fn issue(f: Fault) -> DownloadIssue {
@@ -195,6 +199,20 @@ fn upload_name(u: &Value) -> String {
     text(&u["displayName"]).or_else(|| text(&u["filename"])).unwrap_or_default()
 }
 
+/// Every place in the file with one of `words` gets zeros. The length stays, so a database stays whole.
+fn blank(file: &Path, words: &[String]) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom, Write};
+    let data = std::fs::read(file)?;
+    let mut f = std::fs::OpenOptions::new().write(true).open(file)?;
+    for w in words.iter().filter(|w| !w.is_empty()) {
+        for (at, _) in data.windows(w.len()).enumerate().filter(|(_, x)| *x == w.as_bytes()) {
+            f.seek(SeekFrom::Start(at as u64))?;
+            f.write_all(&vec![0; w.len()])?;
+        }
+    }
+    f.sync_all()
+}
+
 impl Itch {
     /// `dir`: `<profile>/itch`.
     pub fn new(tool: Box<dyn Tool>, dir: PathBuf, client_id: String, places: Box<dyn Fn() -> Vec<PathBuf> + Send + Sync>, official: Official) -> Itch {
@@ -213,6 +231,7 @@ impl Itch {
             turn: Mutex::default(),
             calls: 0.into(),
             closed: false.into(),
+            gone: Mutex::default(),
         }
     }
 
@@ -272,6 +291,7 @@ impl Itch {
             self.tool.fetch().map_err(|_| DownloadIssue::ToolFailed)?;
         }
         let _ = std::fs::create_dir_all(&self.dir);
+        let _ = hex_platform::Platform::shared().paths().close_to_others(&self.dir);
         let db = self.dir.join("butler.db");
         let mut s = self.tool.start(&db).map_err(issue)?;
         let rpc = match Rpc::connect(s.addr, &s.secret, self.inbox.clone()) {
@@ -312,6 +332,41 @@ impl Itch {
         l.rpc.close();
         lock(&l.process).end(Duration::from_secs(3));
         lock(&self.inbox.0).current = None;
+        self.erase();
+    }
+
+    // ---- the key
+
+    fn keys(&self) -> Vec<String> {
+        let rows = Db::open(&self.dir.join("butler.db")).and_then(|d| d.table("profiles", &["api_key"])).unwrap_or_default();
+        // a very short one could match something else
+        rows.iter().filter_map(|r| r.first()?.text()).filter(|k| k.len() >= 16).collect()
+    }
+
+    /// Butler forgets every account but `keep`. `before`: the keys it had.
+    fn forget(&self, l: &Live, before: Vec<String>, also: Option<i64>, keep: Option<i64>) -> Result<(), DownloadIssue> {
+        let r = self.call(l, "Profile.List", json!({}), SHORT).map_err(issue)?;
+        let ids: BTreeSet<i64> = items(&r, "profiles").iter().filter_map(|p| p["id"].as_i64()).chain(also).filter(|id| Some(*id) != keep).collect();
+        for id in ids {
+            self.call(l, "Profile.Forget", json!({ "profileId": id }), SHORT).map_err(issue)?;
+        }
+        let now = self.keys();
+        lock(&self.gone).extend(before.into_iter().filter(|k| !now.contains(k)));
+        Ok(())
+    }
+
+    /// Writes zeros over the keys butler has forgotten. Only while butler is off and its log is worked into the file.
+    fn erase(&self) {
+        let off = lock(&self.live);
+        let mut gone = lock(&self.gone);
+        if gone.is_empty() || off.is_some() || std::fs::metadata(self.dir.join("butler.db-wal")).is_ok_and(|m| m.len() > 0) {
+            return;
+        }
+        let now = self.keys();
+        gone.retain(|k| !now.contains(k));
+        if blank(&self.dir.join("butler.db"), &gone).is_ok() {
+            gone.clear();
+        }
     }
 
     /// Hex is closing: nothing starts again.
@@ -507,10 +562,13 @@ impl Itch {
             signin::NoCode::Refused => "sign-in-refused",
         })?;
         let params = json!({ "code": code, "codeVerifier": ticket.verifier, "redirectUri": ticket.redirect, "clientId": self.client_id });
+        let (before, old) = (self.keys(), self.account().map(|a| a.id));
         // the answer also has a website cookie: dropped right here
         let r = self.call(&l, "Profile.LoginWithOAuthCode", params, LONG).map_err(|_| "sign-in-refused")?;
         let p = &r["profile"];
         let id = p["id"].as_i64().ok_or("sign-in-refused")?;
+        // another account that was signed in before does not stay behind
+        let _ = self.forget(&l, before, old, Some(id));
         let name = text(&p["user"]["displayName"]).or_else(|| text(&p["user"]["username"])).unwrap_or_default();
         self.edit(|s| {
             s.queue.account = Some(Account { id, name, last_sync: None, expired: false });
@@ -569,12 +627,17 @@ impl Itch {
         self.edit(|s| s.queue.rows.iter_mut().for_each(|r| r.held = true));
         self.steer()?;
         let l = self.live()?;
-        self.call(&l, "Profile.Forget", json!({ "profileId": a.id }), SHORT).map_err(issue)?;
+        self.forget(&l, self.keys(), Some(a.id), None)?;
         self.edit(|s| {
             (s.queue.account, s.lib.signed_in) = (None, false);
             s.lib.owned.clear();
             s.queue.updates.clear();
         });
+        self.stop();
+        // butler may leave its log behind; a second start works it into the file
+        if !lock(&self.gone).is_empty() && self.live().is_ok() {
+            self.stop();
+        }
         Ok(())
     }
 

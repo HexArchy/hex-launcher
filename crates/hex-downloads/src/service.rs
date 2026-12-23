@@ -2,8 +2,8 @@
 //! nothing downloads) and works through the queue: requests that need the client closed wait until no game runs and the store
 //! downloads nothing, then all of them are done in one restart of the client.
 
-use crate::relocate;
 use crate::safe::{self, Journal, Stage};
+use crate::{place, relocate};
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadKind, DownloadPlan,
     DownloadRequest, DownloadState, DownloadTarget, DownloadWait, DownloadsView, FileEdit, LaunchCmd, ObservedDownload, Source,
@@ -349,7 +349,13 @@ impl DownloadService {
 
     /// Puts right what a crash left behind. Before the first tick.
     pub fn recover(&self) {
-        let Some((id, done)) = safe::recover(&self.journal()) else { return };
+        let known = |j: &Journal| {
+            let (store, native) = j.game_id.split_once(':').unwrap_or_default();
+            let files: Vec<&Path> = j.edits.iter().map(|e| e.path.as_path()).collect();
+            let backend = self.backends.iter().find(|b| b.source().as_str() == store);
+            backend.is_some_and(|b| b.may_recover(native, &files, &j.folders)) && j.folders.iter().all(|(f, t)| place::one_game(f) && place::one_game(t))
+        };
+        let Some((id, done)) = safe::recover(&self.journal(), &known) else { return };
         let mut s = self.lock();
         // it is not started again by itself: the user decides
         if let Some(i) = s.saved.queue.iter().position(|q| q.id == id) {
@@ -1197,6 +1203,35 @@ mod tests {
                 assert_eq!(v.recent[0].issue, Some(DownloadIssue::Interrupted));
                 stayed(&d);
             }
+        }
+    }
+
+    #[test]
+    fn a_journal_with_foreign_paths_touches_nothing() {
+        let d = Dir::new("svc");
+        let photo = d.put("Photos/2020/a.jpg", "mine");
+        d.put("steam/steamapps/common/One/a.jpg", "mine");
+        let lib = d.0.join("steam").join("steamapps");
+        let one = lib.join("common").join("One");
+        let note = d.put("note.txt", "new");
+        let edit = |p: &Path| FileEdit { path: p.into(), before: None, after: Some("new".into()) };
+        let acf = edit(&d.put("steam/steamapps/appmanifest_1.acf", "new"));
+        let cases = [
+            // the photos would be "the old folder" of a finished move, or "the copy" of a broken one
+            ("steam:1", vec![acf.clone()], vec![(d.0.join("Photos/2020"), one.clone())], Stage::Cleaning),
+            ("steam:1", vec![edit(&lib.join("appmanifest_1.acf.x"))], vec![(one.clone(), d.0.join("Photos/2020"))], Stage::Switching),
+            ("steam:1", vec![acf.clone()], vec![(lib.join("common"), one.clone())], Stage::Cleaning),
+            // a file that is not the store's would be deleted
+            ("steam:1", vec![edit(&note)], vec![], Stage::Switching),
+            ("steam:2", vec![acf.clone()], vec![], Stage::Switching),
+            ("riot:1", vec![acf], vec![], Stage::Switching),
+        ];
+        for (id, edits, folders, stage) in cases {
+            let j = d.0.join("hex/downloads-journal.json");
+            safe::save_journal(&j, &Journal { game_id: id.into(), edits, folders, stage }).unwrap();
+            DownloadService::new(Arc::new(Fake::new()), vec![Box::new(setup(&d))], d.0.join("hex")).recover();
+            assert!(photo.exists() && note.exists() && one.join("a.jpg").exists() && lib.join("appmanifest_1.acf").exists(), "{id}");
+            assert!(j.exists());
         }
     }
 

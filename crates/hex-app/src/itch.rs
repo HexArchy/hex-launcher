@@ -233,7 +233,12 @@ pub fn prepare_launch(state: &AppState, game: &hex_core::Game, cmd: LaunchCmd, o
         return Ok(cmd);
     }
     let direct = lib.cave(game.native_id()).and_then(|c| lib.direct(c));
-    let checked = ITCH.get().and_then(|i| i.checked_exe()).is_some();
+    choose(cmd, direct, ITCH.get().and_then(|i| i.checked_exe()), own_args)
+}
+
+/// `cmd` comes from `library.json`: the program in it must be the very file that was checked, not just any butler.
+fn choose(cmd: LaunchCmd, direct: Option<LaunchCmd>, butler: Option<PathBuf>, own_args: bool) -> Result<LaunchCmd, String> {
+    let checked = matches!((&cmd, butler), (LaunchCmd::Exe { exe, .. }, Some(b)) if Path::new(exe) == b);
     match (own_args || !checked, direct) {
         (true, Some(d)) => Ok(d),
         (false, _) => Ok(cmd),
@@ -245,6 +250,18 @@ pub fn prepare_launch(state: &AppState, game: &hex_core::Game, cmd: LaunchCmd, o
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_checked_butler_is_started() {
+        let run = |p: &str| LaunchCmd::exe(p, vec!["launch".into()]);
+        let (ours, game) = (run("D:/t/butler/butler.exe"), run("D:/g/x.exe"));
+        let checked = || Some(PathBuf::from("D:/t/butler/butler.exe"));
+        assert_eq!(choose(ours.clone(), Some(game.clone()), checked(), false), Ok(ours.clone()));
+        assert_eq!(choose(run("D:/evil/butler.exe"), Some(game.clone()), checked(), false), Ok(game.clone()));
+        assert!(choose(run("D:/evil/butler.exe"), None, checked(), false).is_err());
+        assert!(choose(ours.clone(), None, None, false).is_err());
+        assert_eq!(choose(ours, Some(game.clone()), checked(), true), Ok(game));
+    }
 
     #[test]
     fn a_folder_on_every_drive_the_own_one_first() {

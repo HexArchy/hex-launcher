@@ -358,8 +358,10 @@ itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` 
 * **Lifetime**: started on demand, stopped after 45 s without work and when Hex exits; `--destiny-pid` ends it if Hex crashes.
 * **Sign-in** (`signin.rs`): OAuth with PKCE on itch.io's page in the user's browser, answer on `http://127.0.0.1:<port>/callback`. The client id
   is public and stands in `hex-app/src/itch.rs`; `HEX_ITCH_CLIENT_ID` at build time replaces it, and an empty one removes the itch.io card.
-* **Data**: `<profile>/itch/{butler.db, library.json, queue.json}`. The access key is only in butler's own `butler.db`, not encrypted. Nothing in this
-  folder joins a backup, sync, an addon or MCP. The itch app's database is only read; a game known to both is shown once.
+* **Data**: `<profile>/itch/{butler.db, library.json, queue.json}`. The access key is only in butler's own `butler.db`, not encrypted: butler has no
+  other place for it, and the owner accepted this on 2026-12-23 as the one exception to "tokens live only in the OS secret store". What Hex does
+  about it: the folder is closed to other users (`Paths::close_to_others`), the key is wiped from the file after sign-out (butler deletes only the
+  row), and the README and the Accounts page say so. Nothing in this folder joins a backup, sync, the diagnostics, an addon or MCP. The itch app's database is only read; a game known to both is shown once.
 * **Pause**: butler has none for a single download. Hex stops its queue and starts it again without the held ones.
 * **Not possible**: games that ask for a licence before the install, and browser games.
 
@@ -741,7 +743,7 @@ Game saves are another feature; the two are named apart in the UI.
 |---|---|---|
 | `backup_create` | none | file name |
 | `backup_list` | none | `{name, at, size, auto}[]`, newest first |
-| `backup_preview` | `name` | what is inside, `merge` and `replace` effects; rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
+| `backup_preview` | `name` | what is inside, `merge` and `replace` effects (`own`: the own games that are new or would start something else, each with program and arguments, shown before the restore button); rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
 | `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
 | `backup_open_folder` | none | opens the folder |
 
