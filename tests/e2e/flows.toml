@@ -137,6 +137,14 @@ variants = ["&kbd"]
 wait_for = "#trophies"
 back = "home"
 
+[[screen]]
+name = "storage"
+route = "storage"
+variants = ["&kbd"]
+wait_for = "#storage"
+back = "home"
+visual = false
+
 
 [[screen]]
 name = "manage"
