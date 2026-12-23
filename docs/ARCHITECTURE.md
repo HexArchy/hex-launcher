@@ -198,7 +198,8 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
-  theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null }
+  theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
+  idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/ }
 ```
 
 `LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar, the launchers of `hex-sources::more` and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party, emulators and custom only with games.
@@ -917,6 +918,10 @@ Rules that must stay true:
   `sysmod::shutdown_cleanup`: `LaunchService::shutdown_and_wait(2 s)` stops the trackers (a running game is recorded as a session and `Stopped` is emitted),
   then the display is restored and the pad released. It runs once; a second caller waits for the first. The updater passes it as `on_before_exit`. New `play`
   calls are refused once shutdown began. Closing the launcher while a game runs restores the display anyway (a log line says so).
+* **Idle screen** (`ui/js/parts/idle.js` watches, `ui/js/parts/idlescreen.js` shows and loads on first use; `Settings.idleScreen`, off by default). One timer compares the time of the last input;
+  `idleInput()` sees every key, pointer and pad press before `input.js` and takes the one that wakes. `busy()` is the list of what it must not cover (a running game, downloads, first start, a text
+  field, a question, a playing video, a window without focus), checked before it starts and on every state change; the battery is asked at the start and every five minutes. It holds no wake lock and plays no video, so the system's
+  own screen-off comes as usual. Design time: `#home/2&idle`.
 * **System menu** (`hex-app/src/couch.rs`, `ui/js/parts/couch.js`; F10, right stick click, the clock). `couch_status() -> { audio: {volume, muted, outputs: [{id, name, current}]} | null,
   battery: {percent, charging} | null, network: {kind: wifi|wired|other|offline, internet} | null, pads: [{name, percent, level, charging}], power: {sleep, restart, shutdown} }`;
   what is null, false or empty is not drawn. `couch_volume({volume?, muted?})`, `couch_output({id}) -> audio`, `couch_power({action: sleep|restart|shutdown, withGame})`.
