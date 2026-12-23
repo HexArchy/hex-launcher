@@ -72,4 +72,4 @@ Never look at the user's screen and never start the installed launcher. Use a **
 * Work on a branch, commit only your own paths, write messages that say what and why. Do not push, merge, tag or release unless asked.
 * Code, comments and commit messages in English.
 * Working-tree files are CRLF on Windows (`core.autocrlf`); keep each file's line endings. Do not edit `Cargo.lock` by hand.
-* Every release needs a `## [x.y.z]` section in `CHANGELOG.md`: the release notes are taken from it.
+* Every release needs a `## [x.y.z]` section in `CHANGELOG.md`: the release notes are taken from it. It starts with `### In short` and `### Коротко`, the same few points in both; `node tools/release-notes.mjs <x.y.z>` checks it.

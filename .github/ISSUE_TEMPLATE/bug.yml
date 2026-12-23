@@ -41,5 +41,5 @@ body:
     id: log
     attributes:
       label: Log
-      description: "If the window does not open: `startup.log` from the logs folder (Windows `%USERPROFILE%\\.hex-launcher\\logs`, macOS `~/Library/Logs/Hex Launcher`, Linux `~/.local/state/hex-launcher/logs`). Check it for personal paths first. Games missing? Paste the report from Settings > Launchers > Copy the game detection report."
+      description: "If the window does not open: `startup.log` from the logs folder (Windows `%USERPROFILE%\\.hex-launcher\\logs`, macOS `~/Library/Application Support/Hex Launcher/logs`, Linux `~/.local/share/hex-launcher/logs`). Check it for personal paths first. Games missing? Paste the report from Settings > Launchers > Copy the game detection report."
       render: text

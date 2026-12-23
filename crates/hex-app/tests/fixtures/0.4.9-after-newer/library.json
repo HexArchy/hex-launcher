@@ -1,0 +1,433 @@
+{
+  "art": {
+    "steam:10": {
+      "cover": "D:\\Hex\\covers\\10.jpg",
+      "hero": null,
+      "heroes": [],
+      "logo": null,
+      "square": null
+    }
+  },
+  "artFailed": {
+    "20:hero": 1798035359
+  },
+  "artLinks": {
+    "custom:db9f6267": 440
+  },
+  "collections": [
+    "Co-op",
+    "Пустая"
+  ],
+  "copyRules": {
+    "joined": [
+      [
+        [
+          "epic:Moth"
+        ],
+        [
+          "steam:40"
+        ]
+      ]
+    ],
+    "preferred": {},
+    "split": [
+      "steam:30"
+    ]
+  },
+  "custom": {
+    "custom:a8680601": {
+      "args": [],
+      "cwd": null,
+      "kind": "uri",
+      "sourceFile": "steam://rungameid/12345",
+      "target": "steam://rungameid/12345"
+    },
+    "custom:db9f6267": {
+      "args": [
+        "-w"
+      ],
+      "cwd": null,
+      "kind": "exe",
+      "sourceFile": "D:\\Old\\gone.exe",
+      "target": "D:\\Old\\gone.exe"
+    }
+  },
+  "firstSeen": {
+    "custom:a8680601": 1798035359,
+    "custom:db9f6267": 1798035359,
+    "epic:Fennec": 0,
+    "epic:Moth": 0,
+    "gog:777": 0,
+    "itch:7": 0,
+    "steam:10": 0,
+    "steam:20": 0,
+    "steam:30": 0,
+    "steam:40": 1798035359,
+    "steam:50": 0,
+    "ubisoft:55": 0,
+    "xbox:hp": 0
+  },
+  "heroChecks": {},
+  "imported": {
+    "ubisoft:55": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": null,
+      "installed": false,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "55",
+      "playtimeSecs": 90000,
+      "sizeBytes": null,
+      "source": "ubisoft",
+      "title": "Imported Only"
+    }
+  },
+  "laterLaunchers": {
+    "imported": {},
+    "launchers": [
+      [
+        "xbox",
+        {
+          "exe": null,
+          "installed": true
+        }
+      ]
+    ],
+    "owned": {
+      "itch:7": {
+        "cover": null,
+        "exeHint": null,
+        "hero": null,
+        "icon": null,
+        "installDir": null,
+        "installed": false,
+        "lastPlayed": null,
+        "logo": null,
+        "nativeId": "7",
+        "playtimeSecs": 0,
+        "sizeBytes": null,
+        "source": "itch",
+        "title": "Itch One"
+      }
+    },
+    "scanned": {
+      "xbox:hp": {
+        "cover": null,
+        "exeHint": null,
+        "hero": null,
+        "icon": null,
+        "installDir": null,
+        "installed": true,
+        "lastPlayed": null,
+        "logo": null,
+        "nativeId": "hp",
+        "playtimeSecs": 0,
+        "sizeBytes": null,
+        "source": "xbox",
+        "title": "Hidden Path"
+      }
+    }
+  },
+  "launchers": [
+    [
+      "epic",
+      {
+        "exe": null,
+        "installed": true
+      }
+    ],
+    [
+      "steam",
+      {
+        "exe": "C:\\L\\l.exe",
+        "installed": true
+      }
+    ]
+  ],
+  "linkTried": {
+    "custom:db9f6267": 1798035359
+  },
+  "owned": {
+    "gog:777": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": null,
+      "installed": false,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "777",
+      "playtimeSecs": 0,
+      "sizeBytes": null,
+      "source": "gog",
+      "title": "Old Owned"
+    }
+  },
+  "scanRules": {
+    "epic": 1,
+    "steam": 1,
+    "xbox": 1
+  },
+  "scanned": {
+    "custom:a8680601": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": null,
+      "installed": true,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "a8680601",
+      "playtimeSecs": 0,
+      "sizeBytes": null,
+      "source": "custom",
+      "title": "By Link"
+    },
+    "custom:db9f6267": {
+      "cover": null,
+      "exeHint": "gone.exe",
+      "hero": null,
+      "icon": null,
+      "installDir": "D:\\Old",
+      "installed": true,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "db9f6267",
+      "playtimeSecs": 0,
+      "sizeBytes": null,
+      "source": "custom",
+      "title": "Renamed By Hand"
+    },
+    "epic:Fennec": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": null,
+      "installed": true,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "Fennec",
+      "playtimeSecs": 0,
+      "sizeBytes": null,
+      "source": "epic",
+      "title": "Shared Game"
+    },
+    "epic:Moth": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": null,
+      "installed": true,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "Moth",
+      "playtimeSecs": 0,
+      "sizeBytes": null,
+      "source": "epic",
+      "title": "Night Moth"
+    },
+    "steam:10": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": "D:\\Games\\Counter-Strike",
+      "installed": true,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "10",
+      "playtimeSecs": 36500,
+      "sizeBytes": 5000000000,
+      "source": "steam",
+      "title": "Counter-Strike"
+    },
+    "steam:20": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": "D:\\Games\\Hidden Path",
+      "installed": true,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "20",
+      "playtimeSecs": 0,
+      "sizeBytes": 5000000000,
+      "source": "steam",
+      "title": "Hidden Path"
+    },
+    "steam:30": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": null,
+      "installed": false,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "30",
+      "playtimeSecs": 7200,
+      "sizeBytes": null,
+      "source": "steam",
+      "title": "Shared Game"
+    },
+    "steam:40": {
+      "cover": null,
+      "exeHint": null,
+      "hero": null,
+      "icon": null,
+      "installDir": "D:\\Games\\Bought Later",
+      "installed": true,
+      "lastPlayed": null,
+      "logo": null,
+      "nativeId": "40",
+      "playtimeSecs": 0,
+      "sizeBytes": 5000000000,
+      "source": "steam",
+      "title": "Bought Later"
+    }
+  },
+  "schemaVersion": 1,
+  "smartCollections": {
+    "items": [
+      {
+        "id": "6b2bd830",
+        "name": "Smart",
+        "rules": {
+          "installed": true
+        }
+      }
+    ],
+    "version": 1
+  },
+  "syncRev": 1,
+  "user": {
+    "custom:db9f6267": {
+      "collections": [],
+      "favorite": true,
+      "hidden": false,
+      "lastPlayed": 1785000000,
+      "playtimeSecs": 600,
+      "sessions": [
+        {
+          "secs": 600,
+          "start": 1785000000
+        }
+      ],
+      "status": null
+    },
+    "epic:Fennec": {
+      "collections": [
+        "Co-op"
+      ],
+      "favorite": false,
+      "hidden": false,
+      "lastPlayed": null,
+      "playtimeSecs": 0,
+      "sessions": [],
+      "status": "done"
+    },
+    "epic:Moth": {
+      "collections": [],
+      "favorite": false,
+      "hidden": false,
+      "lastPlayed": 1785180000,
+      "playtimeSecs": 5400,
+      "sessions": [
+        {
+          "secs": 1800,
+          "start": 1785000000
+        },
+        {
+          "secs": 1800,
+          "start": 1785090000
+        },
+        {
+          "secs": 1800,
+          "start": 1785180000
+        }
+      ],
+      "status": null
+    },
+    "itch:7": {
+      "collections": [],
+      "favorite": true,
+      "hidden": false,
+      "lastPlayed": null,
+      "playtimeSecs": 0,
+      "sessions": [],
+      "status": null
+    },
+    "steam:10": {
+      "collections": [],
+      "favorite": true,
+      "hidden": false,
+      "lastPlayed": null,
+      "note": "a note",
+      "playtimeSecs": 0,
+      "rating": 5,
+      "sessions": [],
+      "status": null
+    },
+    "steam:20": {
+      "collections": [],
+      "favorite": false,
+      "hidden": true,
+      "lastPlayed": null,
+      "playtimeSecs": 0,
+      "sessions": [],
+      "status": null
+    },
+    "steam:30": {
+      "collections": [
+        "Co-op"
+      ],
+      "favorite": false,
+      "hidden": false,
+      "lastPlayed": null,
+      "playtimeSecs": 0,
+      "sessions": [],
+      "status": "done"
+    },
+    "steam:40": {
+      "collections": [],
+      "favorite": true,
+      "hidden": false,
+      "lastPlayed": null,
+      "playtimeSecs": 0,
+      "sessions": [],
+      "status": null
+    },
+    "ubisoft:55": {
+      "collections": [],
+      "favorite": false,
+      "hidden": false,
+      "lastPlayed": null,
+      "playtimeSecs": 90000,
+      "sessions": [],
+      "status": null
+    },
+    "xbox:hp": {
+      "collections": [],
+      "favorite": false,
+      "hidden": true,
+      "lastPlayed": null,
+      "playtimeSecs": 0,
+      "sessions": [],
+      "status": null
+    }
+  },
+  "userEdits": {
+    "epic:Moth": {
+      "n": 1,
+      "title": "My Moth"
+    }
+  }
+}

@@ -93,10 +93,8 @@ impl Mcp {
 
     fn save(&self) {
         let c = self.cfg.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        if let Ok(s) = serde_json::to_string_pretty(&c) {
-            let _ = std::fs::create_dir_all(&self.root);
-            let _ = std::fs::write(self.root.join(CFG_FILE), s);
-        }
+        // whole or not at all: a half-written file would switch the assistant off
+        let _ = hex_store::persist::write_json_atomic(&self.root.join(CFG_FILE), &c);
     }
 
     fn enabled(&self) -> bool {

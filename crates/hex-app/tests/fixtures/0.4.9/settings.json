@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "accent": "grey",
+    "aiUpscale": false,
+    "autostart": false,
+    "bigScreen": false,
+    "bigScreenOnPad": true,
+    "coverSize": 260,
+    "disabledLaunchers": [
+      "riot"
+    ],
+    "downloadArt": false,
+    "homeRows": [
+      {
+        "id": "favorites",
+        "on": true
+      },
+      {
+        "id": "continue",
+        "on": false
+      },
+      {
+        "id": "col:Co-op",
+        "on": true
+      }
+    ],
+    "language": "ru",
+    "launcher": "epic",
+    "lightBar": "dim",
+    "reduceMotion": true,
+    "rescanOnStart": false,
+    "segment": "all",
+    "setupDone": true,
+    "showHidden": true,
+    "sort": "time",
+    "startFullscreen": false,
+    "startMinimized": true,
+    "theme": "black",
+    "tray": true,
+    "uiScale": 120,
+    "vibration": "strong",
+    "view": "library",
+    "wallpaper": "D:\\Hex\\wallpapers\\mine.jpg"
+  }
+}

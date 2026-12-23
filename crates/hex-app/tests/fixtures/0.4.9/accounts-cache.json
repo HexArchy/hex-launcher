@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "stores": {
+    "epic": {
+      "displayName": "Player epic",
+      "ownedCount": null,
+      "lastSync": null,
+      "expired": false,
+      "error": null
+    },
+    "gog": {
+      "displayName": "Player gog",
+      "ownedCount": null,
+      "lastSync": null,
+      "expired": false,
+      "error": null
+    }
+  },
+  "epicCatalog": {},
+  "gogProducts": {}
+}

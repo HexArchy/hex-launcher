@@ -253,7 +253,10 @@ mod tests {
         assert!(all.contains("== Ubisoft: launcher found") && all.contains("entries read 3, dropped 1"), "{all}");
         assert!(all.contains("dropped: Some DLC (DLC)") && all.contains("[not found]") && all.contains("game: Assassin's Creed [5059]"), "{all}");
         let top = render();
-        assert!(top.starts_with("store files Hex could not use:\n  Ubisoft: list.vdf: unknown format\n  Ubisoft: other.db: missing\n=="), "{top}");
+        // other tests of this crate scan at the same time and may have lines of their own here
+        let (head, _) = top.split_once("\n==").expect("the problems come before the launchers");
+        assert!(head.starts_with("store files Hex could not use:\n"), "{top}");
+        assert!(head.contains("\n  Ubisoft: list.vdf: unknown format\n  Ubisoft: other.db: missing"), "{top}");
         let a = anonymize(&all, Some(r"C:\Users\Bob"));
         assert!(a.contains(r"%USERPROFILE%\Games\AC") && !a.contains("Bob"), "{a}");
         assert_eq!(anonymize(r"d:/users/BOB/x c:\USERS\bob\y", Some(r"C:\Users\Bob")), r"d:/Users/%USERNAME%/x %USERPROFILE%\y");

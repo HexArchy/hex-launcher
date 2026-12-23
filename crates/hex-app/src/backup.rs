@@ -147,7 +147,7 @@ fn portable_settings(mut s: Settings) -> Settings {
 }
 
 fn export_settings(d: &Data) -> CmdResult<Value> {
-    let mut v = to_value(&portable_settings(d.lib()?.settings()))?;
+    let mut v = to_value(&hex_store::settings_for_disk(portable_settings(d.lib()?.settings())))?;
     libdata::scrub(&mut v);
     libdata::drop_paths(&mut v);
     Ok(v)
@@ -168,7 +168,7 @@ fn merge_settings(cur: &Settings, imported: &Value) -> Settings {
             }
         }
     }
-    let mut s = serde_json::from_value::<Settings>(Value::Object(all)).unwrap_or_else(|_| cur.clone()).clamped();
+    let mut s = serde_json::from_value::<Settings>(Value::Object(all)).map_or_else(|_| cur.clone(), hex_store::settings_from_disk).clamped();
     s.autostart = cur.autostart;
     s.wallpaper = cur.wallpaper.clone();
     s.setup_done = cur.setup_done;
@@ -1103,6 +1103,23 @@ mod tests {
         assert_eq!(b.store.lock().unwrap().settings().accent, "grey");
         new.insert("minFormat".into(), 9.into());
         assert_eq!(parse(&sealed::seal(new).unwrap()).unwrap_err(), "newer");
+    }
+
+    /// 0.4.9 refuses the whole file for one launcher it does not know.
+    #[test]
+    fn settings_in_a_backup_name_no_launcher_that_0_4_9_does_not_know() {
+        let (a, b) = (Pc::filled("later-a"), Pc::filled("later-b"));
+        let off = vec![Source::Epic, Source::Xbox];
+        {
+            let mut s = a.store.lock().unwrap();
+            let cfg = Settings { disabled_sources: off.clone(), launcher: Some(Source::Itch), ..s.settings() };
+            s.set_settings(cfg).unwrap();
+        }
+        let file = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        assert_eq!((&file["settings"]["disabledLaunchers"], &file["settings"]["launcher"]), (&json!(["epic"]), &Value::Null));
+        apply(&b.data(), &file, &all_parts(), false).unwrap();
+        let s = b.store.lock().unwrap().settings();
+        assert_eq!((s.disabled_sources, s.launcher, s.extra.is_empty()), (off, Some(Source::Itch), true));
     }
 
     #[test]

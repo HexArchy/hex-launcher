@@ -1,0 +1,83 @@
+# What Hex Launcher sends, stores and changes
+
+No telemetry, no ads, and no server of the developer that Hex contacts by itself. This page lists every host the code contacts, when, and
+with what. When you add a request to the code, add it here.
+
+## Without a sign-in
+
+A game's *title* below means its name in your library. Hidden games and games you added yourself are looked up too, except where the table says otherwise.
+
+| when | hosts | what is sent |
+|---|---|---|
+| Update check, 10 s after the start and every 6 hours | `github.com`, and where it redirects | nothing about you |
+| Artwork in the background, while "Download covers and backgrounds from Steam" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number; the title for games without one |
+| Square and wide pictures, same switch | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
+| Covers of itch.io games | `img.itch.zone` | address of the picture |
+| Genres and facts of the library, in the background; game page | `store.steampowered.com` | app number, or the title when there is none |
+| Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title |
+| Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
+| Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
+| Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
+| macOS: "On Mac" label | `www.protondb.com` | app number |
+| Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist, search text, title |
+| Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |
+| Wishlist import, when you ask for it | `api.steampowered.com`, `steamcommunity.com` | the Steam profile |
+| Time to beat (off by default): game page, and the library in the background | `howlongtobeat.com` | title; in the background never hidden games or games you added yourself |
+| AI pictures, when you download the component (about 45 MB) | `github.com` | nothing about you |
+| Windows: WebView2 is missing or does not start | `go.microsoft.com`, `msedge.sf.dl.delivery.mp.microsoft.com` | nothing about you |
+| "Report a bug", when you press Send | `hexlauncher.hexarch.me` (the developer) | your text and the diagnostics report, see below |
+
+## With a sign-in
+
+Each access key goes only to the store it belongs to. You sign in on the store's own page; Hex does not see the password. If a store lets you
+sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
+
+| store | hosts | used for |
+|---|---|---|
+| Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has if "Invitations and playing together" is on |
+| Epic Games | `www.epicgames.com`, `account-public-service-prod03`, `catalog-public-service-prod06`, `friends-public-service-prod` (`.ol.epicgames.com`), `library-service.live.use1a.on.epicgames.com` | owned games, play time, friends if switched on |
+| GOG | `login.gog.com`, `auth.gog.com`, `embed.gog.com`, `users.gog.com`, `api.gog.com`, `galaxy-library.gog.com`, `gameplay.gog.com` | owned games, play time |
+| EA (beta) | `www.ea.com`, `myaccount.ea.com`, `signin.ea.com`, `service-aggregation-layer.juno.ea.com` | owned games, play time, friends if switched on |
+| Xbox | `login.live.com`, `user.auth.xboxlive.com`, `xsts.auth.xboxlive.com`, `peoplehub.xboxlive.com`, `images-eds-ssl.xboxlive.com` | friends only |
+| itch.io (optional) | `itch.io` in your browser; `broth.itch.zone` for butler (about 11 MB, only after you start the sign-in); then butler's own requests to itch.io | owned games, installs, updates |
+
+Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens.
+
+Add-ons can reach only the hosts their manifest names, and only after you allow it ([addons.md](addons.md)).
+The AI assistant server (MCP, Windows, off by default) opens no network port ([mcp.md](mcp.md)); what the assistant does with the answers is up to the assistant.
+Links you open (store pages, chats) open in your browser or in the store's program.
+
+## The diagnostics report
+
+"Report a bug" and "Save diagnostics" use the same report: version, system, number of games per launcher, settings, state of the sign-ins (not
+names or keys), and the last 300 lines of the log. The user name in paths is replaced. The log can hold **game titles and folders**, among other
+things from the library scan. "Save diagnostics" writes a file you can read first; it is not sent anywhere.
+
+## What is stored, and where
+
+Everything is in the data folder (see the [README](../README.md#-faq)).
+
+* Access keys of the stores and the optional Steam Web API key: `accounts.dat`, encrypted with Windows DPAPI, or with a key in the macOS Keychain or the Linux Secret Service.
+  The sign-in windows keep the cookies of the store's site in their own browser profile (`webview/accounts/<store>`) until you sign out.
+* **Exception: itch.io.** Its tool butler keeps the access key itself, **unencrypted**, in `itch/butler.db`. Hex closes that folder to other users of the
+  computer and overwrites the key when you sign out. A program running as you can read it.
+* Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games, play time,
+  collections and the names of your computers.
+* Sign-in transfer (off by default) puts a sealed file into the shared folder for up to three days ([SIGNIN-TRANSFER.md](SIGNIN-TRANSFER.md)).
+
+## Files of other programs
+
+Hex reads the library files of the other launchers. It changes them only for something you asked for:
+
+| you ask for | what changes |
+|---|---|
+| Install, update or resume a Steam game in Hex | Steam is closed by its own exit, the game's `appmanifest_<id>.acf` is written, Steam starts again in the background |
+| Pause a Steam download in Hex | no file; Steam is closed and stays closed until you resume |
+| Move a Steam game | the game's folder, its manifest and workshop record; on Linux also its Proton prefix |
+| Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
+| Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
+| Restore a game's saves | the save files; the current ones are backed up first |
+| Add Hex to a game streaming host | its `apps.json` |
+
+Before a launcher's record is changed, Hex keeps a copy, writes the new file in one step and reads it back; a failure or a crash is rolled back. A file Hex does not
+recognise is left alone and the store's own window is offered. Purchases, sign-ins and licence agreements stay with you. Hex never opens or changes a game's process.

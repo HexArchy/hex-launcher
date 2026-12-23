@@ -1,0 +1,43 @@
+{
+  "badgeSince": null,
+  "ignored": [
+    "steam:66"
+  ],
+  "items": [
+    {
+      "addedAt": 1785000000,
+      "history": {},
+      "key": "steam:99",
+      "target": {
+        "currency": "RUB",
+        "minor": 19900
+      },
+      "targetNotified": false,
+      "title": "Wanted"
+    }
+  ],
+  "lastCheckAt": 0,
+  "recent": [],
+  "schemaVersion": 1,
+  "seenFree": [],
+  "settings": {
+    "active": {
+      "epic": false,
+      "gog": true,
+      "plati": true,
+      "steam": true
+    },
+    "currency": "USD",
+    "epicCatalog": false,
+    "gogCatalog": true,
+    "hideRiskySellers": true,
+    "notifyToast": true,
+    "region": "KZ",
+    "sources": {
+      "epic": null,
+      "gog": null,
+      "plati": false,
+      "steam": null
+    }
+  }
+}

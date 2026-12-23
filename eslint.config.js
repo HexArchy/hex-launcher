@@ -22,7 +22,7 @@ const common = {
 };
 
 export default [
-  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**"] },
+  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "crates/*/tests/fixtures/**", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**"] },
   js.configs.recommended,
   {
     // ES modules of the interface

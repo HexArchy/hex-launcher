@@ -1,0 +1,10 @@
+{
+  "games": {
+    "steam:10": {
+      "args": "-novid",
+      "exe": "bin/cs.exe",
+      "skipLauncher": true
+    }
+  },
+  "schemaVersion": 1
+}
