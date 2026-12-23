@@ -69,8 +69,8 @@ To try one, copy it out of the repository and use "Run from a folder…".
 | you see | it means |
 |---|---|
 | The folder is listed under "Could not be read" | the reason is on the row. Most often: a folder dropped into the add-ons folder must be **named like its `id`**. "Run from a folder…" accepts any name. |
-| `permission not declared: ...` | add it to `permissions` in `hexaddon.json` |
-| `permission not granted: ...` | the user has not allowed it. `hex.permissions.has(name)` tells without failing. |
+| `... is not in "permissions" of hexaddon.json` | add it to `permissions` in `hexaddon.json` |
+| `... is not granted by the user` | the user has not allowed it. `hex.permissions.has(name)` tells without failing. |
 | `needs "apiVersion": 2` | the manifest says 1 and uses something newer |
 | A tile is missing | Log says how many entries were dropped and shows one. Usually an `id` with spaces, no `title`, or a `launch` Hex does not open. |
 | `rate_limited` | too many calls, see [Sandbox and limits](#sandbox-and-limits). Load a list once, not per game. |
