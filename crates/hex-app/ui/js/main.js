@@ -9,6 +9,7 @@ import { toast } from './parts/toast.js';
 import { setLang, setSystemLang, t } from './i18n.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
+import { offerAtStart } from './parts/places.js';
 import { mountWinctl } from './parts/winctl.js';
 import { mountHome } from './views/home.js';
 import { mountPage } from './views/page.js';
@@ -106,7 +107,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('addonDownloads')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('addonDownloads') || keys.has('settings')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
@@ -137,6 +138,7 @@ async function boot() {
     const hs = await import('./hashstate.js');
     typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
   } else if (settings.view === 'library') set({ screen: 'library' });
+  offerAtStart(); renderTop();
   if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });

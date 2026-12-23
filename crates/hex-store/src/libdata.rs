@@ -131,11 +131,14 @@ fn is_path(v: &Value) -> bool {
         || (b.starts_with(b"/") && b[1..].contains(&b'/'))
 }
 
+/// `UserState` fields with the user's own words. They travel whatever they look like: a note may begin with a path.
+pub(crate) const OWN_WORDS: &str = "note";
+
 /// Removes fields that hold a path, at any depth: a path of one PC means nothing, or something else, on another.
 pub fn drop_paths(v: &mut Value) {
     match v {
         Value::Object(o) => {
-            o.retain(|_, v| !is_path(v));
+            o.retain(|k, v| k == OWN_WORDS || !is_path(v));
             o.values_mut().for_each(drop_paths);
         }
         Value::Array(a) => {
