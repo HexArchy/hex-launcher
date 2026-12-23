@@ -154,8 +154,14 @@ fn set_phase(s: &str) {
     }
 }
 
+/// The last guard in front of both installers, whatever the caller decided.
+fn may_install() -> Result<(), String> {
+    crate::webview_policy::forbidden().map_or(Ok(()), |why| Err(format!("not installing WebView2: {why}")))
+}
+
 /// Downloads the Fixed Version runtime with a progress window.
 pub fn install_with_progress() -> Result<PathBuf, String> {
+    may_install()?;
     with_progress(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" }, || {
         install_inner(&|s| crate::diag::step(s))
     })
@@ -163,6 +169,7 @@ pub fn install_with_progress() -> Result<PathBuf, String> {
 
 /// Installs or repairs the system (Evergreen) WebView2 Runtime with Microsoft's bootstrapper, with a progress window.
 pub fn repair_with_progress() -> Result<(), String> {
+    may_install()?;
     with_progress(if ru() { "Установка WebView2 от Microsoft" } else { "Installing WebView2 from Microsoft" }, repair_inner)
 }
 
