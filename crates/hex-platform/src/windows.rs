@@ -352,6 +352,16 @@ impl SystemInfo for WinSystem {
         }
         Ok(m.ullTotalPhys)
     }
+
+    fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
+        crate::drives::win::list()
+    }
+
+    fn idle_this_thread(&self) {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN};
+        // SAFETY: the pseudo-handle of the calling thread is always valid.
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) };
+    }
 }
 
 #[cfg(test)]
