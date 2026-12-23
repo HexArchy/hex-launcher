@@ -22,11 +22,11 @@ const common = {
 };
 
 export default [
-  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "crates/*/tests/fixtures/**", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**"] },
+  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "crates/*/tests/fixtures/**", "crates/hex-phone/web/vendor/**", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**"] },
   js.configs.recommended,
   {
     // ES modules of the interface
-    files: ["crates/hex-app/ui/**/*.js"],
+    files: ["crates/hex-app/ui/**/*.js", "crates/hex-phone/web/*.js"],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: "module",
@@ -72,7 +72,7 @@ export default [
   },
   {
     // site build helpers (node): the headless-browser driver, the game art, the media
-    files: ["tools/site/**/*.mjs", "tools/installer-art.mjs", "tools/release-notes.mjs", "tools/legible.mjs", "tools/walk.mjs"],
+    files: ["tools/site/**/*.mjs", "tools/installer-art.mjs", "tools/release-notes.mjs", "tools/legible.mjs", "tools/walk.mjs", "tools/phone-page.mjs"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.node } },
     rules: common,
   },

@@ -13,7 +13,7 @@ const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.s
 const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
-const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon'];
+const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon'];
 const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
   'stats', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
