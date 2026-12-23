@@ -101,43 +101,12 @@ const MAYBE_HOLD: Duration = Duration::from_secs(12);
 /// Anti-cheat, bootstrap, crash-report, overlay and installer helpers that run from a game's folder (or next to it): their
 /// windows are never "the game window", they stay under the launch screen like the store windows.
 pub fn is_helper_exe(name: &str) -> bool {
-    is_guard_exe(name) || name.to_ascii_lowercase().contains("launcher")
+    let n = name.to_ascii_lowercase();
+    is_guard_exe(&n) || n.contains("launcher") || n == hex_store::quit::XBOX_HELPER
 }
 
-/// The helpers among them that never want the user: anti-cheat boxes (BattlEye, EasyAntiCheat, Vanguard), crash reporters,
-/// overlays, redistributable installers. Their boxes close by themselves; they always stay under the launch screen.
-pub fn is_guard_exe(name: &str) -> bool {
-    let n = name.to_ascii_lowercase();
-    let n = n.as_str();
-    const EXACT: &[&str] = &[
-        "start_protected_game.exe",
-        "vgc.exe",
-        "vgtray.exe",
-        "werfault.exe",
-        "unrealcefsubprocess.exe",
-        "gameoverlayui.exe",
-        "dxsetup.exe",
-        "cefsharp.browsersubprocess.exe",
-    ];
-    EXACT.contains(&n)
-        // BattlEye: `<Game>_BE.exe` (the "BattlEye Launcher" window), BEService
-        || n.ends_with("_be.exe")
-        || n.starts_with("beservice")
-        || n.starts_with("battleye")
-        // EasyAntiCheat: `<Game>_EAC.exe`, `_EAC_EOS.exe`, the EAC launcher and its setup
-        || n.contains("easyanticheat")
-        || n.contains("_eac")
-        || n.starts_with("eac")
-        || n.contains("anticheat")
-        // crash reporters, redistributable installers, overlays
-        || n.contains("crashreport")
-        || n.contains("crashhandler")
-        || n.contains("crashpad")
-        || n.starts_with("bugsplat")
-        || n.contains("redist")
-        || n.contains("setup")
-        || n.contains("overlay")
-}
+// anti-cheat boxes, crash reporters, overlays, installers: they never want the user and stay under the launch screen
+pub use hex_store::quit::is_guard_exe;
 
 /// A window's size: `(width, height, share of its monitor's area covered, 0..=1)`.
 pub type Geometry = (i32, i32, f32);
@@ -216,11 +185,15 @@ impl PreKind {
 pub fn prelauncher_kind(in_game: bool, name: Option<&str>, geometry: Option<Geometry>, dialog: bool) -> Option<PreKind> {
     let name = name?;
     let (w, h, cover) = geometry?;
-    if cover >= 0.5 || w < 300 || h < 200 {
+    if cover >= 0.5 || w < 300 || h < if name.eq_ignore_ascii_case(hex_store::quit::XBOX_HELPER) { 120 } else { 200 } {
         return None;
     }
     if is_prelauncher_exe(name) {
         return Some(PreKind::Known);
+    }
+    // the box of a packaged game that cannot start: the subscription ran out, the licence is on another account
+    if in_game && name.eq_ignore_ascii_case(hex_store::quit::XBOX_HELPER) {
+        return Some(PreKind::Generic);
     }
     if !in_game || is_guard_exe(name) || is_store_or_shell(name) {
         return None;
@@ -484,10 +457,17 @@ const NOT_GAMES: &[&str] = &[
     "riot client.exe",
     "riotclientuxrender.exe",
     "eadesktop.exe",
+    "ealauncher.exe",
+    "ealaunchhelper.exe",
+    "link2ea.exe",
+    "origin.exe",
     "eabackgroundservice.exe",
     "galaxyclient.exe",
     "upc.exe",
     "ubisoftconnect.exe",
+    "uplaywebcore.exe",
+    "ubisoftgamelauncher.exe",
+    "ubisoftgamelauncher64.exe",
     "battle.net.exe",
     "xboxpcapp.exe",
     "xboxpcappce.exe",
@@ -533,9 +513,16 @@ const STORE_CLIENTS: &[&str] = &[
     "riot client.exe",
     "riotclientuxrender.exe",
     "eadesktop.exe",
+    "ealauncher.exe",
+    "ealaunchhelper.exe",
+    "link2ea.exe",
+    "origin.exe",
     "galaxyclient.exe",
     "upc.exe",
     "ubisoftconnect.exe",
+    "uplaywebcore.exe",
+    "ubisoftgamelauncher.exe",
+    "ubisoftgamelauncher64.exe",
     "battle.net.exe",
     "xboxpcapp.exe",
     "xboxpcappce.exe",
@@ -1698,6 +1685,16 @@ mod tests {
     }
 
     /// Steam asks about launch arguments (`steam://run`): its window goes above the screen once, then the game starts.
+    #[test]
+    fn a_packaged_game_that_cannot_start_shows_its_question() {
+        let boxed = Some((420, 180, 0.03));
+        // the subscription ran out: Windows' own box comes from the game's folder and wants the user
+        assert_eq!(prelauncher_kind(true, Some("GameLaunchHelper.exe"), boxed, true), Some(PreKind::Generic));
+        assert_eq!(prelauncher_kind(false, Some("GameLaunchHelper.exe"), boxed, true), None, "another game's");
+        assert_eq!(prelauncher_kind(true, Some("EasyAntiCheat_EOS.exe"), boxed, true), None);
+        assert_eq!(classify_window(true, Some("gamelaunchhelper.exe"), Some((1920, 1080, 1.0))), Fg::Helper, "never the game");
+    }
+
     #[test]
     fn steam_question_about_arguments() {
         let geo = Some((520, 260, 0.02));

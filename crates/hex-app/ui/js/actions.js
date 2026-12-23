@@ -409,8 +409,9 @@ export async function removeCollection(name) {
 
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
+const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar'];   // the client asks at once and removes the game
 /** Xbox / Store games are removed on their page in Windows settings. */
-export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || isHexItch(g)));
+export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
 /** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */
 export const isHexItch = (g) => state.hexItch.includes(g.id);
 
@@ -429,7 +430,7 @@ export function uninstallGame(id, anchor) {
 
 async function doUninstall(g) {
   const own = isHexItch(g);
-  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
+  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : ASKS_ITSELF.includes(g.source) ? t('uninstall.client', { t: g.title, app: sourceApp(g.source) }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 

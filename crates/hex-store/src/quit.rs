@@ -17,6 +17,9 @@ const NEVER_EXACT: &[&str] = &[
     "epicwebhelper.exe",
     "eadesktop.exe",
     "eabackgroundservice.exe",
+    "ealauncher.exe",
+    "ealaunchhelper.exe",
+    "link2ea.exe",
     "origin.exe",
     "battle.net.exe",
     "agent.exe",
@@ -24,6 +27,11 @@ const NEVER_EXACT: &[&str] = &[
     "riotclientux.exe",
     "upc.exe",
     "ubisoftconnect.exe",
+    "uplaywebcore.exe",
+    "ubisoftgamelauncher.exe",
+    "ubisoftgamelauncher64.exe",
+    "socialclubhelper.exe",
+    "rockstarservice.exe",
     "galaxyclient.exe",
     "galaxyclientservice.exe",
     "vgc.exe",
@@ -35,6 +43,49 @@ const NEVER_EXACT: &[&str] = &[
 ];
 /// Lowercase prefixes of anti-cheat component names.
 const NEVER_PREFIX: &[&str] = &["easyanticheat", "eac_", "eaanticheat", "battleye", "vanguard", "xigncode", "gameguard", "pnkbstr", "uncheater"];
+
+/// Helpers that run from a game's folder and never want the user: anti-cheat boxes (BattlEye, EasyAntiCheat, Vanguard), crash reporters,
+/// overlays, redistributable installers. Their boxes close by themselves; they always stay under the launch screen.
+pub fn is_guard_exe(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    let n = n.as_str();
+    const EXACT: &[&str] = &[
+        "start_protected_game.exe",
+        "vgc.exe",
+        "vgtray.exe",
+        "werfault.exe",
+        "unrealcefsubprocess.exe",
+        "gameoverlayui.exe",
+        "dxsetup.exe",
+        "cefsharp.browsersubprocess.exe",
+    ];
+    EXACT.contains(&n)
+        // BattlEye: `<Game>_BE.exe` (the "BattlEye Launcher" window), BEService
+        || n.ends_with("_be.exe")
+        || n.starts_with("beservice")
+        || n.starts_with("battleye")
+        // EasyAntiCheat: `<Game>_EAC.exe`, `_EAC_EOS.exe`, the EAC launcher and its setup
+        || n.contains("easyanticheat")
+        || n.contains("_eac")
+        || n.starts_with("eac")
+        || n.contains("anticheat")
+        // crash reporters, redistributable installers, overlays
+        || n.contains("crashreport")
+        || n.contains("crashhandler")
+        || n.contains("crashpad")
+        || n.starts_with("bugsplat")
+        || n.contains("redist")
+        || n.contains("setup")
+        || n.contains("overlay")
+}
+
+/// Starts a packaged (Xbox, Game Pass) game and shows why it cannot start. It lies in the game's folder but is not the game.
+pub const XBOX_HELPER: &str = "gamelaunchhelper.exe";
+
+/// A process of the game's folder that is not the game: its running is neither play time nor a sign that the game is up.
+pub fn is_side_process(name: &str) -> bool {
+    protected_name(name) || is_guard_exe(name) || name.eq_ignore_ascii_case(XBOX_HELPER)
+}
 
 fn protected_name(name: &str) -> bool {
     let n = name.to_lowercase();
