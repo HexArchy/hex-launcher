@@ -282,7 +282,7 @@ pub(crate) fn others_in(root: &Path, folder: &Path) -> Vec<String> {
     let mut names = Vec::new();
     v.into_iter().map(|f| f.label).for_each(|l| {
         if !names.contains(&l) {
-            names.push(l)
+            names.push(l);
         }
     });
     names
