@@ -102,6 +102,7 @@ async function askDownloads(a, s) {
   for (const d of items) tell(d, before.find((x) => x.id === d.id));
   for (const d of before) if (!items.some((x) => x.id === d.id)) told.delete(d.id);
   if (!items.some(isMoving)) watched.delete(k);
+  if (items.some((d) => { const was = before.find((x) => x.id === d.id); return d.state === 'done' && was && was.state !== 'done'; })) refreshContent(a.id);   // installed, updated or moved
 }
 
 let timer = 0, asking = false;
@@ -138,7 +139,7 @@ async function pickTarget(g) {
     openMenu(null, [
       ...drives.map((d) => ({ label: d.drive + (d.freeBytes == null ? '' : '  ·  ' + t('addon.store.free', { s: fmtSize(d.freeBytes) })), run: () => resolve(d) })),
       { label: t('ask.cancel'), sep: true, run: () => resolve(null) },
-    ], { at: centre(), title: t('addon.store.where', { t: g.title }), onclose: () => resolve(null) });
+    ], { at: centre(), title: t('addon.store.where', { t: g.title }), onclose: () => setTimeout(resolve, 0, null) });   // the menu closes before the chosen item runs
   });
 }
 

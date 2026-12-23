@@ -25,6 +25,7 @@ import { t, plural } from '../i18n.js';
 import { loadSteamAccounts } from '../steam.js';
 import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
+import { createDevPages } from '../parts/addondevpages.js';
 import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
 
@@ -67,7 +68,11 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, homeMove = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
+  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
+  const DEV_UP = { addondev: 'addons', addonlog: 'addondev', addoncheck: 'addondev' };   // where Back goes from the developer pages
+  const devFi = {};   // page -> the row to come back to
+  const dev = createDevPages({ rl, current: () => page, rerender: () => render(), details: (id) => { page = 'addons'; ap.openDetail(id); },
+    show: (p) => { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); } });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
   const data = { themes: [], activeTheme: null, cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: [] };
@@ -97,7 +102,7 @@ export function mountSettings(root) {
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { homeMove = null; if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const goBack = () => { homeMove = null; if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
   const open = (p) => { if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
@@ -370,6 +375,7 @@ export function mountSettings(root) {
 
     addons: () => ap.list(),
     addon: () => ap.detail(),
+    ...dev.pages,
     // AI assistants (MCP): one switch, one copy-able setup, the log, and a way to cut everyone off. Details: docs/mcp.md
     mcp: () => {
       const m = data.mcp;
@@ -599,7 +605,7 @@ export function mountSettings(root) {
     const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
     if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
     const key = page || 'root';
-    title.textContent = page === 'addon' ? ap.title() : page === 'account' ? accNow.name : page ? t('set.cat.' + page) : t('set.title');
+    title.textContent = page === 'addon' ? ap.title() : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page ? t('set.cat.' + page) : t('set.title');
     rl.render(pages[key](), { scope: key, animate });
   }
 
@@ -613,7 +619,7 @@ export function mountSettings(root) {
         if (want && pages[want]) open(want);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || keys.has('thirdParty'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 

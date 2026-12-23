@@ -14,7 +14,7 @@ interface HexApi {
   /** Things that happen in Hex. Declare each name in `contributes.events`. (API 2) */
   readonly events: {
     /** Any number of listeners per event. Returns a function that stops listening. */
-    on<K extends keyof HexEvents>(name: K, listener: (data: HexEvents[K]) => void | Promise<void>): () => void;
+    on<K extends keyof HexEvents>(name: K, listener: (data: HexEvents[K]) => unknown): () => void;
   };
 
   info(): Promise<{ apiVersion: number; hostApiVersion: number; version: string }>;
@@ -32,7 +32,7 @@ interface HexApi {
   };
 
   /** Values of `contributes.settings`, defaults filled in. */
-  readonly settings: { get<T = Record<string, string | number | boolean>>(): Promise<T> };
+  readonly settings: { get<T = Record<string, any>>(): Promise<T> };
 
   readonly i18n: {
     /** A text from your language files (`contributes.locales`) in the language of Hex. */
