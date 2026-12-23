@@ -150,7 +150,8 @@ export function mountWizard(root) {
       return {
         title: t('wz.a.title'), text: t('wz.a.text'), wide: true,
         body: [
-          list.length ? h('div', { class: 'wz-accs' }, list.map(card)) : note(t('acc.none'), 'quiet'),
+          list.length ? h('div', { class: 'wz-accs' }, list.map(card)) : note(t(state.accLost === null ? 'store.loading' : 'acc.none'), 'quiet'),
+          state.accLost ? h('div', { class: 'wz-keyhow' }, btn(t('cat.retry'), { on: loadAccounts, k: 'again', r: 'again', cls: 'quiet' })) : null,
           h('p', { class: 'wz-priv' }, ico('lock'), t('acc.privacy') + (list.some((a) => a.source === 'itch') ? ' ' + t('acc.itchPlain') : ''))],
         foot: [backBtn(), btn(t('wz.skip'), { on: next, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
@@ -397,7 +398,7 @@ export function mountWizard(root) {
   /** What changes the structure of the current step; progress ticks only patch bars in place. */
   function sig() {
     const c = comp(), p = state.prepare;
-    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) + state.steamKeySet : ''].join('|');
+    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) + state.accLost : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) + state.steamKeySet : ''].join('|');
   }
   function patch() {
     if (sig() !== lastSig) { render(false); return; }
@@ -448,7 +449,7 @@ export function mountWizard(root) {
       const on = state.overlay === 'wizard';
       root.hidden = !on;
       if (on) open(); else root.classList.remove('shown', 'at-once');
-    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('friendsCfg'))) {
+    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('accLost') || keys.has('friendsCfg'))) {
       patch();
     }
   });

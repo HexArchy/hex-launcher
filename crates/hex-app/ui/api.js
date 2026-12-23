@@ -1,5 +1,6 @@
 // The one entry point to the backend: Tauri when window.__TAURI__ exists, otherwise mock.js.
 // Shapes follow docs/ARCHITECTURE.md. Nothing else may call invoke().
+import { limitOf, within } from './js/patience.js';
 
 export const isTauri = typeof window !== 'undefined' && !!window.__TAURI__;
 
@@ -47,7 +48,10 @@ const mockGroups = () => {
   if (!m) return [];
   return m[1] === 'all' ? Object.keys(MOCK_GROUPS) : m[1].split('.').filter((g) => MOCK_GROUPS[g]);
 };
-const call = async (cmd, args) => {
+// design-time: #...&wait=1 waits one second for a read instead of the usual time (with &hang= of mock.js)
+const waitFor = (cmd) => { const ms = limitOf(cmd), m = ms && typeof location !== 'undefined' && /[&#]wait=(\d+)/.exec(location.hash); return m ? m[1] * 1000 : ms; };
+const call = (cmd, args) => within(ask(cmd, args), waitFor(cmd), cmd);
+const ask = async (cmd, args) => {
   if (isTauri && mockGroups().some((g) => MOCK_GROUPS[g](cmd))) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && TMOCK && (cmd === 'get_trophies' || cmd === 'trophies_overview')) return (await import('./mock.js')).mockInvoke(cmd, args);
@@ -249,22 +253,22 @@ export const api = {
   savesPlace: (id, key, what) => call('saves_place', { id, key, what }),
   savesOpenBackups: (id) => call('saves_open_backups', { id }),
   savesPickFolder: (id, title) => call('saves_pick_folder', { id, title }),
-  getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
+  getPcgw: (id) => call('get_pcgw', { id }),
   mediaList: (rescan) => call('media_list', { rescan: !!rescan }),
   mediaGame: (id) => call('media_game', { id }),
   mediaReveal: (path) => call('media_reveal', { path }),
   mediaCopy: (path) => call('media_copy', { path }),
   mediaPoster: (path, jpeg) => call('media_poster', { path, jpeg }),
   mediaSetBackdrop: (id, path) => call('media_set_backdrop', { id, path }),
-  getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
+  getHltb: (id, title) => call('get_hltb', { id, title: title || null }),
   getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
   steamAccounts: () => call('steam_accounts'),
   steamGameOwner: (id) => call('steam_game_owner', { id }).catch(() => null),
   steamSwitch: (steamId, playId) => call('steam_switch', { steamId, playId: playId || null }),
   steamForget: (steamId) => call('steam_forget', { steamId }),
-  getTrophies: (id, lang) => call('get_trophies', { id, lang }).catch(() => null),
+  getTrophies: (id, lang) => call('get_trophies', { id, lang }),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
-  getFriends: (id) => call('get_friends', { id }).catch(() => null),
+  getFriends: (id) => call('get_friends', { id }),
   friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
   friendsCount: () => call('friends_count'),
   friendsGetConfig: () => call('friends_get_config'),

@@ -23,7 +23,7 @@ export const state = {
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
   pageFrom: 'home',    // where Esc on the game page returns to
-  pageOver: null,      // the overlay a game page was opened from (search, statistics, ...): { overlay, at }; Back opens it again
+  pageOver: null,      // the overlay a game page was opened from (search, statistics, ...): { overlay, at }; Back opens it again. `on` and `to`: see screenFromOverlay
   friendsAt: null,     // the page and row of the overlay Friends was opened from
   overlayAt: null,     // what that overlay puts its focus on when it opens again (it reads and clears this)
   pageId: null,
@@ -81,6 +81,7 @@ export const state = {
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
   padKind: 'xbox',     // controller family of the active pad: ps | xbox | switch | generic (button glyphs)
   accounts: [],
+  accLost: null,       // true: the account list could not be read and there is none to show; null: not asked yet
   notes: { items: [], unread: 0 },   // notification centre (notes_list)
   settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
   display: null,       // display_info (null until loaded or when unavailable)
@@ -114,8 +115,20 @@ export const state = {
 export function pageFromOverlay(id, at = id) {
   set({ pageOver: { overlay: state.overlay, at }, overlay: null, pageId: id, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen, screen: 'page' });
 }
+/** A tab opened from an overlay (a notification): Back on that tab returns there, whatever was opened on it in between. Another tab forgets it. */
+export function screenFromOverlay(patch, at) {
+  set({ ...patch, pageOver: { overlay: state.overlay, at, on: patch.screen, to: state.screen }, overlay: null });
+}
+/** Back on a tab: true when it went to the overlay the tab was opened from. */
+export function backToOverlay() {
+  const o = state.pageOver;
+  if (!o || o.on !== state.screen) return false;
+  set({ screen: o.to, pageOver: null, overlay: o.overlay, overlayAt: o.at });
+  return true;
+}
 export function leavePage(to = state.pageFrom || 'home') {
   const o = state.pageOver;
+  if (o && o.on === to) { set({ screen: to }); return; }
   set({ screen: to, pageOver: null, ...(o ? { overlay: o.overlay, overlayAt: o.at } : {}) });
 }
 /** For an overlay that opens: where its focus goes, once. */

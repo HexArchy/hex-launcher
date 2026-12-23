@@ -98,6 +98,8 @@ export function mountManage(root) {
     if (!g.addon) {
       head('game', t('cg.sec'));
       rows.push({ key: 'look', kind: 'action', chev: true, label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } });
+      rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }),
+        run: () => { resume = 'copies'; openCopies(!g.copies); } });
       if (g.source === 'custom') rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
     }
     if (!g.addon) rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }));
@@ -112,7 +114,8 @@ export function mountManage(root) {
             on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
         }
         if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
-      } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('store.loading') });
+      } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
+      else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
     }
     const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
     if (g.installed && state.display) {
@@ -124,11 +127,6 @@ export function mountManage(root) {
       const cur = steamActive() || steamList()[0], many = canSwitchSteam();
       rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
-    }
-    if (!g.addon) {
-      head('copies', t('cp.sec'));
-      rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }),
-        run: () => { resume = 'copies'; openCopies(!g.copies); } });
     }
     const acts = gameActionRows();   // items add-ons put here (Settings > Add-ons)
     if (acts.length) { head('addons', t('mg.addons')); for (const a of acts) rows.push({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) }); }

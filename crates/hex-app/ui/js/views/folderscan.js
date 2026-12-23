@@ -10,9 +10,11 @@ import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { fmtLastPlayed } from '../util.js';
 
+let over = null;    // { overlay, at }: what Back opens again, null: the screen below
 let begin = null;   // set by mountFolderScan: starts looking in a folder
 /** Open the screen; with a path (a dropped folder) start looking there at once. */
-export function openFolderScan(path = null) {
+export function openFolderScan(path = null, from = null) {
+  over = from;
   set({ overlay: 'folderscan' });
   if (path && begin) begin(path);
 }
@@ -35,7 +37,7 @@ export function mountFolderScan(root) {
   const open = () => state.overlay === 'folderscan';
   const leave = () => {
     if (job.phase === 'done') reset();
-    set({ overlay: null });
+    set(over ? { overlay: over.overlay, overlayAt: over.at } : { overlay: null });
   };
 
   // ---- talking to the backend

@@ -41,11 +41,11 @@ export function mountPage(root) {
       colTime, colLast, col(t('info.size'), v.size), colHltb,
       col(t('info.launcher'), v.launcher), colOwner, col(t('info.folder'), v.folder, 'wide')));
   // one compact trophy line: cup, "23/50 · 46%" and a thin bar; hidden when the account has no trophies for the game
-  const tline = h('button', { class: 'ptro', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
+  const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
-  const fline = h('button', { class: 'ptro pfr', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
+  const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
   // too little room for the install: says so before the button is pressed
-  const rline = h('button', { class: 'ptro', type: 'button', hidden: true, onclick: () => openStorage() });
+  const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => openStorage() });
   sec.append(tline, fline, rline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
@@ -59,7 +59,15 @@ export function mountPage(root) {
   let inDetails = false;
   let fi = 0;   // 0 play, 1 more, 2 quit (only while the game runs)
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
-  const setFocus = (i) => { fi = i; btns().forEach((b, j) => b.classList.toggle('is-focus', j === i)); };
+  const lines = [tline, fline, rline];
+  let line = null;   // the line under the facts that has the focus instead of a button
+  const paintFocus = () => { btns().forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
+  const setFocus = (i) => { fi = i; line = null; paintFocus(); };
+  const setLine = (l) => { line = l; paintFocus(); };
+  /** The line above or below; null past either end. */
+  const nextLine = (d) => { const on = lines.filter((l) => !l.hidden); return on[(line ? on.indexOf(line) : -1) + d] || null; };
+  const showLine = (l, on) => { l.hidden = !on; if (!on && l === line) setFocus(fi); };
+  lines.forEach((l) => l.addEventListener('pointerenter', () => !inDetails && setLine(l)));
   block.buttons.forEach((b, j) => b.addEventListener('pointerenter', () => !inDetails && setFocus(j)));
   quit.addEventListener('pointerenter', () => !inDetails && setFocus(2));
 
@@ -70,6 +78,7 @@ export function mountPage(root) {
     root.classList.add('det');
     app.dataset.details = '1';
     [...block.buttons, quit].forEach((b) => b.classList.remove('is-focus'));
+    paintFocus();
     det.open(g);
   }
   function closeDetails() {
@@ -78,18 +87,18 @@ export function mountPage(root) {
     root.classList.remove('det');
     delete app.dataset.details;
     det.reset();
-    setFocus(Math.min(fi, btns().length - 1));
+    if (line) paintFocus(); else setFocus(Math.min(fi, btns().length - 1));
   }
 
   // a game that is not installed shows the store's size from its system requirements, marked approximate
   const storeSize = new Map();   // id -> bytes | null
   let roomFor = null;
   function fillRoom(g) {
-    if (roomFor !== g.id) rline.hidden = true;
+    if (roomFor !== g.id) showLine(rline, false);
     roomFor = g.id;
     checkRoom(g, storeSize.get(g.id)).then((lack) => {
       if (roomFor !== g.id) return;
-      rline.hidden = !lack;
+      showLine(rline, !!lack);
       if (lack) rline.replaceChildren(h('b', null, shortageText(lack)));
     });
   }
@@ -107,12 +116,12 @@ export function mountPage(root) {
 
   let troFor = null;
   function fillTro(g) {
-    if (troFor !== g.id) tline.hidden = true;
+    if (troFor !== g.id) showLine(tline, false);
     troFor = g.id;
     trophiesOf(g.id).then((r) => {
       if (troFor !== g.id) return;
       tline.replaceChildren();
-      tline.hidden = !r || !r.total;
+      showLine(tline, !!r && !!r.total);
       if (tline.hidden) return;
       tline.append(cup(r.platinum ? 'platinum' : 'common', 'big'), h('b', null, lineText(r)),
         h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(r.unlocked ? 3 : 0, r.percent)}%` })), ...(r.platinum ? [h('em', null, t('tro.platinum'))] : []));
@@ -138,13 +147,13 @@ export function mountPage(root) {
 
   let frFor = null;
   function fillFriends(g) {
-    if (frFor !== g.id) fline.hidden = true;
+    if (frFor !== g.id) showLine(fline, false);
     frFor = g.id;
-    if (!state.friends || !state.friends.enabled || !state.friends.inGame) { fline.hidden = true; return; }
+    if (!state.friends || !state.friends.enabled || !state.friends.inGame) { showLine(fline, false); return; }
     api.friendsGet(false).then((view) => {
       if (frFor !== g.id) return;
       const here = (view && view.people || []).filter((p) => p.game && (ownedGameFor(p.game) || {}).id === g.id);
-      fline.hidden = !here.length;
+      showLine(fline, here.length > 0);
       if (!here.length) return;
       const names = here.slice(0, 3).map((p) => p.name).join(', ') + (here.length > 3 ? ' ' + t('tro.more', { n: here.length - 3 }) : '');
       const avs = here.slice(0, 3).map((p) => {
@@ -153,7 +162,7 @@ export function mountPage(root) {
         return a;
       });
       fline.replaceChildren(h('span', { class: 'pfr-avs' }, avs), h('b', null, t('page.friendsIn', { names })));
-    }).catch(() => { fline.hidden = true; });
+    }).catch(() => showLine(fline, false));
   }
 
   // who owns an installed Steam game; only with two or more Steam accounts on this PC
@@ -214,7 +223,7 @@ export function mountPage(root) {
       if (state.screen === 'page') {
         closeDetails(); setFocus(0); fill();
         if (state.pageInfo) { direct = true; openDetails(); }
-      } else { closeDetails(); if (state.screen !== 'storepage') state.pageOver = null; }
+      } else { closeDetails(); if (state.screen !== 'storepage' && !(state.pageOver && state.pageOver.on === state.screen)) state.pageOver = null; }
       if (state.pageInfo) set({ pageInfo: false });
     }
   });
@@ -235,12 +244,13 @@ export function mountPage(root) {
         return true;
       }
       switch (cmd) {
-        case 'left': setFocus(Math.max(0, fi - 1)); return true;
-        case 'right': setFocus(Math.min(btns().length - 1, fi + 1)); return true;
-        case 'accept': btns()[fi].click(); return true;
+        case 'left': if (!line) setFocus(Math.max(0, fi - 1)); return true;
+        case 'right': if (!line) setFocus(Math.min(btns().length - 1, fi + 1)); return true;
+        case 'accept': (line || btns()[fi]).click(); return true;
         case 'menu': block.more.click(); return true;
-        case 'up': case 'back': leavePage(); return true;
-        case 'down': openDetails(); return true;
+        case 'up': if (line) { const l = nextLine(-1); if (l) setLine(l); else setFocus(fi); return true; }   // falls through
+        case 'back': leavePage(); return true;
+        case 'down': { const l = nextLine(1); if (l) setLine(l); else openDetails(); return true; }
         default: return false;
       }
     },

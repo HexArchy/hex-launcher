@@ -304,7 +304,7 @@ function putAccount(a) {
 }
 
 export async function loadAccounts() {
-  try { set({ accounts: (await api.getAccounts()) || [] }); } catch (e) { console.error(e); }
+  try { set({ accounts: (await api.getAccounts()) || [], accLost: false }); } catch (e) { console.error(e); set({ accLost: !state.accounts.length }); }
 }
 
 /** Opens the store's login window; resolves when it is closed. */
