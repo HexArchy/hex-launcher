@@ -2,7 +2,8 @@
 import { h, ico } from '../dom.js';
 import { imgUrl, api } from '../ipc.js';
 import { t } from '../i18n.js';
-import { priceLine, dateYearText } from './priceline.js';
+import { priceLine } from './priceline.js';
+import { soonText } from './release.js';
 import { trimTile } from '../views/grid.js';
 import { isDead, markDead, clearDead, isReady } from './artcache.js';
 import { gameById } from '../state.js';
@@ -143,7 +144,7 @@ export function createStoreCard(item, { price, badge, soon } = {}) {
   const owned = !!(item.ownership && item.ownership.owned);
   const shownPrice = price !== undefined ? price : item.price;
   // not out yet and no price: say when, not "no price in your region"
-  if (!soon && !shownPrice && !item.free && item.comingSoon) soon = item.releaseAt ? t('cat.soonDate', { date: dateYearText(item.releaseAt) }) : t('sp.soon');
+  if (!soon && !shownPrice && !item.free && item.comingSoon) soon = soonText(item);
   const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, ownedText(item))
     : soon ? h('span', { class: 'sowned' }, soon) : priceLine(shownPrice, { free: item.free, soon: !!item.comingSoon }));
   const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', dataset: { key: item.key }, 'aria-label': item.title },

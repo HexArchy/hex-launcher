@@ -6,6 +6,7 @@ import * as prompts from './i18nprompts.js';
 import * as update from './i18nupdate.js';
 import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
+import * as patchnotes from './i18npatchnotes.js';
 import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
@@ -440,7 +441,7 @@ const ru = {
   'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
   // optional data settings
   'set.cat.extras': 'Достижения и время прохождения', 'set.cat.extrasHint': 'Данные из Steam и HowLongToBeat',
-  'set.x.intro': 'Всё выключено по умолчанию. Ключ необязателен: он нужен для друзей и трофеев без входа в Steam.',
+  'set.x.intro': 'Всё выключено по умолчанию. Ключ необязателен: он нужен для друзей и трофеев без входа в Steam. «Что изменилось» на странице игры берётся из новостей Steam: туда уходит только номер игры.',
   'set.x.ach': 'Достижения и друзья Steam', 'set.x.achHint': 'Работает и с закрытым профилем, если вы вошли в Steam',
   'set.x.profile': 'Профиль Steam', 'set.x.profileHint': 'Ссылка или ID. Пусто: аккаунт Steam на этом ПК', 'set.x.profileAsk': 'Профиль Steam',
   'set.x.profileAskHint': 'Ссылка вида steamcommunity.com/id/имя или длинный ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Аккаунт Steam на ПК',
@@ -1058,7 +1059,7 @@ const en = {
   'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
   // optional data settings
   'set.cat.extras': 'Achievements and time to beat', 'set.cat.extrasHint': 'Data from Steam and HowLongToBeat',
-  'set.x.intro': 'Everything is off by default. The key is optional: for friends and trophies without a Steam sign-in.',
+  'set.x.intro': 'Everything is off by default. The key is optional: for friends and trophies without a Steam sign-in. “What changed” on a game page comes from Steam news: only the game’s number is sent.',
   'set.x.ach': 'Steam achievements and friends', 'set.x.achHint': 'Works with a closed profile too when you are signed in to Steam',
   'set.x.profile': 'Steam profile', 'set.x.profileHint': 'A link or ID. Empty: the Steam account on this PC', 'set.x.profileAsk': 'Steam profile',
   'set.x.profileAskHint': 'A link like steamcommunity.com/id/name or the long ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Steam account on this PC',
@@ -1281,6 +1282,7 @@ if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[
 
 Object.assign(ru, media.ru, signin.ru); Object.assign(en, media.en, signin.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
+Object.assign(ru, patchnotes.ru); Object.assign(en, patchnotes.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);

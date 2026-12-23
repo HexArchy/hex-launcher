@@ -10,6 +10,10 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
+import os from 'node:os';
+
+/** Browsers to run at once: a headless one takes about 1 GB, and other work needs room too. */
+const spare = (most) => Math.max(1, Math.min(most, Math.floor(os.freemem() / 2 ** 30 / 2)));
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return a ? a.split('=').slice(1).join('=') || true : d; };
@@ -18,7 +22,7 @@ const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const ROUTES = [
   'home/0', 'home/3', 'home/lib', 'home/0&rows&colls', 'home/0&pad', 'home/0&newuser', 'home/0&keys=Menu', 'home/0&manage', 'page/0', 'page/0&keys=ArrowDown.ArrowDown', 'page/0&tmock&keys=ArrowDown.ArrowDown.ArrowDown',
   'library/all', 'library/all&sheet', 'library/hidden', 'library/all/0&artpick', 'page/8&artedit&edited', 'search', 'search/an', 'search&pad&keys=Enter', 'arrange&colls',
-  'store/wishlist', 'store/wishlist/ask', 'store/free', 'store/deals', 'store/catalog', 'store/catalog/grid', 'store/catalog/sheet', 'storepage/steam:1245620', 'storepage/steam:1245620&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown',
+  'store/wishlist', 'store/wishlist/ask', 'store/wishlist&wishsoon', 'page/1&news', 'page/1&news=1', 'page/1&news&keys=End', 'page/1&updated', 'store/free', 'store/deals', 'store/catalog', 'store/catalog/grid', 'store/catalog/sheet', 'storepage/steam:1245620', 'storepage/steam:1245620&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown',
   'stats', 'stats/settings', 'stats&keys=ArrowRight', 'trophies&tmock', 'friends&fmock', 'friends/off&fmock',
   'friends&fmock&social&keys=ArrowDown.Enter', 'friends&fmock&keys=Enter.Enter', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter', 'friends&fmock&social&nowait&verdict=limited&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'home/0&fmock&social&joincard&kbd',
   'library/all/28&keys=Enter.Enter', 'downloads', 'downloads&keys=ArrowDown.Enter', 'downloads&dlnone', 'home/0&manage&room', 'page/0&room', 'storage', 'storage&dskpaused', 'storage&dskfail', 'storage&dskempty', 'home/0&saves', 'home/0&saves&savesnone', 'home/0&copies', 'home/8&copies', 'home/0&copies=join',
@@ -177,7 +181,7 @@ const BLANK = '*, *::before, *::after { color: transparent !important; text-shad
 
 async function main() {
   const langs = list('langs', 'ru,en'), sizes = list('sizes', '1280x800,1920x1080').map((s) => s.split('x').map(Number)), texts = list('text', 'large,largest');
-  const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), jobs = +arg('jobs', 3), port = +arg('port', 8870);
+  const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), jobs = +arg('jobs', spare(3)), port = +arg('port', 8870);
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
   const checks = fs.readFileSync(path.join(ROOT, 'crates/hex-e2e/js/checks.js'), 'utf8');
   if (shots) fs.mkdirSync(shots, { recursive: true });
