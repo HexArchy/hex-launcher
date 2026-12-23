@@ -1,6 +1,6 @@
 <#
- Hex Launcher: generate THIRD-PARTY-NOTICES.txt from the licences of every crate that ends up in the Windows build
- (cargo tree, normal dependencies of hex-app) plus the optional Real-ESRGAN component.
+ Hex Launcher: generate THIRD-PARTY-NOTICES.txt from the licences of every crate that ends up in the Windows, macOS and
+ Linux builds (cargo tree, normal dependencies of hex-app: one file ships everywhere) plus the components downloaded on demand.
  Needs cargo on PATH and a populated cargo registry (run `cargo build` once). Usage:
    powershell -NoProfile -ExecutionPolicy Bypass -File tools\gen-notices.ps1 [-Out THIRD-PARTY-NOTICES.txt]
 #>
@@ -9,10 +9,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-  $target = 'x86_64-pc-windows-msvc'
   # the crates that ship: "name vX.Y.Z|licence"
-  $tree = & cargo tree -e normal --target $target -p hex-app --prefix none --format '{p}|{l}' 2>$null
-  if ($LASTEXITCODE -ne 0) { throw 'cargo tree failed' }
+  $tree = foreach ($target in 'x86_64-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-unknown-linux-gnu') {
+    & cargo tree --locked -e normal --target $target -p hex-app --prefix none --format '{p}|{l}' 2>$null
+    if ($LASTEXITCODE -ne 0) { throw "cargo tree failed for $target" }
+  }
   $shipped = @{}
   foreach ($line in $tree) {
     $l = ($line -replace '\s*\(\*\)\s*$', '')
@@ -20,7 +21,7 @@ try {
       $shipped["$($Matches.n) $($Matches.v)"] = $Matches.lic.Trim()
     }
   }
-  $metaJson = & cargo metadata --format-version 1 --locked --filter-platform $target 2>$null | Out-String
+  $metaJson = & cargo metadata --format-version 1 --locked 2>$null | Out-String
   $meta = $metaJson | ConvertFrom-Json
   $pkgs = @{}
   foreach ($p in $meta.packages) { $pkgs["$($p.name) $($p.version)"] = $p }
@@ -46,7 +47,7 @@ try {
   }
 
   $sb = New-Object System.Text.StringBuilder
-  [void]$sb.AppendLine('THIRD-PARTY NOTICES - Hex Launcher 0.1.0')
+  [void]$sb.AppendLine('THIRD-PARTY NOTICES - Hex Launcher')
   [void]$sb.AppendLine('')
   [void]$sb.AppendLine('Hex Launcher is built from the open-source components listed below. Their licences are reproduced in part 3.')
   [void]$sb.AppendLine('Launcher logos are from Simple Icons v16.40.0 (https://simpleicons.org, CC0 1.0); they only name each store, and the')
@@ -57,7 +58,7 @@ try {
   [void]$sb.AppendLine('Only if it does not start on a PC, Hex Launcher offers to download Microsoft''s "WebView2 Runtime (Fixed Version)" 159.0.4402.55')
   [void]$sb.AppendLine('from Microsoft''s server (checked against a fixed SHA-256), under the Microsoft Software License Terms for that runtime.')
   [void]$sb.AppendLine('')
-  [void]$sb.AppendLine('=== 1. Optional component: Real-ESRGAN (downloaded only if you switch it on) ===')
+  [void]$sb.AppendLine('=== 1. Optional components (downloaded only when you ask for them) ===')
   [void]$sb.AppendLine('')
   [void]$sb.AppendLine('Hex Launcher can, only when you ask for it, download "Real-ESRGAN ncnn Vulkan" v0.2.5.0 from')
   [void]$sb.AppendLine('https://github.com/xinntao/Real-ESRGAN (a ~45 MB file, checked against a fixed SHA-256 before use) and run it on your own')
@@ -77,7 +78,11 @@ try {
   [void]$sb.AppendLine('')
   [void]$sb.AppendLine('THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.')
   [void]$sb.AppendLine('')
-  [void]$sb.AppendLine("=== 2. Rust crates in this build ($($rows.Count)) ===")
+  [void]$sb.AppendLine('butler 15.32.0 (https://github.com/itchio/butler, MIT licence, Copyright (c) 2018 Leaf Corcoran and Amos Wenger, https://itch.io)')
+  [void]$sb.AppendLine('is itch.io''s own tool. Hex Launcher downloads it from itch.io when you sign in to itch.io, checks it against a fixed SHA-256 and')
+  [void]$sb.AppendLine('runs it unchanged. It is not included in the installer.')
+  [void]$sb.AppendLine('')
+  [void]$sb.AppendLine("=== 2. Rust crates in the Windows, macOS and Linux builds ($($rows.Count)) ===")
   [void]$sb.AppendLine('')
   foreach ($r in $rows) {
     $repo = if ($r.Repo) { $r.Repo } else { 'https://crates.io/crates/' + $r.Name }

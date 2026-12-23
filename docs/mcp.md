@@ -7,6 +7,7 @@ Two separate MCP servers. Both are built on the official Rust SDK [`rmcp`](https
 | for | coding agents working on this repo | the player's own AI assistant (Claude Desktop, Claude Code, ...) |
 | started by | the agent, from `.mcp.json` (`cargo run -q -p hex-mcp-dev`) | the assistant, as `hex-launcher.exe --mcp` (stdio) |
 | talks to | an off-screen selftest build it starts itself | the running Hex Launcher, over a local named pipe |
+| systems | Windows (it drives the app through WebView2) | **Windows only**: the transport is a Windows named pipe; elsewhere the settings page is hidden |
 | default | on for this repo (project scope, the agent asks you to approve it) | **off**; one switch in Settings |
 
 ## 1. Dev server `hex-mcp-dev`
