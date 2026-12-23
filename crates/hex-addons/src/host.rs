@@ -560,6 +560,7 @@ impl AddonHost {
         self.save(&mut g);
         let _ = std::fs::remove_dir_all(self.root.join(id));
         let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.json")));
+        let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.json.corrupt")));
         Ok(())
     }
 

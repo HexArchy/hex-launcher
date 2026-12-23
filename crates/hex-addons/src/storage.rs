@@ -32,6 +32,8 @@ pub struct Storage {
     path: Option<PathBuf>,
     map: Map<String, Value>,
     bytes: usize,
+    /// The file is there but could not be read (locked by another program): what is in it must not be written over.
+    unread: bool,
 }
 
 fn valid_key(k: &str) -> bool {
@@ -45,19 +47,24 @@ fn size_of(k: &str, v: &Value) -> usize {
 impl Storage {
     /// In memory only (tests).
     pub fn memory() -> Storage {
-        Storage { path: None, map: Map::new(), bytes: 0 }
+        Storage { path: None, map: Map::new(), bytes: 0, unread: false }
     }
 
-    /// Reads the file (a missing or damaged one is an empty store).
+    /// Reads the file. A missing or damaged one is an empty store; the damaged one is kept as `<name>.corrupt`.
     pub fn open(path: &Path) -> Storage {
-        let map = std::fs::read_to_string(path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None })
-            .unwrap_or_default();
+        let (map, unread) = match std::fs::read(path) {
+            Ok(b) => match serde_json::from_slice::<Map<String, Value>>(&b) {
+                Ok(m) => (m, false),
+                Err(_) => {
+                    let _ = std::fs::copy(path, path.with_extension("json.corrupt"));
+                    (Map::new(), false)
+                }
+            },
+            Err(e) => (Map::new(), e.kind() != std::io::ErrorKind::NotFound),
+        };
         let map: Map<String, Value> = map.into_iter().filter(|(k, _)| valid_key(k)).take(MAX_KEYS).collect();
         let bytes = map.iter().map(|(k, v)| size_of(k, v)).sum();
-        Storage { path: Some(path.to_path_buf()), map, bytes }
+        Storage { path: Some(path.to_path_buf()), map, bytes, unread }
     }
 
     pub fn get(&self, key: &str) -> Option<&Value> {
@@ -106,6 +113,9 @@ impl Storage {
 
     fn save(&self) -> Result<(), StorageError> {
         let Some(p) = &self.path else { return Ok(()) };
+        if self.unread {
+            return Err(StorageError::Io("the file could not be read, so it is not written over".into()));
+        }
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| StorageError::Io(e.to_string()))?;
         }
@@ -170,6 +180,15 @@ mod tests {
         assert_eq!(s2.get("a"), Some(&json!(1)));
         std::fs::write(&p, "{not json").unwrap();
         assert!(Storage::open(&p).keys().is_empty());
+        assert_eq!(std::fs::read_to_string(dir.join("x.json.corrupt")).unwrap(), "{not json");
+        // a folder in its place: there, but not readable, like a locked file
+        let q = dir.join("y.json");
+        std::fs::create_dir(&q).unwrap();
+        let mut s = Storage::open(&q);
+        std::fs::remove_dir(&q).unwrap();
+        std::fs::write(&q, r#"{"a":1}"#).unwrap();
+        assert!(s.set("b", json!(2)).is_err());
+        assert_eq!(Storage::open(&q).get("a"), Some(&json!(1)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
