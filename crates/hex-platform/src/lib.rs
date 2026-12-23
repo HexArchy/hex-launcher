@@ -19,15 +19,24 @@ pub mod couch;
 pub mod couch_linux;
 #[cfg(target_os = "macos")]
 pub mod couch_macos;
+#[cfg(target_os = "linux")]
+pub mod desktop;
 pub mod drives;
 pub mod error;
 pub mod gamepad;
+pub mod host;
 pub mod packages;
 pub mod paths;
 pub mod secret;
+pub mod steam;
+#[cfg(target_os = "linux")]
+mod steam_linux;
+#[cfg(target_os = "macos")]
+mod steam_macos;
 pub mod stores;
 pub mod streaming;
 pub mod unsupported;
+pub mod vdf;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod keyring_store;
@@ -48,5 +57,7 @@ pub use caps::*;
 pub use couch::{AudioControl, PowerControl, SystemStatus};
 pub use drives::{DriveInfo, DriveKind};
 pub use error::{Capability, PlatformError, Reason, Result};
+pub use host::{app_exe, host_command};
 pub use platform::{CapabilityStatus, Os, Parts, Platform};
+pub use steam::{StaysUp, SteamClient};
 pub use stores::{ExternalGame, StoreId, StoreInstall};

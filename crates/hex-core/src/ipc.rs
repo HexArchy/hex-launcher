@@ -97,6 +97,9 @@ pub struct Environment {
     /// Text size the user chose in the OS, in percent (Windows: Accessibility > Text size, 100..=225); 100 where it is not known.
     #[serde(default = "text_scale_default")]
     pub text_scale: u32,
+    /// The desktop asks for more contrast (Linux; elsewhere the page's own media query tells).
+    #[serde(default)]
+    pub high_contrast: bool,
     /// `vulkan-1.dll` is present (the optional AI enhancer needs it).
     pub vulkan: bool,
     pub data_dir: String,

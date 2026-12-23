@@ -114,6 +114,37 @@ pub fn parse_library_folders(text: &str) -> Vec<PathBuf> {
     out
 }
 
+/// The library folders of the Steam in `root`, `root` first, each once and as this computer sees them.
+pub fn libraries(root: &Path) -> Vec<PathBuf> {
+    let mut v = vec![root.to_path_buf()];
+    if let Ok(t) = crate::util::read_text(&root.join("steamapps").join("libraryfolders.vdf")) {
+        v.extend(parse_library_folders(&t).into_iter().map(|p| out_of_flatpak(root, p)));
+    }
+    let mut seen = BTreeSet::new();
+    v.retain(|p| {
+        seen.insert(if cfg!(windows) {
+            p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()
+        } else {
+            // `~/.steam/steam` is a link to `~/.local/share/Steam`; an unplugged drive has only its name
+            std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()).to_string_lossy().into_owned()
+        })
+    });
+    v
+}
+
+/// Steam in Flatpak sees its private folder as the home folder and writes `/home/u/.local/share/Steam`: on this computer that is
+/// the other, native Steam or nothing at all.
+fn out_of_flatpak(root: &Path, p: PathBuf) -> PathBuf {
+    let Some(app) = root.ancestors().find(|a| a.ends_with(".var/app/com.valvesoftware.Steam")) else { return p };
+    let Some(rel) = app.ancestors().nth(3).filter(|_| !p.starts_with(app)).and_then(|home| p.strip_prefix(home).ok()) else { return p };
+    let inside = app.join(rel);
+    if inside == root || inside.join("steamapps").is_dir() {
+        inside
+    } else {
+        p
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     pub appid: u32,
@@ -216,13 +247,7 @@ const DISK_THREADS: usize = 6;
 pub fn load(root: &Path) -> SteamData {
     let mut d = SteamData { root: root.to_path_buf(), ..Default::default() };
 
-    let mut libs: Vec<PathBuf> = vec![root.to_path_buf()];
-    if let Ok(t) = crate::util::read_text(&root.join("steamapps").join("libraryfolders.vdf")) {
-        libs.extend(parse_library_folders(&t));
-    }
-    let mut seen = BTreeSet::new();
-    libs.retain(|p| seen.insert(p.to_string_lossy().to_ascii_lowercase()));
-    for lib in libs {
+    for lib in libraries(root) {
         let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
         let files: Vec<PathBuf> = rd
             .flatten()
@@ -396,6 +421,36 @@ mod tests {
         let old = "\"LibraryFolders\" { \"TimeNextStatsReport\" \"1\" \"1\" \"E:\\\\Games\" }";
         assert_eq!(parse_library_folders(old), vec![PathBuf::from(r"E:\Games")]);
         assert!(parse_library_folders("garbage {").is_empty());
+    }
+
+    #[test]
+    fn a_flatpak_library_is_not_the_native_one() {
+        let root = Path::new("/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam");
+        let see = |p: &str| out_of_flatpak(root, PathBuf::from(p));
+        assert_eq!(see("/home/u/.local/share/Steam"), root);
+        assert_eq!(see("/run/media/u/SD"), Path::new("/run/media/u/SD"));
+        assert_eq!(see("/home/u/Games/lib"), Path::new("/home/u/Games/lib"), "shared with the sandbox by the user");
+        assert_eq!(out_of_flatpak(Path::new("/home/u/.local/share/Steam"), "/home/u/.local/share/Steam".into()), Path::new("/home/u/.local/share/Steam"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_library_behind_a_link_counts_once() {
+        let d = std::env::temp_dir().join(format!("hex-steam-libs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let real = d.join("share/Steam");
+        std::fs::create_dir_all(real.join("steamapps")).unwrap();
+        std::fs::write(
+            real.join("steamapps/libraryfolders.vdf"),
+            format!(
+                "\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"/mnt/Games\" }} \"2\" {{ \"path\" \"/mnt/games\" }} }}",
+                real.display()
+            ),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&real, d.join("steam")).unwrap();
+        assert_eq!(super::libraries(&d.join("steam")), [d.join("steam"), "/mnt/Games".into(), "/mnt/games".into()]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
