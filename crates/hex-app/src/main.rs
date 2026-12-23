@@ -38,6 +38,8 @@ mod prompts;
 mod riotinfo;
 mod saves;
 mod scrub;
+#[cfg(target_os = "macos")]
+mod selfshot;
 mod setup;
 mod shop;
 mod signins;
@@ -75,7 +77,8 @@ fn nav_allowed(url: &tauri::Url) -> bool {
 
 /// Builds the main window, trying the known WebView2 workarounds in turn. Exits the process with an explanation when none works.
 fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig, root: &std::path::Path, dev: bool) -> tauri::WebviewWindow {
-    diag::step("creating window (WebView2)");
+    let engine = webview_policy::engine(platform::get().os());
+    diag::step(&format!("creating window ({engine})"));
     let forbidden = webview_policy::forbidden();
     // a registry block on msedgewebview2.exe (debloat tools) breaks every way below: offer to lift it first
     let blocks = webview_block::find();
@@ -102,7 +105,7 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
         diag::step(&format!("WebView2 install: {r:?}"));
         repaired = true;
     }
-    diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
+    diag::step(&format!("{engine} runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
     let profile = root.join(if dev { "webview-dev" } else { "webview" });
     // The system runtime already failed on this PC once: go straight to the downloaded one.
     let mut using_fixed = false;
@@ -144,12 +147,20 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
             }
             // the main window never leaves the app's own pages (audit M3): a stray link or redirect opens nothing here
             b = b.on_navigation(nav_allowed);
+            // WebKit keeps the data of a page in the user's Library whatever the data folder is: a test run leaves nothing there
+            if engine == "WKWebView" && dev {
+                b = b.incognito(true);
+            }
             if *no_sandbox {
                 b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox");
             }
             match b.build() {
                 Ok(w) => {
-                    diag::step(&format!("window created, profile {dir:?}, no-sandbox {no_sandbox}"));
+                    if engine == "WebView2" {
+                        diag::step(&format!("window created, profile {dir:?}, no-sandbox {no_sandbox}"));
+                    } else {
+                        diag::step("window created");
+                    }
                     return (Some((w, (dir.clone(), *no_sandbox))), String::new());
                 }
                 Err(e) => {
@@ -427,6 +438,8 @@ fn main() {
                 let _ = win.show();
             }
             diag::window_shown();
+            #[cfg(target_os = "macos")]
+            selfshot::start(&win);
             state::start_art_pass(app.handle());
             saves::start(app.handle());
             accounts::start_background_sync(app.handle());

@@ -1838,6 +1838,7 @@ name = "hex-app"
 version = "0.4.9"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "getrandom 0.3.4",
  "hex-accounts",
  "hex-addons",
@@ -1848,6 +1849,7 @@ dependencies = [
  "hex-shop",
  "hex-sources",
  "hex-store",
+ "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-game-controller",

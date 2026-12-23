@@ -153,7 +153,9 @@ pub(crate) fn open_data(base: &std::path::Path, sealer: Arc<dyn hex_platform::Se
     let store = Arc::new(Mutex::new(st));
     seed_ea_offers(&store, &root.join("ea-offers.json"));
     let accounts = Arc::new(hex_accounts::Accounts::open_with(&root, sealer));
-    let shop = Arc::new(hex_shop::ShopService::open(&Paths::new(&root)));
+    // the switch must hold for the page too: it asks for the store by itself soon after the start
+    let paths = Paths::new(&root);
+    let shop = Arc::new(if crate::shop::switched_off() { hex_shop::ShopService::offline(&paths) } else { hex_shop::ShopService::open(&paths) });
     if shop.is_fresh() {
         shop.adopt_region(system_country().as_deref());
     }

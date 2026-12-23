@@ -36,9 +36,12 @@ tauri-build = { version = "2", features = [] }
 # macOS: connected controllers and their battery (Settings > Геймпад); same objc2 family Tauri already pulls in
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-game-controller = { version = "0.3.2", default-features = false, features = ["std", "GCController", "GCDevice", "GCDeviceBattery"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSError", "NSString"] }
 # the frontmost app while a game starts (launch screen, src/stage.rs)
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSBitmapImageRep", "NSGraphics", "NSImage", "NSImageRep", "NSRunningApplication", "NSWorkspace"] }
+# pictures of the app's own page in selftest builds (src/selfshot.rs)
+objc2 = "0.6"
+block2 = "0.6"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
