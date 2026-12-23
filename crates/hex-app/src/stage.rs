@@ -759,7 +759,7 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                 tracked = launch.game_tracked(&id);
             }
             let (fg, owner) = win::foreground(&app);
-            let steam_on = steam.is_some_and(|a| win::steam_running_appid() == Some(a));
+            let steam_on = steam.is_some_and(|a| crate::platform::get().steam().running_app() == Some(a));
             let running_hint = !pids.is_empty() || steam_on;
             let kind = classify(fg, owner, ours, me, &pids, tracked, running_hint, &mut name_of);
             if last_kind != Some((kind, owner)) {
@@ -945,7 +945,7 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                 }
             }
             let steam_alive = steam.map(|a| {
-                let r = win::steam_running_appid() == Some(a);
+                let r = crate::platform::get().steam().running_app() == Some(a);
                 steam_seen |= r;
                 r
             });
@@ -1080,7 +1080,6 @@ pub fn classify_window(in_game: bool, name: Option<&str>, geometry: Option<Geome
 mod win {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
@@ -1346,19 +1345,6 @@ mod win {
         // SAFETY: plain queries; a stale handle just answers false.
         Some(unsafe { IsWindow(w as HWND) != 0 && IsWindowVisible(w as HWND) != 0 })
     }
-
-    /// `HKCU\Software\Valve\Steam\RunningAppID` (0 = nothing running). None without Steam.
-    pub fn steam_running_appid() -> Option<u32> {
-        let key: Vec<u16> = "Software\\Valve\\Steam\0".encode_utf16().collect();
-        let val: Vec<u16> = "RunningAppID\0".encode_utf16().collect();
-        let mut data = 0u32;
-        let mut size = std::mem::size_of::<u32>() as u32;
-        // SAFETY: null-terminated UTF-16 strings; `data` / `size` are locals of the declared size.
-        let r = unsafe {
-            RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), val.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), &mut data as *mut u32 as *mut _, &mut size)
-        };
-        (r == 0).then_some(data)
-    }
 }
 
 /// Linux and macOS: the window is put on top through Tauri (always on top, full screen); which program is in front comes
@@ -1448,19 +1434,6 @@ mod win {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn steam_running_appid() -> Option<u32> {
-        Some(crate::steamswitch::mac::running_app())
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    pub fn steam_running_appid() -> Option<u32> {
-        let home = std::env::var_os("HOME")?;
-        let home = std::path::Path::new(&home);
-        let files = [home.join(".steam/registry.vdf"), home.join(".var/app/com.valvesoftware.Steam/.steam/registry.vdf")];
-        files.iter().find_map(|p| std::fs::read_to_string(p).ok()).and_then(|t| super::running_appid_in_vdf(&t))
-    }
-
-    #[cfg(target_os = "macos")]
     mod mac {
         /// pid of the frontmost application (NSWorkspace; read-only).
         pub fn frontmost_pid() -> Option<u32> {
@@ -1469,16 +1442,6 @@ mod win {
             u32::try_from(app.processIdentifier()).ok()
         }
     }
-}
-
-/// `"RunningAppID"  "1282100"` in Steam's `registry.vdf` (Linux). 0 = nothing runs.
-#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
-fn running_appid_in_vdf(text: &str) -> Option<u32> {
-    let i = text.find("\"RunningAppID\"")? + "\"RunningAppID\"".len();
-    let rest = &text[i..];
-    let a = rest.find('"')? + 1;
-    let b = rest[a..].find('"')? + a;
-    rest[a..b].trim().parse().ok()
 }
 
 #[cfg(test)]
@@ -1792,13 +1755,5 @@ mod tests {
         // macOS / Linux names
         assert!(is_store_or_shell("steam_osx"));
         assert!(is_store_or_shell("Finder"));
-    }
-
-    #[test]
-    fn steam_running_game_from_registry_vdf() {
-        let vdf = "\"Registry\"\n{\n\t\"HKCU\"\n\t{\n\t\t\"Software\"\n\t\t{\n\t\t\t\"Valve\"\n\t\t\t{\n\t\t\t\t\"Steam\"\n\t\t\t\t{\n\t\t\t\t\t\"RunningAppID\"\t\t\"1282100\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
-        assert_eq!(running_appid_in_vdf(vdf), Some(1_282_100));
-        assert_eq!(running_appid_in_vdf(&vdf.replace("1282100", "0")), Some(0));
-        assert_eq!(running_appid_in_vdf("\"Registry\" { }"), None);
     }
 }
