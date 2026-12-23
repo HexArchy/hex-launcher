@@ -170,24 +170,29 @@ fn tidy(v: &mut Vec<Post>) {
     v.truncate(MAX_POSTS);
 }
 
-/// The latest update notes of a Steam app, newest first. The disk answers for 6 hours, and for as long as Steam cannot be reached.
-/// `None` = never asked and not reachable now.
-pub fn updates(http: &dyn Http, cache: &Cache, appid: u32, now: i64) -> Option<Vec<Post>> {
+pub struct Answer {
+    /// `None` = never asked and not reachable now.
+    pub posts: Option<Vec<Post>>,
+    /// Steam was asked and did not answer.
+    pub failed: bool,
+}
+
+/// The latest update notes of a Steam app, newest first. The disk answers for 6 hours, and for as long as Steam cannot be reached
+/// (or must not be asked: `http` is `None`).
+pub fn updates(http: Option<&dyn Http>, cache: &Cache, appid: u32, now: i64) -> Answer {
     let key = format!("news/{appid}");
     let c: Cached<Vec<Post>> = cache.get(&key, TTL, now);
-    if c.value.is_some() && !c.stale {
-        return c.value;
-    }
+    let Some(http) = http.filter(|_| c.value.is_none() || c.stale) else { return Answer { posts: c.value, failed: false } };
     let ask = |count, marked| http.get(&url(appid, count, marked)).ok().and_then(|b| parse(&b, appid));
     // thirty long posts can be more than one answer may weigh: then a few of them do
-    let Some(mut posts) = ask(30, false).or_else(|| ask(5, false)) else { return c.value };
+    let Some(mut posts) = ask(30, false).or_else(|| ask(5, false)) else { return Answer { posts: c.value, failed: true } };
     if posts.len() < ENOUGH {
         posts.extend(ask(MAX_POSTS as u32, true).unwrap_or_default());
         tidy(&mut posts);
     }
     cache.put(&key, &posts, now);
     cache.prune("news", 200);
-    Some(posts)
+    Answer { posts: Some(posts), failed: false }
 }
 
 #[cfg(test)]
@@ -246,17 +251,21 @@ mod tests {
     fn asks_twice_at_most_then_the_disk_answers() {
         let c = temp_cache("news");
         let http = FakeHttp::new().with_contains("appid=730&count=30", CS2).with_contains("tags=patchnotes", CS2);
-        let v = updates(&http, &c, 730, 1000).unwrap();
+        let updates = |h: &FakeHttp, id, now| updates(Some(h), &c, id, now).posts;
+        let v = updates(&http, 730, 1000).unwrap();
         assert_eq!(http.count(), 1);
-        assert_eq!(updates(&http, &c, 730, 1000 + TTL - 1).unwrap(), v);
+        assert_eq!(updates(&http, 730, 1000 + TTL - 1).unwrap(), v);
         assert_eq!(http.count(), 1);
         // offline later: the old answer, however old
-        assert_eq!(updates(&FakeHttp::new(), &c, 730, 1000 + 90 * 86400).unwrap(), v);
-        assert_eq!(updates(&FakeHttp::new(), &c, 731, 1000), None);
+        assert_eq!(updates(&FakeHttp::new(), 730, 1000 + 90 * 86400).unwrap(), v);
+        assert_eq!(updates(&FakeHttp::new(), 731, 1000), None);
         // a game with nothing to tell is remembered too
         let none = FakeHttp::new().with_contains("appid=5&", br#"{"appnews":{"appid":5,"newsitems":[],"count":0}}"#.as_slice());
-        assert_eq!(updates(&none, &c, 5, 1000), Some(vec![]));
-        assert_eq!(updates(&none, &c, 5, 1001), Some(vec![]));
+        assert_eq!(updates(&none, 5, 1000), Some(vec![]));
+        assert_eq!(updates(&none, 5, 1001), Some(vec![]));
         assert_eq!(none.count(), 2);
+        let quiet = super::updates(None, &c, 731, 1000);
+        assert!(quiet.posts.is_none() && !quiet.failed);
+        assert!(super::updates(Some(&FakeHttp::new()), &c, 731, 1000).failed);
     }
 }
