@@ -23,7 +23,7 @@ const ROUTES = [
   'library/all/28&keys=Enter.Enter', 'downloads', 'downloads&keys=ArrowDown.Enter', 'downloads&dlnone', 'home/0&manage&room', 'page/0&room', 'storage', 'storage&dskpaused', 'storage&dskfail', 'storage&dskempty', 'home/0&saves', 'home/0&saves&savesnone', 'home/0&copies', 'home/8&copies', 'home/0&copies=join',
   'media', 'media&kbd&keys=ArrowRight', 'media&medianone', 'media&mediafail', 'media&keys=Enter', 'media/0', 'whatplay', 'whatplay/60/new', 'whatplay&wpnone', 'whatplay&wpfew', 'stats&histp', 'home/0&system', 'home/0&gamerun&system', 'home/0&system=output', 'home/0&system=restart',
   'home/0&system=shutdown', 'library/all&colls&lfsmart=0', 'library/all&colls&lfg=3&lfs=open', 'library/all&colls&sheet', 'library/all&pick=3', 'home/0&rows&colls&keys=ArrowDown', 'arrange&colls&pins',
-  'settings', 'settings&offer', 'wizard&more', 'page/0&manage&keys=ArrowDown.Enter', ...['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup'].map((p) => 'settings/' + p),
+  'settings', 'settings&offer', 'wizard&more', 'page/0&manage&keys=ArrowDown.ArrowDown.Enter', ...['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup'].map((p) => 'settings/' + p),
   'settings/restore', 'settings/restore&keys=Enter', 'settings/restore&badbackup&keys=Enter', 'settings/sync', 'settings/sync&syncon', 'settings/window&keys=ArrowDown.ArrowDown.ArrowDown.Enter', 'wizard', ...['launchers', 'accounts', 'friends', 'playnite', 'quality', 'window', 'prepare'].map((p) => 'wizard/' + p),
 ];
 
