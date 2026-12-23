@@ -17,6 +17,7 @@ pub mod power;
 pub mod procs;
 pub mod quiet;
 pub mod quit;
+mod steam;
 pub mod streaming;
 pub mod sysdir;
 pub mod toast;
@@ -50,6 +51,7 @@ pub fn parts() -> Parts {
         audio: Arc::new(audio::WinAudio),
         power: Arc::new(power::WinPower),
         status: Arc::new(power::WinStatus),
+        steam: Arc::new(steam::WinSteam),
         stores: Vec::new(),
         tray: Support::Full,
     }

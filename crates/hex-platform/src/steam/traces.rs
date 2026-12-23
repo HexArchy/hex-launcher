@@ -31,8 +31,9 @@ pub fn app_of_folder(library: &Path, folder: &str) -> Option<u32> {
         if !(n.starts_with("appmanifest_") && n.ends_with(".acf")) {
             return None;
         }
-        let m = hex_sources::steam::parse_manifest(&std::fs::read_to_string(e.path()).ok()?)?;
-        m.install_dir.eq_ignore_ascii_case(folder).then_some(m.appid)
+        let m = crate::vdf::parse_text(&std::fs::read_to_string(e.path()).ok()?).ok()?;
+        let s = m.get("AppState")?;
+        s.get_str("installdir")?.eq_ignore_ascii_case(folder).then(|| s.get_u64("appid")?.try_into().ok())?
     })
 }
 
