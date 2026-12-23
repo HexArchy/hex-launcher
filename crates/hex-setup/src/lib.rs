@@ -2,12 +2,15 @@
 //! Windows only; on other systems the crate is just its pure half, so its tests run there too.
 
 pub mod anim;
+pub mod cli;
 pub mod host;
 pub mod mesh;
+pub mod payload;
 pub mod preview;
 pub mod scene;
 pub mod show;
 pub mod synth;
 pub mod text;
+pub mod work;
 #[cfg(windows)]
 pub mod win;

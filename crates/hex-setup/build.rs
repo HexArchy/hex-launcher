@@ -8,6 +8,17 @@ use std::path::PathBuf;
 fn main() {
     println!("cargo:rerun-if-env-changed=HEX_SETUP_PAYLOAD");
     println!("cargo:rerun-if-changed=build.rs");
+    if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc") {
+        // libraries come from System32 only, never from the folder the setup was downloaded to
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+        // no Visual C++ runtime needed: it goes into the program, the universal one is part of Windows 10 and 11
+        for l in ["libvcruntimed", "vcruntime", "vcruntimed", "libcmtd", "msvcrt", "msvcrtd", "libucrt", "libucrtd"] {
+            println!("cargo:rustc-link-arg-bins=/NODEFAULTLIB:{l}.lib");
+        }
+        for l in ["libcmt", "libvcruntime", "ucrt"] {
+            println!("cargo:rustc-link-arg-bins=/DEFAULTLIB:{l}.lib");
+        }
+    }
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let payload = std::env::var("HEX_SETUP_PAYLOAD").ok().filter(|p| !p.is_empty()).map(|p| std::fs::canonicalize(&p).unwrap_or_else(|e| panic!("HEX_SETUP_PAYLOAD {p}: {e}")));
     let (sha, len) = match &payload {

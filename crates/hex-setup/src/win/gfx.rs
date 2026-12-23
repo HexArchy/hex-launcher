@@ -4,7 +4,7 @@
 use crate::mesh;
 use crate::scene::{Align, Ink, Mark, Prim, Rect, Scene, H, W};
 use windows::core::{w, Interface, Result, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{HMODULE, HWND, RECT};
+use windows::Win32::Foundation::{DXGI_STATUS_OCCLUDED, HMODULE, HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_ALPHA_MODE_IGNORE, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_PIXEL_FORMAT, D2D_RECT_F};
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1Factory, ID2D1RenderTarget, ID2D1SolidColorBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
@@ -429,12 +429,15 @@ impl Gfx {
         Ok(())
     }
 
-    /// Shows what was drawn, at the pace of the monitor. An error means the device is gone and `Gfx` has to be made anew.
-    pub fn present(&self) -> Result<()> {
+    /// Shows what was drawn, at the pace of the monitor. An error means the device is gone and `Gfx` has to be made anew. False: nobody can see the window.
+    pub fn present(&self) -> Result<bool> {
         match &self.swap {
             // SAFETY: live swap chain.
-            Some(s) => unsafe { s.Present(1, DXGI_PRESENT(0)).ok() },
-            None => Ok(()),
+            Some(s) => unsafe { {
+                let r = s.Present(1, DXGI_PRESENT(0));
+                r.ok().map(|()| r != DXGI_STATUS_OCCLUDED)
+            }},
+            None => Ok(true),
         }
     }
 
@@ -455,7 +458,7 @@ impl Gfx {
             let mut out = Vec::with_capacity((d.Width * d.Height * 4) as usize);
             for y in 0..d.Height as usize {
                 let row = std::slice::from_raw_parts(m.pData.cast::<u8>().add(y * m.RowPitch as usize), d.Width as usize * 4);
-                out.extend(row.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]));
+                out.extend(row.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], 255]));
             }
             self.ctx.Unmap(&t, 0);
             Ok((d.Width, d.Height, out))

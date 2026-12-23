@@ -86,6 +86,7 @@ pub fn build() -> Vec<Vertex> {
         }
         let rings: Vec<Vec<[f32; 2]>> = profile.iter().map(|p| inset(&o, &n, p.0)).collect();
         for (k, pair) in profile.windows(2).enumerate() {
+            #[allow(clippy::needless_range_loop)] // the corner and the next one
             for e in 0..o.len() {
                 let f = (e + 1) % o.len();
                 let at = |ring: usize, i: usize| {

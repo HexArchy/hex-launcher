@@ -86,6 +86,8 @@ pub enum Effect {
     ShowLog,
     /// The work goes on without a window.
     Hide,
+    /// The window goes: what still sounds goes with it.
+    Fade,
     /// For a screen reader.
     Say(String),
     Quit(i32),
@@ -216,6 +218,24 @@ impl Show {
     pub fn muted(&self) -> bool {
         self.muted
     }
+    /// Windows' own settings changed while the setup is open, or the computer is too slow to move things.
+    pub fn restyle(&mut self, calm: bool, contrast: bool) {
+        (self.look.calm, self.look.contrast) = (calm, contrast);
+        self.age = self.age.min(1.0);
+        self.stand();
+    }
+    pub fn look(&self) -> Look {
+        self.look
+    }
+    /// Where Hex is or goes, for the folder window.
+    pub fn dir(&self) -> PathBuf {
+        self.facts.dir.clone()
+    }
+    /// Title and text of the screen, for a screen reader.
+    pub fn spoken(&self) -> String {
+        let (title, line) = self.words();
+        format!("{title}. {}", line.replace('\n', " "))
+    }
     pub fn working(&self) -> bool {
         self.job.is_some()
     }
@@ -333,10 +353,6 @@ impl Show {
             Key::Tab(true) => (was + w.len() - 1) % w.len(),
             _ => nearest(&w, was, k),
         };
-        // the first arrow only shows where the focus is
-        if !shown && !matches!(k, Key::Tab(_)) && w.len() > 1 && to != was && was == 0 && self.age > 1.0 {
-            self.focus = to;
-        }
         self.focus = to;
         if to != was || !shown {
             self.sound(Sound::Focus);
@@ -366,9 +382,8 @@ impl Show {
     }
 
     pub fn up(&mut self) {
-        let held = self.held.take();
-        if held.is_some() && held == self.hover && self.leaving.is_none() {
-            self.press(held.unwrap());
+        if let Some(id) = self.held.take().filter(|h| self.hover == Some(*h) && self.leaving.is_none()) {
+            self.press(id);
         }
     }
 
@@ -395,6 +410,7 @@ impl Show {
 
     fn leave(&mut self, code: i32) {
         self.leaving = Some((0.0, code));
+        self.effects.push(Effect::Fade);
     }
 
     fn back(&mut self) {
@@ -456,7 +472,7 @@ impl Show {
             }
             (Screen::Running, Id::Second) => self.go(Screen::Ready),
             (Screen::Denied | Screen::NoSpace | Screen::NoNetwork | Screen::Failed, Id::Primary) => self.begin(),
-            (Screen::Denied | Screen::NoNetwork, Id::Second) | (Screen::Damaged, Id::Primary) | (Screen::Finish, Id::Second) => self.leave(0),
+            (Screen::Denied | Screen::NoNetwork | Screen::Finish, Id::Second) | (Screen::Damaged, Id::Primary) => self.leave(0),
             (Screen::Failed, Id::Second) => self.effects.push(Effect::ShowLog),
             (Screen::Leave, Id::Primary) => self.go(self.back_to_work()),
             (Screen::Leave, Id::Second) => self.hide(),
@@ -579,9 +595,7 @@ impl Show {
             Stage::WebView => 4,
             Stage::Done => 5,
         };
-        for i in 0..5 {
-            self.lit_goal[i] = if i < n { 1.0 } else { 0.0 };
-        }
+        self.lit_goal = std::array::from_fn(|i| if i < n { 1.0 } else { 0.0 });
         if n < 5 && self.report.total > 0 {
             self.lit_goal[n] = clamp01(self.report.done as f32 / self.report.total as f32) * 0.9;
         }
@@ -1147,3 +1161,213 @@ pub fn compare(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// The scene is drawn into this many units, whatever the window is.
 pub const SIZE: (f32, f32) = (W, H);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::path::Path;
+    use std::rc::Rc;
+
+    #[derive(Default)]
+    struct Pc {
+        installed: Option<String>,
+        running: bool,
+        free: Option<u64>,
+        orders: Vec<Order>,
+        closed: usize,
+        now: Option<Report>,
+    }
+    struct Fake(Rc<RefCell<Pc>>);
+    struct FakeJob(Rc<RefCell<Pc>>);
+    impl Job for FakeJob {
+        fn poll(&mut self) -> Report {
+            self.0.borrow().now.clone().unwrap_or(Report::at(Stage::Unpack))
+        }
+    }
+    impl Host for Fake {
+        fn facts(&mut self, dir: Option<&Path>) -> Facts {
+            let p = self.0.borrow();
+            Facts { installed: p.installed.clone(), dir: dir.map_or(r"C:\Program Files\Hex Launcher".into(), Path::to_path_buf), running: p.running, webview: true, free: p.free }
+        }
+        fn close_hex(&mut self) {
+            self.0.borrow_mut().closed += 1;
+        }
+        fn begin(&mut self, o: &Order) -> Box<dyn Job> {
+            let mut p = self.0.borrow_mut();
+            p.orders.push(o.clone());
+            p.now = None;
+            Box::new(FakeJob(self.0.clone()))
+        }
+        fn log(&self) -> PathBuf {
+            "setup.log".into()
+        }
+    }
+
+    fn show(pc: Pc) -> (Show, Rc<RefCell<Pc>>) {
+        let pc = Rc::new(RefCell::new(pc));
+        let mut s = Show::new(Box::new(Fake(pc.clone())), "0.5.0", Look { lang: Lang::En, calm: false, contrast: false, preview: false });
+        run(&mut s, OPENING + 0.3);
+        assert_eq!(s.screen(), Screen::Ready);
+        (s, pc)
+    }
+    fn run(s: &mut Show, secs: f32) {
+        for _ in 0..(secs * 60.0).ceil() as usize {
+            s.step(1.0 / 60.0);
+        }
+    }
+    fn at(pc: &Rc<RefCell<Pc>>, stage: Stage, outcome: Option<Outcome>) {
+        pc.borrow_mut().now = Some(Report { outcome, ..Report::at(stage) });
+    }
+
+    #[test]
+    fn any_key_skips_the_opening() {
+        let pc = Rc::new(RefCell::new(Pc::default()));
+        let mut s = Show::new(Box::new(Fake(pc)), "0.5.0", Look { lang: Lang::En, calm: false, contrast: false, preview: false });
+        run(&mut s, 0.1);
+        s.key(Key::Accept);
+        run(&mut s, 0.5);
+        assert_eq!(s.screen(), Screen::Ready);
+    }
+
+    #[test]
+    fn a_whole_installation() {
+        let (mut s, pc) = show(Pc::default());
+        s.effects();
+        s.key(Key::Accept);
+        assert_eq!(s.screen(), Screen::Working);
+        for st in [Stage::Permission, Stage::Files, Stage::Finish, Stage::WebView, Stage::Done] {
+            at(&pc, st, (st == Stage::Done).then_some(Outcome::Done { webview: true }));
+            run(&mut s, 1.5);
+        }
+        run(&mut s, 2.0);
+        assert_eq!(s.screen(), Screen::Finish);
+        let sounds: Vec<Sound> = s.effects().into_iter().filter_map(|e| if let Effect::Sound(s) = e { Some(s) } else { None }).collect();
+        assert_eq!(sounds, [Sound::Press, Sound::Milestone(0), Sound::Milestone(1), Sound::Milestone(2), Sound::Milestone(3), Sound::Milestone(4), Sound::Finish]);
+        s.key(Key::Accept);
+        run(&mut s, 1.0);
+        let e = s.effects();
+        assert!(e.contains(&Effect::StartHex) && e.contains(&Effect::Quit(0)));
+    }
+
+    #[test]
+    fn a_piece_never_shines_before_its_work_is_done() {
+        let (mut s, pc) = show(Pc::default());
+        s.key(Key::Accept);
+        pc.borrow_mut().now = Some(Report { done: 1 << 30, total: 1 << 20, ..Report::at(Stage::Files) });
+        run(&mut s, 6.0);
+        assert!(s.lit[1].at > 0.95 && s.lit[2].at < 0.93 && s.lit[3].at < 0.01);
+    }
+
+    #[test]
+    fn a_no_leads_to_a_calm_screen_and_a_second_try() {
+        let (mut s, pc) = show(Pc::default());
+        s.key(Key::Accept);
+        at(&pc, Stage::Permission, Some(Outcome::Denied));
+        run(&mut s, 0.5);
+        assert_eq!(s.screen(), Screen::Denied);
+        assert!(s.effects().contains(&Effect::Sound(Sound::Error)));
+        s.key(Key::Accept);
+        assert_eq!(s.screen(), Screen::Working);
+        assert_eq!(pc.borrow().orders.len(), 2);
+    }
+
+    #[test]
+    fn reasons_are_told() {
+        for (o, to) in [(Outcome::NoNetwork, Screen::NoNetwork), (Outcome::Damaged, Screen::Damaged), (Outcome::Failed(Why::Code(2)), Screen::Failed)] {
+            let (mut s, pc) = show(Pc::default());
+            s.key(Key::Accept);
+            at(&pc, Stage::Files, Some(o));
+            run(&mut s, 0.5);
+            assert_eq!(s.screen(), to);
+        }
+        let (mut s, pc) = show(Pc { free: Some(1 << 20), ..Default::default() });
+        s.key(Key::Accept);
+        assert_eq!(s.screen(), Screen::NoSpace);
+        assert!(pc.borrow().orders.is_empty());
+    }
+
+    #[test]
+    fn an_open_hex_is_asked_about_first() {
+        let (mut s, pc) = show(Pc { running: true, installed: Some("0.4.9".into()), ..Default::default() });
+        s.key(Key::Accept);
+        assert_eq!((s.screen(), pc.borrow().orders.len()), (Screen::Running, 0));
+        run(&mut s, 0.3);
+        s.key(Key::Accept);
+        assert_eq!((s.screen(), pc.borrow().orders.len(), pc.borrow().closed), (Screen::Working, 1, 1));
+    }
+
+    #[test]
+    fn closing_in_the_middle_only_closes_the_window() {
+        let (mut s, pc) = show(Pc::default());
+        s.key(Key::Accept);
+        at(&pc, Stage::Files, None);
+        run(&mut s, 0.5);
+        s.close();
+        assert_eq!(s.screen(), Screen::Leave);
+        s.close();
+        let e = s.effects();
+        assert!(e.contains(&Effect::Hide) && !e.iter().any(|e| matches!(e, Effect::Quit(_))));
+        assert!(s.working());
+    }
+
+    #[test]
+    fn options_are_reached_with_arrows_and_kept() {
+        let (mut s, pc) = show(Pc::default());
+        s.key(Key::Right);
+        s.key(Key::Accept);
+        assert_eq!(s.screen(), Screen::Options);
+        run(&mut s, 0.3);
+        while s.focused().unwrap().id != Id::Desktop {
+            s.key(Key::Up);
+        }
+        s.key(Key::Accept);
+        s.key(Key::Back);
+        assert_eq!(s.screen(), Screen::Ready);
+        run(&mut s, 0.3);
+        s.key(Key::Accept);
+        assert!(!pc.borrow().orders[0].desktop);
+    }
+
+    #[test]
+    fn an_update_is_silent_and_waits_for_nothing() {
+        let pc = Rc::new(RefCell::new(Pc::default()));
+        let mut s = Show::update(Box::new(Fake(pc.clone())), Box::new(FakeJob(pc.clone())), "0.5.1", Look { lang: Lang::En, calm: false, contrast: false, preview: false });
+        at(&pc, Stage::Files, None);
+        run(&mut s, 1.0);
+        at(&pc, Stage::Done, Some(Outcome::Done { webview: true }));
+        run(&mut s, 0.3);
+        let e = s.effects();
+        assert!(e.contains(&Effect::Quit(0)));
+        assert!(!e.iter().any(|e| matches!(e, Effect::Sound(_))));
+    }
+
+    #[test]
+    fn versions_compare_by_number() {
+        use std::cmp::Ordering::*;
+        assert_eq!(compare("0.4.10", "0.4.9"), Greater);
+        assert_eq!(compare("0.5.0-beta", "0.5.0"), Less);
+        assert_eq!(compare("v0.5", "0.5.0"), Equal);
+    }
+
+    #[test]
+    fn every_button_is_on_the_picture_and_none_cover_each_other() {
+        for lang in [Lang::Ru, Lang::En] {
+            for installed in [None, Some("0.4.9"), Some("0.5.0"), Some("0.6.0")] {
+                for sc in [Screen::Ready, Screen::Options, Screen::Running, Screen::Leave, Screen::Denied, Screen::NoSpace, Screen::NoNetwork, Screen::Damaged, Screen::Failed, Screen::Finish] {
+                    let pc = Rc::new(RefCell::new(Pc { installed: installed.map(Into::into), ..Default::default() }));
+                    let mut s = Show::new(Box::new(Fake(pc)), "0.5.0", Look { lang, calm: true, contrast: false, preview: false });
+                    s.jump(sc, Some(Why::Start("A long reason in the words of Windows, which can take more than one line on this screen".into())));
+                    let w = s.widgets();
+                    for (i, a) in w.iter().enumerate() {
+                        assert!(a.at.x >= 0.0 && a.at.y >= 0.0 && a.at.x + a.at.w <= W && a.at.y + a.at.h <= H, "{sc:?} {a:?}");
+                        for b in &w[i + 1..] {
+                            let apart = a.at.x + a.at.w <= b.at.x || b.at.x + b.at.w <= a.at.x || a.at.y + a.at.h <= b.at.y || b.at.y + b.at.h <= a.at.y;
+                            assert!(apart, "{sc:?}: {} and {}", a.label, b.label);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
