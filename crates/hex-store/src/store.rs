@@ -714,6 +714,22 @@ impl Store {
         }
         out
     }
+    /// Titles, folder and program names, and the ids of everything the library holds, hidden games and switched-off launchers
+    /// included: what a bug report must not mention.
+    pub fn private_words(&self) -> (Vec<String>, Vec<String>) {
+        let (mut words, mut ids) = (Vec::new(), Vec::new());
+        let maps = [&self.lib.scanned, &self.lib.owned, &self.lib.imported];
+        words.extend(maps.iter().flat_map(|m| m.values()).map(|g| g.title.clone()));
+        ids.extend(maps.iter().flat_map(|m| m.keys()).chain(self.lib.user.keys()).cloned());
+        for g in self.all_copies_raw() {
+            words.extend([g.title, g.original_title.unwrap_or_default()]);
+            words.extend(g.install_dir.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()));
+            words.extend(g.exe_hint.as_deref().map(|e| e.rsplit(['\\', '/']).next().unwrap_or(e).to_string()));
+        }
+        ids.sort();
+        ids.dedup();
+        (words, ids)
+    }
     /// Title of a known copy.
     pub fn title_of(&self, id: &str) -> Option<String> {
         self.strongest(id).map(|g| g.title.clone())

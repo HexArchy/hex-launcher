@@ -199,8 +199,13 @@ pub fn note(s: &str) {
 }
 
 /// The detection report of the last library scan (what each launcher adapter looked at, read and dropped), with a header.
-/// Paths only: the profile folder is written as `%USERPROFILE%`, no account names, ids or tokens.
+/// With the titles, ids and folders of games, which is what a fault is mostly about: only the user copies it, by hand. The profile
+/// folder is written as `%USERPROFILE%`; no account names or tokens.
 pub fn detection_report() -> String {
+    format!("{}{}", detection_header(), hex_sources::report::render())
+}
+
+fn detection_header() -> String {
     let windows = {
         #[cfg(windows)]
         {
@@ -215,10 +220,10 @@ pub fn detection_report() -> String {
             std::env::consts::OS.to_string()
         }
     };
-    format!("Hex Launcher {} detection report ({windows})\n{}", env!("CARGO_PKG_VERSION"), hex_sources::report::render())
+    format!("Hex Launcher {} detection report ({windows})\n", env!("CARGO_PKG_VERSION"))
 }
 
-/// Write the detection report of the scan that just ran into the log (one log line per report line).
+/// Write the detection report of the scan that just ran into the log, without the games (one log line per report line).
 /// A scan that found exactly what the previous one did writes one short line instead.
 pub fn log_detection() {
     static LOGGED: Mutex<String> = Mutex::new(String::new());
@@ -230,7 +235,7 @@ pub fn log_detection() {
         }
         *last = body;
     }
-    for l in detection_report().lines() {
+    for l in format!("{}{}", detection_header(), hex_sources::report::render_log()).lines() {
         append(&format!("detect {l}"));
     }
 }

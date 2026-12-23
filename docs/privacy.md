@@ -50,8 +50,17 @@ Links you open (store pages, chats) open in your browser or in the store's progr
 ## The diagnostics report
 
 "Report a bug" and "Save diagnostics" use the same report: version, system, number of games per launcher, settings, state of the sign-ins (not
-names or keys), and the last 300 lines of the log. The user name in paths is replaced. The log can hold **game titles and folders**, among other
-things from the library scan. "Save diagnostics" writes a file you can read first; it is not sent anywhere.
+names or keys), and the last 300 lines of the log. Of the settings only switches, numbers and fixed choices are written; of a collection, a
+pinned game or a wallpaper only that there is one. In the log, game titles and ids, folders and files, names of people, accounts and computers,
+e-mail and network addresses, links and keys are replaced (`crates/hex-app/src/scrub.rs`).
+
+"Report a bug" shows the whole text before it is sent, together with your own words, which go as you typed them; exactly that is sent, or your
+words alone if you choose so. "Save diagnostics" writes a file; it is not sent anywhere. The replacing knows your library and the usual forms of
+such data; look through the text all the same.
+
+"Copy the game detection report" (Settings, Launchers) is another text, for the clipboard only: it holds the **titles, ids and folders** of your
+installed games, because that is what a fault in finding them is about. Account names are not in it. The log on your disk
+(`logs/startup.log`) holds folders and ids too; Hex never sends that file itself.
 
 ## What is stored, and where
 

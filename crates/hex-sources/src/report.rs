@@ -3,8 +3,9 @@
 //! it to its startup log after every library scan and the user can copy it from Settings.
 //!
 //! Adapters record into the report of the scan running on their thread ([`crate::scan_one`] opens and closes it); outside a scan
-//! every call is a no-op. The text holds paths and game titles only: no account names, ids, tokens or e-mail addresses, and the
-//! user's profile folder is written as `%USERPROFILE%`.
+//! every call is a no-op. There are two texts. [`render`] is for the user to copy by hand: it holds game titles, their store ids and
+//! folders (a fault is mostly about one game in one folder), but no account names, tokens or e-mail addresses, and the user's
+//! profile folder is written as `%USERPROFILE%`. [`render_log`] goes to the log: the same without games.
 //!
 //! A store file Hex depends on that is missing, unreadable or in an unknown format is a [`problem`]: those stand at the top of the
 //! text, so that "Hex lost my games" is answered by its first lines. They name a kind of file, never a game or an account.
@@ -21,7 +22,8 @@ const MAX_PROBLEMS: usize = 20;
 
 #[derive(Debug, Default)]
 struct Current {
-    lines: Vec<String>,
+    /// `(line, the same for the log; None = only about one game)`
+    lines: Vec<(String, Option<String>)>,
     problems: Vec<String>,
     read: usize,
     dropped: usize,
@@ -32,15 +34,25 @@ thread_local! {
     static CUR: RefCell<Option<Current>> = const { RefCell::new(None) };
 }
 
-/// The report and the problems of each source.
-static LAST: Mutex<BTreeMap<usize, (String, Vec<String>)>> = Mutex::new(BTreeMap::new());
+struct Report {
+    full: String,
+    log: String,
+    problems: Vec<String>,
+}
+
+static LAST: Mutex<BTreeMap<usize, Report>> = Mutex::new(BTreeMap::new());
 
 fn push(line: String) {
+    let log = Some(line.clone());
+    push_as(line, log);
+}
+
+fn push_as(line: String, log: Option<String>) {
     CUR.with(|c| {
         if let Some(c) = c.borrow_mut().as_mut() {
             if c.lines.len() < MAX_LINES {
-                if !c.lines.contains(&line) {
-                    c.lines.push(line);
+                if !c.lines.iter().any(|(l, _)| *l == line) {
+                    c.lines.push((line, log));
                 }
             } else {
                 c.cut += 1;
@@ -113,6 +125,13 @@ pub fn note(s: impl AsRef<str>) {
     }
 }
 
+/// Free text that names a game: not for the log.
+pub fn game_note(s: impl AsRef<str>) {
+    if active() {
+        push_as(format!("  {}", s.as_ref()), None);
+    }
+}
+
 /// `n` entries were read from a list (manifests, registry keys, database rows...).
 pub fn read(n: usize) {
     CUR.with(|c| {
@@ -129,7 +148,7 @@ pub fn dropped(name: &str, why: &str) {
             c.dropped += 1;
         }
     });
-    push(format!("  dropped: {name} ({why})"));
+    push_as(format!("  dropped: {name} ({why})"), Some(format!("  dropped: ({why})")));
 }
 
 /// Close the report of this thread's scan and keep it as the source's latest.
@@ -153,9 +172,15 @@ pub fn finish(source: Source, info: &LauncherInfo, result: &Result<Vec<ScannedGa
     for p in &cur.problems {
         out.push_str(&format!("  PROBLEM {p}\n"));
     }
-    for l in &cur.lines {
-        out.push_str(l);
-        out.push('\n');
+    let mut log = out.clone();
+    let mut logged = "";
+    for (l, for_log) in &cur.lines {
+        out.push_str(&format!("{l}\n"));
+        // many dropped entries with one reason are one line there
+        if let Some(l) = for_log.as_deref().filter(|l| *l != logged) {
+            log.push_str(&format!("{l}\n"));
+            logged = l;
+        }
     }
     if cur.cut > 0 {
         out.push_str(&format!("  ... {} more lines\n", cur.cut));
@@ -168,7 +193,7 @@ pub fn finish(source: Source, info: &LauncherInfo, result: &Result<Vec<ScannedGa
     }
     let idx = Source::ALL.iter().position(|s| *s == source).unwrap_or(usize::MAX);
     if let Ok(mut m) = LAST.lock() {
-        m.insert(idx, (out, cur.problems.iter().map(|p| format!("{}: {p}", source.display_name())).collect()));
+        m.insert(idx, Report { full: out, log, problems: cur.problems.iter().map(|p| format!("{}: {p}", source.display_name())).collect() });
     }
 }
 
@@ -179,14 +204,23 @@ pub fn is_empty() -> bool {
 
 /// The latest report of every source, in launcher order, with the profile folder hidden.
 pub fn render() -> String {
+    render_as(|r| &r.full)
+}
+
+/// [`render`] for the log: no titles, ids or folders of games.
+pub fn render_log() -> String {
+    render_as(|r| &r.log)
+}
+
+fn render_as(text: impl Fn(&Report) -> &str) -> String {
     let mut body = String::new();
     if let Ok(m) = LAST.lock() {
-        let problems: Vec<&String> = m.values().flat_map(|(_, p)| p).collect();
+        let problems: Vec<&String> = m.values().flat_map(|r| &r.problems).collect();
         if !problems.is_empty() {
             body.push_str("store files Hex could not use:\n");
             problems.iter().for_each(|p| body.push_str(&format!("  {p}\n")));
         }
-        m.values().for_each(|(text, _)| body.push_str(text));
+        m.values().for_each(|r| body.push_str(text(r)));
     }
     anonymize(&body, std::env::var("USERPROFILE").ok().or_else(|| std::env::var("HOME").ok()).as_deref())
 }
@@ -242,6 +276,7 @@ mod tests {
         key("reg", r"HKLM\SOFTWARE\X", false);
         read(3);
         dropped("Some DLC", "DLC");
+        game_note("from the uninstall list only: Watch Dogs");
         problem("list.vdf", "unknown format");
         not_understood("*.item", 0, 5);
         unreadable("other.db", &std::io::Error::from(std::io::ErrorKind::NotFound));
@@ -249,9 +284,15 @@ mod tests {
         g.install_dir = Some(r"C:\Users\Bob\Games\AC".into());
         finish(Source::Ubisoft, &LauncherInfo { installed: true, exe: None }, &Ok(vec![g]));
         assert!(!active());
-        let all = LAST.lock().unwrap().values().map(|x| x.0.clone()).collect::<String>();
+        let all = LAST.lock().unwrap().values().map(|r| r.full.clone()).collect::<String>();
         assert!(all.contains("== Ubisoft: launcher found") && all.contains("entries read 3, dropped 1"), "{all}");
         assert!(all.contains("dropped: Some DLC (DLC)") && all.contains("[not found]") && all.contains("game: Assassin's Creed [5059]"), "{all}");
+        let log = LAST.lock().unwrap().values().find(|r| r.full.contains("5059")).unwrap().log.clone();
+        assert!(log.contains("dropped: (DLC)") && log.contains("probe:") && log.contains("list.vdf"), "{log}");
+        for gone in ["Assassin", "5059", "Some DLC", "Watch Dogs"] {
+            assert!(!log.contains(gone), "{gone}: {log}");
+        }
+        assert!(all.contains("Watch Dogs"));
         let top = render();
         // other tests of this crate scan at the same time and may have lines of their own here
         let (head, _) = top.split_once("\n==").expect("the problems come before the launchers");

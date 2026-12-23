@@ -18,7 +18,7 @@ UI: `ui/js/system.js`, `ui/js/theme.js`, `ui/css/theme.css`, settings pages in `
 
 ## Data
 - Cache sizes: "store cache" = `shop\*` except `wishlist.json*`, plus `store-cache\`; "picture cache" = the art files the library points to inside `covers\` (Playnite-imported covers are not touched). Clearing art makes the art passes run again.
-- Diagnostics: `<base>\backups\hex-diagnostics-<time>.txt` (versions, counts, settings, account states, last 300 log lines; the user name is replaced).
+- Diagnostics: `<base>\backups\hex-diagnostics-<time>.txt` (versions, counts, settings, account states, last 300 log lines; titles, folders, names and keys are replaced).
 - Backup: `<base>\backups\hex-backup-<time>.json` = settings + wishlist (items, target prices, "not interested", store settings) + per-game display choices. Import is a menu of the newest 8 files in that folder (no file dialog: works with a gamepad); settings are replaced except autostart, the wallpaper and the wizard flag, the wishlist is merged.
 
 ## Look

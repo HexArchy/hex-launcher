@@ -7,6 +7,7 @@ mod addons_dev;
 mod artedit;
 mod background;
 mod backup;
+mod bugreport;
 mod commands;
 mod copies;
 mod couch;
@@ -36,6 +37,7 @@ mod profiles;
 mod prompts;
 mod riotinfo;
 mod saves;
+mod scrub;
 mod setup;
 mod shop;
 mod signins;
@@ -591,8 +593,9 @@ fn main() {
             shop::shop_refresh,
             sysmod::cache_info,
             sysmod::clear_cache,
-            sysmod::export_diagnostics,
-            sysmod::send_bug_report,
+            bugreport::export_diagnostics,
+            bugreport::bug_report_preview,
+            bugreport::send_bug_report,
             backup::backup_create,
             backup::backup_list,
             backup::backup_open_folder,

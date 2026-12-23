@@ -37,7 +37,7 @@ fn accounts(app: &AppHandle) -> Arc<Accounts> {
     app.state::<AppState>().accounts.clone()
 }
 
-fn steam_root(app: &AppHandle) -> Option<std::path::PathBuf> {
+pub fn steam_root(app: &AppHandle) -> Option<std::path::PathBuf> {
     hex_store::steamart::steam_root_from(&app.state::<AppState>().sources)
 }
 

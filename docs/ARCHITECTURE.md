@@ -141,7 +141,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
 | `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
 | `export_diagnostics` | none | path of the redacted report in `backups/`; also shown in the file manager |
-| `send_bug_report` | `{text, withDiagnostics}` | report number; posts to `hexlauncher.hexarch.me/report`, only on the user's press |
+| `bug_report_preview` | none | `{version, os, diagnostics}`: everything a report would hold besides the user's text (`bugreport.rs`; free text goes through `scrub.rs`). Kept until the next one |
+| `send_bug_report` | `{text, withDiagnostics}` | report number; posts the previewed text to `hexlauncher.hexarch.me/report`, only on the user's press; an error when nothing was previewed |
 | `quit_app` | none | `null` |
 
 Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_home`, `shop_free`, `shop_deals`, `shop_search`, `shop_page`, `shop_wishlist`, `shop_wishlist_add`,
@@ -321,7 +322,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | data root | `profiles.json`; `window.json`; `display-restore.json`; `webview-mode.txt` | `profiles.rs`; `winstate.rs`; `display.rs`; `main.rs` |
 | | `webview/` (WebView profile; `accounts/<store>` and the Xbox sign-in below it) | the WebView |
 | | `logs/startup.log`, `startup.prev.log` | `diag.rs` |
-| | `backups/` (`hex-backup-*.json`, `hex-diagnostics-*.txt`) | `backup.rs`, `sysmod.rs` |
+| | `backups/` (`hex-backup-*.json`, `hex-diagnostics-*.txt`) | `backup.rs`, `bugreport.rs` |
 | | `save-backups/` | `hex-store::saves` |
 | | `tools/` (`realesrgan`, butler, `webview2`) | `components.rs`, `butler/tool.rs`, `webview_rt.rs` |
 | | `addons/` (packages, `state.json`, `.data/<id>.json`) | `hex-addons` |

@@ -575,6 +575,11 @@ impl Front {
     }
 }
 
+/// A store client, a helper or a part of the system: its name says nothing about the games here.
+pub fn is_known_program(name: &str) -> bool {
+    is_store_or_shell(name) || is_guard_exe(&name.to_ascii_lowercase()) || is_store_client(name)
+}
+
 pub fn is_store_or_shell(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     NOT_GAMES.contains(&n.as_str())

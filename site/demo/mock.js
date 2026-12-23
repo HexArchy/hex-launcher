@@ -307,6 +307,7 @@ export const own = {
   notes_read: async ({ id }) => { notes.forEach((n) => { if (id == null || n.id === id) n.read = true; }); const u = notes.filter((n) => !n.read).length; emit('notes-changed', u); return u; },
   notes_clear: async () => { notes.length = 0; emit('notes-changed', 0); },
   open_external: async ({ url }) => { if (/^https:\/\//.test(String(url))) window.open(url, '_blank', 'noopener'); },
+  bug_report_preview: async () => { say('report'); throw 'the demo has no diagnostics'; },
   send_bug_report: async () => { say('report'); throw 'the demo sends nothing'; },
   export_diagnostics: async () => { say('report'); throw 'the demo has no diagnostics'; },
 };

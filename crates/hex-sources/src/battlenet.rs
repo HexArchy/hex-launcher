@@ -181,7 +181,7 @@ pub fn add_from_product_db(games: &mut Vec<ScannedGame>, db: &[Product], dir_exi
             continue;
         }
         let Some(dir) = p.dir.as_deref().filter(|d| !d.trim().is_empty()).map(win_path).filter(|d| dir_exists(d)) else { continue };
-        report::note(format!("from product.db only: {title}"));
+        report::game_note(format!("from product.db only: {title}"));
         let mut g = ScannedGame::new(Source::BattleNet, p.uid.clone(), *title, true);
         g.install_dir = Some(game_dir(&p.uid, dir, &dir_exists));
         games.push(g);

@@ -179,6 +179,7 @@ export const api = {
   cacheInfo: () => call('cache_info'),
   clearCache: (kind) => call('clear_cache', { kind }),
   exportDiagnostics: () => call('export_diagnostics'),
+  bugReportPreview: () => call('bug_report_preview'),
   sendBugReport: (text, withDiagnostics = true) => call('send_bug_report', { text, withDiagnostics }),
   backupCreate: () => call('backup_create'),
   backupList: () => call('backup_list'),

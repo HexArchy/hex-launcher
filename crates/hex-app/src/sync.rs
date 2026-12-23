@@ -355,6 +355,20 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
     Ok(s)
 }
 
+/// The name of the shared folder and of the computers that use it (for `bugreport`, which keeps them out of a report).
+pub(crate) fn names(root: &Path) -> (Vec<String>, Vec<String>) {
+    let folder = folder_of(root).map(|f| {
+        f.components()
+            .filter_map(|c| match c {
+                std::path::Component::Normal(n) => Some(n.to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .collect()
+    });
+    let others = LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|s| s.devices.iter().map(|d| d.label.clone()).collect());
+    (folder.unwrap_or_default(), others.unwrap_or_default())
+}
+
 pub(crate) fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.paths().root.clone())
 }
