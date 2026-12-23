@@ -692,8 +692,10 @@ fn xbox_sign_in_blocking(app: &AppHandle) -> Result<(), String> {
         return Err("another sign-in window is already open".into());
     }
     st.friends.xbox_cancel.store(false, Ordering::SeqCst);
-    let res = xbox_window(app);
-    st.friends.xbox_busy.store(false, Ordering::SeqCst);
+    let res = {
+        let _reset = ClearOnDrop(&st.friends.xbox_busy);
+        xbox_window(app)
+    };
     let _ = app.emit(EVENT, st.friends.count());
     res
 }
@@ -704,10 +706,9 @@ pub(crate) fn xbox_second_code(app: &AppHandle) -> Option<String> {
     if !xbox_profile(app).exists() || st.friends.xbox_busy.swap(true, Ordering::SeqCst) {
         return None;
     }
+    let _reset = ClearOnDrop(&st.friends.xbox_busy);
     st.friends.xbox_cancel.store(false, Ordering::SeqCst);
-    let code = xbox_code(app, false);
-    st.friends.xbox_busy.store(false, Ordering::SeqCst);
-    code.ok().flatten()
+    xbox_code(app, false).ok().flatten()
 }
 
 fn xbox_code(app: &AppHandle, visible: bool) -> Result<Option<String>, String> {
