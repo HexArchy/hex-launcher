@@ -34,7 +34,7 @@ function svg(w, kids, cls) {
   const s = document.createElementNS(NS, 'svg');
   s.setAttribute('viewBox', `0 0 ${w} 40`);
   s.setAttribute('class', 'gl-svg ' + cls);
-  s.style.width = `calc(${w} * var(--u))`;
+  s.style.width = `calc(${w} * var(--ut))`;
   s.setAttribute('aria-hidden', 'true');
   for (const k of kids) s.append(k);
   return s;

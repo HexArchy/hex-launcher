@@ -13,10 +13,10 @@ import { REGION_CURRENCY } from '../regions.js';
 import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, NOT_A_STORE, byLauncherOrder, gamesCountText } from '../util.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
-import { THEMES, ACCENTS } from '../theme.js';
+import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
 import { openTrophies } from './trophies.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
-import { UI_SCALES } from '../scale.js';
+import { UI_SCALES, TEXT_SIZES } from '../scale.js';
 import { openStats } from './stats.js';
 import { openArrange } from './arrange.js';
 import { loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
@@ -292,6 +292,10 @@ export function mountSettings(root) {
       { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
       { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
+      { key: 'text', kind: 'action', chev: true, label: t('set.w.text'), desc: t('set.w.textHint'), value: t('set.w.text.' + (state.settings.textSize || 'auto')),
+        run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ label: mark((state.settings.textSize || 'auto') === x, t('set.w.text.' + x)), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
+      { key: 'contrast', kind: 'action', chev: true, label: t('set.w.contrast'), desc: t('set.w.contrastHint'), value: t('set.w.contrast.' + (state.settings.contrast || 'auto')),
+        run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ label: mark((state.settings.contrast || 'auto') === x, t('set.w.contrast.' + x)), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
       { key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) },
       { key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t('set.w.miniHint'), on: !!state.settings.startMinimized, run: () => patchSettings({ startMinimized: !state.settings.startMinimized }) },
       { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings({ bigScreen: !state.settings.bigScreen }) },

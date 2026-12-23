@@ -1,8 +1,9 @@
 // Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #arrange, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
-// Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
+// Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
+import { tileRowU } from './views/vgrid.js';
 import { openFilters } from './parts/filtersheet.js';
 import { openLibraryFilters, loadGenres } from './libfilter.js';
 import { openStats } from './views/stats.js';
@@ -53,7 +54,7 @@ export function applyHash() {
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage
     if (flag('artpick') != null && g) setTimeout(() => import('./views/artpick.js').then((m) => m.openArtPick(g.id)), 1100);   // &artpick
     if (flag('addgame') != null) setTimeout(() => import('./custom.js').then((m) => m.addGameFlow()), 900);   // &addgame (mock: &apmulti for the pick screen)
-    if (flag('scrollrow') != null) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 476 * unitPx(); }, 900);
+    if (flag('scrollrow') != null) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * tileRowU() * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<page>, or add &keys=ArrowDown.Enter
   else if (view === 'arrange') openArrange();   // #arrange (mock flags: pins, colls)

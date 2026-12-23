@@ -1,9 +1,10 @@
 // Virtualised tile grid for the Library: only the rows in (and just around) the viewport exist in the DOM, however long the list is.
 // Tiles are keyed by game id and reused while they stay in range, so scrolling and focus moves create at most a row of nodes.
 import { cellFor, COLS, trimEditionCut } from './grid.js';
-import { unitPx } from '../scale.js';
+import { unitPx, textScale } from '../scale.js';
 
-const ROW_U = 476;     // pitch of one tile row in design units: 500 (cell) - 2 * 12 (negative margins), see css/library.css
+/** Pitch of one tile row in design units: the cell (425 + 75 for its two title lines, which follow the text size) - 2 * 12 (negative margins), see css/library.css. */
+export const tileRowU = () => 401 + 75 * textScale();
 const PAD_U = 34;      // .lib-scroll top padding
 const BUFFER = 2;      // extra rows above and below the viewport
 
@@ -15,7 +16,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
   let list = [];
   let nodes = new Map();       // id -> { el, sig }
   let lo = -1, hi = -1, raf = 0;
-  const rowPx = () => ROW_U * unitPx();
+  const rowPx = () => tileRowU() * unitPx();
   const padPx = () => (offset ? offset() : PAD_U * unitPx());
 
   function render(force = false) {

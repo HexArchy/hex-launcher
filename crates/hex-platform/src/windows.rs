@@ -311,6 +311,15 @@ impl SystemInfo for WinSystem {
         }
     }
 
+    /// Settings > Accessibility > Text size. The value is absent until the user moves the slider.
+    fn text_scale(&self) -> u32 {
+        use winreg::{enums::*, RegKey};
+        RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags(r"Software\Microsoft\Accessibility", KEY_READ)
+            .and_then(|k| k.get_value::<u32, _>("TextScaleFactor"))
+            .map_or(100, |v| v.clamp(100, 225))
+    }
+
     fn os_line(&self) -> String {
         use winreg::{enums::*, RegKey};
         const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
