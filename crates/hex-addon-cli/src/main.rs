@@ -219,7 +219,8 @@ fn test(dir: &Path) -> Result<bool, String> {
     }
     let dir = std::fs::canonicalize(dir).map_err(|e| e.to_string())?;
     let tmp = std::env::temp_dir().join(format!("hex-addon-test-{}", std::process::id()));
-    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    // a folder that is there already is somebody else's: what is in it would run
+    std::fs::create_dir(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
     let done = RUNNER.iter().try_for_each(|(name, text)| std::fs::write(tmp.join(name), text)).map_err(|e| e.to_string()).and_then(|()| {
         let mut c = std::process::Command::new("node");
         c.arg("run.mjs").arg(dir).current_dir(&tmp).env("HEX_FRAME", tmp.join("frame.js"));

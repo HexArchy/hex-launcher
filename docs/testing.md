@@ -25,7 +25,7 @@ What it does:
   and is never activated, so nobody is disturbed. `HEX_DATA` is a fresh copy of `tests/e2e/fixture` (ten fake games, setup done,
   no rescan), `HEX_DRY_RUN`, `HEX_NO_ACCOUNTS`, `HEX_NO_ART`, `HEX_NO_UPDATE` and `HEX_NO_SHOP` are set: nothing is launched,
   no account is touched, no key is used. The DevTools port is a free one picked per run.
-- These switches (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`)
+- These switches (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`)
   are read only by debug builds and by builds whose identifier starts with `local.hex.selftest` (`crates/hex-app/src/devenv.rs`); a normal release
   build ignores them (audit L10). A selftest build for any other tool must keep that identifier prefix.
 - Debug and selftest builds, runs with `HEX_OFFSCREEN` and any run without an interactive desktop never install or repair WebView2: they log the reason and exit with code 1 (`webview_policy.rs`).

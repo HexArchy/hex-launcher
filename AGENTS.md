@@ -13,7 +13,8 @@ Hex Launcher is a console-style game launcher. Rust workspace + Tauri 2, the UI 
 | `crates/hex-store` | persistence, scan merge, art pipeline, launch service |
 | `crates/hex-accounts` | store sign-in, key vault, owned games, friends, trophies |
 | `crates/hex-shop` | store tab: prices, free games, wishlist |
-| `crates/hex-addons` | addon manifest, permissions, sandbox gate, registry |
+| `crates/hex-addons` | addon manifest, permissions, sandbox gate, signatures, updates, catalogue |
+| `crates/hex-addon-cli` | `hex-addon`, the command line for add-on authors (same rules, same code) |
 | `crates/hex-platform` | OS layer: capability traits and the Windows / Linux / macOS adapters |
 | `crates/hex-app` | Tauri shell: commands in `src/`, UI in `ui/` (`js/views`, `js/parts`, `js/i18n.js`, `mock*.js`) |
 | `crates/hex-setup` | the Windows setup program (picture and sound around the NSIS installer) and the picture of an update; `studio` example draws it without a window |
