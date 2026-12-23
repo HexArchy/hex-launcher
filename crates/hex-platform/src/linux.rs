@@ -41,6 +41,9 @@ pub fn parts() -> Parts {
         autostart: Arc::new(FileAutostart { flavor: Flavor::XdgDesktop, file: file_for(Flavor::XdgDesktop, &home, xdg_config.as_deref()) }),
         elevation: Arc::new(Pkexec),
         system: Arc::new(LinuxSystem),
+        audio: Arc::new(crate::couch_linux::Pactl),
+        power: Arc::new(crate::couch_linux::Logind),
+        status: Arc::new(crate::couch_linux::SysfsStatus),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         stores: stores_for(Os::Linux)
             .iter()

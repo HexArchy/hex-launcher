@@ -1,0 +1,174 @@
+//! System menu on Linux: sound through `pactl` (PipeWire and PulseAudio), power through logind, the rest from `/sys` and `/proc`.
+
+use crate::caps::Support;
+use crate::couch::*;
+use crate::error::{PlatformError, Reason, Result};
+use crate::linux::which;
+use crate::unix::run_capture;
+use std::path::Path;
+use std::time::Duration;
+
+const WAIT: Duration = Duration::from_secs(3);
+
+fn run(program: &str, args: &[&str]) -> Result<String> {
+    run_capture(program, args, WAIT).ok_or_else(|| PlatformError::Other(format!("{program} failed")))
+}
+
+pub struct Pactl;
+
+/// `pactl --format=json list sinks` plus the default sink's name.
+pub fn parse_sinks(json: &str, default: &str) -> Option<AudioState> {
+    let sinks: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
+    let name = |s: &serde_json::Value| s["name"].as_str().unwrap_or_default().to_string();
+    let cur = sinks.iter().find(|s| name(s) == default)?;
+    let percent = cur["volume"].as_object()?.values().filter_map(|c| c["value_percent"].as_str()?.trim().trim_end_matches('%').parse::<u32>().ok()).max()?;
+    Some(AudioState {
+        volume: percent.min(100) as u8,
+        muted: cur["mute"].as_bool().unwrap_or(false),
+        outputs: sinks
+            .iter()
+            .map(|s| AudioOutput { id: name(s), name: s["description"].as_str().map_or_else(|| name(s), str::to_string), current: name(s) == default })
+            .collect(),
+    })
+}
+
+impl AudioControl for Pactl {
+    fn support(&self) -> Support {
+        if which("pactl").is_some() {
+            Support::Full
+        } else {
+            Support::Unsupported(Reason::MissingDependency)
+        }
+    }
+    fn state(&self) -> Result<AudioState> {
+        let default = run("pactl", &["get-default-sink"])?;
+        parse_sinks(&run("pactl", &["--format=json", "list", "sinks"])?, default.trim()).ok_or_else(|| PlatformError::NotFound("sound output".into()))
+    }
+    fn set_volume(&self, percent: u8) -> Result<()> {
+        run("pactl", &["set-sink-volume", "@DEFAULT_SINK@", &format!("{}%", percent.min(100))]).map(drop)
+    }
+    fn set_muted(&self, muted: bool) -> Result<()> {
+        run("pactl", &["set-sink-mute", "@DEFAULT_SINK@", if muted { "1" } else { "0" }]).map(drop)
+    }
+    fn set_output(&self, id: &str) -> Result<()> {
+        if !self.state()?.outputs.iter().any(|o| o.id == id) {
+            return Err(PlatformError::NotFound("sound output".into()));
+        }
+        run("pactl", &["set-default-sink", id]).map(drop)
+    }
+}
+
+pub struct Logind;
+
+impl PowerControl for Logind {
+    fn support(&self) -> Support {
+        if which("systemctl").is_some() && which("busctl").is_some() {
+            Support::Full
+        } else {
+            Support::Unsupported(Reason::MissingDependency)
+        }
+    }
+    fn abilities(&self) -> PowerAbilities {
+        // answers `s "yes"`; "challenge" would need a password, which the sofa cannot type
+        let can = |what: &str| {
+            let args = ["call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", what];
+            run("busctl", &args).is_ok_and(|s| s.contains("\"yes\""))
+        };
+        if !self.support().is_usable() {
+            return PowerAbilities::default();
+        }
+        PowerAbilities { sleep: can("CanSuspend"), restart: can("CanReboot"), shutdown: can("CanPowerOff") }
+    }
+    fn run(&self, action: PowerAction) -> Result<()> {
+        let verb = match action {
+            PowerAction::Sleep => "suspend",
+            PowerAction::Restart => "reboot",
+            PowerAction::Shutdown => "poweroff",
+        };
+        run("systemctl", &[verb]).map(drop)
+    }
+}
+
+pub struct SysfsStatus;
+
+/// `/sys/class/power_supply`: batteries of the machine, and (scope `Device`) of controllers.
+pub fn batteries(root: &Path) -> (Option<Battery>, Vec<PadBattery>) {
+    let (mut own, mut pads) = (None, Vec::new());
+    for dir in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()) {
+        let read = |f: &str| std::fs::read_to_string(dir.join(f)).ok().map(|s| s.trim().to_string());
+        if read("type").as_deref() != Some("Battery") {
+            continue;
+        }
+        let Some(percent) = read("capacity").and_then(|c| c.parse::<u8>().ok()).map(|p| p.min(100)) else { continue };
+        let charging = read("status").as_deref() == Some("Charging");
+        if read("scope").as_deref() != Some("Device") {
+            own.get_or_insert(Battery { percent, charging });
+            continue;
+        }
+        let id = dir.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        let model = read("model_name").unwrap_or_default();
+        // mice, keyboards and headsets report here too
+        let known = format!("{id} {}", model.to_lowercase());
+        if ["controller", "gamepad", "dualsense", "dualshock", "xbox", "xpadneo", "gip", "joy-con", "nintendo"].iter().any(|k| known.contains(k)) {
+            let name = if id.starts_with("ps-controller") { "PlayStation".to_string() } else if model.is_empty() { "Gamepad".into() } else { model };
+            pads.push(PadBattery { name, percent: Some(percent), level: None, charging });
+        }
+    }
+    (own, pads)
+}
+
+/// The interface of the default route in `/proc/net/route` (the lowest metric wins).
+pub fn default_iface(route: &str) -> Option<String> {
+    route
+        .lines()
+        .skip(1)
+        .filter_map(|l| {
+            let c: Vec<&str> = l.split_whitespace().collect();
+            (c.len() > 7 && c[1] == "00000000" && c[7] == "00000000").then(|| (c[6].parse::<u32>().unwrap_or(u32::MAX), c[0].to_string()))
+        })
+        .min()
+        .map(|(_, i)| i)
+}
+
+impl SystemStatus for SysfsStatus {
+    fn battery(&self) -> Option<Battery> {
+        batteries(Path::new("/sys/class/power_supply")).0
+    }
+    fn pads(&self) -> Vec<PadBattery> {
+        batteries(Path::new("/sys/class/power_supply")).1
+    }
+    fn network(&self) -> Option<Network> {
+        let route = std::fs::read_to_string("/proc/net/route").ok()?;
+        let Some(iface) = default_iface(&route) else { return Some(Network { kind: NetworkKind::Offline, internet: false }) };
+        let dir = Path::new("/sys/class/net").join(&iface);
+        let kind = if dir.join("wireless").is_dir() {
+            NetworkKind::Wifi
+        } else if dir.join("device").exists() {
+            NetworkKind::Wired
+        } else {
+            NetworkKind::Other
+        };
+        Some(Network { kind, internet: true })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pactl_json() {
+        let j = r#"[{"name":"hdmi","description":"TV","mute":false,"volume":{"front-left":{"value_percent":"40%"},"front-right":{"value_percent":"42%"}}},
+                    {"name":"usb","description":"Headset","mute":true,"volume":{}}]"#;
+        let s = parse_sinks(j, "hdmi").unwrap();
+        assert_eq!((s.volume, s.muted, s.outputs.len(), s.outputs[0].current), (42, false, 2, true));
+        assert!(parse_sinks(j, "gone").is_none());
+    }
+
+    #[test]
+    fn default_route() {
+        let t = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\nwlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\neth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\n";
+        assert_eq!(default_iface(t).as_deref(), Some("eth0"));
+        assert_eq!(default_iface("Iface\n"), None);
+    }
+}

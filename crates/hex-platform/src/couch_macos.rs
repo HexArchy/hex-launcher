@@ -1,0 +1,118 @@
+//! System menu on macOS: volume and power through the system's own tools. Switching the output has no tool and is not offered;
+//! controller batteries come from GameController in hex-app (`macpads.rs`).
+
+use crate::caps::Support;
+use crate::couch::*;
+use crate::error::{Capability, PlatformError, Reason, Result};
+use crate::unix::run_capture;
+use std::time::Duration;
+
+const WAIT: Duration = Duration::from_secs(5);
+
+fn run(program: &str, args: &[&str]) -> Result<String> {
+    run_capture(program, args, WAIT).ok_or_else(|| PlatformError::Other(format!("{program} failed")))
+}
+
+pub struct OsaAudio;
+
+impl AudioControl for OsaAudio {
+    fn support(&self) -> Support {
+        Support::Partial("volume only, the output cannot be switched")
+    }
+    fn state(&self) -> Result<AudioState> {
+        let out = run("/usr/bin/osascript", &["-e", "set v to (get volume settings)", "-e", "(output volume of v as text) & \" \" & (output muted of v as text)"])?;
+        let (vol, muted) = out.trim().split_once(' ').unwrap_or((out.trim(), "false"));
+        // "missing value": the output (HDMI, some DACs) has no volume of its own
+        let volume = vol.parse::<u8>().map_err(|_| PlatformError::NotFound("sound output with a volume".into()))?;
+        Ok(AudioState { volume: volume.min(100), muted: muted == "true", outputs: Vec::new() })
+    }
+    fn set_volume(&self, percent: u8) -> Result<()> {
+        run("/usr/bin/osascript", &["-e", &format!("set volume output volume {}", percent.min(100))]).map(drop)
+    }
+    fn set_muted(&self, muted: bool) -> Result<()> {
+        run("/usr/bin/osascript", &["-e", &format!("set volume output muted {muted}")]).map(drop)
+    }
+    fn set_output(&self, _: &str) -> Result<()> {
+        Err(PlatformError::unsupported(Capability::Audio, Reason::NotImplemented))
+    }
+}
+
+pub struct MacPower;
+
+impl PowerControl for MacPower {
+    fn support(&self) -> Support {
+        Support::Partial("restart and shut down ask once for the Automation permission")
+    }
+    fn abilities(&self) -> PowerAbilities {
+        PowerAbilities { sleep: true, restart: true, shutdown: true }
+    }
+    fn run(&self, action: PowerAction) -> Result<()> {
+        match action {
+            PowerAction::Sleep => run("/usr/bin/pmset", &["sleepnow"]),
+            PowerAction::Restart => run("/usr/bin/osascript", &["-e", "tell application \"System Events\" to restart"]),
+            PowerAction::Shutdown => run("/usr/bin/osascript", &["-e", "tell application \"System Events\" to shut down"]),
+        }
+        .map(drop)
+    }
+}
+
+pub struct MacStatus;
+
+/// ` -InternalBattery-0 (id=123)	62%; charging; 1:10 remaining present: true`
+pub fn parse_pmset(text: &str) -> Option<Battery> {
+    let line = text.lines().find(|l| l.contains("InternalBattery"))?;
+    let (before, after) = line.split_once('%')?;
+    let digits = before.rsplit(|c: char| !c.is_ascii_digit()).next()?;
+    let state = after.split(';').nth(1).unwrap_or_default().trim();
+    Some(Battery { percent: digits.parse::<u8>().ok()?.min(100), charging: state == "charging" })
+}
+
+/// The kind of `iface` in `networksetup -listallhardwareports`.
+pub fn port_kind(ports: &str, iface: &str) -> NetworkKind {
+    let mut port = "";
+    for l in ports.lines() {
+        if let Some(p) = l.strip_prefix("Hardware Port: ") {
+            port = p;
+        } else if l.strip_prefix("Device: ").is_some_and(|d| d.trim() == iface) {
+            return match port {
+                "Wi-Fi" => NetworkKind::Wifi,
+                p if p.contains("Ethernet") || p.contains("LAN") => NetworkKind::Wired,
+                _ => NetworkKind::Other,
+            };
+        }
+    }
+    NetworkKind::Other
+}
+
+impl SystemStatus for MacStatus {
+    fn battery(&self) -> Option<Battery> {
+        parse_pmset(&run("/usr/bin/pmset", &["-g", "batt"]).ok()?)
+    }
+    fn pads(&self) -> Vec<PadBattery> {
+        Vec::new()
+    }
+    fn network(&self) -> Option<Network> {
+        let route = run("/sbin/route", &["-n", "get", "default"]).unwrap_or_default();
+        let Some(iface) = route.lines().find_map(|l| l.trim().strip_prefix("interface: ")) else {
+            return Some(Network { kind: NetworkKind::Offline, internet: false });
+        };
+        let ports = run("/usr/sbin/networksetup", &["-listallhardwareports"]).unwrap_or_default();
+        Some(Network { kind: port_kind(&ports, iface), internet: true })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_output_is_parsed() {
+        let b = parse_pmset("Now drawing from 'AC Power'\n -InternalBattery-0 (id=4653155)\t62%; charging; 1:10 remaining present: true\n");
+        assert_eq!(b, Some(Battery { percent: 62, charging: true }));
+        assert_eq!(parse_pmset("Now drawing from 'AC Power'\n"), None);
+        let ports = "Hardware Port: Wi-Fi\nDevice: en0\n\nHardware Port: USB 10/100 LAN\nDevice: en5\n";
+        assert_eq!(port_kind(ports, "en0"), NetworkKind::Wifi);
+        assert_eq!(port_kind(ports, "en5"), NetworkKind::Wired);
+        assert_eq!(port_kind(ports, "utun3"), NetworkKind::Other);
+    }
+}
