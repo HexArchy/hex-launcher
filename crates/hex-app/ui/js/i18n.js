@@ -2,6 +2,7 @@
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
+import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
@@ -114,6 +115,7 @@ const ru = {
   'toast.launcherFail': 'Не удалось открыть {app}', 'toast.folderFail': 'Папка игры недоступна', 'toast.favFail': 'Не удалось изменить избранное',
   'toast.hidden': '«{t}» скрыта. Вернуть: библиотека, вкладка «Скрытые»', 'toast.unhidden': '«{t}» снова видна', 'toast.hideFail': 'Не удалось изменить видимость',
   'toast.fav': '«{t}» в избранном', 'toast.unfav': '«{t}» убрана из избранного',
+  'notice.undone': 'Восстановление из копии прервалось, прежние данные возвращены. Заменённые файлы лежат в папке данных: {f}', 'notice.undoLost': 'Восстановление из копии прервалось, и вернуть прежние данные не удалось. Остатки лежат в папке данных: {f}. Проверьте библиотеку или восстановите копию ещё раз.',
   'notice.restored': 'Файл данных «{f}» был повреждён и восстановлен из резервной копии. Повреждённая копия сохранена рядом.', 'notice.reset': 'Файл данных «{f}» был повреждён и начат заново. Повреждённая копия сохранена рядом (.corrupt).',
   'toast.refreshed': 'Библиотека обновлена', 'toast.upToDate': 'Обновлено', 'toast.refreshFail': 'Не удалось обновить библиотеку', 'toast.saveFail': 'Не удалось сохранить настройки',
   'toast.libSaveFail': 'Изменения не записываются на диск: проверьте свободное место. Пока Hex Launcher открыт, они не потеряются', 'toast.libSaved': 'Изменения библиотеки сохранены',
@@ -324,7 +326,7 @@ const ru = {
   'sync.folder': 'Папка', 'sync.now': 'Синхронизировать сейчас', 'sync.nowHint': 'Hex делает это сам: после запуска, после изменений и при выходе', 'sync.last': 'в последний раз: {d}',
   'sync.pcs': 'ПК с этой папкой', 'sync.here': 'Этот ПК', 'sync.seen': 'Последние изменения: {d}', 'sync.alone': 'Других ПК пока нет. Включите синхронизацию на втором ПК и выберите там ту же папку.',
   'sync.waiting': 'Файлов, которые пока не прочитать: {n}. Скорее всего, они ещё копируются, попробую позже.', 'sync.newer': 'На другом ПК более новая версия Hex. Обновите лаунчер здесь.',
-  'sync.note': 'Настройки, желаемое, сохранения игр, пароли и ключи не синхронизируются. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
+  'sync.note': 'Настройки, желаемое, сохранения игр и пароли не синхронизируются. Входы в магазины переносятся отдельно: Настройки, Аккаунты. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
   'sync.e.noFolder': 'Папка сейчас недоступна. Данные здесь целы, попробую позже', 'sync.e.noWrite': 'Не получается записать в папку. Проверьте права и свободное место', 'sync.e.safety': 'Не удалось сделать резервную копию, поэтому синхронизация не началась', 'sync.e.inHex': 'Это папка самого Hex. Выберите другую', 'sync.e.otherProfile': 'Эту папку уже использует другой профиль. Выберите другую', 'sync.e.failed': 'Не получилось. Данные здесь целы, попробую позже',
   'bk.e.tooBig': 'Файл слишком большой для копии Hex', 'bk.e.damaged': 'Файл повреждён или скопирован не до конца. Ничего не изменилось', 'bk.e.notOurs': 'Это не копия Hex Launcher', 'bk.e.newer': 'Копия сделана более новой версией Hex. Обновите лаунчер', 'bk.e.unreadable': 'Не удалось открыть файл', 'bk.e.safety': 'Не удалось сохранить копию нынешних данных, поэтому ничего не изменилось', 'bk.e.failed': 'Не получилось. Все данные остались прежними',
   'bug.report': 'Сообщить об ошибке', 'bug.rowHint': 'Ваше описание и отчёт диагностики уйдут разработчику: без ключей, паролей и списка игр', 'bug.title': 'Что случилось?', 'bug.hint': 'Опишите, что делали и что пошло не так. Вместе с текстом отправится отчёт диагностики: версия, система, настройки и конец журнала, без ключей и паролей', 'bug.ph': 'Например: VALORANT не запускается из библиотеки', 'bug.send': 'Отправить', 'bug.sending': 'Отправляю отчёт…', 'bug.sent': 'Отчёт отправлен {id}. Спасибо!', 'bug.fail': 'Не получилось отправить: нет связи с сервером. Диагностику можно сохранить файлом', 'bug.tooMany': 'Слишком много отчётов подряд. Попробуйте через час', 'bug.offer': 'Отправить этот отчёт разработчику?', 'bug.sendIt': 'Отправить с описанием', 'bug.notNow': 'Не надо', 'set.d.diag': 'Сохранить диагностику', 'set.d.diagHint': 'Текстовый файл для сообщения об ошибке: без списка игр; в последних строках журнала могут встретиться названия и пути. Посмотрите файл перед отправкой', 'set.d.diagDone': 'Диагностика сохранена',
@@ -720,6 +722,7 @@ const en = {
   'toast.launcherFail': 'Could not open {app}', 'toast.folderFail': 'The game folder is not available', 'toast.favFail': 'Could not change favourites',
   'toast.hidden': '"{t}" hidden. To bring it back: library, Hidden tab', 'toast.unhidden': '"{t}" is visible again', 'toast.hideFail': 'Could not change visibility',
   'toast.fav': '"{t}" added to favourites', 'toast.unfav': '"{t}" removed from favourites',
+  'notice.undone': 'Restoring a backup was interrupted; the previous data is back. The replaced files are in the data folder: {f}', 'notice.undoLost': 'Restoring a backup was interrupted, and the previous data could not be put back. What is left is in the data folder: {f}. Check your library or restore the backup again.',
   'notice.restored': 'The data file "{f}" was damaged and restored from its backup. The damaged copy was kept next to it.', 'notice.reset': 'The data file "{f}" was damaged and started afresh. The damaged copy was kept next to it (.corrupt).',
   'toast.refreshed': 'Library updated', 'toast.upToDate': 'Up to date', 'toast.refreshFail': 'Could not refresh the library', 'toast.saveFail': 'Could not save settings',
   'toast.libSaveFail': 'Changes cannot be written to the disk: check the free space. They are kept while Hex Launcher is open', 'toast.libSaved': 'Library changes saved',
@@ -928,7 +931,7 @@ const en = {
   'sync.folder': 'Folder', 'sync.now': 'Sync now', 'sync.nowHint': 'Hex does it by itself: after the start, after changes and on exit', 'sync.last': 'last time: {d}',
   'sync.pcs': 'PCs with this folder', 'sync.here': 'This PC', 'sync.seen': 'Last changes: {d}', 'sync.alone': 'No other PC yet. Turn sync on there and choose the same folder.',
   'sync.waiting': 'Files that cannot be read yet: {n}. They are probably still being copied, Hex tries again later.', 'sync.newer': 'Another PC has a newer Hex. Update the launcher here.',
-  'sync.note': 'Settings, wishlist, game saves, passwords and keys are not synced. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
+  'sync.note': 'Settings, wishlist, game saves and passwords are not synced. Store sign-ins move separately: Settings, Accounts. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
   'sync.e.noFolder': 'The folder is not available now. Your data here is fine, Hex tries again later', 'sync.e.noWrite': 'Cannot write to the folder. Check the permissions and the free space', 'sync.e.safety': 'Could not make a backup, so sync did not start', 'sync.e.inHex': 'This is the folder of Hex itself. Choose another one', 'sync.e.otherProfile': 'Another profile already uses this folder. Choose another one', 'sync.e.failed': 'It did not work. Your data here is fine, Hex tries again later',
   'bk.e.tooBig': 'The file is too large for a Hex backup', 'bk.e.damaged': 'The file is damaged or not fully copied. Nothing was changed', 'bk.e.notOurs': 'This is not a Hex Launcher backup', 'bk.e.newer': 'The backup was made by a newer Hex. Update the launcher', 'bk.e.unreadable': 'Could not open the file', 'bk.e.safety': 'Could not save a backup of the current data, so nothing was changed', 'bk.e.failed': 'It did not work. All your data is as it was',
   'bug.report': 'Report a bug', 'bug.rowHint': 'Your description and the diagnostics report go to the developer: no keys, passwords or game list', 'bug.title': 'What happened?', 'bug.hint': 'Tell what you did and what went wrong. The diagnostics report goes with it: version, system, settings and the end of the log, without keys or passwords', 'bug.ph': 'For example: VALORANT does not start from the library', 'bug.send': 'Send', 'bug.sending': 'Sending the report…', 'bug.sent': 'Report sent {id}. Thank you!', 'bug.fail': 'Could not send: no connection to the server. You can save the diagnostics as a file', 'bug.tooMany': 'Too many reports in a row. Try again in an hour', 'bug.offer': 'Send this report to the developer?', 'bug.sendIt': 'Send with a description', 'bug.notNow': 'Not now', 'set.d.diag': 'Save diagnostics', 'set.d.diagHint': 'A text file for a bug report: no game list, but the last log lines may mention titles and paths. Check it before sending', 'set.d.diagDone': 'Diagnostics saved',
@@ -1257,7 +1260,7 @@ const OS_TEXT = {
 };
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
-Object.assign(ru, media.ru); Object.assign(en, media.en);
+Object.assign(ru, media.ru, signin.ru); Object.assign(en, media.en, signin.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
