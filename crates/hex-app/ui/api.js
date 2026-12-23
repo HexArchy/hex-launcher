@@ -1,6 +1,7 @@
 // The one entry point to the backend: Tauri when window.__TAURI__ exists, otherwise mock.js.
 // Shapes follow docs/ARCHITECTURE.md. Nothing else may call invoke().
 import { limitOf, within } from './js/patience.js';
+import { zoneArgs } from './js/zones.js';
 
 export const isTauri = typeof window !== 'undefined' && !!window.__TAURI__;
 
@@ -235,8 +236,14 @@ export const api = {
   storageCancel: () => call('storage_cancel'),
   storageRemove: (id) => call('storage_remove', { id }),
   storageRoom: (source, need) => call('storage_room', { source, need }),
-  getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
-  playHistory: () => call('play_history', { tzOffsetMin: -new Date().getTimezoneOffset() }),
+  getStats: (month) => call('get_stats', { ...zoneArgs(), month: month || null }),
+  playHistory: () => call('play_history', zoneArgs()),
+  yearReview: (period) => call('year_review', { period, ...zoneArgs() }),   // period: "2026" or "2026-12"
+  yearTrophies: (period, lang) => call('year_trophies', { period, ...zoneArgs(), lang }),
+  yearCanCopy: () => call('year_picture_can_copy'),
+  yearPictureSave: (period, png) => call('year_picture_save', { period, png }),   // png: base64; answers with the path
+  yearPictureCopy: (period, png) => call('year_picture_copy', { period, png }),
+  yearPictureShow: (path) => call('year_picture_show', { path }),
   // `ask` = { minutes, mode } or null for the last answers
   suggestGames: (ask, lang) => call('suggest_games', { minutes: ask ? ask.minutes : null, mode: ask ? ask.mode : null, lang }),
   suggestRefuse: (id) => call('suggest_refuse', { id }),

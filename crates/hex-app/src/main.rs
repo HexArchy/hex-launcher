@@ -59,6 +59,7 @@ mod webview_policy;
 mod webview_rt;
 mod wikiinfo;
 mod winstate;
+mod yearreview;
 
 use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
@@ -647,6 +648,12 @@ fn main() {
             stats::get_stats,
             stats::play_history,
             stats::game_sessions,
+            yearreview::year_review,
+            yearreview::year_trophies,
+            yearreview::year_picture_save,
+            yearreview::year_picture_show,
+            yearreview::year_picture_copy,
+            yearreview::year_picture_can_copy,
             suggest::suggest_games,
             suggest::suggest_refuse,
             suggest::suggest_reset,
