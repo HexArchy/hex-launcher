@@ -1,12 +1,16 @@
 // Collections of the library as the user meets them: opening one, and smart ones (saved filters): save, rename, change, delete.
 import { api } from './ipc.js';
-import { state, set, NO_FILTER, persistView, smartById, smartGames, homeRowGames } from './state.js';
-import { t } from './i18n.js';
+import { state, set, NO_FILTER, persistView, smartById, smartGames, smartRowGames, collectionGames, registerHomeRows } from './state.js';
+import { t, plural } from './i18n.js';
 import { askText } from './parts/ask.js';
 import { toast } from './parts/toast.js';
 import { openSub } from './parts/menu.js';
 import { splitRules, rulesOf } from './rules.js';
 import { rulesText, editRules, currentRules, loadHours } from './libfilter.js';
+
+// each may be a row on Home (off until switched on in "Arrange Home")
+registerHomeRows(() => state.smart.map((s) => ({ id: 'smart:' + s.id, label: s.name, games: () => smartRowGames(s.id),
+  get hint() { const n = smartRowGames(s.id).length; return t('set.h.smart') + '  ·  ' + (n ? `${n} ${plural('u.game', n)}` : t('set.h.empty')); } })));
 
 /** Show one collection in the library: every other filter goes, the tab becomes the widest one. */
 export function openCollection(filter) {
@@ -59,5 +63,5 @@ export function collectionsMenu() {
   const f = state.libFilter, row = (name, n, on, run) => ({ label: `${name}  ·  ${n}`, check: on, run });
   const smart = state.smart.map((s) => row(s.name, smartGames(s.id).length, f.smart === s.id, () => openCollection({ smart: s.id })));
   if (smart.length && state.collections.length) smart[0].sep = true;
-  openSub([...state.collections.map((c) => row(c, homeRowGames('col:' + c, true).length, f.collection === c, () => openCollection({ collection: c }))), ...smart], t('menu.collections'));
+  openSub([...state.collections.map((c) => row(c, collectionGames(c).length, f.collection === c, () => openCollection({ collection: c }))), ...smart], t('menu.collections'));
 }

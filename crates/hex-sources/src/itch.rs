@@ -1,0 +1,250 @@
+//! itch.io app adapter (Windows, macOS, Linux: the same layout everywhere). The app's own database `<config>/itch/db/butler.db`
+//! (SQLite) lists what is installed: `caves` (one per installed upload), `games` (titles, covers) and `install_locations`.
+//! Launch by `itch://caves/<cave>/launch`, install by `itch://install?game_id=<id>`: the app then does its own checks, updates
+//! and play-time count. Table and link names: the app's and butler's sources (MIT), read for facts only.
+
+use crate::reg;
+use crate::report;
+use crate::sqlite::{Db, Value};
+use crate::util::{exe_from_command, unix_config_dir, unix_home, unix_seconds, win_path};
+use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Default, Clone)]
+pub struct ItchSource;
+
+/// One installed upload of a game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cave {
+    pub id: String,
+    pub game_id: i64,
+    pub title: String,
+    /// `game`, `tool`, `assets`, `comic`, `soundtrack`, ... (empty when the app does not know the page).
+    pub kind: String,
+    pub dir: PathBuf,
+    pub size: Option<u64>,
+    pub secs: u64,
+    pub touched: Option<i64>,
+}
+
+fn db_files() -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if cfg!(windows) {
+        roots.extend(std::env::var_os("APPDATA").map(PathBuf::from));
+    } else {
+        roots.extend(unix_config_dir());
+        if cfg!(target_os = "linux") {
+            roots.extend(unix_home().map(|h| h.join(".var/app/io.itch.itch/config")));
+        }
+    }
+    roots.into_iter().map(|r| r.join("itch").join("db").join("butler.db")).collect()
+}
+
+/// `<base>\app-<current>\itch.exe`, the version named by itch's `state.json`.
+fn exe_in(base: &Path) -> Option<PathBuf> {
+    let state: serde_json::Value = serde_json::from_str(&crate::util::read_text(&base.join("state.json")).ok()?).ok()?;
+    let v = state.get("current")?.as_str().filter(|v| !v.is_empty() && !v.contains(['/', '\\']))?;
+    Some(base.join(format!("app-{v}")).join("itch.exe")).filter(|p| p.is_file())
+}
+
+fn client() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let base = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("itch"));
+        return base.as_deref().and_then(exe_in).or_else(|| reg::protocol_command("itch").and_then(|c| exe_from_command(&c)).filter(|p| p.is_file()));
+    }
+    let home = unix_home()?;
+    let all = if cfg!(target_os = "macos") {
+        vec![home.join("Applications/itch.app"), PathBuf::from("/Applications/itch.app")]
+    } else {
+        vec![home.join(".itch/itch-setup"), home.join(".var/app/io.itch.itch"), PathBuf::from("/usr/bin/itch")]
+    };
+    all.into_iter().find(|p| p.exists())
+}
+
+/// Every installed upload in the database.
+pub fn read_caves(db: &Db) -> Result<Vec<Cave>, SourceError> {
+    let mut games: BTreeMap<i64, (String, String)> = BTreeMap::new();
+    for r in db.table("games", &["id", "title", "classification"])? {
+        if let (Some(id), Some(title)) = (r[0].int(), r[1].text()) {
+            games.insert(id, (title, r[2].text().unwrap_or_default()));
+        }
+    }
+    let places: BTreeMap<String, String> = db.table("install_locations", &["id", "path"])?.iter().filter_map(|r| Some((r[0].text()?, r[1].text()?))).collect();
+    let cols = [
+        "id",
+        "game_id",
+        "install_location_id",
+        "install_folder_name",
+        "custom_install_folder",
+        "installed_size",
+        "seconds_run",
+        "local_seconds_run",
+        "last_touched_at",
+        "local_last_run_at",
+    ];
+    let mut out = Vec::new();
+    for r in db.table("caves", &cols)? {
+        report::read(1);
+        let (Some(id), Some(game_id)) = (r[0].text(), r[1].int()) else { continue };
+        let Some((title, kind)) = games.get(&game_id).cloned() else {
+            report::dropped(&format!("itch game {game_id}"), "no title in the database");
+            continue;
+        };
+        let dir = match r[4].text() {
+            Some(custom) => win_path(&custom),
+            None => match (r[2].text().and_then(|l| places.get(&l)), r[3].text()) {
+                (Some(place), Some(folder)) => win_path(place).join(folder),
+                _ => {
+                    report::dropped(&title, "no install folder");
+                    continue;
+                }
+            },
+        };
+        let n = |v: &Value| v.int().and_then(|n| u64::try_from(n).ok()).unwrap_or(0);
+        let when = |v: &Value| v.text().and_then(|t| unix_seconds(&t));
+        let secs = n(&r[6]).max(n(&r[7]));
+        // `last_touched_at` is also set by an install, so without any play time it is no "last played"
+        let touched = when(&r[9]).max(when(&r[8]).filter(|_| secs > 0));
+        out.push(Cave { id, game_id, title, kind, dir, size: Some(n(&r[5])).filter(|s| *s > 0), secs, touched });
+    }
+    Ok(out)
+}
+
+/// One entry per game: its caves in existing folders, the one played last first.
+fn playable(mut caves: Vec<Cave>, dir_exists: impl Fn(&Path) -> bool) -> Vec<Cave> {
+    caves.retain(|c| {
+        if !matches!(c.kind.as_str(), "" | "game") {
+            report::dropped(&c.title, &format!("not a game: {}", c.kind));
+            return false;
+        }
+        if !dir_exists(&c.dir) {
+            report::dropped(&c.title, &format!("folder missing: {}", c.dir.display()));
+            return false;
+        }
+        true
+    });
+    caves.sort_by(|a, b| a.game_id.cmp(&b.game_id).then(b.touched.cmp(&a.touched)).then(a.id.cmp(&b.id)));
+    caves
+}
+
+/// Installed games: several uploads of one page (game and demo) are one game, their play time added up.
+pub fn games(caves: Vec<Cave>, dir_exists: impl Fn(&Path) -> bool) -> Vec<ScannedGame> {
+    let mut out: Vec<ScannedGame> = Vec::new();
+    for c in playable(caves, dir_exists) {
+        let id = c.game_id.to_string();
+        if let Some(g) = out.last_mut().filter(|g| g.native_id == id) {
+            g.playtime_secs = g.playtime_secs.saturating_add(c.secs);
+            continue;
+        }
+        let mut g = ScannedGame::new(Source::Itch, id, c.title, true);
+        g.install_dir = Some(c.dir);
+        g.size_bytes = c.size;
+        g.playtime_secs = c.secs;
+        g.last_played = c.touched;
+        out.push(g);
+    }
+    out.sort_by_key(|g| g.title.to_lowercase());
+    out
+}
+
+fn launch_uri(cave: &str) -> Option<String> {
+    (!cave.is_empty() && cave.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| format!("itch://caves/{cave}/launch"))
+}
+
+fn open_db() -> Option<Result<Db, SourceError>> {
+    db_files().into_iter().find(|p| p.is_file()).map(|p| Db::open(&p))
+}
+
+/// Cover picture URLs of the installed games by native id, as the itch app itself shows them (the still one for an animated cover).
+pub fn cover_urls() -> BTreeMap<String, String> {
+    let Some(Ok(db)) = open_db() else { return BTreeMap::new() };
+    covers_of(&db)
+}
+
+fn covers_of(db: &Db) -> BTreeMap<String, String> {
+    let installed: Vec<i64> = db.table("caves", &["game_id"]).unwrap_or_default().iter().filter_map(|r| r[0].int()).collect();
+    let rows = db.table("games", &["id", "still_cover_url", "cover_url"]).unwrap_or_default();
+    rows.iter()
+        .filter(|r| r[0].int().is_some_and(|i| installed.contains(&i)))
+        .filter_map(|r| Some((r[0].text()?, r[1].text().or_else(|| r[2].text())?)))
+        .collect()
+}
+
+impl LibrarySource for ItchSource {
+    fn id(&self) -> Source {
+        Source::Itch
+    }
+    fn detect(&self) -> LauncherInfo {
+        let exe = client();
+        LauncherInfo { installed: exe.is_some(), exe }
+    }
+    fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
+        let mut found = false;
+        for p in db_files() {
+            found |= report::path("database", &p);
+        }
+        if !found {
+            return Ok(Vec::new());
+        }
+        if client().is_none() {
+            report::note("the itch app is not installed any more: its games are left out");
+            return Ok(Vec::new());
+        }
+        let Some(db) = open_db() else { return Ok(Vec::new()) };
+        Ok(games(read_caves(&db?)?, |p| p.is_dir()))
+    }
+    fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        let db = open_db().ok_or(SourceError::NotInstalled)??;
+        playable(read_caves(&db)?, |p| p.is_dir())
+            .iter()
+            .find(|c| c.game_id.to_string() == game.native_id())
+            .and_then(|c| launch_uri(&c.id))
+            .map(LaunchCmd::uri)
+            .ok_or_else(|| SourceError::Unsupported(format!("{} is not installed in the itch app", game.id)))
+    }
+    fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        let id: u64 = game.native_id().parse().map_err(|_| SourceError::Unsupported(format!("bad itch id: {}", game.id)))?;
+        Ok(LaunchCmd::uri(format!("itch://install?game_id={id}")))
+    }
+    fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        let exe = client().ok_or(SourceError::NotInstalled)?;
+        // an app bundle or a Flatpak folder is no program to start: the link opens the app there
+        Ok(if cfg!(windows) { LaunchCmd::exe(exe.to_string_lossy(), vec![]) } else { LaunchCmd::uri("itch://library") })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join(name)
+    }
+
+    /// `itch-butler.db` + `-wal`: taken from an open database, so the last cave and a title change are only in the log.
+    #[test]
+    fn reads_the_database_of_a_running_app() {
+        let db = Db::open(&fixture("itch-butler.db")).unwrap();
+        let all = games(read_caves(&db).unwrap(), |p| !p.to_string_lossy().contains("gone"));
+        let titles: Vec<&str> = all.iter().map(|g| g.title.as_str()).collect();
+        assert_eq!(titles, ["Late Install", "Moss Garden (renamed)"], "{all:?}");
+        let g = &all[1];
+        assert_eq!((g.id().as_str(), g.size_bytes, g.playtime_secs), ("itch:1001", Some(52_428_800), 3600 + 120));
+        assert_eq!(g.last_played, Some(1_796_126_400));
+        assert_eq!(g.install_dir, Some(win_path("D:/Games/itch").join("moss-garden")));
+        assert_eq!(all[0].install_dir, Some(win_path("E:/Elsewhere/late")), "a custom folder wins");
+        assert_eq!(all[0].last_played, None, "installed, never played");
+        let c = covers_of(&db);
+        assert_eq!(c["1001"], "https://img.itch.zone/still.png");
+        assert_eq!(c["1004"], "https://img.itch.zone/late.png");
+        assert!(!c.contains_key("1005"), "not installed");
+    }
+
+    #[test]
+    fn launch_links() {
+        assert_eq!(launch_uri("0b7e-11").as_deref(), Some("itch://caves/0b7e-11/launch"));
+        assert_eq!(launch_uri("a/../b"), None);
+        assert_eq!(launch_uri(""), None);
+    }
+}

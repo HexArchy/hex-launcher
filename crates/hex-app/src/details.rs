@@ -580,19 +580,19 @@ fn parse_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Genre>> {
 /// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
 #[tauri::command]
 pub async fn library_genres(app: AppHandle, lang: String) -> Result<std::collections::BTreeMap<String, Vec<Genre>>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(dir) = cache_dir(&app) else { return Ok(Default::default()) };
-        let lang = safe_lang(&lang);
-        let mut out = std::collections::BTreeMap::new();
-        for (id, appid, _) in library_appids(&app) {
-            if let Some(g) = cached_genres(&dir, appid, lang).filter(|g| !g.is_empty()) {
-                out.insert(id, g);
-            }
+    tauri::async_runtime::spawn_blocking(move || genres_by_id(&app, &lang)).await.map_err(|e| e.to_string())
+}
+
+pub(crate) fn genres_by_id(app: &AppHandle, lang: &str) -> std::collections::BTreeMap<String, Vec<Genre>> {
+    let mut out = std::collections::BTreeMap::new();
+    let Some(dir) = cache_dir(app) else { return out };
+    let lang = safe_lang(lang);
+    for (id, appid, _) in library_appids(app) {
+        if let Some(g) = cached_genres(&dir, appid, lang).filter(|g| !g.is_empty()) {
+            out.insert(id, g);
         }
-        Ok(out)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    }
+    out
 }
 
 /// Which systems a Steam app runs on (`appdetails.platforms`), plus how well its Windows build runs under Wine

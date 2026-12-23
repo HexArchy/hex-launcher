@@ -6,6 +6,7 @@
 use hex_core::{LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+pub mod amazon;
 pub mod battlenet;
 pub mod bottles;
 pub mod ea;
@@ -14,9 +15,12 @@ pub mod external;
 pub mod gog;
 pub mod heroic;
 pub mod hydra;
+pub mod itch;
 pub mod reg;
 pub mod report;
 pub mod riot;
+pub mod rockstar;
+pub mod sqlite;
 pub mod steam;
 pub mod thirdparty;
 pub mod ubisoft;
@@ -25,13 +29,16 @@ pub mod vdf;
 
 pub use util::normalize_title;
 
+pub use amazon::AmazonSource;
 pub use battlenet::BattleNetSource;
 pub use ea::EaSource;
 pub use epic::EpicSource;
 pub use external::ExternalSource;
 pub use gog::GogSource;
 pub use hydra::HydraSource;
+pub use itch::ItchSource;
 pub use riot::RiotSource;
+pub use rockstar::RockstarSource;
 pub use steam::{is_non_game_name, SteamSource};
 pub use thirdparty::ThirdPartySource;
 pub use ubisoft::UbisoftSource;
@@ -68,6 +75,9 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(GogSource::new()),
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
+        Box::new(ItchSource),
+        Box::new(AmazonSource),
+        Box::new(RockstarSource),
         Box::new(HydraSource::new()),
         Box::new(ExternalSource::heroic()),
         Box::new(ExternalSource::lutris()),
@@ -149,6 +159,9 @@ mod tests {
                 Source::Gog,
                 Source::BattleNet,
                 Source::Ubisoft,
+                Source::Itch,
+                Source::Amazon,
+                Source::Rockstar,
                 Source::Hydra,
                 Source::Heroic,
                 Source::Lutris,

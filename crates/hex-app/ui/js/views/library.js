@@ -138,8 +138,8 @@ export function mountLibrary(root) {
     const f = state.libFilter, open = f.smart ? (smartById(f.smart) || {}).name : f.collection;
     const h1 = document.querySelector('#topbar .heading');
     if (h1) h1.textContent = open || t('lib.title');   // an open collection names the screen: the chip is too narrow for it
-    const sum = filterSummary(), n = filterCount();
-    chipT.textContent = sum;
+    const n = filterCount();
+    chipT.textContent = open && n === 1 ? t('lf.collection') : filterSummary();   // the heading already has the name
     filtN.textContent = String(n);
     filtN.hidden = !n;
     dropReset.hidden = !n;

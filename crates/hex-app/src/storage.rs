@@ -1,0 +1,534 @@
+//! The disk space screen: drives, installed games by size, and removal through each game's own launcher.
+//!
+//! Hex never deletes a game file. Removing asks the launcher (`steam://uninstall`, the game's page in GOG Galaxy) or opens the
+//! launcher, then [`watch_removal`] waits for the game's files to go and rescans the library.
+//! Sizes come from the launchers (`hex_store::diskuse`); missing ones are measured by one idle-priority thread that waits while a
+//! game runs and stops when the screen is left.
+
+use crate::launchopts::{manage_uri, Manage};
+use crate::state::AppState;
+use hex_core::{Game, LibrarySource, Source};
+use hex_platform::drives::{detached_root, drive_for, path_key, short_name};
+use hex_platform::{DriveInfo, DriveKind};
+use hex_store::diskuse::{self, Gate, Item, SizeCache, Sized};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager};
+
+type CmdResult<T> = Result<T, String>;
+
+const EVENT: &str = "storage-changed";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveOut {
+    pub id: String,
+    pub name: String,
+    pub label: String,
+    pub kind: DriveKind,
+    pub ready: bool,
+    pub total: u64,
+    pub free: u64,
+    /// Bytes of the games on it whose size is known, shared folders once.
+    pub games: u64,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameOut {
+    pub id: String,
+    pub title: String,
+    pub source: Source,
+    /// Id of a drive in the same answer; `None` when the launcher names no folder.
+    pub drive: Option<String>,
+    pub size_bytes: Option<u64>,
+    /// The real size is larger: part of the folder could not be read.
+    pub partial: bool,
+    /// This size will be measured.
+    pub pending: bool,
+    pub last_played: Option<i64>,
+    pub playtime_secs: u64,
+    /// Title of the game whose folder this one is in (counted there).
+    pub shared_with: Option<String>,
+    /// How it can be removed: `direct` (the launcher asks and removes), `page` (its page in the launcher), `launcher` (only opens the
+    /// launcher), `none`.
+    pub remove: &'static str,
+    /// The launcher was asked and the files are still there.
+    pub removing: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    /// `idle`, `running` or `paused` (a game runs).
+    pub state: &'static str,
+    pub done: usize,
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Overview {
+    pub drives: Vec<DriveOut>,
+    pub games: Vec<GameOut>,
+    pub measure: Progress,
+}
+
+/// The one measuring job of the process. A new `run` number makes an older worker stop at its next question.
+#[derive(Default)]
+struct Job {
+    run: u64,
+    progress: Progress,
+}
+
+static JOB: Mutex<Job> = Mutex::new(Job { run: 0, progress: Progress { state: "idle", done: 0, total: 0 } });
+static REMOVING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn is_removing(id: &str) -> bool {
+    lock(&REMOVING).as_ref().is_some_and(|s| s.contains(id))
+}
+
+struct Entry {
+    game: Game,
+    /// Where the files really are: junctions and links on the way are resolved.
+    dir: Option<PathBuf>,
+    /// Index into the drives.
+    drive: Option<usize>,
+}
+
+struct Snapshot {
+    drives: Vec<DriveInfo>,
+    entries: Vec<Entry>,
+    sizes: Vec<Sized>,
+    cache_file: PathBuf,
+}
+
+/// The folder and its drive. `Err(())`: the drive is here and the folder is not, so the game is gone.
+fn locate(drives: &mut Vec<DriveInfo>, dir: &Path) -> Result<(PathBuf, Option<usize>), ()> {
+    let os = hex_platform::Os::current();
+    let at = |drives: &[DriveInfo], p: &Path| {
+        let id = drive_for(os, drives, p).map(|d| d.id.clone())?;
+        drives.iter().position(|d| d.id == id)
+    };
+    // a share is never opened: that would send this user's Windows credentials to it
+    let here = if hex_store::is_unc(dir) { None } else { at(drives, dir) };
+    if let Some(i) = here {
+        if !drives[i].ready || drives[i].kind == DriveKind::Network {
+            return Ok((dir.to_path_buf(), Some(i)));
+        }
+        match std::fs::canonicalize(dir) {
+            Ok(real) => {
+                let s = real.to_string_lossy();
+                let plain = s.strip_prefix(r"\\?\").filter(|r| r.as_bytes().get(1) == Some(&b':')).map(PathBuf::from);
+                let real = if cfg!(windows) { plain.unwrap_or_else(|| dir.to_path_buf()) } else { real.clone() };
+                let i = at(drives, &real).or(Some(i));
+                return Ok((real, i));
+            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Ok((dir.to_path_buf(), Some(i))),
+            // on Unix the folder of an unplugged disk is "missing" on the system disk
+            Err(_) => {}
+        }
+    }
+    let Some(root) = detached_root(os, dir).filter(|r| here.is_none_or(|i| !drives[i].mounts.contains(r))) else { return Err(()) };
+    let id = root.to_string_lossy().into_owned();
+    let i = drives.iter().position(|d| d.id == id).unwrap_or_else(|| {
+        let kind = if hex_store::is_unc(&root) { DriveKind::Network } else { DriveKind::Removable };
+        drives.push(DriveInfo { id, name: short_name(os, &root), label: String::new(), kind, ready: false, total: 0, free: 0, mounts: vec![root] });
+        drives.len() - 1
+    });
+    Ok((dir.to_path_buf(), Some(i)))
+}
+
+/// Every installed copy (not the merged tiles: the same game from two launchers takes space twice).
+fn installed(state: &AppState) -> CmdResult<(Vec<Game>, PathBuf)> {
+    let st = state.store.lock().map_err(|e| e.to_string())?;
+    let mut games: Vec<Game> = st.copy_ids().iter().filter_map(|id| st.game(id)).filter(|g| g.installed).collect();
+    // an entry the launcher itself reports speaks for its folder before an imported or hand-made one
+    games.sort_by_key(|g| (g.source == Source::Custom, !st.is_live(&g.id)));
+    Ok((games, st.paths().root.join("disk-sizes.json")))
+}
+
+fn snapshot(state: &AppState) -> CmdResult<Snapshot> {
+    let platform = crate::platform::get();
+    let (games, cache_file) = installed(state)?;
+    let mut drives = platform.system().drives().unwrap_or_default();
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut seen = HashSet::new();
+    for game in games {
+        let (dir, drive) = match game.install_dir.as_deref() {
+            Some(d) => match locate(&mut drives, d) {
+                Ok((dir, drive)) => (Some(dir), drive),
+                Err(()) => continue,
+            },
+            None if game.size_bytes.is_some() => (None, None),
+            None => continue, // a link or a group of launchers: nothing on a disk that Hex knows of
+        };
+        // one install listed twice (an import and the live scan, Epic's entry of a Riot game) is one row
+        let twin = dir.as_deref().map(|d| (path_key(platform.os(), d), hex_store::normalize_title(&game.title)));
+        if twin.is_none_or(|t| seen.insert(t)) {
+            entries.push(Entry { game, dir, drive });
+        }
+    }
+    let items: Vec<Item> = entries
+        .iter()
+        .map(|e| Item {
+            dir: e.dir.clone(),
+            stated: e.game.size_bytes,
+            guessed: matches!(e.game.source, Source::Custom | Source::Hydra | Source::Thirdparty),
+            readable: e.drive.is_some_and(|i| drives[i].ready && drives[i].kind != DriveKind::Network),
+        })
+        .collect();
+    let cache = SizeCache::load(&cache_file);
+    let sizes = diskuse::plan(platform.os(), platform.paths().home_dir().as_deref(), &items, &|k| cache.get(k), hex_store::now_unix());
+    Ok(Snapshot { drives, entries, sizes, cache_file })
+}
+
+fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens: &mut HashMap<Source, bool>) -> &'static str {
+    if !ready || matches!(g.source, Source::Custom | Source::Thirdparty) {
+        return "none";
+    }
+    if manage_uri(g.source, g.native_id(), Manage::Uninstall).is_some() {
+        return if g.source == Source::Steam { "direct" } else { "page" };
+    }
+    let can = *opens.entry(g.source).or_insert_with(|| sources.iter().any(|s| s.id() == g.source && s.open_launcher_cmd().is_ok()));
+    if can {
+        "launcher"
+    } else {
+        "none"
+    }
+}
+
+fn overview(state: &AppState) -> CmdResult<Overview> {
+    let snap = snapshot(state)?;
+    let mut drives: Vec<DriveOut> = snap
+        .drives
+        .iter()
+        .map(|d| DriveOut {
+            id: d.id.clone(),
+            name: d.name.clone(),
+            label: d.label.clone(),
+            kind: d.kind,
+            ready: d.ready,
+            total: d.total,
+            free: d.free,
+            games: 0,
+            count: 0,
+        })
+        .collect();
+    let mut opens = HashMap::new();
+    let mut games = Vec::with_capacity(snap.entries.len());
+    for (e, s) in snap.entries.iter().zip(&snap.sizes) {
+        if let Some(d) = e.drive.map(|i| &mut drives[i]) {
+            d.count += 1;
+            d.games += s.bytes.filter(|_| s.counted).unwrap_or(0);
+        }
+        games.push(GameOut {
+            id: e.game.id.clone(),
+            title: e.game.title.clone(),
+            source: e.game.source,
+            drive: e.drive.map(|i| snap.drives[i].id.clone()),
+            size_bytes: s.bytes,
+            partial: s.partial,
+            pending: s.todo.is_some(),
+            last_played: e.game.last_played,
+            playtime_secs: e.game.playtime_secs,
+            shared_with: s.shared.map(|j| snap.entries[j].game.title.clone()),
+            remove: remove_kind(&state.sources, &e.game, e.drive.is_none_or(|i| snap.drives[i].ready), &mut opens),
+            removing: is_removing(&e.game.id),
+        });
+    }
+    for d in &mut drives {
+        // a launcher's figure can be larger than what is really used (compressed folders, an update still loading)
+        if d.ready {
+            d.games = d.games.min(d.total.saturating_sub(d.free));
+        }
+    }
+    // an empty card reader or a dead share without games is nobody's question here
+    drives.retain(|d| d.ready || d.count > 0);
+    drives.sort_by_key(|d| (d.count == 0, !d.ready));
+    games.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes).then_with(|| a.title.cmp(&b.title)));
+    Ok(Overview { drives, games, measure: lock(&JOB).progress.clone() })
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+/// Drives and installed games with their sizes. Reads no game folder.
+#[tauri::command]
+pub async fn storage_overview(app: AppHandle) -> CmdResult<Overview> {
+    blocking(move || overview(&app.state::<AppState>())).await
+}
+
+fn progress(app: &AppHandle, run: u64, change: impl FnOnce(&mut Progress)) {
+    let p = {
+        let mut j = lock(&JOB);
+        if j.run != run {
+            return;
+        }
+        change(&mut j.progress);
+        j.progress.clone()
+    };
+    let _ = app.emit(EVENT, p);
+}
+
+/// Measures the folders nobody states a size for, in the background; `force`: also those measured lately. Returns at once.
+/// Progress and every new size come as `storage-changed`.
+#[tauri::command]
+pub async fn storage_measure(app: AppHandle, force: bool) -> CmdResult<()> {
+    blocking(move || {
+        let snap = snapshot(&app.state::<AppState>())?;
+        let mut todo: Vec<(String, PathBuf)> = snap.sizes.iter().filter_map(|s| s.todo.clone()).collect();
+        if force {
+            let os = crate::platform::get().os();
+            let again = snap.entries.iter().zip(&snap.sizes).filter(|(_, s)| s.measured && s.counted && s.todo.is_none());
+            todo.extend(again.filter_map(|(e, _)| e.dir.clone()).map(|d| (path_key(os, &d), d)));
+        }
+        let run = {
+            let mut j = lock(&JOB);
+            if todo.is_empty() || j.progress.state != "idle" {
+                return Ok(());
+            }
+            j.run += 1;
+            j.progress = Progress { state: "running", done: 0, total: todo.len() };
+            j.run
+        };
+        let os = crate::platform::get().os();
+        let known: HashSet<String> = snap.entries.iter().filter_map(|e| e.dir.as_deref()).map(|d| path_key(os, d)).collect();
+        let worker = app.clone();
+        let started = std::thread::Builder::new().name("hex-disk-sizes".into()).spawn(move || work(&worker, run, todo, &known, &snap.cache_file));
+        if started.is_err() {
+            progress(&app, run, |p| *p = Progress { state: "idle", ..Default::default() });
+        }
+        Ok(())
+    })
+    .await
+}
+
+fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, known: &HashSet<String>, file: &Path) {
+    crate::platform::get().system().idle_this_thread();
+    let launch = app.state::<AppState>().launch.clone();
+    let mut paused = false;
+    let mut gate = || {
+        if lock(&JOB).run != run {
+            return Gate::Stop;
+        }
+        let wait = launch.any_active();
+        if wait != paused {
+            paused = wait;
+            progress(app, run, |p| p.state = if wait { "paused" } else { "running" });
+        }
+        if wait {
+            Gate::Wait
+        } else {
+            Gate::Go
+        }
+    };
+    let mut cache = SizeCache::load(file);
+    cache.keep(known);
+    for (key, dir) in todo {
+        let size = diskuse::measure(&dir, &mut gate);
+        if lock(&JOB).run != run {
+            return;
+        }
+        if let Some(size) = size {
+            cache.put(key, size, hex_store::now_unix());
+            if let Err(e) = cache.save(file) {
+                crate::diag::step(&format!("disk sizes not saved: {e}"));
+            }
+        }
+        progress(app, run, |p| p.done += 1);
+    }
+    progress(app, run, |p| *p = Progress { state: "idle", ..Default::default() });
+}
+
+/// Stops measuring (the screen was left, or the user asked). Folders already measured keep their size.
+#[tauri::command(async)]
+pub fn storage_cancel(app: AppHandle) {
+    let was = {
+        let mut j = lock(&JOB);
+        let was = j.progress.state != "idle";
+        j.run += 1;
+        j.progress = Progress { state: "idle", ..Default::default() };
+        was
+    };
+    if was {
+        let _ = app.emit(EVENT, Progress { state: "idle", ..Default::default() });
+    }
+}
+
+// ---- removal -------------------------------------------------------------------------------------------------------------------------
+
+/// Signs that a game's files are going: its folder, Steam's manifest, its program file.
+struct Marks {
+    root: PathBuf,
+    dir: PathBuf,
+    files: Vec<PathBuf>,
+}
+
+impl Marks {
+    fn of(g: &Game) -> Option<Marks> {
+        let dir = g.install_dir.clone().filter(|d| !hex_store::is_unc(d))?;
+        let root = detached_root(crate::platform::get().os(), &dir).unwrap_or_else(|| "/".into());
+        let mut files = Vec::new();
+        if g.source == Source::Steam {
+            files.extend(dir.parent().and_then(Path::parent).map(|p| p.join(format!("appmanifest_{}.acf", g.native_id()))));
+        }
+        files.extend(g.exe_hint.as_deref().map(|e| dir.join(e)));
+        files.retain(|f| f.is_file());
+        Some(Marks { root, dir, files })
+    }
+    /// An unplugged disk is not a removal.
+    fn gone(&self) -> bool {
+        self.root.exists() && (!self.dir.exists() || self.files.iter().any(|f| !f.exists()))
+    }
+}
+
+/// Waits for the launcher to remove the game (or for the user to say no there), then rescans the library.
+fn watch_removal(app: &AppHandle, game: Game) {
+    const EVERY: Duration = Duration::from_secs(3);
+    const GIVE_UP: Duration = Duration::from_secs(10 * 60);
+    let Some(marks) = Marks::of(&game) else { return };
+    if !lock(&REMOVING).get_or_insert_with(HashSet::new).insert(game.id.clone()) {
+        return;
+    }
+    let (app2, id) = (app.clone(), game.id.clone());
+    let started = std::thread::Builder::new().name("hex-removal-watch".into()).spawn(move || {
+        let end = Instant::now() + GIVE_UP;
+        let mut next_scan = Instant::now();
+        while Instant::now() < end {
+            std::thread::sleep(EVERY);
+            if !marks.gone() || Instant::now() < next_scan {
+                continue;
+            }
+            // the launcher writes its own list last: give it a moment, and look again if it still names the game
+            std::thread::sleep(Duration::from_secs(2));
+            let _ = tauri::async_runtime::block_on(crate::commands::refresh(app2.clone()));
+            let still = app2.state::<AppState>().store.lock().map(|s| s.is_installed(&game.id)).unwrap_or(false);
+            if !still {
+                break;
+            }
+            next_scan = Instant::now() + Duration::from_secs(20);
+        }
+        if let Some(s) = lock(&REMOVING).as_mut() {
+            s.remove(&game.id);
+        }
+        let _ = app2.emit(EVENT, lock(&JOB).progress.clone());
+    });
+    if started.is_err() {
+        if let Some(s) = lock(&REMOVING).as_mut() {
+            s.remove(&id);
+        }
+    }
+}
+
+/// Hands one game to its launcher for removal; the user has confirmed it in Hex. Returns the way it was done: `direct`, `page` or `launcher`.
+#[tauri::command]
+pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static str> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let game = state.store.lock().map_err(|e| e.to_string())?.game(&id).filter(|g| g.installed).ok_or("game is not installed")?;
+        if state.launch.is_active(&id) {
+            return Err("the game is running".into());
+        }
+        let how = remove_kind(&state.sources, &game, true, &mut HashMap::new());
+        match how {
+            "direct" | "page" => crate::launchopts::game_uninstall(app.state(), id)?,
+            "launcher" => crate::commands::open_launcher(app.state(), game.source)?,
+            _ => return Err("this game has no launcher that can remove it".into()),
+        }
+        crate::diag::note(&format!("removal of {} handed to its launcher ({how})", game.id));
+        watch_removal(&app, game);
+        Ok(how)
+    })
+    .await
+}
+
+// ---- room for an install -------------------------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomDrive {
+    pub name: String,
+    pub free: u64,
+}
+
+/// The drive this launcher usually installs to has too little room.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Room {
+    pub short: RoomDrive,
+    /// The drive with the most room among those where the game fits.
+    pub fits: Option<RoomDrive>,
+}
+
+/// `per_drive`: how many games of this launcher are on each drive. With none yet the roomiest drive is asked.
+fn room(drives: &[DriveInfo], per_drive: &[usize], need: u64) -> Option<Room> {
+    let out = |d: &DriveInfo| RoomDrive { name: d.name.clone(), free: d.free };
+    let usable = || drives.iter().enumerate().filter(|(_, d)| d.ready && d.kind != DriveKind::Network);
+    let roomiest = usable().map(|(_, d)| d).max_by_key(|d| d.free)?;
+    let usual = usable().filter(|(i, _)| per_drive[*i] > 0).max_by_key(|(i, d)| (per_drive[*i], d.free)).map_or(roomiest, |(_, d)| d);
+    (usual.free < need).then(|| Room { short: out(usual), fits: (roomiest.free >= need).then(|| out(roomiest)) })
+}
+
+/// Is there room for a game of `need` bytes from this launcher? `None`: yes, or not known.
+#[tauri::command]
+pub async fn storage_room(app: AppHandle, source: Source, need: u64) -> CmdResult<Option<Room>> {
+    blocking(move || {
+        let drives = crate::platform::get().system().drives().map_err(|e| e.to_string())?;
+        let (games, _) = installed(&app.state::<AppState>())?;
+        let mut per_drive = vec![0; drives.len()];
+        for dir in games.iter().filter(|g| g.source == source).filter_map(|g| g.install_dir.as_deref()) {
+            let id = drive_for(crate::platform::get().os(), &drives, dir).map(|d| &d.id);
+            if let Some(i) = drives.iter().position(|d| Some(&d.id) == id) {
+                per_drive[i] += 1;
+            }
+        }
+        Ok(room(&drives, &per_drive, need))
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drive(name: &str, free: u64, ready: bool) -> DriveInfo {
+        let root = format!("{name}\\");
+        DriveInfo { id: root.clone(), name: name.into(), label: String::new(), kind: DriveKind::Fixed, ready, total: 1000, free, mounts: vec![root.into()] }
+    }
+
+    #[test]
+    fn room_is_judged_on_the_launchers_usual_drive() {
+        let d = [drive("C:", 50, true), drive("D:", 200, true), drive("E:", 0, false)];
+        assert_eq!(room(&d, &[3, 1, 9], 40), None);
+        let r = room(&d, &[3, 1, 9], 100).unwrap();
+        assert_eq!((r.short.name.as_str(), r.fits.unwrap().name.as_str()), ("C:", "D:"));
+        assert_eq!(room(&d, &[0, 0, 0], 100), None, "a new launcher: the roomiest drive decides");
+        assert_eq!(room(&d, &[0, 0, 0], 300).unwrap().fits, None);
+        assert_eq!(room(&[], &[], 1), None);
+    }
+
+    #[test]
+    fn a_missing_folder_is_gone_only_when_its_drive_is_here() {
+        let tmp = std::env::temp_dir().join(format!("hex-test-storage-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mut drives = crate::platform::get().system().drives().unwrap();
+        let n = drives.len();
+        assert!(locate(&mut drives, &tmp).unwrap().1.is_some());
+        assert!(locate(&mut drives, &tmp.join("gone")).is_err());
+        assert_eq!(drives.len(), n);
+        let share = if cfg!(windows) { r"\\nas.invalid\games\x" } else { "/media/nobody/NoSuchDisk/x" };
+        let (_, i) = locate(&mut drives, Path::new(share)).unwrap();
+        assert!(!drives[i.unwrap()].ready && drives.len() == n + 1);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}

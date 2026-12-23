@@ -24,11 +24,11 @@ use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, H
 use windows_sys::Win32::Storage::FileSystem::{CreateFileW, WriteFile, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XInputSetState, XINPUT_STATE, XINPUT_VIBRATION};
 
-const DS4_PIDS: [u16; 3] = [0x05C4, 0x09CC, 0x0BA0];
-const DUALSENSE_PIDS: [u16; 2] = [0x0CE6, 0x0DF2];
+pub(super) const DS4_PIDS: [u16; 3] = [0x05C4, 0x09CC, 0x0BA0];
+pub(super) const DUALSENSE_PIDS: [u16; 2] = [0x0CE6, 0x0DF2];
 const BUSY_RETRY: Duration = Duration::from_secs(30);
 
-struct Handle(HANDLE);
+pub(super) struct Handle(pub(super) HANDLE);
 // SAFETY: a HANDLE is an opaque id owned by this struct only; it may move to, and be used from, another thread.
 unsafe impl Send for Handle {}
 // SAFETY: WriteFile / HidD_SetOutputReport on one handle are safe to call from any thread; the caller serialises the writes anyway.
@@ -81,12 +81,12 @@ impl PadWriter for SonyWriter {
     }
 }
 
-fn wide(s: &str) -> Vec<u16> {
+pub(super) fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 /// Device paths of every present HID interface that looks like a Sony one (vendor id 054c in the path): cheap, nothing is opened.
-fn sony_paths() -> Vec<String> {
+pub(super) fn sony_paths() -> Vec<String> {
     let mut out = Vec::new();
     // SAFETY: plain SetupAPI enumeration; every out-struct is zeroed with its size set, buffers are sized by the preceding query, and the device set is destroyed.
     unsafe {

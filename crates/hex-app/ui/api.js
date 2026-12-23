@@ -170,6 +170,10 @@ export const api = {
   displayInfo: () => call('display_info'),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   quitApp: () => call('quit_app'),
+  couchStatus: () => call('couch_status'),
+  couchVolume: ({ volume = null, muted = null }) => call('couch_volume', { volume, muted }),
+  couchOutput: (id) => call('couch_output', { id }),
+  couchPower: (action, withGame) => call('couch_power', { action, withGame }),
   // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
   platformCapabilities: () => call('platform_capabilities'),
   getLaunchMode: () => call('get_launch_mode'),
@@ -185,7 +189,29 @@ export const api = {
   setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
   gameUninstall: (id) => call('game_uninstall', { id }),
+  // disk space (src/storage.rs)
+  storageOverview: () => call('storage_overview'),
+  storageMeasure: (force) => call('storage_measure', { force: !!force }),
+  storageCancel: () => call('storage_cancel'),
+  storageRemove: (id) => call('storage_remove', { id }),
+  storageRoom: (source, need) => call('storage_room', { source, need }),
   getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
+  playHistory: () => call('play_history', { tzOffsetMin: -new Date().getTimezoneOffset() }),
+  // `ask` = { minutes, mode } or null for the last answers
+  suggestGames: (ask, lang) => call('suggest_games', { minutes: ask ? ask.minutes : null, mode: ask ? ask.mode : null, lang }),
+  suggestRefuse: (id) => call('suggest_refuse', { id }),
+  suggestReset: () => call('suggest_reset'),
+  gameSessions: (id) => call('game_sessions', { id }),
+  // game saves (src/saves.rs)
+  savesInfo: (id) => call('saves_info', { id }),
+  savesBackup: (id, allowLarge) => call('saves_backup', { id, allowLarge: !!allowLarge }),
+  savesRestore: (id, backup) => call('saves_restore', { id, backup }),
+  savesDelete: (id, backup) => call('saves_delete', { id, backup }),
+  savesSet: (patch) => call('saves_set', { id: null, auto: null, autoAll: null, keep: null, ...patch }),
+  savesSettings: () => call('saves_settings'),
+  savesPlace: (id, key, what) => call('saves_place', { id, key, what }),
+  savesOpenBackups: (id) => call('saves_open_backups', { id }),
+  savesPickFolder: (id, title) => call('saves_pick_folder', { id, title }),
   getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
@@ -261,6 +287,10 @@ export const api = {
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
 export async function onLibraryChanged(fn) {
   return (await getBackend()).listen('library-changed', (e) => fn(e.payload));
+}
+/** Subscribe to `storage-changed` (payload: the measuring progress; sizes or removals may have changed too). */
+export async function onStorageChanged(fn) {
+  return (await getBackend()).listen('storage-changed', (e) => fn(e.payload));
 }
 /** Subscribe to `genres-updated` (the background fetch of Steam genres stored something new). */
 export async function onGenresUpdated(fn) {
@@ -350,6 +380,11 @@ export async function onCustomDrop(fn) {
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `saves-changed` (payload: { id }): a backup or restore of that game ended, also an automatic one. */
+export async function onSavesChanged(fn) {
+  return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */

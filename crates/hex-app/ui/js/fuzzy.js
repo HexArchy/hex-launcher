@@ -13,11 +13,17 @@ export function skeleton(w) {
     .replace(/[aeiouyjhw]/g, '').replace(/(.)\1+/g, '$1');
 }
 // A soft "c" (cyber, ace) is also tried as "s", so "сайбер" and "кибер" both find it.
-const skeletons = (w) => [...new Set([skeleton(w), skeleton(w.replace(/c(?=[eiy])/g, 's'))])];
+const known = new Map();   // title word -> its skeletons, kept between key presses
+function skeletons(w) {
+  let s = known.get(w);
+  if (!s) { if (known.size > 40000) known.clear(); known.set(w, s = [...new Set([skeleton(w), skeleton(w.replace(/c(?=[eiy])/g, 's'))])]); }
+  return s;
+}
 
 /** Damerau-Levenshtein (optimal string alignment) with an early exit above `max`. */
 function within(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return false;
+  if (max === 0) return a === b;
   let pp = null, p = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const c = [i];
@@ -40,21 +46,20 @@ const swapped = (a, b) => a.length === b.length && a.length >= 4 && [...a].filte
 /** One query against many titles. Titles share most of their words, so the answer for a word is worked out once.
  *  Every word of the query (3+ letters) must match the start of some word of the title, allowing a small slip. Words are lower-case Latin (translit). */
 export function matcherFor(query) {
-  const qs = query.filter((w) => w.length >= 3).map((q) => ({ q, seen: new Map() }));
+  const qs = query.filter((w) => w.length >= 3).map((q) => ({ q, sq: skeleton(q), max: budget(q), seen: new Map() }));
   if (!qs.length) return () => false;
-  return (ts) => qs.every(({ q, seen }) => ts.some((t) => {
+  return (ts) => qs.every(({ q, sq, max, seen }) => ts.some((t) => {
     let r = seen.get(t);
-    if (r === undefined) seen.set(t, r = close(q, t));
+    if (r === undefined) seen.set(t, r = close(q, sq, max, t));
     return r;
   }));
 }
 
-function close(q, t) {
+function close(q, sq, max, t) {
   if (t.startsWith(q)) return true;
-  const head = t.slice(0, q.length + 1);
-  const pre = head.slice(0, q.length);
-  if (within(q, t, budget(q)) || within(q, pre, budget(q)) || swapped(q, pre)) return true;
-  const sq = skeleton(q);
+  if (/^\d/.test(t)) return false;   // numbers are compared exactly, by the caller
+  const pre = t.slice(0, q.length);
+  if ((max && (within(q, t, max) || within(q, pre, max))) || swapped(q, pre)) return true;
   // a short skeleton ("rust" -> rst would find "Resist") only counts for a 5+ letter word and only as an exact match ("апекс")
   if (sq.length < 3 || (sq.length === 3 && q.length < 5)) return false;
   // the start of a title word ("кибер" -> Cyberpunk); a slip in the skeleton only for longer ones ("стардью" must not find "Strike")

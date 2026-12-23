@@ -24,9 +24,9 @@ const FACE = {
   ps: { accept: 'cross', back: 'circle', menu: 'square', search: 'triangle' },
 };
 const SHOULDER = { ps: { undo: ['L3'], tabs: ['L1', 'R1'], page: ['L2', 'R2'] }, switch: { undo: ['LS'], tabs: ['L', 'R'], page: ['ZL', 'ZR'] }, xbox: { undo: ['LS'], tabs: ['LB', 'RB'], page: ['LT', 'RT'] }, generic: { undo: ['LS'], tabs: ['LB', 'RB'], page: ['LT', 'RT'] } };
-const EXTRA = { move: [{ ico: 'dpad' }], filters: [{ ico: 'viewkey' }], settings: [{ ico: 'startkey' }], scroll: [{ txt: 'RS' }] };
+const EXTRA = { move: [{ ico: 'dpad' }], filters: [{ ico: 'viewkey' }], settings: [{ ico: 'startkey' }], scroll: [{ txt: 'RS' }], system: [{ txt: 'R3' }] };
 const KEY = {
-  undo: ['Ctrl Z'], accept: ['Enter'], back: ['Esc'], menu: ['Menu'], search: ['Ctrl F'], tabs: ['Ctrl ←→'], page: ['PgUp PgDn'], filters: ['F2'], settings: ['Ctrl ,'],
+  undo: ['Ctrl Z'], accept: ['Enter'], back: ['Esc'], menu: ['Menu'], search: ['Ctrl F'], tabs: ['Ctrl ←→'], page: ['PgUp PgDn'], filters: ['F2'], settings: ['Ctrl ,'], system: ['F10'],
   move: ['←↑↓→'], scroll: ['Wheel'],
 };
 
