@@ -139,6 +139,7 @@ other builds: before and after compare with each other, not with the WebView2 ta
 * One arrow press with 5000 games at 4x (40 presses; two of three interleaved rounds, the third was lost to other load): script time on Home 614 / 917 -> 274 / 344 ms, style
   recalculations 460 / 455 -> 275 / 287; in the Library a key press took 58 / 52 -> 31 / 35 ms (median). Causes: `getAnimations()` in `enter()` flushed styles for every
   element, `trimMany` measured titles that cannot be trimmed, and `snapshot` read positions after every press although the focus had plainly moved.
+* Library scroll with 5000 games did not get smoother: p95 33.4 ms before and after (the software drawing decides here), layouts 658 / 713 -> 495 / 474.
 * The idle pad poll: page time 4.3 -> 1.4 ms per second at the same 40 Hz; press to first change p50 15.6 / 16.7 -> 15.7 / 14.9 ms, p95 28 -> 27 ms. About a third of the page
   time measured by the harness was the harness itself (a stack trace per `setTimeout` in `perf.js`).
 * The backdrop rotation on Home (`bg-push`) never ends while the user stays on a game with several pictures, so a full window was drawn on every refresh. It moves in 30 steps
