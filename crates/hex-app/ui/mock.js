@@ -159,8 +159,16 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, autostart: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100,
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [],
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [],
 };
+// design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
+{
+  const few = /few=(\d+)/.exec(location.hash);
+  if (few) games.splice(+few[1]);
+  if (location.hash.includes('newuser')) games.forEach((g) => { g.lastPlayed = null; g.playtimeSecs = 0; g.addedAt = null; });
+  if (location.hash.includes('onegame')) games.forEach((g, i) => { if (i) { g.lastPlayed = g.lastPlayed && g.lastPlayed - 200 * D; g.playtimeSecs = Math.min(g.playtimeSecs, 3 * H); } });
+  if (/[&#]pins/.test(location.hash)) settings.homePins = [games[5], games[2], games[9]].filter(Boolean).map((g) => g.id);
+}
 let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0, error: null, sizeBytes: 47000000 };
 
 let compRun = 0;

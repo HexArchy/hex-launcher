@@ -475,9 +475,9 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-home"
-route = "settings/home"
-wait_for = "#settings"
+name = "reach-arrange"
+route = "arrange"
+wait_for = "#arrange"
 variants = ["&kbd", "&pad"]
 visual = false
 skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]

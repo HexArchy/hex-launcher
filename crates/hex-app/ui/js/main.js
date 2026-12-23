@@ -28,11 +28,13 @@ import { mountWizard } from './views/wizard.js';
 import { mountFriends } from './views/friends.js';
 import { mountManage } from './views/manage.js';
 import { mountArtPick } from './views/artpick.js';
+import { mountArrange } from './views/arrange.js';
 import { mountCustomDrop } from './custom.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
+import { mountAnnounce } from './parts/announce.js';
 import { mountQuiet } from './parts/quiet.js';
 import { startPreload } from './preload.js';
 import { setUiScale } from './scale.js';
@@ -79,8 +81,10 @@ async function boot() {
   const friends = mountFriends($('friends'));
   const manage = mountManage($('manage'));
   const artpick = mountArtPick($('artpick'));
+  const arrange = mountArrange($('arrange'));
   mountCustomDrop();
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, whatplay });
+  mountAnnounce($('app'));
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, arrange, whatplay });
   mountHints($('hints'));
   mountQuiet();
 

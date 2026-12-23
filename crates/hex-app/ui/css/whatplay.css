@@ -39,4 +39,4 @@ html:not(.kbd) .wp-art:hover .wp-ring { opacity: 1; }
 .home-wp { position: absolute; right: calc(120 * var(--u)); top: calc(338 * var(--u)); height: calc(72 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: calc(36 * var(--u)); font-size: calc(34 * var(--u)); font-weight: 400; white-space: nowrap;
   color: rgba(255, 255, 255, .88); text-shadow: var(--shadow-text); transition: opacity 240ms ease, background-color 160ms ease; }
 .home-wp:hover { background: rgba(255, 255, 255, .14); }
-html.kbd .home-wp, .home.rows .home-wp { opacity: 0; pointer-events: none; }
+html.kbd .home-wp, .home.rows .home-wp, .home.moving .home-wp { opacity: 0; pointer-events: none; }

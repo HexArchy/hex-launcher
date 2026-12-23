@@ -23,6 +23,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
     if (flag('nostats')) return [];
     const out = [];
     const played = games.filter((g) => g.playtimeSecs > 0).slice(0, 14);
+    if (!played.length) return [];
     let seed = 7;
     const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
     for (let d = 0; d < 430; d++) {

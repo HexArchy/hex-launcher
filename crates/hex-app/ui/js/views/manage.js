@@ -24,7 +24,7 @@ export function mountManage(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('mg.title'));
   const sub = h('p', { class: 'st-sub' });
-  const list = h('div', { class: 'st-list', role: 'list' });
+  const list = h('div', { class: 'st-list', role: 'group' });
   root.append(back, title, sub, list);
   const rl = createRows(list);
 

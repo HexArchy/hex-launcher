@@ -7,13 +7,14 @@ import { t, lang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
-import { state, subscribe } from '../state.js';
+import { state, subscribe, gameById } from '../state.js';
 import { createViewer } from '../parts/viewer.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies } from './gametro.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { fmtDur } from '../util.js';
+import { openManage } from './manage.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -39,7 +40,7 @@ function once(kind, id, fn) {
 
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['about', 'trailers', 'shots', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['fix', 'price', 'about', 'trailers', 'shots', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -288,6 +289,12 @@ export function createDetails({ onUp, onOpenItem = null }) {
   // Store games only: add-ons, the demo and similar games (from shop_related), as tiles after the reviews.
   const EXTRA_TITLE = { dlc: 'rel.dlc', demo: 'rel.demo', similar: 'rel.similar', dev: 'rel.dev' };
   const EXTRA_KEYS = ['dlc', 'demo', 'similar', 'dev'];
+  /** Price history of a store page (nodes or null). */
+  function setPrices(nodes) {
+    const s = by.price;
+    clearSec(s);
+    if (nodes) s.el.append(heading(t('store.history')), register(s, card('phx', ...nodes), () => {}));
+  }
   // add-ons repeat the base game's name ("ELDEN RING Shadow of the Erdtree"): the DLC row shows only the rest
   function shortAddon(title, base) {
     const b = (base || '').trim(), tt = title.trim();
@@ -321,7 +328,14 @@ export function createDetails({ onUp, onOpenItem = null }) {
     extraNote.hidden = !extraNote.textContent;
     refocus();
   }
-  const setNote = (txt) => { note.textContent = txt || ''; note.hidden = !txt; };
+  /** The line above the sections; `hint` and `act` ({ label, run }) make it a state with one way on, so the focus always has a place. */
+  const setNote = (txt, hint = '', act = null) => {
+    note.replaceChildren(...(txt ? [h('span', null, txt), hint ? h('small', null, hint) : null].filter(Boolean) : []));
+    note.hidden = !txt;
+    by.fix.btns = [];
+    by.fix.el.replaceChildren();
+    if (act) by.fix.el.append(register(by.fix, h('button', { class: 'play ringable pfix', type: 'button' }, act.label), act.run));
+  };
 
   // after the rows were (re)built, keep the focus where it was or take the first row
   function refocus() {
@@ -332,13 +346,17 @@ export function createDetails({ onUp, onOpenItem = null }) {
 
   async function load(game) {
     const my = ++token;
-    secs.forEach((s) => { if (!EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
+    secs.forEach((s) => { if (s.key !== 'price' && !EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
     pos = null;
     setNote(t('det.loading'));
     let d;
-    try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { console.error(e); setNote(t('det.fail')); } return; }
+    try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { console.error(e); setNote(t('det.fail'), t('store.offlineHint'), { label: t('cat.retry'), run: () => load(game) }); refocus(); } return; }
     if (my !== token) return;
-    if (!d || !d.hasData) setNote(t('det.noData'));
+    if (!d || !d.hasData) {
+      // a store page has nothing to manage: there the line stays alone
+      if (gameById(game.id)) setNote(t('det.noData'), t('det.noDataHint'), { label: t('mg.title'), run: () => openManage(game.id) }); else setNote(t('det.noData'));
+      refocus();
+    }
     else {
       setNote('');
       fillAbout(d); fillTrailers(d); fillShots(d);
@@ -411,7 +429,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
       default: return false;
     }
   }
-  return { el, open, reset, command, setExtras, get active() { return active; } };
+  return { el, open, reset, command, setExtras, setPrices, get active() { return active; } };
 }
 
 /** The optional blocks depend on settings the user can change: forgets their (possibly empty) answers. */

@@ -107,6 +107,22 @@ pub struct WishItem {
     /// "Ждать ≤ N" and whether the price is at or below it now.
     pub target: Option<Money>,
     pub target_hit: bool,
+    /// Free to keep right now (Epic's giveaway, or 0 on Steam).
+    #[serde(default)]
+    pub free_now: Option<WishFree>,
+    /// The discount is counted from a price Hex never saw, or this is the usual price.
+    #[serde(default)]
+    pub inflated: bool,
+}
+
+/// Where a wishlist game can be taken for free.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WishFree {
+    /// Key of the giveaway (`epic:...`), or the game's own key.
+    pub key: String,
+    pub url: String,
+    pub ends_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +148,9 @@ pub struct FreeGame {
     /// Epic's untitled placeholder: the UI shows "Загадочная игра" and no link.
     #[serde(default)]
     pub mystery: bool,
+    /// The same title is on the wishlist.
+    #[serde(default)]
+    pub in_wishlist: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +158,19 @@ pub struct FreeGame {
 pub enum DealSource {
     SteamSpecial,
     Wishlist,
+    /// A well-reviewed discounted game from the catalogue.
+    Pick,
+}
+
+/// Why a deal is worth a look (one per tile).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DealReason {
+    Target,
+    Wishlist,
+    Low,
+    Taste,
+    Rating,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -148,11 +180,27 @@ pub struct Deal {
     pub discount_percent: u32,
     pub ends_at: Option<i64>,
     pub source: DealSource,
+    /// The discount against the prices Hex saw (never above `discount_percent`).
+    #[serde(default)]
+    pub real_discount: u32,
+    #[serde(default)]
+    pub score: Option<u32>,
+    #[serde(default)]
+    pub reason: Option<DealReason>,
+}
+
+impl Deal {
+    pub(crate) fn new(item: StoreItem, source: DealSource, ends_at: Option<i64>) -> Deal {
+        let d = item.price.as_ref().map_or(0, |p| p.discount_percent);
+        Deal { item, discount_percent: d, ends_at, source, real_discount: d, score: None, reason: None }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HeroKind {
+    WishFree,
+    TargetHit,
     WishlistDrop,
     YearLow,
     FreeGame,
@@ -179,8 +227,13 @@ pub struct StoreHome {
     pub free: Vec<FreeGame>,
     pub deals: Vec<Deal>,
     pub steam_signed_in: bool,
+    /// When the shown data was fetched.
     pub updated_at: i64,
+    /// No store answered the last refresh.
     pub offline: bool,
+    /// The stores that did not answer the last refresh (`steam`, `epic`).
+    #[serde(default)]
+    pub failed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -240,8 +293,17 @@ pub struct StorePage {
     pub settings: ShopSettings,
     /// Genres, tags, score, date, languages, Deck (None when Steam gave nothing).
     pub info: Option<GameInfo>,
-    /// Local price history of a wishlist game (region currency), oldest first. Empty otherwise.
+    /// Prices Hex itself saw (region currency), oldest first.
     pub history: Vec<HistoryPoint>,
+    /// When the last of them was confirmed.
+    #[serde(default)]
+    pub history_seen_at: i64,
+    /// When the lowest price was last in force.
+    #[serde(default)]
+    pub low_at: Option<i64>,
+    /// See `WishItem::inflated`.
+    #[serde(default)]
+    pub inflated: bool,
     pub history_currency: Option<String>,
     pub target: Option<Money>,
 }
@@ -421,6 +483,9 @@ pub struct DropInfo {
 #[serde(rename_all = "camelCase")]
 pub struct DropReport {
     pub drops: Vec<DropInfo>,
+    /// Wishlist games that became free (announced once per giveaway; `to` is 0).
+    #[serde(default)]
+    pub wish_free: Vec<DropInfo>,
     pub new_free: Vec<String>,
     pub badge: bool,
 }
@@ -456,6 +521,8 @@ pub struct OwnedRef {
 #[derive(Debug, Clone, Default)]
 pub struct Owned {
     list: Vec<OwnedRef>,
+    /// Steam appids of the most played games, most played first (what deals are matched to).
+    pub taste: Vec<u32>,
     by_title: std::collections::HashMap<String, usize>,
     by_id: std::collections::HashMap<String, usize>,
 }
@@ -471,7 +538,7 @@ impl Owned {
             }
             by_id.insert(o.id.clone(), i);
         }
-        Owned { list, by_title, by_id }
+        Owned { list, taste: Vec::new(), by_title, by_id }
     }
 
     /// Match by store id first (`steam:<appid>` is a library id too), then by normalised title.

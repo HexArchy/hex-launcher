@@ -41,8 +41,17 @@ const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.sour
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
 const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen();
 
+/** Why the start failed, in plain words; '' when the backend's answer says nothing a player could use. */
+function launchReason(e) {
+  const s = String(e && e.message || e || '').toLowerCase();
+  if (/not installed/.test(s)) return t('launch.why.launcher');
+  if (/os error [23]\b|cannot find|not found|no such file|has no file/.test(s)) return t('launch.why.file');
+  if (/os error (5|740|1223)\b|access is denied|elevation|cancell?ed by the user/.test(s)) return t('launch.why.denied');
+  return '';
+}
+
 /** Help when a game did not start: open its launcher, save diagnostics, stop waiting. `failed`: the start itself failed. */
-export function launchHelp(id, failed = false) {
+export function launchHelp(id, failed = false, error = null) {
   const g = gameById(id);
   if (!g) return;
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
@@ -55,7 +64,8 @@ export function launchHelp(id, failed = false) {
   if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
   list.push({ label: t('launch.close'), run: () => {} });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
-  const title = failed ? t('launch.failTitle', { t: name }) : t('launch.stuckTitle');
+  const why = failed ? launchReason(error) : '';
+  const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : t('launch.stuckTitle');
   openMenu(anchor || null, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
 }
 
@@ -139,7 +149,7 @@ export async function play(id, via = null) {
     const r = { ...state.running }; delete r[id]; set({ running: r });
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
-    launchHelp(id, true);
+    launchHelp(id, true, e);
   }
 }
 
@@ -163,7 +173,8 @@ export async function openFolder(id) {
 export async function toggleFavorite(id) {
   const g = gameById(id);
   if (!g) return;
-  try { await api.setFavorite(id, !g.favorite); }
+  const on = !g.favorite;
+  try { await api.setFavorite(id, on); toast(t(on ? 'toast.fav' : 'toast.unfav', { t: g.title })); }
   catch (e) { console.error(e); toast(t('toast.favFail')); }
 }
 
