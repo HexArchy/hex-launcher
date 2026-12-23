@@ -7,7 +7,7 @@ cbuffer Frame : register(b0) {
     float pulse; float pulse_r; float flood; float travel;
     float4 tint;
     float gather; float dust; float frame; float fade;
-    float sweep; float seed_light; float2 pad;
+    float sweep; float seed_light; float2 words;   // words: how much stands on the left, how much below the mark
     float4x4 view;
     float4x4 piece_m[5];
     float4 piece_p[5];      // lit, alpha, flash, -
@@ -38,6 +38,17 @@ float noise(float3 p) {
 // 1 on the outline of the mark (corner on top), 0 in the middle
 float hexd(float2 q) { q = abs(q); return max(q.x, q.x * .5 + q.y * .8660254) / .8660254; }
 
+// the colours of the mark around it, each on the side of its piece; mixed in the middle, where there is no side
+float3 around(float2 q) {
+    static const float2 D[5] = { float2(0, 1), float2(1, 0), float2(.5, -.87), float2(-.5, -.87), float2(-1, 0) };
+    float2 d = q / (.55 + length(q));
+    float3 c = 0; float s = 0;
+    [unroll] for (int k = 0; k < 5; k++) { float w = exp(3.2 * dot(d, D[k])); c += colour[k].rgb * w; s += w; }
+    return c / s;
+}
+// a hint of colour that wanders slowly from piece to piece while the mark is still clear glass
+float hint(int k) { float a = .5 + .5 * sin(time * .42 - k * 1.2566); return .42 + .72 * a * a; }
+
 float4 space_ps(Full i) : SV_Target {
     float2 p = place(i.uv);
     float2 q = (p - centre) / ring;
@@ -46,14 +57,25 @@ float4 space_ps(Full i) : SV_Target {
 
     float3 cold = float3(.52, .68, 1.0), warm = float3(1.0, .985, .965);
     // words stand on the left when the mark stands on the right: it is quieter there
-    float quiet = lerp(1, .12 + .88 * smoothstep(-.75, .25, p.x), saturate(centre.x * 1.6));
+    // no edge of an opening may cross them, so the openings end before the words begin
+    float quiet = lerp(1, smoothstep(-.02, .50, p.x), words.x) * lerp(1, smoothstep(-.16, .22, p.y), words.y);
+    float3 near = around(q);
     float3 col = float3(.00055, .00075, .0013) + float3(.0010, .0014, .0026) * smoothstep(1.1, -1.2, p.y) * energy;
 
     // the light behind the mark: a small bright heart and a wide, weak breath around it
-    col += (exp(-len * 1.55) * .060 + exp(-len * .52) * .0125) * energy * lerp(cold, warm, exp(-len * 1.2) * .3);
+    col += (exp(-len * 1.55) * .034 + exp(-len * .52) * .0125) * energy * lerp(cold, warm, exp(-len * 1.2) * .3);
+    // colour comes through the glass and hangs in the air around it, brighter here and there, and slowly somewhere else
+    float h = hexd(q);
+    float haze = noise(float3(q * .85 + float2(time * .021, -time * .013), time * .045));
+    float ringed = exp(-abs(h - 1.02) * 2.3) * .064 + exp(-len * .62) * .020;
+    col += near * ringed * (.35 + 1.30 * smoothstep(.25, .85, haze)) * energy * (1 - .75 * saturate(tint.a)) * lerp(1, .25, words.y);
+    // two broad shafts of light from above, far behind
+    float2 s = float2(p.x - centre.x + p.y * .42, p.y);
+    float shaft = exp(-pow((s.x - .52 - .05 * sin(time * .07)) * 2.3, 2)) + .7 * exp(-pow((s.x + .38 + .06 * sin(time * .05 + 2)) * 3.4, 2));
+    col += shaft * smoothstep(-1.15, 1.2, p.y) * smoothstep(-.9, .5, p.x - centre.x + 1 - words.x) * .0062 * (.6 + .8 * noise(float3(s.x * 5, p.y * .6, time * .08))) * energy * lerp(cold, near * 1.6, .45);
 
     // openings, one behind the other; `travel` moves through them. Light falls on a part of each edge only
-    float k = frac(travel), h = hexd(q);
+    float k = frac(travel);
     [loop] for (int n = 0; n < 7; n++) {
         float t = (n + k) / 7;
         float r = 1.50 * pow(1.52, n + k);
@@ -74,7 +96,8 @@ float4 space_ps(Full i) : SV_Target {
     col += wave * pulse * reach * lerp(cold, warm, .6) * (.050 + .11 * exp(-w * w * 420)) * (.55 + .45 * noise(float3(dir * 1.6, time * .3)));
     // the first light: a spark in the middle of the dark
     col += seed_light * (exp(-len * 7.5) * .75 + exp(-len * 2.1) * .055) * lerp(cold, warm, .8);
-    col += flood * exp(-len * 1.35) * warm * 1.2;
+    // in the colours of the mark: white in this dark only makes a grey fog
+    col += flood * (near * near * 1.5 + near * .35) * exp(-len * .95) * 1.5;
     col += tint.rgb * tint.a * (exp(-len * 1.05) * .070 + exp(-len * .36) * .0085);
     return float4(col, 1);
 }
@@ -103,7 +126,8 @@ Mote mote_vs(uint id : SV_VertexID, uint inst : SV_InstanceID) {
         p.x *= aspect;
         p += (h.zw - .5) * .06 * sin(time * .11 + h.x * 20);
         float tw = .55 + .45 * sin(time * (.18 + h.y * .3) + h.x * 40);
-        a = dust * tw * (.25 + h.w * .75) * smoothstep(1.15, .85, abs(p.y)) * lerp(1, .10 + .90 * smoothstep(-.35, .35, p.x), saturate(centre.x * 1.6));
+        a = dust * tw * (.25 + h.w * .75) * smoothstep(1.15, .85, abs(p.y)) * lerp(1, smoothstep(-.15, .45, p.x), words.x)
+            * (1 - words.y * smoothstep(.80, .55, abs(p.x)) * smoothstep(.08, -.10, p.y));   // a speck beside a letter looks like dirt
         r = .0022 + h.z * h.z * h.z * .030;
     }
     Mote o;
@@ -171,16 +195,19 @@ float4 mark_ps(Mark i) : SV_Target {
     float3 cold = float3(.62, .76, 1.0);
 
     // glass: the room behind, bent and darker, with the light of the heart in it
+    float3 c = colour[k].rgb;
     float3 behind = tex.SampleLevel(smp, uv + float2(n.x, -n.y) * .10 * float2(1 / aspect, 1), 0).rgb;
-    float3 glass = behind * .55 + float3(.0022, .0028, .0042) + cold * (heart * .052 + wall * .15) * energy + lamps * (fres * .9 + .022 + faceon * .020) + bevel * (.020 + .06 * lamps);
+    float3 glass = behind * .55 + float3(.0014, .0018, .0030) + cold * (heart * .046 + wall * .15) * energy + lamps * (fres * .9 + .030 + faceon * .026) + bevel * (.034 + .10 * lamps);
+    // the colour that sleeps in it: in the inner walls and the cut edges
+    float drift = noise(float3(i.l.xy * 2.1 + float2(time * .05, time * .03), time * .10 + k * 3.7));
+    glass += c * hint(k) * (wall * .66 + bevel * .27 + heart * .125 + faceon * .070 * smoothstep(.30, .85, drift)) * energy * lerp(1, .22, saturate(tint.a * 5));   // once pieces are lit, only lit ones have colour
 
     // colour: the light goes through the piece
-    float3 c = colour[k].rgb;
     float3 deep = c * c * .55 + c * .10;
     float3 full = deep * (.55 + .45 * saturate(.5 + i.l.y * .6)) + c * heart * .75 + (c * .6 + .4) * heart * heart * .22
                 + c * wall * 1.3 + lamps * (fres * .9 + .035 + faceon * .035) * (c * .35 + .65) + bevel * (c * .30 + .05 + lamps * .16);
     float3 col = lerp(glass, full, st.x);
-    col += st.z * (bevel * 1.5 + .09 + heart * .30 + wall * .5) * lerp(float3(.90, .95, 1), c * .8 + .25, st.x * .7);
+    col += st.z * (bevel * 1.5 + .09 + heart * .30 + wall * .5) * lerp(float3(.90, .95, 1) * .55 + c * .6, c * .8 + .25, st.x * .7);
     float a = saturate(st.y);
     return float4(col * a, a);
 }

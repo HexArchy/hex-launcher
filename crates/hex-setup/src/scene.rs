@@ -104,6 +104,8 @@ pub struct Room {
     pub sweep: f32,
     pub fade: f32,
     pub time: f32,
+    /// Where words stand, 0..1: on the left, below the mark. The room draws no lines there.
+    pub words: [f32; 2],
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -1,8 +1,8 @@
 [Desktop Entry]
 Categories={{categories}}
 Name={{name}}
-Comment=The games of all your launchers on one calm screen
-Comment[ru]=Игры из всех ваших лаунчеров на одном спокойном экране
+Comment=The games of all your launchers in one place
+Comment[ru]=Игры из всех ваших лаунчеров в одном месте
 Keywords=games;launcher;steam;epic;gog;library;
 Keywords[ru]=игры;лаунчер;библиотека;
 Exec={{exec}}{{exec_arg}}

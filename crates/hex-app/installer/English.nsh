@@ -27,7 +27,7 @@ LangString webview2InstallError ${LANG_ENGLISH} "Microsoft WebView2 could not be
 LangString webview2InstallSuccess ${LANG_ENGLISH} "Microsoft WebView2 is installed"
 LangString deleteAppData ${LANG_ENGLISH} "Also delete my library, settings and pictures. Usually not needed."
 LangString hexWelcomeTitle ${LANG_ENGLISH} "Hex Launcher"
-LangString hexWelcomeText ${LANG_ENGLISH} "The games of all your launchers on one calm screen.$\r$\n$\r$\nYour library and settings stay on this computer and are not touched by an update."
+LangString hexWelcomeText ${LANG_ENGLISH} "The games of all your launchers in one place.$\r$\n$\r$\nYour library and settings stay on this computer and are not touched by an update."
 LangString hexFinishTitle ${LANG_ENGLISH} "Hex is ready"
 LangString hexFinishText ${LANG_ENGLISH} "What is left: your language and launchers."
 LangString hexRun ${LANG_ENGLISH} "Start Hex"

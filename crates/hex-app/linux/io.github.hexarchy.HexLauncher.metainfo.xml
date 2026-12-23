@@ -5,8 +5,8 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <name>Hex Launcher</name>
-  <summary>The games of all your launchers on one calm screen</summary>
-  <summary xml:lang="ru">Игры из всех ваших лаунчеров на одном спокойном экране</summary>
+  <summary>The games of all your launchers in one place</summary>
+  <summary xml:lang="ru">Игры из всех ваших лаунчеров в одном месте</summary>
   <developer id="io.github.hexarchy">
     <name>HexArchy</name>
   </developer>

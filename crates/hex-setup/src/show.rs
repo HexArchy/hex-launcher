@@ -103,6 +103,8 @@ pub struct Look {
 
 /// The mark stands complete at this moment of the opening, together with the chord of the sound.
 pub const LOCK: f32 = 1.55;
+/// Pieces that the download of an update has lit before the installer starts (`ui/js/parts/update.js` counts the same way).
+const DOWNLOAD: usize = 3;
 const OPENING: f32 = 2.05;
 const LEAVING: f32 = 0.75;
 const X: f32 = 104.0;
@@ -123,7 +125,12 @@ pub struct Show {
     age: f32,
     last: Option<(Vec<Prim>, f32)>,
     focus: usize,
+    /// The focus is drawn: only after a key or the pad moved it, never by itself.
     ring: bool,
+    /// A key is being handled right now.
+    by_key: bool,
+    /// Where the pointer was last.
+    at: (f32, f32),
     hover: Option<Id>,
     held: Option<Id>,
     glow: [Glide; 8],
@@ -196,6 +203,8 @@ impl Show {
             last: None,
             focus: 0,
             ring: false,
+            by_key: false,
+            at: (-1.0, -1.0),
             hover: None,
             held: None,
             glow: [Glide::default(); 8],
@@ -225,6 +234,12 @@ impl Show {
         s.job = Some(job);
         s.screen = Screen::Updating;
         s.stand();
+        // Hex showed the same picture until now, with the words standing and these pieces lit by the download
+        s.age = 3.0;
+        for i in 0..DOWNLOAD {
+            s.lit[i].jump(1.0);
+            s.lit_goal[i] = 1.0;
+        }
         s.energy.jump(0.55);
         s
     }
@@ -292,7 +307,10 @@ impl Show {
         self.hover = None;
         self.held = None;
         self.glow = [Glide::default(); 8];
-        self.focus = self.widgets().iter().position(|w| w.id == Id::Primary).unwrap_or(0);
+        let main = self.widgets().iter().position(|w| w.id == Id::Primary);
+        self.focus = main.unwrap_or(0);
+        // who came here with the pad sees where they are; a screen that comes by itself or by mouse shows only what it says
+        self.ring = self.by_key && main.is_some();
         match to {
             Screen::Denied | Screen::NoSpace | Screen::NoNetwork | Screen::Damaged | Screen::Failed => {
                 self.lit_goal = [0.0; 5];
@@ -343,6 +361,12 @@ impl Show {
     // ---- input
 
     pub fn key(&mut self, k: Key) {
+        self.by_key = true;
+        self.typed(k);
+        self.by_key = false;
+    }
+
+    fn typed(&mut self, k: Key) {
         if self.leaving.is_some() {
             return;
         }
@@ -359,13 +383,18 @@ impl Show {
         }
         let was = self.focus.min(w.len() - 1);
         if k == Key::Accept {
-            if self.age > 0.12 {
+            // nothing to press here but the small signs, and nobody sees which one: show it first
+            if !self.ring && w[was].kind == Kind::Sign {
+                self.ring = true;
+            } else if self.age > 0.12 {
                 self.press(w[was].id);
             }
             return;
         }
         let shown = std::mem::replace(&mut self.ring, true);
         let to = match k {
+            // the first press shows where the focus is
+            _ if !shown && w[was].kind == Kind::Sign => was,
             Key::Tab(false) => (was + 1) % w.len(),
             Key::Tab(true) => (was + w.len() - 1) % w.len(),
             _ => nearest(&w, was, k),
@@ -379,6 +408,13 @@ impl Show {
     }
 
     pub fn pointer(&mut self, x: f32, y: f32) {
+        // Windows repeats the place when the picture under a resting pointer changes: that is nobody's wish
+        if std::mem::replace(&mut self.at, (x, y)) != (x, y) {
+            self.over(x, y);
+        }
+    }
+
+    fn over(&mut self, x: f32, y: f32) {
         let over = if self.screen == Screen::Opening { None } else { self.widgets().iter().position(|w| w.at.contains(x, y)) };
         let id = over.map(|i| self.widgets()[i].id);
         if id != self.hover {
@@ -395,6 +431,7 @@ impl Show {
         if self.screen == Screen::Opening {
             self.rush = true;
         }
+        self.over(self.at.0, self.at.1);
         self.held = self.hover;
     }
 
@@ -606,6 +643,8 @@ impl Show {
         let Some(job) = &mut self.job else { return };
         self.report = job.poll();
         let n = match self.report.stage {
+            Stage::Finish | Stage::WebView if self.screen == Screen::Updating => DOWNLOAD + 1,
+            s if self.screen == Screen::Updating && s < Stage::Finish => DOWNLOAD,
             Stage::Unpack => 0,
             Stage::Permission => 1,
             Stage::Files => 2,
@@ -849,7 +888,7 @@ impl Show {
 
     fn draw_widget(&self, w: &Widget, i: usize, v: &mut Vec<Prim>) {
         let f = self.glow.get(i).map_or(0.0, |g| g.at) * if self.focus == i { 1.0 } else { 0.6 };
-        let ring = if self.ring || self.look.contrast { f } else { 0.0 };
+        let ring = if self.ring { f } else { 0.0 };
         let held = self.held == Some(w.id);
         let up = if held {
             -1.5
@@ -1124,6 +1163,7 @@ impl Show {
             gather: if opening && !calm { clamp01(self.age / LOCK * 1.02 + 0.10) } else { 0.0 },
             dust: if calm { 0.0 } else { smooth(span(self.time, LOCK, LOCK + 1.5)) * if self.screen == Screen::Updating { 0.35 } else { 0.8 } },
             sweep: lerp(-1.6, 1.9, clamp01(s / 1.9)),
+            words: [clamp01((self.x.at - 640.0) / 200.0), clamp01((340.0 - self.y.at) / 50.0) * clamp01(1.0 - (self.x.at - 640.0) / 200.0)],
             fade: if opening { smooth(span(self.age, 0.0, 0.3)) } else { 1.0 } * (1.0 - smooth(span(gone, 0.55, 1.0))),
             time: self.time,
         }
@@ -1420,6 +1460,56 @@ mod tests {
         run(&mut s, 0.3);
         s.key(Key::Accept);
         assert!(!pc.borrow().orders[0].desktop);
+    }
+
+    #[test]
+    fn no_focus_is_drawn_until_somebody_asks_for_it() {
+        let ring = |s: &Show| s.scene().prims.iter().any(|p| matches!(p, Prim::Plate { line, alpha, .. } if *line > 0.0 && *alpha > 0.02));
+        let (mut s, pc) = show(Pc::default());
+        assert!(!ring(&s));
+        s.key(Key::Right);
+        run(&mut s, 0.5);
+        assert!(ring(&s));
+        s.key(Key::Left);
+        s.key(Key::Accept);
+        run(&mut s, 1.0);
+        assert_eq!(s.screen(), Screen::Working);
+        assert!(!ring(&s), "nothing to choose here, so nothing is marked");
+        // a press that nobody can see the target of only shows it
+        s.effects();
+        s.key(Key::Accept);
+        run(&mut s, 0.5);
+        assert!(ring(&s) && !s.muted());
+        s.key(Key::Accept);
+        assert!(s.muted());
+        at(&pc, Stage::Done, Some(Outcome::Done { webview: true }));
+        run(&mut s, 6.0);
+        assert_eq!(s.screen(), Screen::Finish);
+        assert!(!ring(&s));
+        // by mouse; the pointer rests where it was when the screen changed
+        let b = s.widgets()[0].at.centre();
+        s.pointer(b.0, b.1);
+        s.jump(Screen::Ready, None);
+        s.pointer(b.0, b.1);
+        assert!(s.hover.is_none() && !ring(&s));
+    }
+
+    #[test]
+    fn an_update_goes_on_where_the_download_ended() {
+        let pc = Rc::new(RefCell::new(Pc::default()));
+        let look = Look { lang: Lang::En, calm: false, contrast: false, preview: false };
+        let mut s = Show::update(Box::new(Fake(pc.clone())), Box::new(FakeJob(pc.clone())), "0.5.1", look);
+        let lit = |s: &Show| s.scene().mark.lit.map(|l| (l * 10.0).round() as i32);
+        assert_eq!(lit(&s), [10, 10, 10, 0, 0]);
+        assert!(s.scene().prims.iter().any(|p| matches!(p, Prim::Text { alpha, .. } if *alpha > 0.7)), "the words stand already");
+        run(&mut s, 1.0);
+        assert_eq!(lit(&s), [10, 10, 10, 0, 0]);
+        pc.borrow_mut().now = Some(Report { done: 1, total: 2, ..Report::at(Stage::Files) });
+        run(&mut s, 3.0);
+        assert!((4..=5).contains(&lit(&s)[3]) && lit(&s)[4] == 0);
+        at(&pc, Stage::Done, None);
+        run(&mut s, 3.0);
+        assert_eq!(lit(&s), [10; 5]);
     }
 
     #[test]

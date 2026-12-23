@@ -7,7 +7,6 @@ import { state, set, subscribe, gameById } from '../state.js';
 import { t, lang } from '../i18n.js';
 import { unitPx } from '../scale.js';
 import { shortNotes } from '../notes.js';
-import { facetMark } from './mark.js';
 import { isMenuOpen } from './menu.js';
 import { isSheetOpen } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
@@ -17,7 +16,7 @@ import { toast } from './toast.js';
 
 let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
 let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
-let full = null, bar = null, line = null, away = false, retry = false;
+let full = null, bar = null, line = null, pieces = [], away = false, retry = false;
 
 export const isUpdateOpen = () => !!card || !!(full && !full.hidden && !away);
 export const updateHints = () => (card ? [['accept', 'hint.select'], ['back', 'hint.close']] : [['back', 'hint.close']]);
@@ -89,12 +88,17 @@ function newsCard() {
     n.ok ? [button(t('upd.ok'), close), ...link] : [button(t('upd.again'), () => { close(); retry = true; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
 }
 
-/** The picture of the update that runs. The bar shows bytes that arrived, never a guess. */
+/** The download is the first three of the five pieces, the installer goes on with the other two (DOWNLOAD in crates/hex-setup/src/show.rs). */
+const LIT = 3, SHARE = LIT / 5;
+
+/** The picture of the update that runs. The bar and the pieces show bytes that arrived, never a guess. Four stills of the installer's own
+ *  picture lie on each other (tools/installer-art.mjs), each with one more piece lit: the same glass, light and room before and after. */
 function picture() {
   if (!full) {
     bar = h('i');
     line = h('p', { class: 'upd-line' });
-    full = h('div', { class: 'upd-full', role: 'status', hidden: true }, facetMark('upd-mark'), h('h1', null, t('upd.now')), line, h('div', { class: 'upd-bar', 'aria-hidden': 'true' }, bar), h('p', { class: 'upd-admin' }));
+    pieces = Array.from({ length: LIT + 1 }, (_, i) => h('img', { src: `media/update-${i}.webp`, alt: '', draggable: 'false' }));
+    full = h('div', { class: 'upd-full', role: 'status', hidden: true }, h('div', { class: 'upd-room', 'aria-hidden': 'true' }, pieces), h('h1', null, t('upd.now')), line, h('div', { class: 'upd-bar', 'aria-hidden': 'true' }, bar), h('p', { class: 'upd-admin' }));
     document.getElementById('app').append(full);
   }
   const { phase, version: v, progress } = upd;
@@ -102,8 +106,10 @@ function picture() {
   const text = t({ download: 'upd.download', wait: 'upd.wait', install: 'upd.install' }[phase], { v });
   if (line.textContent !== text) line.textContent = text;   // a screen reader hears it once, not with every step of the bar
   full.querySelector('.upd-admin').textContent = state.platform && state.platform.os === 'windows' ? t('upd.admin') : '';
-  bar.parentElement.classList.toggle('off', progress == null);
-  bar.style.transform = `scaleX(${progress ?? 0})`;
+  const got = phase === 'download' ? progress : 1;
+  bar.parentElement.classList.toggle('off', got == null);
+  bar.style.transform = `scaleX(${(got ?? 0) * SHARE})`;
+  pieces.forEach((p, i) => { if (i) p.style.opacity = Math.min(1, Math.max(0, (got ?? 0) * LIT - i + 1)); });
   if (phase === 'install') away = false;   // the program is about to close: say why
   if (away || !full.hidden) return;
   full.hidden = false;

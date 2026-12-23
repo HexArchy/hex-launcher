@@ -252,7 +252,7 @@ pub fn main() {
         }
         // the material alone, for the pictures of the plain installer and the macOS disk image (tools/installer-art.mjs)
         "art" => {
-            for (name, lit, x, r) in [("side", 1.0, 640.0, 72.0), ("room", 0.0, 640.0, 150.0)] {
+            for (name, lit, x, r) in [("side", 1.0, 640.0, 72.0), ("room", 0.0, 640.0, 250.0)] {
                 let mut s = show(lang, None, done.clone(), false, false);
                 run(&mut s, 5.0);
                 let mut scene = s.scene();
@@ -261,10 +261,27 @@ pub fn main() {
                 (scene.mark.lit, scene.room.energy, scene.room.dust) = ([lit; 5], if lit > 0.0 { 0.9 } else { 1.5 }, if lit > 0.0 { 0.6 } else { 0.0 });
                 if lit == 0.0 {
                     scene.mark.alpha = 0.0;
+                    // names stand below: no lines there
+                    scene.room.words = [0.0, 1.0];
                 }
                 take.gfx.resize(size).unwrap();
                 take.gfx.draw(&scene, true).unwrap();
                 save(&dir.join(format!("{name}.png")), size.0, size.1, &take.gfx.pixels().unwrap().2);
+            }
+        }
+        // the update as Hex itself shows it during the download: one picture for every piece that is lit (tools/installer-art.mjs)
+        "update" => {
+            for n in 0..=3 {
+                let job = Script { clock: Clock::Steps(1.0, 0.0), ends: done.clone() };
+                let mut s = Show::update(Box::new(Pretend::default()), Box::new(job), "0.5.0", Look { lang, calm, contrast, preview: false });
+                s.step(0.001);
+                let mut scene = s.scene();
+                scene.prims.clear();
+                scene.mark.lit = std::array::from_fn(|i| if i < n { 1.0 } else { 0.0 });
+                let wide = ((1720.0 * k) as u32, size.1);
+                take.gfx.resize(wide).unwrap();
+                take.gfx.draw(&scene, true).unwrap();
+                save(&dir.join(format!("update-{n}.png")), wide.0, wide.1, &take.gfx.pixels().unwrap().2);
             }
         }
         // the whole story as raw RGBA pictures on the standard output, 60 for every second, and its sounds as a WAV file
@@ -279,7 +296,7 @@ pub fn main() {
                 wav(&dir.join(format!("{n}.wav")), &v);
             }
         }
-        _ => panic!("opening | finish | screens | sounds | art | film"),
+        _ => panic!("opening | finish | screens | sounds | art | update | film"),
     }
     let _ = Report::at(hex_setup::host::Stage::Done);
 }

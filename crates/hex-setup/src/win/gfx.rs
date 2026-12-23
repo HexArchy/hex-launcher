@@ -57,7 +57,7 @@ struct Frame {
     fade: f32,
     sweep: f32,
     seed_light: f32,
-    pad: [f32; 2],
+    words: [f32; 2],
     view: [f32; 16],
     piece_m: [[f32; 16]; 5],
     piece_p: [[f32; 4]; 5],
@@ -790,7 +790,7 @@ fn frame(s: &Scene, size: (f32, f32), k: f32, count: f32) -> Frame {
         fade: r.fade,
         sweep: r.sweep,
         seed_light: r.spark,
-        pad: [0.0; 2],
+        words: r.words,
         ..f
     }
 }

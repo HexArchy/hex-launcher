@@ -27,7 +27,7 @@ LangString webview2InstallError ${LANG_RUSSIAN} "Не получилось ус�
 LangString webview2InstallSuccess ${LANG_RUSSIAN} "Microsoft WebView2 установлен"
 LangString deleteAppData ${LANG_RUSSIAN} "Удалить и мою библиотеку, настройки и картинки. Обычно не нужно."
 LangString hexWelcomeTitle ${LANG_RUSSIAN} "Hex Launcher"
-LangString hexWelcomeText ${LANG_RUSSIAN} "Игры из всех ваших лаунчеров на одном спокойном экране.$\r$\n$\r$\nБиблиотека и настройки хранятся на этом компьютере, обновление их не трогает."
+LangString hexWelcomeText ${LANG_RUSSIAN} "Игры из всех ваших лаунчеров в одном месте.$\r$\n$\r$\nБиблиотека и настройки хранятся на этом компьютере, обновление их не трогает."
 LangString hexFinishTitle ${LANG_RUSSIAN} "Hex готов"
 LangString hexFinishText ${LANG_RUSSIAN} "Осталось выбрать язык и лаунчеры."
 LangString hexRun ${LANG_RUSSIAN} "Открыть Hex"
