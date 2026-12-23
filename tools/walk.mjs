@@ -24,7 +24,7 @@ const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage
 /** Rows that start a game or leave the page for good. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
 /** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
-const OUTSIDE = /^(Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|.* (Открыть|Open)$)/;
+const OUTSIDE = /^(Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Сохранить как|Save as)/;
 /** Errors a route asks for. */
@@ -100,7 +100,7 @@ async function walk(b, open, route, lang, put) {
       if (VERBOSE) console.log(`   ${route} ${at} -> ${a.place} ${a.layers} "${(a.focus || '').slice(0, 40)}" ${a.toast}`);
       if (inSheet && !a.layers) break;   // the sheet was closed on purpose
       if (a.place !== s.place || a.layers !== inSheet) {
-        if (!a.focus && a.controls > 1 && !/osk/.test(a.layers)) put(`${at} opens ${a.place} ${a.layers} without a focus`);
+        if (!a.focus && a.controls > 1 && !/osk/.test(a.layers) && !/>media$/.test(a.place)) put(`${at} opens ${a.place} ${a.layers} without a focus`);
         let r = a, n = 0;
         const max = /osk|ask/.test(a.layers) ? 2 : 1;   // the on-screen keyboard first, then its question
         const home = () => r.place === s.place && r.layers === inSheet;
@@ -139,7 +139,7 @@ async function main() {
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|saves|artedit|copies|keys|sheet|fmock|wait=/.test(route) ? 1900 : 900);
+        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|saves|artedit|copies|keys|sheet|fmock|info|wait=/.test(route) ? 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }

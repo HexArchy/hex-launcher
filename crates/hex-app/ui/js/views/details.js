@@ -167,7 +167,11 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.btns = [];
     if (!d.screenshots.length) return;
     const row = prow();
-    d.screenshots.forEach((sh, i) => row.append(register(s, card('pshot', thumb(sh.thumb)), () => viewer.open('image', d.screenshots, i))));
+    d.screenshots.forEach((sh, i) => {
+      const b = card('pshot', thumb(sh.thumb));
+      b.setAttribute('aria-label', t('det.shotN', { i: i + 1, n: d.screenshots.length }));   // a picture says nothing to a screen reader
+      row.append(register(s, b, () => viewer.open('image', d.screenshots, i)));
+    });
     s.el.append(heading(t('det.screens')), row);
   }
 
