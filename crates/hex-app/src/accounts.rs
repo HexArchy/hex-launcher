@@ -630,6 +630,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
             .map(|t| hex_accounts::steam::parse_loginusers(&t))
             .unwrap_or_default(),
         recent: if matches!(s, Source::Gog | Source::Ea) { recent_ids(app, s) } else { Default::default() },
+        hidden: hidden_ids(app, s),
         local_times: if s == Source::Gog { hex_sources::gog::galaxy_times().as_ref().clone() } else { BTreeMap::new() },
     };
     let mut res = acc.sync(s, &http, &hints);
@@ -897,6 +898,13 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
 #[tauri::command(async)]
 pub fn install_game(app: AppHandle, id: String) -> Result<&'static str, String> {
     install_game_impl(&app, &id)
+}
+
+/// Native ids of a store's games the user hid.
+fn hidden_ids(app: &AppHandle, s: Source) -> std::collections::BTreeSet<String> {
+    let state = app.state::<AppState>();
+    let ids = state.store.lock().map(|st| st.hidden_ids()).unwrap_or_default();
+    ids.iter().filter_map(|id| id.strip_prefix(s.as_str())?.strip_prefix(':').map(str::to_string)).collect()
 }
 
 /// Native ids of a store's games that are installed or were played in the last two weeks.

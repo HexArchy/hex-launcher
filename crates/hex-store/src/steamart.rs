@@ -623,6 +623,7 @@ pub fn run_pass_progress(
                 plan.entry(a).or_default().push(id);
             }
         }
+        plan.retain(|_, ids| !st.all_hidden(ids));
         let now = crate::store::now_unix();
         let failed = plan
             .keys()
@@ -659,6 +660,11 @@ pub fn run_pass_progress(
                 }
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some((appid, ids)) = apps.get(i) else { break };
+                // hidden, or the downloads switched off, while the pass runs
+                if !store.lock().is_ok_and(|st| st.may_fetch_art(ids)) {
+                    done.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
                 let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline };
                 let dir = art_dir(&covers, *appid);
                 let title_of_first = ids.first().and_then(|i| store.lock().ok().and_then(|st| st.title_of(i)));
@@ -892,6 +898,23 @@ mod tests {
         // survives a reload
         let st2 = Store::open(Paths::new(d.join("data"))).unwrap();
         assert!(st2.art("steam:10").is_some() && st2.art_failed_at("20:logo").is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_hidden_game_is_not_asked_about() {
+        let d = tmp("hidden");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported(vec![ScannedGame::new(Source::Steam, "10", "Ten", true), ScannedGame::new(Source::Steam, "20", "Twenty", true)]);
+        st.set_hidden("steam:10", true).unwrap();
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        let fake = Arc::new(Fake { files: BTreeMap::new(), calls: Mutex::new(vec![]) });
+        let opts = Options { workers: 2, delay: Duration::ZERO };
+        let rep = run_pass(&store, None, fake.clone(), &opts, &|| {});
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(rep.apps, 1);
+        assert!(!calls.is_empty() && calls.iter().all(|c| c.contains("/20/") || c.contains("=20")), "{calls:?}");
+        assert!(store.lock().unwrap().art_failed_at("10:hero").is_none(), "not a miss: it is fetched once it is shown again");
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -7,8 +7,12 @@ import { toast } from './parts/toast.js';
 import { openArtPick } from './open.js';
 import { openMenu } from './parts/menu.js';
 
+/** May the names of games go to the search of Steam, Microsoft and PlayStation (two switches in Settings, Pictures)? */
+export const artByTitle = () => !state.settings || (state.settings.downloadArt !== false && state.settings.artByTitle !== false);
+
 /** Picture lookup for a game that was just added: an exact title match is linked silently; otherwise the pick screen opens. */
 async function findArt(id) {
+  if (!artByTitle()) return;
   try {
     const r = await api.artCandidates(id, null, true);
     if (r.linked != null) return;
@@ -21,8 +25,9 @@ async function findArt(id) {
 
 function say(list) {
   const fresh = list.filter((r) => !r.existing);
-  if (list.length === 1) toast(t(fresh.length ? 'cg.added' : 'cg.exists', { title: list[0].title }));
-  else if (list.length) toast(t('cg.addedMany', { n: fresh.length }));
+  const asks = fresh.length && artByTitle() ? '. ' + t('cg.artAsk') : '';
+  if (list.length === 1) toast(t(fresh.length ? 'cg.added' : 'cg.exists', { title: list[0].title }) + asks);
+  else if (list.length) toast(t('cg.addedMany', { n: fresh.length }) + asks);
 }
 
 async function afterAdd(list) {

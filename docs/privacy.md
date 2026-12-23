@@ -5,15 +5,22 @@ with what. When you add a request to the code, add it here.
 
 ## Without a sign-in
 
-A game's *title* below means its name in your library. Hidden games and games you added yourself are looked up too, except where the table says otherwise.
+A game's *title* below means its name in your library.
+
+**Hidden games** are never looked up in the background, whatever the feature: pictures, genres, trophies, play time, time to beat, places of saves.
+When you open the page of a hidden game, it is looked up like any other. The accounts you are signed in to know which games you own anyway.
+**Games you added yourself** may have a personal name. It is sent for pictures once, right after you add the game, and only while "Look for pictures by title"
+is on; and when you open the game's page.
 
 | when | hosts | what is sent |
 |---|---|---|
 | Update check, 10 s after the start and every 6 hours | `github.com`, and where it redirects | nothing about you |
-| Artwork in the background, while "Download covers and backgrounds from Steam" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number; the title for games without one |
-| Square and wide pictures, same switch | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
-| Covers of itch.io games | `img.itch.zone` | address of the picture |
-| Genres and facts of the library, in the background; game page | `store.steampowered.com` | app number, or the title when there is none |
+| Covers and backgrounds in the background, while "Download covers and backgrounds" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number |
+| The Steam app of a game from another store, while "Look for pictures by title" is on as well (default) | `store.steampowered.com` | title |
+| Square and wide pictures of all games, Steam games too, same two switches | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
+| Covers of itch.io games, while "Download covers and backgrounds" is on | `img.itch.zone` | address of the picture |
+| Genres and facts of the library, in the background | `store.steampowered.com` | app number |
+| Game page; choosing pictures by hand | `store.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
 | Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title |
 | Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |

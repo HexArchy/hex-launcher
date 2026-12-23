@@ -346,6 +346,9 @@ pub fn set_favorite(app: AppHandle, state: State<'_, AppState>, id: String, favo
 #[tauri::command(async)]
 pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_hidden(&id, hidden).map_err(err)?;
+    if !hidden {
+        crate::state::rerun_art_passes(&app); // its pictures were not fetched while it was hidden
+    }
     emit_library_changed(&app)
 }
 
@@ -496,6 +499,8 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
         crate::prepare::start(&app);
     } else if !before.download_art && after.download_art && after.setup_done {
         crate::state::start_art_pass(&app); // switched on later in settings: fetch now
+    } else if !before.art_by_title && after.art_by_title && after.setup_done {
+        crate::state::rerun_art_passes(&app);
     }
     Ok(after)
 }

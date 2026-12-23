@@ -339,6 +339,7 @@ struct Cand {
     title: String,
     appid: u32,
     playtime: u64,
+    hidden: bool,
 }
 
 fn aggregate(items: &[(Cand, GameTrophies)]) -> Overview {
@@ -394,7 +395,7 @@ fn candidates(app: &AppHandle, with_stats: &HashSet<u32>) -> Vec<Cand> {
             continue;
         }
         if seen.insert(appid) {
-            out.push(Cand { id: g.id, title: g.title, appid, playtime: g.playtime_secs });
+            out.push(Cand { id: g.id, title: g.title, appid, playtime: g.playtime_secs, hidden: g.hidden });
         }
     }
     out.sort_by_key(|g| std::cmp::Reverse(g.playtime));
@@ -448,6 +449,9 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
             if recently_failed(REFUSED_KEY) && !has_local {
                 continue;
             }
+            if app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(std::slice::from_ref(&c.id))) {
+                continue; // hidden while the scan runs
+            }
             if started {
                 std::thread::sleep(SCAN_PACE);
             }
@@ -487,7 +491,8 @@ fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
         if let Some(g) = best(cached, from_files) {
             have.push((c.clone(), g));
         }
-        if w.net && (!fresh || mode == "rescan") {
+        // a hidden game is read only when its page is opened
+        if w.net && !c.hidden && (!fresh || mode == "rescan") {
             todo.push(c);
         }
     }
@@ -521,6 +526,9 @@ pub fn on_session_end(app: &AppHandle, game_id: &str) {
     std::thread::spawn(move || {
         let Some(appid) = resolve_appid(&app, &game_id) else { return };
         std::thread::sleep(Duration::from_secs(12));
+        if app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(std::slice::from_ref(&game_id))) {
+            return;
+        }
         let Some(w) = who(&app, false) else { return };
         let lang = last_lang();
         let Some(path) = game_path(&app, appid, &w.steamid, lang) else { return };
@@ -570,7 +578,7 @@ mod tests {
     }
 
     fn cand(id: &str, title: &str, appid: u32) -> Cand {
-        Cand { id: id.into(), title: title.into(), appid, playtime: 100 }
+        Cand { id: id.into(), title: title.into(), appid, playtime: 100, hidden: false }
     }
 
     #[test]

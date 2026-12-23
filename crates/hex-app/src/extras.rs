@@ -520,6 +520,12 @@ pub(crate) fn pcgw_for(app: &AppHandle, appid: u32) -> Option<Pcgw> {
     pcgw_within(app, appid, PCGW_TTL)
 }
 
+/// What is on disk already, however old: for a hidden game nothing is asked in the background.
+pub(crate) fn pcgw_cached(app: &AppHandle, appid: u32) -> Option<Pcgw> {
+    let v = read_cache(&cache_dir(app)?.join(format!("pcgw-{appid}.json")), PCGW_TTL, true)?;
+    serde_json::from_value::<Option<Pcgw>>(v).ok().flatten()
+}
+
 /// Like `pcgw_for`, but an entry an older build wrote without the multiplayer facts is read again.
 pub(crate) fn pcgw_net(app: &AppHandle, appid: u32) -> Option<Pcgw> {
     let p = pcgw_for(app, appid)?;
@@ -714,6 +720,9 @@ pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> 
                     }
                     if recently_failed("hltb") {
                         break;
+                    }
+                    if app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(std::slice::from_ref(&id))) {
+                        continue; // hidden since the list was made
                     }
                     let _ = hltb_blocking(&app, &id, &title);
                     let _ = tauri::Emitter::emit(&app, "genres-updated", 0);
