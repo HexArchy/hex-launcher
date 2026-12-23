@@ -24,12 +24,12 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
   (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients and their installers; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
-  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login).
+  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login).
   The tray is Tauri's own and is reported only as a support level.
 - **Typed "not here".** Every trait except `SteamClient` has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
   `PlatformError::Unsupported { capability, reason }` with `Reason` = `NotOnThisOs`, `NotImplemented` or `MissingDependency`.
   `Platform::capabilities()` serialises to camelCase JSON for the UI. The command `platform_capabilities` returns `{os, capabilities: [{capability, support: {level, note?}}], features}`; `features` are the yes / no answers
-  of the app: `display haptics notifications tray streaming mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed`.
+  of the app: `display haptics notifications tray streaming phone mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed`.
 - **Facade.** `Platform::native()` picks the adapter, `Platform::from_parts(Parts{..})` builds one from fakes for tests, and `with_display /
   with_gamepad / with_notifier / with_elevation / with_stores / with_streaming` swap single parts.
 - **The rule: code that differs between systems lives here.** Other crates ask a capability, or call a pure function that takes `Os` and folders
@@ -188,6 +188,7 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | `gamepad` unsupported (`features.haptics`) | the whole section Settings > Геймпад hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
 | `notifier` unsupported | the "Уведомления системы" toggle hides (the notification centre stays) |
 | `tray` unsupported, or no tray on this desktop | the tray toggle hides |
+| `phone` false (no secret store) | the Phone row in Settings hides |
 | `windowed` false (Steam Deck's Game Mode) | the full-screen button and F11, full screen at start, start with the system, start minimised and big screen toggles hide |
 | `steamSwitch` false (Steam runs the session or started Hex) | no switching between Steam accounts |
 | `padWatch` false | "big screen when a controller connects" hides |

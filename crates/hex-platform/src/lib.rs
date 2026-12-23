@@ -34,6 +34,7 @@ pub mod folders;
 pub mod gamefiles;
 pub mod gamepad;
 pub mod host;
+pub mod lan;
 pub mod moonlight;
 pub mod packages;
 pub mod paths;

@@ -7,15 +7,19 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
+import os from 'node:os';
+
+/** Browsers to run at once: a headless one takes about 1 GB, and other work needs room too. */
+const spare = (most) => Math.max(1, Math.min(most, Math.floor(os.freemem() / 2 ** 30 / 2)));
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return a ? a.split('=').slice(1).join('=') || true : d; };
 const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
-const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
+const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
 const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
-  'stats', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info',
+  'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
@@ -25,7 +29,7 @@ const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage
 /** Rows that start a game or leave the page for good. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
 /** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
-const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
+const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as)/;
 /** Errors a route asks for. */
@@ -50,7 +54,7 @@ function inPage() {
     const ae = document.activeElement, dom = ae && ae !== document.body && ae.tagName !== 'BODY' && seen(ae) ? ae : null;
     const f = dom || marks[0] || null;
     const all = f && top ? [...top.querySelectorAll('button, input, textarea')] : [];
-    return { place: app.screen + (app.overlay ? '>' + app.overlay : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null,
+    return { place: app.screen + (app.overlay ? '>' + app.overlay : '') + (document.querySelector('.yr.shown') ? '>year' : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null, fact: f?.dataset.kind === 'item',
       text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button:not(.st-back)')].filter(seen).length : 0 };
   }
   async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; if (i > 20 && a.focus === null && a.controls > 1 && !a.waited) { await wait(900); a = look(); a.waited = 1; } } return a; }
@@ -83,6 +87,7 @@ async function walk(b, open, route, lang, put) {
   s = await b.js('__walk.look()');
   const done = new Set(), inSheet = s.layers;
   await holes();
+  // (a row of the kind "item" is text to read: it takes the focus so that a gamepad can scroll to it)
   // the system menu opens over everything and leaves everything as it was; undo with nothing to undo does nothing
   const sys = await press('R3');
   if (!/couch/.test(sys.layers)) put('R3 does not open the system menu');
@@ -113,7 +118,7 @@ async function walk(b, open, route, lang, put) {
           if (!r.focus) put(`${at}: the focus is lost after Back`);
           else if (r.focus !== s.focus && r.nr !== s.nr) { put(`${at}: after Back the focus is on "${r.focus.slice(0, 40)}"`); }
         }
-      } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true') put(`${at} does nothing`); } else {
+      } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true' && !s.fact) put(`${at} does nothing`); } else {
         if (!a.focus && !(await b.js('new Promise((r) => setTimeout(() => r(__walk.look().focus), 1500))'))) put(`${at}: pressing it loses the focus`);
         if (a.state != null && a.state !== s.state) await press('A');   // put a switch back
       }
@@ -126,7 +131,7 @@ async function walk(b, open, route, lang, put) {
 }
 
 async function main() {
-  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', 6), port = +arg('port', 8950), t0 = Date.now();
+  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), port = +arg('port', 8950), t0 = Date.now();
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
   const both = langs.length > 1, todo = routes.map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));

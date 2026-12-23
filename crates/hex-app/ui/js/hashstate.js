@@ -1,6 +1,8 @@
 // Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), &saves (its "Сохранения" screen, flags in mocksaves.js), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #arrange, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #folders[/review] (flags in mockfolders.js), #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>], #storage.
 // #wizard&opening[=<ms>]: the opening before the first screen, playing or held at that moment. &upd[=<phase>]: the program's own update (mockupdate.js)
 // #settings/signins&sgon, #wizard/bring&otherhex: the sign-in transfer (flags in mocksignin.js)
+// #settings/phone&phon: Hex on the phone (flags in mockphone.js)
+// #stats&year=2026[-11][&yp=<page>]: "Your year in games" (flags in mockyear.js).
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: system[=output|sleep|restart|shutdown] (the system menu over any screen; gamerun: with a game running), rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
@@ -51,6 +53,7 @@ export function applyHash() {
     }
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page', pageInfo: flag('info') != null });   // &info: its second screen
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage, add &keys=... to walk it
+    if (flag('news') != null && g) setTimeout(() => import('./views/patchnotes.js').then((m) => m.openFor(g.id, +flag('news') || 0)), 250);   // &news[=<n>]: the update notes, the n-th post (mocknews.js)
     if (flag('artedit') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/artedit.js').then((m) => m.openArtEdit(g.id)); }, 1100);   // &artedit
     if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves
     if (flag('copies') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/copies.js').then((m) => m.openCopies(flag('copies') === 'join')); }, 1100);   // &copies[=join], in #page/<index>

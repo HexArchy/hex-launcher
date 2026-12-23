@@ -16,6 +16,7 @@ pub mod display;
 pub mod elevation;
 pub mod folders;
 pub mod gamepad;
+pub mod lan;
 pub mod moonlight;
 mod padbattery;
 pub mod power;
@@ -63,6 +64,7 @@ pub fn parts() -> Parts {
         clipboard: Arc::new(desk::WinClipboard),
         steam: Arc::new(steam::WinSteam),
         windows: Arc::new(clientwin::WinClientWindows),
+        lan: Arc::new(lan::WinLan),
         stores: Vec::new(),
         tray: Support::Full,
     }

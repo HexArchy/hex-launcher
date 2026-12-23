@@ -63,6 +63,7 @@ pub struct Parts {
     pub clipboard: Arc<dyn Clipboard>,
     pub steam: Arc<dyn crate::steam::SteamClient>,
     pub windows: Arc<dyn ClientWindows>,
+    pub lan: Arc<dyn crate::lan::LanInfo>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
     pub tray: Support,
@@ -166,6 +167,10 @@ impl Platform {
     pub fn steam(&self) -> &dyn crate::steam::SteamClient {
         &*self.p.steam
     }
+    /// Addresses in the home network and whether the system calls it public.
+    pub fn lan(&self) -> &dyn crate::lan::LanInfo {
+        &*self.p.lan
+    }
     /// Windows of the store clients (questions a store asks the user).
     pub fn client_windows(&self) -> &dyn ClientWindows {
         &*self.p.windows
@@ -238,6 +243,7 @@ impl Platform {
                     Capability::Dialogs => self.p.dialogs.support(),
                     Capability::Clipboard => self.p.clipboard.support(),
                     Capability::ClientWindows => self.p.windows.support(),
+                    Capability::Lan => self.p.lan.support(),
                 },
             })
             .collect()
@@ -352,6 +358,7 @@ mod tests {
             clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
             steam: Arc::new(crate::steam::FakeSteam::default()),
             windows: Arc::new(crate::clientwin::FakeWindows::default()),
+            lan: Arc::new(crate::lan::FakeLan::default()),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),
         })

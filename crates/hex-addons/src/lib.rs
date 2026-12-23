@@ -9,9 +9,13 @@
 //! * rate limits, parameter shapes and storage quotas.
 //!
 //! Everything an addon sends back for display (tiles, games, theme variables, settings) goes through the sanitisers in [`content`],
-//! [`theme`] and [`schema`], so the UI never renders addon-supplied markup. Packages are checked by [`package`]; registry indexes,
-//! sha-256 and ed25519 publisher signatures by [`registry`]. See `docs/addons.md`.
+//! [`theme`] and [`schema`], so the UI never renders addon-supplied markup. Packages are checked by [`package`], the author's
+//! signature by [`sign`]; [`updates`] looks for new versions and reads the catalogue ([`registry`] has the file formats), [`author`] is the side of
+//! the people who write add-ons. See `docs/addons.md`.
 
+#[cfg(test)]
+mod attacks;
+pub mod author;
 pub mod content;
 pub mod dev;
 pub mod events;
@@ -29,14 +33,16 @@ pub mod ratelimit;
 pub mod registry;
 pub mod schema;
 pub mod semver;
+pub mod sign;
 pub mod storage;
 pub mod store;
 #[cfg(test)]
 mod sync;
 pub mod theme;
 pub mod uikit;
+pub mod updates;
 
-pub use host::{AddonHost, AddonInfo, ApiError, FetchRequest, InstallOutcome, Outcome};
+pub use host::{AddonHost, AddonInfo, ApiError, FetchRequest, InstallOutcome, Outcome, Yes};
 pub use manifest::{Manifest, ManifestError};
 pub use perms::{Permission, Risk};
 

@@ -1,14 +1,15 @@
 # Hex Launcher add-ons
 
 An add-on is a small package that adds one thing to Hex Launcher: a row on Home, an item in "Manage game" (Управление игрой), a list of
-games for the library, a colour theme, or a few settings. Add-ons are built to be shared: the format, the permission model and the
-registry index below are what a public marketplace will use later.
+games for the library, a colour theme, or a few settings. Add-ons are built to be shared: an author signs them, puts them on any web
+page, and Hex offers the next version to everybody who has them.
 
-Quiet by design: the user sees them in **Settings > Add-ons** (Дополнения) as one row each, with a switch and a "…" menu (details,
-permissions, remove). There is no store UI and no promotion inside the launcher.
+Quiet by design: the user sees them in **Settings > Add-ons** (Дополнения) as one row each, with its picture and a switch. The page of an
+add-on says what it does, who made it and what it may do. There is no promotion inside the launcher.
 
 ## Contents
 
+0. [From nothing to a published add-on in ten minutes](#from-nothing-to-a-published-add-on-in-ten-minutes)
 1. [Your first add-on in ten minutes](#your-first-add-on-in-ten-minutes)
    ([when something does not work](#when-something-does-not-work), [versions and compatibility](#versions-and-compatibility),
    [events](#events), [a store of your own](#a-store-of-your-own))
@@ -22,10 +23,130 @@ permissions, remove). There is no store UI and no promotion inside the launcher.
 9. [Rich capabilities and the UI kit](#rich-capabilities-and-the-ui-kit)
 10. [Sandbox and limits](#sandbox-and-limits)
 11. [Security model](#security-model)
-12. [Installing, updating, the registry](#installing-updating-the-registry)
-13. [Testing](#testing)
-14. [Planned](#planned)
+12. [Installing and updating](#installing-and-updating)
+13. [Signatures](#signatures) ([another key](#another-key), [when a key is lost or stolen](#when-a-key-is-lost-or-stolen))
+14. [The update file](#the-update-file)
+15. [The catalogue](#the-catalogue)
+16. [The tool hex-addon](#the-tool-hex-addon)
+17. [Testing](#testing)
+18. [Planned](#planned)
 
+## From nothing to a published add-on in ten minutes
+
+You need Hex Launcher, a text editor and a GitHub account (any web space with https does as well). The tool `hex-addon` is one command; it is
+built once, which takes a few minutes with [Rust](https://rustup.rs):
+
+```
+cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
+```
+
+Everything it does except `test` can also be done inside Hex, in Settings > Add-ons > For developers.
+
+1. **Your key, once in your life as an author.**
+
+   ```
+   hex-addon key new
+   ```
+
+   It prints where the key file is and its short form, five groups of four characters. **Copy the file to a second safe place now.** Whoever
+   has it can sign as you; without it nobody, you included, can update your add-ons.
+
+2. **The add-on.** One folder for the repository, in it one for the add-on:
+
+   ```
+   mkdir hello
+   cd hello
+   hex-addon new addon --name "Hello" --id io.github.yourname.hello --author "Your Name"
+   ```
+
+   Take your GitHub name for `yourname`, in small letters. The `id` is for ever: a new `id` is a new add-on.
+
+3. **See it.** In Hex: Settings > Add-ons > For developers, switch the developer mode on, "Run from a folder…", choose `hello/addon`, then
+   "Allow and turn on". The row is on Home under the last tile. Change a title in `addon/main.js` and save: the row changes at once.
+
+4. **Say where updates are.** Add two lines to `addon/hexaddon.json`, and make the version `1.0.0`:
+
+   ```json
+   "version": "1.0.0",
+   "updateUrl": "https://yourname.github.io/hello/update.json",
+   "whatsNew": "The first version",
+   ```
+
+5. **Look for mistakes and try every answer.**
+
+   ```
+   hex-addon check addon
+   hex-addon test addon
+   ```
+
+   `test` needs [Node.js](https://nodejs.org) 22 or newer. It runs your script in the sandbox script of Hex and asks for everything the
+   manifest promises. It is there for your own code: outside Hex nothing walls that code off from your computer.
+
+6. **Sign and pack.**
+
+   ```
+   hex-addon pack addon --out docs
+   ```
+
+   In `docs` are now the package, its `.sha256` and `update.json`.
+
+7. **Publish.** Make a public repository called `hello` on GitHub, and then:
+
+   ```
+   git init -b main
+   git add .
+   git commit -m "Hello 1.0.0"
+   git remote add origin https://github.com/yourname/hello.git
+   git push -u origin main
+   ```
+
+   On GitHub: Settings > Pages > "Deploy from a branch", branch `main`, folder `/docs`. After a minute
+   `https://yourname.github.io/hello/update.json` opens in the browser. Give people the link to the `.hexaddon` file next to it: they install
+   it with Settings > Add-ons > "Install from a file or folder…".
+
+**The next version:** change the code, raise `version`, write what is new into `whatsNew`, `hex-addon pack addon --out docs`, commit, push. Hex
+offers it to everybody who has the add-on within a day.
+
+Two things about GitHub: files under **Releases** cannot be the update address, because GitHub sends every download on to another host and Hex
+does not follow there. And with a domain of your own for Pages, write that domain into `updateUrl`, not `github.io`.
+
+### Let GitHub do it
+
+With this file as `.github/workflows/publish.yml` a pushed tag is checked, signed and published. Put the text of your key file into the
+repository secret `HEX_ADDON_KEY` (Settings > Secrets and variables > Actions), and set Settings > Pages > Source to "GitHub Actions".
+A key that lies with GitHub is as safe as your GitHub account; the way by hand above never gives it away.
+
+```yaml
+name: publish
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # add --rev <commit> to build exactly the tool you looked at
+      - run: cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
+      - run: hex-addon test addon
+      # only this step sees the key
+      - run: hex-addon pack addon --out site
+        env:
+          HEX_ADDON_KEY: ${{ secrets.HEX_ADDON_KEY }}
+      - run: hex-addon verify site/*.hexaddon
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+```
 ## Your first add-on in ten minutes
 
 You need Hex Launcher and a text editor. No build step, no packages, no account.
@@ -38,14 +159,14 @@ You need Hex Launcher and a text editor. No build step, no packages, no account.
    in developer mode exactly as they do for everybody.
 4. **Look at it.** On Home go to the last tile (Library) and press Down, or click the arrow that opens the rows. For everybody else the row is
    off until they turn it on in Settings > Home.
-5. **Change it.** Open `main.js`, change a title, save. Within a second or two Hex says it restarted the add-on, and the row is new. No version
+5. **Change it.** Open `main.js`, change a title, save. In under a second Hex says it restarted the add-on, and the row is new. No version
    bump and no reinstall. If Hex refuses the new files (a mistake in the manifest, a file type that is not allowed), it says why and the last good
    version keeps running. A mistake inside the script is not seen at that point: the script does not start, and the Log says where.
    Files are not looked at while the window is hidden or a game is in front.
 6. **See what it does.** For developers > the add-on > Log shows `hex.log.*`, `console.*`, errors with the line in your file, and how
    many rows, library games and store games Hex dropped from your answers.
-7. **Share it.** "Check" lists mistakes and how to fix them. "Make a .hexaddon file" writes `<id>-<version>.hexaddon` and its `.sha256` next to
-   your folder. Change `id` and `author` in the manifest first: `dev.example...` is a placeholder. With a new `id` it is another add-on for
+7. **Share it.** "Check" lists mistakes and how to fix them. "Make a .hexaddon file" writes `<id>-<version>.hexaddon` and its `.sha256` into
+   `<your folder>-release` next to your folder, signed when you have an author's signature (the row on the same page). Change `id` and `author` in the manifest first: `dev.example...` is a placeholder. With a new `id` it is another add-on for
    Hex: use "Run from a folder…" again, and "Remove from Hex" for the old one.
 
 What is in the folder:
@@ -239,11 +360,13 @@ paths, no links.
 | `apiVersion` | the `hex` API version the add-on is written for. This build speaks `1` and `2`; a higher number is refused ("needs a newer Hex Launcher"). |
 | `author` | 1 to 64 characters. |
 | `description` | optional, string or per-language map, up to 240 characters. |
-| `icon` | optional, a png / jpg / webp inside the package. Checked, but Hex does not show it yet. |
+| `icon` | optional, a png / jpg / webp inside the package, square, 256 pixels or more. Shown in the list and on the add-on's page; without one Hex shows the first letter of the name. |
 | `entry` | the script. Required for everything Hex asks code about. Themes, wallpapers, settings and language files need none. |
 | `permissions` | list of up to 16, see below. Every contribution except `settings` and `locales` needs its own permission. |
 | `overrides` | optional, up to 4 built-in integrations this add-on can replace (`["ea"]`); needs `override:<id>` and `contributes.provider`, see [Replacing an integration](#replacing-an-integration). |
 | `contributes` | what it adds, see below. |
+| `updateUrl` | optional, the https address of the [update file](#the-update-file) (API 2). Works for signed packages only. |
+| `whatsNew` | optional, string or per-language map, up to 400 characters: what this version brings (API 2). |
 | `$schema` | optional, for editors: `"./hexaddon.schema.json"`. |
 
 Strings shown to the user may always be a plain string or a per-language map (up to 8 languages).
@@ -584,8 +707,11 @@ that has the key, else the key. Manifest strings (`name`, `title`, ...) are `{ r
   folders or interpreters. Links are a list of allowed forms, not of forbidden ones, see [Links and programs](#links-and-programs).
 * **An add-on speaks as an add-on.** Its messages begin with the word "Add-on" and its name, and signs nobody sees (zero width, writing
   direction) are taken out of every text and refused in names.
-* **Known limits.** Packages are not signed yet, so nothing proves who made one: a package with the `id` of an installed add-on is an update
-  of it and keeps its grants, whoever sends it. An add-on can use memory until its sandbox crashes.
+* **One id, one author.** The first install remembers the author's key. A package with the same `id` and another key never gets the grants, the
+  storage or the settings of the add-on it replaces ([Signatures](#signatures)).
+* **Updates go up only**, are checked before they are offered and again when they are taken, and ask for every new permission.
+* **Known limits.** A signature does not prove who the author is, only that it is the same one as before; between unsigned packages of one
+  `id` Hex cannot tell any difference. Whoever controls the web space of an add-on can hold updates back, but not change them. There is no list of recalled keys. An add-on can use memory until its sandbox crashes.
 * **Overrides are explicit and reversible**: a permission, a warning with a confirmation, a one-click way back, automatic fallback.
 * **Tokens stay in the host.** Add-ons never receive credentials, cookies or sessions of built-in integrations. Results from an addon
   provider are reduced to games, a link, pictures and store items.
@@ -597,48 +723,171 @@ that has the key, else the key. Manifest strings (`name`, `title`, ...) are `{ r
   every add-on is off and nothing is granted. The damaged file is kept in both cases, as `state.json.corrupt` (`.corrupt-2` and so on when there
   is one already). A file another program holds open is tried again, not taken for a damaged one. If saving fails, Hex says so.
 
-## Installing, updating, the registry
+## Installing and updating
 
 Local install: a folder or a `.hexaddon` file, from Settings > Add-ons, or just drop a folder into the add-ons folder. An install checks
-everything **before** anything is written (paths, sizes, file types, manifest, entry). A folder dropped in by hand gets the same checks each time Hex
-looks into the add-ons folder; one that fails is listed under "Could not be read" with the reason, and does not run. A sibling file `<name>.hexaddon.sha256` (the hash, first 64 hex characters) is verified when present. Re-installing an add-on is an
-update, to an older version too: grants, settings and storage are kept, grants as far as the new manifest still declares them; new
-permissions need a new grant. Removing an add-on deletes its storage and settings.
+everything **before** anything is written (paths, sizes, file types, signature, manifest, entry). A folder dropped in by hand gets the same checks each time Hex
+looks into the add-ons folder; one that fails is listed under "Could not be read" with the reason, and does not run. A sibling file `<name>.hexaddon.sha256` (the hash, first 64 hex characters) is verified when present. Removing an add-on deletes its storage and settings.
 
-Hex does not look for new versions of add-ons, and nothing in it offers one: an update is a file or folder the user installs. The rest of
-this chapter is a design with tested code behind it, see [Planned](#planned).
+Installing an add-on that is there already:
 
-### Registry index (planned, hidden)
+| the package is | then |
+|---|---|
+| by the same author, newer or the same version | an update: grants, settings and storage stay, grants as far as the new manifest still declares them; new permissions need a new grant |
+| by the same author, older | Hex asks first, then as above |
+| signed by another key, or not signed while the installed one is | **another add-on**. Hex says so in plain words. After a yes the old one goes with its storage, settings and grants, and the new one starts off with nothing |
+| signed, and the installed one is not | the same author as far as anybody can tell: an update, and from now on this key counts |
+| not signed, and the installed one is not either | an update, as it was before signatures |
 
-Nothing in the UI talks to a registry. The contract is implemented and tested in `crates/hex-addons/src/registry.rs`, and the app
-exposes two commands behind a hidden flag (`HEX_ADDONS_REGISTRY=https://.../index.json`, read only by debug and selftest builds):
-`addons_check_updates` and `addons_update`.
+**Updates by themselves.** For an add-on that is signed and names an `updateUrl` Hex looks at most once a day, while the add-on is on, or when
+the user presses "Check now". The user can switch the daily look off. The request is a plain `GET` of the address: no cookies, no id, no
+version, the same for everybody ([privacy.md](privacy.md)). What Hex finds it downloads, checks, and offers; **nothing is installed without the user.** Updates that ask
+for nothing new are taken together with one press. One that asks for a new permission shows it in words and is allowed or refused by itself.
+`launch.exe` and `override:<id>` are never granted along with an update.
+
+**When the new version does not start** (the script fails, or no answer within the time for a start), the old one comes back with its files,
+grants, settings and storage as they were, and Hex does not offer that version again.
+
+An add-on in developer mode is never updated: its folder is the author's.
+
+## Signatures
+
+A signature says **"the same author as before"**. It does not say who the author is: the name in the manifest is what the author wrote. The
+details of an add-on show the key's short form (the first 80 bits of the sha-256 of the public key), so that people can compare it with the one on the author's page.
+
+The key is **Ed25519**. Hex signs and checks with `ring`, which was there already. (The updater's format, minisign, was the alternative: the
+library in Hex only checks, and one signature over the zip file could not say *which* file was changed, nor carry a handover.) The key file is PKCS #8 in PEM; one made with `openssl genpkey -algorithm ed25519` works too.
+
+A signed package holds `hexaddon.sig.json`:
 
 ```json
 {
   "format": 1,
-  "publishers": { "hexarchy": { "name": "HexArchy", "keys": ["<base64 ed25519 public key, 32 bytes>"] } },
-  "addons": [
-    { "id": "dev.example.thing", "name": "Thing", "publisher": "hexarchy",
-      "versions": [
-        { "version": "1.2.0", "apiVersion": 1, "url": "https://downloads.example.com/thing-1.2.0.hexaddon",
-          "sha256": "<64 hex>", "size": 12345, "signature": "<base64 ed25519, 64 bytes>" }
-      ] }
+  "id": "io.github.yourname.hello",
+  "version": "1.0.0",
+  "key": "<public key, base64, 44 characters>",
+  "files": { "hexaddon.json": "<sha-256>", "main.js": "<sha-256>" },
+  "signature": "<base64, 88 characters>"
+}
+```
+
+The signature is over this text (UTF-8, `\n` between the lines, none at the end; the files sorted by the bytes of their path):
+
+```
+hexaddon-package/1
+<id>
+<version>
+<key>
+<number of files>
+<sha-256 in small letters> <path>
+```
+
+Every file of the package except `hexaddon.sig.json` is in the list, and nothing else. A file that was added, changed or is missing refuses the
+whole package. File names in a signed package are ASCII. The hashes are of the files as Hex unpacked them, so what is checked is what is
+installed. A package whose signature does not fit is refused, never treated as unsigned.
+
+**Unsigned packages** stay possible. Hex then says that it cannot confirm who made it, and offers no updates. `.sha256` is only a check of the
+download, not a signature.
+
+### Another key
+
+To move an add-on to another key (a new computer, a new maintainer), the old key signs it over:
+
+```
+hex-addon key handover addon --to "<new public key>" --key old.key
+```
+
+This writes `hexaddon.handover.json` next to the source. Keep it there: `pack` puts it into every package from now on, so that people who come
+from an old version can follow. From then on only the new key counts for everybody who took a version signed with it. Up to 8 handovers.
+What is signed is `hexaddon-handover/1\n<id>\n<old key>\n<new key>`: a handover is for one add-on.
+
+### When a key is lost or stolen
+
+* **Lost:** nobody can update the add-on. Publish it again with a new key; users are told it is another add-on and start fresh.
+* **Stolen:** the thief can sign as you. They still need your web space (or a user who installs their file by hand), and every new permission still needs the
+  user's yes. Hand over to a new key **at once** and publish: everybody who takes that version is out of the thief's reach. Hex has no list of
+  recalled keys.
+
+## The update file
+
+A static JSON file at the `updateUrl` of the manifest. `hex-addon pack` writes it.
+
+```json
+{
+  "format": 1,
+  "id": "io.github.yourname.hello",
+  "versions": [
+    {
+      "version": "1.1.0",
+      "apiVersion": 2,
+      "url": "https://yourname.github.io/hello/io.github.yourname.hello-1.1.0.hexaddon",
+      "sha256": "<64 hex characters>",
+      "size": 12345
+    }
   ]
 }
 ```
 
-* Downloads are https only and redirects are not followed; the index has up to 2 MB, an archive up to 8 MB. `latest_compatible` picks the
-  highest version whose `apiVersion` this Hex speaks (pre-releases only if nothing else exists); `check_updates` compares with the installed
-  versions.
-* The archive's **sha-256** must match (and `size`, when given).
-* The **signature** is ed25519 over the UTF-8 text `hexaddon/1\n<id>\n<version>\n<sha256 lower-case hex>`. It binds the archive to this id
-  and this version, so a validly signed old archive cannot be offered as a newer one or under another id. It must verify with one of the
-  publisher's listed keys, otherwise the package is refused. It counts as **verified** only when that key is also in Hex's trusted set
-  (`BUILTIN_TRUSTED_KEYS`, later also the user's own); the registry flow requires verified. The set is empty today, so `addons_update`
-  refuses every package.
-* Install runs the same package checks as a local install. The `id` and `version` in the archive must be those of the index, and an
-  installed add-on is replaced only by a newer version.
+* `updateUrl` is https on the usual port, a public name, ends with `.json`, up to 300 characters, without `?` and `#` (nothing in it can tell one
+  user from another). It needs `"apiVersion": 2`.
+* The packages lie **on the same host**. Up to three redirects are followed, on the same host only. Private and local addresses are refused.
+* The file has up to 64 KB and 50 versions, a package up to 8 MB. `size` and `sha256` must be exact.
+* Hex takes the highest version whose `apiVersion` it speaks (a pre-release only when there is nothing else), and only one **above** the
+  installed version. So a list can hold an old version for old Hexes next to a new one.
+* The list is trusted with nothing: version, text, permissions and author come from the signed package. Taking a version out of the list takes
+  the offer back where it was not installed yet.
+* A new `updateUrl` arrives with an update signed by you. Keep the old address alive for a while.
+
+## The catalogue
+
+A signed list of add-ons that a Hex can show under Settings > Add-ons > Catalogue. **No build has one yet**, and then there is no such row.
+Debug and selftest builds take one from `HEX_ADDONS_REGISTRY` (its address) together with `HEX_ADDONS_REGISTRY_KEY` (its public key).
+
+```json
+{
+  "format": 1,
+  "serial": 12,
+  "addons": [
+    {
+      "id": "io.github.yourname.hello",
+      "name": { "ru": "Привет", "en": "Hello" },
+      "author": "Your Name",
+      "description": "A row on Home",
+      "key": "<public key of the author>",
+      "versions": [ { "version": "1.1.0", "apiVersion": 2, "url": "https://...", "sha256": "...", "size": 12345 } ]
+    }
+  ]
+}
+```
+
+* Next to it lies `<address>.sig`: the base64 signature of the catalogue's owner over `hexaddon-catalog/1\n<sha-256 of the file>`.
+  `hex-addon catalog sign catalog.json` writes it, `catalog check` finds mistakes.
+* Up to 2 MB and 5000 add-ons, no `id` twice. One broken entry refuses the file. Unknown fields are ignored.
+* `serial` goes up with every change. A Hex that has seen 12 takes nothing below 12.
+* `key` pins the author: a package signed by anybody else is refused. Packages may lie on any public host.
+* Hex reads it at most once a day and when the user opens it. Opening an entry downloads and checks the package and shows its picture and permissions;
+  only "Install" installs it, switched off and with nothing granted.
+* **It has no power over what is installed.** For an installed add-on the author's key that Hex remembers counts, not the one in the list. An
+  add-on without an `updateUrl` gets its updates from the catalogue, by the same rules as from an update file.
+
+## The tool hex-addon
+
+The same rules as in Hex: it is the same code. `hex-addon --help` lists all of it.
+
+| command | |
+|---|---|
+| `new <folder> [--name] [--id] [--author]` | an add-on from the template |
+| `check <folder>` | the mistakes Hex would find, and how to repair them |
+| `test <folder>` | runs it in the sandbox script of Hex (Node.js 22 or newer) |
+| `key new`, `key show` | your key; its public part and short form |
+| `key handover <folder> --to <public key>` | see [Another key](#another-key) |
+| `pack <folder> [--out <folder>] [--unsigned]` | package, `.sha256` and update file, by default into `<folder>-release` |
+| `sign <file.hexaddon>` | signs a finished package |
+| `verify <file or folder>` | whose it is, and whether every file is as it was signed |
+| `catalog check`, `catalog sign` | for whoever runs a catalogue |
+
+The key is looked for in `--key <file>`, then in the variable `HEX_ADDON_KEY` (the text of the file), then in `.hex-addon/author.key` in your
+home folder. `pack` and `check` refuse a folder that holds a private key. It ends with 0 when all is well, 1 when it found something, 2 when it could not work.
 
 ## Planned
 
@@ -657,17 +906,19 @@ Not available yet. A manifest that asks for one of the first three is refused, n
   breaks Discord's terms and will not be listed.
 * Applying `provider.storeData` and the art of `metadata.get` inside the built-in store screens and game art (today neither
   `provider.storeData` nor sources of the kind `prices` are asked, and art from metadata providers is not applied).
-* **Updates from a registry**, signed as described in [Installing, updating, the registry](#installing-updating-the-registry). They wait for a
-  signing key and a place for the index; until then Hex trusts no key and refuses every package of a registry.
+* **A catalogue in released builds.** The code is there and tested ([The catalogue](#the-catalogue)); it waits for an address and a key.
+* A list of recalled keys.
 * Persisting the scheduled-task clock across restarts (it restarts with the app), a notification-centre entry for `hex.notify`.
 
 ## Testing
 
 * `cargo test -p hex-addons`: manifest validation, permission gating, the message API (storage, notify, fetch rules), quotas, rate limits,
-  strikes, themes, settings schema, package safety (zip-slip, native code, sizes), signatures and index parsing, and that the bundled
-  examples are valid. `src/sync.rs` compares this guide, `hexaddon.d.ts` and the schema with the code: names, permissions, codes, limits.
+  strikes, themes, settings schema, package safety (zip-slip, native code, sizes), signatures, updates and the catalogue, and that the bundled
+  examples are valid. `src/attacks.rs` holds one test per attack: rollback, swapped keys, zip tricks, odd names, two packages with one id, a
+  catalogue or an update host taken over, a stolen key. `cargo test -p hex-addon-cli` runs the tool. `src/sync.rs` compares this guide, `hexaddon.d.ts` and the schema with the code: names, permissions, codes, limits.
 * `npm test`: every sample and the template run in the real sandbox script (`tests/js/addonruntime.test.mjs`, without a browser) and answer
   what their manifest promises; the schema judges the same manifests as Hex (`tests/js/addonsdk.test.mjs`).
-* UI (in `crates/hex-app`): `ui/mock.js` mirrors the `addons_*` commands (`ui/mockaddons.js`, all but `addons_update`) with four sample
+* UI (in `crates/hex-app`): `ui/mock.js` mirrors the `addons_*` commands (`ui/mockaddons.js`) with four sample
   add-ons; design flags `#noaddons` (empty list), `#addonslow` (an add-on that never answers), `#addondev` (developer mode with the practice
-  store) and `#addonbroken` (a folder Hex cannot read). Route `#settings/addons`.
+  store) and `#addonbroken` (a folder Hex cannot read), `&aupd` (updates wait), `&acat` / `&acat=lost` (a catalogue, one that does not open), `&aother` / `&aolder` (the
+  questions before an install), `&akey` (an author's signature). Route `#settings/addons`.

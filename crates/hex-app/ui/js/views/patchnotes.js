@@ -1,0 +1,133 @@
+// The official update notes of a game, one post at a time (overlay): the game's picture behind, large type, Up / Down scrolls, Left / Right goes to
+// the newer and the older post. The posts come as plain blocks from the backend (hex-shop/src/markup.rs) and go in via textContent.
+import { h, ico, enter, reducedMotion } from '../dom.js';
+import { state, set, subscribe, gameById } from '../state.js';
+import { t, locale } from '../i18n.js';
+import { imgUrl, api } from '../ipc.js';
+import { openExternal } from '../shop.js';
+
+let ctx = { id: null, posts: [], at: 0 };
+/** Open the posts of game `id`, starting with number `at` (0 = the newest). */
+export function openPatchNotes(id, posts, at = 0) {
+  if (!posts || !posts.length) return;
+  ctx = { id, posts, at };
+  set({ overlay: 'patchnotes' });
+}
+
+/** Opens a game's notes by its id alone (addresses for design work and tests). */
+export const openFor = (id, at) => api.getGameNews(id).then((posts) => openPatchNotes(id, posts, at));
+
+const when = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');
+
+/** The blocks of a post as elements; list lines in a row share one list. */
+export function blockNodes(blocks) {
+  const out = [];
+  let list = null;
+  for (const b of blocks || []) {
+    if (b.k !== 'li') list = null;
+    if (b.k === 'li') {
+      if (!list) out.push(list = h('ul', { class: 'pn-list' }));
+      list.append(h('li', { class: 'd' + (b.d || 0) }, h('i', { 'aria-hidden': b.n == null ? 'true' : null }, b.n == null ? '' : b.n + '.'), h('span', null, b.t)));
+    } else if (b.k === 'h') out.push(h(b.l === 1 ? 'h2' : 'h3', null, b.t));
+    else if (b.k === 'p') out.push(h('p', null, b.t));
+    else if (b.k === 'q') out.push(h('blockquote', null, b.t));
+    else if (b.k === 'img') {
+      const im = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy', referrerpolicy: 'no-referrer', src: imgUrl(b.src) });
+      im.addEventListener('error', () => im.remove());
+      out.push(im);
+    } else if (b.k === 'table') {
+      out.push(h('table', null, b.rows.map((r, i) => h('tr', null, r.map((c) => h(b.head && i === 0 ? 'th' : 'td', null, c))))));
+    }
+  }
+  return out;
+}
+
+export function mountPatchNotes(root) {
+  const pic = h('img', { class: 'pn-pic', alt: '', draggable: 'false', hidden: true });
+  pic.addEventListener('error', () => { pic.hidden = true; });
+  const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
+  const title = h('div', { class: 'pn-game' });
+  const newer = h('button', { class: 'vbtn ringable', type: 'button', 'aria-label': t('news.newer'), title: t('news.newer'), onclick: () => go(-1) }, ico('back'));
+  const older = h('button', { class: 'vbtn next ringable', type: 'button', 'aria-label': t('news.older'), title: t('news.older'), onclick: () => go(1) }, ico('back'));
+  const nav = h('div', { class: 'pn-nav' }, newer, older);
+  const web = h('button', { class: 'cbtn ringable', type: 'button', onclick: () => openExternal(ctx.posts[ctx.at].url) }, t('news.steam'));
+  const post = h('article', { class: 'pn-post', 'aria-live': 'polite' });
+  const scroller = h('div', { class: 'pn-scroll' }, post);
+  root.append(pic, h('i', { class: 'pn-scrim' }), scroller, back, title, nav);
+
+  function leave() { set({ overlay: null }); }
+
+  function draw() {
+    const p = ctx.posts[ctx.at], g = gameById(ctx.id);
+    title.textContent = g ? g.title : '';
+    const other = g && g.source !== 'steam';
+    post.replaceChildren(h('time', { class: 'pn-date' }, when(p.at)), h('h1', null, p.title), ...blockNodes(p.blocks),
+      h('footer', { class: 'pn-end' }, p.cut ? h('p', null, t('news.cut')) : null, other ? h('p', null, t('news.steamCopy')) : null, web));
+    nav.hidden = ctx.posts.length < 2;
+    newer.disabled = ctx.at === 0;
+    older.disabled = ctx.at === ctx.posts.length - 1;
+    clearTimeout(fix);
+    scroller.scrollTop = 0;
+    paint();
+    enter([post], 0);
+  }
+  function go(d) {
+    const at = ctx.at + d;
+    if (at < 0 || at >= ctx.posts.length) return;
+    ctx.at = at;
+    draw();
+  }
+
+  // the link is at the end of the text and has the focus once it is in view; until then the focus is on the way to the next post, so that
+  // Accept never acts on something unseen
+  const webSeen = () => { const a = web.getBoundingClientRect(), b = scroller.getBoundingClientRect(); return a.height > 0 && a.bottom <= b.bottom + 1 && a.top >= b.top; };
+  const target = () => (webSeen() ? web : [older, newer].find((x) => !nav.hidden && !x.disabled) || back);
+  const paint = () => { const at = state.input !== 'mouse' && target(); for (const x of [web, older, newer, back]) x.classList.toggle('focus', x === at); };
+  scroller.addEventListener('scroll', paint, { passive: true });
+
+  let fix = 0, to = null;
+  function scrollBy(share) {
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    to = Math.max(0, Math.min(max, (to ?? scroller.scrollTop) + share * scroller.clientHeight));
+    const smooth = !reducedMotion();
+    scroller.scrollTo({ top: to, behavior: smooth ? 'smooth' : 'auto' });
+    clearTimeout(fix);
+    fix = setTimeout(() => { if (to != null) scroller.scrollTop = to; to = null; paint(); }, smooth ? 420 : 0);
+  }
+  const jump = (top) => { clearTimeout(fix); to = null; scroller.scrollTop = top; paint(); };
+  scroller.addEventListener('wheel', () => { clearTimeout(fix); to = null; }, { passive: true });
+
+  let open = false;
+  subscribe((keys) => {
+    if (keys.has('input') && open) paint();
+    if (!keys.has('overlay')) return;
+    const on = state.overlay === 'patchnotes';
+    if (on === open) return;
+    open = on;
+    root.hidden = !on;
+    if (!on) { root.classList.remove('shown'); clearTimeout(fix); to = null; post.replaceChildren(); return; }
+    const g = gameById(ctx.id), src = g && imgUrl(g.hero || (g.heroes && g.heroes[0] && g.heroes[0].path) || g.cover);
+    pic.hidden = !src;
+    if (src) pic.src = src;
+    draw();
+    requestAnimationFrame(() => { root.classList.add('shown'); paint(); });
+  });
+
+  return {
+    command(cmd) {
+      switch (cmd) {
+        case 'up': scrollBy(-0.35); return true;
+        case 'down': scrollBy(0.35); return true;
+        case 'pageLeft': scrollBy(-0.85); return true;
+        case 'pageRight': scrollBy(0.85); return true;
+        case 'first': jump(0); return true;
+        case 'last': jump(scroller.scrollHeight); return true;
+        case 'left': case 'prevTab': go(-1); return true;
+        case 'right': case 'nextTab': go(1); return true;
+        case 'accept': target().click(); return true;
+        case 'back': case 'settings': leave(); return true;
+        default: return true;
+      }
+    },
+  };
+}

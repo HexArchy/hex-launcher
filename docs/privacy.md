@@ -25,6 +25,7 @@ is on; and when you open the game's page.
 | Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
+| "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `*.steamstatic.com` (pictures inside the notes) | app number |
 | macOS: "On Mac" label | `www.protondb.com` | app number |
 | Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist and, once a week, of up to 30 games you played most (to choose discounts; hidden games excluded), search text, title |
 | Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |
@@ -32,6 +33,7 @@ is on; and when you open the game's page.
 | Time to beat (off by default): game page, and the library in the background | `howlongtobeat.com` | title; in the background never hidden games or games you added yourself |
 | AI pictures, when you download the component (about 45 MB) | `github.com` | nothing about you |
 | Windows: WebView2 is missing or does not start | `go.microsoft.com`, `msedge.sf.dl.delivery.mp.microsoft.com` | nothing about you |
+| New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
 | "Report a bug", when you press Send | `hexlauncher.hexarch.me` (the developer) | your text and the diagnostics report, see below |
 
 ## With a sign-in
@@ -50,8 +52,11 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 
 Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens.
 
-Add-ons can reach only the hosts their manifest names, and only after you allow it ([addons.md](addons.md)).
+Add-ons can reach only the hosts their manifest names, and only after you allow it ([addons.md](addons.md)). An add-on's update address is read by Hex, not by the add-on.
+Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it.
 The AI assistant server (MCP, Windows, off by default) opens no network port ([mcp.md](mcp.md)); what the assistant does with the answers is up to the assistant.
+Hex on the phone (off by default) opens a page for your home network and nothing beyond it: no cloud, no account, no other server. A paired phone gets titles, covers,
+play time, your notes and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
 Links you open (store pages, chats) open in your browser or in the store's program.
 
 ## The diagnostics report
@@ -84,6 +89,8 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   covers hidden games, as said above.) Hidden games are not offered for the list of a streaming program either; one that is on it already goes when you next save that list.
 * Playing from another PC: Hex reads from Moonlight's settings which PCs it is paired with and what they offer, never its keys. When you start
   a game there it asks that PC whether it is on. If not, a wake-up packet goes out, only inside your home network. A network card address you type is kept in `stream.json`.
+* The picture at the end of "Your year in games" is drawn on this computer. "Save" puts it into `Hex Launcher` in your Pictures folder; "Copy" keeps the last one in the cache
+  folder (`year-picture`) for the clipboard. It is never sent, and the year itself is worked out from the play log here.
 * Sign-in transfer (off by default) puts a sealed file into the shared folder for up to three days ([SIGNIN-TRANSFER.md](SIGNIN-TRANSFER.md)).
 
 ## Files of other programs

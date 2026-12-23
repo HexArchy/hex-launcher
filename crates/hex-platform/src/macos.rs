@@ -50,6 +50,7 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(MacDialogs),
         clipboard: Arc::new(MacClipboard),
         windows: Arc::new(crate::clientwin_macos::MacWindows),
+        lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         moonlight: Arc::new(MacMoonlight { home: home.clone() }),
         steam: Arc::new(crate::steam_macos::MacSteam),
