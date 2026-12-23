@@ -188,6 +188,10 @@ impl DownloadService {
         self.dir.join("downloads-journal.json")
     }
 
+    /// Hex itself is moving a game or changing a store's files now.
+    pub fn working(&self) -> bool {
+        self.lock().op.is_some()
+    }
     pub fn view(&self) -> DownloadsView {
         self.lock().view.clone()
     }
