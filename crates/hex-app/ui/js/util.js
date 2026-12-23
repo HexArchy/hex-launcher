@@ -15,12 +15,14 @@ export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' 
 /** Name of the launcher program for "open launcher" commands. */
 export const sourceApp = (s) => APP[s] || t('app.custom');
 
-// Only Steam, itch.io and Hydra know the total play time, and a game added by hand starts counting here. For the other launchers the time
-// is only what Hex Launcher saw, so it is labelled that way. A game that was played but has no time counted shows no time at all.
-const FULL_TIME = new Set(['steam', 'itch', 'hydra', 'custom']);
+// The play time names whoever counted it (`playtimeFrom`, see "Play time" in docs/ARCHITECTURE.md). A game added by hand starts counting here, so its time
+// is all there is. A game that was played but has no time counted shows no time at all, except in launchers that always count.
+const COUNTS = new Set(['steam', 'itch', 'hydra', 'custom']);
 export function playtimeInfo(g) {
   const s = g.playtimeSecs || 0;
-  if (FULL_TIME.has(g.source) || (s < 60 && !g.lastPlayed)) return { label: t('info.time'), text: fmtPlaytime(s), own: false };
+  if (g.source === 'custom' || (s < 60 && (!g.lastPlayed || COUNTS.has(g.source)))) return { label: t('info.time'), text: fmtPlaytime(s), own: false };
+  if (s >= 60 && g.playtimeFrom === 'store') return { label: t('info.timeIn', { s: sourceShort(g.source) }), text: fmtPlaytime(s), own: false };
+  if (s >= 60 && g.playtimeFrom === 'playnite') return { label: t('info.timePlaynite'), text: fmtPlaytime(s), own: false };
   if (s < 60) return { label: t('info.time'), text: '', own: true };
   return { label: t('info.timeHex'), text: fmtPlaytime(s), own: true };
 }

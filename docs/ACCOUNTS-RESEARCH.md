@@ -126,3 +126,14 @@ Nothing here was run against a real account (rule: nobody signs in during develo
 * Hosts are an exact list (`xbox::API_HOSTS`, `UreqHttp::for_hosts`): login.live.com, user.auth.xboxlive.com, xsts.auth.xboxlive.com, peoplehub.xboxlive.com. Avatars come from `images-eds-ssl.xboxlive.com` only (one extra `img-src` host in the CSP).
 * Presence: `presenceState` Online/Offline; the game is the `presenceDetails` entry with `IsGame` (primary first), its `PresenceText` is used as the title. UNVERIFIED: if a real answer names the title elsewhere, change `parse_people` only.
 * Deep links ("Профиль" / "Написать"): Steam `steam://url/SteamIDPage/<id>` and `steam://friends/message/<id>`; Xbox profile `https://www.xbox.com/play/user/<gamertag>`; Epic profile `https://www.epicgames.com/id/<name>`. Epic and Xbox have no chat link we can rely on, so the item is hidden for them. Links are built in Rust from the cached friend, never from a string the page sends.
+
+## 10. Play time the stores report
+
+Read 2026-12-23 in the sources named. No request was made with an account; all fixtures are hand-written, so every answer shape is UNVERIFIED against a real one.
+
+* **Epic**: `GET https://library-service.live.use1a.on.epicgames.com/library/api/public/playtime/account/<accountId>/all` with the launcher token -> `[{ accountId, artifactId, totalTime }]`. `artifactId` = app name, seconds. JosefNemec/PlayniteExtensions `EpicAccountClient.cs`, `EpicLibrary.cs`; the same in Heroic `legendary/playtime.ts` (divides by 60 for minutes).
+* **GOG, account**: `GET https://gameplay.gog.com/games/<id>/users/<userId>/sessions` with the Galaxy token -> `{ time_sum }`, minutes. Heroic `gog/games.ts` (`getGOGPlaytime`). One game per request. Playnite's `gog.com/u/<name>/games/stats` needs the web session: not used.
+* **GOG, local**: `galaxy-2.0.db`, `GameTimes(releaseKey, minutesInGame)`, `LastPlayedDates(gameReleaseKey, lastPlayedDate)`. AB1908/GOG-Galaxy-Export-Script `galaxy_library_export.py`; GOG forum. Galaxy was not on the development PC.
+* **EA**: persisted query `GetGamePlayTimes` on the juno gateway, variables `{ gameSlugs: [slug] }` -> `data.me.recentGames.items[] { gameSlug, lastSessionEndDate, totalPlayTimeSeconds }`; slug from `ownedGameProducts.items[].product.gameSlug`. Jeshibu/PlayniteExtensions `EaWebsite.cs`, `EaLibraryDataGatherer.cs` (one slug per request).
+* **Heroic**: `store/timestamp.json`, `totalPlayed` in minutes (`backend/launcher.ts`). **Lutris**: `playtimeSeconds` (new) or `playtime` = `str(timedelta)` in `--list-games --json` (`lutris/gui/application.py`).
+* **Not possible now**: Ubisoft (no sign-in in Hex, section 5), Battle.net, Riot, Rockstar and Amazon (no source found). Xbox: Hex's Microsoft sign-in is for friends, and Hex lists no Xbox games.

@@ -28,7 +28,7 @@ const ru = {
   'stage.back': 'В лаунчер', 'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
   'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam',
   // info
-  'info.time': 'Время в игре', 'info.timeHex': 'Сыграно через Hex', 'info.last': 'Последний запуск', 'info.size': 'Размер', 'info.mac': 'На Mac', 'mac.native': 'Нативно', 'mac.crossover': 'Через CrossOver', 'mac.maybe': 'С оговорками', 'mac.no': 'Не пойдёт', 'info.folder': 'Папка', 'info.launcher': 'Лаунчер', 'info.hltb': 'Пройти', 'page.friendsIn': 'Сейчас играют: {names}',
+  'info.time': 'Время в игре', 'info.timeHex': 'Сыграно через Hex', 'info.timeIn': 'Время в {s}', 'info.timePlaynite': 'Playnite и Hex', 'info.last': 'Последний запуск', 'info.size': 'Размер', 'info.mac': 'На Mac', 'mac.native': 'Нативно', 'mac.crossover': 'Через CrossOver', 'mac.maybe': 'С оговорками', 'mac.no': 'Не пойдёт', 'info.folder': 'Папка', 'info.launcher': 'Лаунчер', 'info.hltb': 'Пройти', 'page.friendsIn': 'Сейчас играют: {names}',
   'info.notInstalled': 'Не установлена', 'info.details': 'Сведения',
   'fmt.never': 'Не играли', 'fmt.neverLaunched': 'Ещё не запускали', 'fmt.justNow': 'Только что', 'fmt.minAgo': '{n} мин назад',
   'fmt.min': '{n} мин', 'fmt.hm': '{h} ч {m} мин', 'fmt.h': '{h} ч', 'fmt.yesterday': 'Вчера',
@@ -476,7 +476,7 @@ const ru = {
   'addon.exe.none': 'Без папки дополнение ничего не запустит', 'addon.exe.rootHint': 'Нажмите, чтобы убрать',
   'addon.exe.addTitle': 'Папка с программами', 'addon.exe.addHint': 'Дополнение сможет запускать только программы из этой папки', 'addon.exe.bad': 'Эта папка не подходит',
   'cp.sec': 'Копии', 'cp.row': 'Копии игры', 'cp.rowHint': 'Из какого магазина запускать', 'cp.title': 'Копии игры', 'cp.intro': 'Кнопка «Играть» запускает отмеченную копию',
-  'cp.installed': 'Установлена', 'cp.notInstalled': 'Не установлена', 'cp.instead': 'пока запускается копия {store}',
+  'cp.installed': 'Установлена', 'cp.notInstalled': 'Не установлена', 'cp.viaHex': '{t} через Hex', 'cp.instead': 'пока запускается копия {store}',
   'cp.set': 'Теперь запускается копия {store}', 'cp.setLater': 'Копия {store} будет запускаться, когда вы её установите', 'cp.auto': 'Выбирать автоматически', 'cp.autoSet': 'Hex снова выбирает копию сам',
   'cp.once': 'Запустить эту копию один раз', 'cp.install': 'Установить эту копию', 'cp.separate': 'Показать отдельной игрой', 'cp.separated': '«{t}» теперь отдельная игра',
   'cp.join': 'Объединить с другой игрой…', 'cp.joinHint': 'Если это одна игра под разными названиями', 'cp.joinTitle': 'Объединить игры', 'cp.joinIntro': 'Выберите вторую игру. Время, статус и коллекции сохранятся',
@@ -541,7 +541,7 @@ const en = {
   'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.file': 'The game file was not found: it may have been removed or moved', 'launch.why.denied': 'Windows did not allow the start',
   'stage.back': 'Back to launcher', 'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
   'stage.preGame': 'Press Play in the game’s launcher', 'stage.preSteam': 'Confirm the launch in Steam’s window',
-  'info.time': 'Time played', 'info.timeHex': 'Played via Hex', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.folder': 'Folder', 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
+  'info.time': 'Time played', 'info.timeHex': 'Played via Hex', 'info.timeIn': 'Time in {s}', 'info.timePlaynite': 'Playnite and Hex', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.folder': 'Folder', 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
   'info.notInstalled': 'Not installed', 'info.details': 'Details',
   'fmt.never': 'Never played', 'fmt.neverLaunched': 'Not launched yet', 'fmt.justNow': 'Just now', 'fmt.minAgo': '{n} min ago',
   'fmt.min': '{n} min', 'fmt.hm': '{h} h {m} min', 'fmt.h': '{h} h', 'fmt.yesterday': 'Yesterday',
@@ -984,7 +984,7 @@ const en = {
 
 
   'cp.sec': 'Copies', 'cp.row': 'Copies of the game', 'cp.rowHint': 'Which store’s copy to start', 'cp.title': 'Copies of the game', 'cp.intro': 'Play starts the marked copy',
-  'cp.installed': 'Installed', 'cp.notInstalled': 'Not installed', 'cp.instead': 'the {store} copy starts for now',
+  'cp.installed': 'Installed', 'cp.notInstalled': 'Not installed', 'cp.viaHex': '{t} via Hex', 'cp.instead': 'the {store} copy starts for now',
   'cp.set': 'The {store} copy starts now', 'cp.setLater': 'The {store} copy will start once you install it', 'cp.auto': 'Choose automatically', 'cp.autoSet': 'Hex chooses the copy again',
   'cp.once': 'Play this copy once', 'cp.install': 'Install this copy', 'cp.separate': 'Show as a separate game', 'cp.separated': '“{t}” is a separate game now',
   'cp.join': 'Join with another game…', 'cp.joinHint': 'For one game under two names', 'cp.joinTitle': 'Join games', 'cp.joinIntro': 'Choose the second game. Play time, status and collections are kept',

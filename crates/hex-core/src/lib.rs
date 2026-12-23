@@ -12,7 +12,7 @@ mod thirdparty;
 
 pub use accounts::{AccountInfo, AccountState};
 pub use art::{ComponentInfo, ComponentState, HeroArt};
-pub use game::{CopyRef, Game, GameId, ScannedGame, Session, UserState, STATUSES};
+pub use game::{CopyRef, Game, GameId, Hours, PlayedFrom, ScannedGame, Session, UserState, STATUSES};
 pub use ipc::{
     summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport, PlayniteInfo,
     PreparePhase, PrepareState, EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED, EVENT_PREPARE_PROGRESS,

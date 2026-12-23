@@ -108,6 +108,7 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   installDir: installed ? `D:\\Games\\${title.replace(/[^\w ]/g, '')}` : null,
   sizeBytes: installed ? gb * 1024 ** 3 : null,
   playtimeSecs: hours * H,
+  playtimeFrom: ['steam', 'epic', 'gog', 'ea', 'itch', 'hydra'].includes(source) ? 'store' : 'hex',
   lastPlayed: ago == null ? null : Math.floor(NOW - ago * D),
   cover: withArt ? art(600, 900, i, title) : null,
   hero: withArt ? art(1920, 1080, i, title) : null,

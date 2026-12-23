@@ -25,10 +25,28 @@ pub fn parse_list_json(text: &str) -> Vec<ExternalGame> {
                 install_dir: g.get("directory").and_then(Value::as_str).filter(|d| !d.is_empty()).map(PathBuf::from),
                 platform: g.get("platform").and_then(Value::as_str).map(|p| p.to_ascii_lowercase()),
                 size_bytes: None,
+                playtime_secs: play_secs(g),
                 launch_uri: format!("lutris:rungameid/{id}"),
             })
         })
         .collect()
+}
+
+/// `playtimeSeconds`, or on versions without it the `playtime` text: Python's `str(timedelta)`, "[N day[s], ]H:MM:SS[.ffffff]".
+fn play_secs(g: &Value) -> u64 {
+    if let Some(s) = g.get("playtimeSeconds").and_then(Value::as_f64) {
+        return s.max(0.0) as u64;
+    }
+    let text = g.get("playtime").and_then(Value::as_str).unwrap_or_default();
+    let (days, clock) = text.split_once(", ").unwrap_or(("0", text));
+    let days = days.split(' ').next().and_then(|d| d.parse::<u64>().ok());
+    let mut hms = clock.split(':').map(|p| p.split('.').next().and_then(|n| n.parse::<u64>().ok()));
+    match (days, hms.next().flatten(), hms.next().flatten(), hms.next().flatten()) {
+        (Some(d), Some(h), Some(m), Some(s)) => {
+            d.saturating_mul(86_400).saturating_add(h.saturating_mul(3600)).saturating_add(m.saturating_mul(60)).saturating_add(s)
+        }
+        _ => 0,
+    }
 }
 
 /// `the-witcher-3` -> `The Witcher 3`.
@@ -68,6 +86,7 @@ pub fn from_config_dir(root: &Path) -> Vec<ExternalGame> {
             install_dir: None,
             platform: None,
             size_bytes: None,
+            playtime_secs: 0,
         })
         .collect();
     out.sort_by(|a, b| a.id.cmp(&b.id));
@@ -90,6 +109,15 @@ pub fn installed_games(root: Option<&Path>) -> Vec<ExternalGame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn play_time_of_new_and_old_versions() {
+        let t = |j: &str| play_secs(&serde_json::from_str(j).unwrap());
+        assert_eq!(t(r#"{"playtime":"1 day, 2:00:05","playtimeSeconds":93605.5}"#), 93_605);
+        assert_eq!(t(r#"{"playtime":"2 days, 1:30:00.250000"}"#), 2 * 86_400 + 5400);
+        assert_eq!(t(r#"{"playtime":"0:12:30"}"#), 750);
+        assert_eq!((t(r#"{"playtime":null}"#), t(r#"{"playtime":"12.5 hours"}"#), t("{}")), (0, 0, 0));
+    }
 
     #[test]
     fn cli_json_is_parsed() {

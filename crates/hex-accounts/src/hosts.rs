@@ -157,7 +157,7 @@ pub fn api_host_allowed(store: Source, host: &str) -> bool {
             ],
             &[],
         ),
-        Source::Gog => matches(host, &["auth.gog.com", "galaxy-library.gog.com", "api.gog.com", "users.gog.com", "embed.gog.com"], &[]),
+        Source::Gog => matches(host, &["auth.gog.com", "galaxy-library.gog.com", "api.gog.com", "users.gog.com", "embed.gog.com", "gameplay.gog.com"], &[]),
         Source::Ea => matches(host, &["service-aggregation-layer.juno.ea.com"], &[]),
         _ => false,
     }

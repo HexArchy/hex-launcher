@@ -35,6 +35,7 @@ pub struct CopyInfo {
     pub install_dir: Option<std::path::PathBuf>,
     pub size_bytes: Option<u64>,
     pub playtime_secs: u64,
+    pub playtime_from: hex_core::PlayedFrom,
     pub last_played: Option<i64>,
     /// Play starts this one.
     pub front: bool,
@@ -221,6 +222,7 @@ impl Store {
                 install_dir: g.install_dir,
                 size_bytes: g.size_bytes,
                 playtime_secs: g.playtime_secs,
+                playtime_from: g.playtime_from,
                 last_played: g.last_played,
             })
             .collect()

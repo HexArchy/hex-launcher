@@ -28,7 +28,7 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 * `Game` (wire, camelCase): `id, source, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed? (unix s), cover?, hero?, logo?, icon?`
   (absolute local file paths, never URLs), `favorite, hidden, exeHint?`. Optional fields are always present as `null`.
 * `ScannedGame`: what an adapter reports (`source, nativeId, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed?, cover?, hero?, logo?, icon?, exeHint?`),
-  no user state. `Game::merge(scanned, &UserState)` takes the max of playtime and last-played.
+  no user state. `Game::merge(scanned, &UserState)` takes the newer last-played; play time: section "Play time".
 * `UserState { favorite, hidden, playtimeSecs, lastPlayed?, sessions: [{start, secs}] }`: survives rescans.
 * `LaunchCmd` is data, never executed in sources: `{"kind":"uri","uri":"steam://rungameid/1"}` or
   `{"kind":"exe","exe":"x.exe","args":[],"cwd":null}`.
@@ -65,7 +65,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
-| `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, lastPlayed, front, preferred`; the copy Play starts first) |
+| `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, playtimeFrom, lastPlayed, front, preferred`; the copy Play starts first) |
 | `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
 | `separate_copy` | `{id}` | `null`, emits `library-changed` (undoes a join, else splits a same-title copy off) |
 | `join_games` | `{id, other}` | `null`, emits `library-changed` |
@@ -84,7 +84,7 @@ type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"ubisoft"|"battlenet"|"itch"|"ama
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
-  playtimeSecs:number; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
+  playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   favorite:boolean; hidden:boolean; exeHint:string|null;
   copies?:{ id:string; source:Source; installed:boolean }[] /*only on a tile with several copies, the tile's own id first*/ }
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
@@ -194,8 +194,8 @@ record_session, user_state_mut, save, is_image_allowed}`, `Paths`, `LaunchServic
 Additive store API (hex-store, implemented):
 
 * One tile per title: `Store::games()` and `library()` fold copies of the same normalised title (`hex_sources::normalize_title`, apostrophes removed)
-  from several launchers into one `Game`: the representative copy is the installed one, then launcher-bar order, then most played; playtime is the SUM
-  over copies, last played the newest, favourite = any copy, hidden = all copies, missing cover/hero/logo/icon borrowed from other copies.
+  from several launchers into one `Game`: the representative copy is the installed one, then launcher-bar order, then most played; playtime is that
+  copy's (section "Play time"), last played the newest, favourite = any copy, hidden = all copies, missing cover/hero/logo/icon borrowed from other copies.
   `Store::game(id)` still returns one exact copy (what `play`/`install` must use); `tile(id)`, `copies(id)` (best first) and `alternatives(id)`
   (the other copies) expose the folding. `set_favorite`/`set_hidden` apply to every copy of the tile. Launcher counts count tiles.
   The wire `Game` has no field for alternatives; the UI cannot list them until hex-core grows one (`copies` is ready).
@@ -493,7 +493,32 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   with data plus the current one, newest first). The year-in-review parts are gone.
 
 ## Copies of one game
-`hex-store/src/copies.rs`: titles fold copies into tiles; `CopyRules` (`copyRules` in `library.json`, absent until used) hold what the user changed: `preferred`, `split`, `joined`. Rules name copy ids and stay while a copy is away. A tile's id is the id of the copy Play starts, so it can change: the UI finds a tile by any of its copies' ids (`gameById`) and moves open screens, focus and running games to the new id (`ui/js/copies.js`). User state stays per copy; a tile shows favourite, collections and play time of all of them. A chosen copy that is not installed never hides an installed one.
+`hex-store/src/copies.rs`: titles fold copies into tiles; `CopyRules` (`copyRules` in `library.json`, absent until used) hold what the user changed: `preferred`, `split`, `joined`. Rules name copy ids and stay while a copy is away. A tile's id is the id of the copy Play starts, so it can change: the UI finds a tile by any of its copies' ids (`gameById`) and moves open screens, focus and running games to the new id (`ui/js/copies.js`). User state stays per copy; a tile shows favourite and collections of all of them, and the play time of the first one's store (below). A chosen copy that is not installed never hides an installed one.
+
+## Play time
+
+`Game.playtimeSecs` is one number everywhere (tile, game page, Home, sorting, "What to play", MCP) and `playtimeFrom` says who counted it. The rule is
+`Hours` in `hex-core/src/game.rs` and `tile_hours` in `hex-store/src/store.rs`:
+
+* **Counts of different clients are never added.** Steam also counts while the EA app it opened is running. A tile takes the number of the store whose copy
+  Play starts, so choosing another copy changes it at once. Several ids of one client (EA: bought offer and installed game) give the larger number.
+* Hex's own sessions are one client whichever copy they started, so they add up over the copies of a tile.
+* Shown is the **larger** of the store's number and Hex's own, never the sum. Normally that is the store's. Hex's is larger while the store has not caught up
+  or was offline, or when it reports nothing; the label then says "via Hex". A number imported from Playnite counts as Hex's and is labelled as imported.
+* The statistics screen, the history and the session list stay Hex's own play log: stores give totals, not days.
+
+| Store | Where its number comes from |
+|---|---|
+| Steam | `localconfig.vdf`, with a sign-in `GetOwnedGames` |
+| Epic | with a sign-in: one request for all games (`hex-accounts/src/playtimes.rs`) |
+| GOG | GOG Galaxy's local database (`hex-sources/src/gog.rs`: `GameTimes`, `LastPlayedDates`); with a sign-in, games Galaxy has no time for |
+| EA | with a sign-in (beta, tied to ea.com's front end) |
+| itch.io, Hydra | their local databases |
+| Heroic, Lutris | `store/timestamp.json`; `lutris --list-games --json`. Heroic's count of an Epic or GOG game is shown as that store's: Heroic reports it there |
+| Ubisoft, Battle.net, Riot, Rockstar, Amazon, Xbox | nothing Hex can read with what it has: Hex's own time |
+
+GOG and EA answer per game: a sync asks for at most 40, games installed or played lately first, an answer is kept for a day (an hour for those), and the first
+refusal ends it. The answers live in the accounts cache until sign-out; a failure keeps the last ones and never fails the sync.
 ## Game saves (backup and restore)
 
 Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex-app/src/saves.rs`. Screen: `ui/js/views/saves.js`, opened from Manage game; mock route `#page/<i>&saves` with `&savesnone`, `&saveslarge`, `&savesrun`, `&savesfail`.
