@@ -135,7 +135,7 @@ fn check(d: &Folder, o: &Opened) {
     assert!(o.addons.active_theme().is_some());
     let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(d.0.join("addons/.data/dev.hex.random-game.json")).unwrap()).unwrap();
     assert_eq!(kept["k"]["a"], 1);
-    assert_eq!(crate::profiles::view(&d.0).iter().map(|p| (p.name.as_str(), p.active)).last(), Some(("Second", false)));
+    assert_eq!(crate::profiles::view(&d.0).iter().map(|p| (p.name.as_str(), p.active)).next_back(), Some(("Second", false)));
 }
 
 #[test]
