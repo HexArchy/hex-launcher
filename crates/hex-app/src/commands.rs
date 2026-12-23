@@ -646,7 +646,8 @@ pub fn get_prepare_state(app: AppHandle) -> PrepareState {
 }
 
 /// Problems found while the data files were opened (a damaged file that was restored from its backup, or reset).
-/// `kind` is `restored` or `reset`; `file` is the file name only, so the UI can show a plain sentence.
+/// `kind` is `restored` or `reset`; `file` is the file name only, so the UI can show a plain sentence. After a cut-off restore of a
+/// backup: `undone` or `undoLost`, and `file` is the folder with the files that were taken out of use, below the data folder.
 #[derive(serde::Serialize)]
 pub struct DataNotice {
     pub kind: String,
@@ -656,6 +657,7 @@ pub struct DataNotice {
 #[tauri::command(async)]
 pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>> {
     let st = state.store.lock().map_err(err)?;
+    let recovered = crate::backup::recovery_notice().map(|(kind, file)| DataNotice { kind: kind.into(), file });
     Ok(st
         .open_warnings()
         .iter()
@@ -670,6 +672,7 @@ pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>
                 .unwrap_or_default();
             DataNotice { kind: kind.into(), file }
         })
+        .chain(recovered)
         .collect())
 }
 
