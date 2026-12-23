@@ -51,9 +51,21 @@ pub fn title_id(cmd: &str) -> Option<String> {
     (!id.is_empty() && id != "launcher").then_some(id)
 }
 
+/// An entry of a Rockstar game that names no title id: Hex cannot tell which game it is.
+fn without_id(u: &Uninstall) -> bool {
+    let has = |v: &Option<String>, what: &str| v.as_deref().is_some_and(|v| v.to_ascii_lowercase().contains(what));
+    // Steam's entries of these games have the same publisher; the launcher and its parts are no games
+    let ours = has(&u.uninstall, "\\launcher.exe") || has(&u.uninstall, "\\uninstall.exe");
+    ours && has(&u.publisher, "rockstar") && !u.name.starts_with("Rockstar Games ") && u.uninstall.as_deref().and_then(title_id).is_none()
+}
+
 /// `exists` answers for files and folders alike.
 pub fn games(uninstall: &[Uninstall], exists: impl Fn(&Path) -> bool) -> Vec<ScannedGame> {
     let mut out: Vec<ScannedGame> = Vec::new();
+    match uninstall.iter().filter(|u| without_id(u)).count() {
+        0 => {}
+        n => report::problem("registry entries of Rockstar games", format!("{n} without a title id")),
+    }
     for u in uninstall {
         let Some(id) = u.uninstall.as_deref().and_then(title_id) else { continue };
         let known = TITLES.iter().find(|(i, _)| *i == id).map(|(_, t)| *t);
@@ -163,6 +175,20 @@ mod tests {
         let got: Vec<(String, &str)> = g.iter().map(|g| (g.id(), g.title.as_str())).collect();
         assert_eq!(got, [("rockstar:rdr2".to_string(), "Red Dead Redemption 2"), ("rockstar:newgame".to_string(), "Some New Game")]);
         assert_eq!(g[0].install_dir, Some(win_path(r"D:\Rockstar\Red Dead Redemption 2")));
+    }
+
+    #[test]
+    fn an_entry_without_an_id_is_a_problem() {
+        let with = |name: &str, cmd: &str| Uninstall { uninstall: Some(cmd.into()), ..u(name, "x", r"D:\R", "Rockstar Games") };
+        let fine = [
+            with("Rockstar Games Launcher", r"C:\Program Files\Rockstar Games\Launcher\uninstall.exe"),
+            with("Rockstar Games Social Club", r"C:\Program Files\Rockstar Games\Social Club\uninstallRGSCRedistributable.exe"),
+            with("Grand Theft Auto V", r#""C:\Steam\steam.exe" steam://uninstall/271590"#),
+            u("Red Dead Redemption 2", "rdr2", r"D:\R", "Rockstar Games"),
+        ];
+        assert!(report::problems_of(|| drop(games(&fine, |_| false))).is_empty());
+        let odd = [with("Red Dead Redemption 2", r#""C:\R\Launcher.exe" -enableFullMode -remove=rdr2"#)];
+        assert_eq!(report::problems_of(|| drop(games(&odd, |_| true))), ["registry entries of Rockstar games: 1 without a title id"]);
     }
 
     #[test]

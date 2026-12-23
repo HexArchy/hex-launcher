@@ -249,7 +249,8 @@ pub trait StoreLocator: Send + Sync {
     /// `Ok(None)` = not installed.
     fn locate(&self) -> Result<Option<StoreInstall>>;
     /// Installed games. Stores whose library is read by hex-sources (Steam, Epic) answer `Unsupported(NotImplemented)` here.
-    fn games(&self) -> Result<Vec<ExternalGame>> {
+    /// `problem` hears of every file that is there and cannot be used: its name and why, without a game in it.
+    fn games(&self, _problem: &mut dyn FnMut(&str, &str)) -> Result<Vec<ExternalGame>> {
         Err(crate::PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented))
     }
 }

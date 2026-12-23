@@ -23,7 +23,19 @@ impl ItchSource {
         ItchSource { hex: Some(p) }
     }
     fn hex(&self) -> HexLibrary {
-        self.hex.as_deref().map(HexLibrary::read).unwrap_or_default()
+        self.hex.as_deref().and_then(|p| usable("itch/library.json (Hex's own)", p)).unwrap_or_default()
+    }
+}
+
+/// A JSON file that is there and cannot be used is a problem; one that was never written is not.
+fn usable<T: serde::de::DeserializeOwned>(what: &str, p: &Path) -> Option<T> {
+    match crate::util::read_text(p) {
+        Ok(t) => serde_json::from_str(&t).map_err(|_| report::problem(what, "unknown format")).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            report::unreadable(what, &e);
+            None
+        }
     }
 }
 
@@ -155,8 +167,16 @@ fn db_files() -> Vec<PathBuf> {
 
 /// `<base>\app-<current>\itch.exe`, the version named by itch's `state.json`.
 fn exe_in(base: &Path) -> Option<PathBuf> {
-    let state: serde_json::Value = serde_json::from_str(&crate::util::read_text(&base.join("state.json")).ok()?).ok()?;
-    let v = state.get("current")?.as_str().filter(|v| !v.is_empty() && !v.contains(['/', '\\']))?;
+    const FILE: &str = "state.json (the itch app)";
+    let state: serde_json::Value = usable(FILE, &base.join("state.json"))?;
+    let Some(v) = state["current"].as_str().filter(|v| !v.contains(['/', '\\'])) else {
+        report::problem(FILE, "unknown format");
+        return None;
+    };
+    // empty: set up and never finished, or taken away again
+    if v.is_empty() {
+        return None;
+    }
     Some(base.join(format!("app-{v}")).join("itch.exe")).filter(|p| p.is_file())
 }
 
@@ -352,6 +372,23 @@ impl ItchSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_of_the_app_and_of_hex_that_cannot_be_used() {
+        let d = std::env::temp_dir().join(format!("hex-itch-json-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let hex = ItchSource::with_hex_library(d.join("library.json"));
+        let told = || report::problems_of(|| drop((hex.hex(), exe_in(&d))));
+        assert!(told().is_empty(), "never used");
+        std::fs::write(d.join("library.json"), r#"{"signedIn":true}"#).unwrap();
+        std::fs::write(d.join("state.json"), r#"{"current":""}"#).unwrap();
+        assert!(told().is_empty() && hex.hex().signed_in);
+        std::fs::write(d.join("library.json"), "{").unwrap();
+        std::fs::write(d.join("state.json"), r#"{"version":2}"#).unwrap();
+        assert_eq!(told(), ["itch/library.json (Hex's own): unknown format", "state.json (the itch app): unknown format"]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     fn fixture(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join(name)

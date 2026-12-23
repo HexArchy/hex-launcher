@@ -174,10 +174,19 @@ pub fn split_settings_name(file: &str) -> Option<(String, String)> {
 
 pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
     let mut out = Vec::new();
-    let Ok(rd) = std::fs::read_dir(meta) else { return out };
+    const FILES: &str = "Metadata/*/*.product_settings.yaml";
+    let open = |p: &Path| {
+        // no such folder: no Riot game was ever installed
+        std::fs::read_dir(p).map_err(|e| {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                report::unreadable(FILES, &e);
+            }
+        })
+    };
+    let Ok(rd) = open(meta) else { return out };
     let (mut all, mut bad) = (0, 0);
     for d in rd.flatten().filter(|d| d.path().is_dir()) {
-        let Ok(files) = std::fs::read_dir(d.path()) else { continue };
+        let Ok(files) = open(&d.path()) else { continue };
         for f in files.flatten() {
             let name = f.file_name().to_string_lossy().to_string();
             let Some((product, patchline)) = split_settings_name(&name) else { continue };
@@ -204,7 +213,7 @@ pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
             out.push(g);
         }
     }
-    report::not_understood("Metadata/*/*.product_settings.yaml", bad, all);
+    report::not_understood(FILES, bad, all);
     out.sort_by(|a, b| a.native_id.cmp(&b.native_id));
     out
 }
@@ -377,6 +386,16 @@ impl LibrarySource for RiotSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreadable_metadata_folder_is_a_problem() {
+        let d = std::env::temp_dir().join(format!("hex-riot-meta-{}", std::process::id()));
+        assert!(report::problems_of(|| drop(scan_metadata(&d))).is_empty(), "no game was ever installed");
+        std::fs::write(&d, "a file in its place").unwrap();
+        let p = report::problems_of(|| drop(scan_metadata(&d)));
+        std::fs::remove_file(&d).unwrap();
+        assert!(p.len() == 1 && p[0].starts_with("Metadata/*/*.product_settings.yaml: cannot be read"), "{p:?}");
+    }
 
     #[test]
     fn other_records_of_installed_games() {

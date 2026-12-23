@@ -267,12 +267,12 @@ impl StoreLocator for FsLocator {
         Ok(locate_with(self.store, self.os, &self.home, self.xdg_config.as_deref(), |p| p.exists()))
     }
 
-    fn games(&self) -> Result<Vec<ExternalGame>> {
+    fn games(&self, problem: &mut dyn FnMut(&str, &str)) -> Result<Vec<ExternalGame>> {
         use crate::error::{Capability, PlatformError, Reason};
         let (root, client) = self.locate()?.map(|i| (i.root, i.client)).unwrap_or_default();
         match self.store {
-            StoreId::Heroic => Ok(root.map(|r| heroic::read_library(&r)).unwrap_or_default()),
-            StoreId::Lutris => Ok(lutris::installed_games(root.as_deref(), client.as_deref())),
+            StoreId::Heroic => Ok(root.map(|r| heroic::read_library(&r, problem)).unwrap_or_default()),
+            StoreId::Lutris => Ok(lutris::installed_games(root.as_deref(), client.as_deref(), problem)),
             // Steam and Epic libraries are read by hex-sources.
             _ => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented)),
         }
