@@ -26,6 +26,7 @@ pub mod thirdparty;
 pub mod ubisoft;
 pub mod util;
 pub mod vdf;
+pub mod xbox;
 
 pub use util::normalize_title;
 
@@ -42,6 +43,7 @@ pub use rockstar::RockstarSource;
 pub use steam::{is_non_game_name, SteamSource};
 pub use thirdparty::ThirdPartySource;
 pub use ubisoft::UbisoftSource;
+pub use xbox::XboxSource;
 
 /// All built-in adapters, in launcher-bar order. (Source::Custom has no adapter: the store owns it.)
 pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
@@ -75,6 +77,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(GogSource::new()),
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
+        Box::new(XboxSource::new()),
         Box::new(ItchSource),
         Box::new(AmazonSource),
         Box::new(RockstarSource),
@@ -159,6 +162,7 @@ mod tests {
                 Source::Gog,
                 Source::BattleNet,
                 Source::Ubisoft,
+                Source::Xbox,
                 Source::Itch,
                 Source::Amazon,
                 Source::Rockstar,

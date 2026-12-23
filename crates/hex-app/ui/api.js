@@ -416,6 +416,11 @@ export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
 }
 
+/** Subscribe to `library-save` (payload: { ok }): library changes cannot be written to the disk (full, read-only), or can again. */
+export async function onLibrarySave(fn) {
+  return (await getBackend()).listen('library-save', (e) => fn(e.payload));
+}
+
 /** Subscribe to `saves-changed` (payload: { id }): a backup or restore of that game ended, also an automatic one. */
 export async function onSavesChanged(fn) {
   return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));

@@ -102,7 +102,7 @@ export function mountStorage(root) {
       const how = await api.storageRemove(g.id);
       waiting.set(g.id, { title: g.title, drive: g.drive });
       const app = sourceApp(g.source);
-      toast(how === 'direct' ? t('uninstall.steam', { t: g.title }) : how === 'page' ? t('uninstall.page', { t: g.title, app }) : t('dsk.openedApp', { t: g.title, app }), 5000);
+      toast(how === 'direct' ? t('uninstall.steam', { t: g.title }) : how === 'page' && g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : how === 'page' ? t('uninstall.page', { t: g.title, app }) : t('dsk.openedApp', { t: g.title, app }), 5000);
       load();
     } catch (e) { console.error(e); toast(t(state.running[g.id] ? 'dsk.isRunning' : 'uninstall.fail', { t: g.title })); }
   }

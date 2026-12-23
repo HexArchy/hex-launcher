@@ -113,6 +113,7 @@ const ru = {
   'toast.fav': '«{t}» в избранном', 'toast.unfav': '«{t}» убрана из избранного',
   'notice.restored': 'Файл данных «{f}» был повреждён и восстановлен из резервной копии. Повреждённая копия сохранена рядом.', 'notice.reset': 'Файл данных «{f}» был повреждён и начат заново. Повреждённая копия сохранена рядом (.corrupt).',
   'toast.refreshed': 'Библиотека обновлена', 'toast.refreshFail': 'Не удалось обновить библиотеку', 'toast.saveFail': 'Не удалось сохранить настройки',
+  'toast.libSaveFail': 'Изменения не записываются на диск: проверьте свободное место. Пока Hex Launcher открыт, они не потеряются', 'toast.libSaved': 'Изменения библиотеки сохранены',
   'toast.compFail': 'Не удалось загрузить компонент', 'fatal': 'Не удалось запустить интерфейс:',
   // launchers
   'src.custom': 'Свои игры', 'src.customShort': 'Свои', 'app.custom': 'лаунчер',
@@ -331,6 +332,7 @@ const ru = {
   'lo.loadFail': 'Не удалось получить параметры запуска',
   'verify.steam': 'Steam проверяет файлы «{t}»', 'verify.page': 'Открыл «{t}» в {app}: проверка файлов в меню игры', 'verify.fail': 'Не удалось запустить проверку файлов',
   'uninstall.ask': 'Удалить «{t}»? Лаунчер попросит подтверждение.', 'uninstall.do': 'Удалить игру', 'uninstall.steam': 'Steam спросит подтверждение: «{t}»',
+  'uninstall.askWin': 'Удалить «{t}»? Откроются параметры Windows.', 'uninstall.win': 'Открыл «{t}» в параметрах Windows: нажмите там «Удалить»', 'mg.uninstallWin': 'Откроет страницу игры в параметрах Windows',
   'uninstall.page': 'Открыл «{t}» в {app}: удаление в меню игры', 'uninstall.fail': 'Не удалось запустить удаление',
   // statistics
   'stats.title': 'Статистика', 'set.cat.stats': 'Статистика', 'set.cat.statsHint': 'Сколько вы играли: день, неделя и каждый месяц отдельно',
@@ -441,7 +443,7 @@ const ru = {
   'mcp.ask': '«{client}» просит запустить «{game}»', 'mcp.once': 'Запустить', 'mcp.always': 'Разрешить «{client}» на 24 часа', 'mcp.deny': 'Не запускать',
   'set.f.conn': 'Аккаунт подключён', 'set.f.viaKey': 'Видно по вашему ключу Steam Web API', 'set.f.notConn': 'Аккаунт не подключён', 'set.f.xboxIn': 'Войти в Xbox', 'set.f.xboxOut': 'Выйти из Xbox', 'set.f.xboxOutAsk': 'Выйти из Xbox? Друзья Xbox пропадут из списка.',
   'wz.f.key': 'Использовать мой ключ Steam', 'wz.f.keyHint': 'Для друзей со скрытым профилем, без входа в Steam. Ключ остаётся на этом ПК', 'wz.f.keySet': 'Ключ задан: друзья читаются по нему, даже при скрытом профиле', 'wz.f.keyEnter': 'Ввести', 'wz.f.keyChange': 'Изменить', 'wz.f.keyHow': 'Как получить ключ', 'set.f.steamNeed': 'Нужен вход для друзей',
-  'set.f.linked': 'Объединённые профили: {n}', 'set.f.open': 'Открыть друзей', 'set.f.xboxNote': 'Вход в Xbox нужен только для друзей: игр Xbox Hex не показывает.',
+  'set.f.linked': 'Объединённые профили: {n}', 'set.f.open': 'Открыть друзей', 'set.f.xboxNote': 'Вход в Xbox нужен только для друзей: установленные игры Xbox видны и без него.',
   // game menu (short) and "Управление игрой"
   'menu.statusColl': 'Статус и коллекции', 'menu.manage': 'Управление игрой…',
   'mg.title': 'Управление игрой', 'mg.launch': 'Запуск', 'mg.args': 'Аргументы запуска', 'mg.argsHint': 'Например -windowed. Передаются игре при каждом запуске из Hex',
@@ -651,6 +653,7 @@ const en = {
   'toast.fav': '"{t}" added to favourites', 'toast.unfav': '"{t}" removed from favourites',
   'notice.restored': 'The data file "{f}" was damaged and restored from its backup. The damaged copy was kept next to it.', 'notice.reset': 'The data file "{f}" was damaged and started afresh. The damaged copy was kept next to it (.corrupt).',
   'toast.refreshed': 'Library updated', 'toast.refreshFail': 'Could not refresh the library', 'toast.saveFail': 'Could not save settings',
+  'toast.libSaveFail': 'Changes cannot be written to the disk: check the free space. They are kept while Hex Launcher is open', 'toast.libSaved': 'Library changes saved',
   'toast.compFail': 'Could not download the component', 'fatal': 'The interface could not start:',
   'src.custom': 'My games', 'src.customShort': 'Mine', 'app.custom': 'the launcher',
   'wz.q.noVulkan': 'Vulkan was not found on this computer, so the neural network cannot run.', 'wz.r.offline': 'No internet connection: pictures will be fetched later, once it is back.', 'wz.r.error': 'Not everything worked: {e}',
@@ -867,6 +870,7 @@ const en = {
   'lo.loadFail': 'Could not read the launch options',
   'verify.steam': 'Steam is verifying the files of "{t}"', 'verify.page': 'Opened "{t}" in {app}: verify files is in the game menu', 'verify.fail': 'Could not start the file check',
   'uninstall.ask': 'Uninstall "{t}"? The launcher will ask you to confirm.', 'uninstall.do': 'Uninstall', 'uninstall.steam': 'Steam will ask you to confirm: "{t}"',
+  'uninstall.askWin': 'Uninstall "{t}"? Windows settings will open.', 'uninstall.win': 'Opened "{t}" in Windows settings: press Uninstall there', 'mg.uninstallWin': 'Opens the game in Windows settings',
   'uninstall.page': 'Opened "{t}" in {app}: uninstall is in the game menu', 'uninstall.fail': 'Could not start the uninstall',
   // statistics
   'stats.title': 'Statistics', 'set.cat.stats': 'Statistics', 'set.cat.statsHint': 'How much you played: day, week and every month on its own',
@@ -977,7 +981,7 @@ const en = {
   'mcp.ask': '"{client}" asks to start "{game}"', 'mcp.once': 'Start', 'mcp.always': 'Allow "{client}" for 24 hours', 'mcp.deny': 'Do not start',
   'set.f.conn': 'Account connected', 'set.f.viaKey': 'Seen through your Steam Web API key', 'set.f.notConn': 'Account not connected', 'set.f.xboxIn': 'Sign in to Xbox', 'set.f.xboxOut': 'Sign out of Xbox', 'set.f.xboxOutAsk': 'Sign out of Xbox? Xbox friends will leave the list.',
   'wz.f.key': 'Use my Steam key', 'wz.f.keyHint': 'For friends with hidden profiles, no Steam sign-in needed. The key stays on this PC', 'wz.f.keySet': 'Key set: friends are read with it, even with a hidden profile', 'wz.f.keyEnter': 'Enter', 'wz.f.keyChange': 'Change', 'wz.f.keyHow': 'How to get a key', 'set.f.steamNeed': 'Sign-in needed for friends',
-  'set.f.linked': 'Joined profiles: {n}', 'set.f.open': 'Open friends', 'set.f.xboxNote': 'The Xbox sign-in is used only for friends: Hex does not show Xbox games.',
+  'set.f.linked': 'Joined profiles: {n}', 'set.f.open': 'Open friends', 'set.f.xboxNote': 'The Xbox sign-in is used only for friends: installed Xbox games show without it.',
   // game menu (short) and "Manage game"
   'menu.statusColl': 'Status and collections', 'menu.manage': 'Manage game…',
   'mg.title': 'Manage game', 'mg.launch': 'Launch', 'mg.args': 'Launch arguments', 'mg.argsHint': 'For example -windowed. Passed to the game on every start from Hex',

@@ -5,7 +5,7 @@
 //! Sizes come from the launchers (`hex_store::diskuse`); missing ones are measured by one idle-priority thread that waits while a
 //! game runs and stops when the screen is left.
 
-use crate::launchopts::{manage_uri, Manage};
+use crate::launchopts::{manage_cmd, Manage};
 use crate::state::AppState;
 use hex_core::{Game, LibrarySource, Source};
 use hex_platform::drives::{detached_root, drive_for, path_key, short_name};
@@ -195,7 +195,7 @@ fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens:
     if !ready || matches!(g.source, Source::Custom | Source::Thirdparty) {
         return "none";
     }
-    if manage_uri(g.source, g.native_id(), Manage::Uninstall).is_some() {
+    if manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some() {
         return if g.source == Source::Steam { "direct" } else { "page" };
     }
     let can = *opens.entry(g.source).or_insert_with(|| sources.iter().any(|s| s.id() == g.source && s.open_launcher_cmd().is_ok()));

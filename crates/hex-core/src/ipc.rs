@@ -177,7 +177,7 @@ mod tests {
             vec![g(Source::Steam, "1", true, false), g(Source::Steam, "2", false, false), g(Source::Steam, "3", true, true), g(Source::Epic, "a", true, false)];
         let det = vec![(Source::Steam, LauncherInfo { installed: true, exe: None })];
         let s = summarize_launchers(&games, &det);
-        assert_eq!(s.len(), 7);
+        assert_eq!(s.len(), 8);
         assert_eq!(s[0].source, Source::Steam);
         assert_eq!((s[0].game_count, s[0].installed_count, s[0].installed), (2, 1, true));
         assert_eq!((s[1].game_count, s[1].installed), (1, false));

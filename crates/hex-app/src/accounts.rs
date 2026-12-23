@@ -740,6 +740,7 @@ fn parse_store(s: Source) -> Result<Source, String> {
     if matches!(
         s,
         Source::Custom
+            | Source::Xbox
             | Source::Hydra
             | Source::Thirdparty
             | Source::Heroic

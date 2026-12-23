@@ -70,10 +70,14 @@ impl ProfilesFile {
 }
 
 pub fn load(base: &Path) -> ProfilesFile {
-    match persist::read_json_lenient::<ProfilesFile>(&file(base)) {
-        Ok((Some(f), _)) => f.healed(),
-        _ => ProfilesFile::default(),
-    }
+    load_to_change(base).unwrap_or_default()
+}
+
+/// The list for a change that writes it back: a file that is there but cannot be read (held by another program, a newer build)
+/// is an error, never an empty list that would then replace every profile.
+fn load_to_change(base: &Path) -> Result<ProfilesFile, String> {
+    let (f, _) = persist::read_json_or_backup::<ProfilesFile>(&file(base)).map_err(|e| e.to_string())?;
+    Ok(f.map(ProfilesFile::healed).unwrap_or_default())
 }
 
 fn save(base: &Path, f: &ProfilesFile) -> Result<(), String> {
@@ -110,7 +114,7 @@ pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
     if name.is_empty() {
         return Err("empty profile name".into());
     }
-    let mut f = load(base);
+    let mut f = load_to_change(base)?;
     if f.list.len() >= MAX_PROFILES {
         return Err("too many profiles".into());
     }
@@ -130,7 +134,7 @@ pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
 
 /// Deletes a profile and its folder. The default and the active profile cannot be deleted.
 pub fn delete(base: &Path, id: &str) -> Result<(), String> {
-    let mut f = load(base);
+    let mut f = load_to_change(base)?;
     if id == DEFAULT_ID {
         return Err("the main profile cannot be deleted".into());
     }
@@ -152,7 +156,7 @@ pub fn delete(base: &Path, id: &str) -> Result<(), String> {
 
 /// Makes a profile the active one (takes effect after a restart).
 pub fn set_active(base: &Path, id: &str) -> Result<(), String> {
-    let mut f = load(base);
+    let mut f = load_to_change(base)?;
     if !f.list.iter().any(|p| p.id == id) {
         return Err("unknown profile".into());
     }
@@ -199,6 +203,18 @@ mod tests {
         assert!(!root_of(&d, &id).exists());
         assert_eq!(view(&d).len(), 1);
         assert!(set_active(&d, "nope").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_unreadable_list_is_never_replaced() {
+        let d = tmp("unreadable");
+        create(&d, "Аня", 1000).unwrap();
+        let newer = std::fs::read_to_string(file(&d)).unwrap().replace("\"schemaVersion\": 1", "\"schemaVersion\": 99");
+        std::fs::write(file(&d), &newer).unwrap();
+        assert!(create(&d, "Петя", 2000).is_err());
+        assert!(set_active(&d, DEFAULT_ID).is_err());
+        assert_eq!(std::fs::read_to_string(file(&d)).unwrap(), newer);
         let _ = std::fs::remove_dir_all(&d);
     }
 

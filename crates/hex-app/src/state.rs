@@ -102,7 +102,10 @@ impl LaunchSink for Sink {
     fn session(&self, game_id: &str, session: Session) {
         crate::diag::note(&format!("game {game_id}: session {} s recorded", session.secs));
         if let Ok(mut st) = self.store.lock() {
-            let _ = st.record_session(game_id, session);
+            // not written: it stays in the journal, and the flusher tries the library again
+            if let Err(e) = self.open.record(&mut st, game_id, session) {
+                crate::diag::step(&format!("session of {game_id} not saved yet: {e}"));
+            }
         }
         let _ = crate::commands::emit_library_changed(&self.app);
         crate::trophies::on_session_end(&self.app, game_id);
@@ -126,16 +129,17 @@ impl AppState {
         // the active profile's folder (the default profile is the data root itself)
         let base = Paths::default_root();
         let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
-        start_library_flusher(&store);
-        // a crash or a power cut while a game ran left its session in the journal
+        // a crash or a power cut while a game ran left its session in the journal; before the flusher, which may save the library
         let open = {
             let mut st = store.lock().map_err(|_| "store lock")?;
             let open = hex_store::playlog::OpenSessions::new(&st.paths().root);
-            for (id, s) in open.recover(&mut st) {
-                crate::diag::note(&format!("game {id}: session {} s recovered after an unclean exit", s.secs));
+            match open.recover(&mut st) {
+                Ok(v) => v.iter().for_each(|(id, s)| crate::diag::note(&format!("game {id}: session {} s recovered after an unclean exit", s.secs))),
+                Err(e) => crate::diag::step(&format!("interrupted play sessions not saved yet: {e}")),
             }
             open
         };
+        start_library_flusher(&app, &store);
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone(), open });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
         let dry_run = crate::devenv::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
@@ -197,16 +201,43 @@ impl AppState {
 
 /// Favourite, hidden, status and collection clicks only mark the library dirty; this thread writes them about once a second,
 /// so a burst of clicks is one write. The exit path flushes too ([`crate::sysmod::shutdown_cleanup`]).
-fn start_library_flusher(store: &Arc<Mutex<Store>>) {
+/// The click itself has long answered "done", so a disk that refuses the write is told to the user here (`library-save`), once
+/// per trouble; the retries slow down so a full disk is not hammered and the log not flooded.
+fn start_library_flusher(app: &AppHandle, store: &Arc<Mutex<Store>>) {
     let weak = Arc::downgrade(store);
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(1));
-        let Some(store) = weak.upgrade() else { return };
-        let Ok(st) = store.lock() else { return };
-        if let Err(e) = st.flush() {
-            crate::diag::step(&format!("library save failed: {e}"));
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut failed = 0u32;
+        loop {
+            std::thread::sleep(flush_pause(failed));
+            let Some(store) = weak.upgrade() else { return };
+            let r = match store.lock() {
+                Ok(st) => st.flush().map(|_| ()),
+                Err(_) => return,
+            };
+            match r {
+                Ok(()) if failed == 0 => {}
+                Ok(()) => {
+                    failed = 0;
+                    crate::diag::step("library saved again");
+                    let _ = app.emit("library-save", serde_json::json!({ "ok": true }));
+                }
+                Err(e) => {
+                    failed = failed.saturating_add(1);
+                    // the first try can hit a passing lock (antivirus, backup): the second one in a row is trouble
+                    if failed == 2 {
+                        crate::diag::step(&format!("library save failed: {e}"));
+                        let _ = app.emit("library-save", serde_json::json!({ "ok": false }));
+                    }
+                }
+            }
         }
     });
+}
+
+/// Pause before the next flush after `failed` failures in a row.
+fn flush_pause(failed: u32) -> Duration {
+    Duration::from_secs((1u64 << failed.min(5)).min(30))
 }
 
 /// Background pass: high-resolution Steam art (local librarycache first, then the Steam image CDN).

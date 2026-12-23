@@ -8,8 +8,8 @@ use crate::{persist, Store, StoreError};
 use hex_core::Session;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub const DAY: i64 = 86_400;
 /// Sessions kept per game. Above it the older half is merged to one entry per day, then the oldest go.
@@ -70,63 +70,137 @@ pub fn split_days(s: Session, tz_min: i32) -> Vec<DayPart> {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
-struct OpenFile {
-    #[serde(default)]
+#[serde(default)]
+struct Journal {
+    /// Games running now, each with how far it has got.
     open: BTreeMap<String, Session>,
+    /// Ended, but not known to be in `library.json` (the disk refused it).
+    unsaved: Vec<(String, Session)>,
+    /// What the last run left could not be read (another program holds the file, a newer build wrote it): it must not be overwritten.
+    #[serde(skip)]
+    unread: bool,
+}
+
+/// `live-sessions.json`: the same journal of builds between 0.4.9 and this one. Only read, so nothing is lost or counted twice.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct OldJournal {
+    sessions: BTreeMap<String, Session>,
 }
 
 /// The journal of running games (`open-sessions.json` in the profile's data folder).
 pub struct OpenSessions {
     path: PathBuf,
-    open: Mutex<BTreeMap<String, Session>>,
+    old: PathBuf,
+    journal: Mutex<Journal>,
 }
 
 impl OpenSessions {
-    pub fn new(root: &std::path::Path) -> OpenSessions {
-        OpenSessions { path: root.join("open-sessions.json"), open: Mutex::default() }
+    /// Call [`OpenSessions::recover`] before the first game is tracked.
+    pub fn new(root: &Path) -> OpenSessions {
+        OpenSessions { path: root.join("open-sessions.json"), old: root.join("live-sessions.json"), journal: Mutex::default() }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Journal> {
+        self.journal.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Notes how far a running game has got; `None` when it has ended. Best effort: a failed write only costs crash recovery.
     pub fn set(&self, id: &str, session: Option<Session>) {
-        let mut g = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        let mut j = self.lock();
         let changed = match session {
-            Some(s) => g.insert(id.to_string(), s) != Some(s),
-            None => g.remove(id).is_some(),
+            Some(s) => j.open.insert(id.to_string(), s) != Some(s),
+            None => j.open.remove(id).is_some(),
         };
-        if !changed {
-            return;
-        }
-        if g.is_empty() {
-            self.clear();
-        } else {
-            let _ = persist::write_json_atomic(&self.path, &OpenFile { open: g.clone() });
+        if changed {
+            self.write(&mut j);
         }
     }
 
-    fn clear(&self) {
-        let _ = std::fs::remove_file(&self.path);
-        let _ = std::fs::remove_file(persist::backup_path(&self.path));
+    /// Puts a finished session into the library. It leaves the journal only when the library is on disk.
+    pub fn record(&self, store: &mut Store, id: &str, session: Session) -> Result<(), StoreError> {
+        let mut j = self.lock();
+        j.open.remove(id);
+        j.unsaved.push((id.to_string(), session));
+        // first the final form: a crash between the two writes then leaves exactly the session the library has
+        self.write(&mut j);
+        let r = store.record_session(id, session);
+        match &r {
+            // the whole library was written, with every earlier session that had to wait
+            Ok(()) => j.unsaved.retain(|(id, s)| !store.has_session(id, *s)),
+            Err(StoreError::UnknownGame(_)) => j.unsaved.retain(|x| x.0 != id),
+            Err(_) => return r,
+        }
+        self.write(&mut j);
+        r
+    }
+
+    fn write(&self, j: &mut Journal) {
+        if j.unread {
+            let Ok((left, _)) = persist::read_json_lenient::<Journal>(&self.path) else { return };
+            let left = left.unwrap_or_default();
+            j.unsaved.extend(left.open.into_iter().chain(left.unsaved));
+            j.unread = false;
+        }
+        if j.open.is_empty() && j.unsaved.is_empty() {
+            clear(&self.path);
+        } else {
+            let _ = persist::write_json_atomic(&self.path, j);
+        }
     }
 
     /// Records what a crash left open. Call once at start, before any game is tracked. Running it twice adds nothing: a session
-    /// that is already in the log (the crash came between the two writes) is recognised by its start.
-    pub fn recover(&self, store: &mut Store) -> Vec<(String, Session)> {
-        let Ok((Some(file), _)) = persist::read_json_lenient::<OpenFile>(&self.path) else { return Vec::new() };
+    /// that is already in the log is recognised. After an error the sessions count in this run and the journal stays for the next.
+    pub fn recover(&self, store: &mut Store) -> Result<Vec<(String, Session)>, StoreError> {
+        let mut j = self.lock();
+        let (mut left, mut error) = (Vec::new(), None);
+        match persist::read_json_lenient::<Journal>(&self.path) {
+            Ok((f, _)) => left.extend(f.into_iter().flat_map(|f| f.open.into_iter().chain(f.unsaved))),
+            Err(e) => (j.unread, error) = (true, Some(e)),
+        }
+        let old = persist::read_json_lenient::<OldJournal>(&self.old);
+        let old_read = old.is_ok();
+        match old {
+            Ok((f, _)) => left.extend(f.into_iter().flat_map(|f| f.sessions)),
+            Err(e) => error = Some(e),
+        }
+        left.retain(|(_, s)| s.start > 0 && (MIN_RECOVERED..=MAX_RECOVERED).contains(&s.secs));
+        // of two notes of one session the longer counts
+        left.sort_by_key(|(_, s)| std::cmp::Reverse(s.secs));
         let mut done = Vec::new();
-        for (id, s) in file.open {
-            if s.start <= 0 || !(MIN_RECOVERED..=MAX_RECOVERED).contains(&s.secs) || store.has_session_at(&id, s.start) {
+        for (id, s) in left {
+            if store.has_session(&id, s) {
                 continue;
             }
             match store.record_session(&id, s) {
-                Ok(()) => done.push((id, s)),
-                Err(StoreError::UnknownGame(_)) => {}
-                // the library could not be written: keep the journal, the next start tries again
-                Err(_) => return done,
+                Ok(()) => j.unsaved.clear(),
+                Err(StoreError::UnknownGame(_)) => continue, // a game added by hand and removed since
+                Err(e) => {
+                    j.unsaved.push((id.clone(), s));
+                    error = Some(e);
+                }
             }
+            done.push((id, s));
         }
-        self.clear();
-        done
+        if !j.unsaved.is_empty() {
+            return Err(error.unwrap_or_else(|| std::io::Error::other("library not written").into()));
+        }
+        if !j.unread {
+            clear(&self.path);
+        }
+        if old_read {
+            clear(&self.old);
+        }
+        if let Some(e) = error.filter(|_| j.unread || !old_read) {
+            return Err(e);
+        }
+        Ok(done)
     }
+}
+
+fn clear(path: &Path) {
+    let _ = std::fs::remove_file(path);
+    let _ = std::fs::remove_file(persist::backup_path(path));
 }
 
 /// One session, or the part of it that was played on this day.
@@ -216,7 +290,7 @@ mod tests {
         (d.clone(), open(&d))
     }
 
-    fn open(d: &std::path::Path) -> Store {
+    fn open(d: &Path) -> Store {
         let mut st = Store::open(Paths::new(d)).unwrap();
         st.apply_scan(vec![hex_sources::ScanReport {
             source: Source::Steam,
@@ -263,15 +337,15 @@ mod tests {
         let j = OpenSessions::new(&d);
         j.set("steam:1", Some(s(1000, 0)));
         j.set("steam:1", Some(s(1000, 600)));
-        j.set("steam:404", Some(s(1000, 600)));
+        j.set("custom:404", Some(s(1000, 600)));
         drop((j, st)); // crash
         let mut st = open(&d);
-        assert_eq!(OpenSessions::new(&d).recover(&mut st), vec![("steam:1".to_string(), s(1000, 600))]);
+        assert_eq!(OpenSessions::new(&d).recover(&mut st).unwrap(), vec![("steam:1".to_string(), s(1000, 600))]);
         assert!(!d.join("open-sessions.json").exists() && !d.join("open-sessions.json.bak").exists());
-        assert!(OpenSessions::new(&d).recover(&mut st).is_empty());
+        assert!(OpenSessions::new(&d).recover(&mut st).unwrap().is_empty());
         // the crash came after the session was recorded, before the journal was cleared
         OpenSessions::new(&d).set("steam:1", Some(s(1000, 540)));
-        assert!(OpenSessions::new(&d).recover(&mut st).is_empty());
+        assert!(OpenSessions::new(&d).recover(&mut st).unwrap().is_empty());
         let g = open(&d).game("steam:1").unwrap();
         assert_eq!((g.playtime_secs, g.last_played), (600, Some(1000)));
         let _ = std::fs::remove_dir_all(&d);
@@ -288,10 +362,77 @@ mod tests {
         j.set("steam:2", None);
         assert!(!d.join("open-sessions.json").exists());
         std::fs::write(d.join("open-sessions.json"), b"{ not json").unwrap();
-        assert!(j.recover(&mut st).is_empty());
+        assert!(j.recover(&mut st).unwrap().is_empty());
         std::fs::write(d.join("open-sessions.json"), br#"{"schemaVersion":1,"open":{"steam:1":{"start":5,"secs":99999999999}}}"#).unwrap();
-        assert!(j.recover(&mut st).is_empty());
+        assert!(j.recover(&mut st).unwrap().is_empty());
         assert_eq!(st.game("steam:1").unwrap().playtime_secs, 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_journal_of_the_other_build_is_recovered_and_never_doubles_a_session() {
+        let (d, mut st) = store("other-build");
+        let old = d.join("live-sessions.json");
+        // both files know the same play, the other build's note is older; it alone knows a second game, gone from the scan
+        OpenSessions::new(&d).set("steam:1", Some(s(1000, 600)));
+        let text = br#"{"schemaVersion":1,"sessions":{"steam:1":{"start":1000,"secs":540},"epic:x":{"start":5000,"secs":300}}}"#;
+        std::fs::write(&old, text).unwrap();
+        assert_eq!(OpenSessions::new(&d).recover(&mut st).unwrap().len(), 2);
+        assert!(!old.exists() && !d.join("open-sessions.json").exists());
+        // it comes back (a restored backup), once with a start moved by a corrected clock
+        std::fs::write(&old, text).unwrap();
+        assert!(OpenSessions::new(&d).recover(&mut st).unwrap().is_empty());
+        std::fs::write(&old, br#"{"sessions":{"steam:1":{"start":1130,"secs":400}}}"#).unwrap();
+        assert!(OpenSessions::new(&d).recover(&mut st).unwrap().is_empty());
+        let st = open(&d);
+        assert_eq!((st.game("steam:1").unwrap().playtime_secs, st.all_sessions().len()), (600, 2));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_session_the_disk_refused_stays_in_the_journal_until_the_library_has_it() {
+        let (d, mut st) = store("refused");
+        let j = OpenSessions::new(&d);
+        // a folder in the way of library.json refuses every write to it
+        let lib = d.join("library.json");
+        let good = std::fs::read(&lib).unwrap();
+        std::fs::remove_file(&lib).unwrap();
+        std::fs::create_dir_all(lib.join("x")).unwrap();
+        j.set("steam:1", Some(s(1000, 60)));
+        assert!(j.record(&mut st, "steam:1", s(1000, 600)).is_err());
+        j.set("steam:1", None);
+        j.set("steam:1", Some(s(9000, 60))); // played again
+        j.set("steam:1", None);
+        drop((j, st)); // power cut before the flusher got through
+        std::fs::remove_dir_all(&lib).unwrap();
+        std::fs::write(&lib, &good).unwrap();
+        let mut st = open(&d);
+        let j = OpenSessions::new(&d);
+        assert_eq!(j.recover(&mut st).unwrap(), vec![("steam:1".to_string(), s(1000, 600))]);
+        // a normal end leaves no file
+        j.set("steam:1", Some(s(20_000, 60)));
+        j.record(&mut st, "steam:1", s(20_000, 90)).unwrap();
+        assert!(!d.join("open-sessions.json").exists());
+        assert_eq!(open(&d).game("steam:1").unwrap().playtime_secs, 690);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_journal_that_cannot_be_read_is_not_overwritten() {
+        let (d, mut st) = store("newer-journal");
+        let p = d.join("open-sessions.json");
+        let newer = br#"{"schemaVersion":99,"open":{"steam:1":{"start":5,"secs":600}}}"#;
+        std::fs::write(&p, newer).unwrap();
+        let j = OpenSessions::new(&d);
+        assert!(j.recover(&mut st).is_err());
+        j.set("steam:1", Some(s(1000, 60)));
+        j.record(&mut st, "steam:1", s(1000, 90)).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), newer);
+        // readable again: what was in it is carried along
+        std::fs::write(&p, br#"{"schemaVersion":1,"open":{"steam:1":{"start":5,"secs":600}}}"#).unwrap();
+        j.set("steam:1", Some(s(2000, 60)));
+        assert_eq!(OpenSessions::new(&d).recover(&mut st).unwrap().len(), 2);
+        assert_eq!(st.game("steam:1").unwrap().playtime_secs, 750);
         let _ = std::fs::remove_dir_all(&d);
     }
 

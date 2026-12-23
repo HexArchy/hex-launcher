@@ -13,6 +13,8 @@ pub enum Source {
     Gog,
     Ubisoft,
     BattleNet,
+    /// Xbox app, PC Game Pass and Microsoft Store games.
+    Xbox,
     Itch,
     Amazon,
     Rockstar,
@@ -30,7 +32,7 @@ pub enum Source {
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 16] = [
+    pub const ALL: [Source; 17] = [
         Source::Steam,
         Source::Epic,
         Source::Ea,
@@ -38,6 +40,7 @@ impl Source {
         Source::Gog,
         Source::BattleNet,
         Source::Ubisoft,
+        Source::Xbox,
         Source::Itch,
         Source::Amazon,
         Source::Rockstar,
@@ -59,6 +62,7 @@ impl Source {
             Source::Gog => "gog",
             Source::Ubisoft => "ubisoft",
             Source::BattleNet => "battlenet",
+            Source::Xbox => "xbox",
             Source::Itch => "itch",
             Source::Amazon => "amazon",
             Source::Rockstar => "rockstar",
@@ -85,6 +89,7 @@ impl Source {
             Source::Gog => "GOG",
             Source::Ubisoft => "Ubisoft",
             Source::BattleNet => "Battle.net",
+            Source::Xbox => "Xbox",
             Source::Itch => "itch.io",
             Source::Amazon => "Amazon Games",
             Source::Rockstar => "Rockstar",
