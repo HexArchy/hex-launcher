@@ -162,7 +162,7 @@ Same method and the same limits as the section above; 5000 games, CPU slowed fou
   import of its view brings it back into the start.** The modules are fetched one by one while the app is idle, 1.5 s after the first picture.
 * A hidden Library or Store is not redrawn on changes, only marked stale. The Library list is drawn once while idle; the search index is prepared then too.
 * The backdrop's `--tint` sat on `#app`. An inherited variable restyles everything below it, so it now sits on the info cards (high contrast keeps it on `#app`).
-* Not faster, within the noise of the runs: opening the game page (about 75-105 ms at 4x), Settings (first time 100-200, again 45-70), Store, Library; an arrow press at a fast pace on Home and
+* Not faster, within the noise of the runs: opening the game page (about 75-105 ms at 4x), Settings (first time 100-200, again 45-70), Store, Library; Library scroll (p95 50.0 / 33.5 -> 50.0 / 33.4 ms at 1x); an arrow press at a fast pace on Home and
   in the Library; the 1x start (232 / 300 -> 359 / 200 ms). Reading the scroll position once less per row step in `vgrid.js` changed nothing and was taken out again.
 * Soak: five screens and sixteen overlays opened and closed 48 times (300 games, reduced motion): listeners 882, live timers 1, intervals 2 throughout; nodes level at 7340 from
   cycle 20, JS heap at 6.1 MB from cycle 36. After the next merge, 24 cycles with eighteen overlays: listeners 937, nodes 6457 and heap 6.0 MB at the end. Menus and the system menu were not part of it.
