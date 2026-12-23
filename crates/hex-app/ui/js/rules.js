@@ -1,0 +1,58 @@
+// Library rules: one engine for the library filter and for smart collections (a filter saved under a name).
+// A rule set is an open map, stored as it is in library.json (docs/ARCHITECTURE.md, "Smart collections"). A rule this build does
+// not know, or whose value it can not read, is ignored when matching and kept when the collection is edited. No DOM, no state here.
+import { normalize } from './util.js';
+
+const str = (v) => typeof v === 'string' && v.trim() !== '';
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+/** { min?, max? } with at least one number and nothing else. */
+const range = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => (k === 'min' || k === 'max') && num(x));
+const within = (n, r) => n != null && (r.min == null || n >= r.min) && (r.max == null || n <= r.max);
+const STATUS = {
+  open: (s) => s !== 'done' && s !== 'dropped',
+  playing: (s) => s === 'playing', done: (s) => s === 'done', planned: (s) => s === 'planned', dropped: (s) => s === 'dropped',
+};
+const never = (g) => !g.lastPlayed && (g.playtimeSecs || 0) < 60;
+
+// rule -> [value is readable, (value, ctx) -> (game) -> bool]
+const RULES = {
+  source: [str, (v) => (g) => g.source === v],
+  genre: [num, (v, c) => (g) => (c.genres[g.id] || []).some((x) => x.id === v)],
+  status: [(v) => Object.hasOwn(STATUS, v), (v) => (g) => STATUS[v](g.status)],
+  collection: [str, (v) => (g) => (g.collections || []).includes(v)],
+  text: [str, (v) => { const q = normalize(v.trim()); return (g) => normalize(g.title).includes(q); }],
+  installed: [(v) => typeof v === 'boolean', (v) => (g) => !!g.installed === v],
+  favorite: [(v) => typeof v === 'boolean', (v) => (g) => !!g.favorite === v],
+  /** Main story, hours. */
+  timeToBeat: [range, (v, c) => (g) => within(c.hours[g.id], v)],
+  /** { never: true } | { withinDays: n } | { notForDays: n } (played, but not lately). */
+  played: [(v) => !!v && typeof v === 'object' && Object.keys(v).length === 1 && (v.never === true || num(v.withinDays) || num(v.notForDays)),
+    (v, c) => (v.never ? never : v.withinDays != null ? (g) => g.lastPlayed > c.now - v.withinDays * 86400 : (g) => !!g.lastPlayed && g.lastPlayed < c.now - v.notForDays * 86400)],
+  /** Size on disk, GB. */
+  size: [range, (v) => (g) => within(g.sizeBytes == null ? null : g.sizeBytes / 1024 ** 3, v)],
+};
+
+export const knows = (k, v) => Object.hasOwn(RULES, k) && RULES[k][0](v);
+
+/** One predicate for a rule set. `ctx`: { genres: id -> [{id}], hours: id -> n, now: unix seconds }. */
+export function matcher(rules, ctx) {
+  const tests = Object.entries(rules || {}).filter(([k, v]) => knows(k, v)).map(([k, v]) => RULES[k][1](v, ctx));
+  return (g) => tests.every((f) => f(g));
+}
+
+/** Splits stored rules into the ones this build can show and the rest, which has to be kept. */
+export function splitRules(rules) {
+  const known = {}, unknown = {};
+  for (const [k, v] of Object.entries(rules || {})) (knows(k, v) ? known : unknown)[k] = v;
+  return { known, unknown };
+}
+
+/** The rules behind the fields of the filter sheet (empty fields give no rule). */
+export function rulesOf(f) {
+  const r = {};
+  for (const k of Object.keys(RULES)) if (knows(k, f[k])) r[k] = k === 'text' ? f[k].trim() : f[k];
+  return r;
+}
+
+/** Rules that need data loaded besides the library itself. */
+export const needsData = (rules) => !!rules && (rules.genre != null || rules.timeToBeat != null);

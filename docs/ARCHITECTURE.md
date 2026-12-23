@@ -65,6 +65,11 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
+| `save_smart_collection` | `{id: string\|null, name, rules}` | `SmartCollection` (created or changed), emits `library-changed`; rejects with `name taken` when an ordinary or smart collection has the name |
+| `delete_smart_collection` | `{id}` | `null`, emits `library-changed` |
+| `update_games` | `{ids, change}`, `change` = `{kind:"favorite"\|"hidden", on}`, `{kind:"status", status: string\|null}` or `{kind:"collection", name, on}` (adding creates a missing collection) | `{token, count}`; one save and one `library-changed` for any number of games, unknown ids are skipped |
+| `undo_update_games` | `{token}` | number of games put back; only the newest `update_games` of this run, only the field it changed |
+| `library_hltb` | `{warm}` | `{enabled, hours: {[gameId]: number}}` main-story hours from the disk cache; `warm` also looks missing games up in the background, one in two minutes, only while the user's switch is on (then `genres-updated`) |
 | `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, lastPlayed, front, preferred`; the copy Play starts first) |
 | `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
 | `separate_copy` | `{id}` | `null`, emits `library-changed` (undoes a join, else splits a same-title copy off) |
@@ -180,6 +185,25 @@ Game image fields are absolute file paths. The UI converts them with `imgUrl(pat
 by a known game or inside `<data root>\covers`. Everything else is 403. `data:` URLs pass through unchanged (mock).
 A missing image (`null` or 404) must render a generated gradient tile with the title. `Game.heroes` lists every background candidate with its size (see "Art pipeline").
 All files below `<data root>\covers` are served, including every `heroes` entry.
+
+## Smart collections
+
+A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`) every time, so it updates itself. `LibraryPayload.smart` is
+`SmartCollection[]` = `{ id, name, rules }`; its Home row id is `smart:<id>`. Stored in `library.json` as
+`smartCollections: { "version": 1, "items": [...] }`. All rules must hold:
+
+| rule | value |
+|---|---|
+| `source`, `collection`, `text` | string (launcher id, ordinary collection name, part of the title) |
+| `genre` | Steam genre id |
+| `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
+| `installed`, `favorite` | boolean |
+| `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
+| `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
+
+Compatibility: a rule with an unknown name or an unreadable value is ignored when matching and written back unchanged on every edit (the sheet says
+so). Unknown item fields, unreadable items and a block of unknown shape are kept too; a block of unknown shape is never written to. New rules
+therefore need no version bump; bump `version` only when an existing rule changes its meaning.
 
 ## Persistence (hex-store)
 

@@ -178,6 +178,9 @@ struct LibraryFile {
     launchers: Vec<(Source, LauncherInfo)>,
     /// User collection names in creation order (a collection may be empty).
     collections: Vec<String>,
+    /// Saved filters, kept as raw JSON so nothing of another build is lost (see [`crate::smart`]).
+    #[serde(skip_serializing_if = "serde_json::Value::is_null")]
+    smart_collections: serde_json::Value,
     /// Unix time a game id was first seen (0 = was there before tracking began or came with a new launcher/account: not "new").
     first_seen: BTreeMap<String, i64>,
     /// How each game added by hand starts (`custom:<id>` -> file or link). The game record itself lives in `scanned`.
@@ -222,6 +225,8 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    /// The last multi-select change, for its undo (see `batch`; not persisted).
+    pub(crate) last_batch: Option<crate::batch::Undo>,
 }
 
 impl Store {
@@ -249,6 +254,7 @@ impl Store {
             cover_checks: HashMap::new(),
             rev: 0,
             dirty: AtomicBool::new(false),
+            last_batch: None,
         })
     }
 
@@ -540,7 +546,7 @@ impl Store {
     }
 
     /// Fold copies by normalised title, then by the user's own rules (`copies`). Each group is sorted best-first.
-    fn groups(&self) -> Vec<Vec<Game>> {
+    pub(crate) fn groups(&self) -> Vec<Vec<Game>> {
         let mut by_key: BTreeMap<String, Vec<Game>> = BTreeMap::new();
         for g in self.all_copies() {
             let n = normalize_title(&g.title);
@@ -617,7 +623,7 @@ impl Store {
     pub fn library(&self) -> LibraryPayload {
         let games = self.games();
         let launchers = summarize_launchers(&games, &self.lib.launchers);
-        LibraryPayload { games, launchers, collections: self.lib.collections.clone() }
+        LibraryPayload { games, launchers, collections: self.lib.collections.clone(), smart: self.smart_collections() }
     }
     /// Errors of the last scan, per source (for diagnostics UI).
     pub fn scan_errors(&self) -> &HashMap<Source, String> {
@@ -917,11 +923,38 @@ impl Store {
     pub fn collections(&self) -> &[String] {
         &self.lib.collections
     }
+    pub fn smart_collections(&self) -> Vec<hex_core::SmartCollection> {
+        crate::smart::list(&self.lib.smart_collections)
+    }
+    /// Create (`id` = None) or change a smart collection. Names are unique among ordinary and smart collections together.
+    pub fn save_smart_collection(
+        &mut self,
+        id: Option<&str>,
+        name: &str,
+        rules: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<hex_core::SmartCollection, StoreError> {
+        let name = collection_name(name)?;
+        let low = name.to_lowercase();
+        let taken = self.lib.collections.iter().any(|c| c.to_lowercase() == low)
+            || self.smart_collections().iter().any(|s| Some(s.id.as_str()) != id && s.name.to_lowercase() == low);
+        if taken {
+            return Err(StoreError::Other("name taken".into()));
+        }
+        let r = crate::smart::save(&mut self.lib.smart_collections, id, &name, rules, now_unix())?;
+        self.mark_dirty();
+        Ok(r)
+    }
+    pub fn delete_smart_collection(&mut self, id: &str) -> Result<(), StoreError> {
+        crate::smart::remove(&mut self.lib.smart_collections, id)?;
+        self.mark_dirty();
+        Ok(())
+    }
+
     /// Create a collection (idempotent, case-insensitive); returns its canonical name.
     pub fn create_collection(&mut self, name: &str) -> Result<String, StoreError> {
-        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-        if name.is_empty() || name.chars().count() > MAX_COLLECTION_NAME {
-            return Err(StoreError::Other("bad collection name".into()));
+        let name = collection_name(name)?;
+        if self.smart_collections().iter().any(|s| s.name.to_lowercase() == name.to_lowercase()) {
+            return Err(StoreError::Other("name taken".into()));
         }
         if let Some(x) = self.lib.collections.iter().find(|c| c.to_lowercase() == name.to_lowercase()) {
             return Ok(x.clone());
@@ -940,6 +973,10 @@ impl Store {
         }
         self.mark_dirty();
         Ok(())
+    }
+    /// Some game is in the collection.
+    pub(crate) fn collection_used(&self, name: &str) -> bool {
+        self.lib.user.values().any(|u| u.collections.iter().any(|c| c == name))
     }
     /// Put the whole tile into / take it out of a collection.
     pub fn set_in_collection(&mut self, id: &str, name: &str, on: bool) -> Result<(), StoreError> {
@@ -1006,7 +1043,7 @@ impl Store {
     /// A user-state change (favourite, hidden, status, collections) is kept in memory and written by the next [`Store::flush`]:
     /// a burst of clicks becomes one write instead of one full rewrite and fsync of the library each. These fields name no image,
     /// so the image allow-list is not rebuilt for them.
-    fn mark_dirty(&self) {
+    pub(crate) fn mark_dirty(&self) {
         self.dirty.store(true, Ordering::SeqCst);
     }
 
@@ -1085,6 +1122,14 @@ impl ImageIndex {
         }
         path.starts_with(&self.covers) || path.starts_with(&self.wallpapers) || self.files.read().unwrap_or_else(PoisonError::into_inner).contains(path)
     }
+}
+
+fn collection_name(name: &str) -> Result<String, StoreError> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > MAX_COLLECTION_NAME {
+        return Err(StoreError::Other("bad collection name".into()));
+    }
+    Ok(name)
 }
 
 /// A custom game's title with runs of whitespace squeezed; 1 to 120 characters.
@@ -1307,6 +1352,36 @@ mod tests {
         st.delete_collection("Co op").unwrap();
         assert!(st.game("steam:1").unwrap().collections.is_empty());
         assert!(st.collections().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn smart_collections_round_trip_and_share_names() {
+        let d = tmp("smart");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.create_collection("Co op").unwrap();
+        let rules = serde_json::json!({ "genre": 3, "futureRule": { "x": [1] } }).as_object().cloned().unwrap();
+        let a = st.save_smart_collection(None, " Short  RPGs ", rules.clone()).unwrap();
+        assert_eq!(a.name, "Short RPGs");
+        assert!(st.save_smart_collection(None, "co OP", rules.clone()).is_err() && st.create_collection("short rpgs").is_err());
+        st.save_smart_collection(Some(&a.id), "short RPGs", rules.clone()).unwrap();
+        drop(st);
+        let st = Store::open(Paths::new(&d)).unwrap();
+        let got = st.library().smart;
+        assert_eq!((got.len(), got[0].name.as_str(), &got[0].rules), (1, "short RPGs", &rules));
+        drop(st);
+        // a block this build can not read must not count as a damaged library
+        let p = Paths::new(&d).library();
+        let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        v["smartCollections"] = serde_json::json!(["new", "format"]);
+        std::fs::write(&p, v.to_string()).unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        assert!(st.open_warnings().is_empty() && st.library().smart.is_empty());
+        st.create_collection("Later").unwrap();
+        drop(st);
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        assert_eq!(v["smartCollections"], serde_json::json!(["new", "format"]));
+        assert_eq!(v["collections"], serde_json::json!(["Co op", "Later"]));
         let _ = std::fs::remove_dir_all(&d);
     }
 
