@@ -128,24 +128,11 @@ fn fnv(s: &str) -> u64 {
 /// undecodable, or less than 40 % wider than the step (not worth a second copy). Alpha pictures stay PNG, the rest becomes JPEG.
 /// Pays off for big heroes: a 5000 px one is 45 MB decoded, its 1920 px copy 9 MB.
 pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> {
-    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
-        return Ok(None);
-    }
-    let w = thumb_step(w);
-    let meta = fs::metadata(src)?;
-    let stamp = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-    let key = format!("{:016x}-{stamp:x}-{:x}-{w}", fnv(&src.to_string_lossy()), meta.len());
-    for e in ["jpg", "png"] {
-        let p = dir.join(format!("{key}.{e}"));
-        if p.exists() {
-            return Ok(Some(p));
-        }
-    }
-    let Ok((sw, _)) = image::image_dimensions(src) else { return Ok(None) };
-    if (sw as u64) * 10 <= (w as u64) * 14 {
-        return Ok(None);
-    }
+    let (key, w) = match thumb_lookup(src, w, dir)? {
+        Thumb::Ready(p) => return Ok(Some(p)),
+        Thumb::Original => return Ok(None),
+        Thumb::Make { key, step } => (key, step),
+    };
     let Ok(Ok(img)) = ImageReader::open(src).and_then(ImageReader::with_guessed_format).map(|r| r.lim().decode()) else { return Ok(None) };
     fs::create_dir_all(dir)?;
     let small = img.resize(w, u32::MAX, FilterType::CatmullRom);
@@ -164,6 +151,39 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
     }
     fs::rename(&tmp, &dest)?;
     Ok(Some(dest))
+}
+
+/// What [`thumbnail`] will answer, found without decoding anything.
+pub enum Thumb {
+    /// The cached copy.
+    Ready(PathBuf),
+    /// The original is served as it is.
+    Original,
+    /// A copy has to be made: the slow case.
+    Make { key: String, step: u32 },
+}
+
+/// Looks a thumbnail up (a few `stat` calls and the picture's header).
+pub fn thumb_lookup(src: &Path, w: u32, dir: &Path) -> io::Result<Thumb> {
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
+        return Ok(Thumb::Original);
+    }
+    let w = thumb_step(w);
+    let meta = fs::metadata(src)?;
+    let stamp = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    let key = format!("{:016x}-{stamp:x}-{:x}-{w}", fnv(&src.to_string_lossy()), meta.len());
+    for e in ["jpg", "png"] {
+        let p = dir.join(format!("{key}.{e}"));
+        if p.exists() {
+            return Ok(Thumb::Ready(p));
+        }
+    }
+    let Ok((sw, _)) = image::image_dimensions(src) else { return Ok(Thumb::Original) };
+    if (sw as u64) * 10 <= (w as u64) * 14 {
+        return Ok(Thumb::Original);
+    }
+    Ok(Thumb::Make { key, step: w })
 }
 
 /// Keeps the thumbnail folder under `max_bytes`: the least recently written files go first.
@@ -297,6 +317,11 @@ pub(crate) fn decode(path: &Path) -> Option<image::DynamicImage> {
 pub fn placeholder_score_with(cover: &Path, header: &Path) -> Option<f32> {
     let (c, h) = (decode(cover)?, decode(header)?);
     (c.height() > c.width()).then(|| header_match(&c, &h))
+}
+
+/// [`is_steam_placeholder_cover_with`] for a header that is decoded already.
+pub(crate) fn is_stand_in_of(cover: &Path, header: &image::DynamicImage) -> bool {
+    decode(cover).is_some_and(|c| c.height() > c.width() && header_match(&c, header) < PLACEHOLDER_MAX_SCORE)
 }
 
 /// [`placeholder_score_with`] against the header next to a Steam library cover.

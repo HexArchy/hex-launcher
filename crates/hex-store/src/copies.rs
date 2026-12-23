@@ -72,6 +72,23 @@ impl CopyRules {
         }
     }
 
+    /// Every title key the joins can tie to `start` (more than needed when copies are split or away, never less).
+    pub(super) fn linked_keys(&self, start: String, key_of: impl Fn(&str) -> Option<String>) -> BTreeSet<String> {
+        let mut keys = BTreeSet::from([start]);
+        let joins: Vec<BTreeSet<String>> = self.joined.iter().map(|j| j.iter().flatten().filter_map(|id| key_of(id)).collect()).collect();
+        loop {
+            let before = keys.len();
+            for j in &joins {
+                if !j.is_disjoint(&keys) {
+                    keys.extend(j.iter().cloned());
+                }
+            }
+            if keys.len() == before {
+                return keys;
+            }
+        }
+    }
+
     /// Title groups in, tiles out: split copies leave, joined groups become one, each sorted with the copy that starts first.
     pub(super) fn apply(&self, groups: Vec<Vec<Game>>) -> Vec<Vec<Game>> {
         let mut out = groups;

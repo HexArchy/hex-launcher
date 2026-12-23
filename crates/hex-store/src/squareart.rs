@@ -737,20 +737,29 @@ fn pick_hero(g: &hex_core::Game) -> Option<PathBuf> {
 }
 
 fn plan(store: &SharedStore) -> Vec<Job> {
-    let Ok(st) = store.lock() else { return Vec::new() };
-    let covers = st.paths().covers();
+    // copies in id order, taken under the lock; everything that asks the disk comes after it
+    let (covers, copies) = {
+        let Ok(st) = store.lock() else { return Vec::new() };
+        let copies: Vec<(String, hex_core::Game, bool)> = st
+            .copy_ids()
+            .into_iter()
+            .filter_map(|id| {
+                let (g, installed) = (st.game(&id)?, st.is_installed(&id));
+                Some((id, g, installed))
+            })
+            .collect();
+        (st.paths().covers(), copies)
+    };
     let mut by: BTreeMap<String, Job> = BTreeMap::new();
-    for id in st.copy_ids() {
-        let Some(title) = st.title_of(&id) else { continue };
-        let key = norm(&title);
+    for (id, g, installed) in copies {
+        let key = norm(&g.title);
         if key.is_empty() {
             continue;
         }
         let steam_dir = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0).map(|n| art_dir(&covers, n));
-        let g = st.game(&id);
         let j = by.entry(key.clone()).or_insert_with(|| Job {
             key,
-            title,
+            title: g.title.clone(),
             ids: Vec::new(),
             installed: false,
             dir: covers.join(dir_name(&id)),
@@ -770,21 +779,19 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             }
         }
         j.family |= id.starts_with("thirdparty:");
-        j.installed |= st.is_installed(&id);
-        if let Some(g) = g {
-            j.recent = j.recent.max(g.last_played.unwrap_or(0)).max(g.added_at.unwrap_or(0));
-            let wide = g.heroes.iter().any(|h| h.kind != crate::heroes::KIND_SHOT && h.width >= 1280)
-                || (g.heroes.is_empty() && g.hero.as_deref().and_then(|p| image::image_dimensions(p).ok()).is_some_and(|(w, _)| w >= 1280));
-            j.needs_hero &= !wide;
-            if j.hero.is_none() {
-                j.hero = pick_hero(&g);
-            }
-            if j.logo.is_none() {
-                j.logo = g.logo;
-            }
-            if j.cover.is_none() {
-                j.cover = g.cover.filter(|c| c.is_file()).or_else(|| j.hero.clone());
-            }
+        j.installed |= installed;
+        j.recent = j.recent.max(g.last_played.unwrap_or(0)).max(g.added_at.unwrap_or(0));
+        let wide = g.heroes.iter().any(|h| h.kind != crate::heroes::KIND_SHOT && h.width >= 1280)
+            || (g.heroes.is_empty() && g.hero.as_deref().and_then(|p| image::image_dimensions(p).ok()).is_some_and(|(w, _)| w >= 1280));
+        j.needs_hero &= !wide;
+        if j.hero.is_none() {
+            j.hero = pick_hero(&g);
+        }
+        if j.logo.is_none() {
+            j.logo = g.logo;
+        }
+        if j.cover.is_none() {
+            j.cover = g.cover.filter(|c| c.is_file()).or_else(|| j.hero.clone());
         }
         j.ids.push(id);
     }
@@ -813,7 +820,10 @@ fn best_on_disk(dir: &Path, composed_only: bool, composed: &str) -> Option<PathB
 
 /// Points every copy's `ArtSet.square` at the best file on disk. Returns whether anything changed.
 fn apply(store: &SharedStore, job: &Job) -> bool {
-    let best = best_on_disk(&job.dir, job.composed_only, job.composed_name());
+    apply_best(store, job, best_on_disk(&job.dir, job.composed_only, job.composed_name()))
+}
+
+fn apply_best(store: &SharedStore, job: &Job, best: Option<PathBuf>) -> bool {
     let Ok(mut st) = store.lock() else { return false };
     let mut changed = false;
     let Some(best) = best else {
@@ -883,6 +893,16 @@ fn composed_for(j: &Job) -> Option<RgbImage> {
     compose_square(&hero, &logo, SIZE)
 }
 
+/// Registers a game whose square is already there, from one look at its folder; None: [`compose_local`] has something to do.
+fn register_ready(store: &SharedStore, j: &Job) -> Option<bool> {
+    let files: Vec<_> = std::fs::read_dir(&j.dir).ok()?.flatten().map(|e| e.file_name()).collect();
+    let has = |n: &str| files.iter().any(|f| f.eq_ignore_ascii_case(n));
+    let names: &[&str] = if j.composed_only { &[j.composed_name()] } else { &[XBOX, PSN, j.composed_name()] };
+    let best = names.iter().find(|n| has(n)).map(|n| j.dir.join(n)).filter(|p| p.is_file())?;
+    let hero = crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| has(&format!("{s}.{e}"))));
+    Some(apply_best(store, j, Some(best)) | (hero && apply_heroes(store, j)))
+}
+
 /// Phase A for one game: the composed square, else the fitted cover. Local and fast.
 fn compose_local(j: &Job, rep: &mut Report) {
     let composed = j.dir.join(j.composed_name());
@@ -905,33 +925,73 @@ fn compose_local(j: &Job, rep: &mut Report) {
     }
 }
 
-/// One pass over the library. Blocks; the app uses [`spawn_pass`]. `on_change` is called after the composed squares and after
-/// every 10 store squares, once the store is saved.
+/// Phase A: the squares that need no network, a few games at a time. What is ready is shown about every two seconds.
+fn local_phase(store: &SharedStore, jobs: &[Job], rep: &mut Report, on_change: &(dyn Fn() + Sync)) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Mutex, PoisonError};
+    // most games are ready after the first start: not worth a thread, and shown first
+    let mut changed = false;
+    let mut todo: Vec<&Job> = Vec::new();
+    for j in jobs {
+        match register_ready(store, j) {
+            Some(c) => changed |= c,
+            None => todo.push(j),
+        }
+    }
+    if changed {
+        flush(store, on_change);
+    }
+    if todo.is_empty() {
+        return;
+    }
+    // a decoded hero is tens of megabytes and the user is looking at the home screen: a quarter of the cores, four at most
+    let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 4)).min(todo.len());
+    let next = AtomicUsize::new(0);
+    let shared = Mutex::new((std::mem::take(rep), false, std::time::Instant::now()));
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                while let Some(j) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let mut mine = Report::default();
+                    compose_local(j, &mut mine);
+                    let changed = apply(store, j) | (has_store_hero(&j.dir) && apply_heroes(store, j));
+                    let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    s.0.composed += mine.composed;
+                    s.0.fitted += mine.fitted;
+                    s.1 |= changed;
+                    if s.1 && s.2.elapsed() >= Duration::from_secs(2) {
+                        flush(store, on_change);
+                        (s.1, s.2) = (false, std::time::Instant::now());
+                    }
+                }
+            });
+        }
+    });
+    let (r, dirty, _) = shared.into_inner().unwrap_or_else(PoisonError::into_inner);
+    *rep = r;
+    if dirty {
+        flush(store, on_change);
+    }
+}
+
+/// One pass over the library. Blocks; the app uses [`spawn_pass`]. `on_change` is called, once the store is saved, while the
+/// composed squares arrive, after every 10 store squares and at the end; never when nothing changed.
 pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
     let jobs = plan(store);
     let mut rep = Report { games: jobs.len() as u32, ..Default::default() };
     if opts.heroes_only {
-        if let Some(net) = net.filter(|_| opts.network) {
-            hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change);
+        if net.filter(|_| opts.network).is_some_and(|net| hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change)) {
+            flush(store, on_change);
         }
-        flush(store, on_change);
         return rep;
     }
-    // phase A: composed squares
-    let mut dirty = 0;
-    for j in &jobs {
-        compose_local(j, &mut rep);
-        if apply(store, j) | (has_store_hero(&j.dir) && apply_heroes(store, j)) {
-            dirty += 1;
-        }
-    }
-    if dirty > 0 {
-        flush(store, on_change);
-    }
+    local_phase(store, &jobs, &mut rep, on_change);
     // phase B: genuinely square store art, Xbox first and the PlayStation Store second
     let Some(net) = net.filter(|_| opts.network) else { return rep };
     itch_phase(store, net.as_ref(), &jobs, opts, on_change);
     let (mut consecutive_net, mut pending) = (0u32, 0u32);
+    // misses to remember, not saved yet
+    let mut unsaved = false;
     'jobs: for j in &jobs {
         if j.composed_only {
             continue;
@@ -971,6 +1031,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                     if file == XBOX {
                         rep.xbox_misses += 1;
                     }
+                    unsaved = true;
                     if let Ok(mut st) = store.lock() {
                         st.mark_art_failed(&fkey);
                     }
@@ -990,9 +1051,11 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
         }
     }
     if opts.heroes {
-        hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change);
+        unsaved |= hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change);
     }
-    flush(store, on_change);
+    if unsaved || pending > 0 {
+        flush(store, on_change);
+    }
     rep
 }
 
@@ -1028,6 +1091,7 @@ fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
             Err(true) => {
                 if let Ok(mut st) = store.lock() {
                     st.mark_art_failed(&fkey);
+                    st.mark_dirty(); // written by the next flush, whatever the later phases find
                 }
             }
             Err(false) => break,
@@ -1039,9 +1103,9 @@ fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
 }
 
 /// Phase C: a wide background from the Xbox / PlayStation store for games that have none (Riot, EA, GOG, ... have no art API).
-/// With `heroes_only` limited to installed or ever-played games (the early pass).
-fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, rep: &mut Report, on_change: &(dyn Fn() + Sync)) {
-    let mut consecutive_net = 0u32;
+/// With `heroes_only` limited to installed or ever-played games (the early pass). Returns whether misses are left to save.
+fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, rep: &mut Report, on_change: &(dyn Fn() + Sync)) -> bool {
+    let (mut consecutive_net, mut unsaved) = (0u32, false);
     'hero: for j in jobs.iter().filter(|j| {
         j.needs_hero && !j.composed_only && (!opts.heroes_only || ((j.installed || j.recent > 0) && !j.ids.iter().any(|i| i.starts_with("steam:"))))
     }) {
@@ -1068,6 +1132,7 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
                 }
                 Err(Stop::Miss) => {
                     consecutive_net = 0;
+                    unsaved = true;
                     if let Ok(mut st) = store.lock() {
                         st.mark_art_failed(&fkey);
                     }
@@ -1082,6 +1147,7 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
             }
         }
     }
+    unsaved
 }
 
 fn http_net() -> Option<Arc<dyn Net>> {
