@@ -1,0 +1,220 @@
+// The system menu: a panel over any screen with sound, batteries, network, clock and sleep / restart / shut down / exit.
+// Opens with F10, a click of the right stick, or the clock. What the system does not support is not in the list.
+// It never touches state.screen / state.overlay, so closing it leaves the screen below exactly as it was.
+import { h, ico } from '../dom.js';
+import { api } from '../ipc.js';
+import { t, locale } from '../i18n.js';
+import { state, gameById } from '../state.js';
+import { clockText } from '../util.js';
+import { closeMenu } from './menu.js';
+import { isStageOpen } from './stage.js';
+import { toast } from './toast.js';
+
+const STEP = 5;
+const ARM_MS = 700;      // the question takes no "yes" for this long: a double press or double click never answers it
+const REFRESH_MS = 15000;
+const ICON = { sleep: 'moon', restart: 'restart', shutdown: 'power' };
+
+let rows = [];
+let el = null, box = null, open = false, view = 'main', idx = 0, armedAt = 0;
+let status = null, returnTo = null, clockTimer = 0, statusTimer = 0;
+const root = document.documentElement;
+
+export const isCouchOpen = () => open;
+/** What the main button does right now, for the hint bar. */
+export const couchHints = () => [['accept', rows[idx] && rows[idx].key === 'volume' ? 'hint.mute' : 'hint.select'], ['back', view === 'main' ? 'hint.close' : 'hint.back']];
+
+const games = () => Object.keys(state.running || {});
+const gameNames = () => games().map((id) => (gameById(id) || {}).title).filter(Boolean).join(', ');
+
+// ---- sound: the slider moves at once, the backend gets the latest value only
+
+let sending = false, wanted = null;
+async function sendVolume() {
+  if (sending) return;
+  sending = true;
+  try { while (wanted) { const w = wanted; wanted = null; await api.couchVolume(w); } } catch (e) { console.error(e); toast(t('couch.soundFail')); refresh(); }
+  sending = false;
+}
+function setVolume(v) {
+  const a = status && status.audio;
+  if (!a) return;
+  a.volume = Math.max(0, Math.min(100, Math.round(v)));
+  const unmute = a.muted && a.volume > 0;
+  if (unmute) a.muted = false;
+  wanted = { ...(wanted || {}), volume: a.volume, ...(unmute ? { muted: false } : {}) };
+  paintVolume();
+  sendVolume();
+}
+function toggleMute() {
+  const a = status && status.audio;
+  if (!a) return;
+  a.muted = !a.muted;
+  wanted = { ...(wanted || {}), muted: a.muted };
+  paintVolume();
+  sendVolume();
+}
+function paintVolume() {
+  const row = box && box.querySelector('.cm-vol'), a = status && status.audio;
+  if (!row || !a) return;
+  row.querySelector('.cm-fill').style.transform = `scaleX(${a.muted ? 0 : a.volume / 100})`;
+  row.querySelector('.cm-v').textContent = a.muted ? t('couch.muted') : a.volume + '%';
+  row.querySelector('.ico').innerHTML = ico(a.muted || !a.volume ? 'mute' : 'volume').innerHTML;
+  row.setAttribute('aria-valuenow', a.volume);
+  row.setAttribute('aria-valuetext', a.muted ? t('couch.muted') : a.volume + '%');
+}
+async function pickOutput(id) {
+  show('main', 'output');
+  try { const a = await api.couchOutput(id); if (status) status.audio = a; if (view === 'main') paint('output'); } catch (e) { console.error(e); toast(t('couch.outputFail')); }
+}
+
+// ---- power
+
+async function power(action) {
+  if (performance.now() < armedAt) return;
+  const withGame = games().length > 0;
+  closeCouch();   // after sleep the PC wakes on the screen the user left
+  try { await api.couchPower(action, withGame); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
+}
+
+// ---- rows
+
+const row = (key, icon, label, run, extra) => ({ key, run, el: h('button', { class: 'cm-row', type: 'button', tabindex: '-1', dataset: { key } }, icon ? ico(icon) : h('span', { class: 'ico' }), h('span', { class: 'cm-l' }, label), extra || null) });
+
+function mainRows() {
+  const s = status, rows = [];
+  if (!s) return rows;   // the answer is on its way: a hurried press must not land on Exit
+  if (s.audio) {
+    const track = h('span', { class: 'cm-track' }, h('i', { class: 'cm-fill' }));
+    const v = h('button', { class: 'cm-row cm-vol', type: 'button', tabindex: '-1', role: 'slider', 'aria-label': t('couch.volume'), 'aria-valuemin': '0', 'aria-valuemax': '100', dataset: { key: 'volume' } }, ico('volume'), track, h('span', { class: 'cm-v' }));
+    const drag = (e) => { const r = track.getBoundingClientRect(); setVolume(((e.clientX - r.left) / r.width) * 100); };
+    track.addEventListener('pointerdown', (e) => { drag(e); track.setPointerCapture(e.pointerId); });
+    track.addEventListener('pointermove', (e) => { if (track.hasPointerCapture(e.pointerId)) drag(e); });
+    track.addEventListener('click', (e) => e.stopPropagation());
+    v.addEventListener('wheel', (e) => setVolume(s.audio.volume + (e.deltaY < 0 ? STEP : -STEP)), { passive: true });
+    rows.push({ key: 'volume', el: v, run: toggleMute, side: (d) => setVolume(status.audio.volume + d * STEP) });
+    const outs = s.audio.outputs, now = outs.find((o) => o.current);
+    if (outs.length > 1) rows.push(row('output', 'speaker', now ? now.name : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
+  }
+  const p = s.power || {};
+  // Sleep keeps its distance from what ends the session
+  if (p.sleep) rows.push(row('sleep', 'moon', t('couch.sleep'), () => show('sleep')));
+  rows.push(row('exit', 'exit', t('couch.exit'), () => { closeCouch(); api.quitApp().catch(() => {}); }));
+  if (p.restart) rows.push(row('restart', 'restart', t('couch.restart'), () => show('restart')));
+  if (p.shutdown) rows.push(row('shutdown', 'power', t('couch.shutdown'), () => show('shutdown')));
+  return rows;
+}
+const outputRows = () => status.audio.outputs.map((o) => row(o.id, o.current ? 'check' : null, o.name, () => pickOutput(o.id)));
+const askRows = () => [row('cancel', null, t('ask.cancel'), () => show('main', view)), row('yes', ICON[view], t('couch.' + view), () => power(view))];
+
+function facts() {
+  const s = status, out = [];
+  if (!s) return out;
+  const add = (icon, text) => out.push(h('span', { class: 'cm-fact' }, ico(icon), text));
+  if (s.network) {
+    const n = s.network;
+    add(n.kind === 'offline' ? 'netoff' : n.kind === 'wifi' ? 'wifi' : 'wired', n.kind === 'offline' ? t('couch.net.offline') : !n.internet ? t('couch.net.local') : t('couch.net.' + n.kind));
+  }
+  if (s.battery) add('battery', s.battery.percent + '%' + (s.battery.charging ? ' · ' + t('couch.charging') : ''));
+  for (const p of s.pads || []) add('pad', p.name + '  ' + (p.percent != null ? p.percent + '%' : t('couch.level.' + p.level)) + (p.charging ? ' · ' + t('couch.charging') : ''));
+  return out;
+}
+
+// ---- drawing
+
+function paint(focusKey) {
+  if (!open) return;
+  const asking = view in ICON;
+  rows = view === 'main' ? mainRows() : view === 'output' ? outputRows() : askRows();
+  const now = new Date();
+  const head = view === 'main'
+    ? [h('div', { class: 'cm-clock' }, clockText(now)), h('div', { class: 'cm-date' }, now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })), h('div', { class: 'cm-facts' }, facts())]
+    : [h('h2', { class: 'cm-title' }, view === 'output' ? t('couch.output') : t('couch.ask.' + view))];
+  if (asking && games().length) {
+    const g = gameNames();
+    head.push(h('p', { class: 'cm-warn' }, (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost')));
+  }
+  rows.forEach((r, i) => {
+    r.el.addEventListener('pointerenter', () => { if (state.input === 'mouse') focusRow(i); });
+    r.el.addEventListener('click', () => { focusRow(i); r.run(); });
+  });
+  const keep = rows.findIndex((r) => r.key === focusKey);
+  box.replaceChildren(h('div', { class: 'cm-head' }, head), h('div', { class: 'cm-rows' }, rows.map((r) => r.el)));
+  box.setAttribute('aria-label', asking ? t('couch.ask.' + view) : t('couch.title'));
+  paintVolume();
+  focusRow(keep >= 0 ? keep : view === 'output' ? Math.max(0, status.audio.outputs.findIndex((o) => o.current)) : 0);
+}
+function focusRow(i) {
+  idx = Math.max(0, Math.min(rows.length - 1, i));
+  rows.forEach((r, j) => r.el.classList.toggle('on', j === idx));
+  if (rows[idx]) { rows[idx].el.focus({ preventScroll: true }); rows[idx].el.scrollIntoView({ block: 'nearest' }); }
+}
+function show(v, focusKey) {
+  view = v;
+  if (v in ICON) armedAt = performance.now() + ARM_MS;
+  paint(focusKey);
+}
+
+async function refresh() {
+  try {
+    const s = await api.couchStatus();
+    if (!open) return;
+    // a value on its way to the system is newer than this answer
+    if (status && status.audio && s.audio && (sending || wanted)) Object.assign(s.audio, { volume: status.audio.volume, muted: status.audio.muted });
+    const first = !status;
+    status = s;
+    // a question or the list of outputs is never redrawn under the user's finger
+    if (view === 'main') paint(first ? null : rows[idx] && rows[idx].key);
+  } catch (e) { console.error(e); if (open && !status) { status = {}; paint(); } }
+}
+
+export function openCouch(v) {
+  // a pad press also arrives while a game the user is playing covers the window
+  if (open || isStageOpen() || (state.input === 'pad' && !document.hasFocus())) return true;
+  closeMenu();
+  if (!el) {
+    box = h('div', { class: 'cm-box', role: 'dialog', 'aria-modal': 'true' });
+    el = h('div', { class: 'couch', id: 'couch', hidden: true }, box);
+    el.addEventListener('pointerdown', (e) => { if (e.target === el) closeCouch(); });
+    document.getElementById('app').append(el);
+  }
+  returnTo = document.activeElement;
+  open = true; view = 'main'; status = null;
+  el.hidden = false;
+  root.classList.add('couch-open');
+  paint();
+  refresh().then(() => { if (open && v) show(v); });
+  clockTimer = setInterval(() => { const c = box.querySelector('.cm-clock'); if (c) c.textContent = clockText(); }, 1000);
+  statusTimer = setInterval(refresh, REFRESH_MS);
+  requestAnimationFrame(() => el.classList.add('shown'));
+  return true;
+}
+
+export function closeCouch() {
+  if (!open) return;
+  open = false;
+  clearInterval(clockTimer); clearInterval(statusTimer);
+  el.classList.remove('shown');
+  root.classList.remove('couch-open');
+  const back = returnTo; returnTo = null;
+  if (el.contains(document.activeElement)) document.activeElement.blur();
+  if (back && back !== document.body && back.isConnected) back.focus({ preventScroll: true });
+  setTimeout(() => { if (!open) { el.hidden = true; box.replaceChildren(); } }, 200);
+}
+
+export const toggleCouch = () => { if (open) closeCouch(); else openCouch(); return true; };
+
+/** One command while the menu is open. `repeat`: the key is being held. */
+export function couchCommand(cmd, repeat) {
+  if (cmd === 'system') { if (!repeat) closeCouch(); return true; }
+  if (cmd === 'back') { if (view === 'main') closeCouch(); else show('main', view); return true; }
+  if (cmd === 'up' || cmd === 'down') { focusRow(idx + (cmd === 'up' ? -1 : 1)); return true; }
+  const r = rows[idx];
+  if (!r) return true;
+  if (cmd === 'left' || cmd === 'right') { if (r.side) r.side(cmd === 'left' ? -1 : 1); return true; }
+  if (cmd === 'accept' && !repeat && (state.input !== 'pad' || document.hasFocus())) r.run();
+  return true;
+}
+
+// the user went elsewhere: an open question does not wait for them
+window.addEventListener('blur', () => { if (open && view in ICON) show('main', view); });

@@ -2,7 +2,7 @@
 // Steam with another one. No password is handled here: if Steam needs one it shows its own window. Text goes in via textContent only.
 import { h } from './dom.js';
 import { api, onSteamAccountsChanged } from './ipc.js';
-import { state, set } from './state.js';
+import { state, set, gameById } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
@@ -47,18 +47,19 @@ export async function switchSteam(acc, { play } = {}) {
   if (state.steamBusy) { toast(t('sw.err.busy')); return false; }
   if (!acc || acc.active) { toast(t('sw.already', { name: acc ? acc.name : '' })); return false; }
   set({ steamBusy: true });
-  if (play) set({ running: { ...state.running, [play]: 'launching' } });
+  const tile = play && (gameById(play) || { id: play }).id;   // the launch state lives under the tile, `play` may be another copy of it
+  if (play) set({ running: { ...state.running, [tile]: 'launching' } });
   toast(t('sw.switching', { name: acc.name }));
   let ok = false;
   try {
     const r = await api.steamSwitch(acc.steamId, play || null);
     if (r.status === 'login') toast(t('sw.login', { name: acc.name }));
     else { toast(play && r.played ? t('sw.donePlay', { name: acc.name }) : t('sw.done', { name: acc.name })); ok = true; }
-    if (play && !r.played && state.running[play] === 'launching') { const rn = { ...state.running }; delete rn[play]; set({ running: rn }); }
+    if (play && !r.played && state.running[tile] === 'launching') { const rn = { ...state.running }; delete rn[tile]; set({ running: rn }); }
   } catch (e) {
     console.error(e);
     toast(errText(e));
-    if (play && state.running[play] === 'launching') { const rn = { ...state.running }; delete rn[play]; set({ running: rn }); }
+    if (play && state.running[tile] === 'launching') { const rn = { ...state.running }; delete rn[tile]; set({ running: rn }); }
   }
   set({ steamBusy: false });
   loadSteamAccounts(true);

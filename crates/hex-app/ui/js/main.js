@@ -19,15 +19,23 @@ import { mountStorePage } from './views/storepage.js';
 import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { mountSettings } from './views/settings.js';
 import { mountStats } from './views/stats.js';
+import { mountWhatPlay } from './views/whatplay.js';
 import { mountTrophies } from './views/trophies.js';
+import { mountMedia } from './views/media.js';
+import { loadBackdrops } from './media.js';
 import { mountGameTrophies } from './views/gametro.js';
+import { mountDownloads } from './views/downloads.js';
+import { bindDownloads } from './downloads.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountWizard } from './views/wizard.js';
 import { mountFriends } from './views/friends.js';
 import { mountManage } from './views/manage.js';
 import { mountArtPick } from './views/artpick.js';
+import { mountCopies } from './views/copies.js';
 import { mountArrange } from './views/arrange.js';
+import { mountStorage } from './views/storage.js';
+import { mountSaves } from './views/saves.js';
 import { mountCustomDrop } from './custom.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
@@ -76,16 +84,22 @@ async function boot() {
   const search = mountSearch($('search'));
   const settingsView = mountSettings($('settings'));
   const stats = mountStats($('stats'));
+  const whatplay = mountWhatPlay($('whatplay'));
   const trophies = mountTrophies($('trophies'));
+  const media = mountMedia($('media'));
   const gametro = mountGameTrophies($('gametro'));
+  const downloads = mountDownloads($('downloads'));
   const wizard = mountWizard($('wizard'));
   const friends = mountFriends($('friends'));
   const manage = mountManage($('manage'));
   const artpick = mountArtPick($('artpick'));
-  const arrange = mountArrange($('arrange'));
+  const copies = mountCopies($('copies'));
   mountCustomDrop();
+  const arrange = mountArrange($('arrange'));
   mountAnnounce($('app'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, arrange });
+  const storage = mountStorage($('storage'));
+  const saves = mountSaves($('saves'));
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads });
   mountHints($('hints'));
   mountQuiet();
 
@@ -105,7 +119,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
@@ -116,7 +130,9 @@ async function boot() {
   bindFriendsEvents();
   bindMcpEvents();
   bindTrophyEvents();
+  loadBackdrops();
   bindSteamEvents();
+  bindDownloads();
   loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
   // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)

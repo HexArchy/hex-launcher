@@ -33,7 +33,7 @@ Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` r
 ## Input
 
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
-- LB/RB switch the top tabs, LT/RT page, Select/View opens filters, the right stick scrolls. The hint bar at the bottom follows the last input device.
+- LB/RB switch the top tabs, LT/RT page, Select/View opens filters, the right stick scrolls and its click (R3, F10, the clock) opens the system menu over any screen. The hint bar at the bottom follows the last input device.
 
 ## Motion
 

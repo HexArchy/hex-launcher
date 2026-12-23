@@ -28,6 +28,20 @@ pub struct LibraryPayload {
     /// User collection names (also the empty ones), in creation order.
     #[serde(default)]
     pub collections: Vec<String>,
+    /// Smart collections (saved library filters), in creation order.
+    #[serde(default)]
+    pub smart: Vec<SmartCollection>,
+}
+
+/// A saved library filter that updates itself. `rules` is an open map (see "Smart collections" in docs/ARCHITECTURE.md):
+/// a rule a build does not know is ignored and kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartCollection {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub rules: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +61,7 @@ pub struct GameStateEvent {
 }
 
 /// Launcher bar entries in `Source::ALL` order for every source that is installed or has games. Custom, Thirdparty, Heroic,
-/// Lutris and CrossOver show only with games, Hydra with games or an install. Hidden games are not counted.
+/// Lutris and CrossOver show only with games; Hydra, itch.io, Amazon and Rockstar with games or an install. Hidden games are not counted.
 pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) -> Vec<LauncherSummary> {
     Source::ALL
         .iter()
@@ -57,7 +71,7 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
             let installed_count = mine.filter(|g| g.installed).count() as u32;
             let launcher_installed = detected.iter().any(|(s, i)| *s == src && i.installed);
             if (matches!(src, Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover) && game_count == 0)
-                || (src == Source::Hydra && game_count == 0 && !launcher_installed)
+                || (matches!(src, Source::Hydra | Source::Itch | Source::Amazon | Source::Rockstar) && game_count == 0 && !launcher_installed)
             {
                 return None;
             }
@@ -170,7 +184,7 @@ mod tests {
             vec![g(Source::Steam, "1", true, false), g(Source::Steam, "2", false, false), g(Source::Steam, "3", true, true), g(Source::Epic, "a", true, false)];
         let det = vec![(Source::Steam, LauncherInfo { installed: true, exe: None })];
         let s = summarize_launchers(&games, &det);
-        assert_eq!(s.len(), 7);
+        assert_eq!(s.len(), 8);
         assert_eq!(s[0].source, Source::Steam);
         assert_eq!((s[0].game_count, s[0].installed_count, s[0].installed), (2, 1, true));
         assert_eq!((s[1].game_count, s[1].installed), (1, false));

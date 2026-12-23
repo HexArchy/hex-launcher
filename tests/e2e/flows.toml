@@ -137,6 +137,14 @@ variants = ["&kbd"]
 wait_for = "#trophies"
 back = "home"
 
+[[screen]]
+name = "storage"
+route = "storage"
+variants = ["&kbd"]
+wait_for = "#storage"
+back = "home"
+visual = false
+
 
 [[screen]]
 name = "manage"
@@ -227,6 +235,57 @@ steps = [
   { sleep = 500 },
   { key = "Escape" },
   { screen = "home" },
+]
+
+[[screen]]
+name = "stats-history"
+route = "stats&histp"
+wait_for = ".hist-row"
+variants = ["&kbd", "&pad"]
+langs = ["ru", "en"]
+visual = false           # dates are worded against today
+
+[[screen]]
+name = "whatplay"
+route = "whatplay"
+wait_for = ".wp-card"
+variants = ["&kbd", "&pad"]
+langs = ["ru", "en"]
+visual = false           # the order and "3 days ago" depend on the date
+
+[[flow]]
+name = "whatplay-another-one-and-back"
+route = "home/0"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".tile" },
+  { key = "F2" },
+  { wait = "#whatplay .wp-card" },
+  { check = true },
+  { key = "ArrowDown" },
+  { key = "ArrowRight" },
+  { key = "Enter" },
+  { sleep = 600 },
+  { expect = "#whatplay .wp-no.is-focus" },
+  { check = true },
+  { key = "ArrowUp" },
+  { key = "ArrowUp" },
+  { key = "Enter" },
+  { wait = "#menu .menu-item" },
+  { key = "Escape" },
+  { key = "Escape" },
+  { gone = "#whatplay", screen = "home" },
+]
+
+[[flow]]
+name = "stats-history-to-game"
+route = "stats&histp"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".hist-row" },
+  { key = "ArrowDown" },
+  { key = "Enter" },
+  { wait = "#page.active", screen = "page" },
 ]
 
 # Trophy pictures: every card shows its icon (an <img> that failed to load removes itself, so a visible one is a loaded one).
@@ -656,3 +715,32 @@ variants = ["&kbd", "&pad"]
 visual = false
 skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
+
+[[flow]]
+name = "library-select-several"
+route = "library/all&colls"
+variants = ["&kbd"]
+langs = ["ru", "en"]
+steps = [
+  { wait = ".lcell.focus" },
+  { click = ".cbtn-more" },
+  { wait = ".menu-item.on" },
+  { key = "Enter" },
+  { wait = ".library.picking .lsel" },
+  { key = "Enter" },
+  { key = "ArrowRight" },
+  { key = "Enter" },
+  { expect = ".lcell.sel" },
+  { check = true },
+  { shot = "library-select-several" },
+  { key = "Escape" },
+  { gone = ".library.picking" },
+]
+
+[[screen]]
+name = "library-smart-collection"
+route = "library/all&colls&lfsmart=1"
+variants = ["&kbd"]
+langs = ["ru", "en"]
+wait_for = ".lcell"
+back = "home"

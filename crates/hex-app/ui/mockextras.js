@@ -10,7 +10,11 @@ const DAY = 86400;
 const pad2 = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
-export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
+let log = [];
+/** The play log, shared with mockplay.js. */
+export const playLog = () => log;
+
+export function makeExtraCommands({ games, find, NOW, emit }) {
   const cfg = { enabled: flag('extras'), hasKey: flag('extras'), profile: '', hltb: flag('hltb') };
   const opts = {};   // game id -> { args, exe, skip }
 
@@ -34,6 +38,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
     return out;
   }
   const LOG = sessions();
+  log = LOG;
 
   const group = (rows, n) => {
     const by = new Map();
@@ -88,7 +93,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       const skipArg = !g.installDir ? null : /cyberpunk|witcher/i.test(g.title) ? '--launcher-skip' : /baldur/i.test(g.title) ? '--skip-launcher' : null;
       const exes = g.installDir ? [g.title.replace(/[^\w]/g, '') + '.exe', 'bin/' + g.title.replace(/[^\w]/g, '') + '64.exe', 'Launcher/start.exe'] : [];
       return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', 'gog'].includes(g.source),
-        canUninstall: g.installed && ['steam', 'gog'].includes(g.source), manageOpensPage: g.source !== 'steam', skipArg, skipLauncher: !!o.skip };
+        canUninstall: g.installed && ['steam', 'gog', 'xbox'].includes(g.source), manageOpensPage: g.source !== 'steam', skipArg, skipLauncher: !!o.skip };
     },
     set_launch_options: async ({ id, args, exe, skip }) => {
       if (!find(id)) throw 'unknown game';
@@ -96,7 +101,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       opts[id] = { args: args.trim(), exe: exe || null, skip: !!skip };
     },
     game_verify: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; },
-    game_uninstall: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; },
+    game_uninstall: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog', 'xbox'].includes(g.source)) throw 'this launcher has no such link'; },
     get_stats: async ({ month }) => { await sleep(150); return stats(month); },
 
     get_pcgw: async ({ id }) => {
@@ -105,13 +110,6 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       const t = (find(id) || { title: 'Game' }).title.replace(/[^\w ]/g, '').replace(/ /g, '');
       return { title: t, url: 'https://www.pcgamingwiki.com/wiki/' + t, saves: ['%APPDATA%\\' + t + '\\<user id>', '%USERPROFILE%\\Documents\\' + t + '\\Saves'],
         cloud: ['Steam'], hdr: 'true', ultrawide: 'hackable', controller: 'full' };
-    },
-    get_local_screenshots: async ({ id }) => {
-      await sleep(300);
-      const g = find(id);
-      if (flag('noshots') || !g || g.source !== 'steam' || !g.installed) return [];
-      const i = Math.max(0, games.indexOf(g));
-      return [0, 1, 2, 3, 4, 5, 6].map((n) => ({ path: mockShot(i + 3, n + 20), takenAt: NOW - n * 3 * DAY }));
     },
     get_hltb: async ({ id, title }) => {
       await sleep(600);

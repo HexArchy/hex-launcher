@@ -459,14 +459,14 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
     Some(st.paths().root.join("store-cache"))
 }
 
-/// The Steam app id for the game page: the library's own, else a Steam store search by title for Epic, EA, Ubisoft and GOG
+/// The Steam app id for the game page: the library's own, else a Steam store search by title for Epic, EA, Ubisoft, GOG and Xbox
 /// games (cached in `gamelookup`).
 pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     if let Some(a) = resolve_appid(app, id) {
         return Some(a);
     }
-    // Only these stores mostly overlap with Steam. Battle.net, Xbox, Riot and own launchers keep their own pages.
-    if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog")) {
+    // Only these stores mostly overlap with Steam. Battle.net, Riot and own launchers keep their own pages.
+    if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox")) {
         return None;
     }
     let title = game_title(app, id)?;
@@ -580,19 +580,19 @@ fn parse_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Genre>> {
 /// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
 #[tauri::command]
 pub async fn library_genres(app: AppHandle, lang: String) -> Result<std::collections::BTreeMap<String, Vec<Genre>>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(dir) = cache_dir(&app) else { return Ok(Default::default()) };
-        let lang = safe_lang(&lang);
-        let mut out = std::collections::BTreeMap::new();
-        for (id, appid, _) in library_appids(&app) {
-            if let Some(g) = cached_genres(&dir, appid, lang).filter(|g| !g.is_empty()) {
-                out.insert(id, g);
-            }
+    tauri::async_runtime::spawn_blocking(move || genres_by_id(&app, &lang)).await.map_err(|e| e.to_string())
+}
+
+pub(crate) fn genres_by_id(app: &AppHandle, lang: &str) -> std::collections::BTreeMap<String, Vec<Genre>> {
+    let mut out = std::collections::BTreeMap::new();
+    let Some(dir) = cache_dir(app) else { return out };
+    let lang = safe_lang(lang);
+    for (id, appid, _) in library_appids(app) {
+        if let Some(g) = cached_genres(&dir, appid, lang).filter(|g| !g.is_empty()) {
+            out.insert(id, g);
         }
-        Ok(out)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    }
+    out
 }
 
 /// Which systems a Steam app runs on (`appdetails.platforms`), plus how well its Windows build runs under Wine

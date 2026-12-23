@@ -99,10 +99,20 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
         return Ok(Round::Later);
     }
     crate::diag::set_busy(true);
-    let r = update.download_and_install(|_, _| {}, || {}).await;
+    let r = match update.download(|_, _| {}, || {}).await {
+        Ok(bytes) => {
+            // a game started during the download is not interrupted: the installer waits for its end
+            while app.try_state::<crate::state::AppState>().is_some_and(|s| s.launch.any_active()) {
+                std::thread::sleep(std::time::Duration::from_secs(10)); // this loop owns its thread (see `start`)
+            }
+            update.install(bytes)
+        }
+        Err(e) => Err(e),
+    };
     crate::diag::set_busy(false);
     if let Err(e) = r {
         crate::diag::step(&format!("update install failed: {e}"));
+        crate::sysmod::undo_shutdown(app);
         crate::setup::show_error(&if ru {
             format!("Не удалось установить обновление {new}.\n\n{e}\n\nHex Launcher продолжит работать; попытка повторится позже.")
         } else {

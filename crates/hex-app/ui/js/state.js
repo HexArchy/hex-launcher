@@ -1,7 +1,9 @@
 // The single store and its selectors. Views subscribe and patch their DOM; nothing here touches it.
 import { api } from './ipc.js';
-import { normalize, debounce } from './util.js';
-import { titleWords, fuzzyMatcher } from './fuzzy.js';
+import { debounce } from './util.js';
+import { searchTitles, warmTitles } from './searchindex.js';
+import { matcher, rulesOf, needsData } from './rules.js';
+import { tileOfCopy, followTiles } from './copies.js';
 
 export const SPECIAL_LIB = '#lib';
 
@@ -39,8 +41,13 @@ export const state = {
   sort: 'recent',      // library: recent | name | time | size
   launcher: null,      // library launcher filter: Source | null
   libFocusId: null,
-  libFilter: { genre: null, status: null, collection: null, text: '' },
+  libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, smart: null },
+  sel: null,           // library multi-select (js/select.js): null = off, else the Set of chosen game ids
+  undo: null,          // the last multi-select change, while it can be undone: { token }
   collections: [],
+  smart: [],           // smart collections (saved filters): [{ id, name, rules }], see rules.js
+  hours: {},           // game id -> hours for the main story, as far as they are cached
+  hltbOn: false,       // the "time to beat" switch is on
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
@@ -55,7 +62,10 @@ export const state = {
   maximized: false,
   fullscreen: false,
   launchBig: false,    // started with --big-screen: Back on Home offers to leave the mode
-  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | saves | copies | downloads
+  downloads: { active: [], recent: [], speedBps: 0 },   // downloads_view / downloads-changed
+  dlStores: [],        // downloads_stores: what each store supports here
+  downloadsFrom: null, // overlay to go back to from Downloads
   artPickId: null,     // the game of the "Картинки игры" screen
   manageId: null,      // the game of the "Управление игрой" screen
   prepare: null,       // prepare-progress (first scan, art pass)
@@ -84,6 +94,8 @@ export const state = {
   providers: [],       // addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
   overridden: [],      // integrations whose library an addon answers right now: their built-in games are left out of `games`
   providerGames: [],   // games the overriding addons returned (Game-shaped, `addon.kind === 'provider'`)
+  backdrops: {},       // game id -> the user's own screenshot chosen as its background (js/media.js)
+  mediaOpen: null,     // how the gallery is about to be opened: { game, path, from }
   artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
 };
 
@@ -114,21 +126,26 @@ export function set(patch) {
 export function composeGames(base = state.baseGames) {
   const over = state.overridden, art = state.artOverrides;
   const own = base.filter((g) => !over.includes(g.source)).map((g) => (art[g.id] ? { ...g, ...art[g.id] } : g));
-  return [...own, ...state.providerGames, ...state.addonGames];
+  const all = [...own, ...state.providerGames, ...state.addonGames], mine = state.backdrops;
+  return Object.keys(mine).length ? all.map((g) => (mine[g.id] ? { ...g, hero: mine[g.id], heroes: [{ path: mine[g.id], width: 0, height: 0, kind: 'user' }] } : g)) : all;
 }
 
 export function setLibrary(payload) {
   const collections = payload.collections || [];
   const f = state.libFilter;
-  set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
-    ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...f, collection: null } } : {}) });
+  const smart = payload.smart || [];
+  if (f.smart && !smart.some((s) => s.id === f.smart)) set({ libFilter: { ...f, smart: null } });
+  const games = composeGames(payload.games);
+  set({ ...followTiles(state, games), baseGames: payload.games, games, launchers: payload.launchers, collections, smart, libVer: state.libVer + 1, loading: false,
+    ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...state.libFilter, collection: null } } : {}) });
 }
 
 // `games` is always replaced, never changed in place, so its identity tells whether the index is current
 let indexed = null, byId = new Map();
+/** A tile by its id or by the id of any of its copies. */
 export const gameById = (id) => {
   if (indexed !== state.games) { indexed = state.games; byId = new Map(); for (const g of indexed) if (!byId.has(g.id)) byId.set(g.id, g); }
-  return byId.get(id) || null;
+  return byId.get(id) || tileOfCopy(indexed, id);
 };
 
 // ---- selectors
@@ -193,11 +210,20 @@ export const isColRow = (id) => id.startsWith('col:');
 export const isAddonRow = (id) => id.startsWith('addon:') && !id.includes(':store:');
 const addonRowIds = () => Object.keys(state.addonSections).filter(isAddonRow);
 
+export const smartById = (id) => state.smart.find((s) => s.id === id) || null;
+const ruleCtx = () => ({ genres: state.genres, hours: state.hours, now: Date.now() / 1000 });
+/** Games of a smart collection (hidden ones never). */
+export function smartGames(id, list = liveAll()) { const s = smartById(id); return s ? list.filter(matcher(s.rules, ruleCtx())) : []; }
+/** The same as a Home row. */
+export const smartRowGames = (id) => smartGames(id, liveGames()).sort(cmpRecent).slice(0, 60);
+/** Games of an ordinary collection. */
+export const collectionGames = (name, list = liveAll()) => list.filter((g) => (g.collections || []).includes(name));
+
 export function homeRowGames(id) {
   if (isAddonRow(id)) return ((state.addonSections[id] || {}).items || []).slice();   // an addon's own row
   const extra = extraRow(id);
   if (extra) return extra.games();
-  if (isColRow(id)) { const c = id.slice(4); return liveGames().filter((g) => (g.collections || []).includes(c)).sort(cmpRecent).slice(0, 60); }
+  if (isColRow(id)) return collectionGames(id.slice(4), liveGames()).sort(cmpRecent).slice(0, 60);
   return [];
 }
 
@@ -231,8 +257,9 @@ const FRESH_DAYS = 14;
 export function pinnedGames(move = state.homeMove) {
   const ids = move ? move.pins : state.settings.homePins;
   if (!Array.isArray(ids) || !ids.length) return [];
-  const all = new Map(liveAll().map((g) => [g.id, g]));
-  return ids.map((id) => all.get(id)).filter(Boolean);
+  const live = new Set(liveAll());
+  // a pin may name a copy that is no longer its tile's own, and two pinned games may have been joined
+  return [...new Set(ids.map(gameById))].filter((g) => live.has(g));
 }
 
 /** Home top row: pinned games, then the installed ones (all games when nothing is installed). The last played comes first, right after it games that
@@ -255,22 +282,23 @@ export function recentlyPlayed(n = 8) {
 }
 
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
-export const filtersActive = (f = state.libFilter) => f.genre != null || !!f.status || !!f.collection || !!f.text.trim();
-export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '' });
+export const filtersActive = (f = state.libFilter) => !!f.smart || Object.keys(rulesOf(f)).length > 0;
+export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, smart: null });
+/** The library list depends on genres or hours, which load after the games. */
+export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsData((smartById(f.smart) || {}).rules);
 
 /** Library list for the current segment / launcher / filters / sort. */
-export function libraryGames() {
-  const { segment, launcher, sort, libFilter: f } = state;
-  const q = normalize(f.text.trim());
+export function libraryGames(f = state.libFilter, launcher = state.launcher) {
+  const { segment, sort } = state;
+  const own = matcher(rulesOf(f), ruleCtx());
+  const saved = f.smart ? matcher((smartById(f.smart) || {}).rules, ruleCtx()) : null;
   return state.games
     .filter((g) => {
       if (!launcherOn(g.source) || (launcher && g.source !== launcher)) return false;
       if (segment === 'hidden') { if (!g.hidden) return false; } else if (g.hidden && !state.settings.showHidden) return false;
       if ((segment === 'installed' && !g.installed) || (segment === 'favorites' && !g.favorite)) return false;
-      if (f.status && g.status !== f.status) return false;
-      if (f.collection && !(g.collections || []).includes(f.collection)) return false;
-      if (f.genre != null && !(state.genres[g.id] || []).some((x) => x.id === f.genre)) return false;
-      return !q || normalize(g.title).includes(q);
+      if (saved && (g.hidden || !saved(g))) return false;
+      return own(g);
     })
     .sort(SORTS[sort] || cmpRecent);
 }
@@ -285,25 +313,8 @@ export function knownGenres() {
   return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
 
-// what the search compares, worked out once per game: every key press looks at every title
-const searchKeys = new WeakMap();
-function searchKey(g) {
-  let k = searchKeys.get(g);
-  if (!k || k.title !== g.title) searchKeys.set(g, k = { title: g.title, text: normalize(g.title), words: null });
-  return k;
-}
-const searchWords = (g) => { const k = searchKey(g); return k.words || (k.words = titleWords(g.title)); };
-
-export function searchGames(query) {
-  const q = normalize(query.trim());
-  if (!q) return [];
-  const exact = state.games.filter((g) => shown(g) && searchKey(g).text.includes(q)).sort(cmpRecent);
-  // then close matches: a typo, a missing letter, a title typed in Cyrillic (fuzzy.js)
-  const close = fuzzyMatcher(query);
-  if (!close) return exact;
-  const have = new Set(exact.map((g) => g.id));
-  return [...exact, ...state.games.filter((g) => shown(g) && !have.has(g.id) && close(searchWords(g))).sort(cmpRecent).slice(0, 6)];
-}
+export const warmSearch = () => warmTitles(state.games);
+export const searchGames = (query) => searchTitles(query, state.games.filter(shown), cmpRecent);
 
 export function launcherInfo(source) { return state.launchers.find((l) => l.source === source) || null; }
 

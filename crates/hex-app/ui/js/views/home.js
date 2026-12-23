@@ -1,7 +1,7 @@
 // Home: tile row, title line, logo + Play, info row (the hero). Down or the chevron opens the game's info (the game page's
 // second screen); on the library tile they open the Library.
 // The list of rows (homerows.js: collections, add-ons) is there only when the user turned one on in Settings > Home: Down on the
-// library tile, View / F2 or the "rows" button open it. Its tiles exist only while it is open.
+// library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, homeGames, homeRows, pinnedGames, SPECIAL_LIB } from '../state.js';
@@ -13,6 +13,7 @@ import { createHomeRows } from './homerows.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
+import { openWhatPlay } from './whatplay.js';
 
 export function mountHome(root) {
   let entries = [];
@@ -48,7 +49,9 @@ export function mountHome(root) {
     onFocus: (e) => { set({ focusId: e.id, lastGameId: e.id }); },
     onExit: () => showHero(),
   });
-  const heroEls = [row.el, titleline, libLine, block.el, card.el, peek, more, empty];
+  const wp = h('button', { class: 'home-wp', type: 'button', onclick: openWhatPlay }, t('wp.title'));
+  root.append(wp);
+  const heroEls = [wp, row.el, titleline, libLine, block.el, card.el, peek, more, empty];
   root.append(row.el, titleline, libLine, block.el, card.el, peek, more, empty, rows.el);
   rows.el.inert = true;
 
@@ -136,6 +139,7 @@ export function mountHome(root) {
     }
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);
+    wp.hidden = !state.games.length;
     paintEmpty();
   }
 
@@ -209,7 +213,7 @@ export function mountHome(root) {
         case 'last': focusIndex(entries.length - 1); return true;
         case 'accept': activate(i); return true;
         case 'down': return down();
-        case 'filters': return openRows();
+        case 'filters': if (state.games.length) openWhatPlay(); return true;
         case 'menu': { const g = entries[i] && entries[i].game; if (g) openMenu(block.more, menuOf(g)); return true; }
         default: return false;
       }

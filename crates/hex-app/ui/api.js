@@ -39,7 +39,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
   friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
-  mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
+  media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
   if (typeof location === 'undefined') return [];
@@ -69,6 +69,12 @@ export const api = {
   stageHandoff: () => call('stage_handoff'),
   stageEnd: () => call('stage_end'),
   install: (id) => call('install', { id }),
+  // downloads (src/downloads.rs)
+  downloadsView: () => call('downloads_view'),
+  downloadsStores: () => call('downloads_stores'),
+  downloadsPlan: (id, action) => call('downloads_plan', { id, action }),
+  downloadsRequest: (id, action, target) => call('downloads_request', { id, action, target }),
+  downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
   thirdPartyGroups: () => call('third_party_groups'),
   thirdPartyOpen: (group, launcher) => call('third_party_open', { group, launcher }),
@@ -79,7 +85,16 @@ export const api = {
   setStatus: (id, status) => call('set_status', { id, status: status || null }),
   createCollection: (name) => call('create_collection', { name }),
   deleteCollection: (name) => call('delete_collection', { name }),
+  gameCopies: (id) => call('game_copies', { id }),
+  setPreferredCopy: (id, on) => call('set_preferred_copy', { id, on: !!on }),
+  separateCopy: (id) => call('separate_copy', { id }),
+  joinGames: (id, other) => call('join_games', { id, other }),
   setInCollection: (id, name, on) => call('set_in_collection', { id, name, on }),
+  saveSmartCollection: (id, name, rules) => call('save_smart_collection', { id: id || null, name, rules }),
+  deleteSmartCollection: (id) => call('delete_smart_collection', { id }),
+  updateGames: (ids, change) => call('update_games', { ids, change }),
+  undoUpdateGames: (token) => call('undo_update_games', { token }),
+  libraryHltb: (warm) => call('library_hltb', { warm: !!warm }),
   libraryGenres: (lang) => call('library_genres', { lang }),
   libraryPlatforms: (lang) => call('library_platforms', { lang }),
   macCompat: (id, lang) => call('mac_compat', { id, lang }),
@@ -165,6 +180,10 @@ export const api = {
   displayInfo: () => call('display_info'),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   quitApp: () => call('quit_app'),
+  couchStatus: () => call('couch_status'),
+  couchVolume: ({ volume = null, muted = null }) => call('couch_volume', { volume, muted }),
+  couchOutput: (id) => call('couch_output', { id }),
+  couchPower: (action, withGame) => call('couch_power', { action, withGame }),
   // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
   platformCapabilities: () => call('platform_capabilities'),
   getLaunchMode: () => call('get_launch_mode'),
@@ -180,9 +199,37 @@ export const api = {
   setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
   gameUninstall: (id) => call('game_uninstall', { id }),
+  // disk space (src/storage.rs)
+  storageOverview: () => call('storage_overview'),
+  storageMeasure: (force) => call('storage_measure', { force: !!force }),
+  storageCancel: () => call('storage_cancel'),
+  storageRemove: (id) => call('storage_remove', { id }),
+  storageRoom: (source, need) => call('storage_room', { source, need }),
   getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
+  playHistory: () => call('play_history', { tzOffsetMin: -new Date().getTimezoneOffset() }),
+  // `ask` = { minutes, mode } or null for the last answers
+  suggestGames: (ask, lang) => call('suggest_games', { minutes: ask ? ask.minutes : null, mode: ask ? ask.mode : null, lang }),
+  suggestRefuse: (id) => call('suggest_refuse', { id }),
+  suggestReset: () => call('suggest_reset'),
+  gameSessions: (id) => call('game_sessions', { id }),
+  // game saves (src/saves.rs)
+  savesInfo: (id) => call('saves_info', { id }),
+  savesBackup: (id, allowLarge) => call('saves_backup', { id, allowLarge: !!allowLarge }),
+  savesRestore: (id, backup) => call('saves_restore', { id, backup }),
+  savesDelete: (id, backup) => call('saves_delete', { id, backup }),
+  savesSet: (patch) => call('saves_set', { id: null, auto: null, autoAll: null, keep: null, ...patch }),
+  savesSettings: () => call('saves_settings'),
+  savesPlace: (id, key, what) => call('saves_place', { id, key, what }),
+  savesOpenBackups: (id) => call('saves_open_backups', { id }),
+  savesPickFolder: (id, title) => call('saves_pick_folder', { id, title }),
   getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
-  getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
+  mediaList: (rescan) => call('media_list', { rescan: !!rescan }),
+  mediaGame: (id) => call('media_game', { id }),
+  mediaReveal: (path) => call('media_reveal', { path }),
+  mediaCopy: (path) => call('media_copy', { path }),
+  mediaPoster: (path, jpeg) => call('media_poster', { path, jpeg }),
+  mediaBackdrops: () => call('media_backdrops').catch(() => ({})),
+  mediaSetBackdrop: (id, path) => call('media_set_backdrop', { id, path: path || null }),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
   getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
   steamAccounts: () => call('steam_accounts'),
@@ -257,6 +304,10 @@ export const api = {
 export async function onLibraryChanged(fn) {
   return (await getBackend()).listen('library-changed', (e) => fn(e.payload));
 }
+/** Subscribe to `storage-changed` (payload: the measuring progress; sizes or removals may have changed too). */
+export async function onStorageChanged(fn) {
+  return (await getBackend()).listen('storage-changed', (e) => fn(e.payload));
+}
 /** Subscribe to `genres-updated` (the background fetch of Steam genres stored something new). */
 export async function onGenresUpdated(fn) {
   return (await getBackend()).listen('genres-updated', (e) => fn(e.payload));
@@ -320,10 +371,20 @@ export async function onFriendsChanged(fn) {
   return (await getBackend()).listen('friends-changed', (e) => fn(e.payload));
 }
 
+/** Subscribe to `media-changed`: the scan for screenshots and clips finished, or found something new. */
+export async function onMediaChanged(fn) {
+  return (await getBackend()).listen('media-changed', (e) => fn(e.payload));
+}
+
 /** Subscribe to `trophies-changed` (payload: { scan } while the library is read, or { gameId, title, gained: [names], count } after a game). */
 export async function onTrophiesChanged(fn) {
   if (isTauri && TMOCK) return (await import('./mock.js')).mockListen('trophies-changed', fn);
   return (await getBackend()).listen('trophies-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `downloads-changed` (payload: the same object as `downloads_view`). */
+export async function onDownloadsChanged(fn) {
+  return (await getBackend()).listen('downloads-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `big-screen` (payload: { launch }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
@@ -345,6 +406,16 @@ export async function onCustomDrop(fn) {
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `library-save` (payload: { ok }): library changes cannot be written to the disk (full, read-only), or can again. */
+export async function onLibrarySave(fn) {
+  return (await getBackend()).listen('library-save', (e) => fn(e.payload));
+}
+
+/** Subscribe to `saves-changed` (payload: { id }): a backup or restore of that game ended, also an automatic one. */
+export async function onSavesChanged(fn) {
+  return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */

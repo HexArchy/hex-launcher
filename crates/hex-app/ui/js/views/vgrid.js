@@ -12,8 +12,9 @@ const BUFFER = 2;      // extra rows above and below the viewport
 const sig = (g) => [g.title, g.installed, g.cover, g.source].join('|');
 
 /** `offset`: px from the start of the scroll content to the grid, when something sits above it (Search); the Library's is its padding. */
-export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null, offset = null }) {
+export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null, offset = null, decorate = null }) {
   let list = [];
+  let marked = null;           // ids that show the launcher mark although the grid does not (same title twice)
   let nodes = new Map();       // id -> { el, sig }
   let lo = -1, hi = -1, raf = 0;
   const rowPx = () => tileRowU() * unitPx();
@@ -38,12 +39,13 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     for (let i = a; i < b; i++) {
       const g = list[i];
       let n = nodes.get(g.id);
-      const s = sig(g);
+      const s = sig(g) + (marked && marked.has(g.id) ? '|m' : '');
       if (!n || n.sig !== s) {
-        n = { el: cellFor(g, { showSource }), sig: s };
+        n = { el: cellFor(g, { showSource, sourceFor: marked }), sig: s };
         fresh.push(n);
       }
       n.el.classList.toggle('focus', g.id === fid);
+      if (decorate) decorate(n.el, g);
       keep.set(g.id, n);
     }
     nodes = keep;
@@ -63,8 +65,9 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
 
   return {
     /** Replace the list (filters, sort, library update). Keeps the scroll position unless `top` is set. */
-    setList(next, { top = false } = {}) {
+    setList(next, { top = false, marked: m = null } = {}) {
       list = next;
+      marked = m;
       if (top) scroll.scrollTop = 0;
       if (offset) { render(true); return; }   // other content below the grid: only the browser knows the scroll range
       const rows = Math.ceil(list.length / cols);
@@ -86,6 +89,8 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     paintFocus(id) {
       for (const [gid, n] of nodes) n.el.classList.toggle('focus', gid === id);
     },
+    /** Runs `decorate` on the tiles that are drawn (the rest get it when they scroll in). */
+    redecorate() { for (let i = lo; i < hi; i++) { const n = list[i] && nodes.get(list[i].id); if (n && decorate) decorate(n.el, list[i]); } },
     has: (id) => nodes.has(id),
     rendered: () => nodes.size,
     count: () => list.length,

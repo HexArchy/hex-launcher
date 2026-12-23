@@ -183,6 +183,12 @@ pub trait SystemInfo: Send + Sync {
     fn os_line(&self) -> String;
     fn free_bytes(&self, path: &Path) -> Result<u64>;
     fn total_ram_bytes(&self) -> Result<u64>;
+    /// Every disk and network share with its space. Bounded: one that does not answer in a few seconds comes back as not ready.
+    fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
+        Err(crate::PlatformError::unsupported(Capability::SystemInfo, Reason::NotImplemented))
+    }
+    /// Lowest CPU and disk priority for the calling thread, for its whole life (long background reading on a thread of its own).
+    fn idle_this_thread(&self) {}
 }
 
 // ---- stores and streaming ---------------------------------------------------------------------------------------------------------

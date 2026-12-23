@@ -7,6 +7,7 @@ import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
 import { isStageOpen, stageCommand } from './parts/stage.js';
+import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
@@ -31,6 +32,21 @@ function setMode(m, deliberate) {
   set({ input: m });
   return true;
 }
+
+/** Overlays made of rows and buttons, where Space presses the focused one. */
+const SPACE_ACCEPTS = new Set([
+  'wizard',
+  'settings',
+  'friends',
+  'manage',
+  'artpick',
+  'arrange',
+  'storage',
+  'saves',
+  'copies',
+  'media',
+  'downloads',
+]);
 
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
@@ -95,7 +111,9 @@ export function mountInput(v) {   // v: the mounted views by name
 
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
   const ARROWS = new Set(['up', 'down', 'left', 'right']);
-  function dispatch(cmd) {
+  function dispatch(cmd, repeat) {
+    if (isCouchOpen()) return couchCommand(cmd, repeat);
+    if (cmd === 'system') return repeat || toggleCouch();
     if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen()) return dispatchInner(cmd);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
@@ -116,16 +134,24 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'settings') return v.settings.command(cmd);
     if (state.overlay === 'stats') return v.stats.command(cmd);
     if (state.overlay === 'trophies') return v.trophies.command(cmd);
+    if (state.overlay === 'downloads') return v.downloads.command(cmd);
+    if (state.overlay === 'media') return v.media.command(cmd);
     if (state.overlay === 'gametro') return v.gametro.command(cmd);
     if (state.overlay === 'friends') return v.friends.command(cmd);
     if (state.overlay === 'manage') return v.manage.command(cmd);
     if (state.overlay === 'artpick') return v.artpick.command(cmd);
+    if (state.overlay === 'copies') return v.copies.command(cmd);
+    if (state.overlay === 'whatplay') return v.whatplay.command(cmd);
     if (state.overlay === 'arrange') return v.arrange.command(cmd);
+    if (state.overlay === 'storage') return v.storage.command(cmd);
+    if (state.overlay === 'saves') return v.saves.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;
     if (cmd === 'settings') return set({ overlay: 'settings' }), true;
     if (cmd === 'prevTab') return cycleTab(-1);
     if (cmd === 'nextTab') return cycleTab(1);
+
+    if (cmd === 'undo') return v.library.command('undo');
 
     const zi = zoneIndex();
     if (zi >= 0) {
@@ -154,27 +180,37 @@ export function mountInput(v) {   // v: the mounted views by name
     PageUp: 'pageLeft', PageDown: 'pageRight', Enter: 'accept', Escape: 'back', ContextMenu: 'menu', F2: 'filters',
   };
 
+  // the system menu opens from text fields too, which keep their keys to themselves: capture phase
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'F10' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault(); setMode('kbd', true); root.classList.add('kbd'); dispatch('system', e.repeat);
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     setMode('kbd', true);
     if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); return; }
+    if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); dispatch(e.shiftKey ? 'up' : 'down'); return; }
     if (e.target.tagName === 'INPUT') return;   // text fields handle their own keys
     if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); dispatch('search'); return; }
     if (e.ctrlKey && e.key === ',') { e.preventDefault(); dispatch('settings'); return; }
     if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); dispatch(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && state.undo) { e.preventDefault(); dispatch('undo'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && state.screen === 'library' && !state.overlay) { e.preventDefault(); dispatch('markAll'); return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // Space marks a library tile (multi-select); on a header button it stays the button's own key
+    if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); dispatch('mark'); return; }
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
     if (e.key === 'Tab') { root.classList.add('kbd'); return; }
-    if (e.key === ' ' && (state.overlay === 'wizard' || state.overlay === 'settings' || state.overlay === 'friends' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'arrange')) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
+    if (e.key === ' ' && (isCouchOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
     const cmd = KEYS[e.key];
     if (cmd) {
       if (e.repeat && cmd === 'accept' && isOskOpen()) { e.preventDefault(); return; }
       root.classList.add('kbd');
       // dispatch() clicks a focused zone button itself: no second activation from the browser
-      if (dispatch(cmd)) e.preventDefault();
+      if (dispatch(cmd, e.repeat)) e.preventDefault();
       return;
     }
-    if (e.key.length === 1 && e.key !== ' ' && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !state.overlay) {   // typing anywhere starts a search
+    if (e.key.length === 1 && e.key !== ' ' && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !state.overlay) {   // typing anywhere starts a search
       e.preventDefault();
       v.search.open(e.key);
     }
@@ -232,7 +268,7 @@ export function mountInput(v) {   // v: the mounted views by name
   let wheelAcc = 0, wheelAt = 0;
   window.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && Math.abs(e.deltaX) + Math.abs(e.deltaY) > 0) unkbd(true);
-    if (isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen()) { return; }
+    if (isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen()) { return; }
     if (state.overlay) return;
     const now = performance.now();
     if (now - wheelAt > 250) wheelAcc = 0;
@@ -259,7 +295,7 @@ export function mountInput(v) {   // v: the mounted views by name
     return scroller;
   };
   function stick(dy, dt) {
-    if (isOskOpen() || isAskOpen() || isMenuOpen()) return;
+    if (isCouchOpen() || isOskOpen() || isAskOpen() || isMenuOpen()) return;
     if (!state.overlay && !isSheetOpen() && (state.screen === 'page' || state.screen === 'storepage')) {
       if (Math.abs(dy) > 0.6 && armed) { armed = false; wheelNav(dy > 0 ? 1 : -1); }
       else if (Math.abs(dy) < 0.3) armed = true;
@@ -280,7 +316,7 @@ function mountGamepad(dispatch, root, stick) {
   let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, hidKind = null;
   const held = {};
   const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a ~40 Hz timer; active: every frame while buttons or sticks moved lately
-  const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings' };
+  const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
   const REPEAT = ['left', 'right', 'up', 'down', 'pageLeft', 'pageRight'];
 
   function poll(t) {
