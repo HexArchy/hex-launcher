@@ -435,7 +435,7 @@ export function mountWizard(root) {
     set({ prepare: null });
     bring.find().then(() => { if (first === 'bring' && bring.shown()) go('bring'); });
     loadAccounts(); loadFriendsCfg();
-    loadComponents().then(() => { const c = comp(); if (c && (c.state === 'ready' || c.state === 'downloading')) draft.ai = true; if (step === 'quality') render(false); });
+    loadComponents().then(() => { const c = comp(); if (c && (c.state === 'downloading' || (c.state === 'ready' && !isOnboarded()))) draft.ai = true; if (step === 'quality') render(false); });
     api.detectPlaynite()
       .then((p) => { playnite = p && p.found ? p : { found: false }; rebuildOrder(); if (state.overlay === 'wizard') render(false); })
       .catch(() => { playnite = { found: false }; });
