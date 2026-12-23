@@ -43,7 +43,7 @@ pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSin
 pub use playnite::{ImportOptions, ImportReport};
 pub use store::copies::CopyInfo;
 pub use store::useredits::{prepare_icon_from_cover, prepare_picture, read_picture, EditField};
-pub use store::{now_unix, run_pending_cover_checks, ArtSet, ImageIndex, Paths, SharedStore, Store};
+pub use store::{now_unix, run_pending_cover_checks, settings_for_disk, settings_from_disk, ArtSet, ImageIndex, Paths, SharedStore, Store};
 
 /// A network path (`\\server\share`, `\\?\UNC\...`, `//host/x`). Never served, launched or added: opening one leaks NTLM hashes over SMB.
 pub fn is_unc(path: &std::path::Path) -> bool {

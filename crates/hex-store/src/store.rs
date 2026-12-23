@@ -351,8 +351,8 @@ impl LibraryFile {
     }
 }
 
-/// The same for the settings: the launcher filter and the switched-off launchers.
-fn settings_for_disk(mut s: Settings) -> Settings {
+/// The same for the settings, in their file and in a backup: the launcher filter and the switched-off launchers.
+pub fn settings_for_disk(mut s: Settings) -> Settings {
     let filter = s.launcher.filter(|l| is_later(*l));
     let (off, rest): (Vec<Source>, _) = s.disabled_sources.iter().partition(|l| is_later(**l));
     s.extra.remove(LATER);
@@ -364,7 +364,7 @@ fn settings_for_disk(mut s: Settings) -> Settings {
     s
 }
 
-fn settings_from_disk(mut s: Settings) -> Settings {
+pub fn settings_from_disk(mut s: Settings) -> Settings {
     let Some(v) = s.extra.remove(LATER) else { return s };
     let read = |v: &serde_json::Value| Source::deserialize(v).ok();
     s.launcher = s.launcher.or_else(|| read(&v["launcher"]));
