@@ -51,3 +51,13 @@ html.demo, html.demo body { overscroll-behavior: none; }
   text-shadow: 0 1px 3px rgba(0, 0, 0, .8); pointer-events: auto; touch-action: none; }
 .demo-btn.on { background: rgba(255, 255, 255, .42); }
 .demo-stick.aim ~ .demo-btns, .demo-btns:has(~ .demo-stick.aim) { bottom: calc(max(18px, env(safe-area-inset-bottom)) + clamp(104px, 30vmin, 170px) + 14px); }
+
+/* a phone on its side: a little smaller than the launcher goes on a computer, so a screen fits; upright it asks to be turned */
+@media (max-height: 600px) and (orientation: landscape) { html.demo { --u: max(.36px, calc(min(calc(100vw / 2560), calc(100vh / 1440)) * var(--ui))); } }
+.demo-turn { display: none; }
+@media (max-width: 620px) and (orientation: portrait) {
+  .demo-turn { position: fixed; inset: 0; z-index: 150; display: grid; place-content: center; justify-items: center; gap: 22px; padding: 32px; text-align: center; background: #0b0d12; color: #fff; font-size: 20px; line-height: 1.4; }
+  .demo-turn i { width: 84px; height: 48px; border: 3px solid #fff; border-radius: 10px; box-sizing: border-box; animation: demo-turn 2.6s ease-in-out infinite; }
+}
+@keyframes demo-turn { 0%, 20% { transform: rotate(-90deg); } 60%, 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .demo-turn i { animation: none; } }
