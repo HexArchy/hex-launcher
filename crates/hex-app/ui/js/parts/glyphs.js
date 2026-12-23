@@ -26,10 +26,10 @@ const FACE = {
 const SHOULDER = { ps: { undo: ['L3'], tabs: ['L1', 'R1'], page: ['L2', 'R2'] }, switch: { undo: ['LS'], tabs: ['L', 'R'], page: ['ZL', 'ZR'] }, xbox: { undo: ['LS'], tabs: ['LB', 'RB'], page: ['LT', 'RT'] }, generic: { undo: ['LS'], tabs: ['LB', 'RB'], page: ['LT', 'RT'] } };
 const EXTRA = { move: [{ ico: 'dpad' }], filters: [{ ico: 'viewkey' }], settings: [{ ico: 'startkey' }], scroll: [{ txt: 'RS' }], system: [{ txt: 'R3' }] };
 const KEY = {
-  undo: ['Ctrl Z'], accept: ['Enter'], back: ['Esc'], menu: ['Menu'], search: ['Ctrl F'], tabs: ['Ctrl ←→'], page: ['PgUp PgDn'], filters: ['F2'], settings: ['Ctrl ,'], system: ['F10'],
+  undo: ['Ctrl Z'], card: ['Ctrl J'], accept: ['Enter'], back: ['Esc'], menu: ['Menu'], search: ['Ctrl F'], tabs: ['Ctrl ←→'], page: ['PgUp PgDn'], filters: ['F2'], settings: ['Ctrl ,'], system: ['F10'],
   move: ['←↑↓→'], scroll: ['Wheel'],
 };
-if (IS_MAC) Object.assign(KEY, { undo: ['⌘ Z'], accept: ['⏎'], back: ['esc'], menu: ['⌘ ⏎'], search: ['⌘ F'], tabs: ['⌘ ←→'], filters: ['⌥ ⌘ F'], settings: ['⌘ ,'], system: ['⇧ ⌘ M'] });
+if (IS_MAC) Object.assign(KEY, { undo: ['⌘ Z'], card: ['⌘ J'], accept: ['⏎'], back: ['esc'], menu: ['⌘ ⏎'], search: ['⌘ F'], tabs: ['⌘ ←→'], filters: ['⌥ ⌘ F'], settings: ['⌘ ,'], system: ['⇧ ⌘ M'] });
 
 function svg(w, kids, cls) {
   const s = document.createElementNS(NS, 'svg');
@@ -66,6 +66,7 @@ function padCap(x) {
 
 function padCaps(id, kind) {
   if (FACE[kind][id]) return [{ txt: FACE[kind][id] }];
+  if (id === 'card') id = 'undo';   // L3 goes to the card about a friend (parts/joincard.js) when there is nothing to undo
   if (SHOULDER[kind][id]) return SHOULDER[kind][id].map((txt) => ({ txt }));
   return EXTRA[id] || [{ txt: id }];
 }

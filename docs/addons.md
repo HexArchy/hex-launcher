@@ -521,6 +521,12 @@ Not available yet (the manifest refuses them instead of ignoring them):
 * Overriding `install`, `uninstall`, `friends`, `achievements` and **`signIn`** of a built-in integration. The design: the add-on declares
   `signIn: { hosts: [...] }`; the host opens its own sign-in window restricted to those hosts, keeps the resulting tokens in its vault
   and gives the add-on only scoped results (signed in or not, a display name) through a handler; the add-on never reads a token.
+* **A chat provider** (Discord, for example). Not in this API: it needs a sign-in the add-on never sees (the item above), a network connection that
+  stays open, and an answer for messages, which the host gives to no add-on today. The design: permission `social.chat` (high risk, asked on
+  its own with the text "this add-on reads and sends messages in your name"), `contributes.chat { platform, hosts }`, handlers
+  `chat.open { friend }` and `chat.invite { friend, game, text }` called only after the user pressed the button, one friend per call. The
+  add-on gets no list of friends of other platforms and no messages of other providers. An add-on that signs in with a Discord user token
+  breaks Discord's terms and will not be listed.
 * Applying `provider.storeData` and the art of `metadata.get` inside the built-in store screens and game art (today `storeData` is routed
   and sanitised, and store sources are not shown as Home rows; art from metadata providers is not applied yet).
 * Persisting the scheduled-task clock across restarts (it restarts with the app), a notification-centre entry for `hex.notify`.

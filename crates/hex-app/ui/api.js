@@ -38,7 +38,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 // design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock, the library and settings stay real.
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
-  friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
+  friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
   media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
@@ -51,7 +51,7 @@ const call = async (cmd, args) => {
   if (isTauri && mockGroups().some((g) => MOCK_GROUPS[g](cmd))) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && TMOCK && (cmd === 'get_trophies' || cmd === 'trophies_overview')) return (await import('./mock.js')).mockInvoke(cmd, args);
-  if (isTauri && FMOCK && cmd.startsWith('friends_')) return (await import('./mock.js')).mockInvoke(cmd, args);
+  if (isTauri && FMOCK && (cmd.startsWith('friends_') || cmd.startsWith('social_'))) return (await import('./mock.js')).mockInvoke(cmd, args);
   const r = await (await getBackend()).invoke(cmd, args);
   return cmd.startsWith('shop_') ? stripMarks(r) : r;
 };
@@ -273,6 +273,12 @@ export const api = {
   friendsLink: (key, other) => call('friends_link', { key, other }),
   friendsUnlink: (key) => call('friends_unlink', { key }),
   friendsOpen: (platform, id, action) => call('friends_open', { platform, id, action }),
+  socialGames: (key) => call('social_games', { key }),
+  socialCheck: (key, id) => call('social_check', { key, id }),
+  socialSession: (id) => call('social_session', { id }),
+  socialJoin: (key) => call('social_join', { key }),
+  socialMute: (key, on) => call('social_mute', { key, on: !!on }),
+  socialSet: (patch) => call('social_set', { on: null, announce: null, unmute: null, ...patch }),
   friendsXboxSignIn: () => call('friends_xbox_sign_in'),
   friendsXboxCancel: () => call('friends_xbox_cancel'),
   friendsXboxSignOut: () => call('friends_xbox_sign_out'),
@@ -428,6 +434,11 @@ export async function onAccountChanged(fn) {
   return (await getBackend()).listen('account-changed', (e) => fn(e.payload));
 }
 
+/** Subscribe to `social-joinable` (payload: { key, name, title, platform, gameId }): a friend on Steam who can be joined. */
+export async function onSocialJoinable(fn) {
+  if (isTauri && FMOCK) return (await import('./mock.js')).mockListen('social-joinable', fn);
+  return (await getBackend()).listen('social-joinable', (e) => fn(e.payload));
+}
 /** Subscribe to `friends-changed` (payload: { enabled, inGame, online }): after every refresh of the friends list. */
 export async function onFriendsChanged(fn) {
   if (isTauri && FMOCK) return (await import('./mock.js')).mockListen('friends-changed', fn);

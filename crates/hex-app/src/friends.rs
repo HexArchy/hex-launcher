@@ -1,5 +1,5 @@
 //! Friends panel backend: one merged list from the accounts the user already signed in with (Steam, Epic) and the optional
-//! Xbox sign-in. No chat. Everything stays on this PC (`friends.json` holds switches and manual links, `friends-cache.json`
+//! Xbox sign-in. Writing, inviting and joining: `social`. Everything stays on this PC (`friends.json` holds switches and manual links, `friends-cache.json`
 //! the last answer).
 //!
 //! Merging, parsing and the fetch of each platform live in `hex-accounts::friends` and `hex-accounts::xbox`. This file keeps
@@ -38,6 +38,24 @@ struct CfgData {
     links: Vec<Vec<String>>,
     /// Accounts that must never be joined to another one by name.
     apart: Vec<String>,
+    social: Social,
+}
+
+/// Writing, invitations and joining: a switch of its own, off until the user turns it on.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Social {
+    pub on: bool,
+    /// A card when a friend can be joined.
+    pub announce: bool,
+    /// Account keys without a card.
+    pub muted: Vec<String>,
+}
+
+impl Default for Social {
+    fn default() -> Self {
+        Social { on: false, announce: true, muted: vec![] }
+    }
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -76,6 +94,7 @@ pub struct Friends {
     xbox_busy: AtomicBool,
     xbox_cancel: AtomicBool,
     epoch: AtomicU64,
+    pub memory: crate::social::Memory,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -91,6 +110,10 @@ pub struct PlatView {
 #[serde(rename_all = "camelCase")]
 pub struct View {
     pub enabled: bool,
+    /// Writing, invitations and joining are on.
+    pub social: bool,
+    /// People without a card about joining them.
+    pub muted: Vec<String>,
     pub people: Vec<Person>,
     pub platforms: Vec<PlatView>,
     pub in_game: u32,
@@ -118,6 +141,9 @@ pub struct ConfigView {
     pub platforms: Vec<PlatConfig>,
     pub linked: u32,
     pub xbox_busy: bool,
+    pub social: bool,
+    pub announce: bool,
+    pub muted: u32,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -173,6 +199,7 @@ impl Friends {
             xbox_busy: AtomicBool::new(false),
             xbox_cancel: AtomicBool::new(false),
             epoch: AtomicU64::new(0),
+            memory: Default::default(),
         }
     }
 
@@ -190,6 +217,41 @@ impl Friends {
 
     pub fn enabled(&self) -> bool {
         self.cfg().enabled
+    }
+
+    pub fn social(&self) -> Social {
+        self.cfg().social
+    }
+
+    pub fn set_social(&self, change: impl FnOnce(&mut Social)) {
+        let mut c = lock(&self.cfg);
+        change(&mut c.social);
+        self.save_cfg(&c);
+    }
+
+    pub fn mute(&self, keys: &[String], on: bool) {
+        self.set_social(|s| {
+            s.muted.retain(|k| !keys.contains(k));
+            if on {
+                s.muted.extend(keys.iter().cloned());
+            }
+        });
+    }
+
+    /// Friends whose session can be joined, of the platforms that are on.
+    pub fn joinable(&self) -> Vec<Friend> {
+        let off = self.cfg().off;
+        lock(&self.cache).friends.iter().filter(|f| f.join_link().is_some() && !off.contains(&f.platform)).cloned().collect()
+    }
+
+    pub fn knows(&self, platform: &str, id: &str) -> bool {
+        self.lookup(platform, id).is_some()
+    }
+
+    /// (platform, id) of every account of a person; `key` is the person's or one of their accounts'.
+    pub fn accounts_of(&self, key: &str) -> Option<Vec<(String, String)>> {
+        let hit = |p: &Person| p.key == key || p.accounts.iter().any(|a| fr::account_key(&a.platform, &a.id) == key);
+        self.view().people.into_iter().find(hit).map(|p| p.accounts.into_iter().map(|a| (a.platform, a.id)).collect())
     }
 
     pub fn platform_on(&self, p: &str) -> bool {
@@ -251,6 +313,7 @@ impl Friends {
         self.epoch.fetch_add(1, Ordering::SeqCst);
         c.friends.retain(|f| f.platform != p);
         c.status.remove(p);
+        self.memory.clear();
         self.save_cache(&c);
     }
 
@@ -258,6 +321,7 @@ impl Friends {
         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         self.epoch.fetch_add(1, Ordering::SeqCst);
         *c = Cache::default();
+        self.memory.clear();
         self.save_cache(&c);
         let _ = std::fs::remove_file(self.dir.join("friends-cache.json"));
         self.art.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -273,14 +337,19 @@ impl Friends {
         let cfg = self.cfg();
         let c = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if !cfg.enabled {
-            return View { enabled: false, people: vec![], platforms: vec![], in_game: 0, online: 0, updated_at: 0 };
+            return View { enabled: false, social: false, muted: vec![], people: vec![], platforms: vec![], in_game: 0, online: 0, updated_at: 0 };
         }
         let art = self.art.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let mut visible: Vec<Friend> = c.friends.iter().filter(|f| !cfg.off.contains(&f.platform)).cloned().collect();
         for g in visible.iter_mut().filter_map(|f| f.game.as_mut()).filter(|g| g.appid.is_none()) {
             g.appid = art.get(&hex_sources::normalize_title(&g.title)).copied().filter(|a| *a != 0);
         }
-        let people = fr::merge(&visible, &cfg.links, &cfg.apart);
+        let mut people = fr::merge(&visible, &cfg.links, &cfg.apart);
+        if !cfg.social.on {
+            people.iter_mut().for_each(|p| p.join = None);
+        }
+        let quiet = |p: &&Person| p.accounts.iter().any(|a| cfg.social.muted.contains(&fr::account_key(&a.platform, &a.id)));
+        let muted = people.iter().filter(quiet).map(|p| p.key.clone()).collect();
         let platforms = PLATFORMS
             .iter()
             .filter(|p| !cfg.off.iter().any(|o| o == *p))
@@ -296,7 +365,7 @@ impl Friends {
             .collect();
         let in_game = people.iter().filter(|p| p.game.is_some()).count() as u32;
         let online = people.iter().filter(|p| p.state.is_up()).count() as u32;
-        View { enabled: true, people, platforms, in_game, online, updated_at: c.at }
+        View { enabled: true, social: cfg.social.on, muted, people, platforms, in_game, online, updated_at: c.at }
     }
 
     pub fn count(&self) -> Count {
@@ -410,7 +479,7 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
 }
 
 /// The user's optional Web API key + the Steam id of this PC (profile from Settings, the signed-in account or Steam's own login file).
-fn steam_key_and_id(app: &AppHandle) -> Option<(String, String)> {
+pub(crate) fn steam_key_and_id(app: &AppHandle) -> Option<(String, String)> {
     let key = app.state::<AppState>().extras.data().key;
     if key.is_empty() {
         return None;
@@ -516,6 +585,7 @@ pub fn refresh(app: &AppHandle, interactive: bool) {
     }
     resolve_art(app);
     let _ = app.emit(EVENT, f.count());
+    crate::social::announce(app);
 }
 
 /// Games of other platforms have no Steam appid, so the title is looked up in the public store search to get real art.
@@ -721,7 +791,7 @@ fn xbox_window(app: &AppHandle) -> Result<(), String> {
 
 // ------------------------------------------------------------------------------------------------ commands
 
-fn config_view(app: &AppHandle) -> ConfigView {
+pub(crate) fn config_view(app: &AppHandle) -> ConfigView {
     let st = app.state::<AppState>();
     let cfg = st.friends.cfg();
     let xbox = st.accounts.named_credential(hex_accounts::xbox::VAULT_KEY);
@@ -741,7 +811,15 @@ fn config_view(app: &AppHandle) -> ConfigView {
             PlatConfig { platform: p.to_string(), on: !cfg.off.iter().any(|o| o == p), connected, name, beta: *p == "ea", via_key }
         })
         .collect();
-    ConfigView { enabled: cfg.enabled, platforms, linked: cfg.links.len() as u32, xbox_busy: st.friends.xbox_busy.load(Ordering::SeqCst) }
+    ConfigView {
+        enabled: cfg.enabled,
+        platforms,
+        linked: cfg.links.len() as u32,
+        xbox_busy: st.friends.xbox_busy.load(Ordering::SeqCst),
+        social: cfg.social.on,
+        announce: cfg.social.announce,
+        muted: cfg.social.muted.len() as u32,
+    }
 }
 
 #[tauri::command]
@@ -750,7 +828,13 @@ pub async fn friends_get(app: AppHandle, refresh_now: bool) -> CmdResult<View> {
         if refresh_now {
             refresh(&app, true);
         }
-        app.state::<AppState>().friends.view()
+        let st = app.state::<AppState>();
+        let mut v = st.friends.view();
+        let clients = clients_here(&st);
+        for a in v.people.iter_mut().flat_map(|p| p.accounts.iter_mut()) {
+            a.can_client = v.social && !a.can_chat && clients.contains(&a.platform);
+        }
+        v
     })
     .await
     .map_err(|e| e.to_string())
@@ -825,13 +909,38 @@ pub fn friends_unlink(app: AppHandle, key: String) -> CmdResult<()> {
     Ok(())
 }
 
-/// "Написать" / "Профиль": the URL is built here from the cached friend, never taken from the page.
-#[tauri::command]
+/// Platforms without a link to a chat whose own client is on this PC.
+fn clients_here(st: &AppState) -> Vec<String> {
+    ["epic", "ea", "xbox"]
+        .iter()
+        .filter(|p| st.sources.iter().find(|s| s.id().as_str() == **p).is_some_and(|s| s.detect().installed && s.open_launcher_cmd().is_ok()))
+        .map(|p| p.to_string())
+        .collect()
+}
+
+/// "Написать" / "Профиль": the URL is built here from the cached friend, never taken from the page. `client` opens the platform's own
+/// app. A chat or an app comes in front of Hex, and Hex comes back when it closes.
+#[tauri::command(async)]
 pub fn friends_open(app: AppHandle, platform: String, id: String, action: String) -> CmdResult<()> {
     let st = app.state::<AppState>();
     let f = st.friends.lookup(&platform, &id).ok_or("unknown friend")?;
-    let url = fr::link_for(&f.platform, &f.id, &f.name, &action).ok_or("no such link")?;
-    st.launch.run_untracked(&LaunchCmd::uri(url)).map_err(|e| e.to_string())
+    let source = Source::parse(&f.platform).ok_or("unknown platform")?;
+    let url = fr::link_for(&f.platform, &f.id, &f.name, &action);
+    if url.is_none() && !(action == "client" && clients_here(&st).contains(&f.platform)) {
+        return Err("no such link".into());
+    }
+    let chat = action != "profile";
+    if chat {
+        crate::prompts::expect(&app, source, None, crate::prompts::watch::Why::Chat);
+    }
+    let out = match url {
+        Some(u) => st.launch.run_untracked(&LaunchCmd::uri(u)).map_err(|e| e.to_string()),
+        None => crate::commands::open_client(&st, source),
+    };
+    if chat && out.is_err() {
+        crate::prompts::nothing_asked(&app, source);
+    }
+    out
 }
 
 #[tauri::command]
@@ -887,6 +996,7 @@ mod tests {
             avatar: None,
             state,
             game: game.map(|t| FriendGame { title: t.into(), appid: None }),
+            lobby: None,
         }
     }
 
@@ -1001,5 +1111,31 @@ mod tests {
         assert_eq!(status_code(&AccError::Network("x".into())), "network");
         assert_eq!(status_code(&AccError::Parse("xbox-child".into())), "xbox-child");
         assert_eq!(status_code(&AccError::Parse("other".into())), "error");
+    }
+
+    #[test]
+    fn joining_is_off_until_switched_on_and_a_lobby_never_reaches_the_disk() {
+        let d = tmp("social");
+        let f = Friends::open(&d);
+        lock(&f.cfg).enabled = true;
+        let mut anna = fx("steam", "76561198000000002", "Anna", Presence::Online, Some("Deep Rock Galactic"));
+        anna.game.as_mut().unwrap().appid = Some(548430);
+        anna.lobby = Some(109775241005993000);
+        f.apply("steam", Ok(vec![anna]), None);
+        assert_eq!(f.view().people[0].join, None, "off by default");
+        f.set_social(|s| s.on = true);
+        let v = f.view();
+        assert_eq!(v.people[0].join.as_deref(), Some("steam:76561198000000002"));
+        f.mute(&["steam:76561198000000002".into()], true);
+        assert_eq!(f.view().muted, [v.people[0].key.clone()]);
+        assert!(!serde_json::to_string(&f.view()).unwrap().contains("109775241005993000"));
+        for e in std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.path().is_file()) {
+            assert!(!String::from_utf8_lossy(&std::fs::read(e.path()).unwrap()).contains("109775241005993000"), "{:?}", e.path());
+        }
+        // after a restart the switch stays, the session is gone
+        let f = Friends::open(&d);
+        assert!(f.social().on && f.social().announce && f.joinable().is_empty());
+        assert_eq!(f.view().people[0].join, None);
+        assert_eq!(f.accounts_of("steam:76561198000000002").unwrap().len(), 1);
     }
 }

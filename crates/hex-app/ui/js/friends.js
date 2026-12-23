@@ -1,6 +1,6 @@
 // Friends: state and actions shared by the panel (views/friends.js), the wizard step and the Settings page.
-// The list merges every account the user signed in with. No chat, only deep links into the platform's own client.
-import { api, onFriendsChanged } from './ipc.js';
+// The list merges every account the user signed in with. Chats open in the platform's own client; inviting and joining: social.js.
+import { api, onFriendsChanged, onSocialJoinable } from './ipc.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
 import { t } from './i18n.js';
@@ -92,6 +92,7 @@ export async function xboxSignOut() {
 
 export function bindFriendsEvents() {
   onFriendsChanged((c) => { if (c) set({ friends: c }); if (state.friendsCfg) loadFriendsCfg(); });   // also tells when the Web API key was found to see the list
+  onSocialJoinable((j) => import('./parts/joincard.js').then((m) => m.showJoinCard(j)).catch((e) => console.error(e)));
   loadFriendsCount();
 }
 

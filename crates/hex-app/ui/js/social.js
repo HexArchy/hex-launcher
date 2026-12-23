@@ -1,0 +1,49 @@
+// Inviting a friend to a game and joining them: actions shared by the friends panel, the card and Settings. Hex never sends anything:
+// it prepares a text, copies it and opens the platform's own chat.
+import { api } from './ipc.js';
+import { state, set, gameById, pageFromOverlay } from './state.js';
+import { t } from './i18n.js';
+import { toast } from './parts/toast.js';
+import { play } from './actions.js';
+import { sourceName } from './util.js';
+
+export const storeName = (p) => sourceName(p);
+
+export async function setSocial(patch) {
+  try { set({ friendsCfg: await api.socialSet(patch) }); return true; }
+  catch (e) { console.error(e); toast(t('toast.saveFail')); return false; }
+}
+
+const JOIN_ERR = { gone: 'soc.e.gone', busy: 'soc.e.busy', 'not installed': 'soc.e.install', 'no copy': 'soc.e.install', network: 'soc.e.steam', rate: 'soc.e.steam', error: 'soc.e.steam', expired: 'soc.e.expired' };
+export const joinError = (e) => t(JOIN_ERR[String(e && e.message ? e.message : e)] || 'soc.e.any');
+
+/** Starts the friend's game in their session, with the launch screen and play time of a normal start. `gameId`: the Steam copy. */
+export async function joinFriend(key, gameId) {
+  const tile = gameById(gameId);
+  const start = async () => { try { await api.socialJoin(key); } catch (e) { console.error(e); throw Object.assign(new Error('join'), { said: joinError(e) }); } };
+  if (!tile) { toast(t('soc.e.install')); return; }
+  if (state.running[tile.id]) { start().catch((e) => toast(e.said)); return; }   // the game runs already: Steam hands the session to it
+  if (Object.keys(state.running).length) { toast(t('soc.e.busy')); return; }
+  const c = tile.id === gameId ? tile : (tile.copies || []).find((x) => x.id === gameId);
+  if (!c || !c.installed) { pageFromOverlay(tile.id); toast(t('soc.e.install'), 5000); return; }
+  if (state.overlay) set({ friendsFrom: null, overlay: null });
+  await play(tile.id, null, tile.id === gameId ? null : { ...tile, id: c.id, source: c.source, installed: true }, start);
+}
+
+/** The invitation the user will send. No word about the friend. */
+export function inviteText(c, session = null) {
+  const a = storeName(c.mine), b = storeName(c.friend), v = c.verdict, out = [];
+  if (v.kind === 'sameStore') out.push(t('soc.m.store', { g: c.title, p: storeName(v.store) }));
+  else if (c.mine === c.friend) out.push(t('soc.m.same', { g: c.title, a }));
+  else if (v.kind === 'together') out.push(t('soc.m.cross', { g: c.title, a, b }));
+  else out.push(t('soc.m.plain', { g: c.title, a }));
+  if (v.account) out.push(t('soc.m.account', { a: v.account }));
+  if (session) out.push(t('soc.m.join', { l: session }));
+  else if (c.link && (c.friend === c.mine || (v.kind === 'sameStore' && v.store === c.mine))) out.push(c.link);
+  return out.join(' ');
+}
+
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) { console.error(e); toast(t('soc.copyFail')); return false; }
+}
