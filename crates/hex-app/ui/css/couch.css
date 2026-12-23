@@ -7,14 +7,14 @@
 .couch.shown .cm-box { transform: none; }
 .cm-head { padding: 0 calc(32 * var(--u)) calc(36 * var(--u)); flex: none; }
 .cm-clock { font-size: calc(112 * var(--u)); font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
-.cm-date { margin-top: calc(12 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 400; color: var(--text-dim); }
-.cm-facts { display: flex; flex-wrap: wrap; gap: calc(14 * var(--u)) calc(40 * var(--u)); margin-top: calc(32 * var(--u)); min-height: calc(40 * var(--u)); }
-.cm-fact { display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; line-height: calc(40 * var(--u)); color: var(--text-dim); white-space: pre; }
+.cm-date { margin-top: calc(12 * var(--u)); font-size: calc(32 * var(--ut)); font-weight: 400; color: var(--text-dim); }
+.cm-facts { display: flex; flex-wrap: wrap; gap: calc(14 * var(--u)) calc(40 * var(--u)); margin-top: calc(32 * var(--u)); min-height: calc(40 * var(--ut)); }
+.cm-fact { display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(30 * var(--ut)); font-weight: 400; line-height: calc(40 * var(--ut)); color: var(--text-dim); white-space: pre; }
 .cm-fact .ico { width: calc(36 * var(--u)); height: calc(36 * var(--u)); }
-.cm-title { font-size: calc(48 * var(--u)); font-weight: 600; line-height: 1.2; }
-.cm-warn { margin-top: calc(24 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, .86); }
+.cm-title { font-size: calc(48 * var(--ut)); font-weight: 600; line-height: 1.2; }
+.cm-warn { margin-top: calc(24 * var(--u)); font-size: calc(32 * var(--ut)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, max(.86, var(--dim))); }
 .cm-rows { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
-.cm-row { display: flex; align-items: center; gap: calc(28 * var(--u)); width: 100%; height: calc(104 * var(--u)); padding: 0 calc(32 * var(--u)); border-radius: calc(26 * var(--u)); font-size: calc(36 * var(--u)); font-weight: 400; }
+.cm-row { display: flex; align-items: center; gap: calc(28 * var(--u)); width: 100%; height: calc(104 * var(--u)); padding: 0 calc(32 * var(--u)); border-radius: calc(26 * var(--u)); font-size: calc(36 * var(--ut)); font-weight: 400; }
 .cm-row > .ico { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
 .cm-row.on { background: #f2f2f2; color: #000; font-weight: 600; }
 .cm-l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -25,7 +25,7 @@
 .cm-fill { background: #fff; transform-origin: 0 0; }
 .cm-row.on .cm-track::before { background: rgba(0, 0, 0, .2); }
 .cm-row.on .cm-fill { background: #000; }
-.cm-v { flex: none; min-width: calc(150 * var(--u)); text-align: right; font-variant-numeric: tabular-nums; }
+.cm-v { flex: none; min-width: calc(150 * var(--ut)); text-align: right; font-variant-numeric: tabular-nums; }
 /* one focus on screen: the ring below goes out; the hint bar and messages stay readable */
 html.couch-open .ringable::after { opacity: 0 !important; }
 html.couch-open .hints { z-index: 65; }

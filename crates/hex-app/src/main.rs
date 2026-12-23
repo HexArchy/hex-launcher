@@ -3,6 +3,7 @@
 
 mod accounts;
 mod addons;
+mod addons_dev;
 mod background;
 mod commands;
 mod copies;
@@ -14,6 +15,7 @@ mod diag;
 mod display;
 mod downloads;
 mod extras;
+mod folderscan;
 mod friends;
 mod gamelookup;
 mod haptics;
@@ -403,6 +405,7 @@ fn main() {
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             friends::start_background(app.handle());
+            folderscan::start_background(app.handle());
             downloads::start_background(app.handle());
             vibepollo::start_pad_watch(app.handle());
             haptics::configure(&boot_settings);
@@ -453,6 +456,21 @@ fn main() {
             addons::addons_wallpaper_apply,
             addons::addons_check_updates,
             addons::addons_update,
+            addons_dev::addons_broken,
+            addons_dev::addons_event,
+            addons_dev::addons_store_answer,
+            addons_dev::addons_drives,
+            addons_dev::addons_dev_get,
+            addons_dev::addons_dev_set,
+            addons_dev::addons_dev_link,
+            addons_dev::addons_dev_create,
+            addons_dev::addons_dev_reload,
+            addons_dev::addons_dev_poll,
+            addons_dev::addons_dev_check,
+            addons_dev::addons_dev_pack,
+            addons_dev::addons_dev_log,
+            addons_dev::addons_dev_log_clear,
+            addons_dev::addons_dev_note,
             commands::get_library,
             commands::refresh,
             commands::play,
@@ -589,6 +607,15 @@ fn main() {
             customgames::get_custom_info,
             customgames::art_candidates,
             customgames::set_art_link,
+            folderscan::folder_list,
+            folderscan::folder_forget,
+            folderscan::folder_pick,
+            folderscan::folder_scan_start,
+            folderscan::folder_scan_state,
+            folderscan::folder_scan_cancel,
+            folderscan::folder_scan_edit,
+            folderscan::folder_scan_add,
+            folderscan::folder_scan_undo,
             extras::get_pcgw,
             media::media_list,
             media::media_game,

@@ -173,5 +173,12 @@
     }, ms);
   });
 
-  window.__perf = { focusText, begin, end, snapshot, refresh, idleProbe, enablePad, padSet, paints: () => ({ ...paints }), nav: () => { const n = performance.getEntriesByType('navigation')[0]; return n ? { dcl: n.domContentLoadedEventEnd, load: n.loadEventEnd } : {}; }, external: () => external.slice(), now };
+  /** `prep` returns the step to time: ms from its start to the end of the next frame. */
+  const step = async (prep) => {
+    const run = await prep(), t0 = now();
+    run();
+    return new Promise((res) => { const c = new MessageChannel(); c.port1.onmessage = () => res(+(now() - t0).toFixed(1)); _raf.call(window, () => c.port2.postMessage(0)); });
+  };
+
+  window.__perf = { step, focusText, begin, end, snapshot, refresh, idleProbe, enablePad, padSet, paints: () => ({ ...paints }), nav: () => { const n = performance.getEntriesByType('navigation')[0]; return n ? { dcl: n.domContentLoadedEventEnd, load: n.loadEventEnd } : {}; }, external: () => external.slice(), now };
 })();

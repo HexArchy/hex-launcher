@@ -1,0 +1,22 @@
+{
+  "id": "dev.hex.mock-store",
+  "name": { "ru": "Учебный магазин", "en": "Practice store" },
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "Hex Launcher",
+  "description": {
+    "ru": "Пример магазина для разработчиков. Игры ненастоящие, загрузки только изображаются.",
+    "en": "A sample store for developers. The games are not real and nothing is downloaded."
+  },
+  "entry": "main.js",
+  "permissions": ["store.provider", "storage"],
+  "contributes": {
+    "stores": [
+      {
+        "id": "practice",
+        "name": { "ru": "Учебный", "en": "Practice" },
+        "capabilities": ["library", "launch", "install", "update", "uninstall", "pause", "cancel", "progress", "move", "driveChoice"]
+      }
+    ]
+  }
+}

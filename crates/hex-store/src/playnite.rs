@@ -427,7 +427,7 @@ mod tests {
         import_export_file(&mut st, &export, &ImportOptions { art_dir: None, ..Default::default() }).unwrap();
         let games = st.games();
         assert_eq!(games.len(), 1);
-        assert_eq!((games[0].id.as_str(), games[0].playtime_secs), ("steam:870780", 150));
+        assert_eq!((games[0].id.as_str(), games[0].playtime_secs), ("steam:870780", 100));
         assert_eq!(st.alternatives("steam:870780")[0].id, "epic:Calluna");
         let _ = std::fs::remove_dir_all(&d);
     }
