@@ -159,11 +159,14 @@ const MAX_COLLECTIONS: usize = 50;
 #[serde(rename_all = "camelCase", default)]
 struct LibraryFile {
     /// Last good scan per game id (lets the UI start instantly and survives a failing source).
+    #[serde(deserialize_with = "readable_entries")]
     scanned: BTreeMap<String, ScannedGame>,
     /// Games known only from an import (Playnite): owned-but-not-installed titles, art, titles.
     /// Live scan data wins field by field; user state lives in `user`, never here.
+    #[serde(deserialize_with = "readable_entries")]
     imported: BTreeMap<String, ScannedGame>,
     /// Games bought on a signed-in store account (owned, usually not installed). Live scan wins field by field; survives `apply_scan`.
+    #[serde(deserialize_with = "readable_entries")]
     owned: BTreeMap<String, ScannedGame>,
     user: BTreeMap<String, UserState>,
     /// High-resolution art fetched by the background pass (`steamart`); wins over scan/import art.
@@ -171,6 +174,7 @@ struct LibraryFile {
     /// `"<appid>:<kind>"` -> unix time of a definite miss (404 / not an image); not retried for a month.
     art_failed: BTreeMap<String, i64>,
     /// Last known detection result per source.
+    #[serde(deserialize_with = "readable_items")]
     launchers: Vec<(Source, LauncherInfo)>,
     /// User collection names in creation order (a collection may be empty).
     collections: Vec<String>,
@@ -193,7 +197,38 @@ struct LibraryFile {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct SettingsFile {
+    #[serde(deserialize_with = "readable_settings")]
     settings: Settings,
+}
+
+/// Game records of a launcher this build does not know (written by a newer one) are left out: a scan or a sync brings them back.
+/// Failing the whole file for them would throw away the library with all play time and collections.
+fn readable_entries<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, ScannedGame>, D::Error> {
+    let raw = BTreeMap::<String, serde_json::Value>::deserialize(d)?;
+    Ok(raw.into_iter().filter_map(|(k, v)| Some((k, serde_json::from_value(v).ok()?))).collect())
+}
+
+fn readable_items<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(Source, LauncherInfo)>, D::Error> {
+    let raw = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(raw.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+}
+
+/// One setting with a value this build does not know (a newer build's sort order, a new launcher) goes back to its default; the
+/// others are kept.
+fn readable_settings<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Settings, D::Error> {
+    use serde_json::Value;
+    let v = Value::deserialize(d)?;
+    if let Ok(s) = Settings::deserialize(&v) {
+        return Ok(s);
+    }
+    let Value::Object(mut m) = v else { return Err(serde::de::Error::custom("settings are not an object")) };
+    for k in ["disabledLaunchers", "disabledSources"] {
+        if let Some(Value::Array(a)) = m.get_mut(k) {
+            a.retain(|s| Source::deserialize(s).is_ok());
+        }
+    }
+    m.retain(|k, v| Settings::deserialize(&Value::Object([(k.clone(), v.clone())].into_iter().collect())).is_ok());
+    Settings::deserialize(&Value::Object(m)).map_err(serde::de::Error::custom)
 }
 
 /// In-memory library + user state with write-through persistence. Share as [`SharedStore`].
@@ -219,8 +254,8 @@ pub struct Store {
 
 impl Store {
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
-        let (lib, w1) = persist::read_json_lenient::<LibraryFile>(&paths.library())?;
-        let (settings, w2) = persist::read_json_lenient::<SettingsFile>(&paths.settings())?;
+        let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
+        let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
         let lib = lib.unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
         let mut settings = settings.map(|f| f.settings.clamped());
@@ -721,7 +756,12 @@ impl Store {
         for b in key.bytes() {
             h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
         }
-        let native = format!("{:08x}", h & 0xffff_ffff);
+        // the id may be taken by a game added from this file and moved to another one since: that game must not be replaced
+        let mut native = format!("{:08x}", h & 0xffff_ffff);
+        while self.known(&Source::Custom.make_id(&native)) {
+            h = h.wrapping_mul(0x0100_0000_01b3).wrapping_add(1);
+            native = format!("{:08x}", h & 0xffff_ffff);
+        }
         let mut g = ScannedGame::new(Source::Custom, native, title, true);
         fill_custom_paths(&mut g, &r.def);
         let id = g.id();
@@ -936,11 +976,20 @@ impl Store {
     }
     /// Record a finished play session (called from the launch sink). `id` is the copy that was launched.
     pub fn record_session(&mut self, id: &str, session: Session) -> Result<(), StoreError> {
-        let u = self.user_mut(id)?;
+        // a rescan may have dropped the game while it ran (its manifest was being rewritten, its drive went away): the time counts
+        // all the same and shows when the game is back. A custom game is only ever dropped by the user.
+        if !self.known(id) && id.starts_with("custom:") {
+            return Err(StoreError::UnknownGame(id.to_string()));
+        }
+        let u = self.lib.user.entry(id.to_string()).or_default();
         u.playtime_secs = u.playtime_secs.saturating_add(session.secs);
         u.last_played = Some(u.last_played.map_or(session.start, |p| p.max(session.start)));
         u.sessions.push(session);
         self.save_library()
+    }
+    /// Whether the session that began at `start` is recorded.
+    pub fn has_session(&self, id: &str, start: i64) -> bool {
+        self.lib.user.get(id).is_some_and(|u| u.sessions.iter().any(|s| s.start == start))
     }
     /// Every recorded play session of every copy: (copy id, title, session). The play log behind the stats screen.
     pub fn all_sessions(&self) -> Vec<(String, String, Session)> {
@@ -1162,6 +1211,63 @@ mod tests {
         assert_eq!(v["newTopLevel"]["x"][1], 2);
         assert_eq!(v["user"]["steam:1"]["newPerGame"], "keep me");
         assert_eq!(v["user"]["steam:1"]["favorite"], true);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_library_of_a_newer_build_with_an_unknown_launcher_keeps_everything_else() {
+        let d = tmp("newer-source");
+        std::fs::create_dir_all(&d).unwrap();
+        let p = Paths::new(&d);
+        let game = |s: &str| serde_json::json!({ "source": s, "nativeId": "1", "title": s, "installed": true });
+        let lib = serde_json::json!({ "schemaVersion": 1, "scanned": { "steam:1": game("steam"), "newstore:1": game("newstore") },
+            "launchers": [["steam", { "installed": true, "exe": null }], ["newstore", { "installed": true, "exe": null }]],
+            "collections": ["RPG"], "user": { "steam:1": { "playtimeSecs": 500 }, "newstore:1": { "favorite": true, "playtimeSecs": 900 } } });
+        std::fs::write(p.library(), lib.to_string()).unwrap();
+        let set = serde_json::json!({ "schemaVersion": 1, "settings": { "sort": "rating", "launcher": "newstore", "theme": "black", "setupDone": true,
+            "disabledLaunchers": ["epic", "newstore"] } });
+        std::fs::write(p.settings(), set.to_string()).unwrap();
+        let st = Store::open(Paths::new(&d)).unwrap();
+        assert!(st.open_warnings().is_empty(), "{:?}", st.open_warnings());
+        assert_eq!((st.games().len(), st.game("steam:1").unwrap().playtime_secs, st.collections().len()), (1, 500, 1));
+        let s = st.settings();
+        assert_eq!((s.theme.as_str(), s.setup_done, s.disabled_sources, s.launcher), ("black", true, vec![Source::Epic], None));
+        st.save().unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(p.library()).unwrap()).unwrap();
+        assert_eq!(v["user"]["newstore:1"]["playtimeSecs"], 900, "what the user did in the newer build waits for it");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_new_custom_game_never_replaces_one_that_was_moved_to_another_file() {
+        use crate::custom::{CustomDef, Resolved};
+        let d = tmp("custom-id");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let exe = |p: &str| Resolved {
+            def: CustomDef { kind: "exe".into(), target: p.into(), cwd: None, args: vec![], source_file: p.into() },
+            name_hint: "x".into(),
+        };
+        let (a, _) = st.add_custom(&exe("D:/g/a.exe"), "A").unwrap();
+        st.record_session(&a, Session { start: 1, secs: 99 }).unwrap();
+        st.update_custom(&a, None, Some(&exe("D:/g/b.exe"))).unwrap();
+        let (b, existing) = st.add_custom(&exe("D:/g/a.exe"), "B").unwrap();
+        assert!(!existing && a != b);
+        assert_eq!((st.game(&a).unwrap().title.as_str(), st.game(&a).unwrap().playtime_secs), ("A", 99));
+        assert_eq!((st.game(&b).unwrap().title.as_str(), st.game(&b).unwrap().playtime_secs), ("B", 0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_session_counts_when_the_game_left_the_scan_while_it_ran() {
+        let d = tmp("session-gone");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let g = || ScannedGame::new(Source::Epic, "x", "X", true);
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![g()]))]).unwrap();
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![]))]).unwrap();
+        st.record_session("epic:x", Session { start: 1, secs: 3600 }).unwrap();
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![g()]))]).unwrap();
+        assert_eq!(st.game("epic:x").unwrap().playtime_secs, 3600);
+        assert!(st.record_session("custom:gone", Session { start: 1, secs: 9 }).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

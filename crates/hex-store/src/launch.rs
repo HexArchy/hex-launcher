@@ -29,7 +29,14 @@ pub enum LaunchError {
 pub trait LaunchSink: Send + Sync + 'static {
     fn state(&self, event: GameStateEvent);
     fn session(&self, game_id: &str, session: Session);
+    /// The open session so far, about once a minute while the game runs (a crash or a power cut ends no session).
+    fn progress(&self, _game_id: &str, _session: Session) {}
 }
+
+/// How often the open session is reported to [`LaunchSink::progress`].
+const CHECKPOINT_EVERY: Duration = Duration::from_secs(60);
+/// Two sightings of a game further apart than this: the computer slept in between (the clock runs on during sleep).
+const SLEEP_GAP: Duration = Duration::from_secs(120);
 
 /// Tunables. `dry_run` only validates commands and still tracks, so tests with a fake `ProcessSource` run the
 /// whole state machine without starting anything.
@@ -140,6 +147,11 @@ impl LaunchService {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// Undoes `shutdown_and_wait` when the launcher stays open after all (the update installer could not start).
+    pub fn resume(&self) {
+        self.shutdown.store(false, Ordering::SeqCst);
     }
 
     /// Run a command with no tracking (install, open launcher).
@@ -431,6 +443,8 @@ struct Running {
     start_unix: i64,
     started: Instant,
     last_seen: Instant,
+    /// Time the computer slept while the game was open: not play time.
+    slept: Duration,
 }
 
 impl Tracker {
@@ -447,7 +461,7 @@ impl Tracker {
         match &mut self.running {
             None => {
                 if found {
-                    self.running = Some(Running { start_unix: now_unix, started: now, last_seen: now });
+                    self.running = Some(Running { start_unix: now_unix, started: now, last_seen: now, slept: Duration::ZERO });
                     Tick::Started
                 } else if now.duration_since(self.t0) >= self.opts.start_timeout {
                     Tick::Stopped(None)
@@ -457,6 +471,10 @@ impl Tracker {
             }
             Some(r) => {
                 if found {
+                    let gap = now.duration_since(r.last_seen);
+                    if gap >= SLEEP_GAP {
+                        r.slept += gap;
+                    }
                     r.last_seen = now;
                     Tick::Idle
                 } else if now.duration_since(r.last_seen) >= self.opts.exit_grace {
@@ -473,10 +491,17 @@ impl Tracker {
         self.finish()
     }
 
-    fn finish(&mut self) -> Option<Session> {
-        let r = self.running.take()?;
-        let secs = r.last_seen.duration_since(r.started).as_secs();
+    /// The open session up to the last sighting.
+    pub fn so_far(&self) -> Option<Session> {
+        let r = self.running.as_ref()?;
+        let secs = r.last_seen.duration_since(r.started).saturating_sub(r.slept).as_secs();
         (secs >= self.opts.min_session_secs).then_some(Session { start: r.start_unix, secs })
+    }
+
+    fn finish(&mut self) -> Option<Session> {
+        let s = self.so_far();
+        self.running = None;
+        s
     }
 }
 
@@ -524,12 +549,17 @@ impl Job {
         }
         let me = std::process::id();
         let mut tr = Tracker::new(self.opts.clone(), Instant::now());
+        let mut checkpoint = Instant::now();
         loop {
             let found = self.procs.snapshot().iter().any(|p| p.pid != me && self.matcher.matches(p));
             match tr.tick(Instant::now(), now_unix(), found) {
                 Tick::Idle => {}
                 Tick::Started => self.emit(GameRunState::Running),
                 Tick::Stopped(s) => return self.finish(s),
+            }
+            if let Some(s) = tr.so_far().filter(|_| checkpoint.elapsed() >= CHECKPOINT_EVERY) {
+                checkpoint = Instant::now();
+                self.sink.progress(&self.id, s);
             }
             if !self.nap(self.opts.poll) {
                 let s = tr.abort();
@@ -724,6 +754,21 @@ mod tests {
         assert_eq!(t.abort(), None);
     }
 
+    #[test]
+    fn sleep_is_not_play_time() {
+        let t0 = Instant::now();
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        for s in (0..=600).step_by(2) {
+            t.tick(at(t0, s), 1000 + s as i64, true);
+        }
+        // the lid is closed for eight hours with the game open, then an hour is played
+        let wake = 600 + 8 * 3600;
+        for s in (wake..=wake + 3600).step_by(2) {
+            t.tick(at(t0, s), 1000 + s as i64, true);
+        }
+        assert_eq!(t.abort(), Some(Session { start: 1000, secs: 600 + 3600 }));
+    }
+
     // Service with a fake process list: nothing is executed.
 
     #[derive(Default)]
@@ -851,6 +896,8 @@ mod tests {
         assert!(!svc.any_active());
         assert!(matches!(svc.play(&game("2", None, None), &LaunchCmd::uri("steam://rungameid/2")), Err(LaunchError::Start(_))));
         assert!(svc.shutdown_and_wait(Duration::from_millis(10)), "second call is harmless");
+        svc.resume();
+        svc.play(&game("2", None, None), &LaunchCmd::uri("steam://rungameid/2")).unwrap();
     }
 
     #[test]
@@ -872,7 +919,7 @@ mod tests {
         let seen2 = seen.clone();
         let sink = StoreSink::new(store.clone(), |_| {}, move |p| seen2.lock().unwrap().push(p.games[0].playtime_secs));
         sink.session("steam:1", Session { start: 1, secs: 90 });
-        sink.session("steam:404", Session { start: 1, secs: 90 });
+        sink.session("custom:404", Session { start: 1, secs: 90 });
         assert_eq!(*seen.lock().unwrap(), vec![90]);
         let _ = std::fs::remove_dir_all(&d);
     }

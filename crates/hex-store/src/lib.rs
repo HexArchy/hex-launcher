@@ -12,6 +12,7 @@ pub mod group;
 pub mod heroes;
 pub mod images;
 pub mod launch;
+pub mod livelog;
 pub mod logo;
 pub mod overrides;
 pub mod persist;
