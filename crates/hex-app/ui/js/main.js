@@ -37,6 +37,7 @@ import { mountArrange } from './views/arrange.js';
 import { mountStorage } from './views/storage.js';
 import { mountSaves } from './views/saves.js';
 import { mountCustomDrop } from './custom.js';
+import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { mountInput } from './input.js';
@@ -99,7 +100,8 @@ async function boot() {
   mountAnnounce($('app'));
   const storage = mountStorage($('storage'));
   const saves = mountSaves($('saves'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads });
+  const folderscan = mountFolderScan($('folderscan'));
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 

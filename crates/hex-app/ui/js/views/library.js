@@ -10,6 +10,7 @@ import { openTrophies } from './trophies.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
+import { openFolderScan } from './folderscan.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
 import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, undoSelect, countText } from '../select.js';
 import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
@@ -93,7 +94,7 @@ export function mountLibrary(root) {
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
-      { label: t('cg.add'), run: () => addGameFlow() }, { label: t('lib.rescan'), run: () => refresh() },
+      { label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }, { label: t('lib.rescan'), run: () => refresh() },
       { label: t('set.cat.stats'), sep: true, run: () => openStats() }, { label: t('set.cat.trophies'), run: () => openTrophies() }], { title: t('lib.more') });
   }
 

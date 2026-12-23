@@ -1,0 +1,62 @@
+// Settings > Data and backup > Sync between PCs: the switch, the folder, the state and the PCs that share it.
+import { t } from '../i18n.js';
+import { api, onSyncChanged } from '../ipc.js';
+import { openMenu } from './menu.js';
+import { toast } from './toast.js';
+import { dateText } from './backuprows.js';
+
+const ERRORS = ['noFolder', 'noWrite', 'safety', 'inHex', 'otherProfile', 'failed'];
+const errorText = (e) => { const k = String((e && e.message) || e); return t('sync.e.' + (ERRORS.includes(k) ? k : 'failed')); };
+
+/** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
+export function createSyncPage({ rl, show, isPage, rerender }) {
+  let s = null, busy = false;
+
+  async function load() {
+    try { s = await api.syncStatus(); } catch (e) { console.error(e); }
+    rerender();
+  }
+  onSyncChanged(() => { if (!busy && (isPage('sync') || isPage('data'))) load(); });
+
+  async function act(call) {
+    if (busy) return;
+    busy = true; rerender();
+    try { s = await call(); } catch (e) { console.error(e); toast(errorText(e), 7000); }
+    busy = false; rerender();
+  }
+
+  const choose = (path) => act(() => api.syncChoose(path, t('sync.pick')));
+  function chooseMenu(key) {
+    const list = (s && s.suggestions) || [];
+    if (!list.length) return choose(null);
+    openMenu(rl.el(key), [...list.map((p) => ({ label: p, check: p === s.folder, run: () => choose(p) })), { label: t('sync.other'), run: () => choose(null) }], { title: t('sync.pick') });
+  }
+  const flip = () => (s.enabled ? act(() => api.syncEnable(false)) : s.folder ? act(() => api.syncEnable(true)) : chooseMenu('on'));
+
+  const stateText = () => (busy || s.running ? t('set.d.working') : s.lastOk ? t('sync.last', { d: dateText(s.lastOk) }) : '');
+
+  return {
+    load,
+    dataRow: () => ({ key: 'bk-sync', kind: 'nav', label: t('set.cat.sync'), desc: t('sync.rowHint'), value: s ? t(s.enabled ? 'sync.on' : 'sync.off') : '', run: () => show('sync') }),
+    page: () => {
+      if (!s) return [{ key: 'wait', kind: 'info', label: t('set.d.working') }];
+      const rows = [
+        { key: 'intro', kind: 'info', label: t('sync.intro') },
+        { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t('sync.switchHint'), on: s.enabled, run: flip },
+      ];
+      if (s.folder) rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sync.folder'), desc: s.folder, run: () => chooseMenu('folder') });
+      if (s.enabled) {
+        rows.push({ key: 'now', kind: 'action', label: t('sync.now'), desc: s.error ? errorText(s.error) : t('sync.nowHint'), value: stateText(), run: () => act(() => api.syncNow()) });
+        if (s.waiting) rows.push({ key: 'waiting', kind: 'info', quiet: true, label: t('sync.waiting', { n: s.waiting }) });
+        if (s.newer) rows.push({ key: 'newer', kind: 'info', quiet: true, label: t('sync.newer') });
+        if (s.devices.length) {
+          rows.push({ key: 'h-pcs', kind: 'head', label: t('sync.pcs') });
+          s.devices.forEach((d, i) => rows.push({ key: 'pc-' + i, kind: 'status', label: d.label || 'PC', desc: d.here ? t('sync.here') : t('sync.seen', { d: dateText(d.at) }) }));
+          if (s.devices.length < 2) rows.push({ key: 'alone', kind: 'info', quiet: true, label: t('sync.alone') });
+        }
+      }
+      rows.push({ key: 'note', kind: 'info', quiet: true, label: t('sync.note') });
+      return rows;
+    },
+  };
+}

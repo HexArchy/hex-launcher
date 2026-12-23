@@ -1,0 +1,703 @@
+//! Sync of the library between PCs through a folder the user chooses (OneDrive, Syncthing, a NAS). Off by default, no server.
+//! How the libraries merge is in `hex_store::libsync`; this file reads and writes the folder and decides when.
+//!
+//! In the folder: `hex-sync/<device id>.json`, one file per PC. A PC writes only its own file and reads all of them, so two PCs
+//! never write the same file, and a "conflicted copy" a cloud drive makes is just one more old file to merge. A file that is
+//! half copied, damaged or locked is left out and read at the next run. No file of another PC is ever changed or deleted.
+
+use crate::backup::{self, Data};
+use crate::folderpick::pick_folder;
+use crate::state::AppState;
+use hex_store::libsync::{self, Doc, Replica};
+use hex_store::sealed::{self, BadFile};
+use hex_store::{now_unix, persist};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager};
+
+type CmdResult<T> = Result<T, String>;
+
+/// Version of the file; a reader refuses `minFormat` above its own.
+const FORMAT: u64 = 1;
+const DIR: &str = "hex-sync";
+const CONFIG: &str = "sync.json";
+const REPLICA: &str = "library-sync.json";
+const MAX_FILES: usize = 200;
+const DAY: i64 = 86_400;
+
+/// `<profile>/sync.json`. About this PC only: never in a backup.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Config {
+    pub enabled: bool,
+    pub folder: Option<PathBuf>,
+    /// Random id of this PC and profile; also its file name in the folder.
+    pub device: String,
+    /// Tells a copied data folder from the original: the copy gets an id of its own.
+    machine: String,
+    /// When the library was last backed up before changes from elsewhere.
+    safety_at: i64,
+}
+
+fn computer() -> String {
+    ["COMPUTERNAME", "HOSTNAME"].iter().find_map(|k| std::env::var(k).ok()).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| {
+        let s = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+        if s.trim().is_empty() {
+            "PC".into()
+        } else {
+            s.trim().to_string()
+        }
+    })
+}
+
+fn load_config(root: &Path) -> Config {
+    let mut c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).unwrap_or_default();
+    let machine = format!("{}|{}", computer(), root.display()).to_lowercase();
+    let id_ok = c.device.len() == 16 && c.device.chars().all(|x| x.is_ascii_hexdigit());
+    if !id_ok || c.machine != machine {
+        let mut b = [0u8; 8];
+        getrandom::fill(&mut b).expect("OS random generator");
+        c.device = b.iter().map(|x| format!("{x:02x}")).collect();
+        c.machine = machine;
+    }
+    c
+}
+
+fn save_config(root: &Path, c: &Config) -> CmdResult<()> {
+    persist::write_json_atomic(&root.join(CONFIG), c).map_err(|e| e.to_string())
+}
+
+pub fn is_on(root: &Path) -> bool {
+    persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).is_some_and(|c| c.enabled)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Device {
+    pub label: String,
+    /// When it last wrote its file.
+    pub at: i64,
+    pub here: bool,
+}
+
+struct Found {
+    path: PathBuf,
+    device: String,
+    label: String,
+    at: i64,
+    doc: Doc,
+}
+
+fn parse(path: &Path, bytes: &[u8]) -> Result<Found, BadFile> {
+    let (mut o, sealed_ok) = sealed::unseal(bytes)?;
+    if o.get("kind").and_then(Value::as_str) != Some("hex-sync") {
+        return Err(BadFile::NotOurs);
+    }
+    if !sealed_ok {
+        return Err(BadFile::Damaged);
+    }
+    if o.get("minFormat").and_then(Value::as_u64).unwrap_or(1) > FORMAT {
+        return Err(BadFile::Newer);
+    }
+    let text = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().chars().filter(|c| !c.is_control()).take(40).collect::<String>();
+    let (device, label, at) = (text("device"), text("label"), o.get("at").and_then(Value::as_i64).unwrap_or(0));
+    let doc = serde_json::from_value(o.remove("doc").unwrap_or_default()).map_err(|_| BadFile::Damaged)?;
+    Ok(Found { path: path.to_path_buf(), device, label, at, doc })
+}
+
+/// Everything readable in the folder, and how many files could not be used now (`waiting`) or need a newer Hex.
+#[derive(Default)]
+struct Folder {
+    found: Vec<Found>,
+    waiting: usize,
+    newer: usize,
+}
+
+fn read_folder(dir: &Path) -> std::io::Result<Folder> {
+    let mut out = Folder::default();
+    for e in std::fs::read_dir(dir)?.take(MAX_FILES) {
+        let p = e?.path();
+        if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json")) {
+            continue;
+        }
+        match sealed::read_limited(&p).and_then(|b| parse(&p, &b)) {
+            Ok(f) => out.found.push(f),
+            Err(BadFile::Newer) => out.newer += 1,
+            Err(BadFile::NotOurs) => {}
+            Err(_) => out.waiting += 1,
+        }
+    }
+    Ok(out)
+}
+
+/// Names, sizes and times: enough to see that nothing in the folder changed.
+fn listing(dir: &Path) -> Vec<(String, u64, Option<std::time::SystemTime>)> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten().take(MAX_FILES);
+    let mut v: Vec<_> = entries.filter_map(|e| e.metadata().ok().map(|m| (e.file_name().to_string_lossy().into_owned(), m.len(), m.modified().ok()))).collect();
+    v.sort();
+    v
+}
+
+/// `Ok(None)`: this PC has never synced. A file that is there but cannot be opened now is an error, not "never".
+fn load_replica(root: &Path) -> Result<Option<Replica>, String> {
+    let path = root.join(REPLICA);
+    match persist::read_json::<Replica>(&path) {
+        Ok(r) => Ok(r),
+        Err(_) if std::fs::read(&path).is_ok() => Ok(persist::read_json::<Replica>(&persist::backup_path(&path)).ok().flatten()),
+        Err(_) => Err("failed".into()),
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Report {
+    /// The library changed.
+    pub changed: bool,
+    pub devices: Vec<Device>,
+    pub waiting: usize,
+    pub newer: usize,
+}
+
+/// One run. `safety` makes a backup; it is asked for at most once a day, before changes from another PC are taken in.
+/// The error is a code the UI has a text for: `noFolder`, `noWrite`, `safety` or `failed`.
+fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResult<()>) -> CmdResult<Report> {
+    let fail = |e: &dyn std::fmt::Display| {
+        crate::diag::step(&format!("sync: {e}"));
+        "failed".to_string()
+    };
+    let folder = c.folder.clone().filter(|f| f.is_dir()).ok_or("noFolder")?;
+    let dir = folder.join(DIR);
+    if !dir.is_dir() {
+        std::fs::create_dir(&dir).map_err(|_| "noWrite")?;
+    }
+    let files = read_folder(&dir).map_err(|_| "noFolder")?;
+    let docs: Vec<Doc> = files.found.iter().map(|f| f.doc.clone()).collect();
+    let replica = load_replica(&d.root)?;
+    let plan = || -> CmdResult<(Value, libsync::Outcome)> {
+        let st = d.store.lock().map_err(|e| fail(&e))?;
+        let lib = st.library_value().map_err(|e| fail(&e))?;
+        let o = libsync::run(&lib, replica.as_ref(), &docs, &st.copy_groups(), &c.device, now_ms);
+        Ok((lib, o))
+    };
+    if c.safety_at + DAY <= now_ms / 1000 || c.safety_at > now_ms / 1000 + DAY {
+        let (lib, o) = plan()?;
+        if o.library.is_some_and(|l| differs(&l, &lib)) {
+            safety().map_err(|_| "safety")?;
+            c.safety_at = now_ms / 1000;
+            save_config(&d.root, c).map_err(|e| fail(&e))?;
+        }
+    }
+    // the store stays locked from reading the library to writing it: a click in between is not lost
+    let (doc, changed) = {
+        let mut st = d.store.lock().map_err(|e| fail(&e))?;
+        let lib = st.library_value().map_err(|e| fail(&e))?;
+        let o = libsync::run(&lib, replica.as_ref(), &docs, &st.copy_groups(), &c.device, now_ms);
+        // the replica first, see `Outcome::library`
+        if replica.as_ref() != Some(&o.replica) {
+            persist::write_json_atomic(&d.root.join(REPLICA), &o.replica).map_err(|e| fail(&e))?;
+        }
+        let mut changed = false;
+        if let Some(l) = o.library {
+            changed = differs(&l, &lib);
+            st.replace_library(l).map_err(|e| fail(&e))?;
+        }
+        (o.replica.doc, changed)
+    };
+
+    let mine = dir.join(format!("{}.json", c.device));
+    let same = files.found.iter().find(|f| f.path == mine && f.doc == doc);
+    let mut at = same.map_or(0, |f| f.at);
+    if same.is_none() {
+        at = now_ms / 1000;
+        let mut o = Map::new();
+        for (k, v) in [("kind", json!("hex-sync")), ("version", json!(env!("CARGO_PKG_VERSION"))), ("format", json!(FORMAT)), ("minFormat", json!(1))] {
+            o.insert(k.into(), v);
+        }
+        for (k, v) in [("device", json!(c.device)), ("label", json!(computer())), ("at", json!(at)), ("doc", json!(doc))] {
+            o.insert(k.into(), v);
+        }
+        let bytes = sealed::seal(o).map_err(|e| fail(&e))?;
+        sealed::write_atomic(&mine, &bytes).map_err(|_| "noWrite")?;
+    }
+
+    let mut by_id: BTreeMap<String, Device> = BTreeMap::new();
+    for f in &files.found {
+        let e = by_id.entry(f.device.clone()).or_insert_with(|| Device { label: String::new(), at: i64::MIN, here: false });
+        if f.at > e.at {
+            *e = Device { label: f.label.clone(), at: f.at, here: false };
+        }
+    }
+    by_id.insert(c.device.clone(), Device { label: computer(), at, here: true });
+    let mut devices: Vec<Device> = by_id.into_values().collect();
+    devices.sort_by_key(|x| (!x.here, -x.at));
+    Ok(Report { changed, devices, waiting: files.waiting, newer: files.newer })
+}
+
+/// Whether the user would see a difference (the run counter alone is none).
+fn differs(a: &Value, b: &Value) -> bool {
+    let strip = |v: &Value| {
+        let mut v = v.clone();
+        if let Some(o) = v.as_object_mut() {
+            o.remove(libsync::REV);
+        }
+        v
+    };
+    strip(a) != strip(b)
+}
+
+// ---- when
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub enabled: bool,
+    pub folder: Option<PathBuf>,
+    pub running: bool,
+    /// Last run that worked, unix time; 0 = none since the start.
+    pub last_ok: i64,
+    pub error: Option<String>,
+    pub devices: Vec<Device>,
+    /// Files that could not be read yet: still copying, damaged or locked.
+    pub waiting: usize,
+    /// Files of a newer Hex.
+    pub newer: usize,
+    /// Folders on this PC that are synced already (OneDrive, Dropbox...), offered so that no dialog is needed.
+    pub suggestions: Vec<PathBuf>,
+}
+
+static LIVE: Mutex<Option<Status>> = Mutex::new(None);
+static RUNNING: AtomicBool = AtomicBool::new(false);
+/// `Store::change_count` at the end of the last run.
+static SEEN: AtomicU64 = AtomicU64::new(u64::MAX);
+
+fn live(f: impl FnOnce(&mut Status)) {
+    f(LIVE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Status::default));
+}
+
+fn suggestions() -> Vec<PathBuf> {
+    let home = PathBuf::from(backup::home());
+    let env = ["OneDriveConsumer", "OneDrive", "OneDriveCommercial"].iter().filter_map(std::env::var_os).map(PathBuf::from);
+    let usual =
+        ["OneDrive", "Dropbox", "Google Drive", "Nextcloud", "Syncthing", "Sync", "Library/Mobile Documents/com~apple~CloudDocs"].iter().map(|n| home.join(n));
+    let mut out: Vec<PathBuf> = Vec::new();
+    for p in env.chain(usual) {
+        if p.is_absolute() && p.is_dir() && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+fn status(app: &AppHandle) -> CmdResult<Status> {
+    let root = root_of(app)?;
+    let c = load_config(&root);
+    let mut s = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+    s.enabled = c.enabled;
+    s.folder = c.folder;
+    s.running = RUNNING.load(Ordering::SeqCst);
+    s.suggestions = suggestions();
+    Ok(s)
+}
+
+fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
+    Ok(app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.paths().root.clone())
+}
+
+/// A run with everything around it. Waits for a restore or another run to end.
+fn run(app: &AppHandle) -> CmdResult<()> {
+    let _one = backup::exclusive();
+    let d = Data::of(app)?;
+    let mut c = load_config(&d.root);
+    if !c.enabled {
+        return Ok(());
+    }
+    save_config(&d.root, &c)?; // a new id (see `machine`) has to stay
+    RUNNING.store(true, Ordering::SeqCst);
+    let _ = app.emit("sync-changed", ());
+    let r = run_once(&d, &mut c, now_unix() * 1000, &|| backup::safety_backup(&d).map(drop));
+    RUNNING.store(false, Ordering::SeqCst);
+    let out = match r {
+        Ok(r) => {
+            SEEN.store(d.store.lock().map(|s| s.change_count()).unwrap_or(u64::MAX), Ordering::SeqCst);
+            if r.changed {
+                crate::commands::emit_library_if_changed(app);
+            }
+            live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.newer) = (now_unix(), None, r.devices, r.waiting, r.newer));
+            Ok(())
+        }
+        Err(e) => {
+            live(|s| s.error = Some(e.clone()));
+            Err(e)
+        }
+    };
+    let _ = app.emit("sync-changed", ());
+    out
+}
+
+/// Soon after the start, then within a minute of a change here or in the folder, and every five minutes. Never while a game runs.
+pub fn start_background(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(8));
+        let mut last: Option<Instant> = None;
+        let mut seen_folder = Vec::new();
+        loop {
+            let state = app.state::<AppState>();
+            let due = |secs| last.is_none_or(|t| t.elapsed() >= Duration::from_secs(secs));
+            if due(30) && !state.launch.any_active() {
+                if let Some(c) = root_of(&app).ok().map(|r| load_config(&r)).filter(|c| c.enabled) {
+                    let dir = c.folder.unwrap_or_default().join(DIR);
+                    let mine = state.store.lock().map(|s| s.change_count()).unwrap_or(0) != SEEN.load(Ordering::SeqCst);
+                    if due(300) || mine || listing(&dir) != seen_folder {
+                        let _ = run(&app);
+                        seen_folder = listing(&dir);
+                        last = Some(Instant::now());
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(10));
+        }
+    });
+}
+
+/// The last session and clicks go out before the PC is switched off, if the folder answers within two seconds. A run that is cut
+/// off is safe: every file is written as a whole, and the next start goes on from there.
+pub fn on_exit(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else { return };
+    let changed = state.store.lock().map(|s| s.change_count() != SEEN.load(Ordering::SeqCst)).unwrap_or(false);
+    if !changed || !root_of(app).is_ok_and(|r| is_on(&r)) {
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = run(&app);
+        let _ = tx.send(());
+    });
+    let _ = rx.recv_timeout(Duration::from_secs(2));
+}
+
+// ---- commands
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+/// Another profile on this PC, or Hex's own data folder, must not share the folder.
+fn check_folder(base: &Path, root: &Path, folder: &Path) -> CmdResult<()> {
+    let norm = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+    if !folder.is_absolute() || !folder.is_dir() {
+        return Err("noFolder".into());
+    }
+    let f = norm(folder);
+    if Path::new(&f).starts_with(norm(base)) {
+        return Err("inHex".into());
+    }
+    for p in crate::profiles::view(base) {
+        let other = crate::profiles::root_of(base, &p.id);
+        if norm(&other) != norm(root) && load_config(&other).folder.is_some_and(|x| norm(&x) == f) {
+            return Err("otherProfile".into());
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn sync_status(app: AppHandle) -> CmdResult<Status> {
+    blocking(move || status(&app)).await
+}
+
+/// Chooses the folder: one of the suggestions, or (without `path`) the system dialog with `title`. Turns sync on and runs it.
+#[tauri::command]
+pub async fn sync_choose(app: AppHandle, path: Option<String>, title: String) -> CmdResult<Status> {
+    #[cfg(windows)]
+    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    #[cfg(not(windows))]
+    let hwnd = 0isize;
+    blocking(move || {
+        let folder = match path {
+            Some(p) => suggestions().into_iter().find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,
+            None => match pick_folder(hwnd, &title) {
+                Some(p) => p,
+                None => return status(&app),
+            },
+        };
+        turn_on(&app, folder)?;
+        status(&app)
+    })
+    .await
+}
+
+fn turn_on(app: &AppHandle, folder: PathBuf) -> CmdResult<()> {
+    let root = root_of(app)?;
+    check_folder(&crate::sysmod::base_root(), &root, &folder)?;
+    {
+        let _one = backup::exclusive();
+        backup::safety_backup(&Data::of(app)?).map_err(|_| "safety")?;
+        let mut c = load_config(&root);
+        (c.enabled, c.folder, c.safety_at) = (true, Some(folder), now_unix());
+        save_config(&root, &c).map_err(|_| "failed")?;
+        live(|s| *s = Status::default());
+    }
+    // a folder that does not answer now is shown on the page and tried again
+    let _ = run(app);
+    Ok(())
+}
+
+/// Turns sync on (with the folder chosen before) or off. Off leaves everything where it is, also the file in the folder.
+#[tauri::command]
+pub async fn sync_enable(app: AppHandle, on: bool) -> CmdResult<Status> {
+    blocking(move || {
+        let root = root_of(&app)?;
+        let mut c = load_config(&root);
+        if on {
+            turn_on(&app, c.folder.ok_or("noFolder")?)?;
+        } else {
+            let _one = backup::exclusive();
+            c.enabled = false;
+            save_config(&root, &c).map_err(|_| "failed")?;
+        }
+        status(&app)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn sync_now(app: AppHandle) -> CmdResult<Status> {
+    blocking(move || {
+        let _ = run(&app);
+        status(&app)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_core::Session;
+    use hex_store::{Paths, Store};
+
+    const T: i64 = 1_800_000_000_000;
+
+    struct Pc {
+        root: PathBuf,
+        store: Mutex<Store>,
+        shop: hex_shop::ShopService,
+        display: crate::display::Prefs,
+        launch: crate::launchopts::Prefs,
+        media: crate::media::Media,
+        c: Config,
+    }
+    impl Pc {
+        fn open(root: PathBuf, folder: &Path) -> Pc {
+            std::fs::create_dir_all(&root).unwrap();
+            let mut c = load_config(&root);
+            (c.enabled, c.folder) = (true, Some(folder.to_path_buf()));
+            save_config(&root, &c).unwrap();
+            Pc {
+                store: Mutex::new(Store::open(Paths::new(&root)).unwrap()),
+                shop: hex_shop::ShopService::open(&Paths::new(&root)),
+                display: crate::display::Prefs::open(&root),
+                launch: crate::launchopts::Prefs::open(&root),
+                media: crate::media::Media::open_at(root.clone()),
+                root,
+                c,
+            }
+        }
+        fn scan(&self) {
+            let game = |i: &str| hex_core::ScannedGame::new(hex_core::Source::Steam, i, format!("Game {i}"), true);
+            let info = hex_core::LauncherInfo { installed: true, exe: None };
+            let r = hex_sources::ScanReport { source: hex_core::Source::Steam, info, result: Ok(vec![game("1"), game("2")]) };
+            self.s().apply_scan(vec![r]).unwrap();
+        }
+        fn s(&self) -> std::sync::MutexGuard<'_, Store> {
+            self.store.lock().unwrap()
+        }
+        fn sync(&mut self, now: i64) -> CmdResult<Report> {
+            let d = Data {
+                root: self.root.clone(),
+                store: &self.store,
+                shop: &self.shop,
+                display: &self.display,
+                launch: &self.launch,
+                media: &self.media,
+                room: Default::default(),
+            };
+            run_once(&d, &mut self.c, now, &|| Ok(()))
+        }
+        fn file(&self) -> PathBuf {
+            self.c.folder.clone().unwrap().join(DIR).join(format!("{}.json", self.c.device))
+        }
+    }
+
+    struct Tmp(PathBuf);
+    impl Tmp {
+        fn new(name: &str) -> Tmp {
+            let d = std::env::temp_dir().join(format!("hex-test-sync-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(d.join("cloud")).unwrap();
+            Tmp(d)
+        }
+        fn pc(&self, n: &str) -> Pc {
+            let p = Pc::open(self.0.join(n), &self.0.join("cloud"));
+            p.scan();
+            p
+        }
+    }
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn two_pcs_through_a_real_folder_with_reopen() {
+        let t = Tmp::new("two");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        assert_ne!(a.c.device, b.c.device);
+        a.s().set_favorite("steam:1", true).unwrap();
+        a.s().record_session("steam:1", Session { start: 1000, secs: 60 }).unwrap();
+        b.s().create_collection("Co-op").unwrap();
+        b.s().set_in_collection("steam:2", "Co-op", true).unwrap();
+        b.s().record_session("steam:1", Session { start: 5000, secs: 30 }).unwrap();
+        a.sync(T).unwrap();
+        assert!(b.sync(T).unwrap().changed && a.sync(T).unwrap().changed);
+        // both are closed and opened again
+        let (ra, rb) = (a.root.clone(), b.root.clone());
+        (a, b) = (Pc::open(ra, &t.0.join("cloud")), Pc::open(rb, &t.0.join("cloud")));
+        for p in [&a, &b] {
+            let g = p.s().game("steam:1").unwrap();
+            assert_eq!((g.favorite, g.playtime_secs), (true, 90));
+            assert_eq!(p.s().game("steam:2").unwrap().collections, ["Co-op"]);
+        }
+        // nothing changed: nothing is written, here or in the folder
+        let before = (std::fs::read(a.file()).unwrap(), std::fs::read(a.root.join("library.json")).unwrap());
+        let r = a.sync(T + 60_000).unwrap();
+        assert!(!r.changed && r.devices.len() == 2 && r.devices[0].here);
+        assert_eq!((std::fs::read(a.file()).unwrap(), std::fs::read(a.root.join("library.json")).unwrap()), before);
+        b.s().set_favorite("steam:1", false).unwrap();
+        b.sync(T + 61_000).unwrap();
+        a.sync(T + 62_000).unwrap();
+        assert!(!a.s().game("steam:1").unwrap().favorite);
+    }
+
+    #[test]
+    fn bad_files_in_the_folder_never_reach_the_library() {
+        let t = Tmp::new("bad");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        b.s().set_favorite("steam:1", true).unwrap();
+        b.sync(T).unwrap();
+        let good = std::fs::read(b.file()).unwrap();
+        let dir = t.0.join("cloud").join(DIR);
+        for n in [0, 10, good.len() / 2, good.len() - 1] {
+            std::fs::write(b.file(), &good[..n]).unwrap();
+            let r = a.sync(T + 1).unwrap();
+            assert_eq!((r.changed, r.waiting), (false, 1), "cut at {n}");
+        }
+        std::fs::write(b.file(), vec![0u8; good.len()]).unwrap();
+        std::fs::write(dir.join("notes.json"), "{\"a\":1}").unwrap();
+        std::fs::create_dir(dir.join("folder.json")).unwrap();
+        let mut newer = sealed::unseal(&good).unwrap().0;
+        newer.insert("minFormat".into(), 9.into());
+        std::fs::write(dir.join("newer.json"), sealed::seal(newer).unwrap()).unwrap();
+        let r = a.sync(T + 2).unwrap();
+        assert_eq!((r.changed, r.waiting, r.newer), (false, 2, 1));
+        // it arrives in the end, as a conflicted copy
+        std::fs::write(dir.join(format!("{}-LAPTOP.json", b.c.device)), &good).unwrap();
+        assert!(a.sync(T + 3).unwrap().changed);
+        assert!(a.s().game("steam:1").unwrap().favorite);
+        // b's own broken file is written again
+        b.sync(T + 4).unwrap();
+        assert!(parse(&b.file(), &std::fs::read(b.file()).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn a_missing_folder_or_a_failed_write_changes_nothing_and_is_caught_up() {
+        let t = Tmp::new("gone");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        b.s().set_favorite("steam:1", true).unwrap();
+        b.sync(T).unwrap();
+        a.sync(T).unwrap();
+        let (cloud, away) = (t.0.join("cloud"), t.0.join("away"));
+        std::fs::rename(&cloud, &away).unwrap();
+        assert_eq!(a.sync(T + 1).unwrap_err(), "noFolder");
+        assert!(!cloud.exists(), "a drive that is not there is not replaced by a new folder");
+        a.s().set_status("steam:2", Some("done")).unwrap();
+        std::fs::rename(&away, &cloud).unwrap();
+        // the library cannot be written: the replica is ahead, and the next run repairs the library from it
+        b.s().set_status("steam:1", Some("playing")).unwrap();
+        b.sync(T + 2).unwrap();
+        a.s().flush().unwrap();
+        let lib = a.root.join("library.json");
+        let old = std::fs::read(&lib).unwrap();
+        a.sync(T + 3).unwrap();
+        let root = a.root.clone();
+        drop(a);
+        std::fs::write(&lib, &old).unwrap();
+        let mut a = Pc::open(root, &cloud);
+        assert!(a.s().game("steam:1").unwrap().status.is_none());
+        a.sync(T + 4).unwrap();
+        b.sync(T + 5).unwrap();
+        for p in [&a, &b] {
+            assert_eq!(p.s().game("steam:1").unwrap().status.as_deref(), Some("playing"));
+            assert_eq!(p.s().game("steam:2").unwrap().status.as_deref(), Some("done"));
+        }
+    }
+
+    #[test]
+    fn a_backup_comes_before_the_first_changes_of_a_day_and_its_failure_stops_the_run() {
+        let t = Tmp::new("safety");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        b.s().set_favorite("steam:1", true).unwrap();
+        b.sync(T).unwrap();
+        let made = std::cell::Cell::new(0);
+        let go = |a: &mut Pc, now: i64, ok: bool| {
+            let d = Data {
+                root: a.root.clone(),
+                store: &a.store,
+                shop: &a.shop,
+                display: &a.display,
+                launch: &a.launch,
+                media: &a.media,
+                room: Default::default(),
+            };
+            run_once(&d, &mut a.c, now, &|| {
+                made.set(made.get() + 1);
+                if ok {
+                    Ok(())
+                } else {
+                    Err("full disk".into())
+                }
+            })
+        };
+        assert_eq!(go(&mut a, T, false).unwrap_err(), "safety");
+        assert!(!a.s().game("steam:1").unwrap().favorite);
+        go(&mut a, T, true).unwrap();
+        b.s().set_favorite("steam:2", true).unwrap();
+        b.sync(T + 1000).unwrap();
+        go(&mut a, T + 2000, true).unwrap();
+        assert!(a.s().game("steam:2").unwrap().favorite);
+        assert_eq!(made.get(), 2, "once a day");
+    }
+
+    #[test]
+    fn a_copied_data_folder_gets_its_own_id_and_unfit_folders_are_refused() {
+        let t = Tmp::new("ids");
+        let a = t.pc("a");
+        assert_eq!(load_config(&a.root).device, a.c.device);
+        let copy = t.0.join("copy");
+        std::fs::create_dir_all(&copy).unwrap();
+        std::fs::copy(a.root.join(CONFIG), copy.join(CONFIG)).unwrap();
+        assert_ne!(load_config(&copy).device, a.c.device);
+        assert_eq!(check_folder(&a.root, &a.root, &a.root.join("missing")).unwrap_err(), "noFolder");
+        std::fs::create_dir_all(a.root.join("x")).unwrap();
+        assert_eq!(check_folder(&a.root, &a.root, &a.root.join("x")).unwrap_err(), "inHex");
+        assert!(check_folder(&a.root, &a.root, &t.0.join("cloud")).is_ok());
+        let id = crate::profiles::create(&a.root, "Second", 5).unwrap();
+        assert_eq!(check_folder(&a.root, &crate::profiles::root_of(&a.root, &id), &t.0.join("cloud")).unwrap_err(), "otherProfile");
+    }
+}

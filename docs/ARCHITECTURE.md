@@ -549,6 +549,15 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   library "…" menu (Win32 file picker) or by dropping files on the window (`custom-drop` event). Ids are `custom:<hash of the target>`. The title
   comes from the exe's version info, else the folder. Args reuse `launch_opts`. Commands: `pick_game_file`, `add_custom_game`,
   `update_custom_game`, `remove_custom_game`, `get_custom_info`, `art_candidates`, `set_art_link`. The mock has the same set (`mockcustom.js`).
+* **Folder of games** (`hex-store/src/folderscan.rs` finds, `hex-app/src/folderscan.rs` runs, `ui/js/views/folderscan.js`): one proposal per subfolder
+  with title, program and `sure` (`high | medium | low`, plus `why`). Nothing is run or followed (links, junctions); caps: 2,000 folders, 500 rows,
+  60 s, 4 levels. Folders of a store (install dirs, store marker files) and of existing custom games are left out. The list stays in the backend:
+  `folder_pick`, `folder_scan_start(path)` (picked, dropped or remembered paths only), `folder_scan_state`, `folder_scan_cancel`,
+  `folder_scan_edit(id, title?, program?, path?)`, `folder_scan_add(ids)`, `folder_scan_undo`; `folder_list` / `folder_forget` for the remembered
+  folders (`gamefolders.json` per profile, with what was already offered). Events: `folder-scan` `{phase, done, total}` (any phase but `scan`: ask for
+  the state again), `folder-drop` (path). 45 s after the start remembered folders are checked once; new games only give a note (kind `folder`).
+  Nothing is looked up online for the review list (names in the folder can be private): pictures come from the normal pass after a game is added.
+  A missing folder or drive never changes the library. A GOG start line with arguments is never ticked until the user has seen it.
 * **Pictures by title** (`hex-store/src/artlink.rs`): a game without a Steam id is searched on `store.steampowered.com/api/storesearch`. An exact
   normalised-title match is linked automatically (`art_links`, key `\u{1}<appid>` in the title map); otherwise the "Картинки игры" screen offers
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
@@ -659,6 +668,63 @@ Rules that must stay true:
   changing that. Only the file write itself may ask for UAC (`--vibepollo add|remove` re-run through `runas` when `apps.json` is not writable): that helper edits
   `apps.json` and nothing else. Users who run the host as a service with "Run as administrator" forced for all apps should install Hex Launcher to
   `Program Files` (admin-writable only) before adding the entry.
+## Library backup and sync
+
+`hex-app/src/backup.rs` (commands, sections, transaction), `hex-store`: `libdata` (what of `library.json` is the user's and how it merges), `sealed` (checksum), `undo` (all or nothing).
+Game saves are another feature; the two are named apart in the UI.
+
+- One file, `<data>/backups/hex-backup-<UTC time>.json`; `hex-backup-auto-*` are the ones Hex makes before a restore (last 10 kept). It covers the active profile.
+- Shape: `{ app, version, createdAt, format: 2, minFormat, profile, auto, library, settings, shop, display, launch, backgrounds, folders, sha256 }`. `sha256` is the last member and covers every byte before it.
+  Format 1 (up to 0.4.9: settings, shop, display, no checksum) is still read. A reader refuses `minFormat` above its own and ignores sections and keys it does not know.
+- **How a new area joins**, by where its data is:
+  - a field of `UserState` (an edited name): nothing to do, it travels and syncs by itself, unless its value is a path or its name looks like a secret;
+  - a field of `Settings` (Home rows, pins, text size, contrast): nothing to do. Settings are per profile and so is a backup;
+  - a new key of `library.json`: one line in `libdata::KEYS` with the rule that merges it;
+  - a file of its own: one `Section` in `backup::SECTIONS` (`part` = the switch it belongs to, `file` = what is put back when a restore fails, `reload` = drop what is in memory);
+  - pictures the user chose: keep them in a folder of the profile, export with `pack_picture`, restore with `unpack_picture` (see `backgrounds`). Never store the path in a field that travels.
+    A restore leaves the old picture file in place, because the automatic backup only names it.
+
+  Then add the area to the test `everything_reaches_a_new_pc_and_survives_a_reopen`.
+- Never joins: what is going on right now (`open-sessions.json`, the download queue and journal, pending save backups) and what is true for one PC only (paths, sizes on disk, store choices, caches, `cover-checks.json`).
+  Paths are dropped on the way out and on the way in (`libdata::drop_paths`). Two kinds are carried on purpose and checked here: the file of a game added by hand (not there = not installed) and remembered folders of games (not there = left out).
+- Copy rules merge per game: a choice made here stays the newest. A smart collection whose name is taken gets a number. Chosen backgrounds: at most 30 MB of pictures in a backup the user makes, large PNGs as JPEG; the preview says how many are missing.
+- Order at start: `backup::recover_at_start`, `Store::open`, `OpenSessions::recover`. A cut-off restore is undone first, then the interrupted session is counted on the right library.
+- Every write of the library goes through `Store::write_library` or `mark_dirty`: both move `change_count`, which sync watches. A way around them would leave changes unsent. `replace_library` and `reload` drop `schemaVersion` from the unknown keys, as opening must when it is written separately.
+- Never in it: accounts, tokens, API keys, add-ons and their settings, the MCP config, the Steam profile id, wallpapers, caches. Fields and launch arguments that look like secrets are dropped even if a later version puts them in one of the parts.
+- Restore: preview (changes nothing), safety backup, copies of the files into `<profile>/restore-undo`, apply, remove the copies. A failed step puts them back; after a crash `recover_at_start` does, before the store is opened.
+- "Add" keeps what is here and fills in what is missing. Play time: a session is known by its start, so nothing counts twice; the total never falls below either side. "Make it like the backup" sets every key the file knows. Settings are always replaced, one by one, without autostart, wallpaper and the wizard flag.
+
+| Command | Args | Returns |
+|---|---|---|
+| `backup_create` | none | file name |
+| `backup_list` | none | `{name, at, size, auto}[]`, newest first |
+| `backup_preview` | `name` | what is inside, `merge` and `replace` effects; rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
+| `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
+| `backup_open_folder` | none | opens the folder |
+
+### Sync between PCs
+
+Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pure functions (and a simulation of three PCs), `hex-app/src/sync.rs` the files and the timing.
+
+- `<chosen folder>/hex-sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
+  are left out until the next run; conflicted copies merge without effect.
+- `<profile>/sync.json` is this PC's config (`enabled, folder, device, ...`), `<profile>/library-sync.json` the replica: the merged state plus what the library looked like after the last run.
+  A difference from that is an edit of the user. `syncRev` in `library.json` tells whether the library belongs to the replica; an older or reset library only gets filled, it deletes nothing.
+- Values are registers `[ms, device, value]`, the last change wins and is always stamped after the value it replaces; deletions are kept as `null`. Play time = union of sessions + the larger time without sessions.
+- Synced: `UserState` (unknown fields too; nothing that looks like a path or a secret), collections, smart collections, games added by hand (title, link or file name), picture links.
+  Not synced: settings, wishlist, launch options, copy rules, imports. A new keyed list joins as another space in `libsync::view` and `apply`.
+- A game added by hand elsewhere has the folder `<other-pc>` (`custom::AWAY`): not installed until the user picks its file. Removing such an entry stays local; a file of this PC is never dropped because of another.
+- Runs 8 s after the start, within a minute of a change, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
+
+| Command | Args | Returns |
+|---|---|---|
+| `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, newer, suggestions}` |
+| `sync_choose` | `path` (one of `suggestions`) or null for the system dialog, `title` | the status; turns sync on |
+| `sync_enable` | `on` | the status |
+| `sync_now` | none | the status |
+
+Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Event `sync-changed` (no payload): a run started or ended.
+
 ## Add-ons
 
 See [addons.md](addons.md) (developer guide, API reference, permission model, registry index). Code: crate `hex-addons` (manifest, permissions, the `AddonHost::call` gate, storage, package checks, registry / signatures; pure and tested), `crates/hex-app/src/addons.rs` (Tauri commands, the `hexaddon://` protocol that serves the sandbox frame, fetch, launch), `ui/js/addons.js` (sandbox frames, timeouts, content), `ui/addon-runtime/frame.js` (the frame / worker relay). Samples: `examples/addons/`.

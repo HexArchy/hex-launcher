@@ -18,7 +18,8 @@ development monitor, 16.7 ms on a 60 Hz one). The app must never cap itself to 6
 | animated properties | only `transform` and `opacity`; colour / filter changes are warnings, layout properties are errors | `lint` + animations seen at run time |
 | `will-change` | only on elements that move continuously (tiles, background layers, row lists); never `all`, never left on after the move | `lint`, `snapshot` |
 | idle CPU, window hidden (tray), 60 s | below 0.5 % of one core for the whole process tree (visible: below 1 %) | `idle-visible-nopad`, `idle-hidden` |
-| idle CPU, visible, gamepad connected | below 2 % of one core (open finding: 5.8 %) | `idle-visible` |
+| idle CPU, visible, gamepad connected | below 2 % of one core (last measured 5.8 %, before the poll was made lighter; see "Left") | `idle-visible` |
+| one search key press or sort change with 5000 games, to the end of the next frame | below 50 ms, at most 80 tiles in the DOM | `big-search`, `big-sort` |
 | growth in a 20 minute soak (JS heap after GC, DOM nodes, listeners, RSS, GPU memory, live timers) | below 5 % from the second cycle on | `soak` |
 | total RSS, app + all WebView2 processes, Home with a 250 game library | below 700 MB | `idle-*`, start |
 | GPU dedicated memory of the same processes | below 400 MB | `idle-*` |
@@ -121,6 +122,29 @@ trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is o
   stays about 195 MB above the start (492 -> 686 MB; was 280 MB): decoders, media cache and the GPU video path of Chromium, which it keeps. A second cycle adds 10 MB, so
   the player itself does not leak (`rss_closed_2nd_mb`).
 
+### Very large libraries, idle pad, forced layouts (December 2026)
+
+Measured in **headless Edge** on `ui/index.html` with the mock backend, a made-up library without art and a fake pad, 60 Hz, software drawing, on a PC busy with
+other builds: before and after compare with each other, not with the WebView2 tables above. "4x" = CPU slowed four times by DevTools.
+
+| 5000 games, action to next frame | before | after | before, 4x | after, 4x |
+|---|---|---|---|---|
+| sort by name / time / size | 249 / 140 / 197 ms | 17 / 17 / 17 ms | 1799 / 578 / 1756 ms | 29 / 147 / 115 ms |
+| search, first letter (tiles built) | 144 ms (3147) | 20 ms (48) | 701 ms (3147) | 99 ms (48) |
+| search, five letters | 77 ms (834) | 18 ms (48) | 681 ms (834) | 106 ms (48) |
+
+* Titles are compared with one `Intl.Collator`; `localeCompare` with options sets one up per call (5000 titles in node: 330 -> 8 ms).
+* Search keeps the normalized title and the fuzzy words of each game, and draws its results with the Library's virtual grid. The new fuzzy matcher gave the
+  same answers as the old one on 60 000 generated queries.
+* One arrow press with 5000 games at 4x (40 presses; two of three interleaved rounds, the third was lost to other load): script time on Home 614 / 917 -> 274 / 344 ms, style
+  recalculations 460 / 455 -> 275 / 287; in the Library a key press took 58 / 52 -> 31 / 35 ms (median). Causes: `getAnimations()` in `enter()` flushed styles for every
+  element, `trimMany` measured titles that cannot be trimmed, and `snapshot` read positions after every press although the focus had plainly moved.
+* Library scroll with 5000 games did not get smoother: p95 33.4 ms before and after (the software drawing decides here), layouts 658 / 713 -> 495 / 474.
+* The idle pad poll: page time 4.3 -> 1.4 ms per second at the same 40 Hz; press to first change p50 15.6 / 16.7 -> 15.7 / 14.9 ms, p95 28 -> 27 ms. About a third of the page
+  time measured by the harness was the harness itself (a stack trace per `setTimeout` in `perf.js`).
+* The backdrop rotation on Home (`bg-push`) never ends while the user stays on a game with several pictures, so a full window was drawn on every refresh. It moves in 30 steps
+  a second now: GPU process 97 -> 64 % of a core (software drawing at 60 Hz; a real GPU was not measured). The idle scenarios use games without art and never saw it.
+
 ## Rust side: scan, store, art passes
 
 Measured in-process by `crates/hex-store/examples/bench_core.rs` on a synthetic Steam library (no window, no network):
@@ -128,23 +152,25 @@ Measured in-process by `crates/hex-store/examples/bench_core.rs` on a synthetic 
     cargo run --release -p hex-store --example bench_core -- <scratch dir> [games] [reps]
     cargo run --release -p hex-store --example bench_core -- <scratch dir> squares
 
-Before = 36149e8. Runs of the old and the new build alternated on the same PC while other builds were running, so the spread is wide. Each cell is the
-median of the run medians, with the lowest and highest run in brackets, in ms. 250 games: 5 runs each. 5000 games: 5 runs before, 6 after, unless noted.
-Checksums of the scan result (order included), the library, ids and groups were equal in every run of both builds.
+Before = improve/integ dc07ec7 (17 launchers, copy rules), after = the same code with these changes. Runs of both builds alternated on the same PC. Each cell is
+the median of five run medians, with the lowest and highest run in brackets, in ms. Checksums of the scan result (order included), ids and the final library
+were equal in every run of both builds.
 
 | step | 250 before | 250 after | 5000 before | 5000 after |
 |---|---|---|---|---|
-| Steam scan | 38 (33-43) | 13 (11-18) | 990 (580-1500) | 166 (113-227) |
-| Steam art pass, all art cached | 124 (116-149) | 20 (17-34) | 16944 (14049-19697) | 530 (258-741) |
+| Steam scan | 26 (24-42) | 12 (10-26) | 590 (557-796) | 114 (103-143) |
+| Steam art pass, all art cached | 96 (78-279) | 15 (13-28) | 11799 (8354-12670) | 328 (247-393) |
 | library saves and sends in that pass | 8 | 0 | 156 | 0 |
-| save `library.json` | 6.6 (5.6-28.6) | 4.4 (4.1-4.9) | 105 (75-132) | 41 (27-60) |
-| cover check, no saved verdicts | 376 (295-473) | not measured | 9687 (4835-20009) | 6119 (4057-7635), 3 runs |
-| cover check, verdicts saved by an earlier start | the same as above | 5 (4-8) | the same as above | 286 (271-368), 3 runs |
-| all ids (`copy_ids`) | 0.37 (0.24-0.39) | 0.04 (0.04-0.08) | 18 (13-29) | 2.2 (1.3-2.9) |
-| one tile | 0.57 (0.55-0.61) | 0.15 (0.14-0.25) | 21 (16-32) | 6.2 (3.6-6.6) |
+| square pass, everything cached | 15 (14-18) | 9.4 (8.3-22) | 365 (332-387) | 223 (193-237) |
+| save `library.json` | 4.9 (4.8-7.0) | 4.9 (3.9-49) | 65 (49-89) | 32 (24-194) |
+| cover check, no saved verdicts | 233 (218-255) | 245 (230-290) | 4978 (4506-8373) | 4416 (4141-5830) |
+| cover check, verdicts saved by an earlier start | the same as above | 5 (4-7) | the same as above | 128 (110-138) |
+| all ids (`copy_ids`) | 0.23 (0.22-0.41) | 0.08 (0.04-0.08) | 7.3 (5.7-17) | 1.3 (1.2-2.3) |
+| one tile | 0.32 (0.31-0.38) | 0.26 (0.14-0.27) | 8.3 (7.7-21) | 3.3 (3.2-5.4) |
+| one tile after the user joined two games | 0.53 (0.51-0.79) | 0.27 (0.15-0.28) | 13 (12-35) | 3.6 (3.4-6.0) |
 
-No clear gain (the ranges overlap): opening the store (5000 games: 79 (60-104) -> 66 (33-85)), `library()` (36 (24-47) -> 32 (16-38)), and the square pass with
-everything cached (250 games: 23 (18-30) -> 18 (17-19); 5000 games: 473 (328-715) -> 647 and 703 in the two runs of the final build).
+No clear gain (the ranges overlap): opening the store (5000 games: 63 (47-82) -> 53 (51-70)), `library()` (18 (15-39) -> 20 (19-27)), the first cover check
+without saved verdicts, and saving a library of 250 games.
 
 First composition of 48 squares from 4K heroes: 1.2 s (1.1-1.5) with four threads on 16 cores, 1.9 s (1.4-2.3) with one thread when pinned to 4 cores, same
 pictures. The old build was not measured here, and the pinning also takes cores from the rest of the PC's load, so this is no before / after.
@@ -168,14 +194,17 @@ Rules that keep it so:
   `html.lite` switches blur / backdrop-filter / filters off after three long tasks (> 80 ms) within 10 s.
 * Threads: picture resizing uses `available_parallelism() - 2` workers (1 in background), each on the lowest thread priority and restored after (the
   blocking pool reuses threads); all launchers are scanned in parallel (`scan_all`, scoped threads, order kept). Not changed: friends / trophy / shop fetches
-  (already on their own threads, one request after the other per host), JSON load of the library (about 3 ms with
-  250 games, about 65 ms with 5000).
+  (already on their own threads, one request after the other per host), JSON load of the library (about 2 to 4 ms with
+  250 games, about 55 ms with 5000).
 * Weak PC: `hex-perf --cores 2` pins the app and its WebView2 processes to 2 cores. Result with the same budgets (238 Hz): home keys / pad, game page, store,
   overlays p95 4.3 ms, no frame above 8 ms (one 67 ms frame in the first scenario after pinning, not repeated), library scroll p95 4.4 ms, p99 12.4 ms,
   input p95 15 ms, no long tasks.
 
 ## Left
 
+* Not measured in the real WebView2 yet: everything in "Very large libraries, idle pad, forced layouts". Run `idle-visible`, `home-keys`, `library-scroll` and the `big-*` scenarios on
+  an interactive desktop. A pad's share of the 5.8 % that is timer wake-ups and Chromium's own pad thread is not changed by a lighter poll.
+* Four times slower CPU and 5000 games: a search key press still takes about 100 ms, above the 50 ms budget.
 * Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.
 * The 75-92 ms GPU task at the first video frame of a session is not removable from the page (see "Trailer"); `game-page` shows a similar single 60-70 ms frame in some full-core runs (first page open after the library scroll), not on 2 cores.
 * What only the owner can confirm: real display pacing on 144 / 165 Hz or VRR monitors, VRAM in Task Manager with the real library, rumble / haptics
