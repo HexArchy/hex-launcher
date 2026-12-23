@@ -10,7 +10,7 @@ import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
 import { openFolderScan } from './folderscan.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
-import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, undoSelect, countText } from '../select.js';
+import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, undoSelect, canUndo, countText } from '../select.js';
 import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
@@ -32,7 +32,7 @@ export function mountLibrary(root) {
   const sortLbl = h('span');
   const dropSort = h('button', { class: 'cbtn', type: 'button', onclick: (e) => openSort(e.currentTarget) }, sortLbl, ico('chevron', 'down'));
   const dropMore = h('button', { class: 'cbtn cbtn-more', type: 'button', 'aria-label': t('lib.more'), title: t('lib.more'), onclick: (e) => openMore(e.currentTarget) }, ico('dots'));
-  const normal = [h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort, dropMore)];
+  const normal = [h('nav', { class: 'lsegs', 'aria-label': t('lib.title') }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort, dropMore)];
   // while several games are being chosen the header shows only that: how many, what to do with them, the way out
   const selN = h('div', { class: 'lsel-n', role: 'status' });
   const selAct = h('button', { class: 'cbtn', type: 'button', onclick: (e) => selectMenu(e.currentTarget) }, t('hint.actions'), ico('chevron', 'down'));
@@ -40,7 +40,7 @@ export function mountLibrary(root) {
   const selDone = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => stopSelect() }, t('hint.done'));
   const picking = [selN, h('div', { class: 'ldrops' }, selAct, selAll, selDone)];
   const head = h('div', { class: 'lib-head', id: 'lib-head' }, normal, picking);
-  const grid = h('div', { class: 'lib-grid' });
+  const grid = h('div', { class: 'lib-grid', role: 'listbox', 'aria-label': t('lib.title') });
   const empty = h('div', { class: 'lib-empty', hidden: true });
   const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
   const back = h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => (selecting() ? stopSelect() : set({ screen: 'home' })) }, ico('back'));
@@ -57,7 +57,7 @@ export function mountLibrary(root) {
     let m = el.querySelector('.lsel');
     if (on && !m) { m = h('span', { class: 'lsel', 'aria-hidden': 'true' }, ico('check')); el.querySelector('.lface').append(m); } else if (!on && m) m.remove();
     el.classList.toggle('sel', on && state.sel.has(g.id));
-    if (on) el.setAttribute('aria-pressed', String(state.sel.has(g.id))); else el.removeAttribute('aria-pressed');
+    if (on) el.setAttribute('aria-checked', String(state.sel.has(g.id))); else el.removeAttribute('aria-checked');
   }
   const choosable = () => list.filter(canSelect);
   let anchorId = null;   // where Shift + click counts from
@@ -83,13 +83,14 @@ export function mountLibrary(root) {
   function resetAll() { resetLibraryFilters(); persistView(); }
 
   function openSort(anchor) {
-    openMenu(anchor, SORTS.map((k) => ({ label: t('sort.' + k), run: () => { set({ sort: k }); persistView(); } })));
+    openMenu(anchor, SORTS.map((k) => ({ check: state.sort === k, label: t('sort.' + k), run: () => { set({ sort: k }); persistView(); } })));
   }
 
   // the "…" of the library: things that are not about the list itself
   function openMore(anchor) {
     const s = smartById(state.libFilter.smart), own = filterCount() - (s ? 1 : 0);
     openMenu(anchor, [
+      ...(canUndo() ? [{ label: t('a11y.undo'), run: () => undoSelect() }] : []),
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
@@ -135,7 +136,7 @@ export function mountLibrary(root) {
   function paintHead() {
     if (!segOn(state.segment) && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
     segBtns.forEach((b) => { b.hidden = !segOn(b.dataset.k); });
-    segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
+    segBtns.forEach((b) => { const on = b.dataset.k === state.segment; b.classList.toggle('active', on); b.setAttribute('aria-current', String(on)); });
     sortLbl.textContent = t('sort.' + state.sort);   // never the "Сортировка:" prefix here: the pill keeps one width whether or not a filter chip is shown
     const f = state.libFilter, open = f.smart ? (smartById(f.smart) || {}).name : f.collection;
     const h1 = document.querySelector('#topbar .heading');
@@ -225,7 +226,7 @@ export function mountLibrary(root) {
     prepare: catchUp,
     command(cmd) {
       const i = idx();
-      if (cmd === 'undo') { undoSelect(); return true; }
+      if (cmd === 'undo') { if (state.undo) undoSelect(); return true; }   // a key does it only while the message says so
       if (selecting()) {
         if (cmd === 'accept' || cmd === 'mark') { if (list[i]) mark(list[i].id); return true; }
         if (cmd === 'menu') { selectMenu(grid.querySelector('.lcell.focus') || selAct); return true; }

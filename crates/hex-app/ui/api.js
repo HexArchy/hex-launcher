@@ -216,6 +216,9 @@ export const api = {
   couchPower: (action, withGame) => call('couch_power', { action, withGame }),
   // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
   platformCapabilities: () => call('platform_capabilities'),
+  // is a screen reader running, and a voice for systems whose web view has none ('' = stop, or: is there one?)
+  screenReader: () => call('screen_reader'),
+  speakAloud: (text, lang) => call('speak_aloud', { text, lang }),
   getLaunchMode: () => call('get_launch_mode'),
   enterBigScreen: () => call('enter_big_screen_cmd'),
   // gamepad haptics (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself

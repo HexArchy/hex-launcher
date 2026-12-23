@@ -67,6 +67,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     folder_list: async () => [],
     folder_scan_state: async () => ({ phase: 'idle', root: '', done: 0, total: 0, rows: [], skipped: {}, capped: null, error: null, added: 0 }),
     folder_scan_cancel: async () => {},
+    screen_reader: async () => false, speak_aloud: async () => false,
     platform_capabilities: async () => ({
       os: OS, capabilities: [],
       features: { display: false, haptics: false, notifications: false, tray: false, streaming: false, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },

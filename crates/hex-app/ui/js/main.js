@@ -30,7 +30,7 @@ import { lazyView } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountUpdate, loadUpdate } from './parts/update.js';
 import { mountHints } from './parts/hints.js';
-import { mountAnnounce } from './parts/announce.js';
+import { mountA11y } from './parts/a11y.js';
 import { mountQuiet } from './parts/quiet.js';
 import { startPreload } from './preload.js';
 import { setUiScale, setTextSize } from './scale.js';
@@ -91,7 +91,7 @@ async function boot() {
   mountCustomDrop();
   mountPathPicker();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
-  mountAnnounce($('app'));
+  mountA11y($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const folderscan = mountFolderScan($('folderscan'));

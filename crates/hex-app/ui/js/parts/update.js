@@ -98,9 +98,9 @@ const LIT = 3, SHARE = LIT / 5;
 function picture() {
   if (!full) {
     bar = h('i');
-    line = h('p', { class: 'upd-line' });
+    line = h('p', { class: 'upd-line', role: 'status' });
     pieces = Array.from({ length: LIT + 1 }, (_, i) => h('img', { src: `media/update-${i}.webp`, alt: '', draggable: 'false' }));
-    full = h('div', { class: 'upd-full', role: 'status', hidden: true }, h('div', { class: 'upd-room', 'aria-hidden': 'true' }, pieces), h('h1', null, t('upd.now')), line, h('div', { class: 'upd-bar', 'aria-hidden': 'true' }, bar), h('p', { class: 'upd-admin' }));
+    full = h('div', { class: 'upd-full', role: 'dialog', 'aria-label': t('upd.now'), hidden: true }, h('div', { class: 'upd-room', 'aria-hidden': 'true' }, pieces), h('h1', null, t('upd.now')), line, h('div', { class: 'upd-bar', 'aria-hidden': 'true' }, bar), h('p', { class: 'upd-admin' }));
     document.getElementById('app').append(full);
   }
   const { phase, version: v, progress } = upd;

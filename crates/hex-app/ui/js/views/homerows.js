@@ -8,6 +8,7 @@ import { t, plural } from '../i18n.js';
 import { fmtPlaytime, playtimeInfo, sourceName } from '../util.js';
 import { dragSteps } from '../parts/dragscroll.js';
 import { unitPx } from '../scale.js';
+import { placed } from './grid.js';
 
 export const ROW_H = 480, PITCH = 472, VIS = 4;   // design units at 2560x1440; VIS = tiles that fit fully
 const BEHIND = 2, AHEAD = 4;                      // rows kept around the focused one
@@ -101,6 +102,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
         const on = ri === r && i === f;
         tl.classList.toggle('focus', on);
         tl.setAttribute('aria-selected', on ? 'true' : 'false');
+        placed(tl, i, row.entries.length);
       }
     }
   }

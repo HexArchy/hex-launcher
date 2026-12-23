@@ -138,6 +138,9 @@ export function ownedText(item) {
   return src && id.includes(':') && src !== String(item.key).split(':')[0] ? t('store.ownedIn', { store: sourceName(src) }) : t('store.owned');
 }
 
+/** What a reader says after the title of a tile: the price or the state, then the note below it. */
+export const spokenPrice = (...parts) => parts.filter(Boolean).map((e) => (typeof e === 'string' ? e : [...e.querySelectorAll('*')].filter((x) => !x.childElementCount).map((x) => x.textContent.trim()).filter(Boolean).join(' ') || e.textContent)).filter(Boolean).join(', ') || null;
+
 /** One tile for a StoreItem. `price` overrides item.price, `badge` is a short text shown under the price. */
 export function createStoreCard(item, { price, badge, soon } = {}) {
   const owned = !!(item.ownership && item.ownership.owned);
@@ -146,7 +149,7 @@ export function createStoreCard(item, { price, badge, soon } = {}) {
   if (!soon && !shownPrice && !item.free && item.comingSoon) soon = item.releaseAt ? t('cat.soonDate', { date: dateYearText(item.releaseAt) }) : t('sp.soon');
   const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, ownedText(item))
     : soon ? h('span', { class: 'sowned' }, soon) : priceLine(shownPrice, { free: item.free, soon: !!item.comingSoon }));
-  const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', dataset: { key: item.key }, 'aria-label': item.title },
+  const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', dataset: { key: item.key }, 'aria-label': item.title, 'aria-description': spokenPrice(meta, badge) },
     storeArt(itemArt(item), item.title, { owned }), h('span', { class: 'sname' }, item.title), meta, badge ? h('span', { class: 'sbadge' }, badge) : null);
   trimTile(card);
   return card;

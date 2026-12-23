@@ -273,11 +273,11 @@ export function mountSettings(root) {
       const wp = s.wallpaper ? (data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
       const rows = [
         { key: 'theme', kind: 'action', chev: true, label: t('set.p.theme'), desc: t('set.p.themeHint'), value: data.activeTheme ? loc(data.activeTheme.name) : t('theme.' + (s.theme || 'dark')),
-          run: () => openMenu(rl.el('theme'), [...THEMES.map((x) => ({ label: mark(!data.activeTheme && (s.theme || 'dark') === x, t('theme.' + x)), run: () => pickTheme(x) })),
-            ...data.themes.map((th) => ({ label: mark(!!data.activeTheme && data.activeTheme.addon === th.addon && data.activeTheme.id === th.id, loc(th.addonName) + '  ·  ' + loc(th.name)), run: () => pickAddonTheme(th) }))], { title: t('set.p.theme') }) },
+          run: () => openMenu(rl.el('theme'), [...THEMES.map((x) => ({ check: !data.activeTheme && (s.theme || 'dark') === x, label: t('theme.' + x), run: () => pickTheme(x) })),
+            ...data.themes.map((th) => ({ check: !!data.activeTheme && data.activeTheme.addon === th.addon && data.activeTheme.id === th.id, label: loc(th.addonName) + '  ·  ' + loc(th.name), run: () => pickAddonTheme(th) }))], { title: t('set.p.theme') }) },
         ...partRow('pictures', 'themes', t('set.p.addonThemes')),
         { key: 'accent', kind: 'action', chev: true, label: t('set.p.accent'), desc: t('set.p.accentHint'), value: t('accent.' + (s.accent || 'white')),
-          run: () => openMenu(rl.el('accent'), ACCENTS.map((x) => ({ label: mark((s.accent || 'white') === x, t('accent.' + x)), run: () => patchSettings({ accent: x }) })), { title: t('set.p.accent') }) },
+          run: () => openMenu(rl.el('accent'), ACCENTS.map((x) => ({ check: (s.accent || 'white') === x, label: t('accent.' + x), run: () => patchSettings({ accent: x }) })), { title: t('set.p.accent') }) },
         { key: 'wall', kind: 'action', chev: true, label: t('set.p.wall'), desc: t('set.p.wallHint'), value: wp, run: () => wallpaperMenu() },
         ...partRow('pictures', 'walls', t('set.p.wallList')),
         { key: 'steam', kind: 'toggle', label: t('set.p.steam'), desc: t('set.p.steamHint'), on: s.downloadArt !== false, run: () => patchSettings({ downloadArt: !(s.downloadArt !== false) }) },
@@ -341,11 +341,12 @@ export function mountSettings(root) {
         { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
       ] : []),
       { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
-        run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
+        run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
       { key: 'text', kind: 'action', chev: true, label: t('set.w.text'), desc: t('set.w.textHint'), value: t('set.w.text.' + (state.settings.textSize || 'auto')),
-        run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ label: mark((state.settings.textSize || 'auto') === x, t('set.w.text.' + x)), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
+        run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ check: (state.settings.textSize || 'auto') === x, label: t('set.w.text.' + x), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
       { key: 'contrast', kind: 'action', chev: true, label: t('set.w.contrast'), desc: t('set.w.contrastHint'), value: t('set.w.contrast.' + (state.settings.contrast || 'auto')),
-        run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ label: mark((state.settings.contrast || 'auto') === x, t('set.w.contrast.' + x)), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
+        run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ check: (state.settings.contrast || 'auto') === x, label: t('set.w.contrast.' + x), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
+      { key: 'read', kind: 'toggle', label: t('set.w.read'), desc: t('set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
       ...(feature('tray') ? [{ key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) }] : []),
       ...(feature('windowed') ? [{ key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t(feature('tray') ? 'set.w.miniHint' : 'set.w.miniHintBar'), on: !!state.settings.startMinimized, run: () => patchSettings(state.settings.startMinimized ? { startMinimized: false } : { startMinimized: true, bigScreen: false }) },
         { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) }] : []),
@@ -372,7 +373,7 @@ export function mountSettings(root) {
       if (v !== 'off') rows.push({ key: 'test', kind: 'action', label: t('set.g.test'), run: () => buzz('preview', true) });
       if (sony || lb !== 'keep') {
         rows.push({ key: 'light', kind: 'action', chev: true, label: t('set.g.light'), desc: t('set.g.lightHint'), value: t('set.g.l.' + lb),
-          run: () => openMenu(rl.el('light'), ['keep', 'dim', 'off'].map((x) => ({ label: mark(lb === x, t('set.g.l.' + x)), run: () => patchSettings({ lightBar: x }) })), { title: t('set.g.light') }) });
+          run: () => openMenu(rl.el('light'), ['keep', 'dim', 'off'].map((x) => ({ check: lb === x, label: t('set.g.l.' + x), run: () => patchSettings({ lightBar: x }) })), { title: t('set.g.light') }) });
       }
       return rows;
     },
@@ -537,13 +538,12 @@ export function mountSettings(root) {
   }
 
   // ---- system helpers
-  const mark = (on, label) => (on ? '✓  ' : '   ') + label;
   const profileName = (p) => p.name || t('prof.main');
   function activeProfileName() { const a = data.profiles.find((p) => p.active); return a && data.profiles.length > 1 ? profileName(a) : ''; }
   function wallpaperMenu() {
     const cur = state.settings.wallpaper;
-    const items = [{ label: mark(!cur, t('set.p.wallNone')), run: () => patchSettings({ wallpaper: null }) },
-      ...data.walls.map((w) => ({ label: mark(cur === w.path, w.name), run: () => patchSettings({ wallpaper: w.path }) })),
+    const items = [{ check: !cur, label: t('set.p.wallNone'), run: () => patchSettings({ wallpaper: null }) },
+      ...data.walls.map((w) => ({ check: cur === w.path, label: w.name, run: () => patchSettings({ wallpaper: w.path }) })),
       // wallpapers of add-ons: the image is copied into the wallpapers folder, then it is a wallpaper like any other
       ...addonWallpapers().map((w, i) => ({ label: loc(w.addonName) + '  ·  ' + w.name, sep: i === 0, run: async () => { try { await patchSettings({ wallpaper: await applyAddonWallpaper(w.addon, w.id) }); data.walls = await api.listWallpapers(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } })),
       { label: t('set.p.wallFolder'), run: () => { api.openWallpapersFolder().catch(() => {}); toast(t('set.p.wallFolderHint')); } }];

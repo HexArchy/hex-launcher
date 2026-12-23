@@ -52,7 +52,7 @@ export function mountHome(root) {
     onExit: () => showHero(),
   });
   const wp = h('button', { class: 'home-wp', type: 'button', onclick: openWhatPlay }, t('wp.title'));
-  root.append(wp);
+  root.append(h('h1', { class: 'sr-only' }, t('home.games')), wp);
   const heroEls = [wp, row.el, titleline, libLine, block.el, card.el, peek, more, empty];
   root.append(row.el, titleline, libLine, block.el, card.el, peek, more, empty, rows.el);
   rows.el.inert = true;
@@ -123,6 +123,7 @@ export function mountHome(root) {
     const animate = (g && g.id) !== lastShown;
     lastShown = g ? g.id : (e && e.id);
     block.el.classList.toggle('off', !g);
+    block.el.setAttribute('aria-hidden', String(!g));   // faded out, not gone
     libLine.hidden = !!g || !(e && e.id === SPECIAL_LIB);
     card.el.classList.toggle('off', !g);
     peek.classList.toggle('off', !!(g && g.addon) || (!g && !(e && e.id === SPECIAL_LIB)));

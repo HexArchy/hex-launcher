@@ -91,6 +91,9 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
         features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
       };
     },
+    // design-time: #reader = a screen reader runs, #voice = the system speaks instead of the page (window.__spoken)
+    screen_reader: async () => flag('reader'),
+    speak_aloud: async ({ text }) => { if (flag('voice')) (window.__spoken = window.__spoken || []).push(text); return flag('voice'); },
     // design-time: #novp = Vibepollo not installed, #vpon = entry exists, #bigscreen = started with --big-screen
     get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false }),
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },

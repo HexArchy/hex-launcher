@@ -76,7 +76,7 @@ export function mountTopbar(root) {
     fsBtn.setAttribute('aria-label', state.fullscreen ? t('top.window') : t('top.fullscreen'));
     fsBtn.firstChild.innerHTML = ico(state.fullscreen ? 'windowed' : 'fullscreen').innerHTML;
     tabs.inert = state.screen !== 'home' && state.screen !== 'store';
-    heading.inert = true;
+    heading.inert = state.screen !== 'library';
     right.inert = state.screen === 'page' || state.screen === 'storepage';
     requestAnimationFrame(moveLine);
   }

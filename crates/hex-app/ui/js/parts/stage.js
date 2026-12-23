@@ -133,7 +133,7 @@ const sanim = (el, frames, opts) => { const a = anim(el, frames, opts); a.id = '
 export async function openStage(game, { phase = () => 'start' } = {}) {
   if (st || !game) return;
   const id = game.id;
-  const root = h('div', { id: 'stage', class: 'stage', role: 'status', 'aria-label': t('stage.label', { t: game.title }) });
+  const root = h('div', { id: 'stage', class: 'stage', role: 'dialog', 'aria-label': t('stage.label', { t: game.title }) });
   const s = st = { id, root, phase: 'cover', anims: [], hintTimer: 0, unsub: null, playedAt: 0, logoHome: null };
   document.documentElement.classList.add('staging');
   hideCursor();
@@ -150,7 +150,7 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   const bloom = h('i', { class: 'stage-bloom' });
   const sweep = h('i', { class: 'stage-sweep' });
   const glow = h('i', { class: 'stage-glow' });
-  const status = h('span', { class: 'stage-status' }, statusText(game, phase()));
+  const status = h('span', { class: 'stage-status', role: 'status' }, statusText(game, phase()));
   const load = h('div', { class: 'stage-load' }, h('div', { class: 'stage-bar' }, h('i')), status);
   const showIt = h('button', { type: 'button', onclick: () => stageCommand('accept') }), padNote = h('span', { class: 'stage-pad' }, t('pr.pad'));
   const asks = h('div', { class: 'stage-actions', hidden: true }, showIt, padNote);

@@ -45,16 +45,20 @@ async function run(change, text) {
     const r = await api.updateGames([...state.sel], change);
     stopSelect();
     clearTimeout(timer);
-    set({ undo: { token: r.token } });
+    set({ undo: last = { token: r.token } });
     timer = setTimeout(() => set({ undo: null }), UNDO_MS);
     toast(text(countText(r.count)), UNDO_MS, { action: { label: t('sel.undo'), run: undoSelect } });
   } catch (e) { console.error(e); toast(t(/name taken/.test(String(e)) ? 'sc.taken' : /too many coll/.test(String(e)) ? 'sc.tooMany' : 'toast.collFail')); }
   finally { busy = false; }
 }
 
-/** Takes the last change back (Ctrl+Z, the left stick button, the button in the message). */
+let last = null;
+/** The last change can be taken back until the next one, also after its message is gone: a row of the library's "…" menu. */
+export const canUndo = () => !!last;
+/** Takes the last change back (Ctrl+Z, the left stick button, the button in the message, the menu). */
 export async function undoSelect() {
-  const u = state.undo;
+  const u = last;
+  last = null;
   if (!u) return;
   clearTimeout(timer);
   set({ undo: null });

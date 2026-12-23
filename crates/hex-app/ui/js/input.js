@@ -17,6 +17,7 @@ import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
 import { padKindOf } from './parts/glyphs.js';
+import { follow, strayFocus, tabInside } from './parts/a11y.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -36,23 +37,6 @@ function setMode(m, deliberate) {
   set({ input: m });
   return true;
 }
-
-/** Overlays made of rows and buttons, where Space presses the focused one. */
-const SPACE_ACCEPTS = new Set([
-  'wizard',
-  'settings',
-  'friends',
-  'manage',
-  'folderscan',
-  'artpick',
-  'artedit',
-  'arrange',
-  'storage',
-  'saves',
-  'copies',
-  'media',
-  'downloads',
-]);
 
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
@@ -118,6 +102,11 @@ export function mountInput(v) {   // v: the mounted views by name
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
   const ARROWS = new Set(['up', 'down', 'left', 'right']);
   function dispatch(cmd, repeat) {
+    const handled = run(cmd, repeat);
+    follow();   // the browser's focus goes where the ring went: at once, so that there is never a ring on both
+    return handled;
+  }
+  function run(cmd, repeat) {
     if (state.opening) { state.opening(); return true; }   // the opening before the first screen: any button ends it
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
@@ -188,6 +177,7 @@ export function mountInput(v) {   // v: the mounted views by name
     return false;
   }
 
+  const HELD = new Set(['left', 'right', 'up', 'down', 'pageLeft', 'pageRight', 'first', 'last']);
   const KEYS = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'first', End: 'last',
     PageUp: 'pageLeft', PageDown: 'pageRight', Enter: 'accept', Escape: 'back', ContextMenu: 'menu', F2: 'filters',
@@ -222,11 +212,25 @@ export function mountInput(v) {   // v: the mounted views by name
     // Space marks a library tile (multi-select); on a header button it stays the button's own key
     if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); dispatch('mark'); return; }
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
-    if (e.key === 'Tab') { root.classList.add('kbd'); return; }
-    if (e.key === ' ' && (isCouchOpen() || isPromptOpen() || isUpdateOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
+    if (e.key === 'Tab') {
+      root.classList.add('kbd');
+      // in a menu or a question Tab is the arrows; in an open layer it goes round inside it
+      const row = isAskOpen() || isPromptOpen() || isUpdateOpen();
+      if (row || isMenuOpen() || isSheetOpen()) { e.preventDefault(); dispatch(e.shiftKey ? (row ? 'left' : 'up') : row ? 'right' : 'down'); } else if (tabInside(e.shiftKey)) e.preventDefault();
+      return;
+    }
+    const at = e.key === ' ' || e.key === 'Enter' ? strayFocus() : null;   // Tab or a reader put the focus somewhere else than the ring: the key is for that
+    if (at) { root.classList.add('kbd'); e.preventDefault(); if (!e.repeat) { at.click(); follow(); } return; }
+    if (e.key === ' ') {   // presses what has the focus, except the big tile of Home: a stray Space must not start a game
+      root.classList.add('kbd'); e.preventDefault();
+      const tile = state.screen === 'home' && !state.overlay && !state.homeRows && zoneIndex() < 0 && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !isPromptOpen() && !isUpdateOpen();
+      if (!e.repeat && !tile) dispatch('accept');
+      return;
+    }
     const cmd = KEYS[e.key];
     if (cmd) {
-      if (e.repeat && cmd === 'accept' && isOskOpen()) { e.preventDefault(); return; }
+      // a key held down moves, it never presses twice: a slow hand must not open a game and start it with one Enter
+      if (e.repeat && !HELD.has(cmd)) { e.preventDefault(); return; }
       root.classList.add('kbd');
       // dispatch() clicks a focused zone button itself: no second activation from the browser
       if (dispatch(cmd, e.repeat)) e.preventDefault();
