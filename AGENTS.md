@@ -33,6 +33,7 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 npm install --no-save && npx eslint .     # JS lint; node is used only for this and the site helpers
+node tools/site/check-demo.mjs            # a new command in ui/api.js needs an answer (or a place in HIDDEN) in site/demo/mock.js
 cargo run -p hex-e2e -- --build           # UI end-to-end tests (Windows; see docs/testing.md)
 ```
 

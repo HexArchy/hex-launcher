@@ -3,6 +3,7 @@
 // Play: the game loads in a hidden frame under the launcher's launch screen. Once it is ready (and the launch screen has had
 // its moment) `stage: game` arrives, the launch screen fades to black and hands over (`stage_handoff`), and the game fades
 // up full size with the focus.
+// On a touch screen the games that need keys get a stick and buttons drawn over them (`touch` in demo/games.js).
 // Quit: hold Esc or View, press Guide on a gamepad, or use the close button. The game fades to black, the frame is removed
 // (sound, timers and memory go with it) and `stage: back` plays the launcher's return.
 import { h, ico } from '../js/dom.js';
@@ -13,17 +14,24 @@ const MIN_STAGE = 2100;     // ms: the launch screen's first move (recede, push-
 const LOAD_LIMIT = 120000;  // ms: a game that is not ready by then failed to start
 const HOLD = 650;           // ms: hold Esc / View this long to quit
 const FADE_IN = 420, FADE_OUT = 340;
+const coarse = () => matchMedia('(pointer: coarse)').matches;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
 
 const TEXT = {
-  en: { hold: 'Hold to return to Hex Launcher', close: 'Back to Hex Launcher', failed: 'The game could not start' },
-  ru: { hold: 'Удерживайте, чтобы вернуться в Hex Launcher', close: 'Назад в Hex Launcher', failed: 'Игра не запустилась' },
+  en: { hold: 'Hold to return to Hex Launcher', close: 'Back to Hex Launcher', failed: 'The game could not start', net: 'The game did not load. Check the connection and press Play again',
+    ok: 'OK', fire: 'Fire', open: 'Open', jump: 'Jump', roll: 'Roll', bomb: 'Grenade', flip: 'Switch', move: 'Move', aim: 'Aim and fire' },
+  ru: { hold: 'Удерживайте, чтобы вернуться в Hex Launcher', close: 'Назад в Hex Launcher', failed: 'Игра не запустилась', net: 'Игра не загрузилась. Проверьте соединение и нажмите «Играть» ещё раз',
+    ok: 'OK', fire: 'Огонь', open: 'Открыть', jump: 'Прыжок', roll: 'Кувырок', bomb: 'Граната', flip: 'Смена', move: 'Движение', aim: 'Прицел и огонь' },
 };
 const tx = (k) => (TEXT[lang()] || TEXT.en)[k];
 
 // key codes for the synthetic key presses a gamepad sends into games without gamepad support
-const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13, ' ': 32, Escape: 27, p: 80 };
-const CODE_NAMES = { ' ': 'Space', Enter: 'Enter', Escape: 'Escape', p: 'KeyP' };
+const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13, ' ': 32, Escape: 27, Control: 17 };
+const CODE_NAMES = { ' ': 'Space', Control: 'ControlLeft' };
+const letter = (key) => /^[a-z]$/.test(key);
+const codeOf = (key) => CODES[key] || (letter(key) ? key.toUpperCase().charCodeAt(0) : 0);
+const codeName = (key) => CODE_NAMES[key] || (letter(key) ? 'Key' + key.toUpperCase() : key);
+const DEAD = 0.28;          // of a stick's travel
 
 export function createHost({ find, onRunning, onExit, onFail }) {
   let cur = null;
@@ -87,12 +95,69 @@ export function createHost({ find, onRunning, onExit, onFail }) {
   function keyInto(c, key, type, from) {
     const win = c.frame.contentWindow, doc = win && win.document;
     if (!doc) return;
-    const ev = new win.KeyboardEvent(type, { key, code: from ? from.code : CODE_NAMES[key] || key, shiftKey: !!(from && from.shiftKey), repeat: !!(from && from.repeat), bubbles: true, cancelable: true, view: win });
-    const code = from ? from.keyCode : CODES[key] || 0;
+    const ev = new win.KeyboardEvent(type, { key, code: from ? from.code : codeName(key), shiftKey: !!(from && from.shiftKey), repeat: !!(from && from.repeat), bubbles: true, cancelable: true, view: win });
+    const code = from ? from.keyCode : codeOf(key);
     for (const p of ['keyCode', 'which']) Object.defineProperty(ev, p, { get: () => code });
     c.synth = true;
     try { (doc.activeElement || doc.body || doc).dispatchEvent(ev); } finally { c.synth = false; }
   }
+
+  // one button may stand for several keys (Enter in a menu, Up in the game)
+  const press = (c, keys, down) => { for (const k of [].concat(keys)) keyInto(c, k, down ? 'keydown' : 'keyup'); };
+  /** A stick aims and, away from its centre, fires. */
+  function aim(c, x, y) {
+    const on = Math.hypot(x, y) > DEAD;
+    if (!on && !c.aiming) return;
+    c.aiming = on;
+    const l = Math.hypot(x, y) || 1;
+    try { c.frame.contentWindow.hexAim(on ? x / l : 0, on ? y / l : 0, on); } catch { /* the game is not up yet */ }
+  }
+
+  // ---- the controls drawn over a game on a touch screen
+  function touchPad(c) {
+    const m = c.game.meta.touch;
+    if (!m) return null;
+    const box = h('div', { class: 'demo-touch' });
+    const stick = (name, on) => {
+      const knob = h('i'), el = h('div', { class: 'demo-stick ' + name, role: 'img', 'aria-label': tx(name) }, knob);
+      let id = null;
+      const at = (e) => {
+        const r = el.getBoundingClientRect(), R = r.width / 2;
+        let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R;
+        const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+        knob.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`;
+        on(x, y);
+      };
+      const end = (e) => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; on(0, 0); };
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (id != null) return; id = e.pointerId; el.setPointerCapture(id); wake(c); at(e); });
+      el.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
+      el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+      return el;
+    };
+    if (m.move) {
+      const held = new Set();
+      box.append(stick('move', (x, y) => {
+        const want = new Set();
+        if (x < -DEAD) want.add('ArrowLeft'); if (x > DEAD) want.add('ArrowRight'); if (y < -DEAD * 1.5) want.add('ArrowUp'); if (y > DEAD * 1.5) want.add('ArrowDown');
+        for (const k of held) if (!want.has(k)) { held.delete(k); press(c, k, false); }
+        for (const k of want) if (!held.has(k)) { held.add(k); press(c, k, true); }
+      }));
+    }
+    const right = h('div', { class: 'demo-btns' });
+    for (const [name, keys] of m.buttons) {
+      const b = h('div', { class: 'demo-btn', role: 'button', 'aria-label': tx(name) }, tx(name));
+      const up = () => { if (!b.classList.contains('on')) return; b.classList.remove('on'); press(c, keys, false); };
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); wake(c); b.classList.add('on'); press(c, keys, true); });
+      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+      right.append(b);
+    }
+    if (m.buttons.length) box.append(right);
+    if (m.aim) box.append(stick('aim', (x, y) => aim(c, x, y)));
+    box.addEventListener('contextmenu', (e) => e.preventDefault());
+    return box;
+  }
+  /** Some games drop their keys while the page has no focus. */
+  const wake = (c) => { try { if (document.activeElement !== c.frame) c.frame.focus(); } catch { /* gone */ } };
 
   // Guide or holding View quits; for games without gamepad support the d-pad, stick and buttons become keys
   function padLoop(c) {
@@ -111,6 +176,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
         const [x = 0, y = 0] = p.axes;
         if (x < -0.55) now.add(14); if (x > 0.55) now.add(15); if (y < -0.55) now.add(12); if (y > 0.55) now.add(13);
         c.padKind = padKindOf(p.id);
+        if (c.game.meta.aim && p.mapping === 'standard') aim(c, p.axes[2] || 0, p.axes[3] || 0);
       }
       if (first) { first = false; now.forEach((i) => stale.add(i)); }
       for (const i of [...stale]) if (!now.has(i)) stale.delete(i);
@@ -119,8 +185,8 @@ export function createHost({ find, onRunning, onExit, onFail }) {
       if (now.has(8) && !down.has(8)) hold(c, true, 'pad');
       if (!now.has(8) && down.has(8)) hold(c, false, 'pad');
       if (map) {
-        for (const i of now) if (!down.has(i) && map[i]) keyInto(c, map[i], 'keydown');
-        for (const i of down) if (!now.has(i) && map[i]) keyInto(c, map[i], 'keyup');
+        for (const i of now) if (!down.has(i) && map[i]) press(c, map[i], true);
+        for (const i of down) if (!now.has(i) && map[i]) press(c, map[i], false);
       }
       down.clear(); now.forEach((i) => down.add(i));
     };
@@ -133,6 +199,8 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     try { win = c.frame.contentWindow; void win.document; } catch { return; }
     win.addEventListener('keydown', (e) => { if (e.key === 'Escape') escKey(c, e); }, true);
     win.addEventListener('keyup', (e) => { if (e.key === 'Escape') escKey(c, e); }, true);
+    const names = c.game.meta.keys;   // a second name for a key: Ctrl next to W would close the tab
+    if (names) for (const type of ['keydown', 'keyup']) win.addEventListener(type, (e) => { const to = !c.synth && !e.ctrlKey && !e.metaKey && names[e.key.toLowerCase()]; if (!to) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) keyInto(c, to, type); }, true);
     win.addEventListener('blur', () => hold(c, false, 'kbd'));
     win.addEventListener('pointermove', () => poke(c), { passive: true, capture: true });
     win.addEventListener('pointerdown', () => poke(c), { passive: true, capture: true });
@@ -156,7 +224,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     const t0 = performance.now();
     const m = game.meta;
     const url = new URL(`../../games/${m.url}`, import.meta.url);
-    if (m.key === 'adarkroom') url.searchParams.set('lang', lang() === 'ru' ? 'ru' : 'en');   // the game remembers its last language otherwise
+    if (m.lang) url.searchParams.set(m.lang, lang() === 'ru' ? 'ru' : 'en');   // the game remembers its last language otherwise
     const frame = h('iframe', { class: 'demo-frame', title: game.title, allow: 'autoplay; fullscreen; gamepad', allowfullscreen: true, tabindex: '0' });
     const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     for (const [k, v] of Object.entries({ cx: 20, cy: 20, r: 15.9, class: 'demo-ring' })) ring.setAttribute(k, v);
@@ -168,6 +236,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     const close = h('button', { class: 'demo-close', type: 'button', 'aria-label': tx('close'), title: tx('close') }, ico('close'));
     const wrap = h('div', { class: 'demo-game', 'aria-hidden': 'true' }, frame, hint, close);
     const c = cur = { id: game.id, game, wrap, frame, close, ring, glyph, t0, revealed: false, ready: false, leaving: false, holding: null, dead: false };
+    if (coarse()) { wrap.classList.add('touch'); const pad = touchPad(c); if (pad) wrap.insertBefore(pad, close); }
     close.addEventListener('click', () => quit());
     wrap.addEventListener('pointermove', () => poke(c), { passive: true });
     c.onLock = () => { if (document.pointerLockElement) c.wrap.classList.remove('pointer'); };
@@ -190,14 +259,15 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     });
     c.limit = setTimeout(() => fail(c), LOAD_LIMIT);
     document.body.append(wrap);
-    frame.src = url.href;
+    // asked for first: a page that is not there, or no connection, is told at once instead of after LOAD_LIMIT
+    fetch(url, { credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); if (!c.dead) frame.src = url.href; }).catch((e) => { console.error(e); fail(c, 'net'); });
   }
 
-  function fail(c) {
+  function fail(c, why = 'failed') {
     if (c.dead || c.revealed) return;
     window.removeEventListener('message', c.onMsg);
     teardown(c);
-    onFail(c.id, tx('failed'));
+    onFail(c.id, tx(why));
   }
 
   /** The launch screen has gone to black: the game comes up from it. */
@@ -208,7 +278,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     c.playFrom = performance.now();
     window.__hexDemoPlaying = {
       // a key that landed on the launcher goes on to the game (and the focus back into it)
-      key: (e) => { if (e.key === 'Escape') escKey(c, e); else keyInto(c, e.key, e.type, e); try { c.frame.focus(); } catch { /* gone */ } },
+      key: (e) => { const to = c.game.meta.keys && !e.ctrlKey && c.game.meta.keys[e.key.toLowerCase()]; if (e.key === 'Escape') escKey(c, e); else if (to) keyInto(c, to, e.type); else keyInto(c, e.key, e.type, e); try { c.frame.focus(); } catch { /* gone */ } },
       // Tab moves between the game and the close button (the launcher under it takes no focus)
       tab: (fromClose) => { poke(c); (fromClose ? c.frame : c.close).focus(); },
     };
@@ -217,7 +287,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     c.wrap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 200 : FADE_IN, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'both' });
     try { c.frame.focus(); c.frame.contentWindow.focus(); } catch { /* cross-origin never happens here */ }
     padLoop(c);
-    showHint(c, 'kbd', 3800);
+    if (!c.wrap.classList.contains('touch')) showHint(c, 'kbd', 3800);   // a finger has the close button
   }
 
   /** Leave the game: fade to black, drop the frame, let the launcher come back. */

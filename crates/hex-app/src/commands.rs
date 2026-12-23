@@ -192,6 +192,10 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
             return Err(e);
         }
     };
+    if client_missing(state, game.source, &cmd) {
+        crate::diag::note(&format!("play {}: its launcher is not installed", game.id));
+        return Err(err(hex_core::SourceError::NotInstalled));
+    }
     let opts = state.launch_opts.get(&game.id);
     if game.source == Source::Itch {
         cmd = crate::itch::prepare_launch(state, &game, cmd, opts.as_ref().is_some_and(|o| !o.args.trim().is_empty()))?;
@@ -209,6 +213,7 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
         }
         _ => None,
     };
+    let bnet_cold = game.source == Source::BattleNet && matches!(cmd, hex_core::LaunchCmd::Exe { .. }) && !state.launch.program_running("Battle.net.exe");
     let riot_was_running = riot_native.is_some() && hex_sources::riot::client_running();
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
     // a store may start the game through another client, which runs the copy it has installed itself (EA games on Epic and Steam)
@@ -225,8 +230,37 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     // a dry run starts nothing: not through the Riot Client's local API either (that call bypasses the launch service)
     if let (true, Some(native), false) = (out.is_ok(), riot_native, crate::devenv::is_set("HEX_DRY_RUN")) {
         riot_nudge(state.launch.clone(), game.id, native, cmd, riot_was_running);
+    } else if out.is_ok() && bnet_cold && !crate::devenv::is_set("HEX_DRY_RUN") {
+        bnet_nudge(state.launch.clone(), game.id, cmd);
     }
     out
+}
+
+/// A link to a client that was removed while its games stayed: Windows would only offer to look for an app in its Store.
+pub(crate) fn client_missing(state: &AppState, s: Source, cmd: &hex_core::LaunchCmd) -> bool {
+    matches!(s, Source::Ea | Source::Ubisoft)
+        && matches!(cmd, hex_core::LaunchCmd::Uri { .. })
+        && !crate::devenv::is_set("HEX_DRY_RUN")
+        && source_of(state, s).is_ok_and(|x| !x.detect().installed)
+}
+
+/// A Battle.net client that is still starting (or waits for its update or the sign-in) drops the start it was given, so it is asked
+/// again a few times. Stops once a process of the game runs or the user stopped waiting. A client that was already up needs none.
+fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd) {
+    let _ = std::thread::Builder::new().name("hex-bnet-nudge".into()).spawn(move || {
+        for (n, wait) in [15u64, 15, 20, 30].into_iter().enumerate() {
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            if !launch.is_active(&id) || !launch.game_pids(&id).is_empty() {
+                return;
+            }
+            // the user closed the client: do not bring it back
+            if !launch.program_running("Battle.net.exe") {
+                return;
+            }
+            let r = launch.run_untracked(&cmd);
+            crate::diag::note(&format!("play {id}: game not up yet, Battle.net asked again ({}) -> {}", n + 1, if r.is_ok() { "sent" } else { "failed" }));
+        }
+    });
 }
 
 /// Gets a Riot game to really start. The command line starts the game only when it also starts the client, a client that

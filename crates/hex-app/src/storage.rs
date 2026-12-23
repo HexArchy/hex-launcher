@@ -197,7 +197,7 @@ fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens:
     }
     if manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some() {
         return match g.source {
-            Source::Steam => "direct",
+            s if crate::launchopts::asks_itself(s) => "direct",
             s if crate::launchopts::own_uninstaller(s) => "setup",
             _ => "page",
         };
