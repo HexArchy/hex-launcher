@@ -2,6 +2,7 @@
 // #wizard&opening[=<ms>]: the opening before the first screen, playing or held at that moment. &upd[=<phase>]: the program's own update (mockupdate.js)
 // #settings/signins&sgon, #wizard/bring&otherhex: the sign-in transfer (flags in mocksignin.js)
 // #settings/phone&phon: Hex on the phone (flags in mockphone.js)
+// #stats&year=2026[-11][&yp=<page>]: "Your year in games" (flags in mockyear.js).
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: system[=output|sleep|restart|shutdown] (the system menu over any screen; gamerun: with a game running), rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';

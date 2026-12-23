@@ -760,15 +760,24 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
   (`OpenSessions::record`). A session that overlaps a recorded one of the same game is the same play and never counts again. A journal that cannot be read (held by a program, newer schema) is not overwritten.
   `live-sessions.json` (`{ sessions: { id: { start, secs } } }`, the journal of some development builds) is read at start too and removed; nothing writes it. A game a rescan dropped while it ran keeps its time.
   A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
-  each count their own time. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
-  `play_history(tzOffsetMin) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
+  each count their own time. Statistics, history and the year read `Store::play_log()` (`playrows.rs`): tiles, not copies; hidden games are left out and never named; a game that left the library keeps its hours, with an empty
+  title when nothing remembers it. Two copies that ran at the same time count that time once. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
+  `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
   `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
 * **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library }`; without `mode` the
   last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} }`, worded by the UI (`wp.why.*`).
   Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, `suggest_reset()` forgets that. Answers and refusals: `what-to-play.json` in the
   profile's folder. Only cached data is read (HowLongToBeat only while it is switched on, genres from `appdetails`), never the network. Mocks of both: `ui/mockplay.js`.
-* **Stats**: `get_stats(tzOffsetMin, month?) -> { totalSecs, totalSessions, today, week, month, days, top, recent, monthly, months }`: `monthly` is a `MonthView` for `YYYY-MM` (default the current
-  month), `months` the months with data plus the current one, newest first.
+* **Stats**: `get_stats(tzOffsetMin, month?, zones?) -> { totalSecs, totalSessions, today, week, month, days, top, recent, monthly, months, years, monthTold }`: `monthly` is a `MonthView` for `YYYY-MM` (default the current
+  month), `months` the months with data plus the current one, newest first;
+  `years` / `monthTold` say which years, and whether the shown month, have enough for "Your year in games". `zones` = `[[unix, minutes ahead of UTC], ...]`, every clock change of the last years (`ui/js/zones.js`), so an
+  evening of last summer is cut at the midnight of that summer (`hex_store::zone`); without it `tzOffsetMin` counts for all days.
+* **Your year in games** (`hex_store::wrapup`, pure; `src/yearreview.rs`; `ui/js/views/yearreview.js`): `year_review(period: "2026" | "2026-11", tzOffsetMin, zones?) -> Review | null`,
+  `Review = { period, since, soFar, secs, games, activeDays, top: [{ id, title, secs }], pages: [{ kind, id, title, secs, date, count, late }] }`, `kind` = `hours | top | month | evening | find | back | finished | games`. Only the play log
+  counts: a store's total has no days. A page is there only when the data carries it, and `null` means too little to tell: a year needs 5 h on 5 days and 5 pages and is told from 1 December, a month 3 h on 3 days and 3 pages once it is over.
+  An evening belongs to the day it began (days start at 05:00 there). `year_trophies(period, tzOffsetMin, zones?, lang) -> { count, name, id, game, rarity } | null`: Steam trophies with a date, from disk only.
+  The picture at the end is drawn on a canvas (`parts/yearcard.js`); `year_picture_save(period, png) -> path` puts it into `Pictures/Hex Launcher` and never over another file, `year_picture_show(path)`,
+  `year_picture_copy(period, png)`, `year_picture_can_copy()`. Only PNG of 1080x1350 or 1920x1080 is taken. Nothing of this goes to the network. Mock: `ui/mockyear.js`.
 
 ## Copies of one game
 `hex-store/src/copies.rs`: titles fold copies into tiles; `CopyRules` (`copyRules` in `library.json`, absent until used) hold what the user changed: `preferred`, `split`, `joined`. Rules name copy ids and stay while a copy is away. A tile's id is the id of the copy Play starts, so it can change: the UI finds a tile by any of its copies' ids (`gameById`) and moves open screens, focus and running games to the new id (`ui/js/copies.js`). User state stays per copy; a tile shows favourite and collections of all of them, and the play time of the first one's store (below). A chosen copy that is not installed never hides an installed one.

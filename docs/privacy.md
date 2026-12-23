@@ -82,6 +82,8 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   computer and overwrites the key when you sign out. A program running as you can read it.
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes and the names of your computers.
+* The picture at the end of "Your year in games" is drawn on this computer. "Save" puts it into `Hex Launcher` in your Pictures folder; "Copy" keeps the last one in the cache
+  folder (`year-picture`) for the clipboard. It is never sent, and the year itself is worked out from the play log here.
 * Sign-in transfer (off by default) puts a sealed file into the shared folder for up to three days ([SIGNIN-TRANSFER.md](SIGNIN-TRANSFER.md)).
 
 ## Files of other programs

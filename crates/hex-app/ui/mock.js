@@ -6,6 +6,7 @@ import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
 import { makePlayCommands } from './mockplay.js';
+import { makeYearCommands } from './mockyear.js';
 import { makeFriendsCommands } from './mockfriends.js';
 import { makeMcpCommands } from './mockmcp.js';
 import { makePhoneCommands } from './mockphone.js';
@@ -288,11 +289,14 @@ function mockReviews(g) {
     items: txt.map((text, n) => ({ text, up: n !== 1 && n !== 2, hours: [212, 38, 6, 540][n] })) };
 }
 
+const extra = makeExtraCommands({ games, find, NOW, emit }), year = makeYearCommands({ games });
 const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
-  ...makeExtraCommands({ games, find, NOW, emit }),
+  ...extra,
   ...makePlayCommands({ games, find, NOW }),
+  ...year.commands,
+  get_stats: async (a) => { const s = await extra.get_stats(a); return { ...s, ...year.told(s.monthly.month) }; },
   ...makeAddonCommands(),
   ...makeFriendsCommands({ emit, games: () => library().games }),
   ...makeDownloadCommands({ find, emit, NOW, library: () => library() }),
