@@ -79,8 +79,8 @@ No key, code, or typed text is ever logged.
 | `leave` | always: the phone forgets itself |
 
 Open screens: Home, the library, a game's page, the store, search, statistics, trophies, "What to play", filters. On every other screen (settings, accounts,
-"Manage game", questions of stores, menus, updates, the assistant's "start this game?"), and on every screen added later until it is put on the list in
-`crates/hex-phone/src/policy.rs`, the phone can only go back. There, text may still be typed into a field somebody opened at the PC, because a long key is
+"Manage game", questions of stores, menus, updates), and on every screen added later until it is put on the list in
+`crates/hex-phone/src/policy.rs`, the phone can only go back (which answers the assistant's "start this game?" with no; questions of stores and updates do not even take that). There, text may still be typed into a field somebody opened at the PC, because a long key is
 exactly what one does not want to type with a gamepad; the phone does not see what is in such a field and cannot confirm it.
 
 The page of Hex says which screen is open (`phone_report`), Rust decides. The page checks once more when the step arrives.
