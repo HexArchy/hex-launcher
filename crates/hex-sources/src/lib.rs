@@ -14,9 +14,11 @@ pub mod external;
 pub mod gog;
 pub mod heroic;
 pub mod hydra;
+pub mod itch;
 pub mod reg;
 pub mod report;
 pub mod riot;
+pub mod sqlite;
 pub mod steam;
 pub mod thirdparty;
 pub mod ubisoft;
@@ -31,6 +33,7 @@ pub use epic::EpicSource;
 pub use external::ExternalSource;
 pub use gog::GogSource;
 pub use hydra::HydraSource;
+pub use itch::ItchSource;
 pub use riot::RiotSource;
 pub use steam::{is_non_game_name, SteamSource};
 pub use thirdparty::ThirdPartySource;
@@ -68,6 +71,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(GogSource::new()),
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
+        Box::new(ItchSource),
         Box::new(HydraSource::new()),
         Box::new(ExternalSource::heroic()),
         Box::new(ExternalSource::lutris()),
@@ -149,6 +153,7 @@ mod tests {
                 Source::Gog,
                 Source::BattleNet,
                 Source::Ubisoft,
+                Source::Itch,
                 Source::Hydra,
                 Source::Heroic,
                 Source::Lutris,

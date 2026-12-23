@@ -24,6 +24,9 @@
 *.webm binary
 *.ttf binary
 *.otf binary
+*.db binary
+*.db-wal binary
+*.sqlite binary
 
 # Lock file: do not show in diffs by default.
 Cargo.lock -diff

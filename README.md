@@ -10,7 +10,7 @@
 
 ### All your games on one calm screen. Windows, macOS and Linux.
 
-**Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft · CrossOver · Heroic · Lutris**<br>
+**Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft · itch.io · CrossOver · Heroic · Lutris**<br>
 one library, one big screen, one Play button.
 
 <br>
@@ -96,6 +96,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | GOG Galaxy | ✅ | ✅ through Heroic | ✅ through Heroic |
 | Battle.net | ✅ | | |
 | EA app · Riot · Ubisoft Connect | ✅ | | |
+| itch.io | ✅ | ✅ | ✅ |
 | Hydra, Minecraft launchers (Prism, TLauncher, CurseForge, Modrinth …) | ✅ | | |
 | Heroic | | ✅ | ✅ |
 | Lutris | | | ✅ |

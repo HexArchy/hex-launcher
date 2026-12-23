@@ -11,7 +11,7 @@ pub fn download_url(s: Source) -> Option<&'static str> {
         Source::Ubisoft => "https://www.ubisoft.com/en-us/ubisoft-connect",
         Source::BattleNet => "https://download.battle.net",
         Source::Riot => "https://playvalorant.com",
-        Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover => return None,
+        Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Itch | Source::Crossover => return None,
     })
 }
 
@@ -48,10 +48,9 @@ mod tests {
 
     #[test]
     fn every_launcher_has_an_official_download_page() {
-        for s in Source::ALL
-            .iter()
-            .filter(|s| !matches!(**s, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover))
-        {
+        for s in Source::ALL.iter().filter(|s| {
+            !matches!(**s, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Itch | Source::Crossover)
+        }) {
             assert!(download_url(*s).unwrap().starts_with("https://"), "{s:?}");
         }
         assert!(download_url(Source::Custom).is_none() && download_url(Source::Hydra).is_none() && download_url(Source::Thirdparty).is_none());
