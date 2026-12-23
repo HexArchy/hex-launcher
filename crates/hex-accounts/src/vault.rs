@@ -3,6 +3,7 @@
 //! The blob is sealed by the platform's [`Sealer`]: Windows DPAPI (entropy `HexLauncher.accounts.v1`, the format of every file
 //! written so far), XChaCha20-Poly1305 with a master key from the Secret Service / Keychain on Linux and macOS.
 use crate::error::{AccError, Result};
+use crate::handover::Handover;
 use hex_core::Source;
 use hex_platform::Sealer;
 use serde::{Deserialize, Serialize};
@@ -37,10 +38,13 @@ impl std::fmt::Debug for Credential {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct VaultData {
     stores: BTreeMap<String, Credential>,
+    /// Open transfers and linked devices: their keys are as secret as the sign-ins.
+    #[serde(skip_serializing_if = "Handover::is_empty")]
+    handover: Handover,
 }
 
 pub struct Vault {
@@ -65,7 +69,15 @@ impl Vault {
         let mut unread = false;
         let data = match std::fs::read(path) {
             Ok(bytes) => match Self::decode(&*sealer, &bytes) {
-                Ok(d) => d,
+                Ok(mut d) => {
+                    // only a transfer was written since the keyring was locked, nobody signed in or out
+                    if d.stores.is_empty() {
+                        if let Some(old) = std::fs::read(&aside).ok().and_then(|b| Self::decode(&*sealer, &b).ok()) {
+                            d.stores = old.stores;
+                        }
+                    }
+                    d
+                }
                 Err(_) => {
                     let _ = std::fs::rename(path, &aside);
                     VaultData::default()
@@ -117,13 +129,27 @@ impl Vault {
 
     pub fn remove_key(&mut self, key: &str) -> Result<()> {
         self.data.stores.remove(key);
-        self.save()
-    }
-
-    fn save(&self) -> Result<()> {
         if self.data.stores.is_empty() {
             // signed out everywhere: no old keys may come back at the next start
             let _ = std::fs::remove_file(self.path.with_extension("dat.unreadable"));
+        }
+        self.save()
+    }
+
+    pub fn handover(&self) -> &Handover {
+        &self.data.handover
+    }
+
+    /// Changes sign-ins and transfers in one write: after a crash either both are there or neither. A failed write changes nothing.
+    pub fn transact<R>(&mut self, f: impl FnOnce(&mut BTreeMap<String, Credential>, &mut Handover) -> R) -> Result<R> {
+        let before = self.data.clone();
+        let r = f(&mut self.data.stores, &mut self.data.handover);
+        self.save().inspect_err(|_| self.data = before)?;
+        Ok(r)
+    }
+
+    fn save(&self) -> Result<()> {
+        if self.data.stores.is_empty() && self.data.handover.is_empty() {
             return match std::fs::remove_file(&self.path) {
                 Ok(()) => Ok(()),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -147,7 +173,9 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         std::fs::create_dir_all(d).map_err(io)?;
     }
     let tmp = path.with_extension("tmp");
-    let mut f = std::fs::File::create(&tmp).map_err(io)?;
+    // never through a link that somebody left under this name in a shared folder
+    let _ = std::fs::remove_file(&tmp);
+    let mut f = std::fs::File::create_new(&tmp).map_err(io)?;
     f.write_all(bytes).map_err(io)?;
     f.sync_all().map_err(io)?;
     drop(f);
@@ -184,8 +212,17 @@ mod tests {
         let mut v = Vault::open_with(&p, real.clone());
         assert_eq!(v.get(Source::Epic).and_then(|c| c.access_token).as_deref(), Some("a"));
         assert!(p.exists());
+        // a transfer that was started between two starts hides nothing
+        let mut w = Vault::open_with(&p, locked.clone());
+        w.transact(|_, h| h.todo.push(Default::default())).unwrap();
+        drop(w);
+        std::fs::remove_file(&p).unwrap();
+        let mut w = Vault { path: p.clone(), data: VaultData::default(), sealer: real.clone(), unread: false };
+        w.transact(|_, h| h.todo.push(Default::default())).unwrap();
+        v = Vault::open_with(&p, real.clone());
+        assert!(v.get(Source::Epic).is_some() && v.handover().todo.len() == 1);
+        v.transact(|_, h| *h = Handover::default()).unwrap();
         // signed out while it was locked: stays signed out
-        let _ = v.get(Source::Epic);
         drop(v);
         Vault::open_with(&p, locked).remove(Source::Epic).unwrap();
         v = Vault::open_with(&p, real);

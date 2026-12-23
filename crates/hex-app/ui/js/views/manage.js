@@ -17,6 +17,7 @@ import { openArtEdit } from './artedit.js';
 import { openCopies, copyNames } from './copies.js';
 import { openSaves } from './saves.js';
 import { changeGameFile, removeGame } from '../custom.js';
+import { ownRows, forgetNote } from '../usernote.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
 export const openManage = (id) => set({ manageId: id, overlay: 'manage' });
@@ -99,6 +100,7 @@ export function mountManage(root) {
       rows.push({ key: 'look', kind: 'action', chev: true, label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } });
       if (g.source === 'custom') rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
     }
+    if (!g.addon) rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }));
     if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
       head('launch', t('mg.launch'));
       if (info) {
@@ -168,6 +170,7 @@ export function mountManage(root) {
       root.hidden = !on;
       if (on && game()) {
         rl.fi = 0; rl.reset();
+        forgetNote();
         loadInfo(game());
         loadPanels(game());
 

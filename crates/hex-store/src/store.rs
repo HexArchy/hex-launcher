@@ -422,6 +422,8 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    /// See [`Store::take_unused_art`].
+    unused_art: AtomicBool,
     /// See [`Store::change_count`].
     changes: AtomicU64,
     /// The last multi-select change, for its undo (see `batch`; not persisted).
@@ -454,6 +456,7 @@ impl Store {
             cover_checks: checks.checks.into_iter().filter(|c| c.1.header.is_some()).collect(),
             rev: 0,
             dirty: AtomicBool::new(false),
+            unused_art: AtomicBool::new(false),
             changes: AtomicU64::new(0),
             last_batch: None,
         })
@@ -1103,7 +1106,7 @@ impl Store {
         }
         if n > 0 {
             self.save_library()?;
-            self.drop_unused(&edits);
+            self.note_unused(&edits);
         }
         Ok(n)
     }
@@ -1230,6 +1233,40 @@ impl Store {
         }
         for gid in self.group_ids(id)? {
             self.user_mut(&gid)?.status = status.map(str::to_string);
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
+    /// The user's rating of the whole tile, 1..=5; `None` clears it.
+    pub fn set_rating(&mut self, id: &str, rating: Option<u8>) -> Result<(), StoreError> {
+        if rating.is_some_and(|r| !(1..=hex_core::RATING_MAX).contains(&r)) {
+            return Err(StoreError::Other("rating out of range".into()));
+        }
+        for gid in self.group_ids(id)? {
+            self.user_mut(&gid)?.rating = rating;
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+    /// The private note of a tile. It is not in [`Game`]; this is the only way to read it.
+    pub fn note(&self, id: &str) -> Result<Option<String>, StoreError> {
+        Ok(self.note_of(&self.group_ids(id)?))
+    }
+    /// The first note among these copies.
+    fn note_of(&self, ids: &[String]) -> Option<String> {
+        ids.iter().find_map(|id| self.lib.user.get(id)?.note.clone())
+    }
+    /// Set the private note of the whole tile; an empty text removes it.
+    pub fn set_note(&mut self, id: &str, note: &str) -> Result<(), StoreError> {
+        let text = note.replace("\r\n", "\n").replace(|c: char| c.is_control() && c != '\n', " ");
+        let text = text.trim();
+        if text.chars().count() > hex_core::NOTE_MAX {
+            return Err(StoreError::Other("note too long".into()));
+        }
+        let note = (!text.is_empty()).then(|| text.to_string());
+        for gid in self.group_ids(id)? {
+            self.user_mut(&gid)?.note = note.clone();
         }
         self.mark_dirty();
         Ok(())
@@ -1579,6 +1616,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.owned = members.iter().any(|g| g.owned);
     t.hidden = members.iter().all(|g| g.hidden);
     t.status = members.iter().find_map(|g| g.status.clone());
+    t.rating = members.iter().find_map(|g| g.rating);
     for c in members[1..].iter().flat_map(|g| &g.collections) {
         if !t.collections.contains(c) {
             t.collections.push(c.clone());

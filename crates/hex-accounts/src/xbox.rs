@@ -27,6 +27,11 @@ const PEOPLE_URL: &str = "https://peoplehub.xboxlive.com/users/me/people/social/
 /// Hosts Hex may call (exact, HTTPS only).
 pub const API_HOSTS: &[&str] = &["login.live.com", "user.auth.xboxlive.com", "xsts.auth.xboxlive.com", "peoplehub.xboxlive.com"];
 
+/// The same page without the choice of an account: a browser that is signed in passes through.
+pub fn silent_url(state: &str) -> String {
+    login_url(state).replace("&prompt=select_account", "")
+}
+
 pub fn login_url(state: &str) -> String {
     format!(
         "https://login.live.com/oauth20_authorize.srf?client_id={CLIENT_ID}&response_type=code&redirect_uri={}&scope={}&prompt=select_account&state={}",

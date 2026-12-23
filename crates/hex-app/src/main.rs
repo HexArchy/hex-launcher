@@ -39,6 +39,7 @@ mod riotinfo;
 mod saves;
 mod setup;
 mod shop;
+mod signins;
 mod stage;
 mod state;
 mod stats;
@@ -423,6 +424,7 @@ fn main() {
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             sync::start_background(app.handle());
+            signins::start_background(app.handle());
             friends::start_background(app.handle());
             folderscan::start_background(app.handle());
             downloads::start_background(app.handle());
@@ -500,6 +502,9 @@ fn main() {
             commands::set_favorite,
             commands::set_hidden,
             commands::set_status,
+            commands::set_rating,
+            commands::game_note,
+            commands::set_game_note,
             commands::create_collection,
             commands::delete_collection,
             commands::set_in_collection,
@@ -585,6 +590,16 @@ fn main() {
             sync::sync_choose,
             sync::sync_enable,
             sync::sync_now,
+            signins::signin_share_status,
+            signins::signin_share_enable,
+            signins::signin_share_folder,
+            signins::signin_share_find,
+            signins::signin_share_ask,
+            signins::signin_share_cancel,
+            signins::signin_share_give,
+            signins::signin_share_ignore,
+            signins::signin_share_unlink,
+            signins::signin_share_skip,
             sysmod::list_wallpapers,
             sysmod::open_wallpapers_folder,
             sysmod::notes_list,

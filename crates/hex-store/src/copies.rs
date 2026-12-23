@@ -314,19 +314,27 @@ impl Store {
         self.spread_edits();
     }
 
-    /// A tile shows a favourite, status or collection even when only one copy carries it (the others were bought later). Before copies
+    /// A tile shows a favourite, status, rating, note or collection even when only one copy carries it (the others were bought later). Before copies
     /// with one title part, each gets what the tile showed for that title, so neither half loses it.
     fn keep_tile_state(&mut self, id: &str, tile: &[Game]) {
         let key = |g: &Game| self.lib.copy_rules.key(&g.id, &g.title);
         let Some(mine) = tile.iter().find(|g| g.id == id).map(key) else { return };
         let part: Vec<Game> = tile.iter().filter(|g| key(g) == mine).cloned().collect();
         let shown = super::make_tile(&part);
+        let ids: Vec<String> = part.iter().map(|g| g.id.clone()).collect();
+        let note = self.note_of(&ids);
         for g in &part {
-            if (g.favorite, g.hidden, &g.status, &g.collections) != (shown.favorite, shown.hidden, &shown.status, &shown.collections) {
+            let same_note = self.lib.user.get(&g.id).and_then(|u| u.note.as_ref()) == note.as_ref();
+            if !same_note
+                || (g.favorite, g.hidden, &g.status, g.rating, &g.collections)
+                    != (shown.favorite, shown.hidden, &shown.status, shown.rating, &shown.collections)
+            {
                 let u = self.lib.user.entry(g.id.clone()).or_default();
                 u.favorite = shown.favorite;
                 u.hidden = shown.hidden;
                 u.status = shown.status.clone();
+                u.rating = shown.rating;
+                u.note = note.clone();
                 u.collections = shown.collections.clone();
             }
         }

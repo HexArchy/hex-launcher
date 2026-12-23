@@ -470,15 +470,15 @@ export function mountStore(root) {
     if (state.storeTab === 'catalog' && cat.mode === 'grid' && cat.hasMore && !cat.loading && r >= cells.length - 2) loadMore();
   }
 
-  // A library scan bumps libVer often: off screen, it only marks the tiles stale and they redraw on the way in.
-  let libStale = false;
+  // Off screen nothing is drawn: a change only marks the screen stale and it redraws on the way in.
+  let stale = state.screen !== 'store';
   subscribe((keys) => {
     const own = keys.has('storeTab') || keys.has('store') || keys.has('catVer');
-    if (own || (keys.has('libVer') && state.screen === 'store')) { libStale = false; if (keys.has('storeTab')) focusKey = null; render(keys.has('storeTab')); }   // another tab starts at its top, whoever switched it
-    else if (keys.has('libVer')) libStale = true;
+    if (keys.has('storeTab')) focusKey = null;   // another tab starts at its top, whoever switched it
+    if (own || keys.has('libVer')) { if (state.screen === 'store') { stale = false; render(keys.has('storeTab')); } else stale = true; }
     if (keys.has('shopSettings')) delete auxAt.cat;
     if (keys.has('screen') && state.screen === 'store') {
-      if (libStale) { libStale = false; render(false); }
+      if (stale) { stale = false; render(false); }
       markSeen();
       if (state.storeTab === 'catalog') loadFront();
       loadStore();
@@ -487,7 +487,7 @@ export function mountStore(root) {
     }
   });
   window.addEventListener('resize', () => requestAnimationFrame(moveStabLine));
-  render();
+  if (!stale) render();
 
   return {
     refresh: loadStore,

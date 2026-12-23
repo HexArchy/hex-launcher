@@ -12,11 +12,10 @@ import { createViewer } from '../parts/viewer.js';
 import { openMedia, mediaCard } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
-import { openGameTrophies } from './gametro.js';
+import { openGameTrophies, openManage } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
-import { openManage } from './manage.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
