@@ -7,7 +7,8 @@ import { state, set, subscribe, searchGames, gameById, recentlyPlayed } from '..
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { debounce } from '../util.js';
-import { renderGrid, setFocusCell, COLS, STORE_COLS } from './grid.js';
+import { setFocusCell, COLS, STORE_COLS } from './grid.js';
+import { createVGrid } from './vgrid.js';
 import { createStoreCard } from '../parts/storecard.js';
 import { openStorePage } from '../shop.js';
 import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
@@ -28,6 +29,9 @@ export function mountSearch(root) {
   const note = h('div', { class: 'lib-empty' });
   const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, qrow, libHead, grid, storeHead, sgrid, storeNote, note);
   root.append(bar, scroll);
+  // one letter matches most of a big library: only the rows in view are built
+  let libFocus = null;             // id of the focused library tile
+  const vg = createVGrid({ scroll, grid, showSource: false, offset: () => grid.offsetTop, focusId: () => libFocus });
   // The native caret sits flush against the last letter; this one is drawn a small gap further (measured on a hidden copy of the text).
   const caret = h('i', { class: 's-caret', 'aria-hidden': 'true' });
   const ruler = h('span', { class: 's-ruler', 'aria-hidden': 'true' });
@@ -70,7 +74,10 @@ export function mountSearch(root) {
 
   function paint(scrollIt) {
     const cur = fi >= 0 ? flat()[fi] : null;
-    setFocusCell(grid, cur && cur.kind === 'lib' ? cur.id : null, !!scrollIt && !!cur && cur.kind === 'lib');
+    const inLib = !!cur && cur.kind === 'lib';
+    libFocus = inLib ? cur.id : null;
+    if (inLib && scrollIt && !vg.has(cur.id)) vg.reveal(fi - qn());
+    setFocusCell(grid, libFocus, !!scrollIt && inLib);
     let target = null;
     if (noneBtn) noneBtn.classList.toggle('is-focus', !!cur && cur.kind === 'act');
     for (const c of qrow.children) c.classList.toggle('focus', !!cur && cur.kind === 'q' && c.dataset.q === cur.id);
@@ -79,9 +86,9 @@ export function mountSearch(root) {
   }
 
   function renderLib() {
-    renderGrid(grid, libList);
     libHead.hidden = !libList.length;
     grid.hidden = !libList.length;
+    vg.setList(libList);
   }
   function renderShop() {
     sgrid.replaceChildren(...shopList.map((s) => createStoreCard(s)));
@@ -208,7 +215,7 @@ export function mountSearch(root) {
     else {
       ticket++; closeOsk();
       root.classList.remove('shown'); input.value = ''; input.blur(); libList = []; shopList = []; qList = []; qrow.replaceChildren(); qrow.hidden = true; shopState = 'idle';
-      renderGrid(grid, []); libHead.hidden = true; hint.hidden = false; renderShop();
+      vg.setList([]); libHead.hidden = true; hint.hidden = false; renderShop();
     }
   });
 
