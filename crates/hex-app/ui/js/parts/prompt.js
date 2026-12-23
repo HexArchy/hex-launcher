@@ -56,7 +56,7 @@ function sync() {
   if (now && now.key === key) return;
   if (!now) f = 0;
   const title = promptTitle(p.kind, p.source);
-  const btns = [button(showLabel(p), () => showPrompt(p)), button(t('pr.stop'), () => dropPrompt(p), 'ghost')];
+  const btns = [p.canShow === false ? null : button(showLabel(p), () => showPrompt(p)), button(t('pr.stop'), () => dropPrompt(p), 'ghost')].filter(Boolean);
   open({ kind: 'prompt', key, btns, back: () => { hidden.add(keyOf(p)); sync(); } }, title, [
     h('h2', null, title), p.title ? h('p', { class: 'pr-game' }, p.title) : null, h('p', null, promptHint(p.kind, p.source)),
     state.input === 'pad' && p.kind !== 'silent' ? h('p', { class: 'pr-pad' }, t('pr.pad')) : null,

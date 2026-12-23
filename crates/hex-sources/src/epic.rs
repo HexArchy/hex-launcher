@@ -470,6 +470,7 @@ impl LibrarySource for EpicSource {
         let exe = Self::exe();
         // the macOS client is an app bundle, not an exe: its manifests folder is the proof
         let installed = exe.is_some()
+            || crate::util::client_app(hex_platform::StoreId::Epic).is_some()
             || self.user_data().is_some_and(|u| u.join("installations.jsonl").is_file())
             || (!cfg!(windows) && (self.data().is_some_and(|d| d.join("Manifests").is_dir()) || crate::heroic::installed().is_some()));
         LauncherInfo { installed, exe }

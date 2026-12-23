@@ -6,7 +6,7 @@ const H = typeof location === 'undefined' ? '' : decodeURIComponent(location.has
 export function makePromptCommands({ find, emit }) {
   const m = /&prompt=(\w+)(?::(\w+)(?::([^&]+))?)?/.exec(H);
   const source = (m && m[2]) || 'steam', id = m && (m[3] ? source + ':' + m[3] : source === 'steam' ? 'steam:1091500' : null);
-  let items = m ? [{ source, id, title: (find(id) || {}).title || null, kind: m[1] }] : [];
+  let items = m ? [{ source, id, title: (find(id) || {}).title || null, kind: m[1], canShow: !(m[1] === 'admin' && H.includes('&macos')) }] : [];
   const push = (died = null) => emit('prompts-changed', { items, died });
   if (items.length && H.includes('&died')) setTimeout(() => { items = []; push(source); }, 2000);
   let accepted = false;
