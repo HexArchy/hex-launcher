@@ -524,11 +524,11 @@ fn gained(old: Option<&GameTrophies>, new: &GameTrophies) -> Vec<String> {
 pub fn on_session_end(app: &AppHandle, game_id: &str) {
     let (app, game_id) = (app.clone(), game_id.to_string());
     std::thread::spawn(move || {
-        let Some(appid) = resolve_appid(&app, &game_id) else { return };
-        std::thread::sleep(Duration::from_secs(12));
         if app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(std::slice::from_ref(&game_id))) {
             return;
         }
+        let Some(appid) = resolve_appid(&app, &game_id) else { return };
+        std::thread::sleep(Duration::from_secs(12));
         let Some(w) = who(&app, false) else { return };
         let lang = last_lang();
         let Some(path) = game_path(&app, appid, &w.steamid, lang) else { return };
