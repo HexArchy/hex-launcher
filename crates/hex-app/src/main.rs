@@ -19,6 +19,7 @@ mod images;
 mod launchopts;
 mod macpads;
 mod mcp;
+mod media;
 mod notify;
 mod platform;
 mod prepare;
@@ -297,6 +298,7 @@ fn main() {
             diag::step("data open");
             setup::heal_autostart();
             app.manage(state);
+            app.manage(media::Media::open(app.handle()));
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the base data root,
             // shared by all profiles together with the logs and the window position.
             let root = hex_store::Paths::default_root();
@@ -534,6 +536,13 @@ fn main() {
             customgames::set_art_link,
             extras::get_pcgw,
             extras::get_local_screenshots,
+            media::media_list,
+            media::media_game,
+            media::media_reveal,
+            media::media_copy,
+            media::media_poster,
+            media::media_backdrops,
+            media::media_set_backdrop,
             extras::get_hltb,
             extras::get_achievements,
             trophies::get_trophies,
