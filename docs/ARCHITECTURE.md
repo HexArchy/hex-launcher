@@ -31,8 +31,9 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 * `Game` (wire, camelCase): the TS block below. Pictures are absolute local file paths, never URLs. Optional fields are present as `null`; the three marked `?` there are left out when empty.
 * `ScannedGame`: what an adapter reports (`source, nativeId, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed?, cover?, hero?, logo?, icon?, exeHint?`),
   no user state. `Game::merge(scanned, &UserState)` takes the newer last-played; play time: section "Play time".
-* `UserState { favorite, hidden, playtimeSecs, lastPlayed?, sessions: [{start, secs}], status?, collections, rating?, note? }`: survives rescans.
+* `UserState { favorite, hidden, playtimeSecs, lastPlayed?, sessions: [{start, secs}], status?, collections, rating?, note?, playNext? }`: survives rescans.
   `rating` (1..5) and `note` are written to every copy of a tile, like the status, and are left out when empty. An unreadable value reads as none.
+  `playNext` is the place in "Play next" (section "What to play"); `Game.playNext` repeats it and is left out when the game is not in the list.
 * `LaunchCmd` is data, never executed in sources: `{"kind":"uri","uri":"steam://rungameid/1"}` or
   `{"kind":"exe","exe":"x.exe","args":[],"cwd":null}`.
 * `LauncherInfo { installed, exe? }`, `SourceError` (`NotInstalled | Unsupported | Io | Parse | Other`).
@@ -83,6 +84,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `save_smart_collection` | `{id: string\|null, name, rules}` | `SmartCollection` (created or changed), emits `library-changed`; rejects with `name taken` when an ordinary or smart collection has the name |
 | `delete_smart_collection` | `{id}` | `null`, emits `library-changed` |
 | `update_games` | `{ids, change}`, `change` = `{kind:"favorite"\|"hidden", on}`, `{kind:"status", status: string\|null}` or `{kind:"collection", name, on}` (adding creates a missing collection) | `{token, count}`; one save and one `library-changed` for any number of games, unknown ids are skipped |
+| `set_play_next` | `{id, on, before?}` | `null`; puts the game before the game `before`, or last; `on: false` takes it out. A new game is refused with `full` when ten are in the list |
 | `undo_update_games` | `{token}` | number of games put back; only the newest `update_games` of this run, only the field it changed |
 | `library_hltb` | `{warm}` | `{enabled, hours: {[gameId]: number}}` main-story hours from the disk cache; `warm` also looks missing games up in the background, one in two minutes, only while the user's switch is on (then `genres-updated`) |
 | `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
@@ -196,7 +198,8 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
-  theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null }
+  theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
+  idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/ }
 ```
 
 `LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar, the launchers of `hex-sources::more` and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party, emulators and custom only with games.
@@ -787,10 +790,16 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
   title when nothing remembers it. Two copies that ran at the same time count that time once. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
   `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
   `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
-* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library }`; without `mode` the
-  last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} }`, worded by the UI (`wp.why.*`).
-  Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, `suggest_reset()` forgets that. Answers and refusals: `what-to-play.json` in the
+* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, learned }`; without `mode` the
+  last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} | added }`, worded by the UI (`wp.why.*`).
+  Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, the second
+  time for 10, then for 30; playing it forgives. A genre that is turned down often sinks, a game shown on several days without being played too, and the three picks differ in series and genre.
+  Demos, soundtracks, servers and tools are never offered; online-only games get no story reasons. `suggest_reset()` forgets everything learned (`learned` tells whether there is anything). Answers and memory: `what-to-play.json` in the
   profile's folder. Only cached data is read (HowLongToBeat only while it is switched on, genres from `appdetails`), never the network. Mocks of both: `ui/mockplay.js`.
+* **Play next** (`hex_store::playnext`; `js/playnext.js`, `js/views/playnext.js`): an ordered list of at most ten games, the first page of "What to play?"; with an empty list that page and the tabs do not exist.
+  There is no list in the file: each game has a place, `UserState.playNext` (smaller = sooner, gaps between them, renumbered when a gap is used up), so moving one game writes one value, and backup
+  and sync carry it like any other field: two PCs that moved different games keep both moves, for the same game the later one wins. After a sync there may be more than ten; all are shown and nothing can be
+  added until there is room. `done` and `dropped` take the place away, undo brings both back. Hidden games keep their place and are not shown. The picks leave these games out.
 * **Stats**: `get_stats(tzOffsetMin, month?, zones?) -> { totalSecs, totalSessions, today, week, month, days, top, recent, monthly, months, years, monthTold }`: `monthly` is a `MonthView` for `YYYY-MM` (default the current
   month), `months` the months with data plus the current one, newest first;
   `years` / `monthTold` say which years, and whether the shown month, have enough for "Your year in games". `zones` = `[[unix, minutes ahead of UTC], ...]`, every clock change of the last years (`ui/js/zones.js`), so an
@@ -909,6 +918,10 @@ Rules that must stay true:
   `sysmod::shutdown_cleanup`: `LaunchService::shutdown_and_wait(2 s)` stops the trackers (a running game is recorded as a session and `Stopped` is emitted),
   then the display is restored and the pad released. It runs once; a second caller waits for the first. The updater passes it as `on_before_exit`. New `play`
   calls are refused once shutdown began. Closing the launcher while a game runs restores the display anyway (a log line says so).
+* **Idle screen** (`ui/js/parts/idle.js` watches, `ui/js/parts/idlescreen.js` shows and loads on first use; `Settings.idleScreen`, off by default). One timer compares the time of the last input;
+  `idleInput()` sees every key, pointer and pad press before `input.js` and takes the one that wakes. `busy()` is the list of what it must not cover (a running game, downloads, first start, a text
+  field, a question, a playing video, a window without focus), checked before it starts and on every state change; the battery is asked at the start and every five minutes. It holds no wake lock and plays no video, so the system's
+  own screen-off comes as usual. Design time: `#home/2&idle`.
 * **System menu** (`hex-app/src/couch.rs`, `ui/js/parts/couch.js`; F10, right stick click, the clock). `couch_status() -> { audio: {volume, muted, outputs: [{id, name, current}]} | null,
   battery: {percent, charging} | null, network: {kind: wifi|wired|other|offline, internet} | null, pads: [{name, percent, level, charging}], power: {sleep, restart, shutdown} }`;
   what is null, false or empty is not drawn. `couch_volume({volume?, muted?})`, `couch_output({id}) -> audio`, `couch_power({action: sleep|restart|shutdown, withGame})`.

@@ -337,6 +337,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   }
   /** The line above the sections; `hint` and `act` ({ label, run }) make it a state with one way on, so the focus always has a place. */
   const setNote = (txt, hint = '', act = null) => {
+    note.classList.toggle('wait', txt === t('det.loading'));
     note.replaceChildren(...(txt ? [h('span', null, txt), hint ? h('small', null, hint) : null].filter(Boolean) : []));
     note.hidden = !txt;
     by.fix.btns = [];
