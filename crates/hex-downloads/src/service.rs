@@ -865,7 +865,7 @@ impl DownloadService {
             return Err(DownloadIssue::MoveFailed);
         }
         // the client took its time to leave: a game or the client may have been started since
-        if self.host.game_running() || j.folders.iter().zip(lists).any(|((f, _), l)| relocate::in_use(f, l)) {
+        if self.host.game_running_now() || j.folders.iter().zip(lists).any(|((f, _), l)| relocate::in_use(f, l)) {
             return Err(DownloadIssue::MoveFailed);
         }
         if self.host.client_running(b.source()) {
