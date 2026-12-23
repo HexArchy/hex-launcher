@@ -1,5 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
+import { installHere } from './downloads.js';
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
 import { toast } from './parts/toast.js';
@@ -167,6 +168,7 @@ export async function play(id, via = null, copy = null) {
 export async function install(id, { anyway = false } = {}) {
   const g = gameById(id);
   if (!g) return;
+  if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   const lack = anyway ? null : shortageOf(id);
   if (lack) {
     openMenu(document.querySelector('.screen.active .play') || document.body, [

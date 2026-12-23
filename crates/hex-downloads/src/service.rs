@@ -1,0 +1,1004 @@
+//! One queue and one history for every store. A thread polls the backends (seldom when idle, not at all while a game runs and
+//! nothing downloads) and works through the queue: requests that need the client closed wait until no game runs and the store
+//! downloads nothing, then all of them are done in one restart of the client.
+
+use crate::relocate;
+use crate::safe::{self, Journal, Stage};
+use hex_core::{
+    ActionRoute, ActionSupport, BackendInfo, BackendStep, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadKind, DownloadPlan,
+    DownloadRequest, DownloadState, DownloadWait, DownloadsView, FileEdit, LaunchCmd, ObservedDownload, Source,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+const RECENT: usize = 30;
+/// Cloud saves can make a client slow to leave.
+const EXIT_WAIT: Duration = Duration::from_secs(90);
+const EXIT_POLL: Duration = Duration::from_millis(500);
+/// A breath after the client is gone, before its files are touched.
+const SETTLE: Duration = Duration::from_secs(1);
+/// Free space left on the drive after a move.
+const SPARE: u64 = 512 << 20;
+
+/// Everything outside this crate: processes, games, the library, the UI. The app brings the real one, tests a fake.
+pub trait Host: Send + Sync {
+    fn client_running(&self, s: Source) -> bool;
+    /// Any game, however it was started.
+    fn game_running(&self) -> bool;
+    /// The client's own exit command. `Err` when it has none.
+    fn exit_client(&self, s: Source) -> io::Result<()>;
+    /// Starts the client in the tray.
+    fn start_quiet(&self, s: Source) -> io::Result<()>;
+    fn open(&self, cmd: &LaunchCmd) -> Result<(), String>;
+    fn free_bytes(&self, p: &Path) -> Option<u64>;
+    fn title(&self, game_id: &str) -> Option<String>;
+    fn wait(&self, d: Duration);
+    fn changed(&self, view: &DownloadsView);
+    fn finished(&self, item: &DownloadItem);
+    fn now(&self) -> i64;
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Known {
+    item: DownloadItem,
+    /// It was seen working, so its disappearance means "finished" and not "taken off the list".
+    busy: bool,
+}
+
+/// `downloads.json` in the profile.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Saved {
+    queue: Vec<DownloadRequest>,
+    known: HashMap<String, Known>,
+    recent: Vec<DownloadItem>,
+}
+
+#[derive(Default)]
+struct State {
+    saved: Saved,
+    waits: HashMap<Source, DownloadWait>,
+    /// What Hex itself is doing now (a move, or a change that needs the client closed).
+    op: Option<DownloadItem>,
+    /// id -> (bytes, when, smoothed speed)
+    speed: HashMap<String, (u64, Instant, Option<f64>)>,
+    view: DownloadsView,
+    saved_key: String,
+}
+
+pub struct DownloadService {
+    host: Arc<dyn Host>,
+    backends: Vec<Box<dyn DownloadBackend>>,
+    dir: PathBuf,
+    state: Mutex<State>,
+    cancel: AtomicBool,
+    wake: (Mutex<bool>, Condvar),
+}
+
+/// Why a job stopped.
+enum Stop {
+    Failed(DownloadIssue),
+    Cancelled,
+    /// Not now: the request stays in the queue.
+    Later,
+}
+impl From<DownloadIssue> for Stop {
+    fn from(i: DownloadIssue) -> Stop {
+        Stop::Failed(i)
+    }
+}
+
+/// How long until the next look.
+pub fn interval(busy: bool, waiting: bool, game: bool, background: bool) -> Duration {
+    Duration::from_secs(match (busy, waiting, game || background) {
+        (true, _, false) => 2,
+        (true, _, true) => 10,
+        (_, true, _) => 5,
+        (_, _, false) => 20,
+        (_, _, true) => 60,
+    })
+}
+
+fn kind_of(a: DownloadAction) -> DownloadKind {
+    match a {
+        DownloadAction::Move => DownloadKind::Move,
+        DownloadAction::Update => DownloadKind::Update,
+        _ => DownloadKind::Install,
+    }
+}
+
+impl DownloadService {
+    /// `dir`: the profile folder (state, journal, backups).
+    pub fn new(host: Arc<dyn Host>, backends: Vec<Box<dyn DownloadBackend>>, dir: PathBuf) -> DownloadService {
+        let saved: Saved = std::fs::read(dir.join("downloads.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let view = DownloadsView { recent: saved.recent.clone(), ..Default::default() };
+        let state = Mutex::new(State { saved, view, ..Default::default() });
+        DownloadService { host, backends, dir, state, cancel: AtomicBool::new(false), wake: (Mutex::new(false), Condvar::new()) }
+    }
+
+    /// Starts the polling thread. `background`: the window is hidden or a game is in front.
+    pub fn start(self: &Arc<Self>, background: fn() -> bool) {
+        let me = self.clone();
+        let _ = std::thread::Builder::new().name("hex-downloads".into()).spawn(move || {
+            me.recover();
+            loop {
+                me.tick();
+                if me.ready() {
+                    let job = me.clone();
+                    let _ = std::thread::Builder::new().name("hex-downloads-job".into()).spawn(move || job.run_next());
+                }
+                let (busy, waiting) = {
+                    let s = me.lock();
+                    (s.op.is_some() || s.view.active.iter().any(|i| i.state.is_busy()), !s.saved.queue.is_empty())
+                };
+                me.sleep(interval(busy, waiting, me.host.game_running(), background()));
+            }
+        });
+    }
+
+    fn sleep(&self, d: Duration) {
+        let g = self.wake.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut g = self.wake.1.wait_timeout_while(g, d, |woken| !*woken).unwrap_or_else(PoisonError::into_inner).0;
+        *g = false;
+    }
+    fn wake(&self) {
+        *self.wake.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.wake.1.notify_all();
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn backend(&self, s: Source) -> Option<&dyn DownloadBackend> {
+        self.backends.iter().find(|b| b.source() == s).map(|b| &**b)
+    }
+    fn journal(&self) -> PathBuf {
+        self.dir.join("downloads-journal.json")
+    }
+
+    pub fn view(&self) -> DownloadsView {
+        self.lock().view.clone()
+    }
+    pub fn stores(&self) -> Vec<BackendInfo> {
+        self.backends.iter().map(|b| b.info()).collect()
+    }
+
+    /// A client that is not running needs no restart: the change is made and it starts in the tray.
+    fn seen_route(&self, r: ActionRoute, s: Source) -> ActionRoute {
+        if r == ActionRoute::ClientRestart && !self.host.client_running(s) {
+            ActionRoute::Quiet
+        } else {
+            r
+        }
+    }
+
+    /// What will happen, and what the user can choose.
+    pub fn plan(&self, req: &DownloadRequest) -> Result<DownloadPlan, DownloadIssue> {
+        let b = self.backend(req.source).ok_or(DownloadIssue::ClientMissing)?;
+        let route = b.route(req)?;
+        let mut targets = match (req.action, route) {
+            (DownloadAction::Move, _) | (DownloadAction::Install, ActionRoute::ClientRestart | ActionRoute::Quiet) => b.targets(),
+            _ => Vec::new(),
+        };
+        if req.action == DownloadAction::Move {
+            targets.retain(|t| !req.install_dir.as_ref().is_some_and(|d| d.starts_with(&t.path)));
+        }
+        for t in &mut targets {
+            t.free_bytes = self.host.free_bytes(&t.path);
+        }
+        Ok(DownloadPlan { id: req.id.clone(), action: req.action, route: self.seen_route(route, req.source), targets, size_bytes: req.size_bytes })
+    }
+
+    /// Does it now (a window or link of the store) or puts it in the queue. Answers what the user will see of the client.
+    pub fn request(&self, mut req: DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
+        if req.action == DownloadAction::Cancel && self.cancel_own(&req.id) {
+            return Ok(ActionRoute::Quiet);
+        }
+        let b = self.backend(req.source).ok_or(DownloadIssue::ClientMissing)?;
+        let route = b.route(&req)?;
+        if !matches!(route, ActionRoute::ClientRestart | ActionRoute::ClientClosed) {
+            if let BackendStep::Open(cmd) = b.step(&req)? {
+                self.host.open(&cmd).map_err(|_| DownloadIssue::StartFailed)?;
+                self.wake();
+                return Ok(route);
+            }
+        }
+        req.at = self.host.now();
+        {
+            let mut s = self.lock();
+            if s.op.as_ref().is_some_and(|o| o.id == req.id) {
+                return Ok(ActionRoute::Quiet);
+            }
+            s.saved.queue.retain(|q| q.id != req.id);
+            s.saved.recent.retain(|r| r.id != req.id || r.state != DownloadState::Failed);
+            let source = req.source;
+            s.saved.queue.push(req);
+            self.publish(&mut s, None);
+            drop(s);
+            self.wake();
+            Ok(self.seen_route(route, source))
+        }
+    }
+
+    /// Takes a request out of Hex's own queue, or stops Hex's own copy. False: it is the store's download.
+    fn cancel_own(&self, id: &str) -> bool {
+        let mut s = self.lock();
+        if s.op.as_ref().is_some_and(|o| o.id == id) {
+            self.cancel.store(true, Ordering::SeqCst);
+            return true;
+        }
+        let n = s.saved.queue.len();
+        s.saved.queue.retain(|q| q.id != id);
+        let hit = s.saved.queue.len() != n;
+        if hit {
+            self.publish(&mut s, None);
+        }
+        hit
+    }
+
+    pub fn clear_recent(&self) {
+        let mut s = self.lock();
+        s.saved.recent.clear();
+        self.publish(&mut s, None);
+    }
+
+    /// Puts right what a crash left behind. Before the first tick.
+    pub fn recover(&self) {
+        let Some((id, done)) = safe::recover(&self.journal()) else { return };
+        let mut s = self.lock();
+        // it is not started again by itself: the user decides
+        if let Some(i) = s.saved.queue.iter().position(|q| q.id == id) {
+            let q = s.saved.queue.remove(i);
+            let mut item = self.item_of(&q, DownloadState::Queued);
+            item.state = if done { DownloadState::Done } else { DownloadState::Failed };
+            item.issue = (!done).then_some(DownloadIssue::Interrupted);
+            self.remember(&mut s, item);
+        }
+        self.publish(&mut s, None);
+    }
+
+    fn remember(&self, s: &mut State, mut item: DownloadItem) {
+        item.finished_at = Some(self.host.now());
+        item.speed_bps = None;
+        item.eta_secs = None;
+        item.wait = None;
+        item.actions = match item.state {
+            DownloadState::Failed => self.support(item.source, DownloadAction::OpenClient).into_iter().collect(),
+            _ => Vec::new(),
+        };
+        s.saved.recent.retain(|r| r.id != item.id);
+        s.saved.recent.insert(0, item);
+        s.saved.recent.truncate(RECENT);
+    }
+
+    fn support(&self, s: Source, a: DownloadAction) -> Option<ActionSupport> {
+        let route = self.backend(s)?.info().route(a)?;
+        Some(ActionSupport { action: a, route: self.seen_route(route, s) })
+    }
+
+    fn item_of(&self, q: &DownloadRequest, state: DownloadState) -> DownloadItem {
+        DownloadItem {
+            id: q.id.clone(),
+            source: q.source,
+            title: q.title.clone(),
+            kind: kind_of(q.action),
+            state,
+            wait: None,
+            issue: None,
+            bytes_done: None,
+            bytes_total: q.size_bytes,
+            estimated: false,
+            speed_bps: None,
+            eta_secs: None,
+            drive: q.target.as_deref().map(crate::drive_of),
+            folder: q.target.clone(),
+            external: false,
+            actions: vec![ActionSupport { action: DownloadAction::Cancel, route: ActionRoute::Quiet }],
+            started_at: q.at,
+            finished_at: None,
+        }
+    }
+
+    // ---- polling
+
+    /// One look at every store.
+    pub fn tick(&self) {
+        let quiet = {
+            let s = self.lock();
+            s.op.is_none() && s.saved.queue.is_empty() && !s.view.active.iter().any(|i| i.state.is_busy())
+        };
+        if quiet && self.host.game_running() {
+            return;
+        }
+        let mut seen = Vec::new();
+        for b in self.backends.iter().filter(|b| b.info().watches && b.info().installed) {
+            let running = self.host.client_running(b.source());
+            if let Ok(v) = b.watch(running) {
+                seen.push((b.source(), v));
+            }
+        }
+        let sources: HashSet<Source> = self.lock().saved.queue.iter().map(|q| q.source).collect();
+        let waits: HashMap<Source, DownloadWait> = sources.into_iter().filter_map(|s| self.blocked(s).map(|w| (s, w))).collect();
+        let mut s = self.lock();
+        s.waits = waits;
+        self.publish(&mut s, Some(seen));
+    }
+
+    fn store_item(&self, s: &mut State, source: Source, o: ObservedDownload) -> DownloadItem {
+        let id = format!("{}:{}", source.as_str(), o.native_id);
+        let known = s.saved.known.get(&id).map(|k| (k.item.started_at, k.item.external, k.item.title.clone()));
+        let (started_at, external, old_title) = known.unwrap_or((self.host.now(), true, String::new()));
+        let title = self.host.title(&id).or(o.title).or(Some(old_title).filter(|t| !t.is_empty())).unwrap_or(o.native_id);
+
+        let mut speed = None;
+        if o.state == DownloadState::Downloading {
+            let now = Instant::now();
+            let old = s.speed.get(&id).copied();
+            let raw = o.speed_bps.map(|x| x as f64).or_else(|| {
+                let (done, (was, at, _)) = (o.bytes_done?, old?);
+                let dt = now.duration_since(at).as_secs_f64();
+                (dt > 0.5 && done >= was).then(|| (done - was) as f64 / dt)
+            });
+            let smooth = match (old.and_then(|x| x.2), raw) {
+                (Some(a), Some(b)) => Some(a * 0.7 + b * 0.3),
+                (a, b) => b.or(a),
+            };
+            s.speed.insert(id.clone(), (o.bytes_done.unwrap_or(0), now, smooth));
+            speed = smooth.map(|x| x as u64);
+        } else {
+            s.speed.remove(&id);
+        }
+        let eta = match (speed, o.bytes_done, o.bytes_total) {
+            (Some(v), Some(d), Some(t)) if v > 0 && t > d => Some((t - d) / v),
+            _ => None,
+        };
+        let mut wanted = Vec::new();
+        match o.state {
+            DownloadState::Paused => wanted.push(DownloadAction::Resume),
+            DownloadState::Queued | DownloadState::Failed => wanted.push(DownloadAction::Update),
+            DownloadState::Downloading => wanted.push(DownloadAction::Pause),
+            _ => {}
+        }
+        if o.kind == DownloadKind::Install {
+            wanted.push(DownloadAction::Cancel);
+        }
+        wanted.push(DownloadAction::OpenClient);
+        DownloadItem {
+            source,
+            title,
+            kind: o.kind,
+            state: o.state,
+            wait: (o.state == DownloadState::Queued).then_some(DownloadWait::StoreQueue),
+            issue: o.issue,
+            bytes_done: o.bytes_done,
+            bytes_total: o.bytes_total,
+            estimated: o.estimated,
+            speed_bps: speed,
+            eta_secs: eta,
+            drive: o.folder.as_deref().map(crate::drive_of),
+            folder: o.folder,
+            external,
+            actions: wanted.into_iter().filter_map(|a| self.support(source, a)).collect(),
+            started_at,
+            finished_at: None,
+            id,
+        }
+    }
+
+    /// Rebuilds the view. `seen`: what the stores show now; `None` keeps what was known.
+    fn publish(&self, s: &mut State, seen: Option<Vec<(Source, Vec<ObservedDownload>)>>) {
+        if let Some(seen) = seen {
+            let looked: HashSet<Source> = seen.iter().map(|x| x.0).collect();
+            let mut fresh = HashMap::new();
+            for (source, list) in seen {
+                for o in list {
+                    let item = self.store_item(s, source, o);
+                    let busy = item.state.is_busy() || s.saved.known.get(&item.id).is_some_and(|k| k.busy);
+                    fresh.insert(item.id.clone(), Known { item, busy });
+                }
+            }
+            for (id, k) in std::mem::take(&mut s.saved.known) {
+                if fresh.contains_key(&id) {
+                    continue;
+                }
+                if !looked.contains(&k.item.source) {
+                    fresh.insert(id, k);
+                    continue;
+                }
+                s.speed.remove(&id);
+                let native = id.split_once(':').map_or("", |x| x.1);
+                let there = self.backend(k.item.source).is_some_and(|b| b.is_installed(native));
+                if there && (k.busy || k.item.kind == DownloadKind::Install) {
+                    let item = DownloadItem { state: DownloadState::Done, issue: None, bytes_done: k.item.bytes_total, ..k.item };
+                    self.host.finished(&item);
+                    self.remember(s, item);
+                }
+            }
+            s.saved.known = fresh;
+        }
+        let mut own: Vec<DownloadItem> = s.op.iter().cloned().collect();
+        for q in s.saved.queue.iter().filter(|q| s.op.as_ref().is_none_or(|o| o.id != q.id)) {
+            let mut i = self.item_of(q, DownloadState::Queued);
+            i.wait = s.waits.get(&q.source).copied();
+            own.push(i);
+        }
+        let mut active: Vec<DownloadItem> = s.saved.known.values().map(|k| k.item.clone()).filter(|i| own.iter().all(|o| o.id != i.id)).collect();
+        active.extend(own);
+        let rank = |st: DownloadState| match st {
+            x if x.is_busy() => 0,
+            DownloadState::Paused => 1,
+            DownloadState::Failed => 2,
+            _ => 3,
+        };
+        active.sort_by(|a, b| (rank(a.state), a.started_at, &a.title).cmp(&(rank(b.state), b.started_at, &b.title)));
+        let view = DownloadsView { speed_bps: active.iter().filter_map(|i| i.speed_bps).sum(), active, recent: s.saved.recent.clone() };
+        if view != s.view {
+            self.host.changed(&view);
+            s.view = view;
+        }
+        // the numbers change every two seconds, the file only when a row comes, goes or changes its state
+        let row = |i: &DownloadItem| format!("{} {:?}", i.id, i.state);
+        let key = s.view.active.iter().chain(&s.view.recent).map(row).collect::<Vec<_>>().join("\n");
+        if key != s.saved_key {
+            s.saved_key = key;
+            let _ = hex_store::persist::write_json_atomic(&self.dir.join("downloads.json"), &s.saved);
+        }
+    }
+
+    // ---- the queue
+
+    /// Why the client of this store must not be closed now.
+    fn blocked(&self, s: Source) -> Option<DownloadWait> {
+        if self.host.game_running() {
+            return Some(DownloadWait::GameRunning);
+        }
+        let b = self.backend(s)?;
+        if !self.host.client_running(s) {
+            return None;
+        }
+        // an unreadable store counts as busy
+        let busy = b.watch(true).map_or(true, |v| v.iter().any(|o| o.state.is_busy()));
+        if busy || b.busy_elsewhere() {
+            return Some(DownloadWait::OtherDownload);
+        }
+        // only a client with an exit command of its own is closed by Hex
+        let closes = b.info().actions.iter().any(|a| a.route == ActionRoute::ClientRestart);
+        (!closes).then_some(DownloadWait::CloseClient)
+    }
+
+    fn ready(&self) -> bool {
+        let first = {
+            let s = self.lock();
+            if s.op.is_some() {
+                return false;
+            }
+            s.saved.queue.iter().map(|q| q.source).collect::<Vec<_>>()
+        };
+        first.into_iter().any(|s| self.blocked(s).is_none())
+    }
+
+    /// The first store whose client may be closed: one move, or everything else that waits for it.
+    pub fn run_next(&self) {
+        let queue = {
+            let s = self.lock();
+            if s.op.is_some() {
+                return;
+            }
+            s.saved.queue.clone()
+        };
+        let Some(first) = queue.iter().find(|q| self.blocked(q.source).is_none()).cloned() else { return };
+        let is_move = first.action == DownloadAction::Move;
+        let jobs: Vec<DownloadRequest> =
+            if is_move { vec![first.clone()] } else { queue.into_iter().filter(|q| q.source == first.source && q.action != DownloadAction::Move).collect() };
+        {
+            let mut s = self.lock();
+            if s.op.is_some() {
+                return;
+            }
+            self.cancel.store(false, Ordering::SeqCst);
+            s.op = Some(self.item_of(&first, DownloadState::Preparing));
+            self.publish(&mut s, None);
+        }
+        let Some(b) = self.backend(first.source) else { return };
+        let results: Vec<(DownloadRequest, Result<(), Stop>)> = if is_move {
+            let r = self.relocate(b, &first);
+            vec![(first, r)]
+        } else {
+            self.edit(b, jobs)
+        };
+        let mut s = self.lock();
+        let op = s.op.take();
+        for (q, r) in results {
+            if matches!(r, Err(Stop::Later)) {
+                continue;
+            }
+            s.saved.queue.retain(|x| x.id != q.id);
+            let mut item = op.clone().filter(|o| o.id == q.id).unwrap_or_else(|| self.item_of(&q, DownloadState::Preparing));
+            match r {
+                Ok(()) if is_move => {
+                    item.state = DownloadState::Done;
+                    self.host.finished(&item);
+                    self.remember(&mut s, item);
+                }
+                // the store has it now and shows up in the next look
+                Ok(()) => {
+                    item.external = false;
+                    item.actions.clear();
+                    s.saved.known.insert(q.id.clone(), Known { item, busy: false });
+                }
+                Err(Stop::Failed(i)) => {
+                    item.state = DownloadState::Failed;
+                    item.issue = Some(i);
+                    self.remember(&mut s, item);
+                }
+                Err(_) => {}
+            }
+        }
+        self.publish(&mut s, None);
+        drop(s);
+        self.wake();
+    }
+
+    fn show(&self, f: impl FnOnce(&mut DownloadItem)) {
+        let mut s = self.lock();
+        if let Some(o) = s.op.as_mut() {
+            f(o);
+        }
+        self.publish(&mut s, None);
+    }
+
+    /// Closes the client by its own exit. `Ok(true)`: it had been running.
+    fn close(&self, s: Source) -> Result<bool, Stop> {
+        // looked at again right before: a game may have been started since
+        if self.blocked(s).is_some() {
+            return Err(Stop::Later);
+        }
+        if !self.host.client_running(s) {
+            return Ok(false);
+        }
+        self.host.exit_client(s).map_err(|_| DownloadIssue::ClientDidNotClose)?;
+        let mut waited = Duration::ZERO;
+        while self.host.client_running(s) {
+            if waited >= EXIT_WAIT {
+                return Err(Stop::Failed(DownloadIssue::ClientDidNotClose));
+            }
+            self.host.wait(EXIT_POLL);
+            waited += EXIT_POLL;
+        }
+        self.host.wait(SETTLE);
+        Ok(true)
+    }
+
+    fn apply(&self, q: &DownloadRequest, edits: &[FileEdit]) -> Result<(), DownloadIssue> {
+        safe::apply(edits, &self.dir.join("launcher-backups").join(q.source.as_str()), self.host.now())
+    }
+
+    fn edit(&self, b: &dyn DownloadBackend, jobs: Vec<DownloadRequest>) -> Vec<(DownloadRequest, Result<(), Stop>)> {
+        let source = b.source();
+        // a request that cannot be done costs nobody a restart of the client
+        let (jobs, mut out): (Vec<_>, Vec<_>) = {
+            let (mut good, mut bad) = (Vec::new(), Vec::new());
+            for q in jobs {
+                match b.step(&q) {
+                    Err(i) => bad.push((q, Err(Stop::Failed(i)))),
+                    Ok(BackendStep::Open(cmd)) => {
+                        let r = self.host.open(&cmd).map_err(|_| Stop::Failed(DownloadIssue::StartFailed));
+                        bad.push((q, r));
+                    }
+                    Ok(_) => good.push(q),
+                }
+            }
+            (good, bad)
+        };
+        if jobs.is_empty() {
+            return out;
+        }
+        if let Err(stop) = self.close(source) {
+            let issue = match stop {
+                Stop::Failed(i) => Some(i),
+                _ => None,
+            };
+            out.extend(jobs.into_iter().map(|q| (q, Err(issue.map_or(Stop::Later, Stop::Failed)))));
+            return out;
+        }
+        let mut links = Vec::new();
+        for q in jobs {
+            // worked out again: the client may have written its files on the way out
+            let r = match b.step(&q) {
+                Err(i) => Err(i),
+                Ok(BackendStep::Open(cmd)) => {
+                    links.push(cmd);
+                    Ok(())
+                }
+                Ok(BackendStep::Edit(edits)) => {
+                    let j = Journal { game_id: q.id.clone(), edits: edits.clone(), folders: vec![], stage: Stage::Switching };
+                    let r = safe::save_journal(&self.journal(), &j).and_then(|()| self.apply(&q, &edits));
+                    let _ = std::fs::remove_file(self.journal());
+                    r
+                }
+                Ok(BackendStep::Relocate { .. }) => Err(DownloadIssue::UnknownFormat),
+            };
+            out.push((q, r.map_err(Stop::Failed)));
+        }
+        // always: it was running, or it has work to do now
+        let started = self.host.start_quiet(source);
+        for cmd in &links {
+            let _ = self.host.open(cmd);
+        }
+        if started.is_err() {
+            for (_, r) in out.iter_mut().filter(|(_, r)| r.is_ok()) {
+                *r = Err(Stop::Failed(DownloadIssue::StartFailed));
+            }
+        }
+        out
+    }
+
+    fn relocate(&self, b: &dyn DownloadBackend, q: &DownloadRequest) -> Result<(), Stop> {
+        let BackendStep::Relocate { folders, edits } = b.step(q)? else { return Err(Stop::Failed(DownloadIssue::UnknownFormat)) };
+        let lists: Vec<_> = folders.iter().map(|(from, _)| relocate::list(from)).collect::<io::Result<_>>().map_err(|_| DownloadIssue::MoveFailed)?;
+        let total: u64 = lists.iter().map(|l| relocate::total(l)).sum();
+        if let Some(free) = q.target.as_deref().and_then(|t| self.host.free_bytes(t)) {
+            if free < total + SPARE {
+                return Err(Stop::Failed(DownloadIssue::NoSpace));
+            }
+        }
+        let mut j = Journal { game_id: q.id.clone(), edits, folders, stage: Stage::Copying };
+        safe::save_journal(&self.journal(), &j)?;
+        let r = self.relocate_in(b, q, &mut j, &lists, total);
+        match &r {
+            // the old folder could not be deleted completely: the journal stays and the next start finishes it
+            Ok(false) => {}
+            Ok(true) => drop(std::fs::remove_file(self.journal())),
+            Err(_) => {
+                let undone = safe::untouched(&j.edits);
+                let gone = undone && j.folders.iter().all(|(f, t)| relocate::discard_copy(f, t, j.stage != Stage::Copying).is_ok());
+                if gone {
+                    let _ = std::fs::remove_file(self.journal());
+                }
+            }
+        }
+        r.map(|_| ())
+    }
+
+    fn relocate_in(&self, b: &dyn DownloadBackend, q: &DownloadRequest, j: &mut Journal, lists: &[Vec<relocate::Listed>], total: u64) -> Result<bool, Stop> {
+        let source = b.source();
+        self.show(|o| {
+            o.state = DownloadState::Downloading;
+            (o.bytes_done, o.bytes_total) = (Some(0), Some(total));
+        });
+        let (mut done, begin, mut shown) = (0u64, Instant::now(), Instant::now());
+        for ((from, to), files) in j.folders.iter().zip(lists) {
+            let whole = relocate::copy(from, to, files, &mut |n| {
+                done += n;
+                if shown.elapsed() > Duration::from_secs(1) {
+                    shown = Instant::now();
+                    let bps = (done as f64 / begin.elapsed().as_secs_f64().max(0.1)) as u64;
+                    self.show(|o| {
+                        o.bytes_done = Some(done);
+                        o.speed_bps = Some(bps);
+                        o.eta_secs = (bps > 0).then(|| total.saturating_sub(done) / bps);
+                    });
+                }
+                !self.cancel.load(Ordering::SeqCst)
+            })?;
+            if !whole {
+                return Err(Stop::Cancelled);
+            }
+        }
+        // the client stays usable during the copy; from here on it is closed for some seconds
+        self.show(|o| {
+            o.state = DownloadState::Verifying;
+            (o.bytes_done, o.speed_bps, o.eta_secs) = (Some(total), None, None);
+        });
+        let was_running = loop {
+            match self.close(source) {
+                Err(Stop::Later) => {
+                    let wait = self.blocked(source);
+                    self.show(|o| o.wait = wait);
+                    if self.cancel.load(Ordering::SeqCst) {
+                        return Err(Stop::Cancelled);
+                    }
+                    self.host.wait(Duration::from_secs(5));
+                }
+                r => break r?,
+            }
+        };
+        self.show(|o| {
+            o.wait = None;
+            o.state = DownloadState::Installing;
+            o.actions.clear();
+        });
+        let switched = self.switch(b, q, j, lists);
+        if was_running && self.host.start_quiet(source).is_err() && switched.is_ok() {
+            // the move itself is complete; the client is started by the user
+        }
+        switched?;
+        Ok(j.folders.iter().all(|(from, _)| relocate::delete_tree(from).is_ok()))
+    }
+
+    /// The client is closed: check, rename the copies, change the files.
+    fn switch(&self, b: &dyn DownloadBackend, q: &DownloadRequest, j: &mut Journal, lists: &[Vec<relocate::Listed>]) -> Result<(), DownloadIssue> {
+        // the game must be exactly what was copied, also in the store's eyes
+        match b.step(q)? {
+            BackendStep::Relocate { folders, edits } if folders == j.folders => j.edits = edits,
+            _ => return Err(DownloadIssue::UnknownFormat),
+        }
+        if !j.folders.iter().zip(lists).all(|((f, t), l)| relocate::complete(f, t, l)) {
+            return Err(DownloadIssue::MoveFailed);
+        }
+        j.stage = Stage::Switching;
+        safe::save_journal(&self.journal(), j)?;
+        for (_, to) in &j.folders {
+            relocate::settle(to).map_err(|_| DownloadIssue::MoveFailed)?;
+        }
+        self.apply(q, &j.edits)?;
+        j.stage = Stage::Cleaning;
+        // when this fails the older entry still leads to the same end
+        let _ = safe::save_journal(&self.journal(), j);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::steam::tests::{manifest, req, setup};
+    use crate::testdir::Dir;
+    use std::sync::atomic::AtomicU32;
+
+    struct Fake {
+        running: AtomicBool,
+        game: AtomicBool,
+        stuck: bool,
+        free: u64,
+        polls: AtomicU32,
+        calls: Mutex<Vec<String>>,
+        /// Runs while the client is on its way out.
+        on_exit: Mutex<Option<Box<dyn FnMut() + Send>>>,
+    }
+    impl Fake {
+        fn new() -> Fake {
+            Fake { running: true.into(), game: false.into(), stuck: false, free: 1 << 40, polls: 0.into(), calls: Mutex::default(), on_exit: Mutex::default() }
+        }
+        fn log(&self, s: &str) {
+            self.calls.lock().unwrap().push(s.into());
+        }
+        fn calls(&self) -> String {
+            self.calls.lock().unwrap().join(",")
+        }
+    }
+    impl Host for Fake {
+        fn client_running(&self, _: Source) -> bool {
+            self.running.load(Ordering::SeqCst)
+        }
+        fn game_running(&self) -> bool {
+            self.polls.fetch_add(1, Ordering::SeqCst);
+            self.game.load(Ordering::SeqCst)
+        }
+        fn exit_client(&self, _: Source) -> io::Result<()> {
+            self.log("exit");
+            if let Some(f) = self.on_exit.lock().unwrap().as_mut() {
+                f();
+            }
+            self.running.store(self.stuck, Ordering::SeqCst);
+            Ok(())
+        }
+        fn start_quiet(&self, _: Source) -> io::Result<()> {
+            self.log("start");
+            self.running.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+        fn open(&self, cmd: &LaunchCmd) -> Result<(), String> {
+            self.log(&format!("{cmd:?}").chars().filter(|c| !"\"{} ".contains(*c)).collect::<String>());
+            Ok(())
+        }
+        fn free_bytes(&self, _: &Path) -> Option<u64> {
+            Some(self.free)
+        }
+        fn title(&self, _: &str) -> Option<String> {
+            None
+        }
+        fn wait(&self, _: Duration) {}
+        fn changed(&self, _: &DownloadsView) {}
+        fn finished(&self, i: &DownloadItem) {
+            self.log(&format!("finished {}", i.id));
+        }
+        fn now(&self) -> i64 {
+            1000
+        }
+    }
+
+    fn service(d: &Dir, f: Fake) -> (Arc<Fake>, DownloadService) {
+        let f = Arc::new(f);
+        let s = DownloadService::new(f.clone(), vec![Box::new(setup(d))], d.0.join("hex"));
+        (f, s)
+    }
+    fn game(d: &Dir) -> DownloadRequest {
+        d.put("steam/steamapps/appmanifest_1.acf", &manifest(1, 4, "One"));
+        d.put("steam/steamapps/common/One/g.exe", "exe");
+        d.put("steam/steamapps/common/One/data/p", "0123");
+        req(1, DownloadAction::Move, Some(d.0.join("lib2")))
+    }
+    fn stayed(d: &Dir) {
+        assert!(d.0.join("steam/steamapps/common/One/data/p").exists() && d.0.join("steam/steamapps/appmanifest_1.acf").exists());
+        assert!(!d.0.join("lib2/steamapps/appmanifest_1.acf").exists());
+        assert_eq!(std::fs::read_dir(d.0.join("lib2/steamapps/common")).unwrap().count(), 0);
+        assert!(!d.0.join("hex/downloads-journal.json").exists());
+    }
+
+    #[test]
+    fn several_requests_need_one_restart() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        let four = manifest(4, 518, "Four");
+        d.put("lib2/steamapps/appmanifest_4.acf", &four);
+        assert_eq!(s.request(req(77, DownloadAction::Install, Some(d.0.join("lib2")))), Ok(ActionRoute::ClientRestart));
+        assert_eq!(s.request(req(4, DownloadAction::Resume, None)), Ok(ActionRoute::ClientRestart));
+        assert_eq!(s.view().active.len(), 2);
+        s.run_next();
+        assert_eq!(f.calls(), "exit,start");
+        assert!(d.0.join("lib2/steamapps/appmanifest_77.acf").exists());
+        let now = std::fs::read_to_string(d.0.join("lib2/steamapps/appmanifest_4.acf")).unwrap();
+        assert!(now.contains("\"1030\""));
+        assert_eq!(std::fs::read_to_string(d.0.join("hex/launcher-backups/steam/1000-0-appmanifest_4.acf")).unwrap(), four);
+        s.tick();
+        let v = s.view();
+        assert!(v.active.len() == 2 && v.active.iter().all(|i| !i.external) && v.recent.is_empty(), "{v:?}");
+    }
+
+    #[test]
+    fn waits_for_games_and_downloads_and_can_be_cancelled() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        d.put("lib2/steamapps/appmanifest_4.acf", &manifest(4, 518, "Four"));
+        f.game.store(true, Ordering::SeqCst);
+        s.request(req(77, DownloadAction::Install, None)).unwrap();
+        s.tick();
+        s.run_next();
+        assert_eq!(s.view().active.iter().find(|i| i.id == "steam:77").unwrap().wait, Some(DownloadWait::GameRunning));
+        f.game.store(false, Ordering::SeqCst);
+        d.put("steam/logs/content_log.txt", "[2026-12-23 04:00:01] AppID 4 App update changed : Running Update,Downloading,\n");
+        s.tick();
+        s.run_next();
+        assert_eq!(s.view().active.iter().find(|i| i.id == "steam:77").unwrap().wait, Some(DownloadWait::OtherDownload));
+        assert_eq!(f.calls(), "");
+        assert_eq!(s.request(req(77, DownloadAction::Cancel, None)), Ok(ActionRoute::Quiet));
+        assert!(s.view().active.iter().all(|i| i.id != "steam:77"));
+    }
+
+    #[test]
+    fn a_client_that_stays_open_changes_nothing() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake { stuck: true, ..Fake::new() });
+        s.request(req(77, DownloadAction::Install, None)).unwrap();
+        s.run_next();
+        assert_eq!(f.calls(), "exit");
+        assert_eq!(s.view().recent[0].issue, Some(DownloadIssue::ClientDidNotClose));
+        assert!(!d.0.join("steam/steamapps/appmanifest_77.acf").exists());
+    }
+
+    #[test]
+    fn a_file_the_client_changed_into_something_unknown_is_left_alone_and_the_client_comes_back() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        let p = d.put("lib2/steamapps/appmanifest_4.acf", &manifest(4, 518, "Four"));
+        let p2 = p.clone();
+        *f.on_exit.lock().unwrap() = Some(Box::new(move || std::fs::write(&p2, "{ new format }").unwrap()));
+        s.request(req(4, DownloadAction::Resume, None)).unwrap();
+        s.run_next();
+        assert_eq!(f.calls(), "exit,start");
+        assert_eq!(std::fs::read_to_string(p).unwrap(), "{ new format }");
+        let r = &s.view().recent[0];
+        assert_eq!((r.issue, r.actions[0].action), (Some(DownloadIssue::UnknownFormat), DownloadAction::OpenClient));
+    }
+
+    #[test]
+    fn moves_a_game() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        s.request(game(&d)).unwrap();
+        s.run_next();
+        assert_eq!(f.calls(), "exit,start,finished steam:1");
+        assert_eq!(std::fs::read_to_string(d.0.join("lib2/steamapps/common/One/data/p")).unwrap(), "0123");
+        assert!(d.0.join("lib2/steamapps/appmanifest_1.acf").exists() && !d.0.join("steam/steamapps/appmanifest_1.acf").exists());
+        assert!(!d.0.join("steam/steamapps/common/One").exists() && !d.0.join("hex/downloads-journal.json").exists());
+        assert_eq!(s.view().recent[0].state, DownloadState::Done);
+    }
+
+    #[test]
+    fn a_move_that_fails_leaves_the_game_where_it_was() {
+        // no room
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake { free: 100, ..Fake::new() });
+        s.request(game(&d)).unwrap();
+        s.run_next();
+        assert_eq!((f.calls().as_str(), s.view().recent[0].issue), ("", Some(DownloadIssue::NoSpace)));
+        stayed(&d);
+        // the game changed between the copy and the switch
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        let save = d.0.join("steam/steamapps/common/One/new.save");
+        *f.on_exit.lock().unwrap() = Some(Box::new(move || std::fs::write(&save, "x").unwrap()));
+        s.request(game(&d)).unwrap();
+        s.run_next();
+        assert_eq!((f.calls().as_str(), s.view().recent[0].issue), ("exit,start", Some(DownloadIssue::MoveFailed)));
+        stayed(&d);
+        // the manifest cannot be written (a folder is in its way): the renamed copy goes away again
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        let bad = d.0.join("lib2/steamapps/appmanifest_1.acf.hex-tmp");
+        std::fs::create_dir_all(&bad).unwrap();
+        s.request(game(&d)).unwrap();
+        s.run_next();
+        assert_eq!((f.calls().as_str(), s.view().recent[0].issue), ("exit,start", Some(DownloadIssue::WriteFailed)));
+        stayed(&d);
+    }
+
+    #[test]
+    fn a_crash_in_the_middle_of_a_move_is_put_right() {
+        for (stage, switched) in [(Stage::Copying, false), (Stage::Switching, false), (Stage::Cleaning, true)] {
+            let d = Dir::new("svc");
+            let (_, s) = service(&d, Fake::new());
+            let r = game(&d);
+            s.request(r.clone()).unwrap();
+            let BackendStep::Relocate { folders, edits } = setup(&d).step(&r).unwrap() else { panic!() };
+            let (from, to) = folders[0].clone();
+            relocate::copy(&from, &to, &relocate::list(&from).unwrap(), &mut |_| true).unwrap();
+            if stage != Stage::Copying {
+                relocate::settle(&to).unwrap();
+            }
+            if switched {
+                safe::apply(&edits, &d.0.join("b"), 1).unwrap();
+            }
+            std::fs::create_dir_all(d.0.join("hex")).unwrap();
+            safe::save_journal(&d.0.join("hex/downloads-journal.json"), &Journal { game_id: "steam:1".into(), edits, folders, stage }).unwrap();
+            // Hex starts again
+            let (_, s) = (0, DownloadService::new(Arc::new(Fake::new()), vec![Box::new(setup(&d))], d.0.join("hex")));
+            s.recover();
+            let v = s.view();
+            assert!(v.active.is_empty());
+            if switched {
+                assert_eq!(v.recent[0].state, DownloadState::Done);
+                assert!(!from.exists() && to.join("g.exe").exists() && !d.0.join("hex/downloads-journal.json").exists());
+            } else {
+                assert_eq!(v.recent[0].issue, Some(DownloadIssue::Interrupted));
+                stayed(&d);
+            }
+        }
+    }
+
+    #[test]
+    fn a_download_of_the_store_ends_in_the_history() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        s.tick();
+        let i = s.view().active[0].clone();
+        assert!(i.external && i.actions.iter().all(|a| a.action != DownloadAction::Pause), "a pause Steam does not offer is not shown");
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 4, "Two__"));
+        // also across a restart of Hex
+        let s = DownloadService::new(f.clone(), vec![Box::new(setup(&d))], d.0.join("hex"));
+        s.tick();
+        assert!(s.view().active.is_empty() && s.view().recent[0].state == DownloadState::Done);
+        assert_eq!(f.calls(), "finished steam:2");
+    }
+
+    #[test]
+    fn a_window_of_the_store_is_opened_at_once_and_nothing_is_read_while_playing() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        assert_eq!(s.request(req(78, DownloadAction::Install, None)), Ok(ActionRoute::ClientWindow));
+        assert!(f.calls().contains("steam://install/78") && s.view().active.is_empty());
+        f.game.store(true, Ordering::SeqCst);
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        s.tick();
+        assert!(s.view().active.is_empty());
+        assert_eq!(interval(false, false, true, false), Duration::from_secs(60));
+    }
+}

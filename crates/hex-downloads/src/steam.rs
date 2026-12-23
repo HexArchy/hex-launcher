@@ -1,0 +1,482 @@
+//! Steam. Watching: the manifests of every library plus the content log ([`crate::steamlog`]).
+//! Steering: Steam reads its manifests when it starts, so Hex closes it (its own `-shutdown`), changes one manifest and starts it in
+//! the tray; Steam then does the work. A pause of a running download is not offered: closing Steam would itself be the pause.
+
+use crate::steamlog::Log;
+use crate::{acf, drive_of};
+use hex_core::{
+    ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
+    DownloadState, DownloadTarget, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
+};
+use hex_sources::steam::{parse_library_folders, parse_manifest, Manifest};
+use hex_sources::vdf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
+
+/// Bits of `StateFlags` (community documentation).
+pub mod flag {
+    pub const UPDATE_REQUIRED: u32 = 2;
+    pub const FULLY_INSTALLED: u32 = 4;
+    pub const UPDATE_RUNNING: u32 = 256;
+    pub const UPDATE_PAUSED: u32 = 512;
+    pub const UPDATE_STARTED: u32 = 1024;
+    pub const UNINSTALLING: u32 = 2048;
+}
+/// "Steamworks Common Redistributables": Steam's own helper, not something the user asked for.
+const REDIST: u32 = 228_980;
+
+type Stamp = (Option<SystemTime>, u64);
+type Cached = (Stamp, Option<(Manifest, Progress)>);
+
+pub struct SteamBackend {
+    root: Option<PathBuf>,
+    /// Reading a manifest again only when the file changed keeps a poll at a few `stat` calls.
+    cache: Mutex<HashMap<PathBuf, Cached>>,
+    log: Mutex<Log>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Progress {
+    done: u64,
+    total: u64,
+}
+
+struct Found {
+    library: PathBuf,
+    path: PathBuf,
+    m: Manifest,
+    p: Progress,
+}
+
+impl SteamBackend {
+    pub fn new(root: Option<PathBuf>) -> SteamBackend {
+        let log = Log::new(root.as_ref().map(|r| r.join("logs").join("content_log.txt")).unwrap_or_default());
+        SteamBackend { root, cache: Mutex::default(), log: Mutex::new(log) }
+    }
+
+    fn libraries(&self) -> Vec<PathBuf> {
+        let Some(root) = &self.root else { return Vec::new() };
+        let mut v = vec![root.clone()];
+        if let Ok(t) = hex_sources::util::read_text(&root.join("steamapps").join("libraryfolders.vdf")) {
+            v.extend(parse_library_folders(&t));
+        }
+        let mut seen = std::collections::HashSet::new();
+        v.retain(|p| seen.insert(p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()));
+        v.retain(|p| p.join("steamapps").is_dir());
+        v
+    }
+
+    fn manifests(&self) -> Vec<Found> {
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mut out, mut fresh) = (Vec::new(), HashMap::new());
+        for lib in self.libraries() {
+            let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
+            for e in rd.flatten() {
+                let n = e.file_name();
+                let n = n.to_string_lossy();
+                if !(n.starts_with("appmanifest_") && n.ends_with(".acf")) {
+                    continue;
+                }
+                let path = e.path();
+                let stamp = e.metadata().map(|m| (m.modified().ok(), m.len())).unwrap_or_default();
+                let got = match cache.remove(&path) {
+                    Some((s, v)) if s == stamp => v,
+                    _ => std::fs::read_to_string(&path).ok().and_then(|t| read_manifest(&t)),
+                };
+                if let Some((m, p)) = &got {
+                    out.push(Found { library: lib.clone(), path: path.clone(), m: m.clone(), p: p.clone() });
+                }
+                fresh.insert(path, (stamp, got));
+            }
+        }
+        *cache = fresh;
+        out
+    }
+
+    fn find(&self, appid: u32) -> Vec<Found> {
+        self.manifests().into_iter().filter(|f| f.m.appid == appid).collect()
+    }
+
+    /// Exactly one manifest, read fresh from disk.
+    fn one(&self, appid: u32) -> Result<(Found, String), DownloadIssue> {
+        let mut v = self.find(appid);
+        let f = v.pop().filter(|_| v.is_empty()).ok_or(DownloadIssue::UnknownFormat)?;
+        let text = std::fs::read_to_string(&f.path).map_err(|_| DownloadIssue::UnknownFormat)?;
+        let (m, p) = read_manifest(&text).filter(|(m, _)| m.appid == appid).ok_or(DownloadIssue::UnknownFormat)?;
+        Ok((Found { m, p, ..f }, text))
+    }
+
+    /// Name and folder Steam uses for an app, when Hex may start the install itself: a released game without a licence agreement.
+    fn install_facts(&self, appid: u32) -> Option<(String, String)> {
+        let data = std::fs::read(self.root.as_ref()?.join("appcache").join("appinfo.vdf")).ok()?;
+        let info = vdf::appinfo_entry(&data, appid)?;
+        let common = info.get("common")?;
+        let released = common.get_str("releasestate").is_none_or(|s| s.eq_ignore_ascii_case("released"));
+        let game = common.get_str("type").is_some_and(|t| t.eq_ignore_ascii_case("game") || t.eq_ignore_ascii_case("demo"));
+        if common.get("eulas").is_some() || !released || !game {
+            return None;
+        }
+        Some((common.get_str("name").unwrap_or("").to_string(), info.path(&["config", "installdir"])?.as_str()?.to_string()))
+    }
+
+    fn library(&self, target: Option<&Path>) -> Option<PathBuf> {
+        let mut libs = self.libraries().into_iter();
+        match target {
+            Some(t) => libs.find(|l| l == t),
+            None => libs.next(),
+        }
+    }
+
+    fn quiet_install(&self, req: &DownloadRequest) -> Option<Vec<FileEdit>> {
+        let id = appid(&req.native_id)?;
+        if !req.owned || !self.find(id).is_empty() {
+            return None;
+        }
+        let (name, dir) = self.install_facts(id)?;
+        let apps = self.library(req.target.as_deref())?.join("steamapps");
+        let path = apps.join(format!("appmanifest_{id}.acf"));
+        let text = acf::new_manifest(id, &name, &dir, flag::UPDATE_REQUIRED | flag::UPDATE_STARTED)?;
+        // a manifest Hex cannot read, or a folder with files in it: Steam's own dialog decides about it
+        if path.exists() || std::fs::read_dir(apps.join("common").join(&dir)).is_ok_and(|mut d| d.next().is_some()) {
+            return None;
+        }
+        Some(vec![FileEdit { path, before: None, after: Some(text.into_bytes()) }])
+    }
+
+    fn resume(&self, id: u32) -> Result<Vec<FileEdit>, DownloadIssue> {
+        let (f, text) = self.one(id)?;
+        if f.m.state_flags & flag::UNINSTALLING != 0 {
+            return Err(DownloadIssue::UnknownFormat);
+        }
+        let flags = (f.m.state_flags & flag::FULLY_INSTALLED) | flag::UPDATE_REQUIRED | flag::UPDATE_STARTED;
+        let new = acf::set_numbers(&text, id, &[("StateFlags", flags.into(), false), ("ScheduledAutoUpdate", 0, true)]).ok_or(DownloadIssue::UnknownFormat)?;
+        Ok(vec![FileEdit { path: f.path, before: Some(text.into_bytes()), after: Some(new.into_bytes()) }])
+    }
+
+    fn relocate(&self, id: u32, target: Option<&Path>) -> Result<BackendStep, DownloadIssue> {
+        let bad = DownloadIssue::UnknownFormat;
+        let (f, text) = self.one(id)?;
+        let to_lib = self.library(Some(target.ok_or(bad)?)).ok_or(bad)?;
+        let (from, to) = (f.library.join("steamapps"), to_lib.join("steamapps"));
+        let dir = &f.m.install_dir;
+        // only a finished, idle game; `new_manifest` checks that the folder name stays inside `common`
+        let idle = f.m.state_flags & !flag::UPDATE_REQUIRED == flag::FULLY_INSTALLED && !from.join("downloading").join(id.to_string()).exists();
+        if !idle || to_lib == f.library || acf::new_manifest(id, "", dir, flag::FULLY_INSTALLED).is_none() {
+            return Err(bad);
+        }
+        let mut folders = vec![(from.join("common").join(dir), to.join("common").join(dir))];
+        if !folders[0].0.is_dir() {
+            return Err(bad);
+        }
+        let mut edits = vec![];
+        // the game's workshop items live beside it and are listed in a file of their own
+        let ws = PathBuf::from("workshop").join(format!("appworkshop_{id}.acf"));
+        if let Ok(b) = std::fs::read(from.join(&ws)) {
+            let items = PathBuf::from("workshop").join("content").join(id.to_string());
+            if from.join(&items).is_dir() {
+                folders.push((from.join(&items), to.join(&items)));
+            }
+            edits.push(FileEdit { path: to.join(&ws), before: None, after: Some(b.clone()) });
+            edits.push(FileEdit { path: from.join(&ws), before: Some(b), after: None });
+        }
+        edits.push(FileEdit { path: to.join(format!("appmanifest_{id}.acf")), before: None, after: Some(text.clone().into_bytes()) });
+        edits.push(FileEdit { path: f.path, before: Some(text.into_bytes()), after: None });
+        Ok(BackendStep::Relocate { folders, edits })
+    }
+}
+
+fn read_manifest(text: &str) -> Option<(Manifest, Progress)> {
+    let m = parse_manifest(text)?;
+    let v = vdf::parse_text(text).ok()?;
+    let s = v.get("AppState")?;
+    let n = |k: &str| s.get_u64(k).unwrap_or(0);
+    let p = match n("BytesToDownload") {
+        0 => Progress { done: n("BytesStaged"), total: n("BytesToStage") },
+        t => Progress { done: n("BytesDownloaded"), total: t },
+    };
+    Some((m, p))
+}
+
+fn appid(native: &str) -> Option<u32> {
+    native.parse().ok().filter(|n| *n > 0)
+}
+
+fn uri(verb: &str, id: u32) -> BackendStep {
+    BackendStep::Open(LaunchCmd::uri(format!("steam://{verb}/{id}")))
+}
+
+impl DownloadBackend for SteamBackend {
+    fn source(&self) -> Source {
+        Source::Steam
+    }
+
+    fn info(&self) -> BackendInfo {
+        let a = |action, route| ActionSupport { action, route };
+        BackendInfo {
+            source: Source::Steam,
+            level: ControlLevel::StartAndWatch,
+            actions: vec![
+                a(DownloadAction::Install, ActionRoute::ClientRestart),
+                a(DownloadAction::Update, ActionRoute::ClientRestart),
+                a(DownloadAction::Resume, ActionRoute::ClientRestart),
+                a(DownloadAction::Move, ActionRoute::ClientRestart),
+                a(DownloadAction::Cancel, ActionRoute::ClientWindow),
+                a(DownloadAction::OpenClient, ActionRoute::ClientWindow),
+            ],
+            drive_choice: true,
+            watches: true,
+            shows_progress: true,
+            shows_speed: true,
+            installed: self.root.is_some(),
+        }
+    }
+
+    fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError> {
+        let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+        log.refresh();
+        if !client_running {
+            log.stopped();
+        }
+        let now = SystemTime::now();
+        let mut out = Vec::new();
+        for f in self.manifests() {
+            let (id, flags) = (f.m.appid, f.m.state_flags);
+            let l = log.apps.get(&id);
+            let phase = l.and_then(|l| l.phase);
+            let active = flags & (flag::UPDATE_REQUIRED | flag::UPDATE_RUNNING | flag::UPDATE_PAUSED | flag::UPDATE_STARTED) != 0;
+            // the log is ahead of the manifest: an app it works on counts even while the manifest still says "idle"
+            if id == REDIST || flags & flag::UNINSTALLING != 0 || (!active && phase.is_none() && flags & flag::FULLY_INSTALLED != 0) {
+                continue;
+            }
+            let error = l.and_then(|l| l.error.as_deref()).filter(|_| client_running);
+            let state = match phase {
+                Some(p) => p,
+                None if error.is_some() => DownloadState::Failed,
+                None if flags & flag::UPDATE_PAUSED != 0 || l.is_some_and(|l| l.suspended) => DownloadState::Paused,
+                None if !client_running && flags & flag::UPDATE_STARTED != 0 => DownloadState::Paused,
+                None => DownloadState::Queued,
+            };
+            let (mut done, mut total, speed) = log.progress(id, now);
+            let estimated = state == DownloadState::Downloading && done.is_some_and(|d| d > f.p.done);
+            if !estimated && f.p.total > 0 {
+                (done, total) = (Some(f.p.done.max(done.unwrap_or(0)).min(f.p.total)), Some(f.p.total));
+            }
+            out.push(ObservedDownload {
+                native_id: id.to_string(),
+                title: Some(f.m.name.clone()).filter(|n| !n.is_empty()),
+                kind: if flags & flag::FULLY_INSTALLED != 0 { DownloadKind::Update } else { DownloadKind::Install },
+                state,
+                issue: error.map(|e| if e.to_lowercase().contains("space") { DownloadIssue::NoSpace } else { DownloadIssue::StoreError }),
+                bytes_done: done,
+                bytes_total: total,
+                estimated,
+                speed_bps: speed.filter(|_| state == DownloadState::Downloading),
+                folder: Some(f.library),
+            });
+        }
+        Ok(out)
+    }
+
+    fn busy_elsewhere(&self) -> bool {
+        self.log.lock().unwrap_or_else(PoisonError::into_inner).workshop
+    }
+
+    fn is_installed(&self, native_id: &str) -> bool {
+        appid(native_id).is_some_and(|id| self.find(id).iter().any(|f| f.m.state_flags & flag::FULLY_INSTALLED != 0))
+    }
+
+    fn targets(&self) -> Vec<DownloadTarget> {
+        let libs = self.libraries();
+        libs.into_iter().enumerate().map(|(i, path)| DownloadTarget { drive: drive_of(&path), path, free_bytes: None, is_default: i == 0 }).collect()
+    }
+
+    fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
+        let id = appid(&req.native_id).ok_or(DownloadIssue::UnknownFormat)?;
+        self.root.as_ref().ok_or(DownloadIssue::ClientMissing)?;
+        Ok(match req.action {
+            DownloadAction::Install if self.quiet_install(req).is_some() => ActionRoute::ClientRestart,
+            DownloadAction::Update | DownloadAction::Resume => self.resume(id).map(|_| ActionRoute::ClientRestart)?,
+            DownloadAction::Move if req.target.is_some() => self.relocate(id, req.target.as_deref()).map(|_| ActionRoute::ClientRestart)?,
+            // the folder is not chosen yet
+            DownloadAction::Move => self.one(id).map(|_| ActionRoute::ClientRestart)?,
+            DownloadAction::Pause => return Err(DownloadIssue::StartFailed),
+            _ => ActionRoute::ClientWindow,
+        })
+    }
+
+    fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
+        let id = appid(&req.native_id).ok_or(DownloadIssue::UnknownFormat)?;
+        self.root.as_ref().ok_or(DownloadIssue::ClientMissing)?;
+        match req.action {
+            DownloadAction::Install => Ok(self.quiet_install(req).map_or_else(|| uri("install", id), BackendStep::Edit)),
+            DownloadAction::Update | DownloadAction::Resume => self.resume(id).map(BackendStep::Edit),
+            DownloadAction::Move => self.relocate(id, req.target.as_deref()),
+            // Steam asks before it deletes
+            DownloadAction::Cancel => Ok(uri("uninstall", id)),
+            DownloadAction::OpenClient => Ok(BackendStep::Open(LaunchCmd::uri("steam://open/downloads"))),
+            DownloadAction::Pause => Err(DownloadIssue::StartFailed),
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::testdir::Dir;
+
+    pub fn manifest(id: u32, flags: u32, dir: &str) -> String {
+        format!("\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"Game {id}\"\n\t\"StateFlags\"\t\t\"{flags}\"\n\t\"installdir\"\t\t\"{dir}\"\n\t\"BytesToDownload\"\t\t\"1000\"\n\t\"BytesDownloaded\"\t\t\"250\"\n\t\"ScheduledAutoUpdate\"\t\t\"5\"\n}}\n")
+    }
+
+    /// One app in the version 0x28 format (keys inline).
+    fn appinfo(id: u32, eula: bool, state: &str) -> Vec<u8> {
+        fn s(b: &mut Vec<u8>, k: &str, v: &str) {
+            b.push(1);
+            b.extend([k.as_bytes(), &[0], v.as_bytes(), &[0]].concat());
+        }
+        fn open(b: &mut Vec<u8>, k: &str) {
+            b.push(0);
+            b.extend([k.as_bytes(), &[0]].concat());
+        }
+        let mut kv = Vec::new();
+        open(&mut kv, "appinfo");
+        open(&mut kv, "common");
+        s(&mut kv, "name", "New Game");
+        s(&mut kv, "type", "Game");
+        s(&mut kv, "releasestate", state);
+        if eula {
+            open(&mut kv, "eulas");
+            kv.push(8);
+        }
+        kv.push(8);
+        open(&mut kv, "config");
+        s(&mut kv, "installdir", "NewGame");
+        kv.extend([8, 8, 8]);
+        let mut out = Vec::new();
+        for n in [0x0756_4428u32, 1, id, 60 + kv.len() as u32] {
+            out.extend(n.to_le_bytes());
+        }
+        out.extend([0u8; 60]);
+        out.extend(kv);
+        out.extend(0u32.to_le_bytes());
+        out
+    }
+
+    fn esc(p: &Path) -> String {
+        p.to_string_lossy().replace('\\', "\\\\")
+    }
+
+    pub fn setup(d: &Dir) -> SteamBackend {
+        let (main, lib2) = (d.0.join("steam"), d.0.join("lib2"));
+        std::fs::create_dir_all(lib2.join("steamapps").join("common")).unwrap();
+        d.put(
+            "steam/steamapps/libraryfolders.vdf",
+            &format!("\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"{}\" }} }}", esc(&main), esc(&lib2)),
+        );
+        std::fs::create_dir_all(main.join("appcache")).unwrap();
+        std::fs::write(main.join("appcache").join("appinfo.vdf"), appinfo(77, false, "released")).unwrap();
+        SteamBackend::new(Some(main))
+    }
+
+    pub fn req(id: u32, action: DownloadAction, target: Option<PathBuf>) -> DownloadRequest {
+        DownloadRequest {
+            id: format!("steam:{id}"),
+            source: Source::Steam,
+            native_id: id.to_string(),
+            title: "T".into(),
+            action,
+            target,
+            owned: true,
+            install_dir: None,
+            size_bytes: None,
+            at: 0,
+        }
+    }
+
+    #[test]
+    fn watches_manifests_and_log() {
+        let d = Dir::new("steam");
+        let b = setup(&d);
+        d.put("steam/steamapps/appmanifest_1.acf", &manifest(1, 4, "One"));
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        d.put("lib2/steamapps/appmanifest_3.acf", &manifest(3, 6, "Three"));
+        d.put("lib2/steamapps/appmanifest_4.acf", &manifest(4, 518, "Four"));
+        d.put("steam/logs/content_log.txt", "[2026-12-23 04:00:01] AppID 2 update started : download 250/1000, store 0/0, stage 0/3\n[2026-12-23 04:00:01] AppID 2 App update changed : Running Update,Downloading,\n");
+        let find = |v: &[ObservedDownload], id: &str| v.iter().find(|x| x.native_id == id).cloned();
+        let v = b.watch(true).unwrap();
+        assert!(find(&v, "1").is_none());
+        let two = find(&v, "2").unwrap();
+        assert_eq!((two.state, two.kind, two.bytes_done, two.bytes_total), (DownloadState::Downloading, DownloadKind::Install, Some(250), Some(1000)));
+        let three = find(&v, "3").unwrap();
+        assert_eq!((three.state, three.kind), (DownloadState::Queued, DownloadKind::Update));
+        assert_eq!(find(&v, "4").unwrap().state, DownloadState::Paused);
+        // Steam is gone: nothing downloads any more
+        assert_eq!(find(&b.watch(false).unwrap(), "2").unwrap().state, DownloadState::Paused);
+        assert!(b.is_installed("1") && !b.is_installed("2") && !b.is_installed("99"));
+    }
+
+    #[test]
+    fn quiet_install_only_for_an_owned_released_game_without_agreement() {
+        let d = Dir::new("steam");
+        let b = setup(&d);
+        let info = d.0.join("steam").join("appcache").join("appinfo.vdf");
+        let r = req(77, DownloadAction::Install, Some(d.0.join("lib2")));
+        assert_eq!(b.route(&r), Ok(ActionRoute::ClientRestart));
+        let BackendStep::Edit(e) = b.step(&r).unwrap() else { panic!() };
+        assert_eq!((e.len(), e[0].path.clone(), e[0].before.clone()), (1, d.0.join("lib2").join("steamapps").join("appmanifest_77.acf"), None));
+        let m = parse_manifest(std::str::from_utf8(e[0].after.as_ref().unwrap()).unwrap()).unwrap();
+        assert_eq!((m.appid, m.state_flags, m.install_dir.as_str()), (77, 1026, "NewGame"));
+
+        let window = |r: &DownloadRequest| {
+            assert_eq!(b.route(r), Ok(ActionRoute::ClientWindow));
+            assert_eq!(b.step(r), Ok(uri("install", appid(&r.native_id).unwrap())));
+        };
+        window(&DownloadRequest { owned: false, ..r.clone() });
+        window(&DownloadRequest { target: Some(d.0.join("elsewhere")), ..r.clone() });
+        window(&req(78, DownloadAction::Install, None));
+        std::fs::write(&info, appinfo(77, true, "released")).unwrap();
+        window(&r);
+        std::fs::write(&info, appinfo(77, false, "prerelease")).unwrap();
+        window(&r);
+        std::fs::write(&info, appinfo(77, false, "released")).unwrap();
+        d.put("lib2/steamapps/common/NewGame/something", "x");
+        window(&r);
+    }
+
+    #[test]
+    fn resume_keeps_everything_else() {
+        let d = Dir::new("steam");
+        let b = setup(&d);
+        let text = manifest(4, 518, "Four");
+        d.put("lib2/steamapps/appmanifest_4.acf", &text);
+        let BackendStep::Edit(e) = b.step(&req(4, DownloadAction::Resume, None)).unwrap() else { panic!() };
+        assert_eq!(String::from_utf8(e[0].after.clone().unwrap()).unwrap(), text.replace("\"518\"", "\"1030\"").replace("\"5\"", "\"0\""));
+        d.put("lib2/steamapps/appmanifest_4.acf", "{ something new }");
+        assert!(b.step(&req(4, DownloadAction::Resume, None)).is_err());
+        assert!(b.step(&req(4, DownloadAction::Pause, None)).is_err());
+    }
+
+    #[test]
+    fn move_takes_only_an_idle_game_and_its_workshop_items() {
+        let d = Dir::new("steam");
+        let b = setup(&d);
+        d.put("steam/steamapps/appmanifest_1.acf", &manifest(1, 4, "One"));
+        d.put("steam/steamapps/common/One/g.exe", "x");
+        d.put("steam/steamapps/workshop/appworkshop_1.acf", "ws");
+        d.put("steam/steamapps/workshop/content/1/9/item", "x");
+        let r = req(1, DownloadAction::Move, Some(d.0.join("lib2")));
+        let BackendStep::Relocate { folders, edits } = b.step(&r).unwrap() else { panic!() };
+        assert_eq!((folders.len(), edits.len()), (2, 4));
+        assert!(folders.iter().all(|(f, t)| f.starts_with(d.0.join("steam")) && t.starts_with(d.0.join("lib2"))));
+        assert!(b.step(&DownloadRequest { target: Some(d.0.join("steam")), ..r.clone() }).is_err(), "same library");
+        assert!(b.step(&DownloadRequest { target: Some(d.0.join("x")), ..r.clone() }).is_err(), "not a library");
+        for flags in [1030, 68, 1026] {
+            d.put("steam/steamapps/appmanifest_1.acf", &manifest(1, flags, "One"));
+            assert!(b.step(&r).is_err(), "{flags}");
+        }
+        d.put("steam/steamapps/appmanifest_1.acf", &manifest(1, 4, ".."));
+        assert!(b.step(&r).is_err());
+    }
+}
