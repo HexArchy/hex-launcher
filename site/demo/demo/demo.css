@@ -36,3 +36,18 @@ html.reduce-motion .demo-close { transform: none; }
 
 /* the wheel belongs to the launcher and never scrolls the page; the page scrolls from the dock under the demo */
 html.demo, html.demo body { overscroll-behavior: none; }
+
+/* a touch screen: the way out is always there, and the games that need keys get a stick and buttons over them */
+.demo-game.touch .demo-close { opacity: .8; transform: none; pointer-events: auto; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 44px; height: 44px; z-index: 2; }
+.demo-game.touch .demo-close .ico { width: 22px; height: 22px; }
+.demo-touch { position: absolute; inset: 0; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.demo-touch > * { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); }
+.demo-stick { width: clamp(104px, 30vmin, 170px); height: clamp(104px, 30vmin, 170px); border-radius: 50%; background: rgba(255, 255, 255, .1); border: 2px solid rgba(255, 255, 255, .26); box-sizing: border-box; pointer-events: auto; touch-action: none; }
+.demo-stick i { position: absolute; inset: 29%; border-radius: 50%; background: rgba(255, 255, 255, .42); }
+.demo-stick.move { left: max(18px, env(safe-area-inset-left)); }
+.demo-stick.aim { right: max(18px, env(safe-area-inset-right)); }
+.demo-btns { right: max(14px, env(safe-area-inset-right)); display: grid; grid-template-columns: auto auto; gap: 10px; direction: rtl; pointer-events: none; }
+.demo-btn { min-width: 64px; height: 64px; padding: 0 8px; box-sizing: border-box; border-radius: 32px; display: grid; place-items: center; font-size: 14px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, .13); border: 2px solid rgba(255, 255, 255, .28);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .8); pointer-events: auto; touch-action: none; }
+.demo-btn.on { background: rgba(255, 255, 255, .42); }
+.demo-stick.aim ~ .demo-btns, .demo-btns:has(~ .demo-stick.aim) { bottom: calc(max(18px, env(safe-area-inset-bottom)) + clamp(104px, 30vmin, 170px) + 14px); }

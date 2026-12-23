@@ -1,7 +1,7 @@
 // PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles (virtualised: only the rows in view are in the DOM).
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
-import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById } from '../state.js';
+import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, feature } from '../state.js';
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
@@ -95,7 +95,7 @@ export function mountLibrary(root) {
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
       { label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }, { label: t('lib.rescan'), run: () => refresh() },
-      { label: t('set.cat.stats'), sep: true, run: () => openStats() }, { label: t('set.cat.trophies'), run: () => openTrophies() }], { title: t('lib.more') });
+      { label: t('set.cat.stats'), sep: true, run: () => openStats() }, ...(feature('trophies') ? [{ label: t('set.cat.trophies'), run: () => openTrophies() }] : [])], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);

@@ -237,6 +237,8 @@ Edit-Text (Join-Path $g 'script\engine.js') 'localStorage.lang = lang;' "localSt
 $e = Join-Path $g 'script\engine.js'
 Edit-Text $e 'localStorage.gameState' "localStorage['adarkroom.gameState']"
 Edit-Text $e 'localStorage.clear();' "localStorage.removeItem('adarkroom.gameState');"
+# it leaves the page's colour to the browser: white here, the demo's frame is black. Larger on a big screen. Before its own dark.css
+Edit-Text $p '<link rel="stylesheet" type="text/css" href="css/main.css" />' '<style>body { background: #fff; } @media (min-width: 1500px) { body { zoom: 1.5; } }</style><link rel="stylesheet" type="text/css" href="css/main.css" />'
 
 # --- HexGL (MIT; three sounds CC BY 3.0, two public domain)
 Write-Step 'HexGL'
@@ -256,6 +258,8 @@ foreach ($x in 'Editor.html', 'Editor_files', 'Three.r53.js') { Remove-Item -Lit
 Edit-Text (Join-Path $g 'bkcore\hexgl\HexGL.js') 'JSON.Stringify(' 'JSON.stringify('
 # with no WebGL its start button would take the game's frame to get.webgl.org: a new tab instead
 Edit-Text (Join-Path $g 'launch.js') "return window.location.href = 'http://get.webgl.org/';" "return window.open('https://get.webgl.org/', '_blank', 'noopener');"
+# its menu only knew the mouse: hex.js (site/games/hexgl) adds the keyboard and a gamepad
+Edit-Text $p '<script src="launch.js"></script>' '<script src="launch.js"></script><script src="hex.js"></script>'
 # the 2012 Font Squirrel kit of Bebas Neue gives no licence; the same font is now under the SIL OFL 1.1 (google/fonts)
 Get-ChildItem -LiteralPath (Join-Path $g 'css') -Filter 'BebasNeue-webfont.*' | Remove-Item
 $bb = 'https://raw.githubusercontent.com/google/fonts/1e42f687f08eac15a39bde41db3d32198d269067/ofl/bebasneue'

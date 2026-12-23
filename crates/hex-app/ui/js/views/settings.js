@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, launcherFound, launcherGameCount, onMac } from '../state.js';
+import { state, set, subscribe, launcherFound, launcherGameCount, onMac, feature } from '../state.js';
 import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
@@ -134,7 +134,6 @@ export function mountSettings(root) {
   const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
-  const feature = (k) => !state.platform || state.platform.features[k] !== false;
 
   // "Сторонние лаунчеры": an accordion (the list of launchers > a family such as Minecraft > the launchers found for it). Hidden when nothing is found.
   const thirdPartyRows = () => {

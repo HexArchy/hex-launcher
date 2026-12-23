@@ -8,6 +8,10 @@ import { reveal } from '../nav.js';
 
 const focusable = (r) => r.kind !== 'info' && r.kind !== 'status' && r.kind !== 'head';
 
+let filter = null;
+/** Rows left out everywhere. The public demo uses it for what a web page cannot do (site/demo/demo/pc.js). */
+export const filterRows = (fn) => { filter = fn; };
+
 export function createRows(list) {
   let rows = [], fIdx = [], fi = 0, sig = '';
   const els = new Map();   // key -> element
@@ -71,7 +75,7 @@ export function createRows(list) {
     focusKey(key) { const i = focusKeyIdx(key); if (i >= 0) { fi = i; paint(); } },
     /** `scope` names the page: another scope or another set of keys rebuilds the list, otherwise rows are patched in place. */
     render(next, { scope = '', animate = false } = {}) {
-      rows = next;
+      rows = filter ? filter(next) : next;
       fIdx = rows.map((r, i) => (focusable(r) ? i : -1)).filter((i) => i >= 0);
       fi = Math.max(0, Math.min(fi, fIdx.length - 1));
       const nsig = scope + ':' + rows.map((r) => r.key).join(',');

@@ -1,0 +1,77 @@
+// Demo backend of what belongs to the visitor's own computer: sound and power (the system menu), the gallery, save backups,
+// files and folders. A web page has none of it, so these are plain examples, and a button that would touch the computer says so.
+import { makeSavesCommands } from '../mocksaves.js';
+import { OS, savesFolder } from './os.js';
+import { say } from './say.js';
+
+export function makePc({ find, emit, NOW, ru, abs, playables, log }) {
+  // ---- system menu
+  const outs = [{ id: 'speakers', en: 'Speakers (demo)', ru: 'Колонки (демо)', volume: 45 }, { id: 'phones', en: 'Headphones (demo)', ru: 'Наушники (демо)', volume: 60 }];
+  let cur = outs[0], muted = false;
+  const audio = () => ({ volume: cur.volume, muted, outputs: outs.map((o) => ({ id: o.id, name: ru() ? o.ru : o.en, current: o === cur })) });
+
+  // ---- saves: the launcher's own mock, with a folder that fits this system and nothing said about where it was learnt
+  const base = makeSavesCommands({ find, NOW, emit });
+  const WIN = 'C:\\Users\\Player\\Saved Games\\';
+  const saves = {
+    ...base,
+    saves_info: async (a) => {
+      const r = await base.saves_info(a);
+      return { ...r, places: r.places.filter((p) => p.key.startsWith(WIN)).map((p) => ({ ...p, key: savesFolder(p.key.slice(WIN.length)), by: 'user' })) };
+    },
+    saves_place: async (a) => {
+      if (a.what === 'open') { say('folder'); return; }
+      await base.saves_place({ ...a, key: WIN + a.key.slice(savesFolder('').length) });
+    },
+    saves_open_backups: async () => { say('folder'); },
+    saves_pick_folder: async () => { say('files'); return false; },
+  };
+
+  // ---- gallery: the demo games' own screenshots, dated by the demo's play log
+  const shots = () => {
+    const dirs = playables.map((g) => abs(`../games/${g.meta.key}/art`)), items = [];
+    playables.forEach((g, i) => {
+      const mine = log().filter((r) => r.id === g.id).sort((a, b) => b.start - a.start);
+      for (const n of [1, 2, 3]) { const s = mine[Math.min(n - 1, mine.length - 1)]; if (s) items.push([i, `shot${n}.jpg`, s.start + Math.round(s.secs * n / 4), 240000 + n * 31000, i]); }
+    });
+    return { dirs, sep: '/', games: playables.map((g) => g.id), items: items.sort((a, b) => b[2] - a[2]), scanning: false, truncated: false, canCopy: false };
+  };
+  const backdrops = {};
+
+  return {
+    couch_status: async () => ({ audio: audio(), battery: null, network: { kind: 'other', internet: navigator.onLine !== false }, pads: [], power: { sleep: true, restart: true, shutdown: true } }),
+    couch_volume: async ({ volume, muted: m }) => { if (volume != null) cur.volume = volume; if (m != null) muted = m; },
+    couch_output: async ({ id }) => { cur = outs.find((o) => o.id === id) || cur; return audio(); },
+    couch_power: async () => { say('power'); },
+    quit_app: async () => { say('quit'); },
+    ...saves,
+    media_list: async () => shots(),
+    media_game: async () => ({ items: [], total: 0 }),   // the page already shows these pictures as the game's screenshots
+    media_reveal: async () => { say('folder'); },
+    media_backdrops: async () => ({ ...backdrops }),
+    media_set_backdrop: async ({ id, path }) => { if (path) backdrops[id] = path; else delete backdrops[id]; return { ...backdrops }; },
+    open_folder: async () => { say('folder'); },
+    open_wallpapers_folder: async () => { say('folder'); },
+    open_launcher: async () => { say('launcher'); },
+    install: async () => { say('install'); return 'installer'; },
+    game_verify: async () => { say('verify'); },
+    pick_game_file: async () => { say('files'); return null; },
+    folder_pick: async () => { say('files'); return null; },
+    folder_list: async () => [],
+    folder_scan_state: async () => ({ phase: 'idle', root: '', done: 0, total: 0, rows: [], skipped: {}, capped: null, error: null, added: 0 }),
+    folder_scan_cancel: async () => {},
+    platform_capabilities: async () => ({
+      os: OS, capabilities: [],
+      features: { display: false, haptics: false, notifications: false, tray: false, streaming: false, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
+    }),
+  };
+}
+
+/** Rows of Settings and "Manage game" that need the installed launcher. A section title left without rows goes with them. */
+const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-extras', 'nav-addons', 'nav-trophies', 'nav-profiles', 'nav-data', 'nav-setup', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'toast', 'verify', 'app', 'exe']);
+const GONE_CUSTOM = new Set(['cfile', 'art', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
+export function visibleRows(rows) {
+  const custom = rows.some((r) => r.key === 'cname');
+  const left = rows.filter((r) => !GONE.has(r.key) && !/^(vp-|vib-|h-vib|test$|light$|sandbox$)/.test(r.key) && !(custom && GONE_CUSTOM.has(r.key)) && !(r.key === 'auto' && rows.some((x) => x.key === 'fs')));
+  return left.filter((r, i) => r.kind !== 'head' || (left[i + 1] && left[i + 1].kind !== 'head'));
+}
