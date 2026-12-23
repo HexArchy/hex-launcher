@@ -216,3 +216,60 @@ fn a_visit_to_0_4_9_loses_nothing_and_does_not_look_like_deletions_to_sync() {
     }
     assert_eq!((&other["collections"], other["smartCollections"]["items"].as_array().map(Vec::len)), (&after["collections"], Some(1)));
 }
+
+/// Whatever a power cut left half written: Hex starts, the rest is there, and the next save of that part does not destroy what was
+/// in the file.
+#[test]
+fn a_damaged_file_costs_only_itself_and_is_kept() {
+    let files = [
+        "library.json",
+        "settings.json",
+        "accounts.dat",
+        "addons/state.json",
+        "display-prefs.json",
+        "extras.json",
+        "friends.json",
+        "launch-options.json",
+        "notifications.json",
+        "profiles.json",
+        "shop/wishlist.json",
+        "mcp.json",
+        "thirdparty-choice.json",
+        "accounts-cache.json",
+        "ea-offers.json",
+        "window.json",
+    ];
+    // nothing of the user's is in these
+    let small = ["mcp.json", "thirdparty-choice.json", "accounts-cache.json", "ea-offers.json", "window.json"];
+    for f in files {
+        let d = Folder::of("0.4.9", &format!("damage-{}", f.replace('/', "-")));
+        let whole = std::fs::read(d.0.join(f)).unwrap();
+        let half = &whole[..whole.len() / 2];
+        std::fs::write(d.0.join(f), half).unwrap();
+        {
+            let o = d.start();
+            let mut st = o.store.lock().unwrap();
+            assert_eq!(st.tile("steam:10").is_some(), f != "library.json", "{f}");
+            assert_eq!(st.settings().theme == "black", f != "settings.json", "{f}");
+            assert_eq!(o.accounts.credential(Source::Gog).is_some(), f != "accounts.dat", "{f}");
+            assert_eq!(o.addons.info("dev.hex.random-game").is_some_and(|a| a.enabled), f != "addons/state.json", "{f}");
+            assert_eq!(o.shop.export_backup().items.len(), usize::from(f != "shop/wishlist.json"), "{f}");
+            // every part is saved again
+            st.create_collection("New").unwrap();
+            st.save().unwrap();
+            let s = st.settings();
+            st.set_settings(s).unwrap();
+            let c = hex_accounts::Credential { access_token: Some("t".into()), ..Default::default() };
+            o.accounts.put_named("new", c).unwrap();
+            let _ = o.addons.set_enabled("dev.hex.theme-dusk", false);
+            let _ = o.display_prefs.set("steam:40", Some(crate::display::Pref { hdr: true, mode: None }));
+            let _ = o.launch_opts.set("steam:40", crate::launchopts::Opts { args: "-x".into(), ..Default::default() });
+            let _ = o.extras.patch(None, None, None, Some(false));
+            o.friends.set_social(|s| s.on = true);
+            o.notes.push("found", "k", "t", "", 1_790_000_000);
+            let _ = o.shop.import_backup(&hex_shop::ShopBackup { ignored: vec!["steam:7".into()], ..Default::default() }, false);
+            let _ = crate::profiles::create(&d.0, "Third", 5);
+        }
+        assert!(small.contains(&f) || d.files().values().any(|b| b == half), "{f}: the damaged file is gone");
+    }
+}
