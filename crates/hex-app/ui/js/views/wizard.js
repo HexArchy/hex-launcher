@@ -7,6 +7,7 @@ import { patchSettings, installComponent, cancelComponent, loadComponents, loadA
 import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey, openSteamKeyHelp } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
+import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
@@ -123,16 +124,17 @@ export function mountWizard(root) {
       const card = (a, i) => {
         const m = accountModel(a);
         const main = m.actions.find((x) => x.role === 'main');
-        const extra = main && main.role === 'main' && m.actions.find((x) => x.role === 'launcher' && x.id === 'download' && main.id !== 'download');
-        const out = m.actions.find((x) => x.id === 'signout');
-        const mk = (x, k, quiet) => btn(x.label, { on: () => runAccountAction(a, x.id), r: 'a' + (i >> 1), k: `a-${a.source}-${k}`, cls: 'small tiny' + (quiet ? ' quiet' : '') });
+        // one button per card; a signed-in account has nothing urgent, so its actions wait behind "Change"
+        const signedIn = main && main.id === 'sync';
+        const mk = (label, on) => btn(label, { on, r: 'a' + (i >> 1), k: `a-${a.source}-main`, cls: 'small tiny' });
+        const more = (e) => { const el = e.currentTarget; openMenu(el, m.actions.map((x) => ({ label: x.label, run: () => runAccountAction(a, x.id, el) })), { title: m.name, align: 'right' }); };
         const line = m.sub && m.tone === 'warn' && a.state !== 'expired' ? m.sub : m.status;   // one line per card: the cards keep one height
         return h('div', { class: 'wz-acc' + (m.tone ? ' ' + m.tone : '') },
           launcherMark(a.source),
           h('span', { class: 'tx' },
             h('span', { class: 'n' }, h('span', { class: 'nm' }, m.name), m.beta ? h('em', { class: 'beta' }, t('acc.beta')) : null),
             h('span', { class: 's', title: line }, m.tone === 'ok' ? ico('check') : null, h('span', { class: 'st' }, line))),
-          h('span', { class: 'acts' }, main ? mk(main, 'main', main.id === 'sync') : null, extra ? mk(extra, 'aux', false) : null, out ? mk(out, 'out', true) : null));
+          h('span', { class: 'acts' }, signedIn ? mk(t('hint.change'), more) : main ? mk(main.label, () => runAccountAction(a, main.id)) : null));
       };
       return {
         title: t('wz.a.title'), text: t('wz.a.text'), wide: true,
