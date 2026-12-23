@@ -39,8 +39,21 @@ fn harmless_program(name: &str) -> bool {
     crate::stage::is_known_program(name) || ["hex-launcher", "msedgewebview2", "whoami", "powershell"].contains(&name.trim_end_matches(".exe"))
 }
 
+/// Small letters, and one form for the signs every store writes in its own way.
 fn lower(c: char) -> char {
-    c.to_lowercase().next().unwrap_or(c)
+    match c {
+        '’' | '‘' | 'ʼ' | '`' => '\'',
+        '–' | '—' | '‑' => '-',
+        '\u{a0}' | '\u{202f}' | '\u{3000}' => ' ',
+        'ё' | 'Ё' => 'е',
+        _ => c.to_lowercase().next().unwrap_or(c),
+    }
+}
+
+/// Letters that make one word with the ones beside them. Chinese, Japanese, Korean, Thai and their neighbours write without spaces, or
+/// hang endings on a name, so there a name, a path or a key can begin and end anywhere.
+fn joins(c: char) -> bool {
+    c.is_alphanumeric() && !matches!(c, '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}' | '\u{1100}'..='\u{11ff}' | '\u{2e80}'..)
 }
 
 fn put(out: &mut Vec<char>, s: &str) {
@@ -53,8 +66,12 @@ fn starts(line: &[char], at: usize, with: &str) -> bool {
 
 /// `at` does not continue a word that began before it.
 fn boundary(line: &[char], at: usize) -> bool {
-    at == 0 || at >= line.len() || !line[at - 1].is_alphanumeric() || !line[at].is_alphanumeric()
+    at == 0 || at >= line.len() || !joins(line[at - 1]) || !joins(line[at])
 }
+
+/// Longer lines are no log lines. What follows is left out; so is the end of the rest, where a name may have been cut in two.
+const LONGEST: usize = 4000;
+const TORN: usize = 200;
 
 /// What our own log lines say after a path: kept, everything else up to the end of the line may still be the path.
 const AFTER_PATH: [&str; 9] =
@@ -97,14 +114,20 @@ impl Scrubber {
     }
 
     pub fn line(&mut self, line: &str) -> String {
-        let l: Vec<char> = line.chars().collect();
+        let l: Vec<char> = line.chars().take(LONGEST + 1).collect();
+        let long = l.len() > LONGEST;
         let l = self.game_ids(&l);
         let l = links_and_paths(&l);
         let l = processes(&l);
         let l = self.known(&l);
         let l = programs(&l);
         let l = labelled_secrets(&l);
-        shapes(&l).into_iter().collect()
+        let mut l = shapes(&l);
+        if long {
+            l.truncate(l.len().saturating_sub(TORN));
+            put(&mut l, " <cut>");
+        }
+        l.into_iter().collect()
     }
 
     fn alias(&mut self, id: &str) -> String {
@@ -143,13 +166,9 @@ impl Scrubber {
         let mut out = Vec::with_capacity(l.len());
         let mut i = 0;
         while i < l.len() {
-            let at_word = i == 0 || !l[i - 1].is_alphanumeric() || !l[i].is_alphanumeric();
-            let hit = if at_word { self.words.get(&low[i]) } else { None }.and_then(|v| {
-                v.iter().find(|w| {
-                    low[i..].starts_with(&w.text)
-                        && low.get(i + w.text.len()).is_none_or(|c| !c.is_alphanumeric() || !w.text[w.text.len() - 1].is_alphanumeric())
-                })
-            });
+            let at_word = boundary(l, i);
+            let hit = if at_word { self.words.get(&low[i]) } else { None }
+                .and_then(|v| v.iter().find(|w| low[i..].starts_with(&w.text) && boundary(&low, i + w.text.len())));
             match hit {
                 Some(w) => {
                     put(&mut out, w.with);
@@ -176,22 +195,34 @@ fn shaped_id(l: &[char]) -> Option<Vec<char>> {
     (end > src.len() + 1).then(|| l[..end].to_vec())
 }
 
-/// A path starts here: a drive, a share, a folder from the root, the home folder or a `%VARIABLE%`.
+/// A path starts here: a drive, a share, a folder from the root or from here, the home folder, a `%VARIABLE%` or a `$VARIABLE`.
 fn path_start(l: &[char], i: usize) -> bool {
     let at = |n: usize| l.get(i + n).copied().unwrap_or(' ');
-    let fresh = i == 0 || !(l[i - 1].is_alphanumeric() || matches!(l[i - 1], '\\' | '/' | '.' | '_' | '<' | '>'));
+    let slash = |c: char| c == '\\' || c == '/';
+    if at(0).is_ascii_alphabetic() && at(1) == ':' && slash(at(2)) && boundary(l, i) {
+        return true;
+    }
+    let fresh = i == 0 || !(joins(l[i - 1]) || matches!(l[i - 1], '\\' | '/' | '.' | '_' | '<' | '>'));
     if !fresh {
         return false;
-    }
-    let slash = |c: char| c == '\\' || c == '/';
-    if at(0).is_ascii_alphabetic() && at(1) == ':' && slash(at(2)) {
-        return true;
     }
     if at(0) == '\\' && at(1) == '\\' && !at(2).is_whitespace() {
         return true;
     }
-    if at(0) == '/' && (at(1).is_alphanumeric() || matches!(at(1), '.' | '_' | '~')) {
+    // `\Device\HarddiskVolume3\...`, `\??\C:\...`; a lone `\n` in quoted text is none
+    if at(0) == '\\' {
+        let n = l[i + 1..].iter().take_while(|c| c.is_alphanumeric() || matches!(**c, '_' | '-' | '?' | '.' | '$')).count();
+        return n > 0 && at(n + 1) == '\\' && !at(n + 2).is_whitespace();
+    }
+    if at(0) == '/' && (at(1).is_alphanumeric() || matches!(at(1), '.' | '_' | '~') || at(1) == '/' && at(2).is_alphanumeric()) {
         return true;
+    }
+    if at(0) == '.' && (slash(at(1)) && !at(2).is_whitespace() || at(1) == '.' && slash(at(2))) {
+        return true;
+    }
+    if at(0) == '$' {
+        let n = l[i + 1..].iter().take_while(|c| c.is_ascii_alphanumeric() || matches!(**c, '_' | '{' | '}' | ':')).count();
+        return n > 1 && slash(at(n + 1));
     }
     if at(0) == '~' && slash(at(1)) {
         return true;
@@ -303,7 +334,7 @@ fn programs(l: &[char]) -> Vec<char> {
     let mut out: Vec<char> = Vec::with_capacity(l.len());
     let mut i = 0;
     while i < l.len() {
-        if l[i] == '.' && starts(l, i, ".exe") && l.get(i + 4).is_none_or(|c| !c.is_alphanumeric()) {
+        if l[i] == '.' && starts(l, i, ".exe") && l.get(i + 4).is_none_or(|c| !joins(*c)) {
             let from = out.iter().rposition(|c| "[](){}\"'`=,;:<>|".contains(*c)).map_or(0, |p| p + 1);
             let from = from + out[from..].iter().take_while(|c| c.is_whitespace()).count();
             let name: String = out[from..].iter().collect::<String>().to_lowercase() + ".exe";
@@ -326,7 +357,7 @@ fn programs(l: &[char]) -> Vec<char> {
 
 /// `token=…`, `Bearer …`: whatever it looks like.
 fn labelled_secrets(l: &[char]) -> Vec<char> {
-    const LABELS: [&str; 15] = [
+    const LABELS: [&str; 24] = [
         "access_token",
         "refresh_token",
         "id_token",
@@ -340,13 +371,23 @@ fn labelled_secrets(l: &[char]) -> Vec<char> {
         "authorization",
         "cookie",
         "ticket",
+        "sessionid",
+        "session_id",
+        "session",
+        "npsso",
+        "pwd",
+        "пароль",
+        "токен",
         "auth",
         "key",
+        "ключ",
+        "sid",
     ];
     let mut out = Vec::with_capacity(l.len());
     let mut i = 0;
     'line: while i < l.len() {
-        if i == 0 || !l[i - 1].is_alphanumeric() {
+        // `accessToken` is a label too
+        if boundary(l, i) || l[i - 1].is_lowercase() && l[i].is_uppercase() {
             if starts(l, i, "bearer ") || starts(l, i, "basic ") {
                 put(&mut out, "<key>");
                 i += l[i..].iter().position(|c| *c == ' ').unwrap_or(0) + 1;
@@ -357,16 +398,27 @@ fn labelled_secrets(l: &[char]) -> Vec<char> {
                 if !starts(l, i, label) {
                     continue;
                 }
-                let mut k = i + label.len();
-                k += l[k..].iter().take_while(|c| **c == '"').count();
+                let mut k = i + label.chars().count();
+                let quotes = |c: &&char| matches!(**c, '"' | '\'' | '\\');
+                k += l[k..].iter().take_while(quotes).count();
                 match l.get(k) {
                     Some('=') => k += 1,
                     // "key: not found" is a sentence, "token: x" is not worth the risk
-                    Some(':') if label != "key" && label != "auth" => k += 1,
+                    Some(':') if !["key", "auth", "ключ", "session", "sid"].contains(&label) => k += 1,
                     _ => continue,
                 }
-                k += l[k..].iter().take_while(|c| matches!(**c, ' ' | '"')).count();
-                let n = l[k..].iter().take_while(|c| !c.is_whitespace() && !"\"&,;".contains(**c)).count();
+                k += l[k..].iter().take_while(|c| **c == ' ').count();
+                let open = k;
+                k += l[k..].iter().take_while(quotes).count();
+                let n = if label == "cookie" {
+                    // every pair of the header is one
+                    l.len() - k
+                } else if k > open {
+                    // what stands in quotes may hold anything
+                    l[k..].iter().take_while(|c| **c != l[k - 1]).count()
+                } else {
+                    l[k..].iter().take_while(|c| !c.is_whitespace() && !"\"&,;".contains(**c)).count()
+                };
                 if n > 0 && !starts(l, k, "bearer") && !starts(l, k, "basic") {
                     out.extend(&l[i..k]);
                     put(&mut out, "<key>");
@@ -402,13 +454,18 @@ fn shapes(l: &[char]) -> Vec<char> {
             }
             // a key inside a longer run: "sid:76561198000000000"
             None => {
-                let mut rest = run.as_str();
+                let mut rest = core;
                 while let Some(p) = rest.find([':', '=', '.']) {
                     put(&mut out, shape(&rest[..p]).unwrap_or(&rest[..p]));
                     put(&mut out, &rest[p..p + 1]);
                     rest = &rest[p + 1..];
+                    // "ip=192.168.1.5": whole again without the word before it
+                    if shape(rest).is_some() {
+                        break;
+                    }
                 }
                 put(&mut out, shape(rest).unwrap_or(rest));
+                put(&mut out, &run[core.len()..]);
             }
         }
         i = end;
@@ -430,8 +487,10 @@ fn shape(s: &str) -> Option<&'static str> {
         return Some("<number>");
     }
     let host = s.split(':').next().unwrap_or(s);
+    let v6 = s.split('%').next().unwrap_or(s);
+    let colons = v6.matches(':').count();
     if host.split('.').count() == 4 && host.split('.').all(|p| p.parse::<u8>().is_ok())
-        || s.matches(':').count() >= 4 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b':')
+        || (colons >= 4 || colons >= 2 && v6.contains("::") && v6.len() > 4) && v6.bytes().all(|b| b.is_ascii_hexdigit() || b == b':')
     {
         return Some("<address>");
     }
@@ -440,6 +499,14 @@ fn shape(s: &str) -> Option<&'static str> {
     }
     if s.contains([':', '.']) {
         return None;
+    }
+    // a product key: ABCDE-FGHIJ-12345
+    let groups: Vec<&str> = s.split('-').collect();
+    if groups.len() >= 3
+        && (4..=6).contains(&groups[0].len())
+        && groups.iter().all(|g| g.len() == groups[0].len() && g.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()))
+    {
+        return Some("<key>");
     }
     let digits = s.bytes().any(|b| b.is_ascii_digit());
     let hex = s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
@@ -579,6 +646,150 @@ mod tests {
         ] {
             assert_eq!(s.line(l), l);
         }
+    }
+
+    #[test]
+    fn nothing_hides_in_other_alphabets_or_other_forms() {
+        let mut s = Scrubber::new(Known {
+            games: ["原神", "ペルソナ5", "검은사막", "Baldur's Gate 3", "Сёстры", "Half-Life"].map(String::from).to_vec(),
+            people: vec!["太郎".into()],
+            ids: vec!["steam:570".into()],
+            ..Default::default()
+        });
+        for (line, gone) in [
+            ("原神を起動しました", "原神"),
+            ("ゲーム「ペルソナ5」を太郎が開始", "ペルソナ"),
+            ("起動ペルソナ5失敗", "ペルソナ"),
+            ("太郎さんのPC", "太郎"),
+            ("검은사막을 시작", "검은사막"),
+            ("ゲームsteam:570を起動", "570"),
+            (r"ファイルC:\Users\taro\秘密.txtに書けません", "taro"),
+            (r"<C:\Users\taro\x>", "taro"),
+            ("保存先/home/taro/x", "taro"),
+            ("秘密のゲーム.exeを開始", "秘密"),
+            ("パスワード password=秘密abc", "秘密"),
+            ("Baldur’s Gate 3 started", "gate"),
+            ("Сестры: запуск", "сестры"),
+            ("HALF–LIFE", "half"),
+            ("Baldur's\u{a0}Gate\u{a0}3", "gate"),
+            ("ip=192.168.1.5", "192.168"),
+            ("peer:192.168.1.5:445 closed", "192.168"),
+            ("адрес:10.0.0.7.", "10.0"),
+            ("peer fe80::1c2b:3d4e%12 closed", "1c2b"),
+            ("listen [2001:db8::1]:47990", "2001"),
+            ("$HOME/Games/Secret Game", "secret"),
+            (r"$env:USERPROFILE\Games\Secret", "secret"),
+            ("//nas/share/Secret", "nas"),
+            (r"open \Device\HarddiskVolume3\Users\taro\a b", "taro"),
+            (r"open \??\C:\Users\taro\a b", "taro"),
+            (r"..\Games\Secret Game", "secret"),
+            ("Cookie: a=b; sid2=qq11; c=zz22", "zz22"),
+            (r#"{"password":"hunter2 with space","x":1}"#, "space"),
+            (r#"body "{\"password\":\"hunter2 with space\"}""#, "hunter2"),
+            ("accessToken=short7 refreshToken: short7", "short7"),
+            ("sessionid=short7", "short7"),
+            ("пароль: hunter2", "hunter2"),
+            ("Токен=hunter2", "hunter2"),
+            ("redeemed ABCDE-FGHIJ-12345 now", "fghij"),
+        ] {
+            let out = s.line(line);
+            assert!(!out.to_lowercase().contains(gone), "{line:?} -> {out:?}");
+        }
+        // and what is around it stays
+        assert_eq!(s.line("原神を起動しました"), "<game>を起動しました");
+        assert_eq!(s.line("ip=192.168.1.5, port 445"), "ip=<address>, port 445");
+        for l in [
+            "at 12:34:56 on 2026-12-23",
+            "std::fs failed: (os error 5)",
+            "a \\n b",
+            "Half-measures",
+            "exit code: 5",
+            "1.2.3 -> 1.2.4",
+            "key: not found",
+            "session: 3 games",
+        ] {
+            assert_eq!(s.line(l), l);
+        }
+    }
+
+    /// Pieces of everything above in any order: no panic, no known name gets through, and a long log does not keep the user waiting.
+    #[test]
+    fn any_mixture_is_survived_and_quick() {
+        const PIECES: [&str; 40] = [
+            "DOOM Eternal",
+            " ",
+            "\\",
+            "/",
+            ":",
+            ".exe",
+            "steam:",
+            "782330",
+            "\"",
+            "'",
+            "=",
+            "token",
+            "Ivan",
+            "原神",
+            "C:\\",
+            "://",
+            "http",
+            "%",
+            "$",
+            "{",
+            "[",
+            "](",
+            "@",
+            ".",
+            "..",
+            "::",
+            "a",
+            "İ",
+            "ß",
+            "é",
+            "\u{301}",
+            "🎮",
+            "\t",
+            "bearer ",
+            "cookie:",
+            " window in front: ",
+            "game processes: [",
+            " window wants the user (",
+            "): ",
+            "x.rs:1:",
+        ];
+        let mut k = known();
+        k.games.extend((0..3000).map(|i| format!("Some long title of a game number {i}")));
+        k.ids.extend((0..3000).map(|i| format!("steam:{}", 1_000_000 + i)));
+        let mut s = Scrubber::new(k);
+        let mut seed = 7u32;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as usize % n
+        };
+        for _ in 0..4000 {
+            let line: String = (0..1 + next(14)).map(|_| PIECES[next(PIECES.len())]).collect();
+            let out = s.line(&(line.clone() + " | DOOM Eternal | Ivan"));
+            assert!(!out.contains("| DOOM") && !out.contains("| Ivan"), "{line:?} -> {out:?}");
+        }
+        let began = std::time::Instant::now();
+        for long in [
+            "a.".repeat(100_000),
+            "steam.exe ".repeat(20_000),
+            "a:".repeat(100_000),
+            "C:\\x ".repeat(50_000),
+            "steam:1 ".repeat(20_000),
+            "Some long title ".repeat(9000),
+        ] {
+            assert!(s.line(&long).chars().count() < 10_000);
+        }
+        let log = "[    16 ms] play steam:1000005: starting Some long title of a game number 5 -> failed: C:\\Games\\x.exe (os error 5)\n".repeat(3000);
+        assert!(!s.text(&log).contains("long title"));
+        let took = began.elapsed().as_secs_f32();
+        assert!(took < 20.0, "{took} s in a build without optimisation");
+        println!("{took} s");
+        // a name that the end of a long line cut in two
+        let torn = "x ".repeat(LONGEST / 2 - 4) + "DOOM Eternal";
+        assert!(!s.line(&torn).contains("DOOM"));
     }
 
     #[test]
