@@ -26,6 +26,7 @@ is on; and when you open the game's page.
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
 | "Mods" of a Steam game with Workshop items, when you open that page; the answer is kept for two weeks | `api.steampowered.com` | numbers of the Workshop items |
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
+| "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `*.steamstatic.com` (pictures inside the notes) | app number |
 | macOS: "On Mac" label | `www.protondb.com` | app number |
 | Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist and, once a week, of up to 30 games you played most (to choose discounts; hidden games excluded), search text, title |
 | Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |

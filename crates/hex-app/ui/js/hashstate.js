@@ -46,6 +46,7 @@ export function applyHash() {
     }
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page', pageInfo: flag('info') != null });   // &info: its second screen
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage, add &keys=... to walk it
+    if (flag('news') != null && g) setTimeout(() => import('./views/patchnotes.js').then((m) => m.openFor(g.id, +flag('news') || 0)), 250);   // &news[=<n>]: the update notes, the n-th post (mocknews.js)
     if (flag('artedit') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/artedit.js').then((m) => m.openArtEdit(g.id)); }, 1100);   // &artedit
     if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves
     if (flag('mods') != null && g) setTimeout(() => import('./views/mods.js').then((m) => m.openMods(g.id)), 1100);   // &mods[=<what>] (mockmods.js)

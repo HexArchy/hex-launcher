@@ -31,6 +31,7 @@ mod macpads;
 mod mcp;
 mod media;
 mod mods;
+mod news;
 mod notify;
 mod platform;
 mod prepare;
@@ -634,6 +635,8 @@ fn main() {
             commands::game_process_count,
             details::get_game_details,
             details::get_game_reviews,
+            news::get_game_news,
+            news::game_updated_since,
             details::get_store_size,
             details::open_external,
             launchopts::get_launch_options,

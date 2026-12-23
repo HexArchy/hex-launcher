@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 /// How long the front page goes on asking for its smaller parts.
 const FRONT_PATIENCE: Duration = Duration::from_secs(15);
 
+/// Fewer similar games than this are no row.
+const MIN_ROW: usize = 4;
+
 fn lang_ok(l: &str) -> bool {
     matches!(l, "ru" | "en")
 }
@@ -43,6 +46,7 @@ impl ShopService {
             .map(|r| steam::to_price(r, ctx, at, stale));
         let mut item = steam_item(g.id, &g.name, price, owned, wl.contains(&key));
         item.free = g.free && !g.coming_soon && item.price.is_none();
+        item.release_by = g.release_by.clone();
         if let Some(u) = catalog::tile_image(&g.art) {
             item.image = Some(u.clone());
         }
@@ -212,6 +216,7 @@ impl ShopService {
             score_count: g.score_count,
             release_at: g.release_at,
             release_text: if g.release_at.is_none() { g.release_text.clone() } else { None },
+            release_by: g.release_by.clone(),
             coming_soon: g.coming_soon,
             ru: RuSupport { interface: g.ru_interface, voice: g.ru_voice, subtitles: g.ru_subs },
             languages,
@@ -254,36 +259,35 @@ impl ShopService {
                 it.free = true;
                 it
             });
-            // similar: the game's own two most telling tags, then one if that is too narrow
             let info = catalog::game_info(ctx, appid, &region, lang, true).value;
-            let tags = info.as_ref().map(catalog::similar_tags).unwrap_or_default();
-            let mut similar: Vec<CatalogItem> = Vec::new();
             let hidden = |g: &RawGame| g.id == appid || wl.is_ignored(&format!("steam:{}", g.id)) || owned.check(&format!("steam:{}", g.id), &g.name).owned;
-            for n in [2usize, 1] {
-                if tags.len() < n || (n == 1 && tags.len() == 1 && !similar.is_empty()) {
-                    continue;
-                }
-                let q = CatalogQuery { tags: tags.iter().copied().take(n).collect(), lang: lang.to_string(), ..Default::default() };
-                let p = catalog::page(ctx, &q, &region, true, &hidden);
-                similar = p.games.iter().take(12).map(|g| self.catalog_item(ctx, g, owned, &wl, p.fetched_at, p.stale)).collect();
-                if similar.len() >= 4 {
-                    break;
-                }
-            }
-            // more of the same developer: its other games, without this one, the hidden ones and those already among the similar
+            let row = |v: Vec<RawGame>| -> Vec<CatalogItem> { v.iter().map(|g| self.catalog_item(ctx, g, owned, &wl, ctx.now, false)).collect() };
+            // the makers' other games have a row of their own and are left out of the similar ones
             let developer = info.as_ref().and_then(|g| g.developers.first().cloned()).filter(|d| !d.trim().is_empty());
-            let mut by_developer: Vec<CatalogItem> = Vec::new();
-            if let Some(dev) = developer.as_deref() {
-                let ids: Vec<u32> =
-                    catalog::developer_ids(ctx, dev, &region, true).value.unwrap_or_default().into_iter().filter(|id| *id != appid).take(16).collect();
-                let in_similar: std::collections::HashSet<String> = similar.iter().map(|c| c.item.key.clone()).collect();
-                by_developer = catalog::games_by_id(ctx, &ids, &region, lang, true)
-                    .iter()
-                    .filter(|g| !hidden(g) && !in_similar.contains(&format!("steam:{}", g.id)))
-                    .take(12)
-                    .map(|g| self.catalog_item(ctx, g, owned, &wl, ctx.now, false))
-                    .collect();
+            let makers: Vec<u32> = developer.as_deref().and_then(|d| catalog::developer_ids(ctx, d, &region, true).value).unwrap_or_default();
+            let wanted: Vec<u32> = makers.iter().copied().filter(|id| *id != appid).take(25).collect();
+            let mut games = if wanted.is_empty() { vec![] } else { catalog::games_by_id(ctx, &wanted, &region, lang, true) };
+            games.retain(|g| !hidden(g));
+            let by_developer = row(catalog::rank_makers(info.as_ref(), games));
+            // similar: what shares two of the game's three most telling tags, put in order by all of them
+            let tags = info.as_ref().map(catalog::similar_tags).unwrap_or_default();
+            let pairs: Vec<Vec<u32>> = match tags[..] {
+                [a, b, c] => vec![vec![a, b], vec![a, c], vec![b, c]],
+                [] => vec![],
+                _ => vec![tags],
+            };
+            let mut found: Vec<RawGame> = Vec::new();
+            for tags in pairs {
+                let q = CatalogQuery { tags, lang: lang.to_string(), ..Default::default() };
+                for g in catalog::page(ctx, &q, &region, true, &hidden).games {
+                    if !makers.contains(&g.id) && !found.iter().any(|f| f.id == g.id) {
+                        found.push(g);
+                    }
+                }
             }
+            let best = info.as_ref().map(|g| catalog::rank_similar(g, found)).unwrap_or_default();
+            // one or two leftovers say more about the search than about the game
+            let similar = if best.len() < MIN_ROW { vec![] } else { row(best) };
             let offline = ids.value.is_none() && info.is_none() && similar.is_empty();
             let developer = developer.filter(|_| !by_developer.is_empty());
             Related { dlc, demo, similar, by_developer, developer, offline }
