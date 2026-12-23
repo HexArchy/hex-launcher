@@ -492,7 +492,11 @@ impl LibrarySource for XboxSource {
     /// The Xbox app; without it the Microsoft Store, which its games came from.
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
         let Some(app) = xbox_app() else {
-            return if cfg!(windows) { Ok(packages::shell_cmd("ms-windows-store://home")) } else { Err(SourceError::NotInstalled) };
+            return if hex_platform::Os::current() == hex_platform::Os::Windows {
+                Ok(packages::shell_cmd("ms-windows-store://home"))
+            } else {
+                Err(SourceError::NotInstalled)
+            };
         };
         Ok(packages::shell_cmd(format!(r"shell:AppsFolder\{XBOX_APP}!{app}")))
     }
