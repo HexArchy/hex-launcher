@@ -173,6 +173,7 @@ export const api = {
   syncChoose: (path, title) => call('sync_choose', { path, title }),
   syncEnable: (on) => call('sync_enable', { on }),
   syncNow: () => call('sync_now'),
+  syncBackups: (on) => call('sync_backups', { on }),
   backupRestore: (name, parts, replace) => call('backup_restore', { name, parts, replace }),
   listWallpapers: () => call('list_wallpapers'),
   openWallpapersFolder: () => call('open_wallpapers_folder'),

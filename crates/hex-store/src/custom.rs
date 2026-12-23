@@ -66,7 +66,8 @@ pub fn is_valid_def(def: &serde_json::Value) -> bool {
             rooted
                 && !net(&d.target)
                 && !d.cwd.as_deref().is_some_and(net)
-                && (low.ends_with(".exe") || low.ends_with(".app"))
+                // what starts a game on another system may have any name; here it is only shown until the user picks the own file
+                && (away || low.ends_with(".exe") || low.ends_with(".app"))
                 && !is_interpreter(Path::new(&d.target))
                 && (d.args.is_empty() || !is_system_program(&d.target))
         }

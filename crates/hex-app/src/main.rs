@@ -44,6 +44,7 @@ mod steamswitch;
 mod storage;
 mod suggest;
 mod sync;
+mod syncfolder;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -588,6 +589,7 @@ fn main() {
             sync::sync_choose,
             sync::sync_enable,
             sync::sync_now,
+            sync::sync_backups,
             sysmod::list_wallpapers,
             sysmod::open_wallpapers_folder,
             sysmod::notes_list,

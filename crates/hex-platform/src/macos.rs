@@ -82,6 +82,9 @@ impl CloudFolders for MacClouds {
     fn system_cloud(&self) -> Option<&'static str> {
         Some("iCloud Drive")
     }
+    fn may_look(&self) -> bool {
+        false
+    }
     fn find(&self) -> Vec<CloudFolder> {
         clouds::find(Os::Macos, &Sources { folders: MacFolders.known(), ..Default::default() })
     }
