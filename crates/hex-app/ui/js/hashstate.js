@@ -42,7 +42,7 @@ export function applyHash() {
         set({ focusId: x.id, lastGameId: x.id });
       });
     }
-    if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
+    if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page', pageInfo: flag('info') != null });   // &info: its second screen
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage, add &keys=... to walk it
     if (flag('artedit') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/artedit.js').then((m) => m.openArtEdit(g.id)); }, 1100);   // &artedit
     if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves

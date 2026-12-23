@@ -145,6 +145,12 @@ export function mountLibrary(root) {
     filtN.textContent = String(n);
     filtN.hidden = !n;
     dropReset.hidden = !n;
+    fitChip();
+  }
+  /** With large text there may be room for a few letters only: then the chip is just its ×, the number beside it says the rest. */
+  function fitChip() {
+    dropReset.classList.remove('bare');
+    if (!dropReset.hidden && chipT.clientWidth < chipT.scrollWidth * 0.6) dropReset.classList.add('bare');
   }
 
   function focusIndex(i, scrollTo = true) {
@@ -211,6 +217,7 @@ export function mountLibrary(root) {
     }
   });
   paintHead(); paintSelect();
+  new ResizeObserver(fitChip).observe(normal[0]);   // the tabs grow with the text size and the window
   if (state.screen === 'library') rebuild(false); else stale = true;
 
   return {

@@ -173,7 +173,8 @@ export function mountHome(root) {
       const j = state.homeJump;
       set({ homeJump: null });
       if (j.startsWith('rows:')) openRows(j.slice(5)); else if (state.screen === 'home') showHero(j);
-    }
+      if (state.pageOver && state.pageOver.on === 'home') state.pageOver.focus = state.focusId;
+    } else if (keys.has('focusId') && state.pageOver && 'focus' in state.pageOver && state.pageOver.focus !== state.focusId) state.pageOver = null;   // moved on: Back is Home's own again
     if (state.homeMove && ((keys.has('screen') && state.screen !== 'home') || (keys.has('overlay') && state.overlay))) endPinMove();
     if (keys.has('homeRows')) paintMode();
     if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) refreshRows();

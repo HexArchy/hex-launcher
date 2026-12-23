@@ -54,7 +54,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   scroller.addEventListener('wheel', manual, { passive: true });
   scroller.addEventListener('pointerdown', manual, { passive: true });
 
-  let cur = null, token = 0, pos = null, active = false;
+  let cur = null, token = 0, pos = null, active = false, fold = null;   // fold: shows the short description again
   // the trophies changed (a session ended, a scan step): ask again
   subscribe((keys) => {
     if (keys.has('libVer') && active && cur) loadSessions(cur, token);   // a session of this game may have ended
@@ -117,6 +117,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const s = by.about;
     s.el.textContent = '';
     s.btns = [];
+    fold = null;
     const short = d.shortDescription || d.about[0] || '';
     const parts = [heading(t('det.about'))];
     if (short) parts.push(h('p', { class: 'pshort' }, short));
@@ -128,9 +129,10 @@ export function createDetails({ onUp, onOpenItem = null }) {
       const full = h('div', { class: 'pfull' }, rest.map((p) => h('p', null, p)));
       full.hidden = true;
       const tg = card('ptoggle', t('det.full'));
+      const show = (on) => { full.hidden = !on; tg.textContent = t(on ? 'det.short' : 'det.full'); };
+      fold = () => show(false);
       register(s, tg, () => {
-        full.hidden = !full.hidden;
-        tg.textContent = full.hidden ? t('det.full') : t('det.short');
+        show(full.hidden);
         requestAnimationFrame(() => pos && focusAt(pos.key, pos.c));
       });
       parts.push(full, h('div', { class: 'ptoggle-row' }, tg));
@@ -165,7 +167,11 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.btns = [];
     if (!d.screenshots.length) return;
     const row = prow();
-    d.screenshots.forEach((sh, i) => row.append(register(s, card('pshot', thumb(sh.thumb)), () => viewer.open('image', d.screenshots, i))));
+    d.screenshots.forEach((sh, i) => {
+      const b = card('pshot', thumb(sh.thumb));
+      b.setAttribute('aria-label', t('det.shotN', { i: i + 1, n: d.screenshots.length }));   // a picture says nothing to a screen reader
+      row.append(register(s, b, () => viewer.open('image', d.screenshots, i)));
+    });
     s.el.append(heading(t('det.screens')), row);
   }
 
@@ -400,6 +406,9 @@ export function createDetails({ onUp, onOpenItem = null }) {
     active = false;
     viewer.close();
     clearFocus();
+    // the next visit starts as the first one did
+    if (fold) fold();
+    by.reviews.el.querySelectorAll('.rcard.open').forEach((b) => b.classList.remove('open'));
   }
   // the tile of row s whose centre is closest to the focused one on screen; rows differ in tile width and scroll position
   function nearest(s) {

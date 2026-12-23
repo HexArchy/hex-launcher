@@ -25,7 +25,7 @@ const ru = {
   'det.loading': 'Загружаю данные об игре...', 'det.noData': 'Нет данных об этой игре', 'det.fail': 'Не удалось загрузить данные об игре',
   'det.noDataHint': 'Магазины не дали описания и скриншотов. Играть это не мешает: игра запускается как обычно',
   'det.about': 'Описание', 'det.srcWiki': 'Источник: Википедия и Викиданные (CC BY-SA)', 'det.srcRiot': 'Источник: официальный сайт Riot Games', 'det.srcEpic': 'Источник: магазин Epic Games', 'det.srcGog': 'Источник: каталог GOG', 'det.enOnlyStore': 'В магазине это описание есть только на английском', 'det.enOnlyWiki': 'Статьи на русском нет: описание из английской Википедии', 'det.enOnly': 'В Steam это описание есть только на английском', 'det.full': 'Показать полностью', 'det.short': 'Свернуть', 'det.developer': 'Разработчик', 'det.publisher': 'Издатель',
-  'det.release': 'Дата выхода', 'det.genres': 'Жанры', 'det.trailers': 'Трейлеры', 'det.screens': 'Скриншоты', 'det.reviews': 'Обзоры',
+  'det.release': 'Дата выхода', 'det.genres': 'Жанры', 'det.trailers': 'Трейлеры', 'det.screens': 'Скриншоты', 'det.shotN': 'Скриншот {i} из {n}', 'det.reviews': 'Обзоры',
   'det.score.1': 'Крайне отрицательные', 'det.score.2': 'Очень отрицательные', 'det.score.3': 'Отрицательные', 'det.score.4': 'В основном отрицательные', 'det.score.5': 'Смешанные', 'det.score.6': 'В основном положительные', 'det.score.7': 'Положительные', 'det.score.8': 'Очень положительные', 'det.score.9': 'Крайне положительные',
   'det.positive': '{p}% положительных', 'det.total': 'всего {n}', 'det.hours': '{h} ч в игре', 'det.up': 'Рекомендует', 'det.down': 'Не рекомендует',
   'det.mute': 'Включить звук', 'det.unmute': 'Выключить звук', 'det.volume': 'Громкость', 'det.close': 'Закрыть', 'det.play': 'Воспроизвести', 'det.pause': 'Пауза', 'det.openInBrowser': 'Открыть в браузере', 'det.noPlay': 'Встроенный плеер не смог воспроизвести этот трейлер.', 'det.noReviews': 'Обзоров пока нет', 'det.openBrowser': 'Открываю трейлер в браузере',
@@ -89,7 +89,7 @@ const ru = {
   // search
   'search.placeholder': 'Поиск игр', 'search.hint': 'Начните вводить название. На геймпаде A открывает экранную клавиатуру.', 'search.recent': 'Недавние игры', 'search.none': 'Ничего не найдено', 'search.noneHint': 'Проверьте написание или поищите в каталоге магазина', 'search.openCatalog': 'Открыть каталог магазина',
   // settings
-  'set.title': 'Настройки', 'set.back': 'Назад', 'set.on': 'Вкл', 'set.off': 'Выкл',
+  'set.title': 'Настройки', 'set.loadFail': 'Не удалось загрузить данные этой страницы.', 'set.n.fail': 'Не удалось загрузить уведомления.', 'set.back': 'Назад', 'set.on': 'Вкл', 'set.off': 'Выкл',
   'set.cat.launchers': 'Лаунчеры', 'set.cat.pictures': 'Оформление', 'set.cat.language': 'Язык', 'set.cat.window': 'Окно и запуск',
   'set.cat.library': 'Библиотека', 'set.cat.setup': 'Мастер настройки', 'set.cat.quit': 'Выйти из Hex Launcher',
   'set.sec.games': 'Игры и магазины', 'set.sec.look': 'Вид и управление', 'set.sec.activity': 'Активность', 'set.sec.extra': 'Дополнительно', 'set.sec.app': 'Hex Launcher',
@@ -411,7 +411,7 @@ const ru = {
   'note.folder': 'Новая игра в вашей папке: {title}', 'note.folderMore': 'Новые игры в вашей папке: {title} и ещё {n}',
   'ap.title': 'Картинки игры', 'ap.searching': 'Ищем…', 'ap.intro': 'Выберите игру, чьи картинки показывать', 'ap.none': 'По запросу «{q}» ничего не найдено', 'ap.offline': 'Нет сети. Попробуйте позже',
   'ap.other': 'Искать другое название', 'ap.searchTitle': 'Поиск картинок', 'ap.searchHint': 'Название игры, как в Steam', 'ap.search': 'Искать', 'ap.clear': 'Убрать картинки Steam',
-  'ap.linked': 'Картинки подобраны', 'ap.set': 'Картинки: {name}', 'ap.cleared': 'Картинки убраны', 'ap.fail': 'Не удалось',
+  'ap.linked': 'Картинки подобраны', 'ap.set': 'Картинки: {name}', 'ap.cleared': 'Картинки убраны', 'ap.fail': 'Не удалось', 'ap.loadFail': 'Не удалось найти картинки',
   'hint.section': 'Раздел',
   // details screen extras
   'det.pcgw': 'Сохранения и настройки (PCGamingWiki)', 'pcgw.saves': 'Сохранения', 'pcgw.cloud': 'Облачные сохранения', 'pcgw.hdr': 'HDR', 'pcgw.ultrawide': 'Ультраширокий экран',
@@ -589,7 +589,7 @@ const ru = {
   'addon.dev.pack': 'Собрать файл .hexaddon', 'addon.dev.packed': 'Готово: {p}', 'addon.dev.unlink': 'Убрать из Hex', 'addon.dev.unlinkAsk': 'Убрать «{n}»? Ваша папка останется', 'addon.dev.fail': 'Не получилось: {e}',
   'addon.exe.none': 'Без папки дополнение ничего не запустит', 'addon.exe.rootHint': 'Нажмите, чтобы убрать',
   'addon.exe.addTitle': 'Папка с программами', 'addon.exe.addHint': 'Дополнение сможет запускать только программы из этой папки', 'addon.exe.bad': 'Эта папка не подходит',
-  'cp.sec': 'Копии', 'cp.row': 'Копии игры', 'cp.rowHint': 'Из какого магазина запускать', 'cp.title': 'Копии игры', 'cp.intro': 'Кнопка «Играть» запускает отмеченную копию',
+  'cp.row': 'Копии игры', 'cp.rowHint': 'Из какого магазина запускать', 'cp.title': 'Копии игры', 'cp.intro': 'Кнопка «Играть» запускает отмеченную копию',
   'cp.installed': 'Установлена', 'cp.notInstalled': 'Не установлена', 'cp.viaHex': '{t} через Hex', 'cp.instead': 'пока запускается копия {store}',
   'cp.set': 'Теперь запускается копия {store}', 'cp.setLater': 'Копия {store} будет запускаться, когда вы её установите', 'cp.auto': 'Выбирать автоматически', 'cp.autoSet': 'Hex снова выбирает копию сам',
   'cp.once': 'Запустить эту копию один раз', 'cp.install': 'Установить эту копию', 'cp.separate': 'Показать отдельной игрой', 'cp.separated': '«{t}» теперь отдельная игра',
@@ -646,7 +646,7 @@ const en = {
   'det.loading': 'Loading game data...', 'det.noData': 'No data for this game', 'det.fail': 'Could not load game data',
   'det.noDataHint': 'The stores gave no description or screenshots. The game still starts as usual',
   'det.about': 'About', 'det.srcWiki': 'Source: Wikipedia and Wikidata (CC BY-SA)', 'det.srcRiot': 'Source: the official Riot Games site', 'det.srcEpic': 'Source: the Epic Games Store', 'det.srcGog': 'Source: the GOG catalogue', 'det.enOnlyStore': 'This description is English only in the store', 'det.enOnlyWiki': 'There is no article in this language: the text is from the English Wikipedia', 'det.enOnly': 'This description is English only in Steam', 'det.full': 'Show full text', 'det.short': 'Collapse', 'det.developer': 'Developer', 'det.publisher': 'Publisher',
-  'det.release': 'Release date', 'det.genres': 'Genres', 'det.trailers': 'Trailers', 'det.screens': 'Screenshots', 'det.reviews': 'Reviews',
+  'det.release': 'Release date', 'det.genres': 'Genres', 'det.trailers': 'Trailers', 'det.screens': 'Screenshots', 'det.shotN': 'Screenshot {i} of {n}', 'det.reviews': 'Reviews',
   'det.score.1': 'Overwhelmingly Negative', 'det.score.2': 'Very Negative', 'det.score.3': 'Negative', 'det.score.4': 'Mostly Negative', 'det.score.5': 'Mixed', 'det.score.6': 'Mostly Positive', 'det.score.7': 'Positive', 'det.score.8': 'Very Positive', 'det.score.9': 'Overwhelmingly Positive',
   'det.positive': '{p}% positive', 'det.total': '{n} in total', 'det.hours': '{h} h played', 'det.up': 'Recommended', 'det.down': 'Not recommended',
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.volume': 'Volume', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.', 'det.noReviews': 'No reviews yet', 'det.openBrowser': 'Opening the trailer in your browser',
@@ -704,7 +704,7 @@ const en = {
   'set.h.col': 'Collection', 'set.h.empty': 'Nothing here yet', 'set.h.moving': 'Arrows move it, Enter or B when done',
   'set.h.noRows': 'Your collections and add-on rows will appear here. To make a collection, open a game\'s menu and choose "Status and collections".', 'set.h.reset': 'Restore the default rows and order', 'set.h.move': 'Move',
   'search.placeholder': 'Search games', 'search.hint': 'Start typing a title. On a gamepad, A opens the on-screen keyboard.', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneHint': 'Check the spelling or look in the store catalogue', 'search.openCatalog': 'Open the store catalog',
-  'set.title': 'Settings', 'set.back': 'Back', 'set.on': 'On', 'set.off': 'Off',
+  'set.title': 'Settings', 'set.loadFail': 'Could not load the data of this page.', 'set.n.fail': 'Could not load the notifications.', 'set.back': 'Back', 'set.on': 'On', 'set.off': 'Off',
   'set.cat.launchers': 'Launchers', 'set.cat.pictures': 'Look and pictures', 'set.cat.language': 'Language', 'set.cat.window': 'Window and startup',
   'set.cat.library': 'Library', 'set.cat.setup': 'Setup wizard', 'set.cat.quit': 'Exit Hex Launcher',
   'set.sec.games': 'Games and stores', 'set.sec.look': 'Look and controls', 'set.sec.activity': 'Activity', 'set.sec.extra': 'Extras', 'set.sec.app': 'Hex Launcher',
@@ -1023,7 +1023,7 @@ const en = {
   'note.folder': 'New game in your folder: {title}', 'note.folderMore': 'New games in your folder: {title} and {n} more',
   'ap.title': 'Game pictures', 'ap.searching': 'Searching…', 'ap.intro': 'Choose the game whose pictures to show', 'ap.none': 'Nothing found for "{q}"', 'ap.offline': 'No network. Try again later',
   'ap.other': 'Search another name', 'ap.searchTitle': 'Find pictures', 'ap.searchHint': 'The game name as it is on Steam', 'ap.search': 'Search', 'ap.clear': 'Remove Steam pictures',
-  'ap.linked': 'Pictures found', 'ap.set': 'Pictures: {name}', 'ap.cleared': 'Pictures removed', 'ap.fail': 'Failed',
+  'ap.linked': 'Pictures found', 'ap.set': 'Pictures: {name}', 'ap.cleared': 'Pictures removed', 'ap.fail': 'Failed', 'ap.loadFail': 'Could not look for pictures',
   'hint.section': 'Section',
   // details screen extras
   'det.pcgw': 'Saves and settings (PCGamingWiki)', 'pcgw.saves': 'Save files', 'pcgw.cloud': 'Cloud saves', 'pcgw.hdr': 'HDR', 'pcgw.ultrawide': 'Ultrawide',
@@ -1203,7 +1203,7 @@ const en = {
   'addon.exe.addTitle': 'Folder with programs', 'addon.exe.addHint': 'The add-on may start only programs from this folder', 'addon.exe.bad': 'This folder cannot be used',
 
 
-  'cp.sec': 'Copies', 'cp.row': 'Copies of the game', 'cp.rowHint': 'Which store’s copy to start', 'cp.title': 'Copies of the game', 'cp.intro': 'Play starts the marked copy',
+  'cp.row': 'Copies of the game', 'cp.rowHint': 'Which store’s copy to start', 'cp.title': 'Copies of the game', 'cp.intro': 'Play starts the marked copy',
   'cp.installed': 'Installed', 'cp.notInstalled': 'Not installed', 'cp.viaHex': '{t} via Hex', 'cp.instead': 'the {store} copy starts for now',
   'cp.set': 'The {store} copy starts now', 'cp.setLater': 'The {store} copy will start once you install it', 'cp.auto': 'Choose automatically', 'cp.autoSet': 'Hex chooses the copy again',
   'cp.once': 'Play this copy once', 'cp.install': 'Install this copy', 'cp.separate': 'Show as a separate game', 'cp.separated': '“{t}” is a separate game now',

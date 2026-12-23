@@ -46,6 +46,7 @@ const copy = (it) => tell(canCopy ? api.mediaCopy(it.path) : copyInPage(it), 'md
 export function mediaCard(x, card) {
   const clip = isClip(x.path), img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
   const el = card('pshot', img, clip ? h('span', { class: 'mclip' }, ico('play')) : null);
+  el.setAttribute('aria-label', x.path.split(/[\\/]/).pop());
   requestAnimationFrame(() => showThumb(img, { path: x.path, clip }, 640));   // in the page by then: stills are drawn for visible cards only
   return el;
 }
