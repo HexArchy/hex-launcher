@@ -12,7 +12,7 @@ const STUBS = {
   './util.js': 'export const fmtSize = String;',
   './parts/toast.js': 'export const toast = () => {};',
   './parts/menu.js': 'export const openMenu = () => {};',
-  './addons.js': 'const x = globalThis.hexStub; export const invoke = (...a) => x.invoke(...a); export const loc = (s) => s; export const addonById = () => x.addon; export const hasPerm = () => true; export const assetUrl = () => ""; export const openTarget = () => {}; export const refreshContent = () => {}; export const note = () => {};',
+  './addons.js': 'const x = globalThis.hexStub; export const invoke = (...a) => x.invoke(...a); export const loc = (s) => s; export const addonById = () => x.addon; export const hasPerm = () => true; export const assetUrl = () => ""; export const follow = () => {}; export const speaker = (s) => s; export const whyNot = () => ""; export const refreshContent = () => {}; export const note = () => {};',
   './addonevents.js': 'export const emitAddonEvent = () => {};',
 };
 registerHooks({

@@ -256,8 +256,8 @@ export function registerHomeRows(list) { extraRows.push(list); }
 const extraDefs = () => extraRows.flatMap((f) => { try { return f() || []; } catch (e) { console.error(e); return []; } });
 export const extraRow = (id) => extraDefs().find((r) => r.id === id) || null;
 export const isColRow = (id) => id.startsWith('col:');
-/** An addon's home section (`addon:<id>:<section>`); its store deals live in the same map but are not Home rows. */
-export const isAddonRow = (id) => id.startsWith('addon:') && !id.includes(':store:');
+/** A row of an addon: a home section (`addon:<id>:<section>`) or the deals of a store source (`addon:<id>:store:<source>`). */
+export const isAddonRow = (id) => id.startsWith('addon:');
 
 export const smartById = (id) => state.smart.find((s) => s.id === id) || null;
 const ruleCtx = () => ({ genres: state.genres, hours: state.hours, now: Date.now() / 1000 });

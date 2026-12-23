@@ -365,7 +365,6 @@ export const api = {
   addonsDevLog: (id, after) => call('addons_dev_log', { id, after: after || 0 }),
   addonsDevLogClear: (id) => call('addons_dev_log_clear', { id }),
   addonsDevNote: (id, level, text) => call('addons_dev_note', { id, level, text }),
-  addonsCheckUpdates: () => call('addons_check_updates'),   // hidden: only with HEX_ADDONS_REGISTRY set
 };
 
 /** Subscribe to a backend event by name (for one that has no function of its own here). Returns Promise<unlisten>. */

@@ -9,7 +9,7 @@ import { lang, t } from './i18n.js';
 import { fmtSize } from './util.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
-import { invoke, loc, addonById, hasPerm, assetUrl, openTarget, refreshContent, note } from './addons.js';
+import { invoke, loc, addonById, hasPerm, assetUrl, follow, speaker, whyNot, refreshContent, note } from './addons.js';
 import { emitAddonEvent } from './addonevents.js';
 
 const POLL = 1000;
@@ -165,15 +165,14 @@ export async function storeAction(gameId, action) {
       params.target = target;
     }
     const r = await api.addonsStoreAnswer(a.id, s.id, action, await invoke(a.id, 'store.' + action, params));
-    if (r.toast) toast(loc(a.name) + ' · ' + r.toast);
-    if (r.launch) await openTarget(a.id, r.launch);
+    await follow(a.id, r);
     if (action === 'launch') return;
     if (can(s, 'progress')) { watched.add(key(a.id, s.id)); clearTimeout(timer); timer = 0; tick(); }
     if (action === 'uninstall' || !can(s, 'progress')) refreshContent(a.id);
   } catch (e) {
     console.warn('addon store', action, e && e.message);
     // an error the addon threw is written for the user; a timeout or a refusal of Hex is not
-    toast(e && e.fromAddon ? loc(a.name) + ' · ' + e.message : t('addon.failed'), 5000);
+    toast(e && e.fromAddon ? speaker(a.id) + ' · ' + e.message : whyNot(e), 5000);
   }
 }
 
