@@ -42,15 +42,17 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
 }
 /** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
-export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source) && !launcherMissing(g.source);
+export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra', 'emulators'].includes(g.source) && !launcherMissing(g.source);
 const launcherMissing = (source) => { const l = launcherInfo(source); return !!l && l.installed === false; };
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
 const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPromptOpen();
 
 /** Why the start failed, in plain words; '' when the backend's answer says nothing a player could use. */
+const NO_MODS = /mod setup is not there/;
 function launchReason(e) {
   const s = String(e && e.message || e || '').toLowerCase();
+  if (NO_MODS.test(s)) return t('launch.why.mods');
   if (/not installed/.test(s)) return t('launch.why.launcher');
   if (/os error [23]\b|cannot find|not found|no such file|has no file/.test(s)) return t('launch.why.file');
   if (/os error (5|740|1223)\b|access is denied|elevation|cancell?ed by the user/.test(s)) return t('launch.why.denied');
@@ -64,6 +66,7 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
   const list = [];
+  if (failed && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
   if (hasLauncherApp(g)) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
   list.push({ label: t('bug.report'), run: () => reportBug() });
@@ -140,8 +143,8 @@ export function playCopy(id, copy) {
   if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
-/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. */
-export async function play(id, via = null, copy = null, start = null) {
+/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. `from`: the name of the PC the game runs on (parts/streamplay.js). */
+export async function play(id, via = null, copy = null, start = null, from = '') {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
   const tile = gameById(id), g = copy || tile;
   if (!tile) return;
@@ -161,7 +164,7 @@ export async function play(id, via = null, copy = null, start = null) {
   set({ running: { ...state.running, [id]: 'launching' } });
   trackLaunch(id);
   // the launch screen covers the store windows until the game is in front
-  if (!via) openStage(g, { phase: () => launchPhase(id) });
+  if (!via) openStage(g, { phase: () => launchPhase(id), from });
   try {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;
     const hooks = !!ad && ad.hasLaunchHooks();
@@ -176,6 +179,7 @@ export async function play(id, via = null, copy = null, start = null) {
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     if (e && e.said) { toast(e.said, 6000); return; }
+    if (from) { toast(t('sm.e.failed', { pc: from }), 6000); return; }
     launchHelp(id, true, e, copy);
   }
 }

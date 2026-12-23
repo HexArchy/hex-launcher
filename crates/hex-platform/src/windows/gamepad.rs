@@ -85,8 +85,13 @@ pub(super) fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Device paths of every present HID interface that looks like a Sony one (vendor id 054c in the path): cheap, nothing is opened.
+/// Device paths of every present HID interface that looks like a Sony one (vendor id 054c in the path).
 pub(super) fn sony_paths() -> Vec<String> {
+    hid_paths(&["054c"])
+}
+
+/// Device paths of every present HID interface with one of these (lower case) in its path: cheap, nothing is opened.
+pub(super) fn hid_paths(any: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     // SAFETY: plain SetupAPI enumeration; every out-struct is zeroed with its size set, buffers are sized by the preceding query, and the device set is destroyed.
     unsafe {
@@ -121,7 +126,8 @@ pub(super) fn sony_paths() -> Vec<String> {
                 n += 1;
             }
             let path = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
-            if path.to_ascii_lowercase().contains("054c") {
+            let low = path.to_ascii_lowercase();
+            if any.iter().any(|a| low.contains(a)) {
                 out.push(path);
             }
         }

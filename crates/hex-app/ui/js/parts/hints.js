@@ -28,8 +28,9 @@ export function currentHints() {
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
   if (state.overlay === 'downloads' && !document.querySelector('#downloads .st-row.on')) return [['back', 'hint.back']];
-  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
+  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'mods' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.more']] : []), ['back', 'hint.back']];
+  if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['back', 'hint.back']];
   if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [['move', 'yr.h.page'], ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
   if (state.overlay === 'stats') return [['move', 'hint.section'], ['accept', 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'whatplay') return [['accept', 'hint.select'], ['menu', 'wp.another'], ['back', 'hint.back']];
@@ -56,9 +57,9 @@ export function currentHints() {
 export function mountHints(root) {
   let sig = '';
   const paint = () => {
-    const mode = state.input === 'pad' ? 'pad' : 'kbd', kind = state.padKind;
+    const mode = state.input === 'pad' ? 'pad' : 'kbd', kind = state.padKind, swap = state.padSwap;
     const list = currentHints();
-    const next = mode + (mode === 'pad' ? ':' + kind : '') + '|' + list.map((x) => x.join(':')).join(',');
+    const next = mode + (mode === 'pad' ? ':' + kind + (swap ? '2' : '') : '') + '|' + list.map((x) => x.join(':')).join(',');
     root.hidden = !list.length;
     if (next === sig) return;
     sig = next;

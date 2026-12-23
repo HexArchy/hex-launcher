@@ -8,7 +8,7 @@
 // (sound, timers and memory go with it) and `stage: back` plays the launcher's return.
 import { h, ico } from '../js/dom.js';
 import { lang } from '../js/i18n.js';
-import { padKindOf } from '../js/parts/glyphs.js';
+import { padKindOf } from '../js/padlogic.js';
 
 const MIN_STAGE = 2100;     // ms: the launch screen's first move (recede, push-in, logo lift, loading light) plays out
 const LOAD_LIMIT = 120000;  // ms: a game that is not ready by then failed to start

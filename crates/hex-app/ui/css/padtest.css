@@ -1,0 +1,20 @@
+/* "Try the controller": one drawing in white and grey. Pressed parts get white, nothing else moves. */
+.padtest .pt-pad { position: absolute; left: 50%; top: calc(230 * var(--u)); width: calc(1280 * var(--u)); height: calc(832 * var(--u)); translate: -50% 0; overflow: visible; transition: opacity 240ms ease; }
+.padtest.none .pt-pad { opacity: .3; }
+.pt-pad .body { fill: rgba(255, 255, 255, .06); stroke: rgba(255, 255, 255, .28); stroke-width: 2.5; }
+.pt-pad .k { fill: rgba(255, 255, 255, .1); stroke: rgba(255, 255, 255, .4); stroke-width: 2.5; }
+.pt-pad .k.lit { fill: #fff; stroke: #fff; }
+.pt-pad .sign { fill: none; stroke: rgba(255, 255, 255, .8); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.pt-pad text { fill: rgba(255, 255, 255, .85); font-size: 34px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.pt-pad .lit + .sign { stroke: #0d1016; }
+.pt-pad .lit + text { fill: #0d1016; }
+.pt-pad .fill { fill: #fff; transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); }
+.pt-pad .dead { fill: rgba(255, 255, 255, .1); stroke: rgba(255, 255, 255, .3); stroke-width: 1.5; }
+.pt-pad .lit ~ .dead { fill: rgba(0, 0, 0, .2); }
+.pt-pad .dot { fill: rgba(255, 255, 255, .55); }
+.pt-pad .dot.out { fill: #fff; }
+.pt-pad .lit ~ .dot { fill: #0d1016; }
+.padtest .pt-say { position: absolute; left: 0; right: 0; top: calc(1090 * var(--u)); margin: 0; padding: 0 calc(120 * var(--u)); text-align: center; font-size: calc(36 * var(--ut)); font-weight: 500; line-height: 1.3; }
+.padtest .pt-note { font-size: calc(30 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.65, var(--dim))); }
+.padtest .pt-note:empty { display: none; }
+.padtest .pt-do { position: absolute; left: 50%; top: calc(1226 * var(--u)); translate: -50% 0; }

@@ -10,8 +10,10 @@ const BRAND_SHORT = { epic: 'Epic' };
 const APP = {
   steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', xbox: 'Xbox', itch: 'itch app', amazon: 'Amazon Games', rockstar: 'Rockstar Games Launcher', hydra: 'Hydra', heroic: 'Heroic Games Launcher', lutris: 'Lutris', crossover: 'CrossOver',
 };
-export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s === 'thirdparty' ? t('src.thirdparty') : s);
-export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s === 'thirdparty' ? t('src.thirdpartyShort') : s);
+export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s === 'thirdparty' ? t('src.thirdparty') : s === 'emulators' ? t('src.emulators') : s);
+export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s === 'thirdparty' ? t('src.thirdpartyShort') : s === 'emulators' ? t('src.emulators') : s);
+/** Where a game is from, in one or two words: its launcher, or the console of an emulated game. */
+export const originName = (g) => g.system || sourceName(g.source);
 /** Name of the launcher program for "open launcher" commands. */
 export const sourceApp = (s) => APP[s] || t('app.custom');
 
@@ -22,7 +24,7 @@ const COUNTS = new Set(['steam', 'itch', 'hydra', 'custom']);
 export function playtimeInfo(g) {
   const s = g.playtimeSecs || 0;
   if (g.source === 'custom' || (s < 60 && COUNTS.has(g.source))) return { label: t('info.time'), text: fmtPlaytime(s), own: false };
-  if (s >= 60 && g.playtimeFrom === 'store') return { label: t('info.timeIn', { s: sourceShort(g.source) }), text: fmtPlaytime(s), own: false };
+  if (s >= 60 && g.playtimeFrom === 'store') return { label: g.system ? t('info.time') : t('info.timeIn', { s: sourceShort(g.source) }), text: fmtPlaytime(s), own: false };
   if (s >= 60 && g.playtimeFrom === 'playnite') return { label: t('info.timePlaynite'), text: fmtPlaytime(s), own: false };
   if (s < 60) return { label: t('info.time'), text: '', own: true };
   return { label: t('info.timeHex'), text: fmtPlaytime(s), own: true };
@@ -103,9 +105,9 @@ export function fmtDur(secs) {
 /** The one launcher order for every list (launcher bar, Settings > Launchers, Accounts, the wizard). */
 export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'xbox', 'itch', 'amazon', 'rockstar', 'hydra'];
 /** Launchers that are only mentioned when they are on this PC (never in a "not found" list). */
-export const OPTIONAL_LAUNCHERS = ['hydra', 'rockstar', 'amazon', 'itch'];
-/** Sources that are not a store of their own (custom, third-party tile, Heroic, Lutris and CrossOver / Whisky libraries): no toggle in Settings > Launchers, no "open launcher" row. */
-export const NOT_A_STORE = ['custom', 'thirdparty', 'heroic', 'lutris', 'crossover'];
+export const OPTIONAL_LAUNCHERS = ['hydra', 'rockstar', 'amazon', 'itch', 'emulators'];
+/** Sources that are not a store of their own (custom, third-party tile, Heroic, Lutris and CrossOver / Whisky libraries, emulators): not in the list of stores in Settings > Launchers, no "open launcher" row. */
+export const NOT_A_STORE = ['custom', 'thirdparty', 'heroic', 'lutris', 'crossover', 'emulators'];
 const orderOf = (s) => { const i = LAUNCHER_ORDER.indexOf(s); return i < 0 ? LAUNCHER_ORDER.length : i; };
 /** Sorts a list by launcher order (unknown sources last, then as they came). `src` picks the source id of an item. */
 export const byLauncherOrder = (list, src = (x) => x.source) => [...list].sort((a, b) => orderOf(src(a)) - orderOf(src(b)));

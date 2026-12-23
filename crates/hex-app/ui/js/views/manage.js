@@ -16,6 +16,7 @@ import { canMove, moveMenu } from '../downloads.js';
 import { openArtEdit } from './artedit.js';
 import { openCopies, copyNames } from './copies.js';
 import { openSaves } from './saves.js';
+import { openMods, modsLine } from './mods.js';
 import { changeGameFile, removeGame } from '../custom.js';
 import { ownRows, forgetNote } from '../usernote.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
@@ -35,6 +36,7 @@ export function mountManage(root) {
   let resume = null;   // the row to return to from a screen opened here
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
   let cinfo = null;                                        // custom game: its file (null until loaded)
+  let mods = null;   // what the game has of mods, for its row
   let panels = [], panelsFor = null;   // addon panels and metadata for the game on the screen (docs/addons.md, UI kit)
 
   async function loadPanels(g) {
@@ -58,6 +60,18 @@ export function mountManage(root) {
     try { const r = await api.getLaunchOptions(g.id); if (infoFor === g.id) info = r; }
     catch (e) { console.error(e); if (infoFor === g.id) infoFailed = true; }
     if (state.overlay === 'manage') render();
+  }
+
+  async function loadMods(g) {
+    mods = null;
+    if (!g.installed || g.addon) return;
+    let r = null;
+    try { r = await api.modsInfo(g.id); } catch (e) { console.error(e); }   // no row then: the page itself is not worth an error here
+    if (state.overlay !== 'manage' || state.manageId !== g.id || !modsLine(r)) return;
+    mods = r;
+    const cur = rl.current();
+    render();
+    if (cur && !resume) rl.focusKey(cur.key);   // the row may come in above the focus
   }
 
   async function saveLaunch(g, next) {
@@ -103,7 +117,7 @@ export function mountManage(root) {
       if (g.source === 'custom') rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
     }
     if (!g.addon) rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }));
-    if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
+    if (g.installed && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
@@ -134,11 +148,12 @@ export function mountManage(root) {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
-    if (g.source !== 'thirdparty' || g.installDir) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
+    if ((g.source !== 'thirdparty' && !g.system) || g.installDir) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
     if (g.installDir) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
-    if (g.source !== 'thirdparty') {
+    if (g.source !== 'thirdparty' && !g.system) {
       rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }
+    if (mods) rows.push({ key: 'mods', kind: 'action', chev: true, label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
     if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
@@ -171,6 +186,7 @@ export function mountManage(root) {
         forgetNote();
         loadInfo(game());
         loadPanels(game());
+        loadMods(game());
 
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));

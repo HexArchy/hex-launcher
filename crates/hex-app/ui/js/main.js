@@ -21,6 +21,7 @@ import { bindPrompts } from './prompts.js';
 import { mountPrompts } from './parts/prompt.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
+import { bindStream } from './stream.js';
 import { mountCustomDrop } from './custom.js';
 import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
@@ -93,11 +94,13 @@ async function boot() {
   mountCustomDrop();
   mountPathPicker();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
+  const padtest = lazyView('overlay', 'padtest', () => import('./views/padtest.js'), 'mountPadTest');
   mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
+  const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
   const folderscan = mountFolderScan($('folderscan'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, patchnotes, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, patchnotes, wizard, friends, manage, artpick, artedit, copies, arrange, padtest, whatplay, storage, saves, mods, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 
@@ -154,6 +157,7 @@ async function boot() {
   loadDisplay();
   bootAddons();
   loadStore();   // not awaited: the Store tab fills in later
+  bindStream();
 
   let typed = null;
   try {

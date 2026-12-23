@@ -2,6 +2,8 @@
 // The user answers there; Hex never does.
 import { api, onPromptsChanged } from './ipc.js';
 import { state, set, gameById } from './state.js';
+import { faceName } from './parts/glyphs.js';
+import { askPadMouse } from './pads.js';
 import { t } from './i18n.js';
 import { sourceApp } from './util.js';
 import { toast } from './parts/toast.js';
@@ -9,9 +11,14 @@ import { toast } from './parts/toast.js';
 // a fresh `running` object repaints the Play buttons
 const take = (items) => set({ prompts: items || [], running: { ...state.running } });
 
+/** What the pad can do in the window this is about. The system's permission prompt and a game's own pre-launcher are never touched. */
+export const padText = (kind) => (state.padMouse && kind !== 'admin' && kind !== 'game' ? t('pr.padMouse', { b: faceName('back'), x: faceName('menu') }) : t('pr.pad'));
+
 export async function bindPrompts() {
+  askPadMouse();
   onPromptsChanged(({ items, died }) => {
     take(items);
+    askPadMouse();   // the permission of a Mac may have been given since
     if (died) toast(t('pr.died', { app: sourceApp(died) }), 5000);
   });
   try { const items = await api.promptsView(); if (items && items.length) take(items); } catch (e) { console.error(e); }

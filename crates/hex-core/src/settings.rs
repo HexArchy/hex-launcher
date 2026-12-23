@@ -81,6 +81,14 @@ pub struct Settings {
     pub big_screen_on_pad: bool,
     /// Gamepad vibration for the interface: "off", "soft", "normal" or "strong".
     pub vibration: String,
+    /// Which face button of a pad means "yes": "auto" (the right one on Nintendo pads, the bottom one on every other), "bottom", "right".
+    pub pad_confirm: String,
+    /// How far a stick has to go before it counts, in percent.
+    pub pad_dead_zone: u32,
+    /// The pad works as a mouse in a store's window that Hex has brought to the front.
+    pub pad_mouse: bool,
+    /// Its short explanation was shown.
+    pub pad_mouse_hint: bool,
     /// DualSense / DualShock 4 light bar and player LED: "keep" (do not touch), "dim" (dim white) or "off".
     pub light_bar: String,
     /// Colour theme: "dark", "graphite" or "black".
@@ -134,6 +142,10 @@ impl Default for Settings {
             big_screen: false,
             big_screen_on_pad: false,
             vibration: "soft".into(),
+            pad_confirm: "auto".into(),
+            pad_dead_zone: 15,
+            pad_mouse: true,
+            pad_mouse_hint: false,
             light_bar: "keep".into(),
             theme: "dark".into(),
             accent: "white".into(),
@@ -150,6 +162,8 @@ impl Settings {
     pub const COVER_MAX: u32 = 360;
     pub const UI_SCALE_MIN: u32 = 80;
     pub const UI_SCALE_MAX: u32 = 150;
+    pub const DEAD_ZONE_MIN: u32 = 5;
+    pub const DEAD_ZONE_MAX: u32 = 40;
     pub const TEXT_SIZES: [&'static str; 4] = ["auto", "standard", "large", "largest"];
     pub const HOME_ROWS_MAX: usize = 80;
     pub const HOME_PINS_MAX: usize = 60;
@@ -175,6 +189,10 @@ impl Settings {
         if !matches!(self.language.as_str(), "auto" | "ru" | "en") {
             self.language = "auto".into();
         }
+        if !matches!(self.pad_confirm.as_str(), "auto" | "bottom" | "right") {
+            self.pad_confirm = "auto".into();
+        }
+        self.pad_dead_zone = self.pad_dead_zone.clamp(Self::DEAD_ZONE_MIN, Self::DEAD_ZONE_MAX);
         if !matches!(self.vibration.as_str(), "off" | "soft" | "normal" | "strong") {
             self.vibration = "soft".into();
         }
@@ -259,6 +277,10 @@ mod tests {
             "bigScreen",
             "bigScreenOnPad",
             "vibration",
+            "padConfirm",
+            "padDeadZone",
+            "padMouse",
+            "padMouseHint",
             "lightBar",
             "theme",
             "accent",
@@ -333,6 +355,16 @@ mod tests {
         assert_eq!(s.home_pins, ["steam:1", "epic:x"]);
         assert_eq!(s.home_rows[0].id, "future:row", "a row of a newer version is not dropped");
         assert_eq!(serde_json::to_value(&s).unwrap()["homePins"][1], "epic:x");
+    }
+
+    #[test]
+    fn pad_settings_are_validated() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.pad_confirm.as_str(), old.pad_dead_zone, old.pad_mouse, old.pad_mouse_hint), ("auto", 15, true, false));
+        let s: Settings = serde_json::from_str(r#"{"padConfirm":"left","padDeadZone":90}"#).unwrap();
+        let s = s.clamped();
+        assert_eq!((s.pad_confirm.as_str(), s.pad_dead_zone), ("auto", 40));
+        assert_eq!(Settings { pad_confirm: "right".into(), pad_dead_zone: 0, ..Default::default() }.clamped().pad_dead_zone, 5);
     }
 
     #[test]
