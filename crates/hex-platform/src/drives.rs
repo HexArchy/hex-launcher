@@ -184,6 +184,23 @@ pub(crate) fn unescape(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// A name in `/dev/disk/by-label`: udev writes every ASCII character that is not a letter, a digit or one of `#+-.:=@_` as `\x28`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn udev_text(s: &str) -> String {
+    let mut out: Vec<u8> = Vec::with_capacity(s.len());
+    let mut b = s.as_bytes();
+    while let Some((&c, rest)) = b.split_first() {
+        let code = rest.strip_prefix(b"x").and_then(|h| h.get(..2)).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        let (byte, after) = match code.filter(|_| c == b'\\') {
+            Some(code) => (code, &rest[3..]),
+            None => (c, rest),
+        };
+        out.push(byte);
+        b = after;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Real disks and network shares; memory, container, boot and snap mounts are left out.
 pub fn parse_mountinfo(text: &str) -> Vec<Mount> {
     const DISK: [&str; 15] = ["ext4", "ext3", "ext2", "btrfs", "xfs", "f2fs", "zfs", "bcachefs", "jfs", "ntfs", "ntfs3", "fuseblk", "exfat", "vfat", "hfsplus"];
@@ -246,8 +263,7 @@ pub(crate) mod linux {
             .flatten()
             .flatten()
             .find(|e| std::fs::canonicalize(e.path()).is_ok_and(|p| p == dev))
-            // udev writes a space as \x20
-            .map(|e| e.file_name().to_string_lossy().replace("\\x20", " "))
+            .map(|e| udev_text(&e.file_name().to_string_lossy()))
             .unwrap_or_default()
     }
 
@@ -459,6 +475,14 @@ pub(crate) mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_as_udev_writes_them() {
+        assert_eq!(udev_text(r"Games\x20\x28SSD\x29\x20\x26\x20Co"), "Games (SSD) & Co");
+        assert_eq!(udev_text(r"Игры\x20\x5cx20"), r"Игры \x20");
+        assert_eq!(udev_text(r"a\x2"), r"a\x2");
+        assert_eq!(udev_text(r"a\xя1"), r"a\xя1");
+    }
 
     fn drive(id: &str, mounts: &[&str]) -> DriveInfo {
         DriveInfo {

@@ -30,16 +30,31 @@ pub(crate) fn run_capture(program: &str, args: &[&str], timeout: Duration) -> Op
     }
     let mut child = c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut out = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        std::io::Read::read_to_string(&mut out, &mut s).ok().map(|_| s)
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 8192];
+        // read to the end also when nobody listens any more: a closed pipe would kill a program that was left running
+        loop {
+            match std::io::Read::read(&mut out, &mut buf) {
+                Ok(0) => break,
+                Ok(n) => drop(tx.send(buf[..n].to_vec())),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
     });
     let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let text = reader.join().ok().flatten()?;
-                return status.success().then_some(text);
+                // All it wrote is in the pipe by now. A program it started and left running (a daemon, a wine server) may hold the
+                // pipe open for hours: that end is not waited for.
+                let end = Instant::now() + Duration::from_millis(500);
+                let mut text = Vec::new();
+                while let Ok(part) = rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
+                    text.extend(part);
+                }
+                return String::from_utf8(text).ok().filter(|_| status.success());
             }
             Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(50)),
             _ => {
@@ -139,6 +154,11 @@ mod tests {
     #[test]
     fn capture_and_signals_are_safe() {
         assert_eq!(run_capture("sh", &["-c", "echo hi"], Duration::from_secs(5)).as_deref(), Some("hi\n"));
+        assert_eq!(run_capture("sh", &["-c", "head -c 300000 /dev/zero | tr '\\0' x"], Duration::from_secs(5)).map(|t| t.len()), Some(300_000));
+        // a program left running keeps the output open
+        let start = Instant::now();
+        assert_eq!(run_capture("sh", &["-c", "sleep 20 & echo hi"], Duration::from_secs(5)).as_deref(), Some("hi\n"));
+        assert!(start.elapsed() < Duration::from_secs(5));
         assert_eq!(run_capture("sh", &["-c", "exit 3"], Duration::from_secs(5)), None);
         assert_eq!(run_capture("sh", &["-c", "sleep 5"], Duration::from_millis(200)), None);
         assert_eq!(run_capture("definitely-not-a-program-hex", &[], Duration::from_secs(1)), None);

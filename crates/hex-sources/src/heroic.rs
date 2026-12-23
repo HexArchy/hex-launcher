@@ -15,7 +15,8 @@ pub fn games(source: Source) -> Vec<(ScannedGame, LaunchCmd)> {
         _ => return Vec::new(),
     };
     let Some(loc) = Platform::shared().store(StoreId::Heroic) else { return Vec::new() };
-    let all: Vec<ExternalGame> = loc.games().unwrap_or_default();
+    // what cannot be read is told once, by the scan of Heroic itself (`external.rs`)
+    let all: Vec<ExternalGame> = loc.games(&mut |_, _| {}).unwrap_or_default();
     all.into_iter().filter(|g| g.origin == origin).filter_map(|g| g.to_scanned()).collect()
 }
 

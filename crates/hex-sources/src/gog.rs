@@ -68,32 +68,40 @@ fn galaxy_db() -> Option<PathBuf> {
 
 /// Play time Galaxy counted, empty without Galaxy. Reads the file only when it changed; a failed read keeps the last answer.
 pub fn galaxy_times() -> Arc<Times> {
-    type Seen = (Vec<Option<(SystemTime, u64)>>, Instant, Arc<Times>);
+    // with what could not be read: every report names it, not only the one of the scan that read the file
+    type Seen = (Vec<Option<(SystemTime, u64)>>, Instant, Arc<Times>, Option<Unread>);
+    let told = |t: &Arc<Times>, bad: &Option<Unread>| {
+        if let Some((what, why)) = bad {
+            report::problem(what, why);
+        }
+        t.clone()
+    };
     static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
     let Some(p) = galaxy_db().filter(|p| p.is_file()) else { return Default::default() };
     let stamp = |p: &Path| std::fs::metadata(p).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
     let now = vec![stamp(&p), stamp(&p.with_extension("db-wal"))];
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((was, at, t)) = seen.as_ref() {
+    if let Some((was, at, t, bad)) = seen.as_ref() {
         if *was == now || at.elapsed() < REREAD {
-            return t.clone();
+            return told(t, bad);
         }
     }
     let old = seen.take().map(|s| s.2).unwrap_or_default();
-    let t = match Db::open(&p).and_then(|db| read_times(&db)) {
-        Ok(t) => Arc::new(t),
-        Err(e) => {
-            crate::report::problem("galaxy-2.0.db (play time)", e.to_string());
-            old
-        }
+    let (t, bad) = match Db::open(&p).and_then(|db| read_times(&db)) {
+        Ok((t, bad)) => (Arc::new(t), bad),
+        Err(e) => (old, Some(("galaxy-2.0.db (play time)", e.to_string()))),
     };
-    *seen = Some((now, Instant::now(), t.clone()));
-    t
+    let answer = told(&t, &bad);
+    *seen = Some((now, Instant::now(), t, bad));
+    answer
 }
+
+/// What could not be read, and why.
+type Unread = (&'static str, String);
 
 /// Times of GOG's own games: Galaxy also keeps those of connected stores, which are other clients' counts. A PC with several GOG
 /// accounts has a row for each; the larger one counts.
-fn read_times(db: &Db) -> Result<Times, SourceError> {
+fn read_times(db: &Db) -> Result<(Times, Option<Unread>), SourceError> {
     let id = |v: &crate::sqlite::Value| v.text().and_then(|k| k.strip_prefix("gog_").map(str::to_string));
     let mut out = Times::new();
     for r in db.table("GameTimes", &["releaseKey", "minutesInGame"])? {
@@ -103,12 +111,16 @@ fn read_times(db: &Db) -> Result<Times, SourceError> {
         }
     }
     // a database without it still has the times
-    for r in db.table("LastPlayedDates", &["gameReleaseKey", "lastPlayedDate"]).unwrap_or_default() {
+    let (dates, bad) = match db.table("LastPlayedDates", &["gameReleaseKey", "lastPlayedDate"]) {
+        Ok(rows) => (rows, None),
+        Err(e) => (Vec::new(), Some(("galaxy-2.0.db (last played)", e.to_string()))),
+    };
+    for r in dates {
         if let Some(e) = id(&r[0]).and_then(|id| out.get_mut(&id)) {
             e.1 = e.1.max(r[1].text().and_then(|t| unix_seconds(&t)));
         }
     }
-    Ok(out)
+    Ok((out, bad))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -307,10 +319,27 @@ mod tests {
     #[test]
     fn galaxy_play_time() {
         let db = Db::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gog-galaxy-2.0.db")).unwrap();
-        let t = read_times(&db).unwrap();
+        let (t, bad) = read_times(&db).unwrap();
+        assert_eq!(bad, None);
         assert_eq!(t["1207658924"], (150 * 60, Some(1_614_968_493)), "two accounts on this PC: the larger, not the sum");
         assert_eq!(t["1423049311"], (60, None));
         assert_eq!(t.len(), 2, "nothing of connected stores, nothing never played");
+    }
+
+    #[test]
+    fn a_database_without_the_dates_still_has_the_times_and_says_so() {
+        let mut b = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gog-galaxy-2.0.db")).unwrap();
+        let name = b"LastPlayedDates";
+        while let Some(i) = b.windows(name.len()).position(|w| w == name) {
+            b[i] = b'X';
+        }
+        let p = std::env::temp_dir().join(format!("hex-gog-nodates-{}.db", std::process::id()));
+        std::fs::write(&p, b).unwrap();
+        let (t, bad) = read_times(&Db::open(&p).unwrap()).unwrap();
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(t["1207658924"], (150 * 60, None));
+        let (what, why) = bad.unwrap();
+        assert!(what == "galaxy-2.0.db (last played)" && why.contains("no table LastPlayedDates"), "{why}");
     }
 
     #[test]

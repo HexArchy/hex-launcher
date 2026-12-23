@@ -141,6 +141,17 @@ pub fn remember_offers(path: &Path, pairs: &[(String, String)]) {
     }
 }
 
+/// What is in a folder; one that is there and cannot be listed is a problem.
+fn entries(dir: &Path, what: &str) -> Option<std::fs::ReadDir> {
+    std::fs::read_dir(dir)
+        .map_err(|e| {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                report::unreadable(what, &e);
+            }
+        })
+        .ok()
+}
+
 /// A folder that may hold an EA game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
@@ -349,11 +360,15 @@ impl EaSource {
             Some(pd) => Some(pd.join("LocalAppData").join("Electronic Arts").join("EA Desktop")),
             None => std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Electronic Arts").join("EA Desktop")),
         };
-        if let Some(Ok(rd)) = user_dir.as_ref().map(std::fs::read_dir) {
+        const USER_INI: &str = "user_*.ini (EA app)";
+        if let Some(rd) = user_dir.as_deref().and_then(|d| entries(d, USER_INI)) {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().to_lowercase();
                 if n.starts_with("user_") && n.ends_with(".ini") {
-                    let found = read_text(&e.path()).map(|t| download_dirs(&t)).unwrap_or_default();
+                    let found = read_text(&e.path()).map(|t| download_dirs(&t)).unwrap_or_else(|e| {
+                        report::unreadable(USER_INI, &e);
+                        Vec::new()
+                    });
                     report::note(format!("EA app user settings (user_*.ini): {} download folder(s)", found.len()));
                     roots.extend(found);
                 }
@@ -367,7 +382,7 @@ impl EaSource {
         report::note(format!("EA entries in the Windows uninstall list: {}", cands.len()));
         for r in self.roots() {
             if report::path("install folder", &r) {
-                if let Ok(rd) = std::fs::read_dir(&r) {
+                if let Some(rd) = entries(&r, "install folder of EA games") {
                     cands.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).map(|dir| Candidate { dir, title: None, strong: false }));
                 }
             }
@@ -394,7 +409,8 @@ impl EaSource {
                         continue;
                     }
                     report::read(1);
-                    match read_text(&f.path()).ok().and_then(|t| parse_mfst(&t)) {
+                    let text = read_text(&f.path()).map_err(|e| report::unreadable("Origin/LocalContent/*/*.mfst", &e));
+                    match text.ok().and_then(|t| parse_mfst(&t)) {
                         Some(m) if m.steam => report::dropped(&m.dir, "Origin manifest of a Steam copy"),
                         Some(m) => cands.push(Candidate { dir: win_path(&m.dir), title: None, strong: false }),
                         None => report::dropped(&f.file_name().to_string_lossy(), "Origin manifest without an install folder"),
@@ -709,6 +725,11 @@ mod content_id_launch {
         let g = s.scan().unwrap().into_iter().find(|g| g.title == "Mass Effect").expect("found through user_*.ini");
         assert_eq!(g.native_id, "content-77");
         assert!(g.installed);
+        let told = || report::problems_of(|| drop(s.roots()));
+        assert!(told().is_empty());
+        std::fs::create_dir_all(user.join("user_456.ini")).unwrap();
+        let p = told();
+        assert!(p.len() == 1 && p[0].starts_with("user_*.ini (EA app): cannot be read"), "no account id in it: {p:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

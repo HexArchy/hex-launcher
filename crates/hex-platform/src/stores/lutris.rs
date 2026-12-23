@@ -9,10 +9,11 @@ use super::{ExternalGame, StoreId};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-/// Parses the CLI's JSON array.
-pub fn parse_list_json(text: &str) -> Vec<ExternalGame> {
-    let Ok(Value::Array(list)) = serde_json::from_str::<Value>(text.trim()) else { return Vec::new() };
-    list.iter()
+/// Parses the CLI's JSON array. `None`: it is no such list.
+pub fn parse_list_json(text: &str) -> Option<Vec<ExternalGame>> {
+    let Ok(Value::Array(list)) = serde_json::from_str::<Value>(text.trim()) else { return None };
+    let games = list
+        .iter()
         .filter_map(|g| {
             let id = g.get("id").and_then(Value::as_u64)?;
             let slug = g.get("slug").and_then(Value::as_str).unwrap_or_default();
@@ -29,7 +30,8 @@ pub fn parse_list_json(text: &str) -> Vec<ExternalGame> {
                 launch_uri: format!("lutris:rungameid/{id}"),
             })
         })
-        .collect()
+        .collect();
+    Some(games)
 }
 
 /// `playtimeSeconds`, or on versions without it the `playtime` text: Python's `str(timedelta)`, "[N day[s], ]H:MM:SS[.ffffff]".
@@ -72,8 +74,16 @@ pub fn slug_from_config_name(file: &str) -> Option<String> {
 }
 
 /// Fallback: slugs of `games/*.yml` under a Lutris data or config folder.
-pub fn from_config_dir(root: &Path) -> Vec<ExternalGame> {
-    let Ok(rd) = std::fs::read_dir(root.join("games")) else { return Vec::new() };
+pub fn from_config_dir(root: &Path, problem: &mut dyn FnMut(&str, &str)) -> Vec<ExternalGame> {
+    let rd = match std::fs::read_dir(root.join("games")) {
+        Ok(rd) => rd,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                problem("games/*.yml", &format!("cannot be read ({:?})", e.kind()));
+            }
+            return Vec::new();
+        }
+    };
     let mut out: Vec<ExternalGame> = rd
         .flatten()
         .filter_map(|e| slug_from_config_name(&e.file_name().to_string_lossy()))
@@ -95,21 +105,26 @@ pub fn from_config_dir(root: &Path) -> Vec<ExternalGame> {
 }
 
 /// CLI first (Linux only), then the YAML fallback.
-pub fn installed_games(root: Option<&Path>, client: Option<&Path>) -> Vec<ExternalGame> {
+pub fn installed_games(root: Option<&Path>, client: Option<&Path>, problem: &mut dyn FnMut(&str, &str)) -> Vec<ExternalGame> {
     #[cfg(not(target_os = "linux"))]
     let _ = client;
     #[cfg(target_os = "linux")]
-    if let Some(text) = crate::unix::run_capture(
-        client.and_then(Path::to_str).unwrap_or("lutris"),
-        &["--list-games", "--installed", "--json"],
-        std::time::Duration::from_secs(15),
-    ) {
-        let games = parse_list_json(&text);
-        if !games.is_empty() {
-            return games;
+    {
+        let text = crate::unix::run_capture(
+            client.and_then(Path::to_str).unwrap_or("lutris"),
+            &["--list-games", "--installed", "--json"],
+            std::time::Duration::from_secs(15),
+        );
+        match text.as_deref().map(parse_list_json) {
+            Some(Some(games)) if !games.is_empty() => return games,
+            Some(Some(_)) => {}
+            Some(None) => problem("lutris --list-games", "unknown format"),
+            // only the data folder is left: Lutris is not installed any more
+            None if client.is_none() => {}
+            None => problem("lutris --list-games", "failed or gave no answer in time"),
         }
     }
-    root.map(from_config_dir).unwrap_or_default()
+    root.map(|r| from_config_dir(r, problem)).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -131,7 +146,7 @@ mod tests {
                         "directory": "/home/u/Games/the-witcher-3", "playtime": "12.5 hours", "lastplayed": "2026-01-01"},
                        {"id": 7, "slug": "supertuxkart", "name": "", "runner": "linux", "platform": "Linux", "directory": ""},
                        {"slug": "no-id"}]"#;
-        let g = parse_list_json(text);
+        let g = parse_list_json(text).unwrap();
         assert_eq!(g.len(), 2);
         assert_eq!(g[0].title, "The Witcher 3: Wild Hunt");
         assert_eq!(g[0].launch_uri, "lutris:rungameid/3");
@@ -139,7 +154,8 @@ mod tests {
         assert_eq!(g[0].platform.as_deref(), Some("windows"));
         assert_eq!(g[1].title, "Supertuxkart");
         assert!(g[1].install_dir.is_none());
-        assert!(parse_list_json("lutris: warning\n").is_empty());
+        assert_eq!(parse_list_json("[]\n"), Some(vec![]));
+        assert_eq!(parse_list_json("lutris: warning\n"), None);
     }
 
     #[test]
@@ -154,7 +170,8 @@ mod tests {
         for f in ["the-witcher-3-1712345678.yml", "doom-2-1600000000.yml", "readme.md"] {
             std::fs::write(r.join("games").join(f), "game:\n  exe: x\n").unwrap();
         }
-        let g = from_config_dir(&r);
+        let g = from_config_dir(&r, &mut |f, why| panic!("{f}: {why}"));
+        assert!(from_config_dir(&r.join("never used"), &mut |f, why| panic!("{f}: {why}")).is_empty());
         let ids: Vec<_> = g.iter().map(|g| (g.id.as_str(), g.launch_uri.as_str())).collect();
         assert_eq!(ids, vec![("doom-2", "lutris:rungame/doom-2"), ("the-witcher-3", "lutris:rungame/the-witcher-3")]);
         let _ = std::fs::remove_dir_all(&r);
