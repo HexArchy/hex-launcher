@@ -23,7 +23,7 @@ export function warmStore(prio = 0) {
   const home = state.store;
   if (!home) return 0;
   const urls = [];
-  const deals = [...(home.deals || [])].sort((a, b) => b.discountPercent - a.discountPercent).slice(0, LIMITS.deals);
+  const deals = (home.deals || []).slice(0, LIMITS.deals);
   const hero = home.hero && (home.hero.kind === 'freeGame' ? home.hero.free : home.hero.item);
   if (hero) urls.push(...storeArtUrls([hero.hero, hero.image]).slice(0, 1));
   const tab = state.storeTab;

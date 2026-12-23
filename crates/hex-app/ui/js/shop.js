@@ -1,6 +1,6 @@
 // Store state glue: StoreHome loading, store page, wishlist, external links, backdrop.
 // Backend calls may fail: the UI keeps what it had, never an error screen.
-import { api, onShopChanged, onShopBadge } from './ipc.js';
+import { api, onShopChanged, onShopBadge, onShopTargetHit } from './ipc.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
 import { play, install } from './actions.js';
@@ -12,12 +12,18 @@ import { shownCurrency } from './regions.js';
 
 const EMPTY_HOME = { region: 'RU', ratesDate: null, hero: null, badge: false, wishlist: [], free: [], deals: [], steamSignedIn: false, updatedAt: 0, offline: true };
 
-let loading = null, again = null;
+let loading = null, again = null, lastHome = '';
 /** Fetch StoreHome (served from disk, refreshed in the background). A call during a fetch gets one more read after it, never the older answer. */
 export function loadStore() {
   if (loading) return again || (again = loading.then(() => { again = null; return loadStore(); }));
   loading = api.shopHome()
-    .then((home) => set({ store: home, storeBadge: !!home.badge }))
+    .then((home) => {
+      // a refresh that brought nothing new does not rebuild the screen
+      const sig = JSON.stringify(home);
+      if (state.store && sig === lastHome) { set({ storeBadge: !!home.badge }); return; }
+      lastHome = sig;
+      set({ store: home, storeBadge: !!home.badge });
+    })
     .catch((e) => { console.error(e); if (!state.store) set({ store: { ...EMPTY_HOME } }); })
     .finally(() => { loading = null; });
   return loading;
@@ -62,6 +68,10 @@ export function markSeen() {
 
 export function bindShopEvents() {
   onShopChanged(() => loadStore());
+  onShopTargetHit((hits) => {
+    const d = (hits || [])[0];
+    if (d) toast(d.to.minor === 0 ? t('store.wishFree', { title: d.title }) : t('store.targetHit', { title: d.title, price: moneyText(d.to) }));
+  });
   onShopBadge((b) => { if (state.screen === 'store') return; set({ storeBadge: !!b }); });
   // on window focus re-read ownership and ask for fresh prices (the backend rate-limits itself)
   let lastFocus = 0;

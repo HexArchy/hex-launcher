@@ -747,7 +747,7 @@ pub fn pick_hero(wish: &[WishItem], free: &[FreeGame]) -> Option<Hero> {
     let open = |w: &&WishItem| !w.item.ownership.owned;
     let of = |kind, w: &WishItem, text: &str| Some(Hero { kind, item: Some(w.item.clone()), free: None, text: text.into() });
     if let Some(w) = wish.iter().filter(open).find(|w| w.free_now.is_some()) {
-        return of(HeroKind::WishFree, w, "store.heroWishFree");
+        return of(HeroKind::WishFree, w, "store.heroFree");
     }
     if let Some(w) = wish.iter().filter(open).find(|w| w.target_hit) {
         return of(HeroKind::TargetHit, w, "store.heroTarget");

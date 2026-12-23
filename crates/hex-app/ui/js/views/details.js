@@ -37,7 +37,7 @@ function once(kind, id, fn) {
 
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['about', 'trailers', 'shots', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['price', 'about', 'trailers', 'shots', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -274,6 +274,12 @@ export function createDetails({ onUp, onOpenItem = null }) {
   // Store games only: add-ons, the demo and similar games (from shop_related), as tiles after the reviews.
   const EXTRA_TITLE = { dlc: 'rel.dlc', demo: 'rel.demo', similar: 'rel.similar', dev: 'rel.dev' };
   const EXTRA_KEYS = ['dlc', 'demo', 'similar', 'dev'];
+  /** Price history of a store page (nodes or null). */
+  function setPrices(nodes) {
+    const s = by.price;
+    clearSec(s);
+    if (nodes) s.el.append(heading(t('store.history')), register(s, card('phx', ...nodes), () => {}));
+  }
   // add-ons repeat the base game's name ("ELDEN RING Shadow of the Erdtree"): the DLC row shows only the rest
   function shortAddon(title, base) {
     const b = (base || '').trim(), tt = title.trim();
@@ -318,7 +324,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
 
   async function load(game) {
     const my = ++token;
-    secs.forEach((s) => { if (!EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
+    secs.forEach((s) => { if (s.key !== 'price' && !EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
     pos = null;
     setNote(t('det.loading'));
     let d;
@@ -395,7 +401,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
       default: return false;
     }
   }
-  return { el, open, reset, command, setExtras, get active() { return active; } };
+  return { el, open, reset, command, setExtras, setPrices, get active() { return active; } };
 }
 
 /** The optional blocks depend on settings the user can change: forgets their (possibly empty) answers. */
