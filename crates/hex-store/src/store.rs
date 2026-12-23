@@ -712,6 +712,41 @@ impl Store {
 
     /// Add (or find) a custom game for a resolved file. Returns `(id, already_there)`. The game counts as installed.
     pub fn add_custom(&mut self, r: &crate::custom::Resolved, title: &str) -> Result<(String, bool), StoreError> {
+        let out = self.insert_custom(r, title)?;
+        if !out.1 {
+            self.note_seen(&[]);
+            self.save_library()?;
+        }
+        Ok(out)
+    }
+
+    /// Add many games with one write of the library: `(file, title, Steam app for the pictures)`. A bad title leaves that game out.
+    pub fn add_custom_many(&mut self, items: &[(crate::custom::Resolved, String, Option<u32>)]) -> Result<Vec<Option<(String, bool)>>, StoreError> {
+        let mut out = Vec::with_capacity(items.len());
+        for (r, title, link) in items {
+            let one = self.insert_custom(r, title).ok();
+            if let (Some((id, false)), Some(a)) = (&one, link) {
+                self.lib.art_links.insert(id.clone(), *a);
+                self.lib.link_tried.insert(id.clone(), now_unix());
+            }
+            out.push(one);
+        }
+        self.note_seen(&[]);
+        self.save_library()?;
+        Ok(out)
+    }
+
+    /// Programs of the custom games.
+    pub fn custom_targets(&self) -> Vec<PathBuf> {
+        self.lib.custom.values().filter(|d| d.is_exe()).map(|d| PathBuf::from(&d.target)).collect()
+    }
+
+    /// Install folders the launchers reported (custom games not included).
+    pub fn store_install_dirs(&self) -> Vec<PathBuf> {
+        self.lib.scanned.values().filter(|g| g.source != Source::Custom).filter_map(|g| g.install_dir.clone()).collect()
+    }
+
+    fn insert_custom(&mut self, r: &crate::custom::Resolved, title: &str) -> Result<(String, bool), StoreError> {
         let title = custom_title(title)?;
         let key = r.def.target.to_lowercase();
         if let Some((id, _)) = self.lib.custom.iter().find(|(_, d)| d.target.to_lowercase() == key) {
@@ -728,8 +763,6 @@ impl Store {
         self.rev += 1;
         self.lib.scanned.insert(id.clone(), g);
         self.lib.custom.insert(id.clone(), r.def.clone());
-        self.note_seen(&[]);
-        self.save_library()?;
         Ok((id, false))
     }
 
@@ -760,17 +793,32 @@ impl Store {
 
     /// Remove a custom game with everything the launcher keeps about it (the file itself is never touched).
     pub fn remove_custom(&mut self, id: &str) -> Result<(), StoreError> {
-        if self.lib.custom.remove(id).is_none() {
-            return Err(StoreError::UnknownGame(id.to_string()));
+        match self.remove_custom_many(&[id.to_string()])? {
+            0 => Err(StoreError::UnknownGame(id.to_string())),
+            _ => Ok(()),
         }
-        self.rev += 1;
-        self.lib.scanned.remove(id);
-        self.lib.user.remove(id);
-        self.lib.art.remove(id);
-        self.lib.first_seen.remove(id);
-        self.lib.art_links.remove(id);
-        self.lib.link_tried.remove(id);
-        self.save_library()
+    }
+
+    /// Remove several custom games with one write; ids that are not custom games are left alone. Returns how many went.
+    pub fn remove_custom_many(&mut self, ids: &[String]) -> Result<usize, StoreError> {
+        let mut n = 0;
+        for id in ids {
+            if self.lib.custom.remove(id).is_none() {
+                continue;
+            }
+            n += 1;
+            self.rev += 1;
+            self.lib.scanned.remove(id);
+            self.lib.user.remove(id);
+            self.lib.art.remove(id);
+            self.lib.first_seen.remove(id);
+            self.lib.art_links.remove(id);
+            self.lib.link_tried.remove(id);
+        }
+        if n > 0 {
+            self.save_library()?;
+        }
+        Ok(n)
     }
 
     pub fn custom_def(&self, id: &str) -> Option<&crate::custom::CustomDef> {
