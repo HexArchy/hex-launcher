@@ -25,7 +25,7 @@ const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage
 /** Rows that start a game or leave the page for good. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
 /** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
-const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.* (Открыть|Open)$)/;
+const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as)/;
 /** Errors a route asks for. */

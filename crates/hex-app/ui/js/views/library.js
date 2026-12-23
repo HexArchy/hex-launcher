@@ -150,7 +150,7 @@ export function mountLibrary(root) {
   /** With large text there may be room for a few letters only: then the chip is just its ×, the number beside it says the rest. */
   function fitChip() {
     dropReset.classList.remove('bare');
-    if (!dropReset.hidden && chipT.clientWidth < chipT.scrollWidth * 0.6) dropReset.classList.add('bare');
+    if (!dropReset.hidden && chipT.clientWidth < chipT.scrollWidth * 0.75) dropReset.classList.add('bare');
   }
 
   function focusIndex(i, scrollTo = true) {
