@@ -257,6 +257,24 @@ pub fn install(root: &Path, pkg: &Package) -> Result<(), PackageError> {
     Ok(())
 }
 
+/// Puts back what an update that was cut off between its two renames left behind. Only before anything can be installed (at the start).
+pub fn finish_interrupted(root: &Path) {
+    let Ok(rd) = std::fs::read_dir(root) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if let Some(id) = name.strip_prefix(".old-").filter(|id| !id.is_empty()) {
+            let dest = root.join(id);
+            if dest.exists() {
+                let _ = std::fs::remove_dir_all(e.path());
+            } else {
+                let _ = std::fs::rename(e.path(), dest);
+            }
+        } else if name.starts_with(".tmp-") {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod testkit {
     use std::io::Write;
@@ -367,6 +385,26 @@ mod tests {
         let back = read_folder(&root.join("dev.t.inst")).unwrap();
         assert_eq!(back.files.len(), 3);
         assert!(!root.join(".tmp-dev.t.inst").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_update_cut_off_half_way_keeps_the_old_version() {
+        let root = std::env::temp_dir().join(format!("hexaddon-cut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let m = manifest("dev.t.cut", r#", "entry": "main.js""#);
+        install(&root, &pkg(&[("hexaddon.json", m.as_bytes()), ("main.js", b"1")]).unwrap()).unwrap();
+        // the power went between the two renames
+        let (dest, old, tmp) = (root.join("dev.t.cut"), root.join(".old-dev.t.cut"), root.join(".tmp-dev.t.cut"));
+        std::fs::rename(&dest, &old).unwrap();
+        std::fs::create_dir_all(&tmp).unwrap();
+        let host = crate::AddonHost::open(&root);
+        assert!(host.info("dev.t.cut").is_some());
+        assert!(dest.is_dir() && !old.exists() && !tmp.exists());
+        // after the second rename the new version is in place: the old one only takes up room
+        std::fs::create_dir_all(&old).unwrap();
+        finish_interrupted(&root);
+        assert!(dest.is_dir() && !old.exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

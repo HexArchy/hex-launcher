@@ -292,6 +292,7 @@ impl AddonHost {
     /// before a fresh state is started (a missing file is simply a first run).
     pub fn open(root: &Path) -> AddonHost {
         let _ = std::fs::create_dir_all(root);
+        package::finish_interrupted(root);
         let mut warnings = Vec::new();
         let state = load_state(root, &mut warnings);
         if !warnings.is_empty() {
