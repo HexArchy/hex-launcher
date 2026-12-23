@@ -109,6 +109,14 @@ let queued = false;
 
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 
+/** Mounts a view after its screen has already opened: what it subscribed is told about `key` as if it had been there. */
+export function mountLate(mount, key) {
+  const before = new Set(subs);
+  const view = mount();
+  if (key) for (const fn of [...subs]) if (!before.has(fn)) { try { fn(new Set([key])); } catch (e) { console.error(e); } }
+  return view;
+}
+
 export function set(patch) {
   let any = false;
   for (const k of Object.keys(patch)) {
