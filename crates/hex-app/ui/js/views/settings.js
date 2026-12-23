@@ -202,7 +202,7 @@ export function mountSettings(root) {
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
       ...(feature('haptics') ? [nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', t('set.g.v.' + (state.settings.vibration || 'soft')))] : []),
       nav('library', 'set.cat.library', 'set.cat.libraryHint'),
-      ...(feature('streaming') && streamUsed() ? [nav('stream', 'set.cat.stream', 'set.cat.streamHint')] : []),
+      ...(streamUsed() ? [nav('stream', 'set.cat.stream', 'set.cat.streamHint')] : []),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', activeProfileName()),
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
       nav('setup', 'set.cat.setup', 'set.cat.setupHint'),
