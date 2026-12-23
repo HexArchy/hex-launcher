@@ -22,6 +22,10 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Stamps after this (year 2200, in ms) are garbage.
 const LIMIT: i64 = 7_258_118_400_000;
 const DAY: i64 = 86_400;
+/// Longer than any session (a compacted log keeps a day in one) and any play time. The merged time never goes down, so one damaged
+/// number from another PC would stay on all of them for good.
+const MAX_SESSION: u64 = 31 * 86_400;
+const MAX_PLAY: u64 = 40 * 366 * 86_400;
 /// Written into `library.json` with every run that changed it: tells whether the library is the one the replica knows.
 pub const REV: &str = "syncRev";
 
@@ -83,12 +87,16 @@ impl Doc {
         for (id, g) in o.games.iter().filter(|(id, _)| good_id(id)) {
             let m = self.games.entry(id.clone()).or_default();
             merge_regs(&mut m.f, &g.f);
-            for (start, secs) in &g.s {
+            for (start, secs) in g.s.iter().filter(|(t, n)| (0..LIMIT / 1000).contains(*t) && **n <= MAX_SESSION) {
                 let e = m.s.entry(*start).or_insert(0);
                 *e = (*e).max(*secs);
             }
-            m.b = m.b.max(g.b);
-            m.l = m.l.max(g.l);
+            if g.b <= MAX_PLAY {
+                m.b = m.b.max(g.b);
+            }
+            if g.l < LIMIT / 1000 {
+                m.l = m.l.max(g.l);
+            }
         }
         for (name, regs) in &o.spaces {
             merge_regs(self.spaces.entry(name.clone()).or_default(), regs);
@@ -543,6 +551,19 @@ mod tests {
         }
         assert_eq!(a.seen().fields, b.seen().fields);
         assert_eq!(a.seen().spaces, b.seen().spaces);
+    }
+
+    #[test]
+    fn absurd_play_time_from_another_pc_is_not_taken() {
+        let mut a = Pc::new("a", lib(json!({ "steam:1": { "playtimeSecs": 60 } }), json!([])));
+        let g = |s, n, b, l| GameDoc { s: [(s, n)].into(), b, l, ..Default::default() };
+        let bad = [g(5000, u64::MAX, 0, 0), g(i64::MAX, 60, 0, 0), g(-1, 60, u64::MAX, i64::MAX)];
+        let mut f: BTreeMap<String, Doc> =
+            bad.into_iter().enumerate().map(|(i, g)| (format!("bad{i}"), Doc { games: [("steam:1".to_string(), g)].into(), ..Default::default() })).collect();
+        a.sync(&mut f, T);
+        assert_eq!(a.time("steam:1"), 60);
+        assert_eq!(a.lib["user"]["steam:1"]["sessions"].as_array().map_or(0, Vec::len), 0);
+        assert!(f["a"].games["steam:1"].s.is_empty() && f["a"].games["steam:1"].l == 0, "nor passed on");
     }
 
     #[test]
