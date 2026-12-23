@@ -13,10 +13,22 @@ The owner's rules for every screen. The e2e checks (`docs/testing.md`) enforce s
 
 - A console home screen: the focused game's art full-bleed and bright, soft dark gradients only at the edges.
 - White and grey only: accents are white, surfaces are white or black at low opacity. No coloured glows, gradient accents, chip rows or emoji (inline SVG glyphs). Trophy metals are the one exception (muted, `css/trophies.css`).
-- Current fonts, radii and focus rings. Every size is `calc(N * var(--u))` with `--u = min(100vw/2560, 100vh/1440)`, so every window size shows the same picture.
+- Current fonts, radii and focus rings. Every size is `calc(N * var(--u))` with `--u = min(100vw/2560, 100vh/1440)`, so every window size shows the same picture. Text has its own unit, see "Larger text and higher contrast".
 - Readable from a sofa: nothing meaningful under 28u.
 - Art always fills its tile (crop around the logo or the most detailed part). No blurred side bars or letterboxing inside tiles; the only exception is a wide header in a portrait tile.
 - Nothing may be cut by a scroll or overflow container: every `overflow: hidden/auto` area keeps inner padding of at least the focus ring plus the focus scale.
+
+## Larger text and higher contrast
+
+Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. A screen follows both when:
+
+- `font-size` under 60u is `calc(N * var(--ut))`, not `--u`; the same for a `line-height` or `height` given in units that has to follow the text. Titles of 60u and more, tiles, icons and margins stay in `--u`.
+- A box that holds text has `min-height` or room for 125 %; a row of text and controls may wrap or shorten its longest part with an ellipsis. A list scrolls, a screen without a scroll area leaves about 15 % of its height free.
+- A row height known to JS is computed with `textScale()` (`js/scale.js`, like `tileRowU()` in `vgrid.js`) and measured again on `resize`, which both settings of size fire.
+- Secondary text is `var(--text-dim)` or `rgba(255, 255, 255, max(.72, var(--dim)))`, never dimmed with `opacity`. Text on a picture stands on a scrim or a plate that `css/access.css` can make denser (`html.hc`).
+- What has to give way only at the larger sizes goes to `css/access.css` under `.big-text`.
+
+Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` reports what gets cut, overlaps, stays small or falls under 4.5:1 compared with the standard size. Add the route to the list in that file.
 
 ## Input
 
