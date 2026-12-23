@@ -185,6 +185,21 @@ pub fn parse_getitems(bytes: &[u8]) -> Vec<(u32, Meta)> {
 pub struct Release {
     pub coming_soon: bool,
     pub release_at: Option<i64>,
+    /// See `StoreItem::release_by`.
+    #[serde(default)]
+    pub release_by: Option<String>,
+}
+
+/// How exact the date of an unreleased game is. Steam sends the last day of the month, quarter or year the studio named.
+pub fn release_by(i: &Value) -> Option<String> {
+    let by = match i.pointer("/release/coming_soon_display").and_then(Value::as_str)? {
+        "date_full" => "day",
+        "date_month" => "month",
+        "date_quarter" => "quarter",
+        "date_year" => "year",
+        _ => return None,
+    };
+    Some(by.to_string())
 }
 
 pub fn parse_releases(bytes: &[u8]) -> Vec<(u32, Release)> {
@@ -197,7 +212,7 @@ pub fn parse_releases(bytes: &[u8]) -> Vec<(u32, Release)> {
                     let id = u32::try_from(num(i.get("appid").or_else(|| i.get("id"))?)?).ok()?;
                     let coming_soon = i.pointer("/release/is_coming_soon").and_then(Value::as_bool).unwrap_or(false);
                     let release_at = i.pointer("/release/steam_release_date").and_then(num).filter(|&t| t > 0);
-                    Some((id, Release { coming_soon, release_at }))
+                    Some((id, Release { coming_soon, release_at, release_by: release_by(i).filter(|_| coming_soon) }))
                 })
                 .collect()
         })
@@ -214,6 +229,14 @@ fn get_items_url(ids: &[u32], language: &str, region: &str, include: &str) -> St
     format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json))
 }
 
+/// The ids of a `GetItems` answer that Steam does not show in the country asked for (its field is spelled this way).
+fn parse_closed(bytes: &[u8]) -> Vec<u32> {
+    let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let items = v.pointer("/response/store_items").and_then(Value::as_array);
+    let closed = |i: &&Value| i.get("unvailable_for_country_restriction").and_then(Value::as_bool) == Some(true);
+    items.into_iter().flatten().filter(closed).filter_map(|i| u32::try_from(num(i.get("id")?)?).ok()).collect()
+}
+
 /// Release state by appid, cached like prices (6 h); with `network` the missing / stale ones are asked in one `GetItems` call per 100 ids.
 pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashMap<u32, Release> {
     let mut out = HashMap::new();
@@ -221,10 +244,13 @@ pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashM
     for &id in appids {
         let c: Cached<Release> = ctx.cache.get(&format!("steam-rel/{id}"), TTL_PRICE, ctx.now);
         match c.value {
-            Some(r) if !c.stale || !network => {
+            Some(r) => {
+                if c.stale && network {
+                    need.push(id); // the old answer stands in until the new one is here
+                }
                 out.insert(id, r);
             }
-            _ => need.push(id),
+            None => need.push(id),
         }
     }
     if network {
@@ -232,11 +258,19 @@ pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashM
         need.dedup();
         for chunk in need.chunks(100) {
             let Ok(b) = ctx.http.get(&get_items_url(chunk, "english", region, "include_release")) else { continue };
-            let found = parse_releases(&b);
+            let mut found = parse_releases(&b);
+            // a game that is not sold in this country comes with its name only; its date is the same everywhere
+            let closed: Vec<u32> = parse_closed(&b);
+            if !closed.is_empty() && steam_cc(region) != "US" {
+                if let Ok(us) = ctx.http.get(&get_items_url(&closed, "english", "US", "include_release")) {
+                    found.retain(|(id, _)| !closed.contains(id));
+                    found.extend(parse_releases(&us));
+                }
+            }
             // ids Steam did not return are remembered too (as "out, no date"), so a search does not repeat the call
             let valid = serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v.get("response").is_some());
             for id in chunk.iter().filter(|i| valid && !found.iter().any(|(f, _)| f == *i)) {
-                let r = Release { coming_soon: false, release_at: None };
+                let r = Release { coming_soon: false, release_at: None, release_by: None };
                 ctx.cache.put(&format!("steam-rel/{id}"), &r, ctx.now);
             }
             for (id, r) in found {
@@ -406,9 +440,9 @@ mod tests {
 
     #[test]
     fn release_state_and_search_capsule_are_parsed() {
-        let r = parse_releases(br#"{"response":{"store_items":[{"appid":5,"release":{"is_coming_soon":true,"steam_release_date":1900000000}},{"appid":6,"release":{"steam_release_date":1}}]}}"#);
-        assert_eq!(r[0], (5, Release { coming_soon: true, release_at: Some(1900000000) }));
-        assert_eq!(r[1], (6, Release { coming_soon: false, release_at: Some(1) }));
+        let r = parse_releases(br#"{"response":{"store_items":[{"appid":5,"release":{"is_coming_soon":true,"steam_release_date":1900000000,"coming_soon_display":"date_year"}},{"appid":6,"release":{"steam_release_date":1}}]}}"#);
+        assert_eq!(r[0], (5, Release { coming_soon: true, release_at: Some(1900000000), release_by: Some("year".into()) }));
+        assert_eq!(r[1], (6, Release { coming_soon: false, release_at: Some(1), release_by: None }));
         let h = parse_storesearch(br#"{"items":[{"type":"app","id":9,"name":"X","tiny_image":"https://shared.akamai.steamstatic.com/a.jpg"},{"type":"app","id":10,"name":"Y","tiny_image":"https://evil.example/a.jpg"}]}"#);
         assert_eq!(h[0].image.as_deref(), Some("https://shared.akamai.steamstatic.com/a.jpg"));
         assert!(h[1].image.is_none());
