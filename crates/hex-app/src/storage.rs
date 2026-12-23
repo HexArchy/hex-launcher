@@ -48,6 +48,8 @@ pub struct GameOut {
     /// Id of a drive in the same answer; `None` when the launcher names no folder.
     pub drive: Option<String>,
     pub size_bytes: Option<u64>,
+    /// The part of it that is mods outside of the game's folder.
+    pub mods_bytes: Option<u64>,
     /// The real size is larger: part of the folder could not be read.
     pub partial: bool,
     /// This size will be measured.
@@ -107,6 +109,26 @@ struct Entry {
     dir: Option<PathBuf>,
     /// Index into the drives.
     drive: Option<usize>,
+    mods: Vec<ModsDir>,
+}
+
+/// A folder with mods of a game that lies outside of the game's own.
+struct ModsDir {
+    key: String,
+    dir: PathBuf,
+    drive: usize,
+    /// Steam states it, or it was measured.
+    size: Option<diskuse::Measured>,
+    /// Hex measures it, and has not lately.
+    todo: bool,
+    stated: bool,
+}
+
+impl Entry {
+    fn mods_size(&self) -> Option<diskuse::Measured> {
+        let known: Vec<_> = self.mods.iter().filter_map(|m| m.size).collect();
+        (!known.is_empty()).then(|| diskuse::Measured { bytes: known.iter().map(|s| s.bytes).sum(), partial: known.iter().any(|s| s.partial) })
+    }
 }
 
 struct Snapshot {
@@ -120,7 +142,8 @@ impl Snapshot {
     /// Cache keys of all folders.
     fn folders(&self) -> HashSet<String> {
         let os = crate::platform::get().os();
-        self.entries.iter().filter_map(|e| e.dir.as_deref()).map(|d| path_key(os, d)).collect()
+        let mods = self.entries.iter().flat_map(|e| &e.mods).map(|m| m.key.clone());
+        self.entries.iter().filter_map(|e| e.dir.as_deref()).map(|d| path_key(os, d)).chain(mods).collect()
     }
 }
 
@@ -187,7 +210,7 @@ fn snapshot(state: &AppState) -> CmdResult<Snapshot> {
         // one install listed twice (an import and the live scan, Epic's entry of a Riot game) is one row
         let twin = dir.as_deref().map(|d| (path_key(platform.os(), d), hex_store::normalize_title(&game.title)));
         if twin.is_none_or(|t| seen.insert(t)) {
-            entries.push(Entry { game, dir, drive });
+            entries.push(Entry { game, dir, drive, mods: Vec::new() });
         }
     }
     let items: Vec<Item> = entries
@@ -200,8 +223,30 @@ fn snapshot(state: &AppState) -> CmdResult<Snapshot> {
         })
         .collect();
     let cache = SizeCache::load(&cache_file);
+    add_mods(state, &mut drives, &mut entries, &cache);
     let sizes = diskuse::plan(platform.os(), platform.paths().home_dir().as_deref(), &items, &|k| cache.get(k), hex_store::now_unix());
     Ok(Snapshot { drives, entries, sizes, cache_file })
+}
+
+/// Mods outside of the games' folders belong to the size of their game. A folder counts for one game only.
+fn add_mods(state: &AppState, drives: &mut Vec<DriveInfo>, entries: &mut [Entry], cache: &SizeCache) {
+    let games: Vec<&Game> = entries.iter().filter(|e| e.drive.is_some_and(|i| drives[i].ready)).map(|e| &e.game).collect();
+    let mut found = crate::mods::outside(state, &games);
+    let os = crate::platform::get().os();
+    let mut seen: HashSet<String> = entries.iter().filter_map(|e| e.dir.as_deref()).map(|d| path_key(os, d)).collect();
+    for e in entries {
+        for o in found.remove(&e.game.id).unwrap_or_default() {
+            let Ok((dir, Some(drive))) = locate(drives, &o.dir) else { continue };
+            let key = path_key(os, &dir);
+            if !drives[drive].ready || drives[drive].kind == DriveKind::Network || !seen.insert(key.clone()) {
+                continue;
+            }
+            let known = cache.get(&key);
+            let size = o.bytes.map(|bytes| diskuse::Measured { bytes, partial: false }).or(known.map(|k| k.size));
+            let todo = o.bytes.is_none() && !known.is_some_and(|k| diskuse::is_fresh(&k, hex_store::now_unix()));
+            e.mods.push(ModsDir { key, dir, drive, size, todo, stated: o.bytes.is_some() });
+        }
+    }
 }
 
 fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens: &mut HashMap<Source, bool>) -> &'static str {
@@ -250,14 +295,19 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
             d.count += 1;
             d.games += s.bytes.filter(|_| s.counted).unwrap_or(0);
         }
+        for m in &e.mods {
+            drives[m.drive].games += m.size.map_or(0, |s| s.bytes);
+        }
+        let mods = e.mods_size();
         games.push(GameOut {
             id: e.game.id.clone(),
             title: title(&e.game),
             source: e.game.source,
             drive: e.drive.map(|i| snap.drives[i].id.clone()),
-            size_bytes: s.bytes,
-            partial: s.partial,
-            pending: s.todo.is_some(),
+            size_bytes: s.bytes.map(|b| b + mods.map_or(0, |m| m.bytes)),
+            mods_bytes: mods.map(|m| m.bytes),
+            partial: s.partial || mods.is_some_and(|m| m.partial),
+            pending: s.todo.is_some() || e.mods.iter().any(|m| m.todo && m.size.is_none()),
             last_played: e.game.last_played,
             playtime_secs: e.game.playtime_secs,
             shared_with: s.shared.map(|j| title(&snap.entries[j].game)),
@@ -328,6 +378,8 @@ pub async fn storage_measure(app: AppHandle, force: bool) -> CmdResult<()> {
     blocking(move || {
         let snap = snapshot(&app.state::<AppState>())?;
         let mut todo: Vec<(String, PathBuf)> = snap.sizes.iter().filter_map(|s| s.todo.clone()).collect();
+        let mods = snap.entries.iter().flat_map(|e| &e.mods);
+        todo.extend(mods.filter(|m| m.todo || force && !m.stated).map(|m| (m.key.clone(), m.dir.clone())));
         if force {
             let os = crate::platform::get().os();
             let again = snap.entries.iter().zip(&snap.sizes).filter(|(_, s)| s.measured && s.counted && s.todo.is_none());

@@ -145,6 +145,10 @@ impl Http for Gated<'_> {
         self.admit()?;
         self.http.post_json(url, headers, body)
     }
+    fn post_form(&self, url: &str, fields: &[(&str, &str)]) -> Result<Vec<u8>, NetError> {
+        self.admit()?;
+        self.http.post_form(url, fields)
+    }
 }
 
 impl Gated<'_> {

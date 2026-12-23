@@ -402,6 +402,22 @@ pub fn launch_cmd_for(found: &[Detected], group: &str, launcher: Option<&str>, c
     l.cmd.clone().ok_or_else(|| SourceError::Other("the launchers found need Java, which is not installed".into()))
 }
 
+/// `cmd` with more arguments for the launcher itself. An app of macOS gets them only in a new process; a launcher that is open already
+/// takes them over from there.
+pub fn with_args(cmd: LaunchCmd, more: Vec<String>) -> LaunchCmd {
+    match cmd {
+        LaunchCmd::Exe { exe, mut args, cwd } => {
+            if exe == "open" {
+                args.insert(0, "-n".into());
+                args.push("--args".into());
+            }
+            args.extend(more);
+            LaunchCmd::Exe { exe, args, cwd }
+        }
+        uri => uri,
+    }
+}
+
 // ---- the library source ----------------------------------------------------------------------------------------------------------
 
 /// One game per detected group: `thirdparty:minecraft`, titled "Minecraft".
