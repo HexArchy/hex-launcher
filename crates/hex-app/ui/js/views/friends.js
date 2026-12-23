@@ -3,7 +3,7 @@
 // Refreshes on open and every 2.5 minutes while open.
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, subscribe, pageFromOverlay } from '../state.js';
 import { t } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
@@ -29,7 +29,7 @@ export function mountFriends(root) {
   let data = null, loading = false, failed = false, offOpen = false, fi = 0, timer = 0, ticket = 0;
   let rows = [];   // focusable: [{ el, run, menu, person }]; rows[0] is the "…" button
 
-  const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list' } : { overlay: null }); };
+  const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list', overlayAt: state.friendsAt } : { overlay: null, overlayAt: null }); };
   // pictures shown once already: a rebuilt row shows them at once, without the fade
   const seenAv = new Set();
   const artPick = new Map();   // game title -> the art source that loaded last time (the fallback chain is not walked again)
@@ -218,7 +218,7 @@ export function mountFriends(root) {
     const prof = pick(p, 'profile', t('fr.profile'));
     if (prof) items.push(prof);
     const g = p.game ? ownedGameFor(p.game) : null;
-    if (g) items.push({ label: t('fr.openGame'), run: () => set({ friendsFrom: null, overlay: null, pageId: g.id, pageFrom: state.screen === 'library' ? 'library' : 'home', screen: 'page' }) });
+    if (g) items.push({ label: t('fr.openGame'), run: () => pageFromOverlay(g.id) });
     items.push({ label: t('fr.same'), run: () => sameMenu(p), sep: true });
     if (p.accounts.length > 1) {
       items.push({ label: t('fr.apart'), run: async () => { try { await api.friendsUnlink(p.key); await load(false); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } });

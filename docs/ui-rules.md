@@ -29,6 +29,7 @@ Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. 
 - What has to give way only at the larger sizes goes to `css/access.css` under `.big-text`.
 
 Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` reports what gets cut, overlaps, stays small or falls under 4.5:1 compared with the standard size. Add the route to the list in that file.
+`node tools/walk.mjs --routes=<your route>` goes down every row of it with a fake pad, there and back, and reports rows that do nothing, a Back that lands elsewhere, lost focus, console errors and holes in texts. It should report nothing.
 
 ## Input
 

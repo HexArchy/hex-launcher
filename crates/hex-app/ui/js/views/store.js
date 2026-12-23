@@ -119,7 +119,7 @@ export function mountStore(root) {
       storeArt(g.image, title, { owned, lookup: !g.mystery }), h('span', { class: 'sname' }, title), meta, badge);
     // a mystery game is only a promo picture, never the page background
     const item = { key: g.key, title, image: g.mystery ? null : g.image, hero: g.mystery ? null : g.image };
-    return { el: card, item, activate: () => g.url && openStorePage(g.key, title, item),
+    return { el: card, item, activate: () => (g.url ? openStorePage(g.key, title, item) : toast(t('store.mysteryWait'))),
       menu: () => (g.url && !owned ? [{ label: t('store.menu.epic'), run: () => openExternal(g.url) }] : null) };
   }
 

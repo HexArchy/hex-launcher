@@ -6,7 +6,7 @@ const GB = 1024 ** 3;
 
 const ITCH = H.includes('itch');
 
-export function makeDownloadCommands({ find, emit, NOW }) {
+export function makeDownloadCommands({ find, emit, NOW, library }) {
   const act = (action, route) => ({ action, route });
   const OPEN = act('openClient', 'clientWindow');
   const item = (id, title, over) => ({ id, source: id.split(':')[0], title, kind: 'install', state: 'queued', wait: null, issue: null, bytesDone: null, bytesTotal: null, estimated: false,
@@ -29,9 +29,24 @@ export function makeDownloadCommands({ find, emit, NOW }) {
     const d = active.find((x) => x.state === 'downloading');
     if (!d) return;
     const bytesDone = Math.min(d.bytesTotal, d.bytesDone + d.speedBps * 2);
+    if (bytesDone >= d.bytesTotal) { finish(d); return; }
     active = active.map((x) => (x === d ? { ...d, bytesDone, etaSecs: Math.round((d.bytesTotal - bytesDone) / d.speedBps) } : x));
     push();
   }, 2000);
+  // what was asked for in Hex starts after a moment and is done in about ten seconds; &dlfails: it runs out of room halfway
+  const begin = (id) => setTimeout(() => {
+    active = active.map((d) => { if (d.id !== id || d.state !== 'queued') return d; const total = d.bytesTotal || 18 * GB; return { ...d, state: 'downloading', bytesDone: 0, bytesTotal: total, speedBps: total / 10, etaSecs: 10, actions: [act('pause', 'clientStops'), act('cancel', 'quiet'), OPEN] }; });
+    push();
+    if (H.includes('dlfails')) setTimeout(() => finish(active.find((d) => d.id === id), 'noSpace'), 4000);
+  }, 1500);
+  const finish = (d, issue = null) => {
+    if (!d) return;
+    active = active.filter((x) => x !== d);
+    recent = [{ ...d, state: issue ? 'failed' : 'done', issue, speedBps: null, etaSecs: null, actions: [], finishedAt: Math.floor(Date.now() / 1000) }, ...recent];
+    const g = !issue && find(d.id);
+    if (g) { if (d.kind === 'install') { g.installed = true; g.installDir = `${d.folder || 'D:\\Games'}\\${g.title}`; g.sizeBytes = d.bytesTotal; } emit('library-changed', library()); }
+    push();
+  };
 
   const steam = (id) => id.startsWith('steam:');
   return {
@@ -71,6 +86,11 @@ export function makeDownloadCommands({ find, emit, NOW }) {
         return own ? 'quiet' : 'clientWindow';
       }
       if (action === 'openClient') return 'clientWindow';
+      if (action === 'resume' && active.some((d) => d.id === id && d.bytesDone != null)) {
+        active = active.map((d) => (d.id === id ? { ...d, state: 'downloading', speedBps: d.bytesTotal / 10, actions: [act('pause', 'clientStops'), OPEN] } : d));
+        push();
+        return 'clientRestart';
+      }
       if (action === 'pause') {
         active = active.map((d) => (d.id === id ? { ...d, state: 'paused', speedBps: null, etaSecs: null, actions: [act('resume', 'quiet'), OPEN] } : d));
         push();
@@ -79,6 +99,7 @@ export function makeDownloadCommands({ find, emit, NOW }) {
       recent = recent.filter((d) => d.id !== id);
       active = [...active.filter((d) => d.id !== id), item(id, g.title, { kind: action === 'move' ? 'move' : action === 'update' ? 'update' : 'install', external: false, folder: target || null, drive: target ? target.slice(0, 2) : null, bytesTotal: g.sizeBytes || null, actions: [act('cancel', 'quiet')] })];
       push();
+      if (!H.includes('static')) begin(id);
       return 'clientRestart';
     },
     downloads_clear: async () => { recent = []; push(); },

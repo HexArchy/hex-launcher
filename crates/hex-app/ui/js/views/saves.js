@@ -64,7 +64,7 @@ export function mountSaves(root) {
     await load();
     if (shown()) render();
   }
-  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label, run }, { label: t('ask.cancel'), run: () => {} }], { title });
+  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label: t('ask.cancel'), run: () => {} }, { label, run }], { title });
 
   const backup = (id, large = false) => act('backup', async () => {
     const r = await api.savesBackup(id, large);

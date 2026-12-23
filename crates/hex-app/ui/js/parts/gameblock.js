@@ -5,6 +5,7 @@ import { state } from '../state.js';
 import { t } from '../i18n.js';
 import { logoInfo } from './art.js';
 import { launchPhase } from '../actions.js';
+import { downloadOf, downloadLabel } from '../downloads.js';
 import { sourceShort } from '../util.js';
 import { promptOfGame } from '../prompts.js';
 
@@ -18,7 +19,9 @@ export function playLabel(game) {
     return t('play.launching');
   }
   if (r === 'running') return t('play.running');
-  return game.installed ? t('play.play') : t('play.install');
+  if (game.installed) return t('play.play');
+  const d = downloadOf(game);
+  return d ? downloadLabel(d) : t('play.install');
 }
 
 const LOGO_MAX_W = 480, LOGO_MAX_H = 220;   // design px at 2560x1440

@@ -152,7 +152,7 @@ function collectionItems(g) {
 }
 
 function confirmRemove(name) {
-  openMenu(null, [{ label: t('coll.deleteDo'), run: () => removeCollection(name) }, { label: t('ask.cancel'), run: () => {} }],
+  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('coll.deleteDo'), run: () => removeCollection(name) }],
     { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
 }
 

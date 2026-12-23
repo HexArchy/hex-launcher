@@ -116,7 +116,8 @@ export function accountDetailRows(p, acc, ctl) {
     return rows;
   }
   const w = acc.web;
-  if (!w || w.state !== 'syncing') rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.reLogin'), desc: acc.steam && !w ? t('acc.reLoginStore') : '', run: () => accountSignIn(p) });
+  if (state.accounts.some((a) => a.source === p && a.state === 'signingIn')) rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.signingIn'), value: t('acc.cancel'), run: () => accountCancel() });
+  else if (!w || w.state !== 'syncing') rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.reLogin'), desc: acc.steam && !w ? t('acc.reLoginStore') : '', run: () => accountSignIn(p) });
   if (w && w.state === 'signedIn') rows.push({ key: 'act-refresh', kind: 'action', label: t('acc.refresh'), run: () => accountSync(p) });
   if (w || (acc.steam && !acc.active)) {
     rows.push({ key: 'act-remove', kind: 'action', label: t('acc.remove'),

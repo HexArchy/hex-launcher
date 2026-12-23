@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
-import { installHere, loadHexItch, reloadStores } from './downloads.js';
+import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo } from './state.js';
 import { toast } from './parts/toast.js';
@@ -175,6 +175,8 @@ export async function play(id, via = null, copy = null) {
 export async function install(id, { anyway = false } = {}) {
   const g = gameById(id);
   if (!g) return;
+  const going = downloadOf(g);
+  if (going) { openDownloads(going.id); return; }
   if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   const lack = anyway ? null : shortageOf(id);
   if (lack) {
@@ -319,7 +321,7 @@ export async function accountSignIn(source) {
     const a = await api.signIn(source);
     putAccount(a);
     if (source === 'itch') reloadStores();
-    if (a && a.state === 'signedIn' && !(cur && cur.state === 'signedIn')) toast(t('toast.signedIn', { name: sourceName(source) }));
+    if (a && a.state === 'signedIn') toast(t('toast.signedIn', { name: sourceName(source) }));
   } catch (e) { console.error(e); if (cur) putAccount(cur); errorHelp(t('toast.accFail'), retry(() => accountSignIn(source))); }
 }
 export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }

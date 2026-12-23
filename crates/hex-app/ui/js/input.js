@@ -1,7 +1,7 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set } from './state.js';
+import { state, set, leavePage } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
@@ -233,6 +233,7 @@ export function mountInput(v) {   // v: the mounted views by name
 
   const unkbd = (deliberate) => { if (setMode('mouse', deliberate)) root.classList.remove('kbd'); };
   window.addEventListener('pointerdown', () => unkbd(true), true);
+  window.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDefault(); dispatch('back'); } });   // the side button of the mouse
   // Real movement only: net displacement within a short window. Content scrolling under a still cursor produces none.
   let lx = null, ly = 0, ax = 0, ay = 0, anchorAt = 0;   // last point, and the anchor the displacement is measured from
   const mouseMoved = (e) => {
@@ -275,7 +276,7 @@ export function mountInput(v) {   // v: the mounted views by name
     } else if (state.screen === 'page') {
       v.page.wheel(dir);
     } else if (state.screen === 'storepage') {
-      if (dir < 0 && v.storepage.atTop()) set({ screen: state.storeFrom || 'store' });
+      if (dir < 0 && v.storepage.atTop()) leavePage(state.storeFrom || 'store');
       else if (dir > 0 && v.storepage.atBottom()) v.storepage.wheel(1);
       else if (v.storepage.inDetails()) v.storepage.wheel(dir);
     }

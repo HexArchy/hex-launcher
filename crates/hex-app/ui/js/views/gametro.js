@@ -121,7 +121,7 @@ export function mountGameTrophies(root) {
     rows = [];
     body.replaceChildren();
     drawTools();
-    if (!data && !failed) body.append(h('p', { class: 'stt-none big' }, t('det.loading')));
+    if (!data && !failed) body.append(h('p', { class: 'stt-none big' }, t('store.loading')));
     else if (failed || !data.total) {
       body.append(h('p', { class: 'stt-none big' }, t(failed ? 'tro.loadFail' : 'tro.none')));
       if (failed) { const b = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: () => load() }, t('cat.retry')); body.append(rowReg(b, () => load())); }
