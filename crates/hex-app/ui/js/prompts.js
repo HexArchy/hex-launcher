@@ -22,9 +22,11 @@ export const promptOfGame = (id) => state.prompts.find((p) => p.id && tileOf(p.i
 
 export const promptTitle = (kind, source) => t('pr.k.' + kind, { app: sourceApp(source) });
 export const promptHint = (kind, source) => t(['agreement', 'signIn', 'admin', 'silent'].includes(kind) ? 'pr.h.' + kind : 'pr.h.window', { app: sourceApp(source) });
-export const showLabel = (p) => t(p.kind === 'silent' ? 'pr.open' : 'pr.show', { app: sourceApp(p.source) });
+export const showLabel = (p) => p.canShow === false ? '' : t(p.kind === 'silent' ? 'pr.open' : 'pr.show', { app: sourceApp(p.source) });
 
 export async function showPrompt(p) {
+  // the system's own prompt is above everything already: say so instead of doing nothing
+  if (p.canShow === false) { toast(promptHint(p.kind, p.source), 5000); return; }
   let ok = false;
   try { ok = await api.promptShow(p.source); } catch (e) { console.error(e); }
   if (!ok) toast(t('pr.refused', { app: sourceApp(p.source) }), 5000);

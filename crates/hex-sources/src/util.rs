@@ -225,6 +225,18 @@ pub fn unix_store_root(store: hex_platform::StoreId) -> Option<PathBuf> {
     Some(if cfg!(target_os = "linux") { std::fs::canonicalize(&root).unwrap_or(root) } else { root })
 }
 
+/// The store's own client where it is an application bundle (macOS). Such a store has no exe to find, and without this it counted
+/// as not installed.
+pub fn client_app(store: hex_platform::StoreId) -> Option<PathBuf> {
+    let clients = hex_platform::stores::clients(store, hex_platform::Os::current(), &unix_home()?);
+    clients.into_iter().find(|(p, v)| *v == hex_platform::stores::InstallVariant::AppBundle && p.is_dir()).map(|(p, _)| p)
+}
+
+/// Brings an application bundle up. Not started directly: that would open a second copy next to the running one.
+pub fn open_app(app: &Path) -> hex_core::LaunchCmd {
+    hex_core::LaunchCmd::exe("/usr/bin/open", vec!["-a".into(), app.to_string_lossy().into_owned()])
+}
+
 /// Read at most the last `max` bytes of a file as lossy UTF-8.
 pub fn read_tail_lossy(path: &Path, max: u64) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};

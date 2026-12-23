@@ -187,7 +187,8 @@ impl LibrarySource for GogSource {
     fn detect(&self) -> LauncherInfo {
         let exe = Self::galaxy_exe();
         let heroic = crate::heroic::installed();
-        LauncherInfo { installed: exe.is_some() || heroic.is_some(), exe: exe.or(heroic.filter(|p| p.is_file())) }
+        let app = crate::util::client_app(hex_platform::StoreId::Gog);
+        LauncherInfo { installed: exe.is_some() || app.is_some() || heroic.is_some(), exe: exe.or(heroic.filter(|p| p.is_file())) }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut out = Vec::new();
@@ -226,6 +227,9 @@ impl LibrarySource for GogSource {
         self.open_launcher_cmd()
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        if let Some(app) = crate::util::client_app(hex_platform::StoreId::Gog) {
+            return Ok(crate::util::open_app(&app));
+        }
         let exe = Self::galaxy_exe().or_else(|| crate::heroic::installed().filter(|p| p.is_file())).ok_or(SourceError::NotInstalled)?;
         Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![]))
     }

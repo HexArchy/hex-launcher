@@ -8,13 +8,14 @@ use crate::caps::{ProcInfo, Support};
 use crate::clientwin::{ClientProc, ClientWindow, ClientWindows, Front, Raised};
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send, sel};
-use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
 use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
 use objc2_core_graphics::{
     kCGWindowAlpha, kCGWindowBounds, kCGWindowIsOnscreen, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID, CGDisplayBounds, CGGetActiveDisplayList,
     CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption,
 };
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 pub struct MacWindows;
@@ -102,8 +103,18 @@ fn windows_of(rows: &[Row], pids: &[u32], displays: &[[f64; 4]]) -> Vec<ClientWi
     .collect()
 }
 
-fn front_of(rows: &[Row]) -> Option<Front> {
-    rows.iter().find(|r| ordinary(r) && r.on_screen).map(|r| Front { id: r.id, pid: r.pid })
+/// The active app and its foremost window; `id` 0 when it shows none, as after the user closed its last one: the window that then
+/// lies on top belongs to a program nobody turned to.
+fn front_of(rows: &[Row], active: Option<u32>) -> Option<Front> {
+    let mut shown = rows.iter().filter(|r| ordinary(r) && r.on_screen);
+    match active {
+        Some(pid) => Some(Front { id: shown.find(|r| r.pid == pid).map_or(0, |r| r.id), pid }),
+        None => shown.next().map(|r| Front { id: r.id, pid: r.pid }),
+    }
+}
+
+fn active_app() -> Option<u32> {
+    u32::try_from(NSWorkspace::sharedWorkspace().frontmostApplication()?.processIdentifier()).ok()
 }
 
 /// `ps -o pid=,ppid=,comm=`.
@@ -144,12 +155,20 @@ impl ClientWindows for MacWindows {
     fn support(&self) -> Support {
         Support::Partial("the whole app comes forward, not one window; minimised, hidden and other-Space windows look the same")
     }
+    /// Asked about three times a second while a store is followed. Each time a `ps` is started, so an answer is kept for a second.
     fn procs(&self) -> Vec<ClientProc> {
+        static LAST: Mutex<Option<(Instant, Vec<ClientProc>)>> = Mutex::new(None);
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, v)) = last.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(1)) {
+            return v.clone();
+        }
         let text = crate::unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,ppid=,comm="], Duration::from_secs(5));
-        text.map(|t| parse_tree(&t)).unwrap_or_default()
+        let v = text.map(|t| parse_tree(&t)).unwrap_or_default();
+        *last = Some((Instant::now(), v.clone()));
+        v
     }
     fn foreground(&self) -> Option<Front> {
-        front_of(&rows(true))
+        front_of(&rows(true), active_app())
     }
     /// `minimised` also means "on another Space" here: a full-screen Hex has a Space of its own, and leaving those windows out
     /// would hide every question asked behind it. A window the client closed but keeps looks the same, so the caller should
@@ -184,6 +203,9 @@ impl ClientWindows for MacWindows {
     fn permission_asked(&self, procs: &[ClientProc]) -> bool {
         asks_for_rights(procs, &rows(true))
     }
+    fn permission_on_top(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]
@@ -206,8 +228,10 @@ mod tests {
         let w = windows_of(&all, &[7], &[DESK]);
         assert_eq!(w.iter().map(|w| (w.id, w.minimised)).collect::<Vec<_>>(), [(5, true), (6, false)]);
         assert_eq!((w[0].width, w[0].height, w[0].cover), (500, 400, 0.2));
-        assert_eq!(front_of(&all), Some(Front { id: 4, pid: 8 }));
-        assert_eq!(front_of(&[menu, away]), None);
+        assert_eq!(front_of(&all, None), Some(Front { id: 4, pid: 8 }));
+        assert_eq!(front_of(&all, Some(7)), Some(Front { id: 6, pid: 7 }), "the active app, though another window is above");
+        assert_eq!(front_of(&[menu, away, row(4, 8)], Some(7)), Some(Front { id: 0, pid: 7 }), "its last window was closed");
+        assert_eq!(front_of(&[menu, away], None), None);
     }
 
     #[test]

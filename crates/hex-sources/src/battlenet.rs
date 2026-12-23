@@ -200,7 +200,7 @@ impl LibrarySource for BattleNetSource {
     }
     fn detect(&self) -> LauncherInfo {
         let exe = Self::exe();
-        LauncherInfo { installed: exe.is_some(), exe }
+        LauncherInfo { installed: exe.is_some() || crate::util::client_app(hex_platform::StoreId::BattleNet).is_some(), exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut games = games_from_uninstall(&reg::uninstall_entries(), |p| p.is_dir());
@@ -227,6 +227,9 @@ impl LibrarySource for BattleNetSource {
         Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![format!("--game={}", game.native_id())]))
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        if let Some(app) = crate::util::client_app(hex_platform::StoreId::BattleNet) {
+            return Ok(crate::util::open_app(&app));
+        }
         let exe = Self::exe().ok_or(SourceError::NotInstalled)?;
         Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![]))
     }

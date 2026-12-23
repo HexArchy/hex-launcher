@@ -15,6 +15,8 @@ export const ru = {
   'md.emptyHint': 'Снимки и записи Steam появятся здесь сами. Снимки экрана macOS Hex не читает: среди них бывает личное',
   'sync.rowHint': 'Библиотека Hex через вашу папку: iCloud Drive, OneDrive, Syncthing, сетевой диск',
   'dl.pauseNote': 'На паузе {app} закрыт. Он откроется в фоне, когда вы продолжите загрузку.',
+  'set.w.miniHintBar': 'Окно не появится при старте, только значок в Dock',
+  'pr.h.admin': 'Решаете только вы, в окне macOS. Оно открыто поверх остальных.',
   'md.reveal': 'Показать в Finder',
 };
 export const en = {
@@ -32,6 +34,8 @@ export const en = {
   'md.emptyHint': 'Captures made with Steam show up here by themselves. Hex does not read macOS screenshots: some of them are private',
   'sync.rowHint': 'Your Hex library through your own folder: iCloud Drive, OneDrive, Syncthing, a network drive',
   'dl.pauseNote': '{app} stays closed while paused. It opens in the background when you resume.',
+  'set.w.miniHintBar': 'No window at start, only the icon in the Dock',
+  'pr.h.admin': 'Only you decide, in the window of macOS. It is above all the others.',
   'md.reveal': 'Show in Finder',
 };
 // this computer is a Mac, another one may be anything

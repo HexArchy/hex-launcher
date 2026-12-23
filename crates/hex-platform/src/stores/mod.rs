@@ -189,6 +189,7 @@ pub fn clients(store: StoreId, os: Os, home: &Path) -> Vec<(PathBuf, InstallVari
         (StoreId::Epic, Os::Macos) => apps("Epic Games Launcher.app"),
         (StoreId::Gog, Os::Macos) => apps("GOG Galaxy.app"),
         (StoreId::BattleNet, Os::Macos) => apps("Battle.net.app"),
+        (StoreId::Ea, Os::Macos) => apps("EA app.app"),
         (StoreId::Heroic, Os::Macos) => apps("Heroic.app"),
         (StoreId::Steam, Os::Linux) => vec![(PathBuf::from("/usr/bin/steam"), Native), (PathBuf::from("/usr/games/steam"), Native)],
         (StoreId::Heroic, Os::Linux) => with_flatpak(["/usr/bin/heroic", "/opt/Heroic/heroic"], "com.heroicgameslauncher.hgl"),

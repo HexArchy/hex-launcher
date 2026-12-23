@@ -23,8 +23,8 @@ fn programs(s: Source) -> (&'static [&'static str], &'static [&'static str]) {
         Source::Epic => {
             (&["epicgameslauncher.exe", "epicwebhelper.exe", "epicgameslauncher", "epicgameslauncher-mac-shipping"], &["epic games", "epic games launcher.app"])
         }
-        Source::Gog => (&["galaxyclient.exe", "galaxyclient helper.exe", "gog galaxy"], &["gog galaxy", "gog galaxy.app"]),
-        Source::Ea => (&["eadesktop.exe", "ealauncher.exe"], &["ea desktop"]),
+        Source::Gog => (&["galaxyclient.exe", "galaxyclient helper.exe", "gog galaxy", "gog galaxy helper"], &["gog galaxy", "gog galaxy.app"]),
+        Source::Ea => (&["eadesktop.exe", "ealauncher.exe", "ea app", "eadesktop"], &["ea desktop", "ea app.app"]),
         Source::Ubisoft => (&["upc.exe", "ubisoftconnect.exe", "ubisoftgamelauncher.exe", "uplaywebcore.exe"], &["ubisoft game launcher", "ubisoft connect"]),
         Source::BattleNet => (&["battle.net.exe", "battle.net launcher.exe", "agent.exe", "battle.net"], &["battle.net", "battle.net.app"]),
         Source::Riot => (&["riotclientservices.exe", "riotclientux.exe", "riot client.exe", "riotclientuxrender.exe"], &["riot client"]),
@@ -132,6 +132,18 @@ mod tests {
         assert_eq!(roles(Source::Itch, &linux).into_keys().collect::<Vec<_>>(), [5]);
         let xbox = [proc(1, 0, r"C:\Program Files\WindowsApps\Microsoft.GamingApp_2612.1001_x64__8wekyb3d8bbwe\XboxPcApp.exe")];
         assert_eq!(roles(Source::Xbox, &xbox).len(), 1);
+        let mac = [
+            proc(1, 0, "/Users/x/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx"),
+            proc(
+                2,
+                1,
+                "/Users/x/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/Frameworks/Steam Helper.app/Contents/MacOS/Steam Helper",
+            ),
+            proc(3, 1, "/Users/x/Library/Application Support/Steam/steamapps/common/Hades/Hades.app/Contents/MacOS/Hades"),
+            proc(4, 0, "/Users/x/Applications/CrossOver/Steam.app/Contents/MacOS/Menu Helper"),
+        ];
+        let r = roles(Source::Steam, &mac);
+        assert!(r.len() == 2 && r.contains_key(&1) && r.contains_key(&2), "{r:?}");
         let mut unknown = ps[0].clone();
         unknown.info.image = None;
         assert!(roles(Source::Steam, &[unknown]).is_empty());

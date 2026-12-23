@@ -143,6 +143,26 @@ struct Current {
     main: bool,
     raised: bool,
     visited: bool,
+    /// Off the screen since then, though the user is still with the store (only where that tells nothing by itself).
+    away: Option<Instant>,
+}
+
+impl Current {
+    fn new(id: u64, role: Role, main: bool) -> Current {
+        Current { id, role, main, raised: false, visited: false, away: None }
+    }
+
+    /// Where a closed window the client keeps looks like one on another Space: it was seen, it is off the screen, and the user has not
+    /// gone anywhere else.
+    fn put_away(&mut self, l: &Look) -> bool {
+        let off = l.windows.iter().any(|(w, _)| w.id == self.id && w.minimised);
+        self.visited |= !off && matches!(l.front, Before::Store(_));
+        if !(self.visited && off && matches!(l.front, Before::Store(_) | Before::Nothing)) {
+            self.away = None;
+            return false;
+        }
+        l.now.duration_since(*self.away.get_or_insert(l.now)) >= HOLD
+    }
 }
 
 pub struct Watch {
@@ -245,7 +265,7 @@ impl Watch {
                 Role::Client => HOLD,
             };
             if l.now.duration_since(since) >= hold {
-                return Some(Current { id: w.id, role: *role, main: false, raised: false, visited: false });
+                return Some(Current::new(w.id, *role, false));
             }
         }
         let asks_inside = matches!(self.ask.why, Why::Install | Why::Uninstall | Why::Verify | Why::Open | Why::Chat | Why::Play);
@@ -257,7 +277,7 @@ impl Watch {
                 Why::Chat => clients.clone().find(|(w, _)| !w.minimised).or_else(|| clients.next()),
                 _ => clients.filter(|(w, _)| self.before.contains_key(&w.id)).max_by_key(|(w, _)| area(w)),
             };
-            return main.map(|(w, _)| Current { id: w.id, role: Role::Client, main: true, raised: false, visited: false });
+            return main.map(|(w, _)| Current::new(w.id, Role::Client, true));
         }
         None
     }
@@ -285,7 +305,7 @@ impl Watch {
         if let Some(c) = &mut self.current {
             let chat = self.ask.why == Why::Chat;
             // a chat put away is over as well
-            let there = l.windows.iter().any(|(w, _)| w.id == c.id && !(chat && self.exact && c.visited && w.minimised));
+            let there = l.windows.iter().any(|(w, _)| w.id == c.id && !(chat && self.exact && c.visited && w.minimised)) && (self.exact || !c.put_away(l));
             if !there && c.role == Role::Client && !l.client {
                 self.end = Some(End::Died);
                 if !l.game && l.front != Before::Other {
@@ -597,6 +617,33 @@ mod tests {
         d.open(2, Role::Client);
         d.windows[0].0.minimised = true;
         assert_eq!(d.run(1000), [Do::Raise(2)]);
+    }
+
+    /// macOS again: the client closes its window and keeps it, so it never leaves the list.
+    #[test]
+    fn a_window_that_is_closed_but_kept_ends_the_wait() {
+        let mut d = Desk::new(Why::Install, &[]);
+        d.w.exact = false;
+        d.open(2, Role::Client);
+        d.windows[0].0.minimised = true;
+        assert_eq!(d.run(1000), [Do::Raise(2)]);
+        // the change of Space takes a moment
+        assert_eq!(d.run(400), []);
+        d.windows[0].0.minimised = false;
+        assert_eq!(d.run(5000), []);
+        // a look at Hex, whose Space hides the window: still asked
+        d.front = Before::Hex;
+        d.windows[0].0.minimised = true;
+        assert_eq!(d.run(60_000), []);
+        assert_eq!(d.kind(), Some(Kind::Install));
+        d.front = Before::Store(2);
+        d.windows[0].0.minimised = false;
+        d.run(1000);
+        // answered: the client stays the active program without a window
+        d.front = Before::Store(0);
+        d.windows[0].0.minimised = true;
+        assert_eq!(d.run(3000), [Do::Return]);
+        assert_eq!(d.kind(), None);
     }
 
     #[test]
