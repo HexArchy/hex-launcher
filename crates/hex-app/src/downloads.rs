@@ -203,6 +203,11 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
     })
 }
 
+/// Hex is moving a game or has a client closed for a change: not the time to end the process.
+pub fn working() -> bool {
+    SERVICE.get().is_some_and(|s| s.working())
+}
+
 fn service(app: &AppHandle) -> Arc<DownloadService> {
     SERVICE
         .get_or_init(|| {

@@ -1,0 +1,12 @@
+// Opens a screen whose module is loaded on first use (main.js mounts it, see lazy.js). Everything outside such a screen opens it from here:
+// a static import of the view would pull it back into the start.
+const opener = (load, name) => (...args) => load().then((m) => m[name](...args)).catch((e) => console.error(e));
+
+export const openStats = opener(() => import('./views/stats.js'), 'openStats');
+export const openTrophies = opener(() => import('./views/trophies.js'), 'openTrophies');
+export const openGameTrophies = opener(() => import('./views/gametro.js'), 'openGameTrophies');
+export const openWhatPlay = opener(() => import('./views/whatplay.js'), 'openWhatPlay');
+export const openArrange = opener(() => import('./views/arrange.js'), 'openArrange');
+export const openStorage = opener(() => import('./views/storage.js'), 'openStorage');
+export const openManage = opener(() => import('./views/manage.js'), 'openManage');
+export const openArtPick = opener(() => import('./views/artpick.js'), 'openArtPick');

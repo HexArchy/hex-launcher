@@ -41,3 +41,12 @@ html.kbd .st-row.on::after { opacity: .9 !important; }
 /* section heads inside a settings page: quiet small capitals that group the rows */
 .settings .st-head { margin: calc(40 * var(--u)) calc(40 * var(--u)) calc(8 * var(--u)); font-size: calc(28 * var(--ut)); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, max(.66, var(--dim))); }
 .settings .st-head:first-child { margin-top: calc(6 * var(--u)); }
+
+/* the menu: tiles of the other screens on top (parts/places.js), the settings under them */
+.st-list.tiled { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; width: calc(2100 * var(--u)); gap: calc(8 * var(--u)) calc(20 * var(--u)); padding-top: calc(10 * var(--u)); }
+.st-list.tiled > * { grid-column: 1 / -1; }
+.st-list.tiled > [data-kind="tile"] { grid-column: auto; min-height: calc(124 * var(--u)); margin-bottom: calc(12 * var(--u)); padding: calc(14 * var(--u)) calc(32 * var(--u)); gap: calc(24 * var(--u)); background: rgba(255, 255, 255, .06); }
+.st-list.tiled > [data-kind="tile"].on { background: rgba(255, 255, 255, .15); }
+.st-row[data-kind="tile"] .st-lead .ico { display: block; width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.st-row[data-kind="tile"] .st-l { font-size: calc(33 * var(--ut)); line-height: 1.2; }
+.st-row[data-kind="tile"] .st-v { font-weight: 600; color: #fff; }

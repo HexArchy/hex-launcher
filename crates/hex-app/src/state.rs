@@ -128,7 +128,7 @@ impl AppState {
     pub fn init(app: AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
         // the active profile's folder (the default profile is the data root itself)
         let base = Paths::default_root();
-        crate::backup::recover_at_start(&crate::profiles::active_root(&base));
+        crate::backup::recover_at_start(&crate::profiles::active_root(&base))?;
         let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
         // a crash or a power cut while a game ran left its session in the journal; before the flusher, which may save the library
         let open = {
@@ -216,10 +216,13 @@ fn start_library_flusher(app: &AppHandle, store: &Arc<Mutex<Store>>) {
         loop {
             std::thread::sleep(flush_pause(failed));
             let Some(store) = weak.upgrade() else { return };
-            let r = match store.lock() {
-                Ok(st) => st.flush().map(|_| ()),
+            let (r, unused) = match store.lock() {
+                Ok(st) => (st.flush().map(|_| ()), st.take_unused_art()),
                 Err(_) => return,
             };
+            if unused {
+                crate::backup::sweep_later(&app);
+            }
             match r {
                 Ok(()) if failed == 0 => {}
                 Ok(()) => {

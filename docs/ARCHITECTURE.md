@@ -29,7 +29,8 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
   (absolute local file paths, never URLs), `favorite, hidden, exeHint?`. Optional fields are always present as `null`.
 * `ScannedGame`: what an adapter reports (`source, nativeId, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed?, cover?, hero?, logo?, icon?, exeHint?`),
   no user state. `Game::merge(scanned, &UserState)` takes the newer last-played; play time: section "Play time".
-* `UserState { favorite, hidden, playtimeSecs, lastPlayed?, sessions: [{start, secs}] }`: survives rescans.
+* `UserState { favorite, hidden, playtimeSecs, lastPlayed?, sessions: [{start, secs}], status?, collections, rating?, note? }`: survives rescans.
+  `rating` (1..5) and `note` are written to every copy of a tile, like the status, and are left out when empty. An unreadable value reads as none.
 * `LaunchCmd` is data, never executed in sources: `{"kind":"uri","uri":"steam://rungameid/1"}` or
   `{"kind":"exe","exe":"x.exe","args":[],"cwd":null}`.
 * `LauncherInfo { installed, exe? }`, `SourceError` (`NotInstalled | Unsupported | Io | Parse | Other`).
@@ -65,6 +66,9 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
+| `set_rating` | `{id, rating: 1..5 \| null}` | `null`, emits `library-changed`; the user's own rating, `Game.rating` |
+| `game_note` | `{id}` | the user's private note or `null`. The only way to read it: it is not in `Game`, so library payloads, MCP and add-ons never carry it |
+| `set_game_note` | `{id, note}` | `null`; plain text up to 1000 characters, an empty one removes the note |
 | `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, playtimeFrom, lastPlayed, front, preferred`; the copy Play starts first) |
 | `save_smart_collection` | `{id: string\|null, name, rules}` | `SmartCollection` (created or changed), emits `library-changed`; rejects with `name taken` when an ordinary or smart collection has the name |
 | `delete_smart_collection` | `{id}` | `null`, emits `library-changed` |
@@ -133,6 +137,7 @@ is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.j
 | field | default | meaning |
 |---|---|---|
 | `setupDone` | false | the first-run wizard was completed or skipped. THE flag the brief calls "onboarded" (JSON key `onboarded` is also accepted on read, written as `setupDone`). Migration: an existing library without the key is treated as done, `downloadArt` = true |
+| `setupOffer` | "" | steps the first start left out: `new` (not shown yet), `seen` (its row is in the menu), "" (nothing to offer). Not taken from a backup |
 | `autostart` | false | start with Windows (`HKCU\...\Run`, value `Hex Launcher`, `"<exe>" --autostart`). `set_settings` applies it; the returned `Settings.autostart` is the REAL state (false if the registry write failed). `--autostart` start = no focus steal is not needed, the window just opens |
 | `disabledLaunchers` | [] | launchers the user switched off in the wizard / settings. Their games disappear from `Game` list and counts, they are not scanned; the launcher stays in `launchers[]` with `installed` as detected and `gameCount` 0 |
 | `language`, `downloadArt`, `aiUpscale`, `startFullscreen` | | as before. Wizard step "Window": `startFullscreen`; `window_set_fullscreen` also persists it |
@@ -205,6 +210,7 @@ A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`
 | `genre` | Steam genre id |
 | `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
 | `installed`, `favorite` | boolean |
+| `rating` | `{min?, max?}` of 1 to 5 (a game without a rating never matches) or `{none: true}` |
 | `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
 | `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
 
@@ -389,10 +395,13 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 - UI is plain ES modules in `crates/hex-app/ui`. `api.js` is the only Tauri touchpoint (falls back to `mock.js` in a plain browser).
 - All strings go through `js/i18n.js` (ru, en; `settings.language` = auto/ru/en, change reloads the page).
 - Settings used by the UI: `setupDone`, `language`, `downloadArt`, `autostart`, `disabledSources`. The background art pass starts only when `downloadArt && setupDone`.
-- First run (`!setupDone`) shows the setup wizard (`views/wizard.js`); every step can be skipped and changed later in Settings: welcome + language (default `Environment.systemLanguage`),
+- First run (`!setupDone`) shows three steps of the setup wizard (`views/wizard.js`): welcome, launchers, preparing. The others wait behind one row of the menu ("Finish setup",
+  `parts/places.js`, `setupOffer`). Settings > Setup runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
   launchers (`detect_launchers`, toggles write `disabledSources`), accounts, friends, Playnite import (only when `detect_playnite.found`), picture quality (Steam art, opt-in Real-ESRGAN,
   Vulkan warning from `Environment.vulkan`), window (fullscreen, autostart), preparing (`start_preparation`, progress from `prepare-progress`; can be left running).
   The choices are committed in one `set_settings` when the last step starts.
+- The gear, Start and Ctrl+, open the menu, the root of `views/settings.js`: tiles of the screens that are not settings (`parts/places.js`: what to play, friends, statistics, trophies,
+  screenshots, downloads, disk space, notifications), then the settings. A new screen gets a tile there and passes `settings` as the way back; Back lands on `nav-<id>`.
 - Settings (`views/settings.js`): rows are updated in place (switches animate, focus survives live progress).
 - `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
 - `i18n.js` has `i18nGaps()` (both languages must have the same keys) and `setSystemLang()` (system language from `get_environment`).
@@ -632,7 +641,7 @@ refusal ends it. The answers live in the accounts cache until sign-out; a failur
 * **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
 * **Tile and copies**: an edit belongs to the tile and is kept on every copy, so another chosen copy, or a copy that leaves, changes nothing. A new copy with the same store title inherits it. Split: both halves keep the look, later edits are separate. Join: the game the join was started from decides, what it lacks comes from the other; undoing the join gives each its own back.
 * **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules; search and rules match the original too. A custom game has no store title, its name is the user's.
-* **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when its last user is gone. Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
+* **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when no edit and no kept automatic backup names it any more (`backup::sweep_pictures`). Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
 * **Backup and sync**: a backup carries all of it (`looks`). Sync carries only the name of a game added by hand.
 * Backgrounds chosen by older versions (`media.json`, `backdrops/`) move here at the first start.
 ## Game saves (backup and restore)
@@ -707,7 +716,8 @@ Game saves are another feature; the two are named apart in the UI.
 - Shape: `{ app, version, createdAt, format: 2, minFormat, profile, auto, library, settings, shop, display, launch, looks, folders, sha256 }`. `sha256` is the last member and covers every byte before it.
   Format 1 (up to 0.4.9: settings, shop, display, no checksum) is still read. A reader refuses `minFormat` above its own and ignores sections and keys it does not know.
 - **How a new area joins**, by where its data is:
-  - a field of `UserState`: nothing to do, it travels and syncs by itself, unless its value is a path or its name looks like a secret;
+  - a field of `UserState`: nothing to do, it travels and syncs by itself, unless its value is a path or its name looks like a secret. Free text of the user
+    that may begin like a path is `libdata::OWN_WORDS` (the note); a field that belongs to the whole tile is listed in `libsync::of_tile`;
   - a field of `Settings` (Home rows, pins, text size, contrast): nothing to do. Settings are per profile and so is a backup;
   - a new key of `library.json`: one line in `libdata::KEYS` with the rule that merges it;
   - a file of its own: one `Section` in `backup::SECTIONS` (`part` = the switch it belongs to, `file` = what is put back when a restore fails, `reload` = drop what is in memory);
@@ -721,7 +731,7 @@ Game saves are another feature; the two are named apart in the UI.
 - Order at start: `backup::recover_at_start`, `Store::open`, `OpenSessions::recover`. A cut-off restore is undone first, then the interrupted session is counted on the right library.
 - Every write of the library goes through `Store::write_library` or `mark_dirty`: both move `change_count`, which sync watches. A way around them would leave changes unsent. `replace_library` and `reload` drop `schemaVersion` from the unknown keys, as opening must when it is written separately.
 - Never in it: accounts, tokens, API keys, add-ons and their settings, the MCP config, the Steam profile id, wallpapers, caches. Fields and launch arguments that look like secrets are dropped even if a later version puts them in one of the parts.
-- Restore: preview (changes nothing), safety backup, copies of the files into `<profile>/restore-undo`, apply, remove the copies. A failed step puts them back; after a crash `recover_at_start` does, before the store is opened.
+- Restore: preview (changes nothing), safety backup, copies of the files into `<profile>/restore-undo`, apply, remove the copies. A failed step puts them back; after a crash `recover_at_start` does, before the store is opened. That a change is over is written down (`done`, by the id of the record) before its record is deleted, so an undeletable record never brings old files back. If putting back fails, Hex tells it and does not open the data; what a recovery replaced stays in `restore-replaced/` (the last three), and `get_data_notices` says so (`undone`, `undoLost`).
 - "Add" keeps what is here and fills in what is missing. Play time: a session is known by its start, so nothing counts twice; the total never falls below either side. "Make it like the backup" sets every key the file knows. Settings are always replaced, one by one, without autostart, wallpaper and the wizard flag.
 
 | Command | Args | Returns |

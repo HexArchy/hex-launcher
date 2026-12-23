@@ -95,7 +95,8 @@ export function bindFriendsEvents() {
   loadFriendsCount();
 }
 
-export const openFriends = () => set({ overlay: 'friends' });
+/** `from`: 'settings' when Back should return to the menu. */
+export const openFriends = (from = null) => set({ friendsFrom: from, overlay: 'friends' });
 
 const key = (s) => normalize(String(s || '')).replace(/[™®©]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 

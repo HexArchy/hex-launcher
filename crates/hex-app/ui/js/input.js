@@ -202,7 +202,7 @@ export function mountInput(v) {   // v: the mounted views by name
     const mk = macKey(e);
     if (e.key === 'F11' || mk === 'fullscreen') { e.preventDefault(); if (!e.repeat) toggleFullscreen(); return; }
     if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); dispatch(e.shiftKey ? 'up' : 'down'); return; }
-    if (e.target.tagName === 'INPUT') return;   // text fields handle their own keys
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;   // text fields handle their own keys
     if (mk) { e.preventDefault(); root.classList.add('kbd'); if (!e.repeat) dispatch(mk); return; }
     if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); dispatch('search'); return; }
     if (e.ctrlKey && e.key === ',') { e.preventDefault(); dispatch('settings'); return; }
