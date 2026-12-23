@@ -8,7 +8,7 @@ use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
     DownloadState, DownloadTarget, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
 };
-use hex_sources::steam::{parse_library_folders, parse_manifest, Manifest};
+use hex_sources::steam::{libraries, parse_manifest, Manifest};
 use hex_sources::vdf;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -58,12 +58,7 @@ impl SteamBackend {
 
     fn libraries(&self) -> Vec<PathBuf> {
         let Some(root) = &self.root else { return Vec::new() };
-        let mut v = vec![root.clone()];
-        if let Ok(t) = hex_sources::util::read_text(&root.join("steamapps").join("libraryfolders.vdf")) {
-            v.extend(parse_library_folders(&t));
-        }
-        let mut seen = std::collections::HashSet::new();
-        v.retain(|p| seen.insert(p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()));
+        let mut v = libraries(root);
         v.retain(|p| p.join("steamapps").is_dir());
         v
     }
@@ -169,6 +164,11 @@ impl SteamBackend {
         let mut folders = vec![(from.join("common").join(dir), to.join("common").join(dir))];
         if !folders[0].0.is_dir() {
             return Err(bad);
+        }
+        // Linux: the Proton prefix, with the saves of games that have no cloud. Left behind, the game would start anew without them
+        let prefix = PathBuf::from("compatdata").join(id.to_string());
+        if from.join(&prefix).is_dir() {
+            folders.push((from.join(&prefix), to.join(&prefix)));
         }
         let mut edits = vec![];
         // the game's workshop items live beside it and are listed in a file of their own
@@ -470,6 +470,9 @@ pub(crate) mod tests {
         let BackendStep::Relocate { folders, edits } = b.step(&r).unwrap() else { panic!() };
         assert_eq!((folders.len(), edits.len()), (2, 4));
         assert!(folders.iter().all(|(f, t)| f.starts_with(d.0.join("steam")) && t.starts_with(d.0.join("lib2"))));
+        d.put("steam/steamapps/compatdata/1/pfx/drive_c/save", "x");
+        let BackendStep::Relocate { folders, .. } = b.step(&r).unwrap() else { panic!() };
+        assert!(folders.iter().any(|(_, t)| *t == d.0.join("lib2").join("steamapps").join("compatdata").join("1")), "the Proton prefix goes along");
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("steam")), ..r.clone() }).is_err(), "same library");
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("x")), ..r.clone() }).is_err(), "not a library");
         for flags in [1030, 68, 1026] {
