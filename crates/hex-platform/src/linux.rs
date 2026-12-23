@@ -53,6 +53,7 @@ pub fn parts() -> Parts {
         clipboard: Arc::new(LinuxClipboard),
         windows: Arc::new(crate::clientwin_linux::X11Windows),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
+        moonlight: Arc::new(LinuxMoonlight { home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)
             .iter()
@@ -69,6 +70,23 @@ pub fn parts() -> Parts {
 /// Is `program` on `PATH`?
 pub(crate) fn which(program: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(program)).find(|c| c.is_file()))
+}
+
+struct LinuxMoonlight {
+    home: PathBuf,
+    xdg_config: Option<PathBuf>,
+}
+
+impl crate::StreamClient for LinuxMoonlight {
+    fn find(&self) -> Result<Option<crate::moonlight::Client>> {
+        Ok(crate::moonlight::linux_clients(&self.home, which("moonlight")).into_iter().find(|c| c.exe.exists()))
+    }
+    fn hosts(&self) -> Result<Vec<crate::moonlight::RemoteHost>> {
+        use crate::moonlight::{hosts_from, linux_settings, parse_ini, read_small};
+        let at = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        let newest = linux_settings(&self.home, self.xdg_config.as_deref()).into_iter().filter(|p| at(p).is_some()).max_by_key(at);
+        Ok(newest.and_then(|p| read_small(&p)).map(|b| hosts_from(&parse_ini(&String::from_utf8_lossy(&b)))).unwrap_or_default())
+    }
 }
 
 // ---- folders and dialogs -------------------------------------------------------------------------------------------------------------

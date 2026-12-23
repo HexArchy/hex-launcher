@@ -16,6 +16,7 @@ pub mod display;
 pub mod elevation;
 pub mod folders;
 pub mod gamepad;
+pub mod moonlight;
 mod padbattery;
 pub mod power;
 pub mod procs;
@@ -52,6 +53,7 @@ pub fn parts() -> Parts {
         elevation: Arc::new(elevation::WinElevation),
         system: Arc::new(WinSystem),
         streaming: Arc::new(streaming::WinStreaming),
+        moonlight: Arc::new(moonlight::WinMoonlight),
         audio: Arc::new(audio::WinAudio),
         power: Arc::new(power::WinPower),
         status: Arc::new(power::WinStatus),
