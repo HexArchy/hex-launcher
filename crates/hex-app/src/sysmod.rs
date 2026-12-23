@@ -116,6 +116,7 @@ pub fn merge_imported(cur: &Settings, imported: Settings) -> Settings {
     s.autostart = cur.autostart;
     s.wallpaper = cur.wallpaper.clone();
     s.setup_done = cur.setup_done;
+    s.setup_offer = cur.setup_offer.clone();
     s
 }
 

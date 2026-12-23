@@ -250,6 +250,26 @@ pub fn set_status(app: AppHandle, state: State<'_, AppState>, id: String, status
     emit_library_changed(&app)
 }
 
+/// The user's own rating of a game, 1 to 5; null clears it.
+#[tauri::command(async)]
+pub fn set_rating(app: AppHandle, state: State<'_, AppState>, id: String, rating: Option<u8>) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.set_rating(&id, rating).map_err(err)?;
+    emit_library_changed(&app)
+}
+
+/// The user's private note, for the Manage game screen only: it is not in the library record that assistants and add-ons are answered from.
+#[tauri::command(async)]
+pub fn game_note(state: State<'_, AppState>, id: String) -> CmdResult<Option<String>> {
+    state.store.lock().map_err(err)?.note(&id).map_err(err)
+}
+
+#[tauri::command(async)]
+pub fn set_game_note(state: State<'_, AppState>, id: String, note: String) -> CmdResult<()> {
+    let mut st = state.store.lock().map_err(err)?;
+    st.set_note(&id, &note).map_err(err)?;
+    st.flush().map(|_| ()).map_err(err)
+}
+
 /// Create a collection (or find the one with that name); returns its canonical name.
 #[tauri::command(async)]
 pub fn create_collection(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<String> {
