@@ -39,14 +39,18 @@ export function setFocusCell(grid, id, scroll) {
 
 /** A clamped title cut right after the edition dash ("Name —…") shows "Name…" instead (library .lname and store .sname).
  *  Reads first, writes after, so the batch costs one layout. Titles that fit are remembered until the next resize. */
+const EDITION = /^(.+?)\s+[—–-]\s+/;
 let fits = new WeakSet();
 function trimMany(els) {
   const todo = [];
   for (const el of els) {
-    if (!el.isConnected || !el.clientHeight || fits.has(el)) continue;   // not attached / not laid out yet / measured already
+    if (fits.has(el) || !el.isConnected) continue;   // measured already / not attached
+    // most titles have no edition part: they are never measured (that forced the layout of every new row of the grid)
+    if (!EDITION.test(el.dataset.full || el.textContent)) { fits.add(el); continue; }
+    if (!el.clientHeight) continue;   // not laid out yet
     const full = el.dataset.full || el.textContent;
     if (el.scrollHeight <= el.clientHeight + 1) { fits.add(el); continue; }
-    const m = /^(.+?)\s+[—–-]\s+/.exec(full);
+    const m = EDITION.exec(full);
     if (m) todo.push([el, full, m[1]]); else fits.add(el);
   }
   for (const [el, full, short] of todo) {

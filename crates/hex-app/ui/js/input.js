@@ -10,7 +10,7 @@ import { isStageOpen, stageCommand } from './parts/stage.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
-import { snapshot, edgeScroll, scrollersIn, MARK } from './nav.js';
+import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
 import { padKindOf } from './parts/glyphs.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
@@ -101,7 +101,7 @@ export function mountInput(v) {   // v: the mounted views by name
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
     const handled = dispatchInner(cmd);
     if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
-    if (snapshot(layer) !== before) return handled;
+    if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
   }
 
