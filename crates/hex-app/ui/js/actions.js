@@ -1,5 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
+import { installHere } from './downloads.js';
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
 import { toast } from './parts/toast.js';
@@ -146,6 +147,7 @@ export async function play(id, via = null) {
 export async function install(id) {
   const g = gameById(id);
   if (!g) return;
+  if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
   catch (e) { console.error(e); errorHelp(t('toast.installFail', { t: g.title }), retry(() => install(id))); }
 }

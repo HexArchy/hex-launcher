@@ -21,6 +21,8 @@ import { mountSettings } from './views/settings.js';
 import { mountStats } from './views/stats.js';
 import { mountTrophies } from './views/trophies.js';
 import { mountGameTrophies } from './views/gametro.js';
+import { mountDownloads } from './views/downloads.js';
+import { bindDownloads } from './downloads.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountWizard } from './views/wizard.js';
@@ -73,12 +75,13 @@ async function boot() {
   const stats = mountStats($('stats'));
   const trophies = mountTrophies($('trophies'));
   const gametro = mountGameTrophies($('gametro'));
+  const downloads = mountDownloads($('downloads'));
   const wizard = mountWizard($('wizard'));
   const friends = mountFriends($('friends'));
   const manage = mountManage($('manage'));
   const artpick = mountArtPick($('artpick'));
   mountCustomDrop();
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, downloads, wizard, friends, manage, artpick });
   mountHints($('hints'));
   mountQuiet();
 
@@ -98,7 +101,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
@@ -110,6 +113,7 @@ async function boot() {
   bindMcpEvents();
   bindTrophyEvents();
   bindSteamEvents();
+  bindDownloads();
   loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
   // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)

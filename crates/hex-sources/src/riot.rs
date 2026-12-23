@@ -22,10 +22,14 @@ impl RiotSource {
     pub fn with_program_data(p: impl Into<PathBuf>) -> Self {
         Self { program_data: Some(p.into()) }
     }
+    /// Folder with one subfolder per product (`Metadata\valorant.live`).
+    pub fn metadata_dir(&self) -> Option<PathBuf> {
+        self.dir().map(|d| d.join("Metadata")).filter(|p| p.is_dir())
+    }
     fn dir(&self) -> Option<PathBuf> {
         self.program_data.clone().or_else(program_data).map(|p| p.join("Riot Games"))
     }
-    fn client_exe(&self) -> Option<PathBuf> {
+    pub fn client_exe(&self) -> Option<PathBuf> {
         let json = self.dir().and_then(|d| read_text(&d.join("RiotClientInstalls.json")).ok());
         let from_json = json.as_deref().and_then(parse_client_installs);
         // the client may live anywhere: its own uninstall entry, the program every game's uninstall entry calls, and the handler

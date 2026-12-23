@@ -17,6 +17,7 @@ hex-store.workspace = true
 hex-accounts.workspace = true
 hex-shop.workspace = true
 hex-addons.workspace = true
+hex-downloads.workspace = true
 hex-mcp.workspace = true
 hex-platform.workspace = true
 serde.workspace = true

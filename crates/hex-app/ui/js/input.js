@@ -116,6 +116,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'settings') return v.settings.command(cmd);
     if (state.overlay === 'stats') return v.stats.command(cmd);
     if (state.overlay === 'trophies') return v.trophies.command(cmd);
+    if (state.overlay === 'downloads') return v.downloads.command(cmd);
     if (state.overlay === 'gametro') return v.gametro.command(cmd);
     if (state.overlay === 'friends') return v.friends.command(cmd);
     if (state.overlay === 'manage') return v.manage.command(cmd);
@@ -164,7 +165,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
     if (e.key === 'Tab') { root.classList.add('kbd'); return; }
-    if (e.key === ' ' && (state.overlay === 'wizard' || state.overlay === 'settings' || state.overlay === 'friends' || state.overlay === 'manage' || state.overlay === 'artpick')) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
+    if (e.key === ' ' && (state.overlay === 'wizard' || state.overlay === 'settings' || state.overlay === 'friends' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'downloads')) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
     const cmd = KEYS[e.key];
     if (cmd) {
       if (e.repeat && cmd === 'accept' && isOskOpen()) { e.preventDefault(); return; }

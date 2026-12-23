@@ -12,6 +12,7 @@ import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
 import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
+import { canMove, moveMenu } from '../downloads.js';
 import { openArtPick } from './artpick.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
@@ -133,6 +134,7 @@ export function mountManage(root) {
     });
     if (!NOT_A_STORE.includes(g.source)) head('files', t('mg.files'));
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
+    if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (canManage(g)) {
       head('remove', t('mg.remove'));
@@ -165,7 +167,7 @@ export function mountManage(root) {
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
     } else if (state.overlay === 'manage' && !game()) leave();
-    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer'))) render();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();
   });
 
   return {

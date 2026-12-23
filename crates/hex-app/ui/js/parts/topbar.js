@@ -6,6 +6,7 @@ import { state, set } from '../state.js';
 import { clockText } from '../util.js';
 import { t } from '../i18n.js';
 import { openFriends } from '../friends.js';
+import { openDownloads, topDownloads } from '../downloads.js';
 
 export function toggleFullscreen(force) {
   const f = typeof force === 'boolean' ? force : !state.fullscreen;
@@ -21,7 +22,11 @@ export function mountTopbar(root) {
   const fsBtn = h('button', { class: 'round-btn', type: 'button', onclick: () => toggleFullscreen() }, ico('fullscreen'));
   const fr = h('button', { class: 'round-btn friends-btn', type: 'button', hidden: true, onclick: () => openFriends() }, ico('friends'), h('b', { class: 'cnt', hidden: true }));
   const bell = h('button', { class: 'round-btn bell', type: 'button', hidden: true, onclick: () => set({ settingsPage: 'notifications', overlay: 'settings' }) }, ico('bell'), h('i', { class: 'dot', 'aria-hidden': 'true' }));
+  const dlBar = h('i');
+  const dlLine = h('span', { class: 'dl-line', 'aria-hidden': 'true' }, dlBar);
+  const dl = h('button', { class: 'round-btn dl-btn', type: 'button', hidden: true, onclick: () => openDownloads() }, ico('download'), dlLine);
   const right = h('div', { class: 'top-right' },
+    dl,
     fr,
     bell,
     h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
@@ -55,6 +60,11 @@ export function mountTopbar(root) {
     fr.querySelector('.cnt').hidden = !state.friends.inGame;
     fr.querySelector('.cnt').textContent = state.friends.inGame || '';
     fr.setAttribute('aria-label', state.friends.inGame ? t('top.friendsIn', { n: state.friends.inGame }) : t('top.friends'));
+    const d = topDownloads();
+    dl.hidden = !d.n;
+    dl.setAttribute('aria-label', d.part == null ? t('dl.title') : t('dl.top', { p: Math.round(d.part * 100) }));
+    dlLine.hidden = d.part == null;
+    if (d.part != null) dlBar.style.transform = `scaleX(${d.part})`;
     bell.hidden = !state.notes.unread;
     bell.setAttribute('aria-label', t('top.notes', { n: state.notes.unread }));
     fsBtn.setAttribute('aria-label', state.fullscreen ? t('top.window') : t('top.fullscreen'));

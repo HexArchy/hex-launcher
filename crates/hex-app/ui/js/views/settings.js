@@ -15,6 +15,7 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS } from '../theme.js';
 import { openTrophies } from './trophies.js';
+import { openDownloads } from '../downloads.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES, unitPx } from '../scale.js';
 import { openStats } from './stats.js';
@@ -135,6 +136,7 @@ export function mountSettings(root) {
       ...(feature('mcp') ? [nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint')] : []),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
+      { key: 'nav-downloads', kind: 'nav', label: t('dl.title'), desc: t('dl.navHint'), run: () => openDownloads() },
       { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),

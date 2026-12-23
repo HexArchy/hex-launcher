@@ -252,13 +252,13 @@ pub enum BackendStep {
     Open(LaunchCmd),
     /// Change these files while the client is closed, then start it in the tray.
     Edit(Vec<FileEdit>),
-    /// Copy a folder first (the client is closed), then change the files, then delete the old folder.
-    Relocate { from: PathBuf, to: PathBuf, edits: Vec<FileEdit> },
+    /// Copy these folders (from, to) while the client may still run, close it, change the files, then delete the old folders.
+    Relocate { folders: Vec<(PathBuf, PathBuf)>, edits: Vec<FileEdit> },
 }
 
 /// One change to a file of another launcher. `before` is what the backend read and understood: if the file differs by the time
 /// it is written, nothing is written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileEdit {
     pub path: PathBuf,
     /// `None`: the file must not exist.
@@ -274,6 +274,12 @@ pub trait DownloadBackend: Send + Sync {
     fn info(&self) -> BackendInfo;
     /// Downloads in the store now. Called every few seconds, so it must be cheap. `client_running` tells a stopped download from a live one.
     fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError>;
+    /// The store is busy with something that is not a download of its own (workshop items): it must not be closed now.
+    fn busy_elsewhere(&self) -> bool {
+        false
+    }
+    /// After a download is gone from `watch`: did it finish (the game is there), or was it cancelled?
+    fn is_installed(&self, native_id: &str) -> bool;
     /// Folders the user can choose from.
     fn targets(&self) -> Vec<DownloadTarget> {
         Vec::new()

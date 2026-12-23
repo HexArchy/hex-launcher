@@ -11,6 +11,7 @@ import { makeTrophyCommands } from './mocktrophies.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeAddonCommands } from './mockaddons.js';
+import { makeDownloadCommands } from './mockdownloads.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -257,6 +258,7 @@ const commands = {
   ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
   ...makeAddonCommands(),
+  ...makeDownloadCommands({ find, emit, NOW }),
   ...makeFriendsCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
   ...makeTrophyCommands({ games, find, NOW }),
