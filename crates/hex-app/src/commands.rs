@@ -118,6 +118,7 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 }
 
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
+    crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
     let built = if game.source == Source::Custom {
         // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
@@ -263,10 +264,46 @@ pub fn delete_collection(app: AppHandle, state: State<'_, AppState>, name: Strin
     emit_library_changed(&app)
 }
 
+/// Create (`id` null) or change a smart collection; the rules are kept as they are, unknown ones too.
+#[tauri::command(async)]
+pub fn save_smart_collection(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: Option<String>,
+    name: String,
+    rules: serde_json::Map<String, serde_json::Value>,
+) -> CmdResult<hex_core::SmartCollection> {
+    let s = state.store.lock().map_err(err)?.save_smart_collection(id.as_deref(), &name, rules).map_err(err)?;
+    emit_library_changed(&app)?;
+    Ok(s)
+}
+
+#[tauri::command(async)]
+pub fn delete_smart_collection(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.delete_smart_collection(&id).map_err(err)?;
+    emit_library_changed(&app)
+}
+
 #[tauri::command(async)]
 pub fn set_in_collection(app: AppHandle, state: State<'_, AppState>, id: String, name: String, on: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_in_collection(&id, &name, on).map_err(err)?;
     emit_library_changed(&app)
+}
+
+/// One change for many games (multi-select): one save and one `library-changed`, however many games.
+#[tauri::command(async)]
+pub fn update_games(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>, change: hex_store::BatchChange) -> CmdResult<hex_store::BatchResult> {
+    let r = state.store.lock().map_err(err)?.apply_batch(&ids, &change).map_err(err)?;
+    emit_library_changed(&app)?;
+    Ok(r)
+}
+
+/// Undoes the newest `update_games`; returns how many games it was.
+#[tauri::command(async)]
+pub fn undo_update_games(app: AppHandle, state: State<'_, AppState>, token: u64) -> CmdResult<usize> {
+    let n = state.store.lock().map_err(err)?.undo_batch(token).map_err(err)?;
+    emit_library_changed(&app)?;
+    Ok(n)
 }
 
 #[tauri::command(async)]

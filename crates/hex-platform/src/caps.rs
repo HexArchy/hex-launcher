@@ -175,10 +175,20 @@ pub trait SystemInfo: Send + Sync {
     }
     /// UI language of the user, reduced to what Hex ships: `"ru"` or `"en"`.
     fn language(&self) -> &'static str;
+    /// Text size the user chose in the OS, in percent; 100 where Hex cannot tell.
+    fn text_scale(&self) -> u32 {
+        100
+    }
     /// One line for diagnostics ("Windows 11 Pro build 26300", "Ubuntu 24.04 LTS", "macOS 15.2").
     fn os_line(&self) -> String;
     fn free_bytes(&self, path: &Path) -> Result<u64>;
     fn total_ram_bytes(&self) -> Result<u64>;
+    /// Every disk and network share with its space. Bounded: one that does not answer in a few seconds comes back as not ready.
+    fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
+        Err(crate::PlatformError::unsupported(Capability::SystemInfo, Reason::NotImplemented))
+    }
+    /// Lowest CPU and disk priority for the calling thread, for its whole life (long background reading on a thread of its own).
+    fn idle_this_thread(&self) {}
 }
 
 // ---- stores and streaming ---------------------------------------------------------------------------------------------------------

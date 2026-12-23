@@ -13,6 +13,11 @@ pub enum Source {
     Gog,
     Ubisoft,
     BattleNet,
+    /// Xbox app, PC Game Pass and Microsoft Store games.
+    Xbox,
+    Itch,
+    Amazon,
+    Rockstar,
     Hydra,
     /// Heroic Games Launcher (Linux, macOS): the games it brings that no store source covers (Amazon, sideloaded).
     Heroic,
@@ -27,7 +32,7 @@ pub enum Source {
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 13] = [
+    pub const ALL: [Source; 17] = [
         Source::Steam,
         Source::Epic,
         Source::Ea,
@@ -35,6 +40,10 @@ impl Source {
         Source::Gog,
         Source::BattleNet,
         Source::Ubisoft,
+        Source::Xbox,
+        Source::Itch,
+        Source::Amazon,
+        Source::Rockstar,
         Source::Hydra,
         Source::Heroic,
         Source::Lutris,
@@ -53,6 +62,10 @@ impl Source {
             Source::Gog => "gog",
             Source::Ubisoft => "ubisoft",
             Source::BattleNet => "battlenet",
+            Source::Xbox => "xbox",
+            Source::Itch => "itch",
+            Source::Amazon => "amazon",
+            Source::Rockstar => "rockstar",
             Source::Hydra => "hydra",
             Source::Heroic => "heroic",
             Source::Lutris => "lutris",
@@ -76,6 +89,10 @@ impl Source {
             Source::Gog => "GOG",
             Source::Ubisoft => "Ubisoft",
             Source::BattleNet => "Battle.net",
+            Source::Xbox => "Xbox",
+            Source::Itch => "itch.io",
+            Source::Amazon => "Amazon Games",
+            Source::Rockstar => "Rockstar",
             Source::Hydra => "Hydra",
             Source::Heroic => "Heroic",
             Source::Lutris => "Lutris",

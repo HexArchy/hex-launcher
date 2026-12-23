@@ -4,10 +4,11 @@ import { t } from '../i18n.js';
 import { state } from '../state.js';
 import { platformName, friendSignIn, xboxCancel } from '../friends.js';
 import { accountCancel } from '../actions.js';
+import { byLauncherOrder } from '../util.js';
 
 /** { platform, name, status, connected, on, busy, actionLabel, act } for every platform of the friends config. */
 export function friendPlatforms(c) {
-  return c.platforms.map((p) => {
+  return byLauncherOrder(c.platforms, (p) => p.platform).map((p) => {
     const busy = p.platform === 'xbox' ? !!c.xboxBusy : (state.accounts.find((a) => a.source === p.platform) || {}).state === 'signingIn';
     const status = p.connected
       ? (p.viaKey ? t('set.f.viaKey') : t('set.f.conn') + (p.name ? '  ·  ' + p.name : ''))

@@ -8,6 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+/// A child module: it works on the store's private library file.
+#[path = "copies.rs"]
+pub mod copies;
+
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
 
@@ -159,11 +163,14 @@ const MAX_COLLECTIONS: usize = 50;
 #[serde(rename_all = "camelCase", default)]
 struct LibraryFile {
     /// Last good scan per game id (lets the UI start instantly and survives a failing source).
+    #[serde(deserialize_with = "readable_entries")]
     scanned: BTreeMap<String, ScannedGame>,
     /// Games known only from an import (Playnite): owned-but-not-installed titles, art, titles.
     /// Live scan data wins field by field; user state lives in `user`, never here.
+    #[serde(deserialize_with = "readable_entries")]
     imported: BTreeMap<String, ScannedGame>,
     /// Games bought on a signed-in store account (owned, usually not installed). Live scan wins field by field; survives `apply_scan`.
+    #[serde(deserialize_with = "readable_entries")]
     owned: BTreeMap<String, ScannedGame>,
     user: BTreeMap<String, UserState>,
     /// High-resolution art fetched by the background pass (`steamart`); wins over scan/import art.
@@ -171,9 +178,13 @@ struct LibraryFile {
     /// `"<appid>:<kind>"` -> unix time of a definite miss (404 / not an image); not retried for a month.
     art_failed: BTreeMap<String, i64>,
     /// Last known detection result per source.
+    #[serde(deserialize_with = "readable_items")]
     launchers: Vec<(Source, LauncherInfo)>,
     /// User collection names in creation order (a collection may be empty).
     collections: Vec<String>,
+    /// Saved filters, kept as raw JSON so nothing of another build is lost (see [`crate::smart`]).
+    #[serde(skip_serializing_if = "serde_json::Value::is_null")]
+    smart_collections: serde_json::Value,
     /// Unix time a game id was first seen (0 = was there before tracking began or came with a new launcher/account: not "new").
     first_seen: BTreeMap<String, i64>,
     /// How each game added by hand starts (`custom:<id>` -> file or link). The game record itself lives in `scanned`.
@@ -185,6 +196,9 @@ struct LibraryFile {
     /// Verdicts of the logo check per background picture (see `logo`): `[length, mtime, is_logo]`. Persisted so that a
     /// wordmark never flashes up at a start before the background check has run again.
     hero_checks: BTreeMap<String, (u64, i64, bool)>,
+    /// Copies the user split, joined or chose to start (see `copies`).
+    #[serde(deserialize_with = "copies::lenient", skip_serializing_if = "copies::CopyRules::is_empty")]
+    copy_rules: copies::CopyRules,
     /// Top-level keys of a newer build, kept and written back so an older build never drops them.
     #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
     extra: BTreeMap<String, serde_json::Value>,
@@ -193,7 +207,38 @@ struct LibraryFile {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct SettingsFile {
+    #[serde(deserialize_with = "readable_settings")]
     settings: Settings,
+}
+
+/// Game records of a launcher this build does not know (written by a newer one) are left out: a scan or a sync brings them back.
+/// Failing the whole file for them would throw away the library with all play time and collections.
+fn readable_entries<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, ScannedGame>, D::Error> {
+    let raw = BTreeMap::<String, serde_json::Value>::deserialize(d)?;
+    Ok(raw.into_iter().filter_map(|(k, v)| Some((k, serde_json::from_value(v).ok()?))).collect())
+}
+
+fn readable_items<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(Source, LauncherInfo)>, D::Error> {
+    let raw = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(raw.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+}
+
+/// One setting with a value this build does not know (a newer build's sort order, a new launcher) goes back to its default; the
+/// others are kept.
+fn readable_settings<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Settings, D::Error> {
+    use serde_json::Value;
+    let v = Value::deserialize(d)?;
+    if let Ok(s) = Settings::deserialize(&v) {
+        return Ok(s);
+    }
+    let Value::Object(mut m) = v else { return Err(serde::de::Error::custom("settings are not an object")) };
+    for k in ["disabledLaunchers", "disabledSources"] {
+        if let Some(Value::Array(a)) = m.get_mut(k) {
+            a.retain(|s| Source::deserialize(s).is_ok());
+        }
+    }
+    m.retain(|k, v| Settings::deserialize(&Value::Object([(k.clone(), v.clone())].into_iter().collect())).is_ok());
+    Settings::deserialize(&Value::Object(m)).map_err(serde::de::Error::custom)
 }
 
 /// In-memory library + user state with write-through persistence. Share as [`SharedStore`].
@@ -215,12 +260,14 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    /// The last multi-select change, for its undo (see `batch`; not persisted).
+    pub(crate) last_batch: Option<crate::batch::Undo>,
 }
 
 impl Store {
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
-        let (lib, w1) = persist::read_json_lenient::<LibraryFile>(&paths.library())?;
-        let (settings, w2) = persist::read_json_lenient::<SettingsFile>(&paths.settings())?;
+        let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
+        let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
         let lib = lib.unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
         let mut settings = settings.map(|f| f.settings.clamped());
@@ -242,6 +289,7 @@ impl Store {
             cover_checks: HashMap::new(),
             rev: 0,
             dirty: AtomicBool::new(false),
+            last_batch: None,
         })
     }
 
@@ -306,10 +354,11 @@ impl Store {
             g.logo = g.logo.or_else(|| i.logo.clone());
             g.icon = g.icon.or_else(|| i.icon.clone());
             g.size_bytes = g.size_bytes.or(i.size_bytes);
-            // numbers do not depend on which layer happens to win: the larger one is the truth (an empty local config must not hide the account's hours)
-            g.playtime_secs = g.playtime_secs.max(i.playtime_secs);
             g.last_played = g.last_played.max(i.last_played);
         }
+        // numbers do not depend on which layer happens to win: the larger one is the truth (an empty local config must not hide
+        // the account's hours). Both are the same client's; an imported number is not (it is in the user state).
+        g.playtime_secs = [&self.lib.scanned, &self.lib.owned].iter().filter_map(|l| l.get(id)).map(|l| l.playtime_secs).max().unwrap_or(0);
         Some(g)
     }
 
@@ -472,6 +521,8 @@ impl Store {
             g.installed = false; // the exe was deleted or its drive is gone
         }
         g.owned = g.installed || self.lib.owned.contains_key(id);
+        g.hours.imported = self.lib.imported.contains_key(id);
+        (g.playtime_secs, g.playtime_from) = g.hours.shown();
         // backgrounds judged to be logos / wordmarks are not offered; the next real one (or the UI's cover backdrop) takes over
         g.heroes = self.lib.art.get(id).map(|a| a.heroes.iter().filter(|h| !self.hero_is_logo(&h.path)).cloned().collect()).unwrap_or_default();
         if g.hero.is_none() {
@@ -532,8 +583,8 @@ impl Store {
         m
     }
 
-    /// Fold copies by normalised title. Each group is sorted best-first.
-    fn groups(&self) -> Vec<Vec<Game>> {
+    /// Fold copies by normalised title, then by the user's own rules (`copies`). Each group is sorted best-first.
+    pub(crate) fn groups(&self) -> Vec<Vec<Game>> {
         let mut by_key: BTreeMap<String, Vec<Game>> = BTreeMap::new();
         for g in self.all_copies() {
             let n = normalize_title(&g.title);
@@ -541,16 +592,22 @@ impl Store {
             let key = if n.is_empty() { format!("\u{0}{}", g.id) } else { n };
             by_key.entry(key).or_default().push(g);
         }
-        by_key
+        let by_title = by_key
             .into_values()
             .map(|mut v| {
                 v.sort_by(pref_cmp);
                 v
             })
-            .collect()
+            .collect();
+        self.lib.copy_rules.apply(by_title)
     }
 
     fn group_of(&self, id: &str) -> Option<Vec<Game>> {
+        if self.lib.copy_rules.shapes_tiles() {
+            if let Some(g) = self.groups().into_iter().find(|g| g.iter().any(|c| c.id == id)) {
+                return Some(g);
+            }
+        }
         let title = self.effective(id)?.title;
         let key = normalize_title(&title);
         if key.is_empty() {
@@ -558,16 +615,23 @@ impl Store {
         }
         let mut v: Vec<Game> = self.all_copies().into_iter().filter(|g| normalize_title(&g.title) == key).collect();
         v.sort_by(pref_cmp);
+        self.lib.copy_rules.put_front(&mut v);
         Some(v)
     }
 
     /// The tiles the UI shows: one `Game` per distinct title, ordered by id. The tile is the best copy
-    /// (installed first, then launcher order, then most played) with playtime summed over all copies,
-    /// last-played = newest, favourite = any copy, hidden = all copies, and missing art borrowed from the others.
+    /// (installed first, then the user's choice, then launcher order, then most played) with the playtime of that copy's store (see `tile_hours`),
+    /// last-played = newest, favourite = any copy, hidden = all copies, collections of all copies, and missing status and art
+    /// borrowed from the others.
     pub fn games(&self) -> Vec<Game> {
         let mut tiles: Vec<Game> = self.groups().iter().map(|m| make_tile(m)).collect();
         tiles.sort_by(|a, b| a.id.cmp(&b.id));
         tiles
+    }
+
+    /// The same tiles, each with the ids of all its copies.
+    pub fn games_with_copies(&self) -> Vec<(Game, Vec<String>)> {
+        self.groups().iter().map(|m| (make_tile(m), m.iter().map(|g| g.id.clone()).collect())).collect()
     }
 
     /// One specific copy by its own id (what `play`/`install` act on), with only its own playtime.
@@ -597,7 +661,7 @@ impl Store {
     pub fn library(&self) -> LibraryPayload {
         let games = self.games();
         let launchers = summarize_launchers(&games, &self.lib.launchers);
-        LibraryPayload { games, launchers, collections: self.lib.collections.clone() }
+        LibraryPayload { games, launchers, collections: self.lib.collections.clone(), smart: self.smart_collections() }
     }
     /// Errors of the last scan, per source (for diagnostics UI).
     pub fn scan_errors(&self) -> &HashMap<Source, String> {
@@ -614,6 +678,7 @@ impl Store {
             let old = baseline || fresh.iter().any(|p| id.starts_with(p.as_str()));
             self.lib.first_seen.entry(id).or_insert(if old { 0 } else { now });
         }
+        self.absorb_new_copies();
     }
 
     /// Apply scan results. A source that failed keeps its previous games. Persists.
@@ -721,7 +786,12 @@ impl Store {
         for b in key.bytes() {
             h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
         }
-        let native = format!("{:08x}", h & 0xffff_ffff);
+        // the id may be taken by a game added from this file and moved to another one since: that game must not be replaced
+        let mut native = format!("{:08x}", h & 0xffff_ffff);
+        while self.known(&Source::Custom.make_id(&native)) {
+            h = h.wrapping_mul(0x0100_0000_01b3).wrapping_add(1);
+            native = format!("{:08x}", h & 0xffff_ffff);
+        }
         let mut g = ScannedGame::new(Source::Custom, native, title, true);
         fill_custom_paths(&mut g, &r.def);
         let id = g.id();
@@ -770,6 +840,7 @@ impl Store {
         self.lib.first_seen.remove(id);
         self.lib.art_links.remove(id);
         self.lib.link_tried.remove(id);
+        self.lib.copy_rules.forget(id);
         self.save_library()
     }
 
@@ -895,11 +966,38 @@ impl Store {
     pub fn collections(&self) -> &[String] {
         &self.lib.collections
     }
+    pub fn smart_collections(&self) -> Vec<hex_core::SmartCollection> {
+        crate::smart::list(&self.lib.smart_collections)
+    }
+    /// Create (`id` = None) or change a smart collection. Names are unique among ordinary and smart collections together.
+    pub fn save_smart_collection(
+        &mut self,
+        id: Option<&str>,
+        name: &str,
+        rules: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<hex_core::SmartCollection, StoreError> {
+        let name = collection_name(name)?;
+        let low = name.to_lowercase();
+        let taken = self.lib.collections.iter().any(|c| c.to_lowercase() == low)
+            || self.smart_collections().iter().any(|s| Some(s.id.as_str()) != id && s.name.to_lowercase() == low);
+        if taken {
+            return Err(StoreError::Other("name taken".into()));
+        }
+        let r = crate::smart::save(&mut self.lib.smart_collections, id, &name, rules, now_unix())?;
+        self.mark_dirty();
+        Ok(r)
+    }
+    pub fn delete_smart_collection(&mut self, id: &str) -> Result<(), StoreError> {
+        crate::smart::remove(&mut self.lib.smart_collections, id)?;
+        self.mark_dirty();
+        Ok(())
+    }
+
     /// Create a collection (idempotent, case-insensitive); returns its canonical name.
     pub fn create_collection(&mut self, name: &str) -> Result<String, StoreError> {
-        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-        if name.is_empty() || name.chars().count() > MAX_COLLECTION_NAME {
-            return Err(StoreError::Other("bad collection name".into()));
+        let name = collection_name(name)?;
+        if self.smart_collections().iter().any(|s| s.name.to_lowercase() == name.to_lowercase()) {
+            return Err(StoreError::Other("name taken".into()));
         }
         if let Some(x) = self.lib.collections.iter().find(|c| c.to_lowercase() == name.to_lowercase()) {
             return Ok(x.clone());
@@ -919,6 +1017,10 @@ impl Store {
         self.mark_dirty();
         Ok(())
     }
+    /// Some game is in the collection.
+    pub(crate) fn collection_used(&self, name: &str) -> bool {
+        self.lib.user.values().any(|u| u.collections.iter().any(|c| c == name))
+    }
     /// Put the whole tile into / take it out of a collection.
     pub fn set_in_collection(&mut self, id: &str, name: &str, on: bool) -> Result<(), StoreError> {
         if !self.lib.collections.iter().any(|c| c == name) {
@@ -936,11 +1038,23 @@ impl Store {
     }
     /// Record a finished play session (called from the launch sink). `id` is the copy that was launched.
     pub fn record_session(&mut self, id: &str, session: Session) -> Result<(), StoreError> {
-        let u = self.user_mut(id)?;
+        // a rescan may have dropped the game while it ran (its manifest was being rewritten, its drive went away): the time counts
+        // all the same and shows when the game is back. A custom game is only ever dropped by the user.
+        if !self.known(id) && id.starts_with("custom:") {
+            return Err(StoreError::UnknownGame(id.to_string()));
+        }
+        let u = self.lib.user.entry(id.to_string()).or_default();
         u.playtime_secs = u.playtime_secs.saturating_add(session.secs);
         u.last_played = Some(u.last_played.map_or(session.start, |p| p.max(session.start)));
         u.sessions.push(session);
+        crate::playlog::compact(&mut u.sessions);
         self.save_library()
+    }
+    /// Whether `session` is in the log already. One game is never played twice at the same time, so any overlap is the same play:
+    /// a journal entry may be shorter than what was recorded.
+    pub(crate) fn has_session(&self, id: &str, session: Session) -> bool {
+        let end = |s: &Session| s.start.saturating_add_unsigned(s.secs);
+        self.lib.user.get(id).is_some_and(|u| u.sessions.iter().any(|s| s.start == session.start || (s.start < end(&session) && session.start < end(s))))
     }
     /// Every recorded play session of every copy: (copy id, title, session). The play log behind the stats screen.
     pub fn all_sessions(&self) -> Vec<(String, String, Session)> {
@@ -980,7 +1094,7 @@ impl Store {
     /// A user-state change (favourite, hidden, status, collections) is kept in memory and written by the next [`Store::flush`]:
     /// a burst of clicks becomes one write instead of one full rewrite and fsync of the library each. These fields name no image,
     /// so the image allow-list is not rebuilt for them.
-    fn mark_dirty(&self) {
+    pub(crate) fn mark_dirty(&self) {
         self.dirty.store(true, Ordering::SeqCst);
     }
 
@@ -1061,6 +1175,14 @@ impl ImageIndex {
     }
 }
 
+fn collection_name(name: &str) -> Result<String, StoreError> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > MAX_COLLECTION_NAME {
+        return Err(StoreError::Other("bad collection name".into()));
+    }
+    Ok(name)
+}
+
 /// A custom game's title with runs of whitespace squeezed; 1 to 120 characters.
 fn custom_title(title: &str) -> Result<String, StoreError> {
     let t = title.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1094,13 +1216,37 @@ fn pref_cmp(a: &Game, b: &Game) -> std::cmp::Ordering {
         .then(a.id.cmp(&b.id))
 }
 
+/// A tile's play time is what the client of its first copy counted. Other clients' numbers stay out: they may have counted the
+/// same hours. Hex's own sessions are one client whichever copy they started, so those add up.
+fn tile_hours(members: &[Game]) -> hex_core::Hours {
+    let mut h = members[0].hours;
+    h.sessions = members.iter().fold(0, |a, g| a.saturating_add(g.hours.sessions));
+    // one client may list a game under two ids (EA: the bought offer and the installed game)
+    for g in members[1..].iter().filter(|g| g.source == members[0].source) {
+        h.store = h.store.max(g.hours.store);
+        h.counter = h.counter.max(g.hours.counter);
+        h.imported |= g.hours.imported;
+    }
+    h
+}
+
 fn make_tile(members: &[Game]) -> Game {
     let mut t = members[0].clone();
-    t.playtime_secs = members.iter().fold(0u64, |a, g| a.saturating_add(g.playtime_secs));
+    t.hours = tile_hours(members);
+    (t.playtime_secs, t.playtime_from) = t.hours.shown();
     t.last_played = members.iter().filter_map(|g| g.last_played).max();
     t.favorite = members.iter().any(|g| g.favorite);
     t.owned = members.iter().any(|g| g.owned);
     t.hidden = members.iter().all(|g| g.hidden);
+    t.status = members.iter().find_map(|g| g.status.clone());
+    for c in members[1..].iter().flat_map(|g| &g.collections) {
+        if !t.collections.contains(c) {
+            t.collections.push(c.clone());
+        }
+    }
+    if members.len() > 1 {
+        t.copies = members.iter().map(|g| hex_core::CopyRef { id: g.id.clone(), source: g.source, installed: g.installed }).collect();
+    }
     t.cover = members.iter().find_map(|g| g.cover.clone());
     t.square = members.iter().find_map(|g| g.square.clone());
     t.hero = members.iter().find_map(|g| g.hero.clone());
@@ -1162,6 +1308,63 @@ mod tests {
         assert_eq!(v["newTopLevel"]["x"][1], 2);
         assert_eq!(v["user"]["steam:1"]["newPerGame"], "keep me");
         assert_eq!(v["user"]["steam:1"]["favorite"], true);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_library_of_a_newer_build_with_an_unknown_launcher_keeps_everything_else() {
+        let d = tmp("newer-source");
+        std::fs::create_dir_all(&d).unwrap();
+        let p = Paths::new(&d);
+        let game = |s: &str| serde_json::json!({ "source": s, "nativeId": "1", "title": s, "installed": true });
+        let lib = serde_json::json!({ "schemaVersion": 1, "scanned": { "steam:1": game("steam"), "newstore:1": game("newstore") },
+            "launchers": [["steam", { "installed": true, "exe": null }], ["newstore", { "installed": true, "exe": null }]],
+            "collections": ["RPG"], "user": { "steam:1": { "playtimeSecs": 500 }, "newstore:1": { "favorite": true, "playtimeSecs": 900 } } });
+        std::fs::write(p.library(), lib.to_string()).unwrap();
+        let set = serde_json::json!({ "schemaVersion": 1, "settings": { "sort": "rating", "launcher": "newstore", "theme": "black", "setupDone": true,
+            "disabledLaunchers": ["epic", "newstore"] } });
+        std::fs::write(p.settings(), set.to_string()).unwrap();
+        let st = Store::open(Paths::new(&d)).unwrap();
+        assert!(st.open_warnings().is_empty(), "{:?}", st.open_warnings());
+        assert_eq!((st.games().len(), st.game("steam:1").unwrap().playtime_secs, st.collections().len()), (1, 500, 1));
+        let s = st.settings();
+        assert_eq!((s.theme.as_str(), s.setup_done, s.disabled_sources, s.launcher), ("black", true, vec![Source::Epic], None));
+        st.save().unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(p.library()).unwrap()).unwrap();
+        assert_eq!(v["user"]["newstore:1"]["playtimeSecs"], 900, "what the user did in the newer build waits for it");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_new_custom_game_never_replaces_one_that_was_moved_to_another_file() {
+        use crate::custom::{CustomDef, Resolved};
+        let d = tmp("custom-id");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let exe = |p: &str| Resolved {
+            def: CustomDef { kind: "exe".into(), target: p.into(), cwd: None, args: vec![], source_file: p.into() },
+            name_hint: "x".into(),
+        };
+        let (a, _) = st.add_custom(&exe("D:/g/a.exe"), "A").unwrap();
+        st.record_session(&a, Session { start: 1, secs: 99 }).unwrap();
+        st.update_custom(&a, None, Some(&exe("D:/g/b.exe"))).unwrap();
+        let (b, existing) = st.add_custom(&exe("D:/g/a.exe"), "B").unwrap();
+        assert!(!existing && a != b);
+        assert_eq!((st.game(&a).unwrap().title.as_str(), st.game(&a).unwrap().playtime_secs), ("A", 99));
+        assert_eq!((st.game(&b).unwrap().title.as_str(), st.game(&b).unwrap().playtime_secs), ("B", 0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_session_counts_when_the_game_left_the_scan_while_it_ran() {
+        let d = tmp("session-gone");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let g = || ScannedGame::new(Source::Epic, "x", "X", true);
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![g()]))]).unwrap();
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![]))]).unwrap();
+        st.record_session("epic:x", Session { start: 1, secs: 3600 }).unwrap();
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![g()]))]).unwrap();
+        assert_eq!(st.game("epic:x").unwrap().playtime_secs, 3600);
+        assert!(st.record_session("custom:gone", Session { start: 1, secs: 9 }).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1272,6 +1475,36 @@ mod tests {
         st.delete_collection("Co op").unwrap();
         assert!(st.game("steam:1").unwrap().collections.is_empty());
         assert!(st.collections().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn smart_collections_round_trip_and_share_names() {
+        let d = tmp("smart");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.create_collection("Co op").unwrap();
+        let rules = serde_json::json!({ "genre": 3, "futureRule": { "x": [1] } }).as_object().cloned().unwrap();
+        let a = st.save_smart_collection(None, " Short  RPGs ", rules.clone()).unwrap();
+        assert_eq!(a.name, "Short RPGs");
+        assert!(st.save_smart_collection(None, "co OP", rules.clone()).is_err() && st.create_collection("short rpgs").is_err());
+        st.save_smart_collection(Some(&a.id), "short RPGs", rules.clone()).unwrap();
+        drop(st);
+        let st = Store::open(Paths::new(&d)).unwrap();
+        let got = st.library().smart;
+        assert_eq!((got.len(), got[0].name.as_str(), &got[0].rules), (1, "short RPGs", &rules));
+        drop(st);
+        // a block this build can not read must not count as a damaged library
+        let p = Paths::new(&d).library();
+        let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        v["smartCollections"] = serde_json::json!(["new", "format"]);
+        std::fs::write(&p, v.to_string()).unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        assert!(st.open_warnings().is_empty() && st.library().smart.is_empty());
+        st.create_collection("Later").unwrap();
+        drop(st);
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        assert_eq!(v["smartCollections"], serde_json::json!(["new", "format"]));
+        assert_eq!(v["collections"], serde_json::json!(["Co op", "Later"]));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1398,7 +1631,7 @@ mod tests {
         let tile = games.iter().find(|g| g.title.starts_with("HADES")).unwrap();
         assert_eq!(tile.id, "epic:ep", "installed copy represents the tile");
         assert!(tile.installed);
-        assert_eq!(tile.playtime_secs, 150);
+        assert_eq!(tile.playtime_secs, 50, "the chosen copy's store, never the sum of two clients");
         assert_eq!(tile.last_played, Some(900));
         assert_eq!(tile.cover.as_deref(), Some(Path::new("C:\\art\\steam.jpg")), "art borrowed from the other copy");
         let alts = st.alternatives("epic:ep");

@@ -13,7 +13,11 @@
 //! sha-256 and ed25519 publisher signatures by [`registry`]. See `docs/addons.md`.
 
 pub mod content;
+pub mod dev;
+pub mod events;
 pub mod host;
+pub mod lint;
+pub mod logs;
 pub mod manifest;
 pub mod net;
 pub mod package;
@@ -24,6 +28,7 @@ pub mod registry;
 pub mod schema;
 pub mod semver;
 pub mod storage;
+pub mod store;
 pub mod theme;
 pub mod uikit;
 
@@ -31,5 +36,6 @@ pub use host::{AddonHost, AddonInfo, ApiError, FetchRequest, InstallOutcome, Out
 pub use manifest::{Manifest, ManifestError};
 pub use perms::{Permission, Risk};
 
-/// Version of the `hex.*` message API this build speaks. A manifest with a higher `apiVersion` is refused.
-pub const API_VERSION: u32 = 1;
+/// Newest version of the `hex.*` API this build speaks. Every older version keeps working; a manifest with a higher `apiVersion` is
+/// refused. The compatibility rules are in docs/addons.md.
+pub const API_VERSION: u32 = 2;

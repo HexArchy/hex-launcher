@@ -222,7 +222,7 @@ fn ui_ru(app: &AppHandle) -> bool {
     }
 }
 
-/// Adds a note to the centre, tells the UI, and shows a toast if enabled and the window is not in front.
+/// Adds a note to the centre, tells the UI, and shows a toast if enabled, the window is not in front and no game runs.
 pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str) {
     let st = app.state::<AppState>();
     let Some(note) = st.notes.push(kind, key, title, body, hex_store::now_unix()) else { return };
@@ -232,7 +232,8 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
         .get_webview_window("main")
         .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
         .unwrap_or(false);
-    if toast_on && !in_front {
+    // a running game is never interrupted; the note waits in the centre
+    if toast_on && !in_front && !st.launch.any_active() {
         let (t, b) = toast_text(ui_ru(app), &note.kind, &note.title, &note.body);
         let _ = crate::platform::get().notifier().notify(&t, &b);
     }
@@ -271,17 +272,43 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
+/// Whether `shutdown_cleanup` has run. Held for the whole cleanup, so a second caller (window close racing the Exit event)
+/// waits until it is finished.
+static CLEANED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+
+/// The process stays alive although it was cleaned up to end: the update installer did not start (the user said no to the
+/// Windows permission question). Without this no game would start any more, the window and the tray icon would stay gone and
+/// the real exit would save nothing.
+pub fn undo_shutdown(app: &AppHandle) {
+    {
+        let mut done = CLEANED.lock().unwrap_or_else(|e| e.into_inner());
+        if !std::mem::take(&mut *done) {
+            return;
+        }
+    }
+    let Some(st) = app.try_state::<AppState>() else { return };
+    st.launch.resume();
+    let settings = st.store.lock().map(|s| s.settings()).unwrap_or_default();
+    crate::haptics::configure(&settings);
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if settings.tray {
+            sync_tray(&a, true);
+        }
+        show_main(&a);
+    });
+}
+
 /// Everything that must happen before the process ends, however it ends (quit, `--close`, profile switch, update, window
 /// gone): a running game is recorded as a session, unsaved library changes are written, the display and the pad go back.
 /// Runs once; later calls do nothing.
 pub fn shutdown_cleanup(app: &AppHandle) {
-    // Held for the whole cleanup, so a second caller (window close racing the Exit event) waits until it is finished.
-    static DONE: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
-    let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut done = CLEANED.lock().unwrap_or_else(|e| e.into_inner());
     if *done {
         return;
     }
     *done = true;
+    crate::saves::wait_for_restore(std::time::Duration::from_secs(20));
     if let Some(st) = app.try_state::<AppState>() {
         if st.launch.any_active() {
             crate::diag::step("closing while a game is running: its session is recorded, the display is given back");

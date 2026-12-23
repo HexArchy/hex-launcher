@@ -1,0 +1,352 @@
+//! Epic. Two launchers exist: the classic one (`Manifests\*.item`, `LauncherInstalled.dat`) and the per-user one
+//! (`installations.jsonl`). Both are watched. Installs go through Epic's own window. A game of the classic launcher can be moved:
+//! its folder is named in three fields of the `.item` file and once in `LauncherInstalled.dat`. The per-user launcher's files are
+//! only read. Epic has no command that quits it, so for a move the user quits it.
+
+use crate::official::Official;
+use hex_core::{
+    ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
+    DownloadState, DownloadTarget, FileEdit, ObservedDownload, Source, SourceError,
+};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+const PATHS: [&str; 3] = ["InstallLocation", "StagingLocation", "ManifestLocation"];
+
+pub struct EpicBackend {
+    pub installed: bool,
+    /// Folder with the classic launcher's `.item` files.
+    pub manifests: Option<PathBuf>,
+    pub installed_dat: Option<PathBuf>,
+    /// Data folder of the per-user launcher.
+    pub user: Option<PathBuf>,
+    pub official: Official,
+}
+
+fn parse(t: &str) -> Option<Value> {
+    serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()
+}
+
+fn json(path: &Path) -> Option<(String, Value)> {
+    let t = std::fs::read_to_string(path).ok()?;
+    let v = parse(&t)?;
+    Some((t, v))
+}
+
+fn text<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
+    v.get(k)?.as_str().filter(|s| !s.is_empty())
+}
+fn is(v: &Value, k: &str, want: bool) -> bool {
+    v.get(k).and_then(Value::as_bool) == Some(want)
+}
+
+/// The text with the value `old` of `key` replaced by `new`; it must be there exactly `times` times. Everything else stays as it is.
+fn swap(raw: &str, key: &str, old: &str, new: &str, times: usize) -> Option<String> {
+    let lit = |s: &str| serde_json::to_string(s).ok();
+    let (k, o, n) = (lit(key)?, lit(old)?, lit(new)?);
+    let (mut out, mut rest, mut hits) = (String::with_capacity(raw.len()), raw, 0);
+    while let Some(i) = rest.find(&k) {
+        let (head, tail) = rest.split_at(i + k.len());
+        out.push_str(head);
+        rest = tail;
+        let gap = rest.len() - rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':').len();
+        if rest[gap..].starts_with(&o) {
+            out.push_str(&rest[..gap]);
+            out.push_str(&n);
+            rest = &rest[gap + o.len()..];
+            hits += 1;
+        }
+    }
+    out.push_str(rest);
+    (hits == times).then_some(out)
+}
+
+/// `old` or a path under it -> the same place under `new`, keeping the file's own separators.
+fn rebase(value: &str, old: &str, new: &str) -> Option<String> {
+    let rest = value.strip_prefix(old)?;
+    (rest.is_empty() || rest.starts_with(['/', '\\'])).then(|| format!("{new}{rest}"))
+}
+
+/// `edited` parses and differs from `before` only in `PATHS`.
+fn only_paths_differ(before: &Value, edited: &str) -> bool {
+    let strip = |v: Value| match v {
+        Value::Object(mut m) => {
+            PATHS.iter().for_each(|k| {
+                m.remove(*k);
+            });
+            Some(m)
+        }
+        _ => None,
+    };
+    let (a, b) = (strip(before.clone()), parse(edited).and_then(strip));
+    a.is_some() && a == b
+}
+
+impl EpicBackend {
+    fn items(&self) -> Vec<(PathBuf, String, Value)> {
+        let Some(rd) = self.manifests.as_ref().and_then(|d| std::fs::read_dir(d).ok()) else { return Vec::new() };
+        rd.flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("item")))
+            .filter_map(|p| json(&p).map(|(t, v)| (p, t, v)))
+            .collect()
+    }
+
+    /// Lines of the per-user launcher's log: the last one of each install wins. Only version 1 is known.
+    fn user_installs(&self) -> Vec<Value> {
+        let Some(t) = self.user.as_ref().and_then(|u| std::fs::read_to_string(u.join("installations.jsonl")).ok()) else { return Vec::new() };
+        let mut lines = t.lines().filter_map(parse);
+        if lines.next().and_then(|h| h.get("version")?.as_u64()) != Some(1) {
+            return Vec::new();
+        }
+        let mut by_id: HashMap<String, Value> = HashMap::new();
+        for v in lines {
+            if let Some(id) = text(&v, "installationId").map(str::to_string) {
+                by_id.insert(id, v);
+            }
+        }
+        by_id.into_values().filter(|v| !is(v, "deleted", true) && !is(v, "removed", true)).collect()
+    }
+
+    fn relocate(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
+        let bad = DownloadIssue::UnknownFormat;
+        let mut found: Vec<_> = self.items().into_iter().filter(|(_, _, v)| text(v, "AppName") == Some(&req.native_id)).collect();
+        let (path, raw, v) = found.pop().filter(|_| found.is_empty()).ok_or(bad)?;
+        // the per-user launcher took this game over: the classic files no longer decide
+        if self.user_installs().iter().any(|u| text(u, "artifactId") == Some(&req.native_id)) {
+            return Err(bad);
+        }
+        if v.get("FormatVersion").and_then(Value::as_u64) != Some(0) || !is(&v, "bIsIncompleteInstall", false) {
+            return Err(bad);
+        }
+        let old = text(&v, "InstallLocation").ok_or(bad)?.to_string();
+        let from = PathBuf::from(&old);
+        let to = req.target.as_ref().ok_or(bad)?.join(from.file_name().ok_or(bad)?);
+        if !from.is_dir() || to == from || to.starts_with(&from) {
+            return Err(bad);
+        }
+        let new = to.to_string_lossy().into_owned();
+
+        let mut out = raw.clone();
+        for k in PATHS {
+            let Some(o) = text(&v, k) else { continue };
+            out = swap(&out, k, o, &rebase(o, &old, &new).ok_or(bad)?, 1).ok_or(bad)?;
+        }
+        if !only_paths_differ(&v, &out) {
+            return Err(bad);
+        }
+        let mut edits = vec![FileEdit { path, before: Some(raw.into_bytes()), after: Some(out.into_bytes()) }];
+
+        let dat = self.installed_dat.as_ref().ok_or(bad)?;
+        if dat.exists() {
+            let (raw, v) = json(dat).ok_or(bad)?;
+            let list = v.get("InstallationList").and_then(Value::as_array).ok_or(bad)?;
+            // the game and its add-ons name the same folder
+            let times = list.iter().filter(|e| text(e, "InstallLocation") == Some(&old)).count();
+            if times > 0 {
+                let out = swap(&raw, "InstallLocation", &old, &new, times).ok_or(bad)?;
+                let same = parse(&out).and_then(|a| Some(a.get("InstallationList")?.as_array()?.len())) == Some(list.len());
+                if !same {
+                    return Err(bad);
+                }
+                edits.push(FileEdit { path: dat.clone(), before: Some(raw.into_bytes()), after: Some(out.into_bytes()) });
+            }
+        }
+        Ok(BackendStep::Relocate { folders: vec![(from, to)], edits })
+    }
+}
+
+fn seen(id: &str, title: Option<&str>, kind: DownloadKind, state: DownloadState, dir: Option<&str>) -> ObservedDownload {
+    ObservedDownload {
+        native_id: id.to_string(),
+        title: title.map(str::to_string),
+        kind,
+        state,
+        issue: None,
+        bytes_done: None,
+        bytes_total: None,
+        estimated: false,
+        speed_bps: None,
+        folder: dir.map(PathBuf::from),
+    }
+}
+
+impl DownloadBackend for EpicBackend {
+    fn source(&self) -> Source {
+        Source::Epic
+    }
+
+    fn info(&self) -> BackendInfo {
+        let a = |action, route| ActionSupport { action, route };
+        let mut actions = vec![a(DownloadAction::Install, ActionRoute::ClientWindow), a(DownloadAction::OpenClient, ActionRoute::ClientWindow)];
+        if self.manifests.is_some() {
+            actions.push(a(DownloadAction::Move, ActionRoute::ClientClosed));
+        }
+        BackendInfo {
+            source: Source::Epic,
+            level: ControlLevel::StartAndWatch,
+            actions,
+            drive_choice: false,
+            watches: true,
+            shows_progress: false,
+            shows_speed: false,
+            installed: self.installed,
+        }
+    }
+
+    fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError> {
+        let live = if client_running { DownloadState::Downloading } else { DownloadState::Paused };
+        let mut out = Vec::new();
+        for (_, _, v) in self.items() {
+            if let (true, Some(id)) = (is(&v, "bIsIncompleteInstall", true), text(&v, "AppName")) {
+                out.push(seen(id, text(&v, "DisplayName"), DownloadKind::Install, live, text(&v, "InstallLocation")));
+            }
+        }
+        for v in self.user_installs() {
+            let Some(id) = text(&v, "artifactId") else { continue };
+            if is(&v, "complete", false) {
+                out.push(seen(id, None, DownloadKind::Install, live, text(&v, "dir")));
+            } else if text(&v, "pendingVersion").is_some() {
+                out.push(seen(id, None, DownloadKind::Update, DownloadState::Queued, text(&v, "dir")));
+            }
+        }
+        let mut ids = std::collections::HashSet::new();
+        out.retain(|o| ids.insert(o.native_id.clone()));
+        Ok(out)
+    }
+
+    fn is_installed(&self, native_id: &str) -> bool {
+        self.items().iter().any(|(_, _, v)| text(v, "AppName") == Some(native_id) && is(v, "bIsIncompleteInstall", false))
+            || self.user_installs().iter().any(|v| text(v, "artifactId") == Some(native_id) && !is(v, "complete", false))
+    }
+
+    fn targets(&self) -> Vec<DownloadTarget> {
+        // the folders Epic games already live in
+        let parent = |v: &Value| Path::new(text(v, "InstallLocation")?).parent().map(Path::to_path_buf);
+        let mut v: Vec<PathBuf> = self.items().iter().filter_map(|(_, _, v)| parent(v)).filter(|p| p.is_dir()).collect();
+        v.sort();
+        v.dedup();
+        v.into_iter().map(|path| DownloadTarget { drive: crate::drive_of(&path), path, free_bytes: None, is_default: false }).collect()
+    }
+
+    fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
+        match req.action {
+            DownloadAction::Move if req.target.is_some() => self.relocate(req).map(|_| ActionRoute::ClientClosed),
+            DownloadAction::Move if self.items().iter().any(|(_, _, v)| text(v, "AppName") == Some(&req.native_id)) => Ok(ActionRoute::ClientClosed),
+            DownloadAction::Move => Err(DownloadIssue::UnknownFormat),
+            _ => self.official.route(req),
+        }
+    }
+
+    fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
+        match req.action {
+            DownloadAction::Move => self.relocate(req),
+            _ => self.official.step(req),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testdir::Dir;
+
+    fn item(app: &str, dir: &Path, incomplete: bool) -> String {
+        let p = serde_json::to_string(&dir.to_string_lossy()).unwrap();
+        let sub = serde_json::to_string(&format!("{}/.egstore", dir.to_string_lossy())).unwrap();
+        format!("{{\n\t\"FormatVersion\": 0,\n\t\"bIsIncompleteInstall\": {incomplete},\n\t\"ManifestLocation\": {sub},\n\t\"DisplayName\": \"Game {app}\",\n\t\"InstallLocation\": {p},\n\t\"StagingLocation\": {sub},\n\t\"AppName\": \"{app}\",\n\t\"Unknown\": [1, 2]\n}}")
+    }
+    fn dat(rows: &[(&str, &Path)]) -> String {
+        let rows: Vec<Value> = rows.iter().map(|(a, d)| serde_json::json!({"InstallLocation": d.to_string_lossy(), "AppName": a})).collect();
+        serde_json::to_string_pretty(&serde_json::json!({ "InstallationList": rows })).unwrap()
+    }
+    fn setup(d: &Dir) -> EpicBackend {
+        let games = d.0.join("Games");
+        let sugar = games.join("Sugar");
+        d.put("Games/Sugar/g.exe", "x");
+        std::fs::create_dir_all(d.0.join("Other")).unwrap();
+        d.put("m/a.item", &item("Sugar", &sugar, false));
+        d.put("m/b.item", &item("Half", &games.join("Half"), true));
+        d.put("LauncherInstalled.dat", &dat(&[("Sugar", &sugar), ("SugarDlc", &sugar), ("Else", &games.join("SugarRush"))]));
+        EpicBackend {
+            installed: true,
+            manifests: Some(d.0.join("m")),
+            installed_dat: Some(d.0.join("LauncherInstalled.dat")),
+            user: Some(d.0.join("u")),
+            official: Official::none(Source::Epic),
+        }
+    }
+    fn mv(d: &Dir) -> DownloadRequest {
+        DownloadRequest {
+            id: "epic:Sugar".into(),
+            source: Source::Epic,
+            native_id: "Sugar".into(),
+            title: "S".into(),
+            action: DownloadAction::Move,
+            target: Some(d.0.join("Other")),
+            owned: true,
+            install_dir: None,
+            size_bytes: None,
+            at: 0,
+        }
+    }
+
+    #[test]
+    fn watches_both_launchers() {
+        let d = Dir::new("epic");
+        let b = setup(&d);
+        d.put(
+            "u/installations.jsonl",
+            "{\"version\":1,\"entries\":3}\n{\"installationId\":\"1\",\"artifactId\":\"New\",\"complete\":false,\"dir\":\"D:/N\"}\n\
+             {\"installationId\":\"2\",\"artifactId\":\"Upd\",\"complete\":true,\"dir\":\"D:/U\",\"pendingVersion\":\"2\"}\n\
+             {\"installationId\":\"3\",\"artifactId\":\"Old\",\"complete\":false}\n{\"installationId\":\"3\",\"deleted\":true}\n",
+        );
+        let v = b.watch(true).unwrap();
+        let get = |id: &str| v.iter().find(|o| o.native_id == id).map(|o| (o.kind, o.state));
+        assert_eq!(v.len(), 3);
+        assert_eq!(get("Half"), Some((DownloadKind::Install, DownloadState::Downloading)));
+        assert_eq!(get("New"), Some((DownloadKind::Install, DownloadState::Downloading)));
+        assert_eq!(get("Upd"), Some((DownloadKind::Update, DownloadState::Queued)));
+        assert!(b.watch(false).unwrap().iter().any(|o| o.state == DownloadState::Paused));
+        assert!(b.is_installed("Sugar") && b.is_installed("Upd") && !b.is_installed("Half") && !b.is_installed("Old"));
+        d.put("u/installations.jsonl", "{\"version\":2}\n{\"installationId\":\"1\",\"artifactId\":\"New\",\"complete\":false}\n");
+        assert_eq!(b.watch(true).unwrap().len(), 1, "an unknown version is not read");
+    }
+
+    #[test]
+    fn move_changes_only_the_paths_of_this_game() {
+        let d = Dir::new("epic");
+        let b = setup(&d);
+        let BackendStep::Relocate { folders, edits } = b.step(&mv(&d)).unwrap() else { panic!() };
+        let new = d.0.join("Other").join("Sugar");
+        assert_eq!(folders, vec![(d.0.join("Games").join("Sugar"), new.clone())]);
+        let new = new.to_string_lossy().into_owned();
+        let it: Value = serde_json::from_slice(edits[0].after.as_ref().unwrap()).unwrap();
+        assert_eq!(text(&it, "InstallLocation"), Some(&*new));
+        assert_eq!(text(&it, "StagingLocation"), Some(&*format!("{new}/.egstore")));
+        assert_eq!(it["Unknown"], serde_json::json!([1, 2]));
+        let l: Value = serde_json::from_slice(edits[1].after.as_ref().unwrap()).unwrap();
+        let at = |i: usize| text(&l["InstallationList"][i], "InstallLocation").unwrap().to_string();
+        assert_eq!((at(0), at(1)), (new.clone(), new));
+        assert!(at(2).ends_with("SugarRush"));
+    }
+
+    #[test]
+    fn unfamiliar_epic_files_are_refused() {
+        let d = Dir::new("epic");
+        let b = setup(&d);
+        let good = std::fs::read_to_string(d.0.join("m/a.item")).unwrap();
+        for bad in [good.replace("\"FormatVersion\": 0", "\"FormatVersion\": 1"), good.replace("false", "true"), good.replace("/.egstore", "x"), "[]".into()] {
+            d.put("m/a.item", &bad);
+            assert_eq!(b.step(&mv(&d)), Err(DownloadIssue::UnknownFormat), "{bad}");
+        }
+        d.put("m/a.item", &good);
+        assert!(b.step(&mv(&d)).is_ok());
+        d.put("LauncherInstalled.dat", "{\"Installs\":{}}");
+        assert!(b.step(&mv(&d)).is_err());
+        d.put("LauncherInstalled.dat", "{\"InstallationList\":[]}");
+        d.put("u/installations.jsonl", "{\"version\":1}\n{\"installationId\":\"1\",\"artifactId\":\"Sugar\",\"complete\":true}\n");
+        assert!(b.step(&mv(&d)).is_err(), "the per-user launcher owns it now");
+    }
+}

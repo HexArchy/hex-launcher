@@ -606,6 +606,8 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
             .and_then(|r| std::fs::read_to_string(r.join("config").join("loginusers.vdf")).ok())
             .map(|t| hex_accounts::steam::parse_loginusers(&t))
             .unwrap_or_default(),
+        recent: if matches!(s, Source::Gog | Source::Ea) { recent_ids(app, s) } else { Default::default() },
+        local_times: if s == Source::Gog { hex_sources::gog::galaxy_times().as_ref().clone() } else { BTreeMap::new() },
     };
     let mut res = acc.sync(s, &http, &hints);
     if matches!(res, Err(AccError::NeedsSession)) {
@@ -737,7 +739,19 @@ pub fn get_accounts(app: AppHandle) -> Vec<AccountInfo> {
 }
 
 fn parse_store(s: Source) -> Result<Source, String> {
-    if matches!(s, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover) {
+    if matches!(
+        s,
+        Source::Custom
+            | Source::Xbox
+            | Source::Hydra
+            | Source::Thirdparty
+            | Source::Heroic
+            | Source::Lutris
+            | Source::Rockstar
+            | Source::Amazon
+            | Source::Itch
+            | Source::Crossover
+    ) {
         Err("unknown source".into())
     } else {
         Ok(s)
@@ -841,6 +855,18 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
 #[tauri::command(async)]
 pub fn install_game(app: AppHandle, id: String) -> Result<&'static str, String> {
     install_game_impl(&app, &id)
+}
+
+/// Native ids of a store's games that are installed or were played in the last two weeks.
+fn recent_ids(app: &AppHandle, s: Source) -> std::collections::BTreeSet<String> {
+    let since = hex_store::now_unix() - 14 * 86_400;
+    let state = app.state::<AppState>();
+    let Ok(st) = state.store.lock() else { return Default::default() };
+    let tiles = st.games_with_copies();
+    let hot = |g: &hex_core::Game| g.installed || g.last_played.is_some_and(|t| t > since);
+    // every copy of such a tile: EA lists the installed game and the bought offer under two ids
+    let ids = tiles.iter().filter(|(g, _)| hot(g)).flat_map(|(_, ids)| ids);
+    ids.filter_map(|id| id.strip_prefix(s.as_str())?.strip_prefix(':').map(str::to_string)).collect()
 }
 
 /// Once per start, shortly after the window is up: refreshes every signed-in account (keys, owned games). Never blocks the UI.

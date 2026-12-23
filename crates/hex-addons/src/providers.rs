@@ -92,7 +92,7 @@ mod table {
         Builtin { id: "gog", name: "GOG", caps: &[Library, Launch, Install, Uninstall, SignIn, Art, Friends, Achievements, StoreData] },
         Builtin { id: "ubisoft", name: "Ubisoft", caps: &[Library, Launch, Install, Uninstall, SignIn, Art] },
         Builtin { id: "battlenet", name: "Battle.net", caps: &[Library, Launch, Install, SignIn, Art] },
-        Builtin { id: "xbox", name: "Xbox", caps: &[Library, Launch, SignIn, Art, Friends, Achievements] },
+        Builtin { id: "xbox", name: "Xbox", caps: &[Library, Launch, Install, Uninstall, SignIn, Art, Friends, Achievements] },
         Builtin { id: "hydra", name: "Hydra", caps: &[Library, Launch, Install, Art, StoreData] },
     ];
 }

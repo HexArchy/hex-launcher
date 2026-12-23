@@ -54,7 +54,12 @@ Modules:
 - Buyable-by-region: Steam price in the user's `cc` is `buyable=true`. Steam prices in other regions are `buyable=false` (reference only) and are never `best`, never in deals. GOG price returned for the user's countryCode is buyable. Plati offer is buyable only if `type in {key,gift}` and the offer's activation regions contain the user's region, or are `GLOBAL`/`РФ+СНГ` aliases covering it (RU -> `RU|CIS|СНГ|РФ|Россия|Global|Worldwide`). If regions cannot be parsed: `regions=[]`, `buyable=false`, shown under "регион не указан" and excluded from `best`.
 - Ownership: `shop.rs` builds the owned set from `Store::games()` (`owned == true`): ids `steam:<appid>` match `steam:<appid>` directly; for others `normalize_title(g.title) == normalize_title(item.title)`. Result `Ownership { owned: bool, gameId: Option<String>, installed: bool }`. An owned game is not offered for purchase anywhere (no best price; the page shows only the library block, price rows collapse to "справка").
 - Currency: `Price { money, rub: Option<i64>, approx: bool, fetchedAt, stale }` — `rub` for non-RUB sources via CBR rate; `approx=true` then; `Rates.date` is returned in `StoreHome.ratesDate` and shown "≈ по курсу ЦБ от 12.12.2026". Age: UI shows "обновлено N мин назад" from `fetchedAt`; `stale` greys the row.
-- Local yearly low: `history[region] = [{at, minor}]` per wishlist item, one point per price change (dedupe equal consecutive, prune > 400 days). `low = min(minor over last 365 d)`; verdict `goodPrice` when `current <= low * 1.05` and at least 2 points exist and the span of the history >= 14 days (otherwise `unknown`); `atLow` when `current <= low`. History is recorded only for games on the wishlist and only from the day they were added (and the first check after add records the first point).
+- Price book (`pricebook.rs`, `<data>/shop/prices.json`): every Steam price Hex looked up, per region and game, as `[since, price, price before the discount]`. At most 1000 games (the longest unseen go first, wishlist games last) and 40 changes each (the lowest is never dropped), 400 days; another currency starts the track again; the first start takes over the wishlist histories. `low`, `verdict`, `history` and `inflated` on tiles and pages come from it. `low` is null until a second price was seen.
+- Inflated discount: with at least 30 known days in the last 120, a "sale" price that held 60 % of the time is the usual price; a crossed-out price more than 10 % above anything Hex saw undiscounted counts from the seen one, and under 10 % left is not a discount. Such games are not in Deals, and their tile and page show the plain price with "the usual price".
+- Deals (`deals.rs`, `deals_service.rs`): wishlist games on sale, Steam's specials and one filtered catalogue page (20 %+ off, 75 %+ positive, kept 6 h, not shown when older than 2 days). Dropped: owned, "not interested", adult, add-ons, under 100 reviews or 65 % (wishlist games stay). Order: target and wishlist first, then reviews, likeness to the tags of the 30 most played Steam games and the newest 10 wishes (`taste.json`, one GetItems request a week, kept on this PC), then the checked discount.
+- Wishlist giveaway: a wishlist title that Epic gives away now (exact normalised title), or a 100 % discount on Steam, sets `freeNow`; it is announced once per giveaway. System notifications (`notifyToast`, off by default) stay silent while a game runs.
+- `StoreHome.failed` lists the stores that did not answer the last pass; `offline` = all of them; `updatedAt` = age of the shown data.
+- Wishlist history (drives "got cheaper"): `history[region] = [{at, minor}]` per wishlist item, one point per price change (dedupe equal consecutive, prune > 400 days). `low = min(minor over last 365 d)`; verdict `goodPrice` when `current <= low * 1.05` and at least 2 points exist and the span of the history >= 14 days (otherwise `unknown`); `atLow` when `current <= low`. History is recorded only for games on the wishlist and only from the day they were added (and the first check after add records the first point).
 
 ## 2. Wire types (Rust `hex_shop::types`, mirrored by mock.js)
 
@@ -75,17 +80,20 @@ type StoreItem = { key: string; title: string; image: string|null; hero: string|
                    ownership: Ownership; inWishlist: boolean };
 type Ownership = { owned: boolean; gameId: string|null; installed: boolean };
 type WishItem = StoreItem & { addedAt: number; priceNow: Price|null; low: Money|null; verdict: Verdict;
+                              freeNow: { key: string; url: string; endsAt: number|null }|null; inflated: boolean;
                               dropped: boolean /* cheaper than at the previous check or than when added */; droppedFrom: Money|null };
 type FreeGame = { key: string; title: string; image: string|null; endsAt: number|null; startsAt: number|null;
-                  state: 'now'|'upcoming'; url: string /* Epic page */; store: 'epic'; ownership: Ownership };
-type Deal = { item: StoreItem; discountPercent: number; endsAt: number|null; source: 'steamSpecial'|'wishlist' };
+                  state: 'now'|'upcoming'; url: string /* Epic page */; store: 'epic'; inWishlist: boolean; ownership: Ownership };
+type Deal = { item: StoreItem; discountPercent: number; endsAt: number|null; source: 'steamSpecial'|'wishlist'|'pick';
+              realDiscount: number; score: number|null; reason: 'target'|'wishlist'|'low'|'taste'|'rating'|null };
 type StoreHome = { region: string; ratesDate: string|null; hero: Hero|null; badge: boolean;
-                   wishlist: WishItem[]; free: FreeGame[]; deals: Deal[]; steamSignedIn: boolean; updatedAt: number; offline: boolean };
-type Hero = { kind: 'wishlistDrop'|'yearLow'|'freeGame'; item: StoreItem|null; free: FreeGame|null; text: string /* i18n key + params resolved in UI */ };
+                   wishlist: WishItem[]; free: FreeGame[]; deals: Deal[]; steamSignedIn: boolean; updatedAt: number; offline: boolean; failed: Array<'steam'|'epic'> };
+type Hero = { kind: 'wishFree'|'targetHit'|'wishlistDrop'|'yearLow'|'freeGame'; item: StoreItem|null; free: FreeGame|null; text: string /* i18n key + params resolved in UI */ };
 type StorePage = { key: string; title: string; image: string|null; hero: string|null; description: string|null;
                    ownership: Ownership; inWishlist: boolean;
                    best: Offer|null;                    // block 2: best buyable offer for the region (never regional/reference)
-                   steam: Offer|null; low: Money|null; verdict: Verdict;   // block 3
+                   steam: Offer|null; low: Money|null; lowAt: number|null; verdict: Verdict; inflated: boolean;   // block 3
+                   history: Array<{ at: number; minor: number }>; historySeenAt: number; historyCurrency: string|null;   // chart on the second screen
                    plati: { offers: Offer[]; hiddenCount: number; note: 'noData'|'ok'|'unavailable'|'off' };  // block 4 ('off': plati.ru switched off, no block)
                    official: Array<{ store: 'gog'|'epic'|'ea'|'ubisoft'|'xbox'; offer: Offer|null; note: 'noData'|null }>;  // a switched-off source has no row
                    regions: Array<{ region: string; price: Price }>;    // block 5, buyable=false, reference only
@@ -100,7 +108,7 @@ type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: bo
 // wishlist prices, deals and game facts are built on Steam and stay). Epic's price is found by
 // title through the unofficial store graphql (exact normalised title, cached 6 h, quietly "noData" on failure).
 // First start: the region is the system's country (Windows location / locale, macOS AppleLocale, LC_ALL / LANG), else US.
-type DropReport = { drops: Array<{ key: string; title: string; from: Money; to: Money }>; newFree: string[] /*keys*/; badge: boolean };
+type DropReport = { drops: Array<{ key: string; title: string; from: Money; to: Money }>; wishFree: same as drops, to = 0; newFree: string[] /*keys*/; badge: boolean };
 ```
 Block 2 (`best`) = lowest `price.rub` among `buyable` offers (Steam in region, GOG in region, plati key/gift whose regions cover the user's). The UI labels it with `offer.type` ("ключ" / "гифт" / "официально").
 

@@ -1,0 +1,58 @@
+// Mock of the play log and "What to play" (crates/hex-app/src/{stats,suggest}.rs, crates/hex-store/src/{playlog,suggest}.rs).
+// Design-time: #stats&histp (the history page), #...&nostats (empty play log), #whatplay[/<minutes>[/continue|new]],
+// #whatplay&wpnone (nothing fits), &wpempty (empty library), &wpfew (two games only).
+import { playLog } from './mockextras.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad2 = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+export function makePlayCommands({ games }) {
+  const flag = (f) => location.hash.includes(f);
+  let minutes = null, mode = 'any';
+  const refused = new Set();
+  const started = (g) => g.playtimeSecs > 0 || !!g.lastPlayed;
+  // a rough stand-in for hex-store/src/suggest.rs: the same reasons, a simpler order
+  function reasonOf(g, i) {
+    const full = g.playtimeFrom === 'store' || g.source === 'custom';
+    if (started(g)) {
+      if (full && i % 3 === 0) return { kind: 'left', hours: minutes === 30 ? 0.5 : 2 };
+      if (minutes && i % 3 === 1) return { kind: 'usual', minutes: Math.min(minutes, 95) };
+      return g.lastPlayed ? { kind: 'lastPlayed', at: g.lastPlayed } : { kind: 'played', secs: g.playtimeSecs, viaHex: !full };
+    }
+    if (g.status === 'planned') return { kind: 'planned' };
+    if (i % 4 === 1) return { kind: 'story', hours: 8 };
+    if (i % 4 === 2) return { kind: 'likeGame', genre: document.documentElement.lang === 'ru' ? 'Ролевые игры' : 'RPG', title: 'Baldur\'s Gate 3' };
+    return { kind: 'neverStarted', sure: full };
+  }
+  return {
+    suggest_games: async (a) => {
+      await sleep(120);
+      if (a.mode) { mode = a.mode; minutes = a.minutes ?? null; }
+      const lib = flag('wpempty') ? [] : games.filter((g) => !g.hidden);
+      const fit = flag('wpnone') ? [] : lib.filter((g) => !['done', 'dropped'].includes(g.status) && (mode === 'any' || (mode === 'continue') === started(g)));
+      const old = fit.filter(started).sort((x, y) => (y.lastPlayed || 0) - (x.lastPlayed || 0)), fresh = fit.filter((g) => !started(g));
+      const mixed = []; for (let i = 0; i < Math.max(old.length, fresh.length); i++) mixed.push(...[old[i], fresh[i]].filter(Boolean));
+      const ok = mixed.filter((g) => !refused.has(g.id)).slice(0, flag('wpfew') ? 2 : 8).sort((x, y) => y.installed - x.installed);
+      return { picks: ok.map((g) => ({ id: g.id, installed: g.installed, reason: reasonOf(g, games.indexOf(g)) })), minutes, mode, refused: fit.filter((g) => refused.has(g.id)).length, library: lib.length };
+    },
+    suggest_refuse: async ({ id }) => { refused.add(id); },
+    suggest_reset: async () => { refused.clear(); },
+    play_history: async () => {
+      await sleep(150);
+      const by = new Map();
+      const put = (r, start, secs, continued) => { const k = ymd(new Date(start * 1000)); if (!by.has(k)) by.set(k, []); by.get(k).push({ id: r.id, title: r.title, start, secs, continued }); };
+      for (const r of playLog()) {   // cut at midnight, like the backend
+        const d = new Date(r.start * 1000), mid = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() / 1000);
+        if (r.start + r.secs > mid) { put(r, r.start, mid - r.start, false); put(r, mid, r.start + r.secs - mid, true); } else put(r, r.start, r.secs, false);
+      }
+      const days = [...by.keys()].sort().reverse();
+      return { more: days.length > 60, days: days.slice(0, 60).map((date) => { const items = by.get(date).sort((a, b) => b.start - a.start); return { date, secs: items.reduce((a, x) => a + x.secs, 0), items }; }) };
+    },
+    game_sessions: async ({ id }) => {
+      await sleep(200);
+      const mine = playLog().filter((r) => r.id === id).sort((a, b) => b.start - a.start);
+      return { count: mine.length, secs: mine.reduce((a, r) => a + r.secs, 0), sessions: mine.slice(0, 20).map(({ start, secs }) => ({ start, secs })) };
+    },
+  };
+}

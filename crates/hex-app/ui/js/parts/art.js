@@ -198,7 +198,7 @@ export async function logoInfo(path) {
 /** A tile without a picture: the title; a group tile (Minecraft) also carries the logo of its family. */
 function placeholder(title, game) {
   const glyph = game && game.source === 'thirdparty' ? launcherGlyph(game.id.slice('thirdparty:'.length), 'ph-glyph') : null;
-  return h('span', { class: 'ph' + (glyph ? ' has-glyph' : '') }, glyph, h('span', null, title));
+  return h('span', { class: 'ph' + (glyph ? ' has-glyph' : ''), dataset: { i: ([...String(title || '').trim()][0] || '').toUpperCase() } }, glyph, h('span', null, title));
 }
 
 /** Art candidates of a game for a tile, best first. Art of another shape is cropped to fit rather than shown as a text tile. */

@@ -1,0 +1,49 @@
+/* Two settings for weaker sight or a far screen. Last stylesheet.
+   "Размер текста" (settings.textSize, js/scale.js): text under 60u is sized in --ut, .big-text on <html> marks a size above the standard one.
+   Only the places where larger text would not fit otherwise. */
+.big-text .sname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.big-text .lname, .big-text .sname { overflow-wrap: anywhere; }
+.big-text .cgenre { padding: 0 calc(10 * var(--u)); }
+.big-text .stt-tile { padding-left: calc(20 * var(--u)); padding-right: calc(20 * var(--u)); }
+.big-text .stt-big { font-size: min(calc(50 * var(--ut)), calc(52 * var(--u))); }
+/* the wizard steps do not scroll: they start higher and stand closer together */
+.big-text .wz-body { top: calc(64 * var(--u)); width: calc(2100 * var(--u)); }
+.big-text .wz-step { margin-bottom: calc(10 * var(--u)); }
+.big-text .wz-text { margin-top: calc(12 * var(--u)); max-width: calc(1500 * var(--u)); }
+.big-text .wz-note { max-width: none; }
+.big-text .wz-rows.fr { width: 100%; margin-top: calc(22 * var(--u)); row-gap: calc(12 * var(--u)); }
+.big-text .wz-keyhow { margin-top: 0; }
+.big-text .wz-rows.fr + .wz-note, .big-text .wz-keyhow + .wz-note { margin-top: calc(4 * var(--u)); }
+.big-text .wz-foot { margin-top: calc(26 * var(--u)); }
+
+/* "Выше контраст" (settings.contrast, js/theme.js puts .hc on <html>). White and grey only, no blur.
+   Secondary text rises through --dim (css/base.css); here: denser backdrops behind text that lies on pictures, thicker focus rings. */
+html.hc { --dim: .92; }
+/* a Windows contrast theme repaints fills and rings and the focus gets lost on pictures; this mode is the readable one (choose "Off" to keep the colours of the system) */
+@media (forced-colors: active) { html.hc { forced-color-adjust: none; } }
+
+/* focus rings: 6 instead of 4 units in the same box, so nothing that fits around them gets cut */
+html.hc .ringable::after, html.hc .round-btn::after, html.hc .tab::after, html.hc .lseg::after, html.hc .drop::after, html.hc .stab::after,
+html.hc .lring, html.hc .sring, html.hc .wt-ring { border-width: calc(6 * var(--u)); }
+html.hc .tile .ring-in { padding: calc(6 * var(--u)); background: #fff; }
+html.hc .st-row.on, html.hc .st-row.sub.on, html.hc .stt-game.on, html.hc .tro-r.on, html.hc .gtro-r.on, html.hc .fr-row.on, html.hc .fr-toggle.on { background: rgba(255, 255, 255, .22); }
+
+/* the art behind Home and the game page: the edges that carry text are dense enough for white text on a white picture */
+html.hc .scrim { opacity: 1; }
+html.hc .s-left { width: 74%; background: linear-gradient(90deg, rgb(var(--tint) / .7) 0%, rgb(var(--tint) / .68) 60%, rgb(var(--tint) / .4) 82%, rgb(var(--tint) / 0) 100%); }
+html.hc .s-top { height: 40%; background: linear-gradient(180deg, rgb(var(--tint) / .74) 0%, rgb(var(--tint) / .72) 68%, rgb(var(--tint) / .3) 88%, rgb(var(--tint) / 0) 100%); }
+html.hc .s-bottom { height: 46%; background: linear-gradient(0deg, rgb(var(--tint) / .84) 0%, rgb(var(--tint) / .76) 55%, rgb(var(--tint) / .34) 82%, rgb(var(--tint) / 0) 100%); }
+
+/* plates */
+html.hc .card, html.hc .more, html.hc .quit, html.hc .hr-open, html.hc .hr-up { background: rgb(var(--tint) / .92); }
+html.hc .titleline .badge { background: #fff; color: #0a0a0a; }
+html.hc .hr-scrim { background: rgba(6, 8, 12, .86); }
+html.hc .search, html.hc .fsheet.shown, html.hc .ask.shown { background: rgba(4, 6, 10, .93); }
+html.hc .store, html.hc .storepage, html.hc .library { background: rgba(6, 9, 14, .93); }
+html.hc .pdet { background: linear-gradient(180deg, rgba(8, 10, 14, .7) 0, rgba(8, 10, 14, .9) calc(260 * var(--u))); }
+html.hc .cap { background: rgba(0, 0, 0, .8); padding-top: calc(14 * var(--u)); }
+html.hc .pcap { background: linear-gradient(0deg, rgba(0, 0, 0, .9) 0%, rgba(0, 0, 0, .82) 60%, rgba(0, 0, 0, 0) 100%); }
+html.hc .stage-shade { background: rgba(0, 0, 0, .66); }
+
+/* text dimmed by opacity instead of colour */
+html.hc .pline.stale, html.hc .stale, html.hc .gtro-n, html.hc .osk-hint, html.hc .hr-row, html.hc .ar-row, html.hc .fs-row.toggle:not(.is-on) .fs-val { opacity: 1; }

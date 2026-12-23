@@ -42,6 +42,7 @@ export const reducedMotion = () => document.documentElement.classList.contains('
 const entering = new WeakMap();
 
 /** Fade + 12 px rise with a small stagger (WAAPI, transform/opacity only). `order` shifts the stagger. */
+// the wave stops growing after eight elements: a long list is complete in under a second, also when it opens at its end
 export function enter(els, order = 0) {
   if (reducedMotion()) return;
   els.forEach((e, i) => {
@@ -49,7 +50,7 @@ export function enter(els, order = 0) {
     entering.get(e)?.cancel();
     entering.set(e, e.animate(
       [{ opacity: 0, transform: 'translate3d(0, calc(12 * var(--u)), 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
-      { duration: 420, delay: (order + i) * 55, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' },
+      { duration: 420, delay: Math.min(order + i, 7) * 55, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' },
     ));
   });
 }

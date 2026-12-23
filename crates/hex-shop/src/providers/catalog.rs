@@ -47,7 +47,7 @@ pub const HIDDEN_DESCRIPTORS: [u32; 2] = [3, 4];
 /// Genre tags offered first (order = order on screen).
 pub const GENRE_IDS: [u32; 16] = [19, 21, 122, 9, 599, 492, 1667, 1774, 699, 701, 1664, 1662, 1695, 1716, 1625, 1743];
 /// Tags too broad to describe a game when looking for similar ones.
-const GENERIC_TAGS: [u32; 9] = [4182, 3859, 492, 113, 493, 7481, 597, 1685, 4166];
+pub(crate) const GENERIC_TAGS: [u32; 9] = [4182, 3859, 492, 113, 493, 7481, 597, 1685, 4166];
 
 pub const PAGE_SIZE: usize = 24;
 const BATCH: u32 = 50;
