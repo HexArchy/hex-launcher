@@ -177,7 +177,7 @@ pub(crate) fn unescape(s: &str) -> String {
 /// Real disks and network shares; memory, container, boot and snap mounts are left out.
 pub fn parse_mountinfo(text: &str) -> Vec<Mount> {
     const DISK: [&str; 15] = ["ext4", "ext3", "ext2", "btrfs", "xfs", "f2fs", "zfs", "bcachefs", "jfs", "ntfs", "ntfs3", "fuseblk", "exfat", "vfat", "hfsplus"];
-    const NET: [&str; 7] = ["nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse.sshfs", "9p"];
+    const NET: [&str; 9] = ["nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse.sshfs", "fuse.rclone", "fuse.davfs2", "9p"];
     const SKIP: [&str; 6] = ["/boot", "/efi", "/snap", "/var/lib/docker", "/var/lib/containers", "/var/snap"];
     text.lines()
         .filter_map(|l| {

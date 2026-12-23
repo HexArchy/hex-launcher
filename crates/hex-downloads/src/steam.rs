@@ -178,7 +178,8 @@ impl SteamBackend {
         if shared || !folders[0].0.is_dir() {
             return Err(bad);
         }
-        // Linux: the Proton prefix, with the saves of games that have no cloud. Left behind, the game would start anew without them
+        // Linux: the Proton prefix, with the saves of games that have no cloud. Left behind, the game would start anew without them.
+        // It is full of links: `relocate` copies those that mean the same there and refuses the whole move for any other
         let prefix = PathBuf::from("compatdata").join(id.to_string());
         if from.join(&prefix).is_dir() {
             folders.push((from.join(&prefix), to.join(&prefix)));
