@@ -17,7 +17,7 @@ const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 
 const ROUTES = [
   'home/0', 'home/3', 'home/lib', 'home/0&rows&colls', 'home/0&pad', 'home/0&newuser', 'home/0&keys=Menu', 'home/0&manage', 'page/0', 'page/0&keys=ArrowDown.ArrowDown', 'page/0&tmock&keys=ArrowDown.ArrowDown.ArrowDown',
-  'library/all', 'library/all&sheet', 'library/hidden', 'library/all/0&artpick', 'search', 'search/an', 'search&pad&keys=Enter', 'arrange&colls',
+  'library/all', 'library/all&sheet', 'library/hidden', 'library/all/0&artpick', 'page/8&artedit&edited', 'search', 'search/an', 'search&pad&keys=Enter', 'arrange&colls',
   'store/wishlist', 'store/wishlist/ask', 'store/free', 'store/deals', 'store/catalog', 'store/catalog/grid', 'store/catalog/sheet', 'storepage/steam:1245620', 'storepage/steam:1245620&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown',
   'stats', 'stats/settings', 'stats&keys=ArrowRight', 'trophies&tmock', 'friends&fmock', 'friends/off&fmock',
   'library/all/28&keys=Enter.Enter', 'downloads', 'downloads&keys=ArrowDown.Enter', 'downloads&dlnone', 'home/0&manage&room', 'page/0&room', 'storage', 'storage&dskpaused', 'storage&dskfail', 'storage&dskempty', 'home/0&saves', 'home/0&saves&savesnone', 'home/0&copies', 'home/8&copies', 'home/0&copies=join',
@@ -191,7 +191,7 @@ async function main() {
         const { lang, route } = job, at = (w, x) => `${route} ${lang} ${w}${x ? ' ' + x : ''}`, seen = new Set(), put = (where, fs) => { for (const f of fs) { const k = where + f.check + f.sel + f.msg; if (!seen.has(k)) { seen.add(k); report.push({ where, ...f }); } } };
         b.logs.length = 0;
         await b.send('Emulation.setDeviceMetricsOverride', { width: sizes[0][0], height: sizes[0][1], deviceScaleFactor: 1, mobile: false });
-        await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}&lang=${lang}`, 1700 + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/sheet|ask|manage|artpick|off/.test(route) ? 900 : 0));
+        await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}&lang=${lang}`, 1700 + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/sheet|ask|manage|artpick|artedit|off/.test(route) ? 900 : 0));
         await b.js(`(${inPage})(); { const s = document.createElement('style'); s.textContent = ${JSON.stringify(FLAT)}; document.head.append(s); } 0`);
         const text = (k) => b.js(`import('/js/scale.js').then((m) => { m.setTextSize('${k}'); return m.unitPx(); })`);
         const shot = async (tag) => { if (shots) await b.shot(path.join(shots, (route + '-' + lang + '-' + tag).replace(/[^\w.-]+/g, '_') + '.png')); };

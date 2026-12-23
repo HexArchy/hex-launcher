@@ -65,7 +65,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     const c = info.library || {};
     return [gamesCountText(c.games || 0), c.favorites && t('bk.fav', { n: c.favorites }), c.statuses && t('bk.status', { n: c.statuses }), c.collections && n('u.collection', c.collections),
       c.playSecs >= 60 && t('bk.played', { t: fmtPlaytime(c.playSecs) }), c.custom && t('bk.custom', { n: c.custom }), c.customMissing && t('bk.customMissing', { n: c.customMissing }),
-      info.backgrounds && t('bk.bg', { n: info.backgrounds }), info.backgroundsMissing && t('bk.bgMissing', { n: info.backgroundsMissing })].filter(Boolean).join(' · ');
+      info.looks && t('bk.looks', { n: info.looks }), info.looksMissing && t('bk.looksMissing', { n: info.looksMissing })].filter(Boolean).join(' · ');
   }
 
   /** What the way of restoring does to the chosen parts. */

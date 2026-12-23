@@ -8,6 +8,7 @@ import { lang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
 import { pickHero, loadImg, analyze, focusPos, devW, rotationArt } from '../parts/art.js';
+import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 
 // the first change comes after a while on the game, then a slow dissolve every ROTATE_MS
@@ -101,7 +102,7 @@ export function mountBackground(root) {
     img.className = 'hero';
     img.alt = ''; img.draggable = false;
     const a = analyze(img, 'h:' + heroSrc);
-    if (a && a.logo) { if (alt) return false; return fallback(); }   // a wordmark is no background (the backend may not have judged it yet)
+    if (a && a.logo && !isEdited(game, 'hero')) { if (alt) return false; return fallback(); }   // a wordmark is no background (the backend may not have judged it yet)
     // crop a wide hero horizontally around its most detailed part
     const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight;
     const px = ia > va && a ? focusPos(a.p[0], va / ia, 50, 35, 65) : 50;
@@ -120,7 +121,7 @@ export function mountBackground(root) {
   function stopRotation() { clearTimeout(rot.timer); rot = { id: null, list: null, i: 0, timer: 0, src: null }; }
   /** The pictures to rotate through: the game's other good key art (local), then full-size Steam screenshots (cached store page). */
   async function rotationList(game) {
-    if (state.backdrops[game.id]) return [];   // the user chose this picture: it stays
+    if (isEdited(game, 'hero')) return [];   // the user chose this picture: it stays
     const local = rotationArt(game).map((p) => imgUrl(p, devW()));
     let shots = [];
     try {

@@ -52,21 +52,12 @@ pub fn compact(bytes: Vec<u8>) -> Option<Vec<u8>> {
     if bytes.len() <= SMALL {
         return Some(bytes);
     }
+    if img.color().has_alpha() && img.to_rgba8().pixels().any(|p| p.0[3] < 255) {
+        return Some(bytes); // a logo: a JPEG would fill what is see-through
+    }
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88).encode_image(&img.to_rgb8()).ok()?;
     Some(if out.len() < bytes.len() { out } else { bytes })
-}
-
-/// The file extension for the picture in `bytes`, when it really is one of at most `max` pixels.
-pub fn picture_ext(bytes: &[u8], max: (u32, u32)) -> Option<&'static str> {
-    let ext = match image::guess_format(bytes).ok()? {
-        image::ImageFormat::Jpeg => "jpg",
-        image::ImageFormat::Png => "png",
-        image::ImageFormat::WebP => "webp",
-        _ => return None,
-    };
-    let img = decode_bytes(bytes).ok()?;
-    (img.width() <= max.0 && img.height() <= max.1).then_some(ext)
 }
 
 fn newer_or_equal(dest: &Path, src: &Path) -> bool {
