@@ -19,6 +19,7 @@ hex-shop.workspace = true
 hex-addons.workspace = true
 hex-downloads.workspace = true
 hex-mcp.workspace = true
+hex-phone.workspace = true
 hex-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true

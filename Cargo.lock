@@ -1844,6 +1844,7 @@ dependencies = [
  "hex-core",
  "hex-downloads",
  "hex-mcp",
+ "hex-phone",
  "hex-platform",
  "hex-shop",
  "hex-sources",
