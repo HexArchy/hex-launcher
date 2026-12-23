@@ -153,7 +153,8 @@ Same method and the same limits as the section above; 5000 games, CPU slowed fou
 |---|---|---|
 | start to ready (three rounds, median of seven starts each) | 1038 / 1050 / 945 ms | 684 / 710 / 723 ms |
 | start to the first Home picture | 1028 / 1030 / 924 ms | 659 / 700 / 708 ms |
-| modules in the static graph of `main.js` | 105 (1124 KB) | 79 (about 760 KB); 85 (about 810 KB) after the next merge |
+| the same on the next merge (names, folder scan, backups) | 1199 / 1096 / 1040 ms | 802 / 635 / 603 ms |
+| modules in the static graph of `main.js`, after that merge | 113 (1189 KB) | 85 (about 810 KB) |
 | DOM nodes / listeners after the start | 2192 / 337 | 1013 / 170 |
 | 16 slow moves on Home, each with a new backdrop: style time, frame p95 | 1467 ms, 49.9 ms | 942 ms, 33.4 ms |
 
@@ -164,7 +165,7 @@ Same method and the same limits as the section above; 5000 games, CPU slowed fou
 * Not faster, within the noise of the runs: opening the game page (about 75-105 ms at 4x), Settings (first time 100-200, again 45-70), Store, Library; an arrow press at a fast pace on Home and
   in the Library; the 1x start (232 / 300 -> 359 / 200 ms). Reading the scroll position once less per row step in `vgrid.js` changed nothing and was taken out again.
 * Soak: five screens and sixteen overlays opened and closed 48 times (300 games, reduced motion): listeners 882, live timers 1, intervals 2 throughout; nodes level at 7340 from
-  cycle 20, JS heap at 6.1 MB from cycle 36. Menus and the system menu were not part of it.
+  cycle 20, JS heap at 6.1 MB from cycle 36. After the next merge, 24 cycles with eighteen overlays: listeners 937, nodes 6457 and heap 6.0 MB at the end. Menus and the system menu were not part of it.
 * `i18n.js` is the largest file of the start (207 KB, both languages); splitting it by language is the next step for the start.
 
 ## Rust side: scan, store, art passes
