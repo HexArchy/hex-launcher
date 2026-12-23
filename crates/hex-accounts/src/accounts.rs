@@ -1,5 +1,6 @@
 //! The accounts service: stored keys, card state, sync, sign-out. No Tauri, no UI: the app wires windows to it.
 use crate::error::{AccError, Result};
+use crate::handover::Handover;
 use crate::http::Http;
 use crate::vault::{write_atomic, Credential, Vault};
 use crate::{epic, gog, nav, playtimes, steam, urls};
@@ -171,6 +172,20 @@ impl Accounts {
 
     pub fn remove_named(&self, key: &str) -> Result<()> {
         self.vault.lock().unwrap_or_else(|e| e.into_inner()).remove_key(key)
+    }
+
+    pub fn handover(&self) -> Handover {
+        self.vault.lock().unwrap_or_else(|e| e.into_inner()).handover().clone()
+    }
+
+    /// See `Vault::transact`.
+    pub(crate) fn transact<R>(&self, f: impl FnOnce(&mut BTreeMap<String, Credential>, &mut Handover) -> R) -> Result<R> {
+        self.vault.lock().unwrap_or_else(|e| e.into_inner()).transact(f)
+    }
+
+    /// The card of a sign-in that came from another device.
+    pub(crate) fn note_brought(&self, s: Source, name: Option<String>) {
+        self.meta_mut(s, |m| *m = StoreMeta { display_name: name, ..Default::default() });
     }
 
     /// Epic key with a fresh access token for a read-only call (friends): refreshed and stored when it has under 10 minutes left.

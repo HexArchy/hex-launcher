@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const CLIENT_ID: &str = "34a02cf8f4414e29b15921876da36f9a";
 const CLIENT_SECRET: &str = "daafbccc737745039dffe53d94fc76cf";
 const TOKEN_URL: &str = "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/token";
+const EXCHANGE_URL: &str = "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/exchange";
 const LIBRARY_URL: &str = "https://library-service.live.use1a.on.epicgames.com/library/api/public/items";
 const CATALOG_HOST: &str = "https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace";
 
@@ -82,6 +83,23 @@ pub fn refresh(http: &dyn Http, cred: &Credential) -> Result<Credential> {
     let mut c = token_answer(r.status, &r.body)?;
     c.display_name = c.display_name.or_else(|| cred.display_name.clone());
     Ok(c)
+}
+
+/// One more session of the same account, with keys of its own: the way the launcher signs a game in (Legendary and Heroic do the same).
+pub fn second_session(http: &dyn Http, cred: &Credential) -> Result<Credential> {
+    let token = cred.access_token.as_deref().ok_or_else(|| AccError::Auth("no epic token".into()))?;
+    let r = http.get(EXCHANGE_URL, &[("Authorization", &format!("bearer {token}"))])?;
+    match r.status {
+        200 => {}
+        401 | 403 => return Err(AccError::Auth(format!("epic exchange http {}", r.status))),
+        429 => return Err(AccError::RateLimited),
+        s => return Err(AccError::Network(format!("epic exchange http {s}"))),
+    }
+    let v: serde_json::Value = serde_json::from_str(&r.body).map_err(|_| AccError::Parse("epic exchange: not json".into()))?;
+    let code = v.get("code").and_then(|c| c.as_str()).ok_or_else(|| AccError::Parse("epic exchange: no code".into()))?;
+    let auth = basic();
+    let r = http.post_form(TOKEN_URL, &[("Authorization", &auth)], &[("grant_type", "exchange_code"), ("exchange_code", code), ("token_type", "eg1")])?;
+    token_answer(r.status, &r.body)
 }
 
 fn token_answer(status: u16, body: &str) -> Result<Credential> {

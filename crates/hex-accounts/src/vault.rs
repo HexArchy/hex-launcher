@@ -3,6 +3,7 @@
 //! The blob is sealed by the platform's [`Sealer`]: Windows DPAPI (entropy `HexLauncher.accounts.v1`, the format of every file
 //! written so far), XChaCha20-Poly1305 with a master key from the Secret Service / Keychain on Linux and macOS.
 use crate::error::{AccError, Result};
+use crate::handover::Handover;
 use hex_core::Source;
 use hex_platform::Sealer;
 use serde::{Deserialize, Serialize};
@@ -37,10 +38,13 @@ impl std::fmt::Debug for Credential {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct VaultData {
     stores: BTreeMap<String, Credential>,
+    /// Open transfers and linked devices: their keys are as secret as the sign-ins.
+    #[serde(skip_serializing_if = "Handover::is_empty")]
+    handover: Handover,
 }
 
 pub struct Vault {
@@ -104,8 +108,20 @@ impl Vault {
         self.save()
     }
 
+    pub fn handover(&self) -> &Handover {
+        &self.data.handover
+    }
+
+    /// Changes sign-ins and transfers in one write: after a crash either both are there or neither. A failed write changes nothing.
+    pub fn transact<R>(&mut self, f: impl FnOnce(&mut BTreeMap<String, Credential>, &mut Handover) -> R) -> Result<R> {
+        let before = self.data.clone();
+        let r = f(&mut self.data.stores, &mut self.data.handover);
+        self.save().inspect_err(|_| self.data = before)?;
+        Ok(r)
+    }
+
     fn save(&self) -> Result<()> {
-        if self.data.stores.is_empty() {
+        if self.data.stores.is_empty() && self.data.handover.is_empty() {
             return match std::fs::remove_file(&self.path) {
                 Ok(()) => Ok(()),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
