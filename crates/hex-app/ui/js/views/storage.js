@@ -43,7 +43,7 @@ export function mountStorage(root) {
   let shown = [];                         // games of the list, as drawn
   const waiting = new Map();              // id -> { title, drive } handed to a launcher from this screen
 
-  const leave = () => set(from === 'settings' ? { overlay: 'settings', settingsPage: null } : { overlay: null });
+  const leave = () => set(from === 'settings' ? { overlay: 'settings', settingsPage: 'storage' } : { overlay: null });
   const visible = () => state.overlay === 'storage';
   const driveOf = (g) => (data && data.drives.find((d) => d.id === g.drive)) || null;
   const busy = () => !!data && data.measure.state !== 'idle';

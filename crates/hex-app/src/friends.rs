@@ -628,11 +628,24 @@ fn xbox_sign_in_blocking(app: &AppHandle) -> Result<(), String> {
     res
 }
 
-fn xbox_window(app: &AppHandle) -> Result<(), String> {
+/// A code for one more session of the signed-in Microsoft account, from a window nobody sees. None when Microsoft wants something typed.
+pub(crate) fn xbox_second_code(app: &AppHandle) -> Option<String> {
+    let st = app.state::<AppState>();
+    if !xbox_profile(app).exists() || st.friends.xbox_busy.swap(true, Ordering::SeqCst) {
+        return None;
+    }
+    st.friends.xbox_cancel.store(false, Ordering::SeqCst);
+    let code = xbox_code(app, false);
+    st.friends.xbox_busy.store(false, Ordering::SeqCst);
+    code.ok().flatten()
+}
+
+fn xbox_code(app: &AppHandle, visible: bool) -> Result<Option<String>, String> {
     use hex_accounts::xbox as xb;
     let st = app.state::<AppState>();
     let nonce = crate::accounts::new_nonce();
-    let url: tauri::Url = xb::login_url(&nonce).parse().map_err(|_| "bad login url".to_string())?;
+    let limit = if visible { SIGNIN_TIMEOUT } else { Duration::from_secs(25) };
+    let url: tauri::Url = if visible { xb::login_url(&nonce) } else { xb::silent_url(&nonce) }.parse().map_err(|_| "bad login url".to_string())?;
     let profile = xbox_profile(app);
     std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
     if let Some(w) = app.get_webview_window(XBOX_LABEL) {
@@ -646,6 +659,8 @@ fn xbox_window(app: &AppHandle) -> Result<(), String> {
         .inner_size(520.0, 760.0)
         .min_inner_size(420.0, 560.0)
         .center()
+        .visible(visible)
+        .focused(visible)
         .data_directory(profile)
         .on_navigation(move |u| match xb::nav_decide(u.as_str(), &nonce) {
             xb::Nav::Allow => true,
@@ -670,7 +685,7 @@ fn xbox_window(app: &AppHandle) -> Result<(), String> {
         if let Some(c) = lock(&capture).take() {
             break Some(c);
         }
-        if closed.load(Ordering::SeqCst) || st.friends.xbox_cancel.load(Ordering::SeqCst) || started.elapsed() > SIGNIN_TIMEOUT {
+        if closed.load(Ordering::SeqCst) || st.friends.xbox_cancel.load(Ordering::SeqCst) || started.elapsed() > limit {
             break None;
         }
         // the real host and whether it is HTTPS stay visible in the title, as in the store sign-in windows
@@ -683,7 +698,13 @@ fn xbox_window(app: &AppHandle) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(250));
     };
     let _ = win.destroy();
-    let Some(code) = code else { return Ok(()) };
+    Ok(code)
+}
+
+fn xbox_window(app: &AppHandle) -> Result<(), String> {
+    use hex_accounts::xbox as xb;
+    let st = app.state::<AppState>();
+    let Some(code) = xbox_code(app, true)? else { return Ok(()) };
     let http = UreqHttp::for_hosts(xb::API_HOSTS).map_err(|e| e.to_string())?;
     let cred = xb::exchange_code(&http, &code).map_err(|e| status_code(&e).to_string())?;
     st.accounts.put_named(xb::VAULT_KEY, cred).map_err(|e| e.to_string())?;

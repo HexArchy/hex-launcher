@@ -14,7 +14,8 @@ use hex_core::Settings;
 use hex_shop::{ShopBackup, ShopService};
 use hex_store::folderscan::path_key;
 use hex_store::libdata::{self, Contents, Effect, Here};
-use hex_store::{sealed, undo, Store};
+use hex_store::undo::{self, Recovered};
+use hex_store::{sealed, Store};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
@@ -170,6 +171,7 @@ fn merge_settings(cur: &Settings, imported: &Value) -> Settings {
     s.autostart = cur.autostart;
     s.wallpaper = cur.wallpaper.clone();
     s.setup_done = cur.setup_done;
+    s.setup_offer = cur.setup_offer.clone();
     s
 }
 
@@ -249,8 +251,13 @@ fn restore_looks(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
 fn sweep_pictures(d: &Data, dir: &Path) {
     let mut keep = BTreeSet::new();
     for b in list_in(dir).into_iter().filter(|b| b.auto) {
-        // a backup that cannot be read may count on any of them
-        let Some(file) = sealed::read_limited(&dir.join(&b.name)).ok().and_then(|x| parse(&x).ok()) else { return };
+        let file = match sealed::read_limited(&dir.join(&b.name)).map_err(|e| e.code().to_string()).and_then(|x| parse(&x)) {
+            Ok(f) => f,
+            // can never be restored, so it needs no pictures
+            Err(e) if e == "damaged" || e == "notOurs" => continue,
+            // may count on any of them
+            Err(_) => return,
+        };
         keep.extend(file.get("looks").and_then(|l| l["pictures"].as_object()).into_iter().flatten().map(|(k, _)| k.clone()));
     }
     if let Ok(st) = d.lib() {
@@ -351,7 +358,20 @@ pub fn safety_backup(d: &Data) -> CmdResult<String> {
     for old in too_old(list_in(&dir), &name) {
         let _ = std::fs::remove_file(dir.join(old));
     }
+    // the last backup that named a picture may be gone now
+    sweep_pictures(d, &dir);
     Ok(name)
+}
+
+/// Deletes pictures an edit took out of use, unless an automatic backup counts on them. In a thread of its own: it reads the backups.
+pub fn sweep_later(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _one = exclusive();
+        if let Ok(d) = Data::of(&app) {
+            sweep_pictures(&d, &backups_dir());
+        }
+    });
 }
 
 /// Automatic backups to delete. Never the one just made: after the clock was set back its name is not the newest.
@@ -500,8 +520,12 @@ fn apply(d: &Data, file: &Map<String, Value>, parts: &[String], replace: bool) -
     files.dedup();
     let undo = undo::begin(&d.root, &files).map_err(err)?;
     let failed = todo.iter().find_map(|(s, v)| (s.restore)(d, v, replace).err());
-    let Some(e) = failed else {
-        return undo.commit().map_err(err);
+    let e = match failed {
+        Some(e) => e,
+        None => match undo.commit() {
+            Ok(()) => return Ok(()),
+            Err(e) => err(e),
+        },
     };
     let back = undo.roll_back().map_err(err);
     for (s, _) in &todo {
@@ -513,13 +537,42 @@ fn apply(d: &Data, file: &Map<String, Value>, parts: &[String], replace: bool) -
     Err(e)
 }
 
-/// Before the data is opened: undoes a restore that a crash interrupted.
-pub fn recover_at_start(root: &Path) {
-    match undo::recover(root) {
-        Ok(true) => crate::diag::step("an interrupted restore was undone"),
-        Ok(false) => {}
-        Err(e) => crate::diag::step(&format!("an interrupted restore could not be undone: {e}")),
-    }
+/// What `recover_at_start` did, for `get_data_notices`: a kind and the folder with the files it took out of use.
+static RECOVERED: Mutex<Option<(&'static str, String)>> = Mutex::new(None);
+
+pub fn recovery_notice() -> Option<(&'static str, String)> {
+    RECOVERED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Before the data is opened: undoes a restore that a crash interrupted. On an error the data must stay closed: a later start
+/// would put the old files back over everything done until then.
+pub fn recover_at_start(root: &Path) -> Result<(), String> {
+    let mut tries = 0;
+    let (kind, dir) = loop {
+        match undo::recover(root) {
+            Ok(Recovered::Nothing) => return Ok(()),
+            Ok(Recovered::Undone(p)) => break ("undone", p),
+            Ok(Recovered::Lost(p)) => break ("undoLost", p),
+            // an antivirus or a sync client may hold a file for a moment
+            Err(_) if tries < 4 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(250 * tries));
+            }
+            Err(e) => {
+                crate::diag::step(&format!("an interrupted restore could not be undone: {e}"));
+                return Err(if crate::setup::system_language() == "ru" {
+                    format!("Восстановление из копии прервалось, и вернуть прежние данные пока не удалось ({e}). Закройте программы, которые могут держать файлы в папке данных, и запустите Hex Launcher ещё раз.")
+                } else {
+                    format!("Restoring a backup was interrupted, and the previous data could not be put back yet ({e}). Close programs that may be using files in the data folder and start Hex Launcher again.")
+                });
+            }
+        }
+    };
+    crate::diag::step(&format!("an interrupted restore: {kind}"));
+    // relative to the data folder: the page shows no full path
+    let dir = dir.strip_prefix(root).unwrap_or(&dir).to_string_lossy().replace('\\', "/");
+    *RECOVERED.lock().unwrap_or_else(|e| e.into_inner()) = Some((kind, dir));
+    Ok(())
 }
 
 // ---- commands
@@ -647,6 +700,8 @@ mod tests {
                 s.apply_scan(vec![hex_sources::ScanReport { source: Source::Steam, info, result: Ok(vec![game("1"), game("2")]) }]).unwrap();
                 s.set_favorite("steam:1", true).unwrap();
                 s.set_status("steam:2", Some("done")).unwrap();
+                s.set_rating("steam:1", Some(4)).unwrap();
+                s.set_note("steam:1", "D:\\saves is where I left off").unwrap();
                 s.create_collection("Co-op").unwrap();
                 s.set_in_collection("steam:1", "Co-op", true).unwrap();
                 s.record_session("steam:1", Session { start: 1000, secs: 3600 }).unwrap();
@@ -708,6 +763,10 @@ mod tests {
                     let v = s.library_value().unwrap();
                     assert_eq!((&v["user"]["steam:1"]["favorite"], &v["user"]["steam:1"]["playtimeSecs"]), (&json!(true), &json!(3600)));
                     assert_eq!(v["user"]["steam:2"]["status"], "done");
+                    assert_eq!(
+                        (v["user"]["steam:1"]["rating"].as_u64(), v["user"]["steam:1"]["note"].as_str()),
+                        (Some(4), Some("D:\\saves is where I left off"))
+                    );
                     let mine = s.games().into_iter().find(|g| g.title == "Mine").unwrap();
                     assert!(!mine.installed, "its file is not on this PC");
                 }
@@ -742,6 +801,28 @@ mod tests {
         std::fs::create_dir(b.root.join("launch-options.json")).unwrap();
         assert!(apply(&b.data(), &good, &all_parts(), true).is_err());
         assert_eq!(b.files()[..4], before[..4]);
+    }
+
+    #[test]
+    fn data_is_not_opened_until_a_cut_off_restore_is_undone() {
+        let pc = Pc::filled("recover");
+        let (root, before) = (pc.root.clone(), pc.files());
+        let files: Vec<&str> = SECTIONS.iter().map(|s| s.file).collect();
+        drop(undo::begin(&root, &files).unwrap()); // the process dies
+        let lib = root.join("library.json");
+        std::fs::remove_file(&lib).unwrap();
+        std::fs::create_dir(&lib).unwrap(); // cannot be read or replaced now
+        assert!(recover_at_start(&root).is_err());
+        std::fs::remove_dir(&lib).unwrap();
+        std::fs::write(&lib, "half").unwrap();
+        recover_at_start(&root).unwrap();
+        assert_eq!(pc.files(), before);
+        let (kind, dir) = recovery_notice().unwrap();
+        assert!(kind == "undone" && std::fs::read(root.join(dir).join("library.json")).unwrap() == b"half");
+        // later starts leave it alone
+        std::fs::write(&lib, "later").unwrap();
+        recover_at_start(&root).unwrap();
+        assert_eq!(std::fs::read(&lib).unwrap(), b"later");
     }
 
     fn png(w: u32) -> Vec<u8> {
@@ -813,6 +894,38 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         sweep_pictures(&a.data(), &dir);
         assert_eq!(std::fs::read_dir(a.root.join("useart")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_replaced_or_reset_picture_stays_while_an_automatic_backup_names_it() {
+        let a = Pc::filled("look-kept");
+        let (dir, art) = (a.root.join("b"), a.root.join("useart"));
+        let set = |w| a.data().lib().unwrap().set_user_picture("steam:1", EditField::Cover, &hex_store::prepare_picture(EditField::Cover, &png(w)).unwrap());
+        let count = || std::fs::read_dir(&art).unwrap().count();
+        // what the app does once a second
+        let tick = || {
+            if a.data().lib().unwrap().take_unused_art() {
+                sweep_pictures(&a.data(), &dir);
+            }
+        };
+        set(30).unwrap();
+        set(31).unwrap();
+        tick();
+        assert_eq!(count(), 1, "nothing counts on the first one");
+        let cover = look(&a, "steam:1").cover;
+        let path = write_backup(&a.data(), &dir, 7, "", true).unwrap();
+        set(32).unwrap();
+        tick();
+        a.data().lib().unwrap().reset_user_edit("steam:1", None).unwrap();
+        tick();
+        assert_eq!(count(), 1, "the one of the backup");
+        apply(&a.data(), &parse(&std::fs::read(&path).unwrap()).unwrap(), &all_parts(), true).unwrap();
+        assert_eq!(look(&a, "steam:1").cover, cover);
+        a.data().lib().unwrap().reset_user_edit("steam:1", None).unwrap();
+        // a damaged backup is no reason to keep anything
+        std::fs::write(&path, "{").unwrap();
+        tick();
+        assert_eq!(count(), 0);
     }
 
     #[test]
