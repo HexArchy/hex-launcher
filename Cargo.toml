@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-shop", "crates/hex-addons", "crates/hex-app", "crates/hex-e2e", "crates/hex-perf", "crates/hex-mcp", "crates/hex-mcp-dev", "crates/hex-platform", "crates/hex-downloads", "crates/hex-setup"]
+members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-shop", "crates/hex-addons", "crates/hex-addon-cli", "crates/hex-app", "crates/hex-e2e", "crates/hex-perf", "crates/hex-mcp", "crates/hex-mcp-dev", "crates/hex-platform", "crates/hex-downloads", "crates/hex-setup", "crates/hex-phone"]
 
 [workspace.package]
 version = "0.4.9"
@@ -21,6 +21,7 @@ hex-addons = { path = "crates/hex-addons" }
 hex-mcp = { path = "crates/hex-mcp" }
 hex-platform = { path = "crates/hex-platform" }
 hex-downloads = { path = "crates/hex-downloads" }
+hex-phone = { path = "crates/hex-phone" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"                  # Windows FFI modules opt out locally with #![allow(unsafe_code)] and SAFETY comments

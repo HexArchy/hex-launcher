@@ -18,6 +18,7 @@ const STUBS = {
   './addonstores.js': none('storeGames', 'storesOf', 'activateStoreGame', 'forgetStores'),
   './addonevents.js': none('bindAddonEvents'),
   './addondev.js': none('bootDev'),
+  './addonupdates.js': none('loadUpdates', 'bootUpdates'),
   './actions.js': G + 'export const play = (id) => x.played.push(id);',
 };
 registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && ctx.parentURL.endsWith('/js/addons.js') ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });

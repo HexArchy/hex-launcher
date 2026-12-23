@@ -595,8 +595,9 @@ fn window_ops_allowed() -> bool {
 }
 
 /// Start the launch screen for `id`: full screen, topmost, in front. Returns at once; the watcher thread does the rest.
+/// `away`: the game runs on another PC, so what its own store does here says nothing about it.
 #[tauri::command]
-pub fn stage_begin(app: AppHandle, id: String) -> CmdResult<()> {
+pub fn stage_begin(app: AppHandle, id: String, away: Option<bool>) -> CmdResult<()> {
     let my = GEN.fetch_add(1, Ordering::SeqCst) + 1;
     SHOWING.store(true, Ordering::SeqCst);
     if window_ops_allowed() {
@@ -611,7 +612,7 @@ pub fn stage_begin(app: AppHandle, id: String) -> CmdResult<()> {
             let _ = w.set_focus();
         }
     }
-    let _ = std::thread::Builder::new().name("hex-stage".into()).spawn(move || watch(app, id, my, LIMITS));
+    let _ = std::thread::Builder::new().name("hex-stage".into()).spawn(move || watch(app, id, away == Some(true), my, LIMITS));
     Ok(())
 }
 
@@ -717,12 +718,12 @@ fn steam_appid(id: &str) -> Option<u32> {
     id.strip_prefix("steam:").and_then(|n| n.parse().ok())
 }
 
-fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
+fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     let live = || GEN.load(Ordering::SeqCst) == my;
     let launch = app.state::<AppState>().launch.clone();
     let ours = app.get_webview_window("main").map(|w| win::hwnd(&w)).unwrap_or(0);
     let me = std::process::id();
-    let steam = steam_appid(&id);
+    let steam = steam_appid(&id).filter(|_| !away);
     let snapshot = || hex_platform::Platform::shared().launcher().processes().unwrap_or_default();
 
     // exe names by pid; a fresh snapshot is taken only for a pid not seen yet
@@ -758,7 +759,7 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
     let mut recovers: u8 = 0;
     let mut steam_seen = false;
     let mut pre = Pre::new();
-    let mut eyes = LaunchEyes::new(&app, &id);
+    let mut eyes = LaunchEyes::new(&app, if away { "" } else { &id });
     let mut asks_admin = false;
     // the window above the screen is a question of the store (`LaunchEyes` knows when it is over)
     let mut up_store = false;
@@ -904,6 +905,12 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                         crate::diag::note(&format!("stage {id}: that window brought to the front: {}", win::is_foreground(w)));
                     }
                     step_down(&app, Some(w));
+                    // the store's own question can be answered with the pad; a pre-launcher belongs to the game and is left alone
+                    if !matches!(k, PreKind::Known | PreKind::Generic) && win::is_foreground(w) {
+                        if let Some(s) = crate::prompts::source_of(&id) {
+                            crate::padmouse::allow(&app, s);
+                        }
+                    }
                     keep_at = Instant::now();
                 }
                 PreStep::Keep(w) => {

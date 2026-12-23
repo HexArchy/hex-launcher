@@ -22,14 +22,15 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 - **Capability traits**: `SecretStore` (named secrets), `Sealer` (whole-blob encryption for `accounts.dat`), `Paths`, `ProcessLauncher`
   (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl`, `GamepadIo` (find pads, write output reports; the report
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
-  (Vibepollo / Apollo / Sunshine `apps.json`), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
+  (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients and their installers; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
-  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login).
+  `PadReader` (`padread.rs`: buttons and sticks while another program is in front) and `PointerControl` (`pointer.rs`: pointer, click, wheel, Escape, on-screen keyboard; it sends what it is told, `hex-app/src/padmouse` decides when),
+  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login).
   The tray is Tauri's own and is reported only as a support level.
 - **Typed "not here".** Every trait except `SteamClient` has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
   `PlatformError::Unsupported { capability, reason }` with `Reason` = `NotOnThisOs`, `NotImplemented` or `MissingDependency`.
   `Platform::capabilities()` serialises to camelCase JSON for the UI. The command `platform_capabilities` returns `{os, capabilities: [{capability, support: {level, note?}}], features}`; `features` are the yes / no answers
-  of the app: `display haptics notifications tray streaming mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed`.
+  of the app: `display haptics notifications tray streaming phone mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed`.
 - **Facade.** `Platform::native()` picks the adapter, `Platform::from_parts(Parts{..})` builds one from fakes for tests, and `with_display /
   with_gamepad / with_notifier / with_elevation / with_stores / with_streaming` swap single parts.
 - **The rule: code that differs between systems lives here.** Other crates ask a capability, or call a pure function that takes `Os` and folders
@@ -65,8 +66,11 @@ What `support()` answers (Windows: `Full` for all of them):
 | `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
 | `clipboard` | Partial with `wl-copy` (Wayland) or `xclip` (X11): a picture as PNG, other files as their address; else, and in Game Mode, `MissingDependency` | Full |
 | `clientWindows` | Full on X11 (Partial when the window manager lists no windows), Unsupported elsewhere | Partial: the whole app |
+| `padReader` | Full: `/dev/input/js*` | Full: GameController, also in the background while a session is open |
+| `pointer` | Full on X11 (XTEST), Unsupported on Wayland and in Game Mode; the keyboard is `onboard` or `florence` when installed | Partial: needs the Accessibility permission; Keyboard Viewer |
 | `tray` | Partial; Unsupported in Game Mode | Full |
 | `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
+| `streamClient` | Full: PATH, Flatpak, Snap; `Moonlight.conf` | Full: `/Applications`; the preferences file |
 
 ### Stores and libraries
 
@@ -77,8 +81,12 @@ What `support()` answers (Windows: `Full` for all of them):
 | GOG | ✓ | via Heroic ✓ (gogdl) | via Heroic ✓ | via Heroic ✓ (GOG Galaxy's own database is read only for play time) |
 | Amazon | ✓ | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |
+| Emulators and ES-DE (their own lists and folders) | ✓ installed, portable by shortcut | ✓ native / Flatpak / AppImage, never tried with a real one | ✓ EmuDeck folders, never tried on a Deck | ◐ `.app`, never tried on a Mac |
 | Battle.net | ✓ | via Lutris (Wine) | via Lutris | ◐ games from the client's `product.db`, started through the client; never tried on a Mac |
 | EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | via Lutris | — |
+| VK Play, Wargaming, Lesta, HoYoPlay, Humble App, IndieGala, Game Jolt, Legacy Games | ✓ from published formats; never tried with a real client | — | — | — |
+| Prism Launcher, MultiMC instances | ✓ never tried with a real one | ✓ native / Flatpak; never tried on a real one | ◐ same | ◐ same |
+| Roblox | ✓ its own link handler, Bloxstrap, Fishstrap | ◐ Sober (Flatpak); never tried | ◐ same | ◐ `Roblox.app`; never tried |
 | Xbox app, PC Game Pass, Microsoft Store games | ✓ | — | — | — |
 | itch.io app | ✓ `butler.db` | ✓ native / Flatpak | ✓ (Desktop Mode) | ✓ |
 | itch.io without the app (sign-in, installs through butler) | ✓ | ✓ x86_64, aarch64 | ✓ | ✓ Intel, Apple Silicon |
@@ -102,15 +110,18 @@ What `support()` answers (Windows: `Full` for all of them):
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
 | Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
 | Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
+| The pad as a mouse in a store's window | ✓ `SendInput`, touch keyboard; not in windows with administrator rights. XInput pads, DualSense, DualShock 4, Switch Pro | ◐ X11 only | — Game Mode (Steam Input does it) | ◐ after the Accessibility permission |
 | Gallery: copy a picture to the clipboard | ✓ | ✓ with `wl-clipboard` or `xclip` installed; without them the menu does not offer it | ✓ same (Desktop Mode) | ✓ |
 | MCP server for AI assistants | ✓ | — | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
 | Tray / start minimised | ✓ | ◐ needs libayatana-appindicator; GNOME needs the AppIndicator extension | — in Game Mode | ✓ menu bar |
 | Library sync and backups through a cloud folder | ✓ OneDrive first; iCloud for Windows, Dropbox, Google Drive, Nextcloud, Syncthing | ✓ Nextcloud / ownCloud, Syncthing, Dropbox, OneDrive client, mounted drives; no cloud of the system's own | ◐ same, set up in Desktop Mode | ✓ iCloud Drive first; the others in `~/Library/CloudStorage` |
 | Save copies: where games write | ✓ redirected folders from the system | ✓ XDG folders and every Wine / Proton prefix of the game (Steam, Heroic, Lutris), home of a Flatpak or Snap Steam | ✓ | ✓ `~/Library`, bottles |
+| Mods of a game: found / started with a choice | ✓ all managers and loaders / ✓ | ✓ Workshop, loaders in the game's folder, r2modman, Prism, MultiMC / ◐ REDmod, Prism, MultiMC (Doorstop and MO2 need settings of Wine that Hex cannot see) | ◐ same, untested | ◐ Workshop, SMAPI, r2modman, Prism, MultiMC / Prism, MultiMC; untested |
 | Message box before the window exists (start-up failure, update question) | ✓ | ✓ zenity / kdialog, else a notification (text only) | ◐ texts only: a gamepad cannot answer the box, so the update question waits for Desktop Mode | ✓ system alert |
 | Folder and file dialogs | ✓ | ✓ portal, else a list in the page | ✓ list in the page (Game Mode) | ✓ |
 | Start with the system | ✓ Run key | ✓ `~/.config/autostart/hex-launcher.desktop` | ◐ Desktop Mode | ✓ LaunchAgent `local.hex.launcher` |
+| Playing from another PC (Moonlight) | ✓ registry | ✓ `Moonlight.conf`, also Flatpak and Snap | ✓ preferences file | ✓ Flatpak |
 | Moonlight host entry (`apps.json`) | ✓ Vibepollo / Apollo / Sunshine | ✓ Sunshine (native / AppImage / Flatpak) | ◐ Sunshine if installed | ✓ Sunshine |
 | System menu: volume, output | ✓ Core Audio (output switch: the undocumented `IPolicyConfig`) | ✓ `pactl` | ◐ same, untested | ◐ `osascript`, no output switch |
 | System menu: sleep, restart, shut down | ✓ (Modern Standby PCs: screen off) | ✓ logind, only what needs no password | ◐ same, untested | ◐ `pmset`, System Events (asks for Automation) |
@@ -184,9 +195,11 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | Capability or condition | What happens in the UI |
 |---|---|
 | `display_info` finds no HDR and at most one mode (always without `displayControl`) | the "Экран" section of "Управление игрой" and `menu.display` disappear |
-| `gamepad` unsupported (`features.haptics`) | the whole section Settings > Геймпад hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
+| `gamepad` unsupported (`features.haptics`) | the vibration row in Settings > Геймпад hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
+| `pointer`, `padReader` or `clientWindows` unsupported (`pad_mouse_view.usable`) | the row "Геймпад вместо мыши" hides, and a store's question says that its window needs a mouse |
 | `notifier` unsupported | the "Уведомления системы" toggle hides (the notification centre stays) |
 | `tray` unsupported, or no tray on this desktop | the tray toggle hides |
+| `phone` false (no secret store) | the Phone row in Settings hides |
 | `windowed` false (Steam Deck's Game Mode) | the full-screen button and F11, full screen at start, start with the system, start minimised and big screen toggles hide |
 | `steamSwitch` false (Steam runs the session or started Hex) | no switching between Steam accounts |
 | `padWatch` false | "big screen when a controller connects" hides |

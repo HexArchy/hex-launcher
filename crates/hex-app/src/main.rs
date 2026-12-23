@@ -4,6 +4,7 @@
 mod accounts;
 mod addons;
 mod addons_dev;
+mod addons_updates;
 mod artedit;
 mod background;
 mod backup;
@@ -30,7 +31,11 @@ mod launchopts;
 mod macpads;
 mod mcp;
 mod media;
+mod mods;
+mod news;
 mod notify;
+mod padmouse;
+mod phone;
 mod platform;
 mod prepare;
 mod profiles;
@@ -49,6 +54,7 @@ mod state;
 mod stats;
 mod steamswitch;
 mod storage;
+mod stream;
 mod suggest;
 mod sync;
 mod syncfolder;
@@ -61,6 +67,7 @@ mod webview_policy;
 mod webview_rt;
 mod wikiinfo;
 mod winstate;
+mod yearreview;
 
 use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
@@ -310,7 +317,7 @@ fn main() {
     }
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
-        std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or("")));
+        std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or(""), args.get(3).map(String::as_str).unwrap_or("")));
     }
     hex_platform::host::prepare();
     if hex_platform::host::game_mode() {
@@ -326,6 +333,7 @@ fn main() {
     if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
         vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    stream::host::ask(&args);
     // diag::init() runs in `setup` because a second start is stopped by the single-instance plugin before that and must not rotate the log.
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -334,6 +342,7 @@ fn main() {
                 return;
             }
             if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
+                stream::host::ask(&args);
                 vibepollo::enter_big_screen(app, true);
                 return;
             }
@@ -453,6 +462,7 @@ fn main() {
             haptics::configure(&boot_settings);
             updater::start(app.handle());
             mcp::start_if_enabled(app.handle());
+            phone::start_if_enabled(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
             Ok(())
@@ -505,8 +515,16 @@ fn main() {
             addons::addons_tasks_due,
             addons::addons_warnings,
             addons::addons_wallpaper_apply,
-            addons::addons_check_updates,
-            addons::addons_update,
+            addons_updates::addons_updates,
+            addons_updates::addons_look,
+            addons_updates::addons_set_looks,
+            addons_updates::addons_update,
+            addons_updates::addons_update_result,
+            addons_updates::addons_catalog,
+            addons_updates::addons_catalog_open,
+            addons_updates::addons_catalog_install,
+            addons_updates::addons_dev_key,
+            addons_updates::addons_dev_key_create,
             addons_dev::addons_broken,
             addons_dev::addons_event,
             addons_dev::addons_store_answer,
@@ -565,6 +583,7 @@ fn main() {
             commands::third_party_groups,
             commands::third_party_open,
             commands::third_party_play,
+            commands::emulators_info,
             commands::detect_playnite,
             commands::import_playnite,
             commands::cancel_component,
@@ -614,6 +633,15 @@ fn main() {
             sync::sync_enable,
             sync::sync_now,
             sync::sync_backups,
+            sync::stream_tell,
+            stream::stream_view,
+            stream::stream_start,
+            stream::stream_open,
+            stream::stream_set_mac,
+            stream::stream_reach,
+            stream::stream_wake,
+            stream::stream_wake_stop,
+            stream::host::stream_host_games,
             signins::signin_share_status,
             signins::signin_share_enable,
             signins::signin_share_folder,
@@ -646,6 +674,8 @@ fn main() {
             commands::game_process_count,
             details::get_game_details,
             details::get_game_reviews,
+            news::get_game_news,
+            news::game_updated_since,
             details::get_store_size,
             details::open_external,
             launchopts::get_launch_options,
@@ -660,6 +690,12 @@ fn main() {
             stats::get_stats,
             stats::play_history,
             stats::game_sessions,
+            yearreview::year_review,
+            yearreview::year_trophies,
+            yearreview::year_picture_save,
+            yearreview::year_picture_show,
+            yearreview::year_picture_copy,
+            yearreview::year_picture_can_copy,
             suggest::suggest_games,
             suggest::suggest_refuse,
             suggest::suggest_reset,
@@ -722,6 +758,9 @@ fn main() {
             social::social_set,
             haptics::haptic,
             haptics::haptic_status,
+            padmouse::pad_mouse_view,
+            padmouse::pad_mouse_ask,
+            padmouse::pad_is_ours,
             vibepollo::vibepollo_status,
             vibepollo::vibepollo_add,
             vibepollo::vibepollo_remove,
@@ -744,6 +783,17 @@ fn main() {
             saves::saves_place,
             saves::saves_open_backups,
             saves::saves_pick_folder,
+            mods::mods_info,
+            mods::mods_choose,
+            mods::mods_open,
+            mods::mods_seen,
+            mods::mods_names,
+            phone::phone_status,
+            phone::phone_set_enabled,
+            phone::phone_code,
+            phone::phone_remove,
+            phone::phone_report,
+            phone::phone_network_settings,
         ])
         .build(context);
     let result = result.map(|app| {

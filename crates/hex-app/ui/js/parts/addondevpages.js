@@ -15,6 +15,7 @@ const reason = (e) => String(e && e.message ? e.message : e).slice(0, 160);
 export function createDevPages({ rl, show, current, rerender, details }) {
   let cur = null;       // the add-on whose log or check is open
   let lines = [], report = null, timer = 0;
+  let key = null, keyBad = '';   // the author's key: null until asked, false when there is none
 
   const fail = (e) => { console.error(e); toast(t('addon.dev.fail', { e: reason(e) }), 7000); };
 
@@ -38,7 +39,14 @@ export function createDevPages({ rl, show, current, rerender, details }) {
   }
 
   async function reload(a) { try { await applyReloads([await api.addonsDevReload(a.id)]); } catch (e) { fail(e); } }
-  async function pack(a) { try { toast(t('addon.dev.packed', { p: await api.addonsDevPack(a.id) }), 8000); } catch (e) { fail(e); } }
+  async function pack(a) { try { const r = await api.addonsDevPack(a.id); toast(t(r.signed ? 'adu.packed' : 'adu.packedBare', { p: r.folder }), 9000); } catch (e) { fail(e); } }
+  async function loadKey() {
+    try { key = (await api.addonsDevKey()) || false; keyBad = ''; } catch (e) { key = false; keyBad = reason(e); }
+    if (current() === 'addondev') rerender();
+  }
+  async function makeKey() { try { key = await api.addonsDevKeyCreate(); rerender(); toast(t('adu.keyMade'), 7000); } catch (e) { fail(e); } }
+  const keyRow = () => (key ? { key: 'key', kind: 'item', label: t('adu.key'), desc: t('adu.keyFile', { p: key.file }), value: key.fingerprint }
+    : { key: 'key', kind: 'action', label: t('adu.keyMake'), desc: keyBad || t('adu.keyMakeHint'), run: keyBad ? loadKey : makeKey });
 
   // ---- log: asked once a second while its page is open
   async function pollLog() {
@@ -84,6 +92,8 @@ export function createDevPages({ rl, show, current, rerender, details }) {
         if (!state.addonDev) return rows;
         rows.push({ key: 'new', kind: 'action', label: t('addon.dev.new'), desc: t('addon.dev.newHint'), run: create });
         rows.push({ key: 'link', kind: 'action', label: t('addon.dev.link'), desc: t('addon.dev.linkRowHint'), run: link });
+        if (key === null) { key = false; loadKey(); }
+        rows.push(keyRow());
         const mine = state.addons.filter((a) => a.devPath);
         if (mine.length) rows.push({ key: 'h-mine', kind: 'head', label: t('addon.dev.mine') });
         for (const a of mine) rows.push({ key: 'dev-' + a.id, kind: 'action', chev: true, label: loc(a.name), desc: a.error || a.devPath, value: t(a.enabled ? 'addon.state.on' : 'addon.state.off'), run: () => menu(a), more: () => menu(a) });

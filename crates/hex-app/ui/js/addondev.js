@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { loc, addonById, loadAddons, restart } from './addons.js';
 
-const EVERY = 1000;
+const EVERY = 300;   // a look is names, sizes and times of a few files: saving feels instant and costs nothing
 let timer = 0;
 
 /** Restarts the sandboxes of what was reloaded, and says so. */

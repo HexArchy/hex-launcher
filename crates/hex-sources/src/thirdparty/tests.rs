@@ -17,6 +17,7 @@ struct Pc {
     dirs: BTreeSet<String>,
     uninstalls: Vec<Uninstall>,
     appx: Vec<String>,
+    handlers: HashMap<String, String>,
     /// Every path given, as written (for the case of names in `list`).
     orig: Vec<String>,
 }
@@ -77,6 +78,9 @@ impl Probe for Pc {
     }
     fn uninstalls(&self) -> Vec<Uninstall> {
         self.uninstalls.clone()
+    }
+    fn handler(&self, scheme: &str) -> Option<PathBuf> {
+        self.handlers.get(scheme).map(PathBuf::from)
     }
     fn appx_packages(&self) -> Vec<String> {
         self.appx.clone()
@@ -393,4 +397,26 @@ fn linux_flathub_ids_and_macos_cask_bundles() {
     assert_eq!(ids(&pc), ["modrinth", "badlion", "labymod", "ftb"]);
     // the "Feather" cask is a Bitcoin wallet, not the Minecraft client
     assert!(ids(&mac().dir("/Applications/Feather.app")).is_empty());
+}
+
+#[test]
+fn roblox_and_its_bootstrappers() {
+    let player = r"C:\Users\Ann\AppData\Local\Roblox\Versions\version-abc\RobloxPlayerBeta.exe";
+    let strap = r"C:\Users\Ann\AppData\Local\Bloxstrap\Bloxstrap.exe";
+    let mut pc = win().file(player);
+    assert!(ids(&pc).is_empty(), "a left-over version nobody registered");
+    pc.handlers.insert("roblox-player".into(), player.into());
+    assert_eq!(ids(&pc), ["roblox"]);
+    assert!(matches!(cmd(&pc, "roblox"), LaunchCmd::Exe { exe, args, .. } if exe == player && args.is_empty()));
+    // Bloxstrap takes the links over; it shows a menu unless told to play
+    let mut pc = pc.file(strap);
+    pc.handlers.insert("roblox-player".into(), strap.into());
+    assert_eq!(ids(&pc), ["bloxstrap"]);
+    assert!(matches!(cmd(&pc, "bloxstrap"), LaunchCmd::Exe { exe, args, .. } if exe == strap && args == ["-player"]));
+    // the registered program is gone
+    let mut pc = win();
+    pc.handlers.insert("roblox-player".into(), player.into());
+    assert!(ids(&pc).is_empty());
+    assert_eq!(ids(&mac().dir("/Applications/Roblox.app")), ["roblox"]);
+    assert_eq!(ids(&linux().dir("/home/ann/.local/share/flatpak/app/org.vinegarhq.Sober")), ["roblox"]);
 }

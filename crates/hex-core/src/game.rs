@@ -54,6 +54,9 @@ pub struct ScannedGame {
     /// Executable file name or relative path inside install_dir that identifies the running game.
     #[serde(default)]
     pub exe_hint: Option<String>,
+    /// Console of an emulated game, as shown (`PlayStation 2`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
 }
 
 impl ScannedGame {
@@ -72,6 +75,7 @@ impl ScannedGame {
             logo: None,
             icon: None,
             exe_hint: None,
+            system: None,
         }
     }
 
@@ -210,6 +214,9 @@ pub struct Game {
     #[serde(default)]
     pub added_at: Option<i64>,
     pub exe_hint: Option<String>,
+    /// Console of an emulated game, as shown (`PlayStation 2`); left out for every other game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
     /// Every copy of a tile that has more than one, the one that starts (this record's id) first; left out otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<CopyRef>,
@@ -259,6 +266,7 @@ impl Game {
             rating: user.rating,
             added_at: None,
             exe_hint: scanned.exe_hint,
+            system: scanned.system,
             copies: Vec::new(),
             original_title: None,
             edited: Vec::new(),

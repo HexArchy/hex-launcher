@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, launcherFound, launcherGameCount, onMac, feature, takeOverlayAt } from '../state.js';
+import { state, set, subscribe, launcherFound, launcherGameCount, feature, takeOverlayAt } from '../state.js';
 import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, loadComponents, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
@@ -18,6 +18,8 @@ import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
 import { placeTiles, offerRows, offerSeen } from '../parts/places.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES, TEXT_SIZES } from '../scale.js';
+import { openPadTest } from '../open.js';
+import { readPads, askPadMouse } from '../pads.js';
 import { openArrange } from './arrange.js';
 import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { setSocial } from '../social.js';
@@ -29,7 +31,10 @@ import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
 import { createSyncPage } from '../parts/syncrows.js';
+import { createStreamPages } from '../parts/streamrows.js';
+import { streamUsed } from '../stream.js';
 import { createSigninPage } from '../parts/signinrows.js';
+import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
 import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
@@ -66,7 +71,7 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
 
 /** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here lands in the "extra" group. */
 const SECTIONS = [
-  ['games', ['launchers', 'accounts', 'library', 'shop', 'friends']],
+  ['games', ['launchers', 'accounts', 'library', 'stream', 'shop', 'friends']],
   ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
   ['extra', []],
   ['app', ['profiles', 'data', 'setup', 'quit', 'sandbox', 'about']],
@@ -89,19 +94,22 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts' }, parentFi = {};   // pages below another page, and the row Back returns to
+  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', streamgames: 'stream' }, parentFi = {};   // pages below another page, and the row Back returns to
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below);
+  const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
+  const phone = createPhonePage({ rl, isPage: (p) => page === p, rerender: () => { if (page === 'phone') render(); } });
   let wantKey = null;   // the row a link points at; its page may still be loading
   let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
-  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
-  const DEV_UP = { addondev: 'addons', addonlog: 'addondev', addoncheck: 'addondev' };   // where Back goes from the developer pages
+  const ap = createAddonPages({ rl, current: () => page, show: (p) => (DEV_UP[p] ? below2(p) : open(p)), openHere: (id) => { page = 'addons'; ap.openDetail(id); }, back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
+  const DEV_UP = { addonupd: 'addons', addoncat: 'addons', addonnew: 'addoncat', addonmore: 'addon', addondev: 'addons', addonlog: 'addondev', addoncheck: 'addondev' };   // where Back goes from the developer pages
   const devFi = {};   // page -> the row to come back to
   const dev = createDevPages({ rl, current: () => page, rerender: () => render(), details: (id) => { page = 'addons'; ap.openDetail(id); },
-    show: (p) => { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); } });
-  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
+    show: (p) => below2(p) });
+  function below2(p) { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); }
+  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadEmulators(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: null };
+  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, pads: null, padMouse: null, mcp: null, mcpLog: null };
   // A page of several parts: each is read on its own, and one that failed has a row in its place.
   const parts = new Set();
   const part = async (k, fn) => {
@@ -114,18 +122,16 @@ export function mountSettings(root) {
   // A loader answers false when the read failed. `lost` keeps those pages, `reading` the ones whose answer is still on its way.
   const load = {
     gamepad: async () => {
-      try { data.pads = await api.hapticStatus(); } catch (e) { data.pads = []; }
-      // macOS: every controller the system sees, with its charge (GameController.framework)
-      if (onMac()) { try { data.macPads = await api.macPads(); } catch (e) { data.macPads = []; } }
-      render();
+      const each = (k, fn) => fn().then((v) => { data[k] = v; render(); }).catch((e) => console.error(e));
+      await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
-    window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
+    stream: () => away.load(),
     data: async () => {
       sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
     },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); return false; } render(); },
-    launchers: async () => { await part('tp', loadThirdParty); },
+    launchers: async () => { await Promise.all([loadEmulators().then(() => render()), part('tp', loadThirdParty)]); },
     notifications: () => loadNotes(),
     friends: async () => { loadSteamKey(); await loadFriendsCfg(); },
     accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); await loadAccounts(); },
@@ -136,6 +142,7 @@ export function mountSettings(root) {
         part('walls', async () => { data.walls = await api.listWallpapers(); }), part('comp', () => onComp() ? true : loadComponents())]);
     },
     mcp: async () => { try { data.mcp = await api.mcpGet(); } catch (e) { console.error(e); return false; } render(); },
+    phone: () => phone.load(),
     mcplog: async () => { try { data.mcpLog = await api.mcpAudit(60); } catch (e) { console.error(e); return false; } render(); },
   };
   const lost = new Set(), reading = new Set();
@@ -149,7 +156,7 @@ export function mountSettings(root) {
     if (state.overlay === 'settings' && page === p) render();
   }
   // pages that say nothing true before their data is there
-  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, extras: () => !data.extras, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, profiles: () => !data.profiles.length, addons: () => lost.has('addons') && !state.addons.length };
+  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, extras: () => !data.extras, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, phone: () => !phone.ready(), profiles: () => !data.profiles.length, addons: () => lost.has('addons') && !state.addons.length };
   const pageLost = (p, text) => lostRows(text, () => read(p), reading.has(p));
   const blankRows = (p) => (reading.has(p) && !lost.has(p) ? [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }] : pageLost(p, t(p === 'accounts' ? 'acc.none' : 'set.loadFail')));
   // the assistant side changed something (a call was logged, "always allow" was stored): refresh the page that shows it
@@ -183,6 +190,17 @@ export function mountSettings(root) {
     return rows;
   };
 
+  /** One switch for the games of all emulators. Nothing is said when none is on this computer. */
+  const emulatorRows = (l) => {
+    const on = !(state.settings.disabledSources || []).includes('emulators'), e = data.emu || { names: [], waiting: 0 }, n = launcherGameCount('emulators', l ? l.gameCount : 0);
+    if (on && !n && !e.names.length) return [];
+    const names = e.names.slice(0, 3).join(', ') + (e.names.length > 3 ? ' +' + (e.names.length - 3) : '');
+    return [{ key: 'l-emulators', kind: 'toggle', lead: 'emulators', label: sourceName('emulators'), on, run: () => setLauncherEnabled('emulators', !on),
+      desc: on ? [gamesCountText(n), names].filter(Boolean).join('  ·  ') : t('wz.l.off') },
+    ...(on && e.waiting ? [{ key: 'emu-wait', kind: 'info', quiet: true, label: t('emu.waiting', { n: e.waiting, w: plural('u.gameWait', e.waiting) }) }] : [])];
+  };
+  const loadEmulators = async () => { data.emu = await api.emulatorsInfo().catch(() => null); };
+
   // ---- page definitions
   const pages = {
     root: () => [...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned([
@@ -193,12 +211,14 @@ export function mountSettings(root) {
       nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
       ...(feature('mcp') ? [nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint')] : []),
+      ...(feature('phone') ? [nav('phone', 'set.cat.phone', 'set.cat.phoneHint')] : []),
       { key: 'nav-home', kind: 'nav', label: t('set.cat.home'), desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
-      ...(feature('haptics') ? [nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', t('set.g.v.' + (state.settings.vibration || 'soft')))] : []),
+      nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint'),
       nav('library', 'set.cat.library', 'set.cat.libraryHint'),
+      ...(streamUsed() ? [nav('stream', 'set.cat.stream', 'set.cat.streamHint')] : []),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', activeProfileName()),
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
       nav('setup', 'set.cat.setup', 'set.cat.setupHint'),
@@ -220,7 +240,7 @@ export function mountSettings(root) {
         rows.push({ key: 'l-' + s, kind: 'toggle', lead: s, label: sourceName(s), desc: off.has(s) ? t('wz.l.off') : gamesCountText(n),
           on: !off.has(s), run: () => setLauncherEnabled(s, off.has(s)) });
       }
-      rows.push(...thirdPartyRows(), ...partRow('launchers', 'tp', t('set.l.tp')));
+      rows.push(...emulatorRows(map.get('emulators')), ...thirdPartyRows(), ...partRow('launchers', 'tp', t('set.l.tp')));
       if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
       rows.push({ key: 'rescan', kind: 'action', label: t('set.l.rescan'), value: scanning ? t('set.lib.scanning') : '', run: rescan });
       rows.push({ key: 'report', kind: 'action', label: t('set.l.report'), desc: t('set.l.reportHint'), run: copyDetectionReport });
@@ -351,29 +371,26 @@ export function mountSettings(root) {
         { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) }] : []),
       ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
-      ...vpRows(),
     ],
 
     gamepad: () => {
-      const v = state.settings.vibration || 'soft', lb = state.settings.lightBar || 'keep';
-      const pads = data.pads || [];
-      const sony = pads.some((p) => p.kind === 'dualsense' || p.kind === 'dualshock4');
-      const NAMES = { dualsense: 'DualSense', dualshock4: 'DualShock 4', xbox: 'Xbox', switch: 'Switch' }, CONN = { usb: 'USB', bluetooth: 'Bluetooth' };
-      const basic = !pads.length && [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
-      const rows = [{ key: 'intro', kind: 'info', label: t('set.g.intro') }];
-      const mac = data.macPads || [];
-      const macLine = mac.map((p) => p.name + (p.battery != null ? ' · ' + p.battery + '%' + (p.charging ? ' ' + t('set.g.charging') : '') : '')).join(',  ');
-      if (mac.length) rows.push({ key: 'pads', kind: 'info', quiet: true, label: macLine });
-      else if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: pads.length ? pads.map((p) => NAMES[p.kind] + (CONN[p.conn] ? ' · ' + CONN[p.conn] : '')).join(',  ') : basic ? t('set.g.basic') : t('set.g.none') });
-      rows.push({ key: 'h-vib', kind: 'head', label: t('set.g.vib') });
-      for (const l of ['off', 'soft', 'normal', 'strong']) {
-        rows.push({ key: 'vib-' + l, kind: 'radio', label: t('set.g.v.' + l), on: v === l, run: () => { patchSettings({ vibration: l }).then(() => { if (l !== 'off') buzz('preview', true); }); } });
+      const s = state.settings, v = s.vibration || 'soft', lb = s.lightBar || 'keep', yes = s.padConfirm || 'auto';
+      const DEAD = { small: 8, standard: 15, large: 25 }, zone = Object.keys(DEAD).find((k) => s.padDeadZone <= DEAD[k]) || 'large';
+      const choice = (key, label, desc, now, list, name, save) => ({ key, kind: 'action', chev: true, label: t(label), desc: desc && t(desc), value: name(now),
+        run: () => openMenu(rl.el(key), list.map((x) => ({ label: mark(now === x, name(x)), run: () => save(x) })), { title: t(label) }) });
+      const rows = [];
+      if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: data.pads.list.map((p) => [p.name, p.charge].filter(Boolean).join('  ·  ')).join(',   ') || t('set.g.none') });
+      rows.push({ key: 'try', kind: 'nav', label: t('ctl.try'), desc: t('ctl.tryHint'), run: () => openPadTest('settings') });
+      rows.push(choice('confirm', 'ctl.confirm', 'ctl.c.autoWhat', yes, ['auto', 'bottom', 'right'], (x) => t('ctl.c.' + x), (x) => patchSettings({ padConfirm: x })));
+      rows.push(choice('dead', 'ctl.dead', 'ctl.deadHint', zone, Object.keys(DEAD), (x) => t('ctl.d.' + x), (x) => patchSettings({ padDeadZone: DEAD[x] })));
+      const pm = data.padMouse;
+      if (pm && pm.usable) {
+        // macOS: on only with the system's permission; the row asks for it
+        rows.push({ key: 'mouse', kind: 'toggle', label: t('ctl.mouse'), desc: t(pm.allowed ? 'ctl.mouseHint' : 'ctl.mouseAsk'), on: s.padMouse && pm.allowed,
+          run: async () => { if (!pm.allowed) { await patchSettings({ padMouse: true }); await api.padMouseAsk(); } else await patchSettings({ padMouse: !s.padMouse }); data.padMouse = await askPadMouse(); render(); } });
       }
-      if (v !== 'off') rows.push({ key: 'test', kind: 'action', label: t('set.g.test'), run: () => buzz('preview', true) });
-      if (sony || lb !== 'keep') {
-        rows.push({ key: 'light', kind: 'action', chev: true, label: t('set.g.light'), desc: t('set.g.lightHint'), value: t('set.g.l.' + lb),
-          run: () => openMenu(rl.el('light'), ['keep', 'dim', 'off'].map((x) => ({ label: mark(lb === x, t('set.g.l.' + x)), run: () => patchSettings({ lightBar: x }) })), { title: t('set.g.light') }) });
-      }
+      if (feature('haptics')) rows.push(choice('vib', 'set.g.vib', 'set.g.vibHint', v, ['off', 'soft', 'normal', 'strong'], (x) => t('set.g.v.' + x), (x) => { patchSettings({ vibration: x }).then(() => { if (x !== 'off') buzz('preview', true); }); }));
+      if (data.pads && data.pads.sony || lb !== 'keep') rows.push(choice('light', 'set.g.light', 'set.g.lightHint', lb, ['keep', 'dim', 'off'], (x) => t('set.g.l.' + x), (x) => patchSettings({ lightBar: x })));
       return rows;
     },
 
@@ -422,7 +439,10 @@ export function mountSettings(root) {
     },
     ...bk.pages,
     sync: () => sync.page(),
+    stream: () => away.page(),
+    streamgames: () => away.gamesPage(),
     signins: () => signins.page(),
+    phone: () => phone.page(),
 
     extras: () => {
       const x = data.extras;
@@ -437,6 +457,7 @@ export function mountSettings(root) {
 
     addons: () => ap.list(),
     addon: () => ap.detail(),
+    ...ap.pages,
     ...dev.pages,
     // AI assistants (MCP): one switch, one copy-able setup, the log, and a way to cut everyone off. Details: docs/mcp.md
     mcp: () => {
@@ -466,32 +487,6 @@ export function mountSettings(root) {
     ],
   };
   function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
-
-  // ---- Vibepollo (Sunshine / Apollo): one "Hex Launcher" app entry; the rows exist only when the streaming host is installed
-  function vpRows() {
-    const vp = data.vp;
-    if (!vp || !vp.found) return [];
-    const rows = [{ key: 'vp-add', kind: 'action', label: t('set.vp.add'), desc: t('set.vp.addHint', { name: vp.name }),
-      value: data.busy === 'vp' ? t('set.d.working') : vp.installed ? t('set.vp.added') : '', run: () => vpRun(true) }];
-    if (vp.installed) rows.push({ key: 'vp-del', kind: 'action', label: t('set.vp.del'), desc: t('set.vp.delHint'), run: () => vpRun(false) });
-    if (data.vpNote) rows.push({ key: 'vp-note', kind: 'info', quiet: true, label: data.vpNote });
-    return rows;
-  }
-  async function vpRun(add) {
-    if (data.busy === 'vp') return;
-    data.busy = 'vp'; render();
-    try {
-      const r = await (add ? api.vibepolloAdd() : api.vibepolloRemove());
-      data.vp = r.status;
-      data.vpNote = t(add ? 'set.vp.doneAdd' : 'set.vp.doneDel', { name: r.status.name });
-      toast(data.vpNote, 8000);
-    } catch (e) {
-      console.error('vibepollo', e);
-      toast(String(e) === 'declined' ? t('set.vp.declined') : t('set.vp.fail'), 6000);
-    }
-    data.busy = '';
-    render();
-  }
 
   // ---- optional data (Steam profile, HowLongToBeat); the key lives on the Friends page
   async function saveExtras(patch) {
@@ -576,11 +571,11 @@ export function mountSettings(root) {
 
   // ---- rendering
   function render(animate = false) {
-    if (page === 'addon' && ap.isGone()) { page = 'addons'; rl.fi = addonsFi; }
+    if ((page === 'addon' || page === 'addonmore') && ap.isGone()) { page = 'addons'; rl.fi = addonsFi; }
     const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
     if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
     const key = page || 'root';
-    title.textContent = page === 'addon' ? ap.title() : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('top.menu');
+    title.textContent = page === 'addon' ? ap.title() : ap.pages[page] ? ap.title(page) : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('top.menu');
     if (!page) offerSeen();
     rl.render(blank[page] && blank[page]() ? blankRows(page) : pages[key](), { scope: key, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
@@ -599,7 +594,7 @@ export function mountSettings(root) {
         if (at && at.key) rl.focusKey(at.key);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 

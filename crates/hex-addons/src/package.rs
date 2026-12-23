@@ -2,6 +2,7 @@
 //! safe paths, size limits, no native code, a valid manifest, the entry script present. Then installing it into `<addons>/<id>/`.
 
 use crate::manifest::{ext_of, safe_rel_path, Manifest, MANIFEST_FILE};
+use crate::sign::{self, Signer};
 use std::io::Read;
 use std::path::Path;
 
@@ -24,6 +25,8 @@ pub enum PackageError {
     FileType(String),
     #[error("the package is too large")]
     TooLarge,
+    #[error("the author's signature is not valid: {0}")]
+    Signature(String),
     #[error("{0}")]
     Io(String),
 }
@@ -33,6 +36,8 @@ pub struct Package {
     pub manifest: Manifest,
     /// `(relative path with /, bytes)`; dotfiles are skipped.
     pub files: Vec<(String, Vec<u8>)>,
+    /// Who signed it, checked. `None`: not signed.
+    pub signer: Option<Signer>,
 }
 
 /// Programs and archives whatever they are called: Windows, Linux, macOS (both byte orders, 32 and 64 bit, universal), WebAssembly, zip.
@@ -54,7 +59,8 @@ fn looks_native(b: &[u8]) -> bool {
 
 /// Checks a set of files and builds the package.
 pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageError> {
-    if files.len() > MAX_FILES {
+    // the signature file is not counted: signing must not push a package over the limit
+    if files.iter().filter(|(p, _)| p.rsplit('/').next() != Some(sign::SIGNATURE_FILE)).count() > MAX_FILES {
         return Err(PackageError::TooLarge);
     }
     if files.iter().map(|(_, b)| b.len() as u64).sum::<u64>() > MAX_TOTAL {
@@ -122,7 +128,8 @@ pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageE
             _ => {}
         }
     }
-    Ok(Package { manifest, files })
+    let signer = sign::check(&files, &manifest.id, &manifest.version)?;
+    Ok(Package { manifest, files, signer })
 }
 
 /// A file of an installed package, only when it really lies inside the package's folder (no link leads out of it) and is not too large.
@@ -142,7 +149,7 @@ pub fn is_dev_only(name: &str, dir: bool) -> bool {
     if dir {
         return n == "node_modules";
     }
-    ["package.json", "package-lock.json", "jsconfig.json", "tsconfig.json", "hexaddon.schema.json"].contains(&n.as_str())
+    ["package.json", "package-lock.json", "jsconfig.json", "tsconfig.json", "hexaddon.schema.json", sign::HANDOVER_FILE].contains(&n.as_str())
         || [".ts", ".map", ".hexaddon", ".sha256"].iter().any(|x| n.ends_with(x))
 }
 
@@ -160,6 +167,17 @@ pub fn write_zip(pkg: &Package) -> Result<Vec<u8>, PackageError> {
 
 /// A package folder (symbolic links are refused, depth and size are limited).
 pub fn read_folder(dir: &Path) -> Result<Package, PackageError> {
+    from_files(folder_files(dir)?)
+}
+
+/// The folder an author works in. A signature left there (an unpacked package) says nothing about files that are being changed.
+pub fn read_source(dir: &Path) -> Result<Package, PackageError> {
+    let mut files = folder_files(dir)?;
+    files.retain(|(p, _)| p != sign::SIGNATURE_FILE);
+    from_files(files)
+}
+
+fn folder_files(dir: &Path) -> Result<Vec<(String, Vec<u8>)>, PackageError> {
     fn walk(base: &Path, dir: &Path, depth: usize, out: &mut Vec<(String, Vec<u8>)>, total: &mut u64) -> Result<(), PackageError> {
         if depth > 6 {
             return Err(PackageError::TooLarge);
@@ -182,7 +200,7 @@ pub fn read_folder(dir: &Path) -> Result<Package, PackageError> {
                 walk(base, &e.path(), depth + 1, out, total)?;
             } else if meta.is_file() {
                 *total += meta.len();
-                if out.len() >= MAX_FILES || *total > MAX_TOTAL || meta.len() > MAX_FILE {
+                if out.len() > MAX_FILES || *total > MAX_TOTAL || meta.len() > MAX_FILE {
                     return Err(PackageError::TooLarge);
                 }
                 let rel = e.path().strip_prefix(base).map(|p| p.to_string_lossy().replace('\\', "/")).map_err(|_| PackageError::Path(name.clone()))?;
@@ -193,7 +211,7 @@ pub fn read_folder(dir: &Path) -> Result<Package, PackageError> {
     }
     let mut files = Vec::new();
     walk(dir, dir, 0, &mut files, &mut 0)?;
-    from_files(files)
+    Ok(files)
 }
 
 /// A `.hexaddon` archive from memory.
@@ -243,6 +261,34 @@ pub fn read_zip(bytes: &[u8]) -> Result<Package, PackageError> {
 
 /// Writes the package to `<root>/<id>/` (through a scratch folder, replacing an older version in one rename).
 pub fn install(root: &Path, pkg: &Package) -> Result<(), PackageError> {
+    install_keeping(root, pkg, false)
+}
+
+/// Where an update keeps the version before it until the new one has started.
+pub(crate) fn previous(root: &Path, id: &str) -> std::path::PathBuf {
+    root.join(format!(".prev-{id}"))
+}
+
+/// The version before an update comes back in the place of the new one.
+pub(crate) fn put_back(root: &Path, id: &str) -> std::io::Result<()> {
+    let (prev, dest, bad) = (previous(root, id), root.join(id), root.join(format!(".tmp-{id}")));
+    if !prev.is_dir() {
+        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "the version before is gone"));
+    }
+    let _ = std::fs::remove_dir_all(&bad);
+    if dest.exists() {
+        std::fs::rename(&dest, &bad)?;
+    }
+    if let Err(e) = std::fs::rename(&prev, &dest) {
+        let _ = std::fs::rename(&bad, &dest);
+        return Err(e);
+    }
+    let _ = std::fs::remove_dir_all(&bad);
+    Ok(())
+}
+
+/// `keep`: the old version stays as [`previous`].
+pub(crate) fn install_keeping(root: &Path, pkg: &Package, keep: bool) -> Result<(), PackageError> {
     let io = |e: std::io::Error| PackageError::Io(e.to_string());
     std::fs::create_dir_all(root).map_err(io)?;
     let tmp = root.join(format!(".tmp-{}", pkg.manifest.id));
@@ -276,6 +322,11 @@ pub fn install(root: &Path, pkg: &Package) -> Result<(), PackageError> {
         }
         let _ = std::fs::remove_dir_all(&tmp);
         return Err(io(e));
+    }
+    if keep && had_old {
+        let prev = previous(root, &pkg.manifest.id);
+        let _ = std::fs::remove_dir_all(&prev);
+        let _ = std::fs::rename(&bak, &prev);
     }
     let _ = std::fs::remove_dir_all(&bak);
     Ok(())

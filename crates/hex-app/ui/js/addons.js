@@ -12,6 +12,7 @@ import { openMenu } from './parts/menu.js';
 import { storeGames, storesOf, activateStoreGame, forgetStores } from './addonstores.js';
 import { bindAddonEvents } from './addonevents.js';
 import { bootDev } from './addondev.js';
+import { loadUpdates, bootUpdates } from './addonupdates.js';
 
 // Windows (WebView2) and Android serve custom protocols as http://<scheme>.localhost/, WebKit (Linux, macOS) as <scheme>://localhost/
 const HOST = location.protocol === 'tauri:' ? 'hexaddon://localhost/' : 'http://hexaddon.localhost/';
@@ -24,7 +25,7 @@ const THEME_VARS = ['--bg-base', '--bg-layer', '--bg-plain', '--bg-settings', '-
 /** A manifest string: plain, or { ru, en }. */
 export const loc = (x) => (typeof x === 'string' ? x : x ? x[lang()] || x.en || Object.values(x)[0] || '' : '');
 export const assetUrl = (id, path) => (path ? HOST + id + '/' + path.split('/').map(encodeURIComponent).join('/') : null);
-const artUrl = (id, art) => (!art ? null : art.startsWith('data:') ? art : assetUrl(id, art));
+export const artUrl = (id, art) => (!art ? null : art.startsWith('data:') ? art : assetUrl(id, art));
 export const addonById = (id) => state.addons.find((a) => a.id === id) || null;
 export const isAddonGame = (g) => !!(g && g.addon);
 const granted = (a, name) => a.permissions.some((p) => p.name === name && p.granted);
@@ -69,6 +70,7 @@ function killBox(b, why) {
 async function crash(b, reason) {
   if (b.dead) return;
   killBox(b, reason);
+  if (trials.has(b.id) && !b.isReady) return;   // a new version that does not start: firstStart() brings the old one back
   const dev = addonById(b.id);
   if (state.addonDev && dev && dev.devPath) toast(loc(dev.name) + ' · ' + reason, 7000);   // the author is watching: show the error itself
   let off = false;
@@ -91,6 +93,34 @@ function checkBoxes() {
   }
   if (boxes.size && !dog) dog = setInterval(checkBoxes, 60000);
   else if (!boxes.size && dog) { clearInterval(dog); dog = 0; }
+}
+
+/** Updated add-ons whose new version has not started yet. */
+const trials = new Set();
+/** Starts the new version of an updated add-on. True: it runs and stays. False: it did not start and the version before is back, as it was. */
+export async function firstStart(id) {
+  restart(id);
+  trials.add(id);
+  let ok = true;
+  const a = await api.addonsList().then((l) => l.find((x) => x.id === id));
+  if (a && a.hasEntry && !a.enabled) { trials.delete(id); await loadAddons(id); return true; }   // off: the first start decides, whenever it comes
+  if (a && a.hasEntry) {
+    set({ addons: state.addons.map((x) => (x.id === id ? a : x)) });   // the frame boots with the new version's API number and events
+    seenVer.set(id, a.version);
+    try { if (isTauri) await (boxes.get(id) || startBox(id)).ready; else await invoke(id, 'start'); } catch (e) { console.warn('addon', id, 'does not start', e && e.message); ok = false; }
+  }
+  trials.delete(id);
+  try { ok = !(await api.addonsUpdateResult(id, ok)); } catch (e) { console.error(e); }
+  await loadAddons(id);
+  return ok;
+}
+/** Updates whose first start is still to come: Hex was closed in between, or the add-on was off. */
+async function finishTrials() {
+  for (const id of state.addonUpdates.trials) {
+    const a = addonById(id);
+    if (!a || !a.enabled || trials.has(id)) continue;
+    if (!(await firstStart(id))) { const old = addonById(id); if (old) toast(t('adu.back', { n: loc(old.name), v: old.version }), 9000); }
+  }
 }
 
 const post = (b, m) => { try { b.frame.contentWindow.postMessage(m, '*'); } catch (e) { /* frame gone */ } };
@@ -227,6 +257,8 @@ export async function loadAddons(only) {
   try { set({ addonBroken: await api.addonsBroken() }); } catch (e) { console.error(e); }
   api.addonsWarnings().then(tellWarnings).catch(() => {});
   await loadProviders();
+  await loadUpdates();
+  await finishTrials();
   syncTasks();
   forgetStores();
 
@@ -664,10 +696,11 @@ export async function loadAddonTheme() {
 
 // ---------------------------------------------------------------- user actions (settings)
 
-export async function installFrom(path) {
-  const r = await api.addonsInstall(path);
-  const b = r && boxes.get(r.id);
-  if (b) killBox(b, 'replaced');   // new files: the old code must not keep running
+export async function installFrom(path, older, other) { return installed(await api.addonsInstall(path, older, other)); }
+
+/** After an install: the old code must not keep running. */
+export async function installed(r) {
+  if (r) restart(r.id);
   await loadAddons(r && r.id);
   return r;
 }
@@ -703,6 +736,6 @@ export async function setSetting(id, key, value) {
 /** Boot: the list, then (after the first screen is up) the sandboxes and their content. */
 export function bootAddons() {
   loadAddonTheme();
-  const go = async () => { await bootDev(); loadAddons(); bindAddonEvents(); };
+  const go = async () => { await bootDev(); loadAddons(); bindAddonEvents(); bootUpdates(); };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 250);   // WebKit has no idle callback
 }
