@@ -77,13 +77,13 @@ What `support()` answers (Windows: `Full` for all of them):
 | GOG | ✓ | via Heroic ✓ (gogdl) | via Heroic ✓ | via Heroic ✓ (GOG Galaxy's own database is read only for play time) |
 | Amazon | ✓ | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |
-| Battle.net | ✓ | via Lutris (Wine) | via Lutris | ◐ the client is found and can be opened, its games are neither listed nor started |
+| Battle.net | ✓ | via Lutris (Wine) | via Lutris | ◐ games from the client's `product.db`, started through the client; never tried on a Mac |
 | EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | via Lutris | — |
 | Xbox app, PC Game Pass, Microsoft Store games | ✓ | — | — | — |
 | itch.io app | ✓ `butler.db` | ✓ native / Flatpak | ✓ (Desktop Mode) | ✓ |
 | itch.io without the app (sign-in, installs through butler) | ✓ | ✓ x86_64, aarch64 | ✓ | ✓ Intel, Apple Silicon |
 | Riot | ✓ | — (Vanguard does not run on Linux) | — | — |
-| Hydra | ✓ | ◐ the library folder below `~/.config` is read, never tried | ◐ same | ◐ `~/Library/Application Support`, never tried |
+| Hydra | ✓ | ◐ the library below `~/.config` is read, games start through Hydra's own link (`hydralauncher://run`), which knows their Wine or Proton; never tried on a real one | ◐ same | — (Hydra publishes no macOS version; a self-built one is read like on Linux) |
 | Playnite import | ✓ | — | — | — |
 | CrossOver / Whisky bottles | — | — | — | ✓ |
 | Minecraft launchers | ✓ | ✓ | ✓ | ✓ |

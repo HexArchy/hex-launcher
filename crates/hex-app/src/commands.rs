@@ -214,7 +214,9 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
         }
         _ => None,
     };
-    let bnet_cold = game.source == Source::BattleNet && matches!(cmd, hex_core::LaunchCmd::Exe { .. }) && !state.launch.program_running("Battle.net.exe");
+    let bnet_cold = game.source == Source::BattleNet
+        && matches!(cmd, hex_core::LaunchCmd::Exe { .. })
+        && !state.launch.program_running(hex_sources::battlenet::client_process());
     let riot_was_running = riot_native.is_some() && hex_sources::riot::client_running();
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
     // a store may start the game through another client, which runs the copy it has installed itself (EA games on Epic and Steam)
@@ -255,7 +257,7 @@ fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: Stri
                 return;
             }
             // the user closed the client: do not bring it back
-            if !launch.program_running("Battle.net.exe") {
+            if !launch.program_running(hex_sources::battlenet::client_process()) {
                 return;
             }
             let r = launch.run_untracked(&cmd);

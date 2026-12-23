@@ -699,11 +699,12 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
 ## Hydra, custom games, monthly stats
 
 * **Hydra** (`hex-sources/src/hydra.rs`, `Source::Hydra`): read-only. The library lives in a LevelDB (`%APPDATA%\hydralauncher\hydra-db`, or
-  `hydralauncher-native\hydra-db` for the native rewrite; the newer one wins; on Linux and macOS the same folders below `~/.config` and `~/Library/Application Support`, never tried there). The scan copies the folder (without `LOCK`) to a scratch dir and
+  `hydralauncher-native\hydra-db` for the native rewrite; the newer one wins; on Linux and macOS the same folders below `~/.config` and `~/Library/Application Support`). The scan copies the folder (without `LOCK`) to a scratch dir and
   reads the copy with `rusty-leveldb`, so Hydra can stay open and its data is never written. Keys `!games!<shop>:<objectId>`, JSON values;
   only games with an existing `executablePath` and no `isDeleted` are imported. The id is `hydra:<shop>:<objectId>` (`hydra:steam:123` also
   gives the Steam appid for art). A stamp (file count, bytes, newest mtime) skips the re-read when nothing changed. Launch = the exe itself
-  (cwd = its folder) with the normal session tracking. No install button. The row appears only when Hydra is installed or has games;
+  (cwd = its folder) with the normal session tracking; on Linux and macOS Hydra's own link `hydralauncher://run?shop=..&objectId=..` instead, because most
+  of its games are Windows programs and Hydra knows their Wine or Proton (never tried on a real one). No install button. The row appears only when Hydra is installed or has games;
   `disabled_sources` switches it off like the others.
 * **CrossOver / Whisky** (macOS; `hex-platform/src/stores/bottles.rs` reads, `hex-sources/src/bottles.rs`, `Source::Crossover`): every bottle
   with a `drive_c` (CrossOver `~/Library/Application Support/CrossOver/Bottles/*`, Whisky `~/Library/Containers/com.isaacmarovitz.Whisky/Bottles/*`)

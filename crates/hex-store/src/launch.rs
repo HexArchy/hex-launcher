@@ -272,7 +272,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 pub fn scheme_allowed(uri: &str) -> bool {
     let Some((scheme, _)) = uri.split_once("://") else { return false };
     let s = scheme.to_ascii_lowercase();
-    matches!(s.as_str(), "https" | "http" | "epic" | "gog") || crate::custom::GAME_SCHEMES.contains(&s.as_str())
+    matches!(s.as_str(), "https" | "http" | "epic" | "gog" | "hydralauncher") || crate::custom::GAME_SCHEMES.contains(&s.as_str())
 }
 
 fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {

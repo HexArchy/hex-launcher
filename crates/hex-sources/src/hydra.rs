@@ -51,6 +51,20 @@ pub struct HydraSource {
     reads: AtomicUsize,
 }
 
+/// Linux and macOS: the start goes through Hydra, which knows the Wine or Proton of the game. Windows: the program itself.
+fn through_hydra() -> bool {
+    hex_platform::Os::current() != hex_platform::Os::Windows
+}
+
+/// Hydra's own link for a desktop shortcut: starts one game of its library.
+fn run_link(native_id: &str) -> Option<String> {
+    let (shop, object) = native_id.split_once(':').filter(|(s, o)| !s.is_empty() && !o.is_empty())?;
+    let enc = |s: &str| {
+        s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()
+    };
+    Some(format!("hydralauncher://run?shop={}&objectId={}", enc(shop), enc(object)))
+}
+
 impl HydraSource {
     pub fn new() -> Self {
         // Windows: %APPDATA%; Linux: ~/.config (XDG); macOS: ~/Library/Application Support (Hydra is an Electron app, same folder names)
@@ -293,7 +307,7 @@ fn classify_entry(key: &str, json: &[u8], download: Option<&Path>, exe_exists: &
     };
     let mut g = ScannedGame::new(Source::Hydra, native, title, true);
     let exe = text(o, "executablePath").map(PathBuf::from);
-    let exe_ok = exe.as_ref().filter(|e| e.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && exe_exists(e));
+    let exe_ok = exe.as_ref().filter(|e| (through_hydra() || e.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"))) && exe_exists(e));
     // a chosen program that is gone means the game was removed, whatever its download folder still holds
     if let (Some(e), None) = (&exe, exe_ok) {
         return Err(format!("executable missing: {}", e.display()));
@@ -304,7 +318,8 @@ fn classify_entry(key: &str, json: &[u8], download: Option<&Path>, exe_exists: &
             g.exe_hint = exe.file_name().map(|n| n.to_string_lossy().into_owned());
         }
         (None, Some(dir)) => {
-            g.exe_hint = guess_exe(dir);
+            // Hydra itself starts nothing before the user has picked the program there
+            g.exe_hint = if through_hydra() { None } else { guess_exe(dir) };
             g.install_dir = Some(dir.to_path_buf());
         }
         (None, None) => {
@@ -402,6 +417,10 @@ impl LibrarySource for HydraSource {
         let dir = game.install_dir.as_ref().ok_or_else(|| SourceError::Other("no folder".into()))?;
         // a finished download whose program Hydra does not know yet: Hydra itself asks the user which file to start
         let Some(name) = game.exe_hint.as_deref() else { return self.open_launcher_cmd() };
+        if through_hydra() {
+            let uri = run_link(game.native_id()).ok_or_else(|| SourceError::Unsupported(format!("bad Hydra id: {}", game.native_id())))?;
+            return Ok(LaunchCmd::Uri { uri });
+        }
         let exe = dir.join(name);
         Ok(LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: vec![], cwd: Some(dir.to_string_lossy().into_owned()) })
     }
@@ -412,6 +431,10 @@ impl LibrarySource for HydraSource {
     }
 
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        if through_hydra() && self.db_dir().is_some() {
+            // an AppImage may lie anywhere: its link is the one address. Any word but Hydra's own commands just shows the window
+            return Ok(LaunchCmd::Uri { uri: "hydralauncher://open".into() });
+        }
         let exe = self.exe().ok_or(SourceError::NotInstalled)?;
         Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![]))
     }
@@ -503,7 +526,8 @@ mod tests {
         // launching = the exe itself, in its own folder
         let g = Game::merge(h.clone(), &UserState::default());
         match src.launch_cmd(&g).unwrap() {
-            LaunchCmd::Exe { exe, cwd, args } => {
+            LaunchCmd::Uri { uri } if through_hydra() => assert!(uri.starts_with("hydralauncher://run?shop=")),
+            LaunchCmd::Exe { exe, cwd, args } if !through_hydra() => {
                 assert!(exe.ends_with("game.exe") && args.is_empty());
                 assert_eq!(cwd.as_deref(), Some(root.join("games").join("hades").to_string_lossy().as_ref()));
             }
@@ -511,6 +535,13 @@ mod tests {
         }
         assert!(src.install_cmd(&g).is_err());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_link_carries_one_game_and_nothing_else() {
+        assert_eq!(run_link("steam:1145360").as_deref(), Some("hydralauncher://run?shop=steam&objectId=1145360"));
+        assert_eq!(run_link("custom:a b&shop=x").as_deref(), Some("hydralauncher://run?shop=custom&objectId=a%20b%26shop%3Dx"));
+        assert!(run_link("steam:").is_none() && run_link("nothing").is_none());
     }
 
     #[test]

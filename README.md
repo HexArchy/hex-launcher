@@ -102,11 +102,12 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | Steam | ✅ | ✅ | ✅ native, Flatpak, Snap |
 | Epic Games | ✅ | ✅ | ✅ through Heroic |
 | GOG Galaxy | ✅ | ✅ through Heroic | ✅ through Heroic |
-| Battle.net | ✅ | | |
+| Battle.net | ✅ | 🧪 not tried yet | |
 | EA app · Riot · Ubisoft Connect · Amazon Games · Rockstar Games Launcher | ✅ | | |
 | Xbox app · PC Game Pass · Microsoft Store games | ✅ | | |
 | itch.io | ✅ | ✅ | ✅ |
-| Hydra, Minecraft launchers (Prism, TLauncher, CurseForge, Modrinth …) | ✅ | | |
+| Hydra | ✅ | | 🧪 not tried yet |
+| Minecraft launchers (Prism, TLauncher, CurseForge, Modrinth …) | ✅ | ✅ | ✅ |
 | Heroic | | ✅ | ✅ |
 | Lutris | | | ✅ |
 | CrossOver / Whisky bottles | | ✅ | |
