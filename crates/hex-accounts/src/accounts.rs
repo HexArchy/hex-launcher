@@ -283,10 +283,6 @@ impl Accounts {
     }
 
     pub fn complete_with_code_at(&self, s: Source, code: &str, http: &dyn Http, epoch: Option<u64>) -> Result<()> {
-        // maybe another account than before
-        self.update_cache(|c| {
-            c.play_times.remove(s.as_str());
-        });
         let mut c = match s {
             Source::Epic => epic::exchange_code(http, code)?,
             Source::Gog => gog::exchange_code(http, code)?,
@@ -295,7 +291,12 @@ impl Accounts {
         if s == Source::Gog {
             c.display_name = gog::display_name(http, &c);
         }
-        self.store_credential_at(s, c, epoch)
+        self.store_credential_at(s, c, epoch)?;
+        // maybe another account than before. Only now: a sign-in that failed keeps what the old one had
+        self.update_cache(|c| {
+            c.play_times.remove(s.as_str());
+        });
+        Ok(())
     }
 
     /// Refresh the key if needed, fetch the owned games, update the card. Steam and EA return `NeedsSession` when the cached
@@ -578,8 +579,15 @@ mod tests {
         acc.store_credential(Source::Epic, c).unwrap();
         assert!(matches!(acc.sync(Source::Epic, &dead, &SyncHints::default()), Err(AccError::Auth(_))));
         assert_eq!(acc.info(Source::Epic, true, None).state, AccountState::Expired);
+        // a sign-in that fails takes nothing away, one that works may be another account
+        let kept = || acc.cache.lock().unwrap().play_times.contains_key("epic");
+        acc.update_cache(|c| {
+            c.play_times.insert("epic".into(), Default::default());
+        });
+        assert!(acc.complete_with_code(Source::Epic, "CODE2", &dead).is_err() && kept());
         // sign in again clears it
         acc.complete_with_code(Source::Epic, "CODE2", &http).unwrap();
+        assert!(!kept());
         assert_eq!(acc.info(Source::Epic, true, None).state, AccountState::SignedIn);
         let _ = std::fs::remove_dir_all(&d);
     }
