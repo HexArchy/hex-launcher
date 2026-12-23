@@ -17,7 +17,7 @@ import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
 import { padKindOf } from './parts/glyphs.js';
-import { follow, strayFocus, tabInside } from './parts/a11y.js';
+import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -103,7 +103,7 @@ export function mountInput(v) {   // v: the mounted views by name
   const ARROWS = new Set(['up', 'down', 'left', 'right']);
   function dispatch(cmd, repeat) {
     const handled = run(cmd, repeat);
-    follow();   // the browser's focus goes where the ring went: at once, so that there is never a ring on both
+    followSoon();   // the browser's focus goes where the ring went
     return handled;
   }
   function run(cmd, repeat) {
@@ -220,7 +220,7 @@ export function mountInput(v) {   // v: the mounted views by name
       return;
     }
     const at = e.key === ' ' || e.key === 'Enter' ? strayFocus() : null;   // Tab or a reader put the focus somewhere else than the ring: the key is for that
-    if (at) { root.classList.add('kbd'); e.preventDefault(); if (!e.repeat) { at.click(); follow(); } return; }
+    if (at) { root.classList.add('kbd'); e.preventDefault(); if (!e.repeat) { at.click(); followSoon(); } return; }
     if (e.key === ' ') {   // presses what has the focus, except the big tile of Home: a stray Space must not start a game
       root.classList.add('kbd'); e.preventDefault();
       const tile = state.screen === 'home' && !state.overlay && !state.homeRows && zoneIndex() < 0 && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !isPromptOpen() && !isUpdateOpen();

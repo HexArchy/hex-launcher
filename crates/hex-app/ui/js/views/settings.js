@@ -595,7 +595,7 @@ export function mountSettings(root) {
         const want = at ? at.page : state.settingsPage; state.settingsPage = null;
         page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); lost.clear(); parts.clear(); loadAccounts(); read('profiles'); render(true);
         if (want && pages[want]) { rl.focusKey('nav-' + (PARENT[want] || want)); if (PARENT[want]) open(PARENT[want]); open(want); }
-        else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
+        else if (want) rl.focusKey(rl.el(want) ? want : 'nav-' + want);   // back from a screen of its own
         if (at && at.key) rl.focusKey(at.key);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');

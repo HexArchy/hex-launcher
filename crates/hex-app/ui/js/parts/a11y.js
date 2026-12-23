@@ -43,7 +43,7 @@ function marked(layer) {
 // ---- the open layer is all there is
 
 let shown = null, behind = new Set(), nr = 0;
-const SCREEN_NAMES = { home: () => t('home.games'), library: () => t('lib.title'), store: () => t('tab.store'), storepage: () => document.querySelector('#storepage h1').textContent || state.storePageTitle, page: () => (gameById(state.pageId) || {}).title };
+const SCREEN_NAMES = { home: () => t('home.games'), library: () => t('lib.title'), store: () => t('tab.store'), storepage: () => (document.querySelector('#storepage h1') || {}).textContent || state.storePageTitle, page: () => (gameById(state.pageId) || {}).title };
 const put = (e, k, v) => { if (e.getAttribute(k) !== v) e.setAttribute(k, v); };
 /** Names the layer and hides the rest. Run again at any time: parts that came later are hidden too, and nothing is written twice. */
 function enterLayer(layer) {
@@ -65,7 +65,7 @@ function enterLayer(layer) {
     if (name) { put(layer, 'role', 'region'); put(layer, 'aria-label', name); }
     return;
   }
-  const box = layer.matches('[role]') ? layer : layer.querySelector('[role=dialog], [role=menu]') || layer;
+  const box = layer.matches('.overlay, [role]') ? layer : layer.querySelector('[role=dialog], [role=menu]') || layer;
   if (box.getAttribute('role') === 'menu') return;
   if (!box.hasAttribute('role')) box.setAttribute('role', 'dialog');
   put(box, 'aria-modal', 'true');
@@ -75,12 +75,14 @@ function enterLayer(layer) {
 
 // ---- the focus follows the mark
 
+let seen = null;   // watches the page for changes that no key made
 let heard = null, saidOf = '', onFocus = null;
 /** Moves the browser's focus to what is marked. Cheap when it is there already. */
-export function follow() {
+function follow() {
   const layer = top();
   if (!layer) return;
-  if (layer !== shown || layer.id === 'page') enterLayer(layer);
+  if (seen) seen.takeRecords();   // what the key changed is seen now, not once more in a moment
+  enterLayer(layer);
   const ae = document.activeElement, own = ae && ae !== document.body ? ae : null;
   if (root.classList.contains('osk-open')) {   // the field keeps the focus, the key under the ring is its active descendant
     const key = own && isField(own) && document.querySelector('.osk .on, .osk .focus');
@@ -106,8 +108,19 @@ function tell(el, layer = shown) {
   onFocus(el, layer);
 }
 
+// Moving the browser's focus asks for a finished layout. Right after a key that would be a second one in the same frame, so it waits for the
+// picture of the key; a held arrow moves it once a frame at most.
+let due = false;
+const now = () => { if (!due) return; due = false; follow(); };
+export function followSoon() {
+  if (due) return;
+  due = true;
+  requestAnimationFrame(() => setTimeout(now, 0));
+}
+
 /** Is the browser's focus on something the arrows did not put it on (Tab, a reader's own command)? Then Enter belongs to that. */
 export function strayFocus() {
+  now();   // the last arrow comes first
   const ae = document.activeElement;
   if (!ae || ae === document.body || isField(ae) || !ae.matches('button, a[href]') || !shown || !shown.contains(ae)) return null;
   const m = marked(shown);
@@ -116,6 +129,7 @@ export function strayFocus() {
 
 /** Tab inside an open layer: the next control of it, round and round. False on a screen: the browser does it. */
 export function tabInside(back) {
+  now();
   const layer = top();
   if (!layer || layer.matches('.screen')) return false;
   const all = [...layer.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]')].filter((e) => e.tabIndex >= 0 && reachable(e));
@@ -152,7 +166,7 @@ async function syncSpeech() {
     if (!state.settings.readAloud) return;
     const voice = await m.startSpeech();
     if (!state.settings.readAloud) { m.stopSpeech(); return; }
-    if (!voice) { say(t('set.w.readNone')); (await import('./toast.js')).toast(t('set.w.readNone'), 6000); return; }
+    if (!voice) { (await import('./toast.js')).toast(t('set.w.readNone'), 6000); return; }
     onFocus = m.speakFocus; onSay = m.speakMessage; heard = null;
     follow();
   } catch (e) { console.error(e); speech = null; }
@@ -170,7 +184,7 @@ export function mountA11y(app) {
     if (document.hidden) return;
     const was = shown, layer = top();
     if (!layer) return;
-    enterLayer(layer);
+    if (layer !== was || state.input === 'mouse') enterLayer(layer);
     if (state.input === 'mouse' && !first && layer === was && !root.classList.contains('kbd')) {   // hovering is not moving the focus; the built-in speech names what is under the mouse
       const m = onFocus && marked(layer);
       if (m) tell(m, layer);
@@ -180,7 +194,7 @@ export function mountA11y(app) {
     follow();
   };
   const later = () => { if (!timer) timer = setTimeout(check, 60); };
-  const seen = new MutationObserver(later);
+  seen = new MutationObserver(later);
   seen.observe(app, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden'] });
   seen.observe(root, { attributes: true, attributeFilter: ['class'] });   // the launch screen is not in #app: it only marks <html>
   seen.observe(document.body, { childList: true });

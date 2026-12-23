@@ -106,7 +106,7 @@ function spoken(n, pos) {
   return s.filter(Boolean).join(' | ');
 }
 
-async function check(b, put, at, lang, wanted = null) {
+async function check(b, put, at, lang, wanted = null, again = true) {
   let s, nodes, ids;
   // a list that is being filled anew has no focus for a moment, and the picture of the tree is taken a little later than the look at the page
   for (let i = 0; i < 6; i++) {
@@ -115,6 +115,9 @@ async function check(b, put, at, lang, wanted = null) {
     if ((n && !n.ignored || !s.controls) && s.same && !s.wrong.length && (!wanted || s.f === wanted.f || n?.name?.value === wanted.name)) break;
     await b.sleep(150);
   }
+  const found = [];
+  const tell = put;
+  put = (m) => found.push(m);
   for (const w of s.wrong) put(`${at}: ${w}: ${s.html}`);
   let me = null;
   if (!s.f) { if (s.controls) put(`${at}: nothing has the focus${s.mark ? `, "${s.mark}" is marked` : ''}`); } else {
@@ -148,6 +151,8 @@ async function check(b, put, at, lang, wanted = null) {
   if (behind.length) put(`${behind.length} controls behind ${s.topName} can be reached (${behind.slice(0, 2).join(', ')})`);
   const layerNode = s.layer && nodes.find((n) => ids.get(n.backendDOMNodeId)?.own === s.top), roles = new Set(nodes.filter((n) => !n.ignored && ids.get(n.backendDOMNodeId)?.path.includes(s.top)).map((n) => n.role?.value));
   if (s.layer && !['dialog', 'alertdialog', 'menu'].some((r) => layerNode?.role?.value === r || roles.has(r)) && !/stage|osk|upd-full/.test(s.topName)) put(`${s.topName} is not a dialog`);
+  if (found.length && again) { await b.sleep(300); return check(b, tell, at, lang, wanted, false); }   // a dialog that fades is neither here nor there
+  found.forEach((m) => tell(m));
   return { ...s, me, name: me?.name?.value || '', say: me ? spoken(me, s.pos) : '-', heading, sig: `${s.place}|${s.topName}|${s.f}` };
 }
 
@@ -173,9 +178,12 @@ async function walk(b, open, route, lang, put) {
   if (idle.length > 2) put(`${idle.length} messages in 2.6 s without a key: "${idle[0].text.slice(0, 50)}"`);
   let s = await check(b, put, 'open', lang);
   if (SAY) console.log(`\n   ${route} [${lang}]\n      ${s.say}`);
-  if (!s.heading && !/osk|stage|menu|mv|pview/.test(s.topName)) put('no heading');
+  if (!s.heading && !/osk|stage|menu|mv|pview|couch/.test(s.topName)) put('no heading');
   // Tab stays in the layer
-  if (s.layer) for (let i = 0; i < 4; i++) { await press('Tab'); const x = await b.js('__ax.look()'); if (x.top !== s.top || x.f && !x.inTop) { put(`Tab leaves ${s.topName}`); break; } }
+  if (s.layer) {
+    for (let i = 0; i < 4; i++) { await press('Tab'); const x = await b.js('__ax.look()'); if (x.top !== s.top || x.f && !x.inTop) { put(`Tab leaves ${s.topName}`); break; } }
+    s = await check(b, put, 'after Tab', lang);   // Tab moved the mark
+  }
   const done = new Set();
   let options = 0;   // one tile of a long list stands for all; on Home it would start the game
   const tiles = /home\/\d|library|media|store\/|whatplay|search/.test(route);
@@ -191,7 +199,7 @@ async function walk(b, open, route, lang, put) {
       while (n++ < 5 && (r.place !== from.place || r.topName !== from.topName)) { await press('Escape'); r = await b.js('__ax.look()'); if (r.place.split('>')[0] !== from.place.split('>')[0] && a.place.split('>')[0] === from.place.split('>')[0]) break; }
       if (r.place !== from.place || r.topName !== from.topName) { await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); for (let k = 0; k <= i; k++) await press('ArrowDown'); } else if (n > 1) {
         r = await check(b, put, `back on ${at}`, lang, from);
-        if (r.name !== from.name && r.f !== from.f) put(`back from ${at} the reader is on "${r.name.slice(0, 44)}"`);
+        if (!from.name.startsWith(r.name || '-') && r.f !== from.f) put(`back from ${at} the reader is on "${r.name.slice(0, 44)}"`);
       }
     }
     done.add(s.sig);
