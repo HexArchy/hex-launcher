@@ -3,7 +3,7 @@
 
 use crate::{LaunchCmd, Source, SourceError};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -328,6 +328,12 @@ pub trait DownloadBackend: Send + Sync {
     /// The step itself, worked out from the files as they are at this moment.
     fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue>;
 
+    /// Can a journal of an interrupted step for this game be true: are these the files the store keeps about it, and folders its games
+    /// lie in? Asked before any of them is put back or deleted.
+    fn may_recover(&self, _native_id: &str, _files: &[&Path], _folders: &[(PathBuf, PathBuf)]) -> bool {
+        false
+    }
+
     // ---- only for a store whose own command-line tool Hex drives (itch.io with butler): there the backend does the work itself
 
     /// Requests with the route `Quiet` go to [`DownloadBackend::act`], and there is no store client that has a queue of its own.
@@ -373,6 +379,9 @@ impl<T: DownloadBackend + ?Sized> DownloadBackend for std::sync::Arc<T> {
     }
     fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
         (**self).step(req)
+    }
+    fn may_recover(&self, native_id: &str, files: &[&Path], folders: &[(PathBuf, PathBuf)]) -> bool {
+        (**self).may_recover(native_id, files, folders)
     }
     fn drives(&self) -> bool {
         (**self).drives()

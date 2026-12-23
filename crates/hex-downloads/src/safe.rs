@@ -156,8 +156,12 @@ fn switched(j: &Journal) -> bool {
 
 /// After a crash: finishes a move that was already switched, undoes everything else. Returns the game it was about and whether
 /// the work counts as done. The journal stays when something could not be deleted, for the next start.
-pub fn recover(journal: &Path) -> Option<(String, bool)> {
+/// `known`: whether the journal speaks of this store's files and game folders. If not, nothing is touched.
+pub fn recover(journal: &Path, known: &dyn Fn(&Journal) -> bool) -> Option<(String, bool)> {
     let j: Journal = serde_json::from_slice(&fs::read(journal).ok()?).ok()?;
+    if !known(&j) {
+        return Some((j.game_id, false));
+    }
     let same = j.stage != Stage::Copying && switched(&j);
     // while cleaning the switch was complete and checked: the store may have rewritten its files since, and undoing one of them
     // would point it back to a folder that is half deleted
@@ -226,9 +230,9 @@ mod tests {
         let j = d.0.join("journal.json");
         let edits = vec![edit(&a, Some("old"), Some("new")), edit(&b, Some("old b"), Some("new b"))];
         save_journal(&j, &Journal { game_id: "steam:1".into(), edits, folders: vec![], stage: Stage::Switching }).unwrap();
-        assert_eq!(recover(&j), Some(("steam:1".into(), false)));
+        assert_eq!(recover(&j, &|_| true), Some(("steam:1".into(), false)));
         assert_eq!((read(&a).as_deref(), read(&b).as_deref()), (Some("old"), Some("old b")));
-        assert!(!j.exists() && recover(&j).is_none());
+        assert!(!j.exists() && recover(&j, &|_| true).is_none());
     }
 
     #[test]
@@ -242,7 +246,7 @@ mod tests {
         let j = d.0.join("journal.json");
         let folders = vec![(d.0.join("old/G"), d.0.join("new/G"))];
         save_journal(&j, &Journal { game_id: "epic:G".into(), edits, folders, stage: Stage::Cleaning }).unwrap();
-        assert_eq!(recover(&j), Some(("epic:G".into(), true)));
+        assert_eq!(recover(&j, &|_| true), Some(("epic:G".into(), true)));
         assert_eq!(read(&dat).as_deref(), Some("new"), "both files name the same folder");
         assert!(d.0.join("new/G/game.exe").exists() && !j.exists());
     }
