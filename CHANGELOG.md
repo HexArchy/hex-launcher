@@ -59,6 +59,8 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **After an update** Hex returns to the screen you were on and shows once what is new, in your language.
 
 ### Changed
+- **You read a bug report before it goes.** Exactly the text you see is sent, or only your own words.
+- **Pictures by title** have their own switch, and the settings say that titles go to Steam, Microsoft and PlayStation. The name of a game you added yourself is sent for pictures only once.
 - **Add-ons say what they do.** Permission texts name exactly what an add-on may do and learn, and its messages say which add-on they come from. For authors: calls of the second API need `"apiVersion": 2`, and store start links are replaced by `game` and `play`.
 - **Updates are offered and shown inside Hex,** with the progress of the download; "Later" can be taken back from the notification.
 - **The plain installer, the uninstaller and the macOS disk image** have the look of Hex. Linux packages carry a description for software centres.
@@ -72,6 +74,8 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - The time to beat setting says that game names are sent to HowLongToBeat.
 
 ### Fixed
+- **A bug report could contain game titles and folders** in its log part, although it promised not to. Titles, folders, names and keys are now taken out.
+- **Hidden games were looked up in the background** for pictures, genres, trophies, play time and discounts. They are now left alone until you open them.
 - **When an update fails,** for example because the disk is full, the version you had is put back and opens again. A refused permission says that nothing has changed.
 - **An update no longer closes Hex for another user** of the same computer.
 - **Steam games that are not installed were missing** when Steam keeps its app list in the new split form.
@@ -96,6 +100,7 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **An Xbox sign-in that failed unexpectedly blocked the next one** until a restart.
 - **WebView2 was installed again although the fault was elsewhere.**
 - **macOS and Linux:** the library, history and logs could be read by other users of the computer, and Hex could hang when a helper such as Lutris left a program running.
+- **Linux:** games from Hydra start through Hydra. **macOS:** Battle.net games are listed and start through its client. Neither has been tried on a real computer yet.
 
 ## [0.4.9] - 2026-12-15
 
