@@ -27,6 +27,7 @@ pub use error::StoreError;
 pub use group::normalize_title;
 pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSink};
 pub use playnite::{ImportOptions, ImportReport};
+pub use store::copies::CopyInfo;
 pub use store::{now_unix, run_pending_cover_checks, ArtSet, ImageIndex, Paths, SharedStore, Store};
 
 /// A network path (`\\server\share`, `\\?\UNC\...`, `//host/x`). Never served, launched or added: opening one leaks NTLM hashes over SMB.
