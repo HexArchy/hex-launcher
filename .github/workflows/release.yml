@@ -122,8 +122,9 @@ jobs:
         shell: bash
         run: |
           # an unsigned macOS build has no Apple identity: no .app.tar.gz update artifact either (the updater never serves it)
+          # "-" = sealed without an Apple identity: a bundle with no seal at all is "damaged" for macOS and cannot be opened by any way
           if [ "${{ matrix.unsigned }}" = "true" ]; then
-            tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}'
+            tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
           else
             tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"}}'
           fi
@@ -171,7 +172,13 @@ jobs:
           for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_API_ISSUER APPLE_API_KEY APPLE_PASSWORD APPLE_TEAM_ID; do
             [ -n "${!v:-}" ] || unset "$v"
           done
-          cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ../../target/ci-config.json
+          build() { cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ../../target/ci-config.json; }
+          if [ "$RUNNER_OS" = macOS ]; then
+            # with CI=true Tauri leaves out the picture and the places of the icons in the dmg window; the Finder that sets them can fail on a runner
+            TAURI_BUNDLER_DMG_IGNORE_CI=true build || { echo "::warning::macOS build failed, once more without the dmg layout"; build; }
+          else
+            build
+          fi
       - name: Setup program around the NSIS installer (Windows)
         if: runner.os == 'Windows'
         shell: bash
