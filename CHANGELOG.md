@@ -5,9 +5,66 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+Hex Launcher now installs, updates and moves games instead of only starting them, finds the games of four more launchers, and looks after screenshots, saves and backups. Not tried on real computers yet: this version on Linux and its window on macOS, and installs from stores other than Steam.
+
+### Added
+- **Downloads.** One screen with the installs and updates of your stores. Steam games are installed, updated, paused and resumed from Hex, with a choice of drive when there are several; Steam closes for a few seconds for that, and stays closed while a download is paused. Epic games are installed through Epic's own window, Riot games are updated by starting the Riot Client in the background, and other stores open their own window. The game page shows the progress on the Play button.
+- **Move a game to another drive.** Steam games, and Epic games of the classic launcher, with a check of the free space first; if the move fails, the game stays where it was.
+- **More launchers.** Xbox app, PC Game Pass and Microsoft Store games, Amazon Games and Rockstar Games Launcher on Windows; itch.io on all three systems.
+- **itch.io without its app.** After an optional sign-in on itch.io's own page Hex shows your games and installs, updates, starts and removes them with butler, itch.io's own tool, which is downloaded at that moment (about 11 MB). A game's licence is shown in full before the first start. butler keeps its access key unencrypted in the Hex data folder; signing out removes it.
+- **Disk space.** What each game takes on each drive, and what can be removed or moved.
+- **Screenshots and clips.** One gallery with pictures and videos from Steam, the Xbox Game Bar, NVIDIA and AMD (Steam only on macOS and Linux).
+- **What to play?** Picks a few of your games by the time you have and by whether you want to continue or start something new, and says why. `F2` or View on Home, or a tile in the menu.
+- **Backups of game saves.** Manage game → Saves finds the save folders of a game, makes a backup, by itself after playing if you want, and puts one back. The current saves are copied first.
+- **Backup of your library.** Settings → Data and backup saves favourites, statuses, collections, play time, own games, names, pictures and settings to one file. Before a restore Hex shows what would change and which programs of the backup it would start as games.
+- **Sync between your computers** through a folder you choose, such as OneDrive, iCloud Drive or a Syncthing folder. Off by default. The files are not encrypted, and hold no sign-ins or keys.
+- **Move sign-ins to another of your computers.** The new computer shows a code, you type it on the old one, and the sign-ins go over once, encrypted, through the shared folder. Off by default.
+- **History.** Statistics now list each time you played, per day and per game.
+- **Play time counted by the store** for Epic, GOG, EA, Heroic and Lutris games, marked as such.
+- **Copies of a game.** When you have a game in several stores, choose which copy starts, split a tile or join two.
+- **Your own name and pictures for any game**, a rating from 1 to 5 and a private note.
+- **Smart collections and new filters:** time to beat, last played, size, unfinished, rating. A smart collection keeps itself up to date.
+- **Several games at once.** `Space`, `Ctrl`-click or "Select several" in the library, then hide, add to a collection or set a status for all of them. `Ctrl Z` takes it back.
+- **Arrange Home.** Pin games to the front, and see how Home will look while you choose and sort its rows.
+- **Add a folder of games.** Hex looks through a folder of games without a launcher and offers what it found.
+- **System menu** over any screen: volume and sound output, network, controller charge, sleep, restart and shut down. `F10`, a click of the right stick, or the clock.
+- **Questions of a store come to you.** When Steam, Epic or another store waits for an answer behind Hex's full-screen window, Hex brings that window forward once and returns when it is closed.
+- **Write to friends, invite them, join them.** Hex prepares the text and opens the store's own chat; it sends nothing itself. It can also say whether your copy and a friend's play together. Off until you switch it on in the friends settings.
+- **Price history for every Steam game you look at,** not only the wishlist. A discount from an inflated price is marked, deals say why they are shown, and a wishlist game that is given away is announced.
+- **Search understands more:** initials, Roman and Arabic numerals, the wrong keyboard layout and common short names.
+- **Larger text and higher contrast** in Settings → Window and startup.
+- **Big-screen mode when a controller connects,** if you switch it on.
+- **Add-ons can be whole stores.** The second version of the add-on API brings store add-ons, events and a developer page with the add-on's log ([guide](docs/addons.md)).
+- **macOS:** Mac shortcuts, a menu bar and trackpad scrolling. **Linux:** the desktop's own file dialogs, a folder list that works in Steam Deck's Game Mode, games added from `.desktop` files and AppImages.
+
 ### Changed
-- **Favourites, hidden games, play status and collections are saved in the background.** Each click used to rewrite the whole library file on disk at once; now changes are kept in memory and written about once a second and when Hex Launcher closes, restarts for an update or switches profile, so quick clicks in a big library stay smooth.
-- **Add-on files load off the window's thread.** The `hexaddon://` protocol now reads package files on a worker thread and answers only the main window.
+- **The menu opens with every screen as a tile,** and the settings are below in four groups.
+- **A shorter first start.** Setup asks for the essentials; the rest waits under "Finish setup".
+- **A shorter game menu.** Names, pictures, copies, saves and launch options are in "Manage game…".
+- **`F2` / View on Home opens "What to play?"** In the library it still opens the filters.
+- **Hex starts faster and big libraries stay smooth.** Screens load on first use, scans, sorting and search do less work, and favourites, statuses and collections are saved in the background.
+- **Less work while a game runs.** Background lookups and folder sizes wait until you have finished playing.
+- **Failures are shown.** When something does not answer or cannot be read, the screen says so and offers to try again instead of loading forever or looking empty.
+- The time to beat setting says that game names are sent to HowLongToBeat.
+
+### Fixed
+- **Steam games that are not installed were missing** when Steam keeps its app list in the new split form.
+- **A play session was lost when Hex or the PC stopped in the middle,** and the time the PC slept was counted as played.
+- **Cyberpunk 2077 and other games with a separate pre-launcher** were taken for running or for closed while you were still in that launcher.
+- **Battle.net games only opened their page in the client.** They start now, and games without an uninstall entry in Windows are found.
+- **Settings could be lost when their file could not be read at start.** Launch options, display choices, profiles and the data of add-ons were replaced with empty ones by the next change. A file that cannot be read is now left alone.
+- **All stores asked to sign in again when the keyring was still locked at start** (Linux).
+- **An add-on disappeared with its settings** when Hex was closed or the PC lost power in the middle of its update.
+- **A failed or refused update left Hex half closed.**
+- **Rows on Home** from add-ons and recommendations could not be opened.
+- **Adding a shortcut with launch arguments did nothing.**
+- **Uninstall did not work for some stores.** Ubisoft, Rockstar, Xbox and GOG games without Galaxy can now be removed from Hex.
+- **Start with Windows** ignored that it was switched off in Task Manager.
+- **Every library scan read the whole folders of Riot games,** which could slow down a running game.
+- **Running the setup again switched AI pictures back on** and, in big-screen mode, made Hex start in full screen every time.
+- **An Xbox sign-in that failed unexpectedly blocked the next one** until a restart.
+- **WebView2 was installed again although the fault was elsewhere.**
+- **macOS and Linux:** the library, history and logs could be read by other users of the computer, and Hex could hang when a helper such as Lutris left a program running.
 
 ## [0.4.9] - 2026-12-15
 

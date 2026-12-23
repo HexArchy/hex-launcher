@@ -12,8 +12,12 @@ Supported: the latest release (the in-app updater moves everyone there).
 
 ## What the launcher promises
 
-Keys and tokens are kept only in the system's secret store (DPAPI, Keychain, Secret Service), nothing touches game processes, the network is
-limited to the endpoints listed in the README, and the MCP server is off by default and cannot start a game without the user's yes in the app.
+- Keys and tokens are encrypted with the system's secret store (DPAPI, Keychain, Secret Service). One exception, accepted by the owner: butler, itch.io's own
+  tool, keeps its access key unencrypted in the data folder; Hex closes that folder to other users of the computer and wipes the key at sign-out. The itch.io sign-in is optional.
+- Nothing touches game processes.
+- The network is limited to the hosts listed in [docs/privacy.md](docs/privacy.md), which also lists the files of other launchers Hex changes, and when.
+- The MCP server is off by default and cannot start a game without the user's yes in the app.
+
 Past audits are in `docs/archive/`; the rules that came out of them are in `docs/ARCHITECTURE.md`.
 
 ## Release integrity

@@ -52,12 +52,16 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
     <td width="50%"><img src="docs/media/game.png" alt="Game page"><br><b>Game page.</b> Logo, background, Play, play time, trophies.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/library.png" alt="Library"><br><b>Library.</b> Installed, everything you own, favourites. One filter summary line.</td>
+    <td width="50%"><img src="docs/media/library.png" alt="Library"><br><b>Library.</b> Installed, everything you own, favourites. Filters fit in one line.</td>
     <td width="50%"><img src="docs/media/store.png" alt="Store"><br><b>Store.</b> Deals, free games and a wishlist with target prices.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/trophies.png" alt="Trophies"><br><b>Trophies.</b> Console-style achievements with rarity tiers.</td>
     <td width="50%"><img src="docs/media/friends.png" alt="Friends"><br><b>Friends.</b> Who is online and what they play.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/gallery.png" alt="Screenshots and clips"><br><b>Screenshots and clips.</b> Captures of all your games in one gallery.</td>
+    <td width="50%"><img src="docs/media/downloads.png" alt="Downloads"><br><b>Downloads.</b> Installs, updates and moves of all stores in one list.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/stats.png" alt="Monthly stats"><br><b>Stats.</b> Play time per day and month, top games.</td>
@@ -75,17 +79,21 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 |---|---|
 | **One screen for all games** | Every launcher on your computer in one library (see the table below), plus your own games. The same game from different stores becomes one tile. |
 | **Owned but not installed** | Sign in on each store's own website; the launcher never sees your password. |
-| **Trophies, friends, stats** | Trophies with rarity, Steam friends and what they play, play time per day and month. |
-| **Store tab** | Prices across regions and key shops, deals, free games and a wishlist with target prices. |
+| **Installs and updates in one place** | Steam games are installed, updated, paused and moved to another drive from Hex; itch.io games too, through itch.io's own tool; the other stores open their own window for it. |
+| **Trophies, friends, stats** | Trophies with rarity (Steam), friends from Steam, Epic, EA and Xbox and what they play (off until you switch them on), play time per day and month, a history of sessions. |
+| **What to play?** | A few suggestions from your own games, by the time you have. |
+| **Screenshots, saves, disk space** | A gallery of your captures, backups of game saves, and what takes the space on each drive. |
+| **Backup and sync** | Your library in one file, or shared between your computers through a folder you choose. |
+| **Store tab** | Prices from Steam, GOG, Epic and (where it is on) the key shop plati.ru, prices of other regions for reference, deals, free games and a wishlist with target prices. |
 | **Good art without setup** | Covers and backgrounds for games from every store, a slow dissolve between a game's best backgrounds, optional Real-ESRGAN upscaling of low-res covers. |
 | **Console feel** | Gamepad first, with haptics and DualSense light bar on supported pads; PlayStation, Xbox and Switch button hints; keyboard and mouse too; full screen on `F11`. |
 | **Windows games on a Mac** | CrossOver / Whisky bottles become a library row with one-click start; every game shows whether it runs on your Mac. |
-| **Account switcher** | Several store accounts, one click to switch. |
+| **Steam account switcher** | Several Steam accounts on one computer: Steam restarts with the one you pick. |
 | **Addons** | Rows, screens, themes and even store integrations can be added or replaced by addons. No fork needed. |
-| **AI assistant (MCP)** | Optional, off by default. Your assistant can look at your library; starting a game always needs your yes. |
+| **AI assistant (MCP)** | Windows only. Optional, off by default. Your assistant can look at your library; starting a game always needs your yes. |
 | **Playnite import** | Games, play time and favourites move over in one step (Windows). |
 | **Auto-update** | Signed updates from GitHub releases on all three systems. |
-| **Private by design** | No telemetry. Other launchers' files are only read, except when you install, update or move a game from Hex (see [Privacy](#-privacy)); account keys in Windows DPAPI, the macOS Keychain or the Linux Secret Service. |
+| **Private by design** | No telemetry. Other launchers' files are only changed for what you ask (see [Privacy](#-privacy)). Account keys are encrypted with Windows DPAPI, the macOS Keychain or the Linux Secret Service, except the one of itch.io. |
 
 ### What it finds on each system
 
@@ -103,6 +111,24 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | Lutris | | | ✅ |
 | CrossOver / Whisky bottles | | ✅ | |
 | Your own games | ✅ | ✅ | ✅ |
+
+What Hex can do besides finding and starting a game differs by store:
+
+| | install, update | pause | move to another drive |
+|---|---|---|---|
+| Steam | from Hex | ✅ | ✅ |
+| itch.io (after sign-in) | from Hex | ✅ | |
+| Epic Games | in Epic's own window | | ✅ classic launcher |
+| Riot | update: Hex starts the client in the background | | |
+| the others | in the store's own window | | |
+
+### How well it is tested
+
+- **Windows** is what the launcher is developed and used on. Installing and moving through Hex was tried on a real PC with one small Steam game; the other stores, pausing and agreements were tested only with stand-ins.
+- **macOS:** the code builds and passes its automatic tests on a Mac, but the window of this version has not been opened there yet.
+- **Linux:** it has never run on a real Linux computer or a Steam Deck.
+
+If something looks off, please [open an issue](https://github.com/HexArchy/hex-launcher/issues).
 
 ## ⬇️ Install
 
@@ -144,13 +170,18 @@ Home on a Mac shows the games that can run there; the rest stay in the Library.
 - **deb:** `sudo apt install ./HexLauncher-x.y.z-amd64.deb`
 - **rpm:** `sudo dnf install ./HexLauncher-x.y.z-x86_64.rpm`
 
-Works on desktop distributions and Steam Deck desktop mode; Proton games are matched to their Windows builds. The Linux build is new: if something looks off, please [open an issue](https://github.com/HexArchy/hex-launcher/issues).
+Meant for desktop distributions and Steam Deck desktop mode (not tried on real hardware yet); Proton games are matched to their Windows builds. The Linux build is new: if something looks off, please [open an issue](https://github.com/HexArchy/hex-launcher/issues).
 
 ## 🔒 Privacy
 
-No ads. No telemetry. The launcher reads other launchers' library files. It changes them only when you ask it to install, update, resume or move a game: then it edits that game's own record in Steam or Epic Games (and moves the game folder), after a backup, and Steam closes for a few seconds and returns in the tray. Pausing a Steam download closes Steam until you resume. itch.io games are installed by butler, itch.io's own tool, which Hex downloads when you sign in to itch.io; it keeps its access key itself, unencrypted, in the Hex data folder. Purchases, sign-ins and licence agreements stay on the store's own pages and windows. Hex never touches game processes, and keeps all other account keys in the system's secret store (DPAPI, Keychain, Secret Service).
-It talks to the network only for artwork, game data and prices, the stores you signed in to, update checks, and what add-ons you allow ask for (details in the FAQ below).
-Screenshots, clips and save games are read and backed up on this PC only. Backups hold no sign-ins or keys. Sync between PCs works through a folder you choose: whoever can open that folder can read your list of games, play time and PC names. Store sign-ins stay out of it; you can move them to your next computer once, encrypted, with a code you type yourself (off by default, [how it works](docs/SIGNIN-TRANSFER.md)).
+No ads. No telemetry. The full list of sites, stored data and changed files is in [docs/privacy.md](docs/privacy.md). In short:
+
+- **Other launchers.** Hex reads their library files. It changes them only when you ask, for example to install or move a game: then it edits that game's record in Steam or Epic Games after a copy, and Steam closes for a few seconds. Pausing a Steam download keeps Steam closed until you resume. Game processes are never touched.
+- **Sign-ins.** They happen on the store's own page. The access keys are encrypted with the system's secret store (DPAPI, Keychain, Secret Service).
+- **itch.io is the exception.** Signing in there is optional. Its games are installed by butler, itch.io's own tool, which Hex downloads when you sign in; butler keeps its access key itself, **unencrypted**, in the Hex data folder until you sign out.
+- **Network.** Artwork, game facts and prices, the stores you signed in to, update checks, and the sites of add-ons you allowed. A bug report goes to the developer only when you send it.
+- **Your files.** Screenshots, clips and saves stay on this computer. Backups hold no sign-ins or keys.
+- **Sync** is off by default and goes through a folder you choose. Its files are not encrypted: whoever can open that folder can read your list of games, play time and computer names. Sign-ins are not part of it; you can move them to your next computer once, encrypted, with a code you type yourself ([how it works](docs/SIGNIN-TRANSFER.md)).
 
 ## ❓ FAQ
 
@@ -163,7 +194,7 @@ The macOS app is signed with an Apple Developer ID and notarized by Apple. Smart
 
 <details><summary><b>Does it change my other launchers?</b></summary>
 
-Only when you ask it to install, update, pause, resume or move a game (see [Privacy](#-privacy)). Otherwise it reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
+Only when you ask for something that needs it: installing, updating, pausing, resuming or moving a game, switching the Steam account, putting back a game's saves, or adding Hex to a game streaming host. The full list is in [docs/privacy.md](docs/privacy.md#files-of-other-programs). Otherwise it reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
 
 </details>
 
@@ -186,22 +217,23 @@ If it still fails, open an issue and attach `%USERPROFILE%\.hex-launcher\logs\st
 | | data | program |
 |---|---|---|
 | Windows | `%USERPROFILE%\.hex-launcher` | `C:\Program Files\Hex Launcher` |
-| macOS | `~/Library/Application Support/Hex Launcher` (caches and logs in `~/Library/Caches`, `~/Library/Logs`) | `/Applications/Hex Launcher.app` |
-| Linux | `~/.local/share/hex-launcher` (caches in `~/.cache`, logs in `~/.local/state`) | where the package put it |
+| macOS | `~/Library/Application Support/Hex Launcher` | `/Applications/Hex Launcher.app` |
+| Linux | `~/.local/share/hex-launcher` | where the package put it |
 
-Another folder: set `HEX_DATA`, or put a `data` folder next to the program (portable mode). The Windows uninstaller asks whether to delete data; by default it stays.
+Caches and logs (`logs`) are in the same folder. Another folder: set `HEX_DATA`, or put a `data` folder next to the program (portable mode). The Windows uninstaller asks whether to delete data; by default it stays.
 
 </details>
 
 <details><summary><b>What does it send over the network?</b></summary>
 
-- **Game number only:** Steam artwork and store data, PCGamingWiki, ProtonDB summaries on macOS.
-- **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices of games; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself).
+- **Game number:** Steam artwork and store data, PCGamingWiki, ProtonDB on macOS.
+- **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices; PCGamingWiki for games without a Steam number; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself).
 - **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time. If you move sign-ins to your other computer, a sealed file passes through the folder you chose.
-- **Nothing about you:** exchange rates from cbr.ru, itch.io covers, update checks against this repository's releases and, only if you choose, Real-ESRGAN (about 45 MB) and WebView2 downloads.
+- **Bug report:** only when you press Send. Your text and the diagnostics go to the developer: version, system, settings, number of games per launcher and the last 300 lines of the log, which can hold game titles and folders.
+- **Nothing about you:** exchange rates from cbr.ru, itch.io covers, Riot's game pages, update checks against this repository's releases, and downloads of butler, Real-ESRGAN (about 45 MB) and WebView2 when they are needed.
 - **Add-ons:** only the sites an add-on names, and only after you allow it.
 
-No telemetry, no ads. Offline it works with what is already on your computer.
+Every host by name: [docs/privacy.md](docs/privacy.md). Offline Hex works with what is already on your computer.
 
 </details>
 
@@ -213,7 +245,7 @@ Since addons can change almost everything, you do not need to fork the launcher.
 
 ## 🤖 Use with an AI assistant (MCP)
 
-Settings > MCP has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start the launcher with `--mcp` and ask about your library and stats.
+Windows only for now. Settings > AI assistants (MCP) has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start the launcher with `--mcp` and ask about your library and stats.
 It is read-mostly, rate limited and audited; it never runs arbitrary code, and starting a game always needs your confirmation inside the launcher. Details: [`docs/mcp.md`](docs/mcp.md).
 Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets coding agents build, drive and screenshot the app.
 
@@ -227,11 +259,13 @@ Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets codi
 | Search | `Ctrl F` | Y | △ |
 | Games ↔ Store | `Ctrl ←` `Ctrl →` | LB / RB | L1 / R1 |
 | Page left / right | | LT / RT | L2 / R2 |
-| Filters | | View | Create |
-| Settings | | Menu | Options |
+| What to play? (Home) · Filters (library) | `F2` | View | Create |
+| Menu and settings | `Ctrl ,` | Menu | Options |
+| System menu: volume, sleep … | `F10` | right stick click | R3 |
+| Mark a game · mark all · undo (library) | `Space` · `Ctrl A` · `Ctrl Z` | | |
 | Full screen | `F11` | | |
 
-Typing anywhere starts a search. Button hints in the bottom bar follow the pad in use (PlayStation, Xbox or Switch style).
+Typing anywhere starts a search. Button hints in the bottom bar follow the pad in use (PlayStation, Xbox or Switch style). On a Mac use `⌘` in place of `Ctrl`; full screen is `⌃⌘F`, `F2` is also `⌥⌘F` and `F10` is also `⇧⌘M`.
 
 ## 🛠️ Build from source
 
