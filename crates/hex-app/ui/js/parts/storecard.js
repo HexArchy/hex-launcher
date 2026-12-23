@@ -6,6 +6,7 @@ import { priceLine, dateYearText } from './priceline.js';
 import { trimTile } from '../views/grid.js';
 import { isDead, markDead, clearDead, isReady } from './artcache.js';
 import { gameById } from '../state.js';
+import { sourceName } from '../util.js';
 
 const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/(\d+)\/)([^/?]+)/;
 const HASHED = /^[0-9a-f]{32,}$/i;
@@ -131,13 +132,19 @@ export function storeArt(src, title, { ring = true, owned = false, lookup = true
     owned ? h('span', { class: 'sown', title: t('store.owned') }, ico('check')) : null);
 }
 
+/** "In library", or "Already on Epic Games" when the copy is from another store than this item. */
+export function ownedText(item) {
+  const id = (item.ownership && item.ownership.gameId) || '', src = id.split(':')[0];
+  return src && id.includes(':') && src !== String(item.key).split(':')[0] ? t('store.ownedIn', { store: sourceName(src) }) : t('store.owned');
+}
+
 /** One tile for a StoreItem. `price` overrides item.price, `badge` is a short text shown under the price. */
 export function createStoreCard(item, { price, badge, soon } = {}) {
   const owned = !!(item.ownership && item.ownership.owned);
   const shownPrice = price !== undefined ? price : item.price;
   // not out yet and no price: say when, not "no price in your region"
   if (!soon && !shownPrice && !item.free && item.comingSoon) soon = item.releaseAt ? t('cat.soonDate', { date: dateYearText(item.releaseAt) }) : t('sp.soon');
-  const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, t('store.owned'))
+  const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, ownedText(item))
     : soon ? h('span', { class: 'sowned' }, soon) : priceLine(shownPrice, { free: item.free, soon: !!item.comingSoon }));
   const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', dataset: { key: item.key }, 'aria-label': item.title },
     storeArt(itemArt(item), item.title, { owned }), h('span', { class: 'sname' }, item.title), meta, badge ? h('span', { class: 'sbadge' }, badge) : null);

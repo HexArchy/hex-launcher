@@ -33,14 +33,23 @@ pub(crate) fn shop(app: &AppHandle) -> Arc<hex_shop::ShopService> {
 fn owned_snapshot(app: &AppHandle) -> Owned {
     let state = app.state::<AppState>();
     let Ok(st) = state.store.lock() else { return Owned::default() };
+    let mut played: Vec<(u64, u32)> = Vec::new();
     let list = st
         .copy_ids()
         .into_iter()
         .filter_map(|id| st.game(&id))
         .filter(|g| g.owned)
-        .map(|g| OwnedRef { id: g.id, title: g.title, installed: g.installed })
+        .map(|g| {
+            if let Some(id) = hex_shop::steam_app_id(&g.id).filter(|_| g.playtime_secs >= 3600) {
+                played.push((g.playtime_secs, id));
+            }
+            OwnedRef { id: g.id, title: g.title, installed: g.installed }
+        })
         .collect();
-    Owned::new(list)
+    played.sort_unstable_by(|a, b| b.cmp(a));
+    let mut owned = Owned::new(list);
+    owned.taste = played.into_iter().take(30).map(|p| p.1).collect();
+    owned
 }
 
 /// Steam id64 of the signed-in Steam account.
@@ -85,7 +94,10 @@ fn run_refresh(app: &AppHandle) -> Option<DropReport> {
             crate::sysmod::announce(app, "free", k, &title, "");
         }
     }
-    let hits: Vec<_> = report.drops.iter().filter(|d| d.target).collect();
+    for d in &report.wish_free {
+        crate::sysmod::announce(app, "free", &d.key, &d.title, "");
+    }
+    let hits: Vec<_> = report.wish_free.iter().chain(report.drops.iter().filter(|d| d.target)).collect();
     if !hits.is_empty() {
         let _ = app.emit("shop-target-hit", hits);
     }
@@ -99,7 +111,7 @@ pub async fn shop_home(app: AppHandle) -> CmdResult<StoreHome> {
         let signed = steam_id(&a).is_some();
         let s = shop(&a);
         let home = s.store_home(&owned_snapshot(&a), signed);
-        let age = hex_core::age_secs(hex_store::now_unix(), home.updated_at);
+        let age = hex_core::age_secs(hex_store::now_unix(), s.checked_at());
         (home, age, s.is_refreshing())
     })
     .await?;
@@ -265,7 +277,7 @@ pub async fn shop_refresh(app: AppHandle, force: Option<bool>) -> CmdResult<()> 
         return Ok(());
     }
     let a = app.clone();
-    let age = blocking(move || hex_core::age_secs(hex_store::now_unix(), shop(&a).store_home(&owned_snapshot(&a), false).updated_at)).await?;
+    let age = hex_core::age_secs(hex_store::now_unix(), shop(&a).checked_at());
     if age > FOCUS_MIN_AGE_SECS {
         refresh_in_background(&app);
     }

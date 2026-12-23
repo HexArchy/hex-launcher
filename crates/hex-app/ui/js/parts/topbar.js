@@ -7,6 +7,7 @@ import { clockText } from '../util.js';
 import { t } from '../i18n.js';
 import { openFriends } from '../friends.js';
 import { openDownloads, topDownloads } from '../downloads.js';
+import { openCouch } from './couch.js';
 
 export function toggleFullscreen(force) {
   const f = typeof force === 'boolean' ? force : !state.fullscreen;
@@ -18,7 +19,7 @@ export function mountTopbar(root) {
   const line = h('i', { class: 'tab-line' });
   const tabs = h('nav', { class: 'tabs', 'aria-label': t('top.sections') }, line);
   const heading = h('h1', { class: 'heading' }, t('lib.title'));
-  const clock = h('div', { class: 'clock' }, clockText());
+  const clock = h('button', { class: 'clock', type: 'button', title: t('couch.title'), onclick: () => openCouch() }, clockText());
   const fsBtn = h('button', { class: 'round-btn', type: 'button', onclick: () => toggleFullscreen() }, ico('fullscreen'));
   const fr = h('button', { class: 'round-btn friends-btn', type: 'button', hidden: true, onclick: () => openFriends() }, ico('friends'), h('b', { class: 'cnt', hidden: true }));
   const bell = h('button', { class: 'round-btn bell', type: 'button', hidden: true, onclick: () => set({ settingsPage: 'notifications', overlay: 'settings' }) }, ico('bell'), h('i', { class: 'dot', 'aria-hidden': 'true' }));

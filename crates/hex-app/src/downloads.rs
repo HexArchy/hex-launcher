@@ -36,8 +36,9 @@ fn client_names(s: Source) -> &'static [&'static str] {
         Source::Epic => &["epicgameslauncher.exe", "epicgameslauncher"],
         Source::Riot => &["riotclientservices.exe"],
         Source::BattleNet => &["battle.net.exe"],
-        Source::Gog => &["galaxyclient.exe"],
-        _ => &[],
+        // only opened, never watched. No catch-all: a new store has to be decided on here and in `backend_for`
+        Source::Steam | Source::Gog | Source::Ea | Source::Ubisoft | Source::Itch | Source::Amazon | Source::Rockstar => &[],
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => &[],
     }
 }
 
@@ -125,27 +126,35 @@ fn official(app: &AppHandle, source: Source) -> Official {
     }
 }
 
+/// Exhaustive on purpose: a new source does not compile until someone decides how it downloads. `official` is the safe answer.
+fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<Box<dyn DownloadBackend>> {
+    Some(match s {
+        Source::Steam => Box::new(SteamBackend::new(steam_root.map(Path::to_path_buf))),
+        Source::Epic => {
+            let (manifests, installed_dat, user) = hex_sources::EpicSource::new().state_files();
+            let official = official(app, s);
+            Box::new(EpicBackend { installed: official.installed, manifests, installed_dat, user, official })
+        }
+        Source::Riot => {
+            let riot = hex_sources::RiotSource::new();
+            Box::new(RiotBackend { metadata: riot.metadata_dir(), client: riot.client_exe(), official: official(app, s) })
+        }
+        Source::BattleNet => {
+            let db = hex_sources::util::program_data().map(|p| p.join("Battle.net").join("Agent").join("product.db"));
+            Box::new(BattleNetBackend { db, official: official(app, s), cache: Mutex::default() })
+        }
+        Source::Gog | Source::Ea | Source::Ubisoft | Source::Itch | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
+        // other launchers' libraries and the user's own files: nothing to download from here
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => return None,
+    })
+}
+
 fn service(app: &AppHandle) -> Arc<DownloadService> {
     SERVICE
         .get_or_init(|| {
             let st = app.state::<AppState>();
             let steam_root = hex_store::steamart::steam_root_from(&st.sources);
-            let epic = hex_sources::EpicSource::new();
-            let (manifests, installed_dat, user) = epic.state_files();
-            let riot = hex_sources::RiotSource::new();
-            let agent = hex_sources::util::program_data().map(|p| p.join("Battle.net").join("Agent").join("product.db"));
-            let mut backends: Vec<Box<dyn DownloadBackend>> = vec![
-                Box::new(SteamBackend::new(steam_root.clone())),
-                Box::new({
-                    let official = official(app, Source::Epic);
-                    EpicBackend { installed: official.installed, manifests, installed_dat, user, official }
-                }),
-                Box::new(RiotBackend { metadata: riot.metadata_dir(), client: riot.client_exe(), official: official(app, Source::Riot) }),
-                Box::new(BattleNetBackend { db: agent, official: official(app, Source::BattleNet), cache: Mutex::default() }),
-            ];
-            for s in [Source::Gog, Source::Ea, Source::Ubisoft] {
-                backends.push(Box::new(official(app, s)));
-            }
+            let backends = Source::ALL.iter().filter_map(|&s| backend_for(app, s, steam_root.as_deref())).collect();
             let dir: PathBuf = st.store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|_| hex_store::Paths::default_root());
             let host = RealHost { app: app.clone(), steam: steam_root.map(RealEnv::new), procs: Mutex::default() };
             Arc::new(DownloadService::new(Arc::new(host), backends, dir))

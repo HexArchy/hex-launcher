@@ -13,6 +13,8 @@ import { createDetails, storeLang } from './details.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies } from './gametro.js';
 import { ownedGameFor } from '../friends.js';
+import { checkRoom, shortageText } from '../room.js';
+import { openStorage } from './storage.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts } from '../steam.js';
 
 export function mountPage(root) {
@@ -43,7 +45,9 @@ export function mountPage(root) {
   const tline = h('button', { class: 'ptro', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
   const fline = h('button', { class: 'ptro pfr', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
-  sec.append(tline, fline);
+  // too little room for the install: says so before the button is pressed
+  const rline = h('button', { class: 'ptro', type: 'button', hidden: true, onclick: () => openStorage() });
+  sec.append(tline, fline, rline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
@@ -80,7 +84,18 @@ export function mountPage(root) {
 
   // a game that is not installed shows the store's size from its system requirements, marked approximate
   const storeSize = new Map();   // id -> bytes | null
+  let roomFor = null;
+  function fillRoom(g) {
+    if (roomFor !== g.id) rline.hidden = true;
+    roomFor = g.id;
+    checkRoom(g, storeSize.get(g.id)).then((lack) => {
+      if (roomFor !== g.id) return;
+      rline.hidden = !lack;
+      if (lack) rline.replaceChildren(h('b', null, shortageText(lack)));
+    });
+  }
   function fillSize(g) {
+    fillRoom(g);
     v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
     if (g.sizeBytes != null || g.installed || storeSize.has(g.id)) return;
     storeSize.set(g.id, null);
