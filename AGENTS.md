@@ -9,7 +9,7 @@ Hex Launcher is a console-style game launcher. Rust workspace + Tauri 2, the UI 
 | path | what |
 |---|---|
 | `crates/hex-core` | shared types and traits, serde camelCase wire format, no IO |
-| `crates/hex-sources` | one adapter per launcher (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, Hydra, Heroic, Lutris, CrossOver, Minecraft launchers) |
+| `crates/hex-sources` | one adapter per launcher (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, Minecraft launchers) |
 | `crates/hex-store` | persistence, scan merge, art pipeline, launch service |
 | `crates/hex-accounts` | store sign-in, key vault, owned games, friends, trophies |
 | `crates/hex-shop` | store tab: prices, free games, wishlist |

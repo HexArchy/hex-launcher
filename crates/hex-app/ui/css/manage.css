@@ -2,7 +2,7 @@
    section titles, and indented rows for the accounts of an opened platform. White / grey only, text >= 28u. */
 .manage .st-sub { position: absolute; left: calc(230 * var(--u)); top: calc(134 * var(--u)); width: calc(1500 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .manage .st-list { top: calc(210 * var(--u)); }
-.st-head { margin: calc(26 * var(--u)) calc(40 * var(--u)) calc(4 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; letter-spacing: .02em; color: rgba(255, 255, 255, .6); flex: none; }
+.st-head { margin: calc(26 * var(--u)) calc(40 * var(--u)) calc(4 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; letter-spacing: .02em; color: rgba(255, 255, 255, .72); flex: none; }
 .st-head:first-child { margin-top: calc(6 * var(--u)); }
 .st-row.sub { margin-left: calc(96 * var(--u)); min-height: calc(92 * var(--u)); background: rgba(255, 255, 255, .05); }
 .st-row.sub.on { background: rgba(255, 255, 255, .13); }

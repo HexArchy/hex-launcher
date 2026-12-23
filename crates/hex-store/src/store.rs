@@ -570,6 +570,11 @@ impl Store {
         tiles
     }
 
+    /// The same tiles, each with the ids of all its copies.
+    pub fn games_with_copies(&self) -> Vec<(Game, Vec<String>)> {
+        self.groups().iter().map(|m| (make_tile(m), m.iter().map(|g| g.id.clone()).collect())).collect()
+    }
+
     /// One specific copy by its own id (what `play`/`install` act on), with only its own playtime.
     pub fn game(&self, id: &str) -> Option<Game> {
         self.merged(id)
@@ -940,7 +945,11 @@ impl Store {
         u.playtime_secs = u.playtime_secs.saturating_add(session.secs);
         u.last_played = Some(u.last_played.map_or(session.start, |p| p.max(session.start)));
         u.sessions.push(session);
+        crate::playlog::compact(&mut u.sessions);
         self.save_library()
+    }
+    pub(crate) fn has_session_at(&self, id: &str, start: i64) -> bool {
+        self.lib.user.get(id).is_some_and(|u| u.sessions.iter().any(|s| s.start == start))
     }
     /// Every recorded play session of every copy: (copy id, title, session). The play log behind the stats screen.
     pub fn all_sessions(&self) -> Vec<(String, String, Session)> {

@@ -13,6 +13,7 @@
 
 pub mod autostart;
 pub mod caps;
+pub mod drives;
 pub mod error;
 pub mod gamepad;
 pub mod packages;
@@ -36,6 +37,7 @@ pub mod windows;
 mod platform;
 
 pub use caps::*;
+pub use drives::{DriveInfo, DriveKind};
 pub use error::{Capability, PlatformError, Reason, Result};
 pub use platform::{CapabilityStatus, Os, Parts, Platform};
 pub use stores::{ExternalGame, StoreId, StoreInstall};

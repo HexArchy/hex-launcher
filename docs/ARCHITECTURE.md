@@ -22,8 +22,8 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 
 ## Core types (hex-core)
 
-* `Source` enum, wire = lowercase string: `steam epic ea riot gog ubisoft battlenet xbox hydra heroic lutris crossover thirdparty custom`.
-  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, Hydra, Heroic, Lutris, CrossOver, third-party,
+* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
+  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
   Custom). `make_id(native) -> "steam:578080"`.
 * `Game` (wire, camelCase): `id, source, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed? (unix s), cover?, hero?, logo?, icon?`
   (absolute local file paths, never URLs), `favorite, hidden, exeHint?`. Optional fields are always present as `null`.
@@ -59,6 +59,10 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `install` | `{id}` | `"installer"` (the store's install dialog was requested) or `"launcher"` (no install link for this store: only its launcher was opened) |
 | `open_launcher` | `{source}` | `null` |
 | `open_folder` | `{id}` | `null` (Explorer on `installDir`) |
+| `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first (disk space screen, `storage.rs`) |
+| `storage_measure` / `storage_cancel` | `{force}` / none | `null` (measures game folders whose manifest has no size: one idle-priority thread, waits while a game runs, cached in `disk-sizes.json`) |
+| `storage_remove` | `{id}` | `"direct" \| "page" \| "launcher"`: how the game's own launcher was asked; Hex deletes nothing, it watches for the game to go and rescans |
+| `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
 | `get_settings` | none | `Settings` |
@@ -72,7 +76,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `remove_component` | `{id}` | `ComponentInfo` (stops the enhancer, deletes the folder) |
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"ubisoft"|"battlenet"|"xbox"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
@@ -81,7 +85,8 @@ interface Game { id:string; source:Source; title:string; installed:boolean; owne
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"; sort:"recent"|"name"|"time"|"size";
-  launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/ }
+  launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
+  homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows*/; homePins:string[] /*game ids at the front of Home*/ /*both keep ids the UI does not know*/ }
 ```
 
 `LibraryPayload.launchers`: one entry per source in `Source::ALL` order that has a detected launcher or games (`custom` only with games).
@@ -92,6 +97,7 @@ Events (Tauri `listen`):
 | event | payload |
 |---|---|
 | `library-changed` | `LibraryPayload` |
+| `storage-changed` | `{state: idle\|running\|paused, done, total}` (measuring progress; sizes or removals may have changed) |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped"}` |
 | `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"gone"}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
@@ -283,12 +289,12 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * `hex_sources::normalize_title(&str) -> String`: stable merge key (lowercase, no trademark signs, punctuation collapsed, leading "the" and
   trailing "... edition" dropped). The store uses it to fold the same game from several launchers into one tile, preferring `installed`.
 * Native ids: Steam appid; Epic `AppName`; EA offer id (`Origin.OFR.x.y`, else `content-<id>`); Riot `<product>.<patchline>` (`valorant.live`);
-  GOG `gameID`; Ubisoft install id; Battle.net uid (`prometheus`); Xbox package family name
-  (`Contoso.Racer_8wekyb3d8bbwe`).
+  GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`);
+  Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
   EA `origin2://game/launch/?offerIds=<offer>&autoDownload=1`; Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
-  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Battle.net `battlenet://CODE`; Xbox `explorer.exe shell:AppsFolder\<family>!<app id>`
-  (the app id is read again at every launch).
+  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`;
+  Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch).
 * Xbox (`xbox.rs` over `hex_platform::packages`, Windows, no administrator rights): packages of the per-user registry list, confirmed by
   `GetPackagesByPackageFamily`; files from `<drive>\XboxGames\<title>\Content` (`.GamingRoot` names the folder), else the package folder.
   A package is a game only with a `MicrosoftGame.config`, an entry in Gaming Services, `xboxservices.config` or an `ms-xbl-<title id>`
@@ -475,6 +481,16 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
 * **Pictures by title** (`hex-store/src/artlink.rs`): a game without a Steam id is searched on `store.steampowered.com/api/storesearch`. An exact
   normalised-title match is linked automatically (`art_links`, key `\u{1}<appid>` in the title map); otherwise the "Картинки игры" screen offers
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
+* **Play log** (`hex_store::playlog`): sessions live in `UserState.sessions` of `library.json`, at most 2000 per game (older ones are merged per day, then dropped; `playtimeSecs` is a counter of its own and
+  never changes by that). `open-sessions.json` in the profile's folder notes running games once a minute (`LaunchSink::checkpoint`); what a crash leaves there is recorded once at the next start, then the file goes.
+  A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
+  each count their own time. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
+  `play_history(tzOffsetMin) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
+  `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
+* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library }`; without `mode` the
+  last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} }`, worded by the UI (`wp.why.*`).
+  Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, `suggest_reset()` forgets that. Answers and refusals: `what-to-play.json` in the
+  profile's folder. Only cached data is read (HowLongToBeat only while it is switched on, genres from `appdetails`), never the network. Mocks of both: `ui/mockplay.js`.
 * **Stats**: `get_stats(tzOffsetMin, month?)` returns `monthly` (a `MonthView` for `YYYY-MM`, default the current month) and `months` (months
   with data plus the current one, newest first). The year-in-review parts are gone.
 

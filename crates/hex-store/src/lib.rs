@@ -6,21 +6,25 @@
 pub mod artlink;
 pub mod components;
 pub mod custom;
+pub mod diskuse;
 pub mod enhance;
 mod error;
 pub mod group;
 pub mod heroes;
 pub mod images;
+pub mod itchart;
 pub mod launch;
 pub mod logo;
 pub mod overrides;
 pub mod persist;
+pub mod playlog;
 pub mod playnite;
 pub mod procs;
 pub mod quit;
 pub mod squareart;
 pub mod steamart;
 mod store;
+pub mod suggest;
 pub mod sysdir;
 
 pub use error::StoreError;

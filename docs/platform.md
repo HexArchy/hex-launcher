@@ -50,10 +50,11 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 | Steam | ✓ registry | ✓ native / Flatpak / Snap roots; Proton games are normal Steam games | ✓ `~/.local/share/Steam` | ✓ `~/Library/Application Support/Steam` |
 | Epic | ✓ | via Heroic ✓ (legendary `installed.json`) | via Heroic ✓ | ✓ Epic Games Launcher manifests, and Heroic |
 | GOG | ✓ | via Heroic ✓ (gogdl) | via Heroic ✓ | via Heroic ✓ (GOG Galaxy's own SQLite library is not read) |
-| Amazon | — | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
+| Amazon | ✓ | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |
-| Battle.net, EA app, Ubisoft Connect | ✓ | via Lutris (Wine) | — | — |
+| Battle.net, EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | — | — |
 | Xbox app, PC Game Pass, Microsoft Store games | ✓ | — | — | — |
+| itch.io app | ✓ `butler.db` | ✓ native / Flatpak | ✓ (Desktop Mode) | ✓ |
 | Riot | ✓ | — (Vanguard does not run on Linux) | — | — |
 | Hydra, Playnite import | ✓ | — | — | — |
 | CrossOver / Whisky bottles | — | — | — | ✓ |
@@ -67,6 +68,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 | Store sign-ins (secrets) | DPAPI ✓ | Secret Service ✓ (GNOME Keyring, KWallet 6, KeePassXC) | ◐ KWallet in Desktop Mode; Game Mode may have no unlocked wallet, then sign-in asks again | Keychain ✓ |
 | Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open` | ✓ | ✓ `open` |
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
+| Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | Per-game HDR / resolution | ✓ | — (no common API) | — (gamescope handles it per game) | — (no public HDR switch) |
 | Haptics, DualSense / DS4 | ✓ HID | ✓ `/dev/hidraw` (needs Steam's udev rules) | ◐ external pads only; built-in controls go through Steam Input | ✓ hidapi (IOKit) |
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |

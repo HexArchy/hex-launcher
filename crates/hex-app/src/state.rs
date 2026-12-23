@@ -86,6 +86,7 @@ fn rerun_if_asked(app: &AppHandle) {
 struct Sink {
     app: AppHandle,
     store: Arc<Mutex<Store>>,
+    open: hex_store::playlog::OpenSessions,
 }
 
 impl LaunchSink for Sink {
@@ -106,6 +107,9 @@ impl LaunchSink for Sink {
         let _ = crate::commands::emit_library_changed(&self.app);
         crate::trophies::on_session_end(&self.app, game_id);
     }
+    fn checkpoint(&self, game_id: &str, open: Option<Session>) {
+        self.open.set(game_id, open);
+    }
 }
 
 /// Dry run never sees any process, so tracking ends quickly with "stopped".
@@ -122,7 +126,16 @@ impl AppState {
         let base = Paths::default_root();
         let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
         start_library_flusher(&store);
-        let sink = Arc::new(Sink { app: app.clone(), store: store.clone() });
+        // a crash or a power cut while a game ran left its session in the journal
+        let open = {
+            let mut st = store.lock().map_err(|_| "store lock")?;
+            let open = hex_store::playlog::OpenSessions::new(&st.paths().root);
+            for (id, s) in open.recover(&mut st) {
+                crate::diag::note(&format!("game {id}: session {} s recovered after an unclean exit", s.secs));
+            }
+            open
+        };
+        let sink = Arc::new(Sink { app: app.clone(), store: store.clone(), open });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
         let dry_run = crate::devenv::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
         let launch = Arc::new(if dry_run {

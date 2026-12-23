@@ -41,7 +41,13 @@ export function createRow({ onPick, onActivate, onMenu }) {
   function setEntries(list, f, { keep = false } = {}) {
     entries = list;
     if (!keep) { nodes.clear(); newTrack(); }   // a new track: no slide from the old position
-    else { for (const [i, n] of [...nodes]) { if (!entries[i] || n.dataset.id !== entries[i].id || (n.dataset.sq || '') !== ((entries[i].game && entries[i].game.square) || '')) { n.remove(); nodes.delete(i); } } }
+    else {
+      const byId = new Map([...nodes.values()].map((n) => [n.dataset.id, n]));   // a moved game takes its tile along, so it slides instead of being redrawn
+      nodes.clear();
+      entries.forEach((e, i) => { const n = byId.get(e.id); if (n) { byId.delete(e.id); n.dataset.i = i; nodes.set(i, n); } });
+      for (const n of byId.values()) n.remove();
+      for (const [i, n] of [...nodes]) { if (!entries[i] || n.dataset.id !== entries[i].id || (n.dataset.sq || '') !== ((entries[i].game && entries[i].game.square) || '')) { n.remove(); nodes.delete(i); } }
+    }
     layout(f);
   }
 

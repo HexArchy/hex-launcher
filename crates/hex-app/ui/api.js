@@ -180,7 +180,19 @@ export const api = {
   setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
   gameUninstall: (id) => call('game_uninstall', { id }),
+  // disk space (src/storage.rs)
+  storageOverview: () => call('storage_overview'),
+  storageMeasure: (force) => call('storage_measure', { force: !!force }),
+  storageCancel: () => call('storage_cancel'),
+  storageRemove: (id) => call('storage_remove', { id }),
+  storageRoom: (source, need) => call('storage_room', { source, need }),
   getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
+  playHistory: () => call('play_history', { tzOffsetMin: -new Date().getTimezoneOffset() }),
+  // `ask` = { minutes, mode } or null for the last answers
+  suggestGames: (ask, lang) => call('suggest_games', { minutes: ask ? ask.minutes : null, mode: ask ? ask.mode : null, lang }),
+  suggestRefuse: (id) => call('suggest_refuse', { id }),
+  suggestReset: () => call('suggest_reset'),
+  gameSessions: (id) => call('game_sessions', { id }),
   getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
@@ -256,6 +268,10 @@ export const api = {
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
 export async function onLibraryChanged(fn) {
   return (await getBackend()).listen('library-changed', (e) => fn(e.payload));
+}
+/** Subscribe to `storage-changed` (payload: the measuring progress; sizes or removals may have changed too). */
+export async function onStorageChanged(fn) {
+  return (await getBackend()).listen('storage-changed', (e) => fn(e.payload));
 }
 /** Subscribe to `genres-updated` (the background fetch of Steam genres stored something new). */
 export async function onGenresUpdated(fn) {
