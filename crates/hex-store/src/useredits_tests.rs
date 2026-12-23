@@ -300,3 +300,41 @@ fn games_of_an_added_folder_take_the_look_of_their_tile_and_leave_it_whole_when_
     assert_eq!(l.st.remove_custom_many(&[id]).unwrap(), 1);
     assert_eq!((name(&l.st, "steam:1"), files(&l)), ("Rip/Doom".into(), 1));
 }
+
+#[test]
+fn a_backup_adds_what_is_missing_to_all_copies_and_its_pictures_once() {
+    let mut a = lib("back-a");
+    a.st.set_user_title("steam:1", Some("Old")).unwrap();
+    set(&mut a.st, "steam:1", EditField::Cover);
+    let (edits, from) = a.st.export_edits().unwrap();
+    let data = |f: &str| std::fs::read(from.get(f)?).ok();
+    let mut b = lib("back-b");
+    b.st.set_user_title("epic:d", Some("New")).unwrap();
+    b.st.restore_edits(&edits, false, &data).unwrap();
+    assert_eq!((name(&b.st, "steam:1"), shown(&b.st, "steam:1").edited.len(), files(&b)), ("New/Doom".into(), 2, 1));
+    assert_eq!(b.st.lib.user_edits["steam:1"], b.st.lib.user_edits["epic:d"]);
+    b.st.restore_edits(&edits, true, &|_| None).unwrap();
+    assert_eq!((name(&b.st, "epic:d"), shown(&b.st, "steam:1").edited.len()), ("Old/Doom".into(), 2), "a picture that cannot be had leaves the present one");
+}
+
+#[test]
+fn icon_files_of_windows_and_macos_are_read_on_every_system() {
+    let mut ico = Vec::new();
+    image::RgbaImage::new(48, 48).write_to(&mut Cursor::new(&mut ico), ImageFormat::Ico).unwrap();
+    let icns = |parts: &[&[u8]]| {
+        let mut b = b"icns\0\0\0\0".to_vec();
+        for p in parts {
+            b.extend(b"ic07");
+            b.extend((p.len() as u32 + 8).to_be_bytes());
+            b.extend(*p);
+        }
+        b
+    };
+    let (small, big) = (png(32, 32), png(200, 200));
+    let size = |b: &[u8]| prepare_picture(EditField::Icon, b).map(|p| (p.width, p.height, p.ext));
+    assert_eq!(size(&ico).unwrap(), (48, 48, "png"));
+    assert_eq!(size(&icns(&[b"old", &small, &big, &small])).unwrap(), (200, 200, "png"));
+    for bad in [icns(&[]), icns(&[b"old"]), b"icns".to_vec(), b"icns\0\0\0\0ic07\0\0\0\0abc".to_vec(), b"icns\0\0\0\0ic07\xff\xff\xff\xff".to_vec()] {
+        assert_eq!(error(size(&bad)), "not-image");
+    }
+}

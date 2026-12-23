@@ -255,7 +255,7 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str, files: Files) -> Option<S
     let lbl = clean(filter);
     let kinds = match files {
         Files::Games => "*.exe;*.lnk;*.url",
-        Files::Pictures => "*.png;*.jpg;*.jpeg",
+        Files::Pictures => "*.png;*.jpg;*.jpeg;*.ico;*.icns",
     };
     for part in [lbl.as_str(), kinds, "All files (*.*)", "*.*"] {
         f.extend(part.encode_utf16());
@@ -288,7 +288,7 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str, files: Files) -> Option<S
 fn open_dialog(_: isize, title: &str, _: &str, files: Files) -> Option<String> {
     let choose = match files {
         Files::Games => "set f to choose file with prompt (item 1 of argv) default location (POSIX file \"/Applications\") of type {\"com.apple.application-bundle\", \"public.unix-executable\", \"com.microsoft.windows-executable\", \"public.item\"}",
-        Files::Pictures => "set f to choose file with prompt (item 1 of argv) of type {\"public.png\", \"public.jpeg\"}",
+        Files::Pictures => "set f to choose file with prompt (item 1 of argv) of type {\"public.png\", \"public.jpeg\", \"com.apple.icns\", \"com.microsoft.ico\"}",
     };
     let out = std::process::Command::new("/usr/bin/osascript")
         .args(["-e", "on run argv", "-e", choose, "-e", "return POSIX path of f", "-e", "end run", &title.replace('\0', " ")])
@@ -301,8 +301,13 @@ fn open_dialog(_: isize, title: &str, _: &str, files: Files) -> Option<String> {
     (!p.is_empty()).then_some(p)
 }
 #[cfg(not(any(windows, target_os = "macos")))]
-fn open_dialog(_: isize, _: &str, _: &str, _: Files) -> Option<String> {
-    None
+fn open_dialog(_: isize, title: &str, filter: &str, files: Files) -> Option<String> {
+    let kinds = match files {
+        Files::Games => "*",
+        Files::Pictures => "*.png *.jpg *.jpeg *.ico *.icns *.PNG *.JPG *.JPEG",
+    };
+    let clean = |s: &str| s.replace(['\0', '|'], " ");
+    crate::folderpick::pick_file(&clean(title), &clean(filter), kinds).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Rename a custom game and/or point it at another file.

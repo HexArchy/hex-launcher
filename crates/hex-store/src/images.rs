@@ -45,6 +45,21 @@ pub fn decode_bytes(bytes: &[u8]) -> image::ImageResult<image::DynamicImage> {
     ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?.lim().decode()
 }
 
+/// A picture to carry inside another file: as it is when it is small, else as a JPEG of the same size. `None`: not a picture.
+pub fn compact(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    const SMALL: usize = 1536 * 1024;
+    let img = decode_bytes(&bytes).ok()?;
+    if bytes.len() <= SMALL {
+        return Some(bytes);
+    }
+    if img.color().has_alpha() && img.to_rgba8().pixels().any(|p| p.0[3] < 255) {
+        return Some(bytes); // a logo: a JPEG would fill what is see-through
+    }
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88).encode_image(&img.to_rgb8()).ok()?;
+    Some(if out.len() < bytes.len() { out } else { bytes })
+}
+
 fn newer_or_equal(dest: &Path, src: &Path) -> bool {
     match (fs::metadata(dest).and_then(|m| m.modified()), fs::metadata(src).and_then(|m| m.modified())) {
         (Ok(d), Ok(s)) => d >= s,

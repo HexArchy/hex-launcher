@@ -170,9 +170,26 @@ fn code(c: &str) -> StoreError {
     StoreError::Other(c.into())
 }
 
+/// The largest PNG inside a macOS `.icns`. Entries of older formats are passed over.
+fn png_of_icns(b: &[u8]) -> Option<&[u8]> {
+    let mut rest = b.strip_prefix(b"icns")?.get(4..)?;
+    let mut best: Option<&[u8]> = None;
+    while let Some(len) = rest.get(4..8) {
+        let len = u32::from_be_bytes(len.try_into().ok()?) as usize;
+        let data = rest.get(8..len)?;
+        if data.starts_with(b"\x89PNG") && best.is_none_or(|x| data.len() > x.len()) {
+            best = Some(data);
+        }
+        rest = &rest[len..];
+    }
+    best
+}
+
+/// PNG, JPEG, and the icon files of Windows and macOS: whichever system they were made on.
 fn decode(bytes: &[u8]) -> Result<DynamicImage, StoreError> {
+    let bytes = if bytes.starts_with(b"icns") { png_of_icns(bytes).ok_or_else(|| code("not-image"))? } else { bytes };
     let r = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| code("not-image"))?;
-    if !matches!(r.format(), Some(ImageFormat::Png | ImageFormat::Jpeg)) {
+    if !matches!(r.format(), Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Ico)) {
         return Err(code("not-image"));
     }
     let bad = |e: image::ImageError| code(if matches!(e, image::ImageError::Limits(_)) { "too-big" } else { "not-image" });
@@ -401,6 +418,85 @@ impl Store {
         let size = r.into_dimensions().map_err(|_| code("not-image"))?;
         let p = self.write_picture(id, EditField::Hero, &bytes, ext, size)?;
         self.use_picture(&ids, EditField::Hero, p)
+    }
+
+    /// The edits for a backup, as JSON by copy id, and the picture files they name.
+    pub fn export_edits(&self) -> Result<(serde_json::Value, BTreeMap<String, PathBuf>), StoreError> {
+        let dir = self.user_art();
+        let files = self.lib.user_edits.values().flat_map(UserEdit::pictures).map(|p| (p.file.clone(), dir.join(&p.file))).collect();
+        Ok((serde_json::to_value(&self.lib.user_edits)?, files))
+    }
+
+    /// Is this one of the user's pictures here?
+    pub fn has_user_picture(&self, file: &str) -> bool {
+        is_bare(file) && self.user_art().join(file).is_file()
+    }
+
+    /// Puts edits of a backup back. Adding keeps every field that is set here; replacing leaves a field alone only when its picture
+    /// is neither in `useart/` nor in the backup (`data`, by file name). Files no edit names any more stay, because an automatic
+    /// backup only names them: see [`Store::sweep_user_art`].
+    pub fn restore_edits(&mut self, edits: &serde_json::Value, replace: bool, data: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<(), StoreError> {
+        let old = self.lib.user_edits.clone();
+        let mut here: HashMap<String, Option<Picture>> = HashMap::new();
+        let mut new = UserEdits::new();
+        for (id, mut e) in lenient(edits)?.into_iter().filter(|(id, _)| crate::libdata::good_id(id)) {
+            e.title = e.title.and_then(|t| custom_title(&t).ok());
+            for f in EditField::ALL {
+                let Some(slot) = e.slot(f) else { continue };
+                let Some(p) = slot.take() else { continue };
+                // several copies name one file: it is written once
+                *slot = here
+                    .entry(p.file.clone())
+                    .or_insert_with(|| {
+                        if self.has_user_picture(&p.file) {
+                            return Some(p);
+                        }
+                        let pic = prepare_picture(f, &data(&p.file)?).ok()?;
+                        self.write_picture(&id, f, &pic.bytes, pic.ext, (pic.width, pic.height)).ok()
+                    })
+                    .clone();
+                if replace && slot.is_none() {
+                    *slot = old.get(&id).cloned().and_then(|mut o| o.slot(f)?.take());
+                }
+            }
+            if !e.is_blank() {
+                new.insert(id, e);
+            }
+        }
+        if !replace {
+            // what is here is newer than all of the file; copies that share an edit go on sharing it
+            let top = new.values().map(|e| e.n).max().unwrap_or(0);
+            let mut sets: BTreeMap<u64, UserEdit> = BTreeMap::new();
+            for (id, e) in &old {
+                let s = sets.entry(e.n).or_insert_with(|| e.clone());
+                if let Some(o) = new.get(id) {
+                    s.fill_from(o);
+                }
+            }
+            for (id, e) in &old {
+                let mut s = sets[&e.n].clone();
+                s.n = e.n.saturating_add(top);
+                new.insert(id.clone(), s);
+            }
+        }
+        self.lib.user_edits = new;
+        self.rev += 1;
+        if let Err(e) = self.save_library() {
+            self.lib.user_edits = old;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// Removes pictures that neither an edit nor `keep` names: what restores left behind.
+    pub fn sweep_user_art(&self, keep: &BTreeSet<String>) {
+        let used: BTreeSet<&String> = self.lib.user_edits.values().flat_map(UserEdit::pictures).map(|p| &p.file).collect();
+        for f in std::fs::read_dir(self.user_art()).into_iter().flatten().flatten() {
+            let name = f.file_name().to_string_lossy().into_owned();
+            if is_bare(&name) && !used.contains(&name) && !keep.contains(&name) {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
     }
 
     /// The tile as it is shown: [`make_tile`] with the user's name and pictures over it.
