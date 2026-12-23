@@ -13,7 +13,17 @@ const FAR = 30;                             // how far out the facets start, in 
 const OUT = 'cubic-bezier(.16, .84, .3, 1)', GLIDE = 'cubic-bezier(.6, 0, .2, 1)';
 
 /** `still`: design-time, the picture at that millisecond. */
-export function playOpening(wizard, { sound = true, still = null } = {}) {
+export function playOpening(wizard, about = {}) {
+  try { begin(wizard, about); } catch (e) {
+    // an old WebView without one of the calls below: the setup behind the picture must be reachable all the same
+    console.warn('opening', e);
+    state.opening = null;
+    wizard.classList.remove('opening');
+    for (const el of document.querySelectorAll('.op')) el.remove();
+  }
+}
+
+function begin(wizard, { sound = true, still = null }) {
   if (document.documentElement.classList.contains('reduce-motion')) return;
   const white = facetMark('white'), colour = facetMark('colour');
   const mark = h('div', { class: 'op-mark' }, white, colour);
@@ -62,9 +72,11 @@ export function playOpening(wizard, { sound = true, still = null } = {}) {
 
   let audio = null;
   if (sound) {
-    audio = new Audio('media/opening.mp3');
-    audio.volume = 0.7;
-    audio.play().catch(() => {});   // no device, not allowed: the picture does not mind
+    try {   // no device, no decoder, not allowed: the picture does not mind
+      audio = new Audio('media/opening.mp3');
+      audio.volume = 0.7;
+      audio.play()?.catch(() => {});
+    } catch { audio = null; }
   }
   let over = false;
   const done = () => {

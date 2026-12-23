@@ -127,7 +127,7 @@ async function boot() {
     const [m, mode] = await Promise.all([import('./parts/opening.js'), api.getLaunchMode().catch(() => null)]);
     m.playOpening($('wizard'), { sound: !(mode && mode.noSound), still: still && still[1] ? +still[1] : null });
   };
-  if (firstStart) { set({ overlay: 'wizard' }); await wizard.ready(); open(); }
+  if (firstStart) { set({ overlay: 'wizard' }); await wizard.ready(); open().catch((e) => console.warn('opening', e)); }
   syncScreen();
   api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
