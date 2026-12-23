@@ -44,6 +44,7 @@ mod steamswitch;
 mod storage;
 mod suggest;
 mod sync;
+mod syncfolder;
 mod sysmod;
 mod trophies;
 mod updater;

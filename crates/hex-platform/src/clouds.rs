@@ -56,6 +56,10 @@ pub trait CloudFolders: Send + Sync {
     }
     /// The best one for this OS first.
     fn find(&self) -> Vec<CloudFolder>;
+    /// May Hex look into the found folders before the user chose one? macOS would ask the user for permission.
+    fn may_look(&self) -> bool {
+        true
+    }
     /// Never downloads and never waits for one.
     fn state(&self, file: &Path) -> FileState {
         state_of(file)
