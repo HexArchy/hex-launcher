@@ -102,7 +102,7 @@ async function askDownloads(a, s) {
   lists.set(k, items);
   for (const d of items) tell(d, before.find((x) => x.id === d.id));
   for (const d of before) if (!items.some((x) => x.id === d.id)) told.delete(d.id);
-  if (!items.some(isMoving)) watched.delete(k);
+  if (items.some(isMoving)) watched.add(k);
   if (items.some((d) => { const was = before.find((x) => x.id === d.id); return d.state === 'done' && was && was.state !== 'done'; })) refreshContent(a.id);   // installed, updated or moved
 }
 
@@ -114,9 +114,10 @@ async function tick() {
   try {
     for (const k of [...watched]) {
       const [id, sid] = k.split('/'), a = addonById(id), s = storeDef(a, sid);
-      if (!can(s, 'progress')) { watched.delete(k); lists.delete(k); continue; }
+      watched.delete(k);   // before the question: an action that adds the store while the answer is on its way keeps it watched
+      if (!can(s, 'progress')) { lists.delete(k); continue; }
       try { await askDownloads(a, s); }
-      catch (e) { watched.delete(k); lists.delete(k); console.warn('addon', id, 'store.downloads', e && e.message); }   // asked again after the next action or refresh
+      catch (e) { lists.delete(k); console.warn('addon', id, 'store.downloads', e && e.message); }   // asked again after the next action or refresh
     }
     publish();
   } finally { asking = false; }
