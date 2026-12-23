@@ -97,6 +97,9 @@ fn run_refresh(app: &AppHandle) -> Option<DropReport> {
     for d in &report.wish_free {
         crate::sysmod::announce(app, "free", &d.key, &d.title, "");
     }
+    for (key, title) in &report.released {
+        crate::sysmod::announce(app, "release", key, title, "");
+    }
     let hits: Vec<_> = report.wish_free.iter().chain(report.drops.iter().filter(|d| d.target)).collect();
     if !hits.is_empty() {
         let _ = app.emit("shop-target-hit", hits);

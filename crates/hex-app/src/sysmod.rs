@@ -106,6 +106,8 @@ pub fn toast_text(ru: bool, kind: &str, title: &str, body: &str) -> (String, Str
         ("price", false) => ("Price target reached".into(), format!("{title}: {body}")),
         ("free", true) => ("Бесплатная игра".into(), title.to_string()),
         ("free", false) => ("Free game".into(), title.to_string()),
+        ("release", true) => ("Игра из желаемого вышла".into(), title.to_string()),
+        ("release", false) => ("A wished game is out".into(), title.to_string()),
         ("found", true) => ("Найдены новые игры".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
         ("found", false) => ("New games found".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
         ("folder", true) => ("Новые игры в вашей папке".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),

@@ -5,14 +5,14 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { t, lang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
-import { priceLine, dateText } from '../parts/priceline.js';
+import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 import { state, subscribe, gameById } from '../state.js';
 import { createViewer } from '../parts/viewer.js';
 import { openMedia, mediaCard } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
-import { openGameTrophies, openManage } from '../open.js';
+import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
@@ -26,7 +26,7 @@ const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
 const memo = new Map();   // `${kind}|${id}|${lang}` -> { p: Promise, at }; the backend has the disk cache, this saves round trips
 // what changes while the app runs is asked again after a while
-const LIVE_MS = { mine: 120000, friends: 120000 };
+const LIVE_MS = { mine: 120000, friends: 120000, news: 6 * 3600000 };
 const MEMO_MAX = 160;   // the oldest go first
 function once(kind, id, fn) {
   const k = `${kind}|${id}|${storeLang()}`;
@@ -41,7 +41,7 @@ function once(kind, id, fn) {
 
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['fix', 'price', 'about', 'trailers', 'shots', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['fix', 'price', 'about', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -380,11 +380,22 @@ export function createDetails({ onUp, onOpenItem = null }) {
     loadOptional(game, my);
   }
 
+  // the latest official update notes, only for games of the library; the card opens them all
+  function fillNews(posts, id) {
+    const s = by.news;
+    clearSec(s);
+    const p = posts && posts[0];
+    if (!p) return;
+    s.el.append(heading(t('news.title')), register(s, card('pnews', h('span', { class: 'pfl' }, dateYearText(p.at)), h('b', { class: 'pfv' }, p.title), p.lead ? h('span', { class: 'pnews-l' }, p.lead) : null),
+      () => openPatchNotes(id, posts)));
+  }
+
   // PCGamingWiki, time to beat, own screenshots, trophies, friends: asked after the page is up; a failure stays silent
   function loadOptional(game, my) {
     const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
     if (game.source === 'steam' || /^steam:/.test(game.id)) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my);
+    if (gameById(game.id)) run('news', api.getGameNews, (posts) => fillNews(posts, game.id));
     run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
     run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
     run('mine', api.mediaGame, fillMine);

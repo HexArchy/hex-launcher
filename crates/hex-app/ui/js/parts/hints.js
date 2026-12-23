@@ -36,6 +36,7 @@ export function currentHints() {
   if (state.overlay === 'storage') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'media') return mediaHints();
+  if (state.overlay === 'patchnotes') return [['move', 'news.hint'], ...[['.pn-end .cbtn', 'news.steam'], ['.pn-nav .next', 'news.older'], ['.pn-nav .vbtn', 'news.newer']].filter(([s]) => document.querySelector(s + '.focus')).slice(0, 1).map(([, k]) => ['accept', k]), ['back', 'hint.back']];
   if (state.overlay === 'gametro') return [['accept', 'hint.open'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
   if (state.overlay === 'friends' && document.querySelector('#friends .fr-panel.sub')) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.actions'], ['back', 'hint.close']];

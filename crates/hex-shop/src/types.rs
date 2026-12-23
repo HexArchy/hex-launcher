@@ -91,6 +91,9 @@ pub struct StoreItem {
     pub coming_soon: bool,
     #[serde(default)]
     pub release_at: Option<i64>,
+    /// How exact `release_at` is for a game that is not out: `day` | `month` | `quarter` | `year` (Steam gives the last day of the span).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_by: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -487,6 +490,9 @@ pub struct DropReport {
     #[serde(default)]
     pub wish_free: Vec<DropInfo>,
     pub new_free: Vec<String>,
+    /// Wishlist games that came out: (key, title), told once.
+    #[serde(default)]
+    pub released: Vec<(String, String)>,
     pub badge: bool,
 }
 
@@ -709,6 +715,9 @@ pub struct GameInfo {
     pub release_at: Option<i64>,
     /// "Скоро выйдет" or a custom message when there is no date.
     pub release_text: Option<String>,
+    /// See `StoreItem::release_by`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_by: Option<String>,
     pub coming_soon: bool,
     pub ru: RuSupport,
     /// Names of the interface languages (max 12).

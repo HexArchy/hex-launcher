@@ -149,6 +149,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'downloads') return v.downloads.command(cmd);
     if (state.overlay === 'media') return v.media.command(cmd);
     if (state.overlay === 'gametro') return v.gametro.command(cmd);
+    if (state.overlay === 'patchnotes') return v.patchnotes.command(cmd);
     if (state.overlay === 'friends') return v.friends.command(cmd);
     if (state.overlay === 'manage') return v.manage.command(cmd);
     if (state.overlay === 'artpick') return v.artpick.command(cmd);

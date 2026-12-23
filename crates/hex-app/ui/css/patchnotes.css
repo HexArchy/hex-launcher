@@ -1,0 +1,36 @@
+/* Update notes: the card on a game's second screen, and the page that shows a whole post. */
+.pcard.pnews { width: calc(1180 * var(--u)); max-width: 100%; padding: calc(32 * var(--u)) calc(38 * var(--u)); background: rgba(255, 255, 255, .11); display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
+.pnews .pnews-l { font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, max(.84, var(--dim))); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+.patchnotes .pn-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; opacity: .7; }
+.patchnotes .pn-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 10, 14, .45) 0, rgba(8, 10, 14, .86) calc(560 * var(--u)), rgba(8, 10, 14, .94) 100%); }
+.pn-game { position: absolute; left: calc(230 * var(--u)); right: calc(480 * var(--u)); top: calc(66 * var(--u)); font-weight: 400; font-size: calc(36 * var(--ut)); line-height: calc(60 * var(--u)); color: rgba(255, 255, 255, max(.84, var(--dim))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
+.pn-nav { position: absolute; right: calc(230 * var(--u)); top: calc(48 * var(--u)); display: flex; gap: calc(24 * var(--u)); }
+.pn-nav[hidden] { display: none; }
+.pn-scroll { position: absolute; left: 0; right: 0; top: calc(180 * var(--u)); bottom: calc(100 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(50 * var(--u)), #000 calc(100% - 60 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(50 * var(--u)), #000 calc(100% - 60 * var(--u)), transparent); }
+.pn-scroll::-webkit-scrollbar { display: none; }
+.pn-post { max-width: calc(1500 * var(--u)); margin-left: calc(230 * var(--u)); margin-right: calc(230 * var(--u)); padding: calc(110 * var(--u)) 0 calc(150 * var(--u)); font-size: calc(36 * var(--ut)); font-weight: 400; line-height: 1.5; color: rgba(255, 255, 255, max(.92, var(--dim))); overflow-wrap: anywhere; }
+.pn-date { font-size: calc(32 * var(--ut)); color: rgba(255, 255, 255, max(.78, var(--dim))); }
+.pn-post h1 { font-size: calc(64 * var(--u)); font-weight: 400; line-height: 1.22; color: #fff; margin: calc(10 * var(--u)) 0 calc(48 * var(--u)); text-shadow: var(--shadow-text); }
+.pn-post h2 { font-size: calc(46 * var(--ut)); font-weight: 600; line-height: 1.3; color: #fff; margin: calc(64 * var(--u)) 0 calc(20 * var(--u)); }
+.pn-post h3 { font-size: calc(38 * var(--ut)); font-weight: 600; line-height: 1.35; color: #fff; margin: calc(48 * var(--u)) 0 calc(16 * var(--u)); }
+.pn-post p, .pn-post blockquote { font-weight: 400; margin: 0 0 calc(24 * var(--u)); }
+.pn-post blockquote { padding-left: calc(32 * var(--u)); border-left: calc(4 * var(--u)) solid rgba(255, 255, 255, .34); }
+.pn-post img { display: block; max-width: 100%; max-height: calc(760 * var(--u)); border-radius: calc(26 * var(--u)); margin: calc(36 * var(--u)) 0; }
+.pn-list { list-style: none; margin: 0 0 calc(28 * var(--u)); padding: 0; }
+.pn-list li { display: flex; gap: calc(22 * var(--u)); padding: calc(7 * var(--u)) 0; }
+.pn-list li.d1 { padding-left: calc(50 * var(--u)); }
+.pn-list li.d2 { padding-left: calc(100 * var(--u)); }
+.pn-list i { flex: none; font-style: normal; min-width: calc(12 * var(--u)); }
+.pn-list i:empty { width: calc(10 * var(--u)); height: calc(10 * var(--u)); margin-top: .66em; min-width: 0; border-radius: 50%; background: rgba(255, 255, 255, .6); }
+.pn-list span { min-width: 0; }
+.pn-post table { width: 100%; border-collapse: collapse; margin: calc(20 * var(--u)) 0 calc(40 * var(--u)); font-size: calc(30 * var(--ut)); line-height: 1.35; }
+.pn-post th, .pn-post td { text-align: left; vertical-align: top; padding: calc(14 * var(--u)) calc(28 * var(--u)) calc(14 * var(--u)) 0; border-bottom: calc(2 * var(--u)) solid rgba(255, 255, 255, .16); }
+.pn-post th { font-weight: 600; color: #fff; }
+.pn-end { margin-top: calc(64 * var(--u)); padding-left: calc(8 * var(--u)); }
+.pn-end p { margin-left: calc(-8 * var(--u)); font-size: calc(30 * var(--ut)); color: rgba(255, 255, 255, max(.76, var(--dim))); }
+
+/* one quiet line under "Last played": the game got an update since */
+.psec .k .kn { display: block; font-style: normal; font-size: calc(28 * var(--ut)); font-weight: 400; line-height: 1.3; white-space: nowrap; color: rgba(255, 255, 255, max(.74, var(--dim))); text-shadow: var(--shadow-text); }
+.psec .k .kn[hidden] { display: none; }
