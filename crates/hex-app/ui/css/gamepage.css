@@ -6,6 +6,9 @@
   box-shadow: 0 calc(6 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, .4); }
 .ptile .pface { position: absolute; inset: 0; display: block; }
 .ptile img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+/* a small tile without art: the first letter (the full title stands next to it), not a cut word */
+.ptile .ph > span { display: none; }
+.ptile .ph:not(.has-glyph)::before { content: attr(data-i); font-size: calc(52 * var(--u)); }
 .ptile .ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; overflow-wrap: anywhere; padding: calc(2 * var(--u)); text-align: center; font-size: calc(28 * var(--u)); font-weight: 600; line-height: 1.1; overflow: hidden; }
 .ptitle { font-size: calc(48 * var(--u)); font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
 .page .gart { bottom: calc(740 * var(--u)); }
@@ -44,6 +47,9 @@
 .pscroll { position: absolute; left: 0; right: 0; top: calc(210 * var(--u)); bottom: 0; overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u))); }
 .pcontent { position: relative; padding: calc(30 * var(--u)) calc(230 * var(--u)) calc(200 * var(--u)); display: flex; flex-direction: column; gap: calc(76 * var(--u)); }
+.pnote span, .pnote small { display: block; }
+.pnote small { margin-top: calc(12 * var(--u)); font-size: calc(32 * var(--u)); }
+.pfix { width: auto; min-width: calc(360 * var(--u)); padding: 0 calc(48 * var(--u)); margin: calc(12 * var(--u)) calc(12 * var(--u)) calc(30 * var(--u)) 0; font-size: calc(34 * var(--u)); font-weight: 600; }
 .pnote { font-size: calc(40 * var(--u)); color: var(--text-dim); text-shadow: var(--shadow-text); padding-top: calc(30 * var(--u)); }
 .ph3 { font-size: calc(40 * var(--u)); font-weight: 600; margin-bottom: calc(26 * var(--u)); text-shadow: var(--shadow-text); }
 .pshort { font-size: calc(38 * var(--u)); font-weight: 400; line-height: 1.38; max-width: calc(1500 * var(--u)); text-shadow: var(--shadow-text); }
