@@ -7,7 +7,7 @@ import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts, copyDetectionReport } from '../actions.js';
 import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey, openSteamKeyHelp } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
-import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
+import { accountModel, runAccountAction, accountsSig, sortAccounts, usesStore } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { createBring } from '../parts/wizbring.js';
@@ -131,7 +131,8 @@ export function mountWizard(root) {
     },
 
     accounts() {
-      const list = sortAccounts(state.accounts.filter((a) => !draft.disabled.has(a.source)));
+      // a store few people use has no card here until there is a sign of it; Settings > Accounts has them all
+      const list = sortAccounts(state.accounts.filter((a) => !draft.disabled.has(a.source) && (!OPTIONAL_LAUNCHERS.includes(a.source) || usesStore(a))));
       const card = (a, i) => {
         const m = accountModel(a);
         const main = m.actions.find((x) => x.role === 'main');

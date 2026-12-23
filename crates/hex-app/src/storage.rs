@@ -196,7 +196,11 @@ fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens:
         return "none";
     }
     if manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some() {
-        return if crate::launchopts::asks_itself(g.source) { "direct" } else { "page" };
+        return match g.source {
+            s if crate::launchopts::asks_itself(s) => "direct",
+            s if crate::launchopts::own_uninstaller(s) => "setup",
+            _ => "page",
+        };
     }
     let can = *opens.entry(g.source).or_insert_with(|| sources.iter().any(|s| s.id() == g.source && s.open_launcher_cmd().is_ok()));
     if can {
@@ -437,7 +441,7 @@ fn watch_removal(app: &AppHandle, game: Game) {
     }
 }
 
-/// Hands one game to its launcher for removal; the user has confirmed it in Hex. Returns the way it was done: `direct`, `page` or `launcher`, or
+/// Hands one game to its launcher for removal; the user has confirmed it in Hex. Returns the way it was done: `direct`, `page`, `setup` (the game's own uninstaller) or `launcher`, or
 /// `hex` for an itch.io game Hex installed, which is gone then.
 #[tauri::command]
 pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static str> {
@@ -451,7 +455,7 @@ pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static st
         let how = if own { "hex" } else { remove_kind(&state.sources, &game, true, &mut HashMap::new()) };
         match how {
             "hex" => crate::itch::uninstall(&app, &id)?,
-            "direct" | "page" => crate::launchopts::game_uninstall(app.clone(), app.state(), id)?,
+            "direct" | "page" | "setup" => crate::launchopts::game_uninstall(app.clone(), app.state(), id)?,
             "launcher" => {
                 crate::prompts::expect(&app, game.source, Some(&game.id), crate::prompts::watch::Why::Uninstall);
                 crate::commands::open_client(&state, game.source)?;

@@ -125,6 +125,8 @@ pub trait Tool: Send + Sync {
     fn exe(&self) -> Option<PathBuf>;
     /// Downloads and checks it when it is not there yet.
     fn fetch(&self) -> Result<(), String>;
+    /// Nobody needs it any more. The next sign-in fetches it again.
+    fn remove(&self) {}
     fn start(&self, db: &Path) -> Result<Started, Fault>;
 }
 
@@ -178,6 +180,11 @@ impl Tool for Butler {
             Ok(())
         } else {
             Err(last.unwrap_or_else(|| "the download did not finish".into()))
+        }
+    }
+    fn remove(&self) {
+        if let Some((c, _)) = &self.parts {
+            let _ = c.remove();
         }
     }
     fn start(&self, db: &Path) -> Result<Started, Fault> {

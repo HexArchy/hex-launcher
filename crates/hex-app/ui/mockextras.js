@@ -93,8 +93,9 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       // games whose own pre-launcher takes a skip argument (REDprelauncher, Larian's launcher)
       const skipArg = !g.installDir ? null : /cyberpunk|witcher/i.test(g.title) ? '--launcher-skip' : /baldur/i.test(g.title) ? '--skip-launcher' : null;
       const exes = g.installDir ? [g.title.replace(/[^\w]/g, '') + '.exe', 'bin/' + g.title.replace(/[^\w]/g, '') + '64.exe', 'Launcher/start.exe'] : [];
-      return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', 'gog'].includes(g.source),
-        canUninstall: g.installed && UNINSTALLS.includes(g.source), manageOpensPage: !['steam', 'ubisoft', 'rockstar'].includes(g.source), skipArg, skipLauncher: !!o.skip };
+      const noGalaxy = location.hash.includes('&nogalaxy');   // GOG games from offline installers
+      return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', ...(noGalaxy ? [] : ['gog'])].includes(g.source),
+        canUninstall: g.installed && UNINSTALLS.includes(g.source), manageOpensPage: !['steam', 'ubisoft', 'rockstar'].includes(g.source), ownUninstaller: g.source === 'gog' && noGalaxy, skipArg, skipLauncher: !!o.skip };
     },
     set_launch_options: async ({ id, args, exe, skip }) => {
       if (!find(id)) throw 'unknown game';

@@ -308,10 +308,19 @@ pub(crate) fn asks_itself(s: Source) -> bool {
 pub(crate) fn manage_cmd(source: Source, native_id: &str, what: Manage) -> Option<LaunchCmd> {
     match (source, what) {
         (Source::Xbox, Manage::Uninstall) => hex_sources::xbox::uninstall_cmd(native_id),
+        // without Galaxy its links open nothing: the game's own uninstaller, and no file check
+        (Source::Gog, _) if !hex_sources::gog::GogSource::galaxy_installed() => match what {
+            Manage::Uninstall => hex_sources::gog::GogSource::uninstall_cmd(native_id),
+            Manage::Verify => None,
+        },
         (Source::Ubisoft, Manage::Uninstall) => hex_sources::ubisoft::uninstall_cmd(native_id),
         (Source::Rockstar, Manage::Uninstall) => hex_sources::rockstar::uninstall_cmd(native_id),
         _ => manage_uri(source, native_id, what).map(LaunchCmd::uri),
     }
+}
+
+pub(crate) fn own_uninstaller(source: Source) -> bool {
+    source == Source::Gog && !hex_sources::gog::GogSource::galaxy_installed()
 }
 
 #[derive(Debug, Serialize)]
@@ -327,6 +336,8 @@ pub struct LaunchInfo {
     pub can_uninstall: bool,
     /// The launcher opens the game's own page instead of doing it at once.
     pub manage_opens_page: bool,
+    /// The game's own uninstaller does it (a GOG game without Galaxy).
+    pub own_uninstaller: bool,
     /// The game has a pre-launcher that can be skipped with this argument, and arguments reach it.
     pub skip_arg: Option<String>,
     pub skip_launcher: bool,
@@ -359,9 +370,10 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             exe: o.exe,
             exes,
             args_direct: direct,
-            can_verify: g.installed && manage_uri(g.source, g.native_id(), Manage::Verify).is_some(),
+            can_verify: g.installed && manage_cmd(g.source, g.native_id(), Manage::Verify).is_some(),
             can_uninstall: g.installed && (uninstall || crate::itch::has(&app, &id)),
             manage_opens_page: !asks_itself(g.source),
+            own_uninstaller: uninstall && own_uninstaller(g.source),
         })
     })
     .await
