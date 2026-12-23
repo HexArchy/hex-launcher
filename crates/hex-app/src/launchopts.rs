@@ -237,6 +237,10 @@ fn pct(s: &str) -> String {
 /// The command to run for this game once the user's options are applied. Without a chosen exe, arguments reach Steam
 /// (`steam://run/<id>//<args>/`) and direct launches; launchers that start games through a URI cannot take them.
 pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
+    // Windows starts a packaged game by its app id: no other exe, and arguments would go to Explorer
+    if game.source == Source::Xbox {
+        return cmd;
+    }
     if let (Some(rel), Some(dir)) = (o.exe.as_deref(), game.install_dir.as_deref()) {
         if let Some(exe) = resolve_exe(dir, rel) {
             let cwd = exe.parent().map(|p| p.to_string_lossy().into_owned());
@@ -286,6 +290,14 @@ pub fn manage_uri(source: Source, native_id: &str, what: Manage) -> Option<Strin
     }
 }
 
+/// The command behind verify / uninstall: a launcher link, or the game's page in Windows settings for an Xbox / Store game.
+pub(crate) fn manage_cmd(source: Source, native_id: &str, what: Manage) -> Option<LaunchCmd> {
+    match (source, what) {
+        (Source::Xbox, Manage::Uninstall) => hex_sources::xbox::uninstall_cmd(native_id),
+        _ => manage_uri(source, native_id, what).map(LaunchCmd::uri),
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchInfo {
@@ -315,12 +327,15 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         let g = game_of(&state, &id)?;
         let o = state.launch_opts.get(&id).unwrap_or_default();
         // These start from their own file: no other exe to pick, no folder scan.
-        let own_file = matches!(g.source, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover);
+        let own_file =
+            matches!(g.source, Source::Custom | Source::Xbox | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover);
         let exes = g.install_dir.as_deref().filter(|d| d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = g.source == Source::Steam
             || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))
-            || matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. }));
-        let uninstall = manage_uri(g.source, g.native_id(), Manage::Uninstall).is_some();
+            // the Rockstar launcher gets the folder and Explorer the app id, not arguments for the game
+            || (!matches!(g.source, Source::Rockstar | Source::Xbox)
+                && matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. })));
+        let uninstall = manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some();
         let skip = g.install_dir.as_deref().filter(|_| direct && !own_file).and_then(skip_arg).map(str::to_string);
         Ok(LaunchInfo {
             skip_arg: skip,
@@ -360,8 +375,8 @@ fn manage(state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
     if !g.installed {
         return Err("game is not installed".into());
     }
-    let uri = manage_uri(g.source, g.native_id(), what).ok_or("this launcher has no such link")?;
-    state.launch.run_untracked(&LaunchCmd::uri(uri)).map_err(|e| e.to_string())
+    let cmd = manage_cmd(g.source, g.native_id(), what).ok_or("this launcher has no such link")?;
+    state.launch.run_untracked(&cmd).map_err(|e| e.to_string())
 }
 
 /// Asks the game's launcher to verify the game files.

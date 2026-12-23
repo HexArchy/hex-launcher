@@ -222,6 +222,23 @@ fn bin_object(r: &mut Rd, strings: Option<&[String]>, depth: usize) -> Result<Ve
 /// Parse Steam's binary `appinfo.vdf` (versions 39, 40, 41) into `appid -> AppMeta`.
 /// A damaged entry is skipped; a damaged header is an error.
 pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
+    let mut out = HashMap::new();
+    each_app(data, None, |appid, tree| {
+        if let Some(common) = tree.path(&["appinfo", "common"]) {
+            out.insert(appid, AppMeta { name: common.get_str("name").map(str::to_string), kind: common.get_str("type").map(str::to_string) });
+        }
+    })?;
+    Ok(out)
+}
+
+/// The `appinfo` tree of one app (`common`, `config`, `depots`); the others are skipped without being decoded.
+pub fn appinfo_entry(data: &[u8], appid: u32) -> Option<Vdf> {
+    let mut found = None;
+    each_app(data, Some(appid), |_, tree| found = tree.get("appinfo").cloned()).ok()?;
+    found
+}
+
+fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &Vdf)) -> Result<(), String> {
     let mut r = Rd { b: data, p: 0 };
     let magic = r.u32()?;
     if magic >> 8 != 0x075644 {
@@ -244,7 +261,6 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
         strings = Some(v);
     }
     let hdr = if version >= 0x28 { 60 } else { 40 };
-    let mut out = HashMap::new();
     while let Ok(appid) = r.u32() {
         if appid == 0 {
             break;
@@ -252,16 +268,17 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
         let Ok(size) = r.u32() else { break };
         let size = size as usize;
         let Ok(body) = r.take(size) else { break };
-        if size < hdr {
+        if size < hdr || only.is_some_and(|o| o != appid) {
             continue;
         }
         let mut br = Rd { b: &body[hdr..], p: 0 };
         let Ok(root) = bin_object(&mut br, strings.as_deref(), 0) else { continue };
-        let tree = Vdf::Obj(root);
-        let Some(common) = tree.path(&["appinfo", "common"]) else { continue };
-        out.insert(appid, AppMeta { name: common.get_str("name").map(str::to_string), kind: common.get_str("type").map(str::to_string) });
+        f(appid, &Vdf::Obj(root));
+        if only.is_some() {
+            break;
+        }
     }
-    Ok(out)
+    Ok(())
 }
 
 #[cfg(test)]

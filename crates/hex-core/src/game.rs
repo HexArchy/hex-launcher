@@ -99,6 +99,15 @@ pub struct UserState {
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
+/// One copy behind a tile that has several (see [`Game::copies`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyRef {
+    pub id: GameId,
+    pub source: Source,
+    pub installed: bool,
+}
+
 /// The merged game record sent to the UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +143,9 @@ pub struct Game {
     #[serde(default)]
     pub added_at: Option<i64>,
     pub exe_hint: Option<String>,
+    /// Every copy of a tile that has more than one, the one that starts (this record's id) first; left out otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<CopyRef>,
 }
 
 impl Game {
@@ -164,6 +176,7 @@ impl Game {
             collections: user.collections.clone(),
             added_at: None,
             exe_hint: scanned.exe_hint,
+            copies: Vec::new(),
         }
     }
 

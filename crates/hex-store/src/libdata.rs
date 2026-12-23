@@ -28,8 +28,8 @@ enum Rule {
     Imported,
     /// Games added by hand: title and definition.
     Custom,
-    /// One value as a whole; merging takes it only when there is none.
-    Whole,
+    /// Which copy starts, split and joined games. Merging adds the choices about games that have none here.
+    Copies,
 }
 
 const KEYS: &[(&str, Rule)] = &[
@@ -41,7 +41,7 @@ const KEYS: &[(&str, Rule)] = &[
     ("artLinks", Rule::Links),
     ("imported", Rule::Imported),
     ("firstSeen", Rule::Earliest),
-    ("copyRules", Rule::Whole),
+    ("copyRules", Rule::Copies),
 ];
 
 /// With this many sessions the play log may have been compacted (old ones merged or dropped, their time kept in the total).
@@ -57,7 +57,7 @@ const HOME: &str = "%USERPROFILE%";
 
 impl Here<'_> {
     /// The user's folder is written as a placeholder: the name in it is private and differs on another PC.
-    fn portable(&self, p: &str) -> String {
+    pub fn portable(&self, p: &str) -> String {
         match p.get(..self.home.len()) {
             Some(h) if !self.home.is_empty() && h.eq_ignore_ascii_case(&self.home) && p[h.len()..].starts_with(['\\', '/']) => {
                 format!("{HOME}{}", &p[h.len()..])
@@ -65,7 +65,7 @@ impl Here<'_> {
             _ => p.to_string(),
         }
     }
-    fn local(&self, p: &str) -> String {
+    pub fn local(&self, p: &str) -> String {
         match p.strip_prefix(HOME) {
             Some(rest) if !self.home.is_empty() => format!("{}{rest}", self.home),
             _ => p.to_string(),
@@ -122,6 +122,30 @@ pub fn scrub(v: &mut Value) {
     }
 }
 
+/// A place on this PC. Not a text that merely mentions one.
+fn is_path(v: &Value) -> bool {
+    let Some(b) = v.as_str().map(str::as_bytes) else { return false };
+    b.starts_with(b"\\\\")
+        || b.starts_with(b"file:")
+        || (b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/'))
+        || (b.starts_with(b"/") && b[1..].contains(&b'/'))
+}
+
+/// Removes fields that hold a path, at any depth: a path of one PC means nothing, or something else, on another.
+pub fn drop_paths(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            o.retain(|_, v| !is_path(v));
+            o.values_mut().for_each(drop_paths);
+        }
+        Value::Array(a) => {
+            a.retain(|v| !is_path(v));
+            a.iter_mut().for_each(drop_paths);
+        }
+        _ => {}
+    }
+}
+
 /// Text (launch arguments, a field name) that may be about a sign-in code or a password.
 pub fn secret_text(s: &str) -> bool {
     let s = s.to_ascii_lowercase();
@@ -135,7 +159,11 @@ pub fn export(lib: &Value, here: &Here) -> Value {
     for (key, rule) in KEYS {
         let Some(v) = lib.get(*key).filter(|v| !is_blank(v)) else { continue };
         let v = match rule {
-            Rule::User => Value::Object(v.as_object().into_iter().flatten().filter(|(_, u)| has_data(u)).map(|(k, u)| (k.clone(), u.clone())).collect()),
+            Rule::User => {
+                let mut v = Value::Object(v.as_object().into_iter().flatten().filter(|(_, u)| has_data(u)).map(|(k, u)| (k.clone(), u.clone())).collect());
+                drop_paths(&mut v);
+                v
+            }
             Rule::Imported => Value::Object(v.as_object().into_iter().flatten().map(|(k, g)| (k.clone(), imported_only(g))).collect()),
             Rule::Custom => {
                 let one = |id: &String, d: &Value| json!({ "title": lib["scanned"][id]["title"], "def": custom_def(d, &|p| here.portable(p)) });
@@ -187,7 +215,7 @@ fn custom_def(d: &Value, path: &dyn Fn(&str) -> String) -> Value {
 
 // ---- in
 
-pub(crate) fn good_id(id: &str) -> bool {
+pub fn good_id(id: &str) -> bool {
     id.len() <= 300 && id.split_once(':').is_some_and(|(a, b)| !a.is_empty() && !b.is_empty()) && !id.chars().any(char::is_control)
 }
 
@@ -233,7 +261,9 @@ pub fn restore(lib: &mut Value, part: &Value, replace: bool, here: &Here) -> usi
                         bad += 1;
                         continue;
                     };
-                    let mut u = u.clone();
+                    let mut u = Value::Object(u.clone());
+                    drop_paths(&mut u);
+                    let Value::Object(mut u) = u else { continue };
                     let mine: Vec<String> = names_of(u.get("collections")).iter().filter(|n| good_name(n)).map(|n| canonical(&mut names, n)).collect();
                     u.insert("collections".into(), json!(mine));
                     merge_user(slot(users, id), &u);
@@ -264,9 +294,11 @@ pub fn restore(lib: &mut Value, part: &Value, replace: bool, here: &Here) -> usi
                     }
                 }
             }
-            Rule::Whole => {
-                if top.get(*key).is_none_or(is_blank) {
-                    top.insert((*key).into(), new.clone());
+            Rule::Copies => {
+                // the store would read a wrong shape as "no rules" and lose the ones that are here
+                match new.as_object().filter(|_| serde_json::from_value::<crate::store::copies::CopyRules>(new.clone()).is_ok()) {
+                    Some(new) => merge_copies(slot(top, key), new),
+                    None => bad += 1,
                 }
             }
             Rule::Items => {
@@ -301,7 +333,21 @@ pub fn restore(lib: &mut Value, part: &Value, replace: bool, here: &Here) -> usi
             }
         }
     }
+    own_smart_names(top);
     bad
+}
+
+/// Ordinary and smart collections share one list of names; a smart one that met its name in the file gets a number.
+fn own_smart_names(top: &mut Obj) {
+    let mut taken: BTreeSet<String> = names_of(top.get("collections")).iter().map(|n| n.to_lowercase()).collect();
+    let items = top.get_mut("smartCollections").and_then(|v| v.get_mut("items")).and_then(Value::as_array_mut);
+    for it in items.into_iter().flatten() {
+        let Some(name) = it["name"].as_str().map(str::to_string) else { continue };
+        if !taken.insert(name.to_lowercase()) {
+            let free = (2..).map(|i| format!("{name} ({i})")).find(|n| taken.insert(n.to_lowercase()));
+            it["name"] = json!(free);
+        }
+    }
 }
 
 /// The name as the list already spells it; a new one is added.
@@ -342,8 +388,63 @@ fn clear(top: &mut Obj, key: &str, rule: Rule) {
             }
             top.insert(key.into(), json!({}));
         }
-        Rule::Whole => drop(top.remove(key)),
+        Rule::Copies => drop(top.remove(key)),
         Rule::Earliest | Rule::Imported => {}
+    }
+}
+
+/// What the user decided here about a game stays; choices about other games are added, older than the ones here.
+fn merge_copies(cur: &mut Obj, new: &Obj) {
+    let sides = |v: &Value| -> BTreeSet<String> { v.as_array().into_iter().flatten().flat_map(|s| names_of(Some(s))).collect() };
+    let joins = |o: &Obj| o.get("joined").and_then(Value::as_array).cloned().unwrap_or_default();
+    let ranks = |o: &Obj| -> Vec<(u64, String)> {
+        o.get("preferred").and_then(Value::as_object).into_iter().flatten().map(|(k, n)| (n.as_u64().unwrap_or(0), k.clone())).collect()
+    };
+    let (mut split, mut joined) = (names_of(cur.get("split")), joins(cur));
+    let shaped: BTreeSet<String> = split.iter().cloned().chain(joined.iter().flat_map(sides)).collect();
+    // the highest number is the newest choice
+    let old = ranks(cur);
+    let mut add: Vec<_> = ranks(new).into_iter().filter(|(_, id)| good_id(id) && !old.iter().any(|o| o.1 == *id)).collect();
+    add.sort();
+    let mut all = Obj::new();
+    for (i, (_, id)) in add.iter().enumerate() {
+        all.insert(id.clone(), (i as u64 + 1).into());
+    }
+    for (n, id) in old {
+        all.insert(id, n.saturating_add(add.len() as u64).into());
+    }
+    split.extend(names_of(new.get("split")).into_iter().filter(|id| good_id(id) && !shaped.contains(id)));
+    joined.extend(joins(new).into_iter().filter(|j| {
+        let ids = sides(j);
+        ids.iter().all(|id| good_id(id)) && ids.is_disjoint(&shaped)
+    }));
+    for (k, v) in new {
+        cur.entry(k.clone()).or_insert_with(|| v.clone());
+    }
+    cur.insert("preferred".into(), Value::Object(all));
+    cur.insert("split".into(), split.into());
+    cur.insert("joined".into(), joined.into());
+}
+
+/// `CopyRules::forget` on the JSON.
+fn forget_copy(rules: &mut Obj, id: &str) {
+    let drop_id = |v: &mut Value| {
+        if let Some(a) = v.as_array_mut() {
+            a.retain(|x| x != id);
+        }
+    };
+    if let Some(p) = rules.get_mut("preferred").and_then(Value::as_object_mut) {
+        p.remove(id);
+    }
+    if let Some(s) = rules.get_mut("split") {
+        drop_id(s);
+    }
+    if let Some(all) = rules.get_mut("joined").and_then(Value::as_array_mut) {
+        for sides in all.iter_mut().filter_map(Value::as_array_mut) {
+            sides.iter_mut().for_each(drop_id);
+            sides.retain(|s| !is_blank(s));
+        }
+        all.retain(|j| j.as_array().is_none_or(|j| j.len() > 1));
     }
 }
 
@@ -365,6 +466,9 @@ pub(crate) fn remove_custom(top: &mut Obj, id: &str) {
         if let Some(m) = top.get_mut(k).and_then(Value::as_object_mut) {
             m.remove(id);
         }
+    }
+    if let Some(r) = top.get_mut("copyRules").and_then(Value::as_object_mut) {
+        forget_copy(r, id);
     }
 }
 
@@ -608,6 +712,125 @@ mod tests {
         assert!(r["custom"].get("custom:bb").is_none() && r["scanned"].get("custom:bb").is_none());
         let e = effect(&now, &r);
         assert_eq!((e.games_losing, e.collections_removed, e.custom_removed), (2, 1, 1));
+    }
+
+    #[test]
+    fn smart_collections_keep_a_name_of_their_own() {
+        let mut l = json!({ "collections": ["short"], "smartCollections": { "version": 1, "items": [{ "id": "aa", "name": "Short", "rules": {} }] } });
+        restore(&mut l, &export(&lib(), &here()), false, &here());
+        let names: Vec<_> = l["smartCollections"]["items"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["Short (2)", "Short (3)"]);
+    }
+
+    #[test]
+    fn copy_rules_merge_per_game_and_the_choices_here_stay_the_newest() {
+        let rules = |v: Value| json!({ "copyRules": v });
+        let theirs = rules(json!({ "preferred": { "steam:1": 9, "steam:2": 7 }, "split": ["gog:3", "gog:4"],
+            "joined": [[["steam:5"], ["gog:5"]], [["steam:6"], ["gog:6"]]] }));
+        let part = export(&theirs, &here());
+        let mut a = json!({});
+        assert_eq!(restore(&mut a, &part, false, &here()), 0);
+        assert_eq!((&a["copyRules"]["split"], &a["copyRules"]["joined"]), (&theirs["copyRules"]["split"], &theirs["copyRules"]["joined"]));
+        let mut b = rules(json!({ "preferred": { "gog:1": 1, "steam:2": 2 }, "split": ["gog:6"], "joined": [[["gog:3"], ["epic:3"]]] }));
+        restore(&mut b, &part, false, &here());
+        let r = &b["copyRules"];
+        assert_eq!(r["preferred"], json!({ "steam:1": 1, "gog:1": 2, "steam:2": 3 }));
+        assert_eq!(r["split"], json!(["gog:6", "gog:4"]));
+        assert_eq!(r["joined"], json!([[["gog:3"], ["epic:3"]], [["steam:5"], ["gog:5"]]]));
+        restore(&mut b, &part, true, &here());
+        assert_eq!(b["copyRules"]["split"], theirs["copyRules"]["split"]);
+        let kept = b.clone();
+        assert_eq!(restore(&mut b, &rules(json!({ "split": 5 })), false, &here()), 1);
+        assert_eq!(b, kept);
+        // a game added by hand leaves the rules when it goes
+        let mut c = rules(json!({ "preferred": { "custom:x": 1 }, "split": ["custom:x"], "joined": [[["custom:x"], ["gog:5"]]] }));
+        remove_custom(c.as_object_mut().unwrap(), "custom:x");
+        assert_eq!(c["copyRules"], json!({ "preferred": {}, "split": [], "joined": [] }));
+    }
+
+    #[test]
+    fn a_path_in_a_field_nobody_knows_yet_stays_home_and_is_not_taken_from_a_file() {
+        let mut l = lib();
+        l["user"]["steam:1"]["pictures"] = json!({ "cover": "C:\\Users\\Ann\\x.png", "hero": "/home/ann/x.png", "focus": 3, "more": ["\\\\nas\\x.png", "ok"] });
+        l["user"]["steam:1"]["memo"] = "see C:\\x, and/or this".into();
+        let part = export(&l, &here());
+        assert_eq!(part["user"]["steam:1"]["pictures"], json!({ "focus": 3, "more": ["ok"] }));
+        assert_eq!(part["user"]["steam:1"]["memo"], l["user"]["steam:1"]["memo"]);
+        let mut into = json!({});
+        restore(&mut into, &json!({ "user": l["user"] }), false, &here());
+        assert_eq!(into["user"]["steam:1"]["pictures"], json!({ "focus": 3, "more": ["ok"] }));
+    }
+
+    #[test]
+    fn play_time_survives_the_real_compaction_in_both_directions() {
+        use hex_core::Session;
+        let max = crate::playlog::MAX_SESSIONS as i64;
+        // three short sessions a day (merged per day), then one a day for longer than the log holds (the oldest are dropped)
+        for (count, gap) in [(max + 1, 28_800), (max + 700, 86_400)] {
+            let full: Vec<Session> = (0..count).map(|i| Session { start: 1000 + i * gap, secs: 60 }).collect();
+            let mut short = full.clone();
+            crate::playlog::compact(&mut short);
+            assert!(short.len() < full.len());
+            let total = 60 * count as u64 + 500; // 500 s from an import
+            let user = |v: &[Session]| json!({ "user": { "steam:1": { "playtimeSecs": total, "sessions": v } } });
+            let (full, short) = (user(&full), user(&short));
+            for (now, file) in [(&short, &full), (&full, &short), (&short, &short)] {
+                let mut lib = now.clone();
+                assert_eq!(restore(&mut lib, &export(file, &here()), false, &here()), 0);
+                assert_eq!(lib["user"]["steam:1"]["playtimeSecs"], total);
+                // and after the log is cut again and the same file is added once more
+                let mut again: Vec<Session> = serde_json::from_value(lib["user"]["steam:1"]["sessions"].clone()).unwrap();
+                crate::playlog::compact(&mut again);
+                let mut lib = user(&again);
+                restore(&mut lib, &export(file, &here()), false, &here());
+                assert_eq!(lib["user"]["steam:1"]["playtimeSecs"], total);
+            }
+        }
+    }
+
+    /// Sync looks at this number to know that there is something to send.
+    #[test]
+    fn every_way_to_write_the_library_moves_the_change_count_and_keeps_unknown_keys() {
+        use crate::{playlog::OpenSessions, BatchChange, Paths, Store};
+        use hex_core::{ScannedGame, Session, Source};
+        let d = std::env::temp_dir().join(format!("hex-test-changes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("library.json"), r#"{"schemaVersion":1,"syncRev":7,"later":{"a":1}}"#).unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let game = |i: &str| ScannedGame::new(Source::Steam, i, format!("Game {i}"), true);
+        let mut last = st.change_count();
+        let mut step = |what: &str, st: &Store| {
+            assert!(st.change_count() > last, "{what}");
+            last = st.change_count();
+        };
+        st.apply_scan(vec![hex_sources::ScanReport { source: Source::Steam, info: Default::default(), result: Ok(vec![game("1"), game("2")]) }]).unwrap();
+        step("scan", &st);
+        let b = st.apply_batch(&["steam:1".into()], &BatchChange::Favorite { on: true }).unwrap();
+        step("batch", &st);
+        st.undo_batch(b.token).unwrap();
+        step("batch undone", &st);
+        st.join_games("steam:1", "steam:2").unwrap();
+        step("join", &st);
+        st.set_preferred_copy("steam:2", true).unwrap();
+        step("preferred copy", &st);
+        st.separate_copy("steam:2").unwrap();
+        step("split", &st);
+        OpenSessions::new(&d).set("steam:1", Some(Session { start: 50, secs: 60 }));
+        assert_eq!(OpenSessions::new(&d).recover(&mut st).unwrap().len(), 1);
+        step("recovered session", &st);
+        st.save_smart_collection(None, "Short", Obj::new()).unwrap();
+        step("smart collections", &st);
+        let v = st.library_value().unwrap();
+        st.replace_library(v).unwrap();
+        step("restore", &st);
+        st.reload().unwrap();
+        st.flush().unwrap();
+        drop(st);
+        let text = std::fs::read_to_string(d.join("library.json")).unwrap();
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!((&v["syncRev"], &v["later"], text.matches("schemaVersion").count()), (&json!(7), &json!({ "a": 1 }), 1));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

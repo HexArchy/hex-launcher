@@ -2,17 +2,21 @@
 //! `<data>\backups`, for the active profile. See "Library backup and sync" in docs/ARCHITECTURE.md.
 //!
 //! A new kind of data joins with one line in [`SECTIONS`]; a new key of `library.json` with one line in `hex_store::libdata`.
+//! State of this PC and of this moment never joins: running games, downloads, caches, paths.
 
 use crate::display::{self, Pref};
 use crate::launchopts::{self, Opts};
+use crate::media::Media;
 use crate::state::AppState;
 use crate::sysmod::{base_root, open_dir, stamp, sync_tray};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use hex_core::Settings;
 use hex_shop::{ShopBackup, ShopService};
 use hex_store::libdata::{self, Contents, Effect, Here};
 use hex_store::{sealed, undo, Store};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -25,6 +29,9 @@ const FORMAT: u64 = 2;
 const AUTO: &str = "hex-backup-auto-";
 const KEEP_AUTO: usize = 10;
 const LIST_MAX: usize = 60;
+/// Pictures in one backup, in bytes. What does not fit is only named: it comes back on this PC, not on another.
+const PICTURES_MAX: usize = 30 * 1024 * 1024;
+const PICTURE_SIDES: (u32, u32) = (3840, 2160);
 
 fn err<E: std::fmt::Display>(e: E) -> String {
     let s = e.to_string();
@@ -45,12 +52,24 @@ pub struct Data<'a> {
     pub shop: &'a ShopService,
     pub display: &'a display::Prefs,
     pub launch: &'a launchopts::Prefs,
+    pub media: &'a Media,
+    /// Bytes of pictures the backup being made still has room for.
+    pub room: Cell<usize>,
 }
 
 impl<'a> Data<'a> {
-    pub fn of(st: &'a AppState) -> CmdResult<Data<'a>> {
+    pub fn of(app: &'a AppHandle) -> CmdResult<Data<'a>> {
+        let st = app.state::<AppState>().inner();
         let root = st.store.lock().map_err(err)?.paths().root.clone();
-        Ok(Data { root, store: &st.store, shop: &st.shop, display: &st.display_prefs, launch: &st.launch_opts })
+        Ok(Data {
+            root,
+            store: &st.store,
+            shop: &st.shop,
+            display: &st.display_prefs,
+            launch: &st.launch_opts,
+            media: app.state::<Media>().inner(),
+            room: Cell::new(0),
+        })
     }
     fn lib(&self) -> CmdResult<MutexGuard<'a, Store>> {
         self.store.lock().map_err(err)
@@ -84,6 +103,19 @@ const SECTIONS: &[Section] = &[
         reload: |d| d.display.reload(),
     },
     Section { key: "launch", part: "options", file: "launch-options.json", export: export_launch, restore: restore_launch, reload: |d| d.launch.reload() },
+    Section {
+        key: "backgrounds",
+        part: "library",
+        file: "media.json",
+        export: export_backgrounds,
+        restore: restore_backgrounds,
+        reload: |d| {
+            d.media.reload();
+            Ok(())
+        },
+    },
+    // read from the disk every time it is needed: nothing to reload
+    Section { key: "folders", part: "library", file: "gamefolders.json", export: export_folders, restore: restore_folders, reload: |_| Ok(()) },
 ];
 
 /// Keys of the envelope: everything else that is no section comes from a newer version.
@@ -133,6 +165,7 @@ fn portable_settings(mut s: Settings) -> Settings {
 fn export_settings(d: &Data) -> CmdResult<Value> {
     let mut v = to_value(&portable_settings(d.lib()?.settings()))?;
     libdata::scrub(&mut v);
+    libdata::drop_paths(&mut v);
     Ok(v)
 }
 
@@ -140,6 +173,8 @@ fn export_settings(d: &Data) -> CmdResult<Value> {
 /// leaves that one setting as it is. The machine-specific parts and the "wizard done" flag stay as they are.
 fn merge_settings(cur: &Settings, imported: &Value) -> Settings {
     let Ok(Value::Object(mut all)) = serde_json::to_value(cur) else { return cur.clone() };
+    let mut imported = imported.clone();
+    libdata::drop_paths(&mut imported);
     for (k, v) in imported.as_object().into_iter().flatten() {
         let old = all.insert(k.clone(), v.clone());
         if serde_json::from_value::<Settings>(Value::Object(all.clone())).is_err() {
@@ -200,6 +235,91 @@ fn restore_launch(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
     d.launch.replace(all)
 }
 
+/// A picture the user chose, as `{ file, data? }`: the name in Hex's own folder, and the picture itself while there is room.
+fn pack_picture(d: &Data, path: &Path) -> Option<Value> {
+    let mut o = json!({ "file": path.file_name()?.to_str()? });
+    if d.room.get() > 0 {
+        let bytes = std::fs::read(path).ok().and_then(hex_store::images::compact).filter(|b| b.len() <= d.room.get());
+        if let Some(b) = bytes {
+            d.room.set(d.room.get() - b.len());
+            o["data"] = B64.encode(b).into();
+        }
+    }
+    Some(o)
+}
+
+/// The picture a backup names, when it is still in `dir`.
+fn picture_here(p: &Value, dir: &Path) -> Option<PathBuf> {
+    let name = p["file"].as_str().filter(|n| !n.starts_with('.') && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)))?;
+    Some(dir.join(name)).filter(|f| f.is_file())
+}
+
+/// The other way round: the file in `dir`, written there from the backup when it is missing. Only real pictures of a sane size.
+fn unpack_picture(p: &Value, dir: &Path, id: &str) -> Option<PathBuf> {
+    if let Some(f) = picture_here(p, dir) {
+        return Some(f);
+    }
+    let bytes = B64.decode(p["data"].as_str()?).ok()?;
+    let ext = hex_store::images::picture_ext(&bytes, PICTURE_SIDES)?;
+    let stem: String = hex_store::images::dir_name(id).chars().take(80).collect();
+    std::fs::create_dir_all(dir).ok()?;
+    let now = hex_store::now_unix();
+    let to = (0..1000).map(|n| dir.join(format!("{stem}-{now}-{n}.{ext}"))).find(|f| !f.exists())?;
+    sealed::write_atomic(&to, &bytes).ok()?;
+    Some(to)
+}
+
+fn export_backgrounds(d: &Data) -> CmdResult<Value> {
+    Ok(Value::Object(d.media.chosen().into_iter().filter(|(_, p)| p.is_file()).filter_map(|(id, p)| Some((id, pack_picture(d, &p)?))).collect()))
+}
+
+/// A picture that cannot be brought here leaves the game's present background alone.
+fn restore_backgrounds(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
+    let old = d.media.chosen();
+    let mut all = if replace { BTreeMap::new() } else { old.clone() };
+    for (id, p) in v.as_object().into_iter().flatten() {
+        if libdata::good_id(id) && !all.contains_key(id) {
+            if let Some(f) = unpack_picture(p, &d.media.backdrops(), id).or_else(|| old.get(id).cloned()) {
+                all.insert(id.clone(), f);
+            }
+        }
+    }
+    d.media.replace_chosen(all)
+}
+
+fn folders_file(d: &Data) -> CmdResult<Value> {
+    let v = hex_store::persist::read_json_lenient::<Value>(&d.root.join("gamefolders.json")).map_err(err)?.0;
+    Ok(v.filter(Value::is_object).unwrap_or_else(|| json!({})))
+}
+
+/// Remembered folders of games: only where they are. What was already offered there is asked again.
+fn export_folders(d: &Data) -> CmdResult<Value> {
+    let (v, h) = (folders_file(d)?, here());
+    let list = v["folders"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str());
+    Ok(json!({ "folders": list.map(|p| json!({ "path": h.portable(p) })).collect::<Vec<_>>() }))
+}
+
+/// Only folders that are on this PC come back.
+fn restore_folders(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
+    let h = here();
+    let mut file = folders_file(d)?;
+    let old = file["folders"].as_array().cloned().unwrap_or_default();
+    let same = |a: &Value, p: &str| a["path"].as_str().is_some_and(|a| a.eq_ignore_ascii_case(p));
+    let mut all = if replace { Vec::new() } else { old.clone() };
+    for p in v["folders"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()) {
+        let p = h.local(p);
+        let dir = Path::new(&p);
+        if !all.iter().any(|f| same(f, &p)) && dir.is_absolute() && !hex_store::is_unc(dir) && dir.is_dir() {
+            all.push(old.iter().find(|f| same(f, &p)).cloned().unwrap_or_else(|| json!({ "path": p })));
+        }
+    }
+    if all == old {
+        return Ok(());
+    }
+    file["folders"] = all.into();
+    hex_store::persist::write_json_atomic(&d.root.join("gamefolders.json"), &file).map_err(err)
+}
+
 // ---- the file
 
 fn backups_dir() -> PathBuf {
@@ -217,6 +337,8 @@ fn profile_name() -> String {
 }
 
 fn collect(d: &Data, now: i64, profile: &str, auto: bool) -> CmdResult<Vec<u8>> {
+    // an automatic one is for this PC, where the pictures are
+    d.room.set(if auto { 0 } else { PICTURES_MAX });
     let mut o = Map::new();
     o.insert("version".into(), env!("CARGO_PKG_VERSION").into());
     o.insert("createdAt".into(), now.into());
@@ -323,6 +445,9 @@ pub struct Preview {
     pub library: Option<Contents>,
     /// Entries of the library part this version cannot use.
     pub skipped: usize,
+    /// Backgrounds chosen for games, and how many of them can neither be found here nor taken from the file.
+    pub backgrounds: usize,
+    pub backgrounds_missing: usize,
     pub wishlist: usize,
     pub options: usize,
     /// Parts written by a newer version that this one leaves alone.
@@ -351,6 +476,9 @@ fn preview(d: &Data, file: &Map<String, Value>) -> CmdResult<Preview> {
     }
     let count = |k: &str| file.get(k).and_then(Value::as_object).map_or(0, Map::len);
     p.options = count("display") + count("launch");
+    p.backgrounds = count("backgrounds");
+    let lost = |b: &&Value| !b["data"].is_string() && picture_here(b, &d.media.backdrops()).is_none();
+    p.backgrounds_missing = file.get("backgrounds").and_then(Value::as_object).map_or(0, |o| o.values().filter(lost).count());
     if let Some(shop) = file.get("shop").and_then(|v| serde_json::from_value::<ShopBackup>(v.clone()).ok()) {
         p.wishlist = shop.items.len();
         p.wishlist_removed = d.shop.export_backup().items.iter().filter(|i| !shop.items.iter().any(|x| x.key == i.key)).count();
@@ -428,8 +556,7 @@ fn read_named(name: &str) -> CmdResult<Map<String, Value>> {
 #[tauri::command]
 pub async fn backup_create(app: AppHandle) -> CmdResult<String> {
     blocking(move || {
-        let state = app.state::<AppState>();
-        let path = write_backup(&Data::of(&state)?, &backups_dir(), hex_store::now_unix(), &profile_name(), false)?;
+        let path = write_backup(&Data::of(&app)?, &backups_dir(), hex_store::now_unix(), &profile_name(), false)?;
         Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
     })
     .await
@@ -450,8 +577,7 @@ pub fn backup_open_folder() {
 pub async fn backup_preview(app: AppHandle, name: String) -> CmdResult<Preview> {
     blocking(move || {
         let file = read_named(&name)?;
-        let state = app.state::<AppState>();
-        let d = Data::of(&state)?;
+        let d = Data::of(&app)?;
         Ok(Preview { sync: crate::sync::is_on(&d.root), ..preview(&d, &file)? })
     })
     .await
@@ -470,8 +596,7 @@ pub struct Restored {
 pub async fn backup_restore(app: AppHandle, name: String, parts: Vec<String>, replace: bool) -> CmdResult<Restored> {
     blocking(move || {
         let file = read_named(&name)?;
-        let state = app.state::<AppState>();
-        let d = Data::of(&state)?;
+        let d = Data::of(&app)?;
         let _one = exclusive();
         let safety = safety_backup(&d).map_err(|_| "safety".to_string())?;
         apply(&d, &file, &parts, replace).map_err(|_| "failed".to_string())?;
@@ -499,6 +624,7 @@ mod tests {
         shop: ShopService,
         display: display::Prefs,
         launch: launchopts::Prefs,
+        media: Media,
     }
 
     impl Pc {
@@ -514,11 +640,20 @@ mod tests {
                 shop: ShopService::open(&Paths::new(&root)),
                 display: display::Prefs::open(&root),
                 launch: launchopts::Prefs::open(&root),
+                media: Media::open_at(root.clone()),
                 root,
             }
         }
         fn data(&self) -> Data<'_> {
-            Data { root: self.root.clone(), store: &self.store, shop: &self.shop, display: &self.display, launch: &self.launch }
+            Data {
+                root: self.root.clone(),
+                store: &self.store,
+                shop: &self.shop,
+                display: &self.display,
+                launch: &self.launch,
+                media: &self.media,
+                room: Cell::new(0),
+            }
         }
         fn filled(name: &str) -> Pc {
             let pc = Pc::new(name);
@@ -534,7 +669,15 @@ mod tests {
                 s.record_session("steam:1", Session { start: 1000, secs: 3600 }).unwrap();
                 let def = custom::CustomDef { kind: "exe".into(), target: "D:\\g\\mine.exe".into(), ..Default::default() };
                 s.add_custom(&custom::Resolved { def, name_hint: "Mine".into() }, "Mine").unwrap();
-                let cfg = Settings { theme: "black".into(), setup_done: true, ..s.settings() };
+                let cfg = Settings {
+                    theme: "black".into(),
+                    setup_done: true,
+                    text_size: "large".into(),
+                    contrast: "on".into(),
+                    home_pins: vec!["steam:2".into()],
+                    home_rows: serde_json::from_value(json!([{ "id": "recent", "on": false }])).unwrap(),
+                    ..s.settings()
+                };
                 s.set_settings(cfg).unwrap();
             }
             let wish: ShopBackup = serde_json::from_value(json!({ "items": [{ "key": "steam:10", "title": "W", "addedAt": 5 }] })).unwrap();
@@ -577,6 +720,8 @@ mod tests {
                 {
                     let s = b.store.lock().unwrap();
                     assert_eq!((s.collections(), s.settings().theme.as_str()), (&["Co-op".to_string()][..], "black"));
+                    let c = s.settings();
+                    assert_eq!((c.text_size.as_str(), c.contrast.as_str(), c.home_pins.len(), c.home_rows[0].on), ("large", "on", 1, false));
                     let v = s.library_value().unwrap();
                     assert_eq!((&v["user"]["steam:1"]["favorite"], &v["user"]["steam:1"]["playtimeSecs"]), (&json!(true), &json!(3600)));
                     assert_eq!(v["user"]["steam:2"]["status"], "done");
@@ -614,6 +759,98 @@ mod tests {
         std::fs::create_dir(b.root.join("launch-options.json")).unwrap();
         assert!(apply(&b.data(), &good, &all_parts(), true).is_err());
         assert_eq!(b.files()[..4], before[..4]);
+    }
+
+    fn png(w: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut e = png::Encoder::new(&mut out, w, 1);
+        e.set_color(png::ColorType::Grayscale);
+        e.write_header().unwrap().write_image_data(&vec![7u8; w as usize]).unwrap();
+        out
+    }
+
+    #[test]
+    fn chosen_backgrounds_travel_as_pictures_and_never_as_paths() {
+        let a = Pc::filled("bg-a");
+        std::fs::create_dir_all(a.media.backdrops()).unwrap();
+        let pic = a.media.backdrops().join("steam_1-5.png");
+        std::fs::write(&pic, png(3)).unwrap();
+        a.media.replace_chosen(BTreeMap::from([("steam:1".to_string(), pic.clone())])).unwrap();
+        let bytes = collect(&a.data(), 7, "", false).unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(!text.contains("backdrops") && !text.contains("hex-test-backup"), "{text}");
+        let mut file = parse(&bytes).unwrap();
+        // no picture at all, too large, a name that leads out of the folder
+        file["backgrounds"]["steam:7"] = json!({ "file": "x.png", "data": B64.encode("<html>") });
+        file["backgrounds"]["steam:8"] = json!({ "file": "x.png", "data": B64.encode(png(4000)) });
+        file["backgrounds"]["steam:9"] = json!({ "file": "..\\library.json" });
+        for replace in [false, true] {
+            let b = Pc::filled(if replace { "bg-r" } else { "bg-m" });
+            let own = b.root.join("backdrops").join("own.png");
+            std::fs::create_dir_all(b.media.backdrops()).unwrap();
+            std::fs::write(&own, png(2)).unwrap();
+            b.media.replace_chosen(["steam:2", "steam:7"].map(|i| (i.to_string(), own.clone())).into()).unwrap();
+            let p = preview(&b.data(), &file).unwrap();
+            assert_eq!((p.backgrounds, p.backgrounds_missing), (4, 1));
+            apply(&b.data(), &file, &all_parts(), replace).unwrap();
+            let c = Media::open_at(b.root.clone()).chosen();
+            assert_eq!(std::fs::read(&c["steam:1"]).unwrap(), png(3));
+            assert!(c["steam:1"].starts_with(b.media.backdrops()));
+            assert_eq!(c.contains_key("steam:2"), !replace);
+            assert_eq!((c.get("steam:7"), c.contains_key("steam:8"), c.contains_key("steam:9")), (Some(&own), false, false));
+        }
+        // an automatic one only names the picture: on this PC that is enough
+        let auto = parse(&collect(&a.data(), 7, "", true).unwrap()).unwrap();
+        assert_eq!(auto["backgrounds"], json!({ "steam:1": { "file": "steam_1-5.png" } }));
+        a.media.replace_chosen(BTreeMap::new()).unwrap();
+        apply(&a.data(), &auto, &all_parts(), true).unwrap();
+        assert_eq!(a.media.chosen()["steam:1"], pic);
+    }
+
+    #[test]
+    fn remembered_folders_come_back_only_where_they_exist() {
+        let a = Pc::filled("dirs");
+        let games = a.root.join("Games");
+        std::fs::create_dir_all(&games).unwrap();
+        let list = json!({ "folders": [{ "path": games, "lastScan": 5, "offered": ["x"] }, { "path": a.root.join("gone"), "lastScan": 5 }] });
+        std::fs::write(a.root.join("gamefolders.json"), list.to_string()).unwrap();
+        let file = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        assert!(!file["folders"].to_string().contains("offered"));
+        let b = Pc::new("dirs-b");
+        apply(&b.data(), &file, &all_parts(), false).unwrap();
+        assert_eq!(folders_file(&b.data()).unwrap()["folders"], json!([{ "path": games }]));
+        apply(&a.data(), &file, &all_parts(), false).unwrap();
+        assert_eq!(folders_file(&a.data()).unwrap()["folders"], list["folders"], "adding changes nothing that is here");
+    }
+
+    #[test]
+    fn what_happens_now_is_neither_saved_nor_brought_back() {
+        let a = Pc::filled("now");
+        let open = json!({ "open": { "steam:1": { "start": 5000, "secs": 77 } }, "unsaved": [] }).to_string();
+        let queue = json!({ "queue": [{ "id": "steam:99" }] }).to_string();
+        let live = [("open-sessions.json", &open), ("downloads.json", &queue), ("downloads-journal.json", &queue)];
+        for (f, text) in live {
+            std::fs::write(a.root.join(f), text).unwrap();
+        }
+        let mut file = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        let text = Value::Object(file.clone()).to_string();
+        assert!(!text.contains("5000") && !text.contains("steam:99"));
+        // a file that claims to have them
+        for k in ["openSessions", "open", "downloads", "queue"] {
+            file.insert(k.into(), json!({ "steam:1": { "start": 1, "secs": 1 } }));
+        }
+        file["library"]["openSessions"] = json!({ "steam:1": { "start": 1, "secs": 1 } });
+        assert_eq!(preview(&a.data(), &file).unwrap().unknown, 4);
+        apply(&a.data(), &file, &all_parts(), true).unwrap();
+        for (f, text) in live {
+            assert_eq!(&std::fs::read_to_string(a.root.join(f)).unwrap(), text, "a running game and a running download go on");
+        }
+        assert!(a.store.lock().unwrap().library_value().unwrap().get("openSessions").is_none());
+        // the interrupted session is this PC's own: it is counted once at the next start, on top of what was restored
+        let b = Pc::open(a.root.clone());
+        let mut s = b.store.lock().unwrap();
+        hex_store::playlog::OpenSessions::new(&a.root).recover(&mut s).unwrap();
+        assert_eq!(s.library_value().unwrap()["user"]["steam:1"]["playtimeSecs"], 3677);
     }
 
     #[test]

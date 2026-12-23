@@ -11,8 +11,12 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
+import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher } from '../actions.js';
+import { canMove, moveMenu } from '../downloads.js';
 import { openArtPick } from './artpick.js';
+import { openCopies, copyNames } from './copies.js';
+import { setBackdrop } from '../media.js';
+import { openSaves } from './saves.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
@@ -24,10 +28,11 @@ export function mountManage(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('mg.title'));
   const sub = h('p', { class: 'st-sub' });
-  const list = h('div', { class: 'st-list', role: 'list' });
+  const list = h('div', { class: 'st-list', role: 'group' });
   root.append(back, title, sub, list);
   const rl = createRows(list);
 
+  let resume = null;   // the row to return to from a screen opened here
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
   let cinfo = null;                                        // custom game: its file (null until loaded)
   let panels = [], panelsFor = null;   // addon panels and metadata for the game on the screen (docs/addons.md, UI kit)
@@ -102,7 +107,11 @@ export function mountManage(root) {
       }
       rows.push({ key: 'art', kind: 'action', chev: true, label: t('cg.art'), desc: t('cg.artHint'), run: () => openArtPick(g.id) });
     }
-    if (g.installed) {
+    if (state.backdrops[g.id]) {
+      if (!own(g)) head('game', t('cg.sec'));
+      rows.push({ key: 'backdrop', kind: 'action', label: t('md.resetBg'), run: () => setBackdrop(g.id, null) });
+    }
+    if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
@@ -125,18 +134,27 @@ export function mountManage(root) {
       rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
     }
+    if (!g.addon) {
+      head('copies', t('cp.sec'));
+      rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }),
+        run: () => { resume = 'copies'; openCopies(!g.copies); } });
+    }
     const acts = gameActionRows();   // items add-ons put here (Settings > Add-ons)
     if (acts.length) { head('addons', t('mg.addons')); for (const a of acts) rows.push({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) }); }
     panels.forEach((p, i) => {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
-    if (!NOT_A_STORE.includes(g.source)) head('files', t('mg.files'));
+    if (g.source !== 'thirdparty') {
+      head('files', t('mg.files'));
+      rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
+    }
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
+    if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-    if (canManage(g)) {
+    if (canUninstall(g)) {
       head('remove', t('mg.remove'));
-      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
+      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
     }
     if (g.source === 'custom') {
       head('remove', t('mg.remove'));
@@ -150,6 +168,7 @@ export function mountManage(root) {
     if (!g) return;
     sub.textContent = g.title;
     rl.render(rowsOf(g), { scope: g.id, animate });
+    if (resume) rl.focusKey(resume);   // also when late rows push it down
   }
 
   subscribe((keys) => {
@@ -163,13 +182,14 @@ export function mountManage(root) {
 
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));
-      } else root.classList.remove('shown');
+      } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
     } else if (state.overlay === 'manage' && !game()) leave();
-    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer'))) render();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();
   });
 
   return {
     command(cmd) {
+      resume = null;
       if (rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;

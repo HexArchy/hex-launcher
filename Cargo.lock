@@ -1701,10 +1701,12 @@ dependencies = [
 name = "hex-app"
 version = "0.4.9"
 dependencies = [
+ "base64 0.22.1",
  "getrandom 0.3.4",
  "hex-accounts",
  "hex-addons",
  "hex-core",
+ "hex-downloads",
  "hex-mcp",
  "hex-platform",
  "hex-shop",
@@ -1734,6 +1736,18 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "hex-downloads"
+version = "0.4.9"
+dependencies = [
+ "hex-core",
+ "hex-platform",
+ "hex-sources",
+ "hex-store",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1797,6 +1811,8 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "windows",
+ "windows-core",
  "windows-sys 0.61.2",
  "winreg",
 ]

@@ -4,7 +4,8 @@
   "description": "Dev dependencies for CI linting only. The launcher itself uses no node and no npm.",
   "type": "module",
   "scripts": {
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --test tests/js/*.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

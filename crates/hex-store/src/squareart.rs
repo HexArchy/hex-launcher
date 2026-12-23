@@ -42,7 +42,7 @@ pub trait Net: Send + Sync {
     fn get(&self, url: &str) -> Result<Vec<u8>, FetchError>;
 }
 
-/// Only the Microsoft and PlayStation store hosts are ever contacted.
+/// Only the Microsoft and PlayStation store hosts, and itch.io's pictures, are ever contacted.
 pub fn url_ok(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -54,6 +54,7 @@ pub fn url_ok(url: &str) -> bool {
             | "apollo2.dl.playstation.net"
             | "vulcan.dl.playstation.net"
             | "image.api.playstation.com"
+            | "img.itch.zone"
     )
 }
 
@@ -562,7 +563,7 @@ pub fn compose_rect(hero: &DynamicImage, logo: &DynamicImage, w: u32, h: u32) ->
     Some(out)
 }
 
-fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
+pub(crate) fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
     if let Some(p) = dest.parent() {
         std::fs::create_dir_all(p)?;
     }
@@ -600,29 +601,34 @@ pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>, 
 
 /// The whole picture fitted inside a square (92 %, centred) over a blurred, darkened copy of itself. A nearly square picture fills the tile.
 pub fn compose_fit(src: &DynamicImage, size: u32) -> RgbImage {
+    compose_fit_rect(src, size, size)
+}
+
+/// [`compose_fit`] for a tile of any shape.
+pub fn compose_fit_rect(src: &DynamicImage, tw: u32, th: u32) -> RgbImage {
     let (w, h) = (src.width().max(1), src.height().max(1));
-    let ratio = w as f32 / h as f32;
+    let ratio = (w as f32 / h as f32) / (tw as f32 / th as f32);
     if (0.92..=1.08).contains(&ratio) {
-        return src.resize_exact(size, size, FilterType::CatmullRom).to_rgb8();
+        return src.resize_exact(tw, th, FilterType::CatmullRom).to_rgb8();
     }
     // blurred on a small copy: fast and smooth
     let small = 96u32;
-    let bg = src.resize_to_fill(small, small, FilterType::Triangle);
+    let bg = src.resize_to_fill((small * tw / th).max(1), small, FilterType::Triangle);
     let bg = image::imageops::blur(&bg.to_rgb8(), 5.0);
-    let mut out = image::imageops::resize(&bg, size, size, FilterType::CatmullRom);
+    let mut out = image::imageops::resize(&bg, tw, th, FilterType::CatmullRom);
     for p in out.pixels_mut() {
         for c in &mut p.0 {
             *c = (*c as f32 * 0.5) as u8;
         }
     }
-    let inner = (size as f32 * 0.92) as u32;
-    let fg = src.resize(inner, inner, FilterType::CatmullRom).to_rgba8();
-    let (ox, oy) = ((size - fg.width()) / 2, (size - fg.height()) / 2);
+    let inner = |side: u32| (side as f32 * 0.92) as u32;
+    let fg = src.resize(inner(tw), inner(th), FilterType::CatmullRom).to_rgba8();
+    let (ox, oy) = ((tw - fg.width()) / 2, (th - fg.height()) / 2);
     // shadow under the picture
     for y in 0..fg.height() + 24 {
         for x in 0..fg.width() + 24 {
             let (px, py) = (ox + x, oy + y);
-            if x >= 6 && y >= 14 && px < size && py < size {
+            if x >= 6 && y >= 14 && px < tw && py < th {
                 let p = out.get_pixel_mut(px, py);
                 for c in &mut p.0 {
                     *c = (*c as f32 * 0.7) as u8;
@@ -924,6 +930,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     }
     // phase B: genuinely square store art, Xbox first and the PlayStation Store second
     let Some(net) = net.filter(|_| opts.network) else { return rep };
+    itch_phase(store, net.as_ref(), &jobs, opts, on_change);
     let (mut consecutive_net, mut pending) = (0u32, 0u32);
     'jobs: for j in &jobs {
         if j.composed_only {
@@ -987,6 +994,48 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     }
     flush(store, on_change);
     rep
+}
+
+/// Covers of installed itch.io games that have none from another store (see `itchart`).
+fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, on_change: &(dyn Fn() + Sync)) {
+    let due: Vec<(&Job, &str)> =
+        jobs.iter().filter(|j| j.installed && j.cover.is_none()).filter_map(|j| Some((j, j.ids.iter().find_map(|i| i.strip_prefix("itch:"))?))).collect();
+    if due.is_empty() {
+        return;
+    }
+    let urls = hex_sources::itch::cover_urls();
+    let mut changed = false;
+    for (j, native) in due {
+        let Some(url) = urls.get(native) else { continue };
+        // the picture's address is part of the key: a new cover is tried at once
+        let fkey = format!("itch:{url}");
+        if recently_failed(store, &fkey, opts) {
+            continue;
+        }
+        let found = crate::itchart::cover(net, url, &j.dir);
+        std::thread::sleep(opts.delay);
+        match found {
+            Ok(cover) => {
+                if let Ok(mut st) = store.lock() {
+                    let id = format!("itch:{native}");
+                    let mut a = st.art(&id).cloned().unwrap_or_default();
+                    a.cover = Some(cover);
+                    st.set_art(&id, a);
+                }
+                apply(store, j);
+                changed = true;
+            }
+            Err(true) => {
+                if let Ok(mut st) = store.lock() {
+                    st.mark_art_failed(&fkey);
+                }
+            }
+            Err(false) => break,
+        }
+    }
+    if changed {
+        flush(store, on_change);
+    }
 }
 
 /// Phase C: a wide background from the Xbox / PlayStation store for games that have none (Riot, EA, GOG, ... have no art API).

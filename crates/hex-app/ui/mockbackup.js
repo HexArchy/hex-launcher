@@ -24,11 +24,11 @@ export function makeBackupCommands({ NOW, getSettings, setSettings }) {
       await sleep(150);
       if (!b) throw 'unreadable';
       if (flag('badbackup')) throw 'damaged';
-      if (flag('oldbackup') || b.size < 20000) return { at: b.at, version: '0.4.9', profile: '', parts: ['settings', 'wishlist', 'options'], library: null, skipped: 0, wishlist: 6, options: 2, unknown: 0, merge: none, replace: none, wishlistRemoved: 1, sync: false };
+      if (flag('oldbackup') || b.size < 20000) return { at: b.at, version: '0.4.9', profile: '', parts: ['settings', 'wishlist', 'options'], library: null, skipped: 0, backgrounds: 0, backgroundsMissing: 0, wishlist: 6, options: 2, unknown: 0, merge: none, replace: none, wishlistRemoved: 1, sync: false };
       return {
         at: b.at, version: '0.5.0', profile: '', parts: ['library', 'settings', 'wishlist', 'options'],
         library: { games: 48, favorites: 7, statuses: 21, collections: 4, playSecs: 1296000, custom: 3, customMissing: 1 },
-        skipped: 0, wishlist: 9, options: 3, unknown: 0,
+        skipped: 0, backgrounds: 2, backgroundsMissing: 0, wishlist: 9, options: 3, unknown: 0,
         merge: { ...none, games: 12, collectionsAdded: 1, customAdded: 1 },
         replace: { ...none, games: 14, gamesLosing: 5, collectionsAdded: 1, collectionsRemoved: 1, customAdded: 1 },
         wishlistRemoved: 2, sync: flag('syncon'),

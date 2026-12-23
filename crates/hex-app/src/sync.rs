@@ -310,8 +310,7 @@ fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
 /// A run with everything around it. Waits for a restore or another run to end.
 fn run(app: &AppHandle) -> CmdResult<()> {
     let _one = backup::exclusive();
-    let state = app.state::<AppState>();
-    let d = Data::of(&state)?;
+    let d = Data::of(app)?;
     let mut c = load_config(&d.root);
     if !c.enabled {
         return Ok(());
@@ -438,8 +437,7 @@ fn turn_on(app: &AppHandle, folder: PathBuf) -> CmdResult<()> {
     check_folder(&crate::sysmod::base_root(), &root, &folder)?;
     {
         let _one = backup::exclusive();
-        let state = app.state::<AppState>();
-        backup::safety_backup(&Data::of(&state)?).map_err(|_| "safety")?;
+        backup::safety_backup(&Data::of(app)?).map_err(|_| "safety")?;
         let mut c = load_config(&root);
         (c.enabled, c.folder, c.safety_at) = (true, Some(folder), now_unix());
         save_config(&root, &c).map_err(|_| "failed")?;
@@ -491,6 +489,7 @@ mod tests {
         shop: hex_shop::ShopService,
         display: crate::display::Prefs,
         launch: crate::launchopts::Prefs,
+        media: crate::media::Media,
         c: Config,
     }
     impl Pc {
@@ -504,6 +503,7 @@ mod tests {
                 shop: hex_shop::ShopService::open(&Paths::new(&root)),
                 display: crate::display::Prefs::open(&root),
                 launch: crate::launchopts::Prefs::open(&root),
+                media: crate::media::Media::open_at(root.clone()),
                 root,
                 c,
             }
@@ -518,7 +518,15 @@ mod tests {
             self.store.lock().unwrap()
         }
         fn sync(&mut self, now: i64) -> CmdResult<Report> {
-            let d = Data { root: self.root.clone(), store: &self.store, shop: &self.shop, display: &self.display, launch: &self.launch };
+            let d = Data {
+                root: self.root.clone(),
+                store: &self.store,
+                shop: &self.shop,
+                display: &self.display,
+                launch: &self.launch,
+                media: &self.media,
+                room: Default::default(),
+            };
             run_once(&d, &mut self.c, now, &|| Ok(()))
         }
         fn file(&self) -> PathBuf {
@@ -648,7 +656,15 @@ mod tests {
         b.sync(T).unwrap();
         let made = std::cell::Cell::new(0);
         let go = |a: &mut Pc, now: i64, ok: bool| {
-            let d = Data { root: a.root.clone(), store: &a.store, shop: &a.shop, display: &a.display, launch: &a.launch };
+            let d = Data {
+                root: a.root.clone(),
+                store: &a.store,
+                shop: &a.shop,
+                display: &a.display,
+                launch: &a.launch,
+                media: &a.media,
+                room: Default::default(),
+            };
             run_once(&d, &mut a.c, now, &|| {
                 made.set(made.get() + 1);
                 if ok {
