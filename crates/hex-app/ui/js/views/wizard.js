@@ -10,6 +10,7 @@ import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
+import { createBring } from '../parts/wizbring.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { sourceName, plainError, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, byLauncherOrder, gamesCountText } from '../util.js';
@@ -45,7 +46,7 @@ export function mountWizard(root) {
 
   let mode = 'all';                              // first | more | all, see the top of the file
   const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
-  const rebuildOrder = () => { order = mode === 'first' ? ['welcome', 'launchers', 'prepare'] : mode === 'more' ? optional() : ['welcome', 'launchers', ...optional(), 'prepare']; };
+  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, 'launchers', 'prepare'] : mode === 'more' ? optional() : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
   const idx = () => order.indexOf(step);
   const go = (to, animate = true) => { step = to; render(animate); if (to === 'prepare') startPrepare(); };
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
@@ -78,6 +79,8 @@ export function mountWizard(root) {
   const skipFriends = () => { if (isOnboarded()) fd.seen = false; else { fd.enabled = false; fd.seen = true; } next(); };
   const nextBtn = () => btn(t(mode === 'more' && idx() === order.length - 1 ? 'wz.finish' : 'wz.next'), { primary: true, on: next, k: 'next' });
 
+  const bring = createBring({ btn, switchRow, note, backBtn, nextBtn, next: () => next(), render: () => { if (state.overlay === 'wizard') { rebuildOrder(); render(false); } } });
+
   // ---- steps: each returns { title, text?, mark?, body: [], foot: [] }
   const steps = {
     welcome() {
@@ -92,6 +95,8 @@ export function mountWizard(root) {
         foot: [mode === 'first' ? null : btn(t('wz.skipAll'), { on: () => go('prepare'), cls: 'quiet', k: 'skipall' }), nextBtn()],
       };
     },
+
+    bring: () => bring.step(),
 
     launchers() {
       const list = byLauncherOrder((det || []).filter((l) => l.source !== 'custom'));
@@ -419,9 +424,11 @@ export function mountWizard(root) {
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
     playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0;
     fd.init = false; fd.seen = false; fd.off = new Set();
+    const first = state.wizardStart;
     if (state.wizardStart && order.includes(state.wizardStart)) step = state.wizardStart;
     state.wizardStart = null;
     set({ prepare: null });
+    bring.find().then(() => { if (first === 'bring' && bring.shown()) go('bring'); });
     loadAccounts(); loadFriendsCfg();
     loadComponents().then(() => { const c = comp(); if (c && (c.state === 'ready' || c.state === 'downloading')) draft.ai = true; if (step === 'quality') render(false); });
     api.detectPlaynite()
