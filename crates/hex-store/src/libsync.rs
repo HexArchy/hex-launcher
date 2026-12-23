@@ -672,9 +672,14 @@ mod tests {
         let mut b = Pc::new("b", lib(json!({}), json!([])));
         both(&mut a, &mut b, &mut f, T);
         assert_eq!((&b.lib["user"]["steam:1"]["rating"], &b.lib["user"]["steam:1"]["note"]), (&json!(4), &json!("/home/ann/saves: start here")));
+        // a value this version cannot read stays where it was written, and the next real choice wins everywhere
         a.u("steam:1")["rating"] = json!(9);
-        both(&mut a, &mut b, &mut f, T + 1000);
+        a.sync(&mut f, T + 1000);
+        b.sync(&mut f, T + 1000);
         assert_eq!(b.lib["user"]["steam:1"]["rating"], 4);
+        b.u("steam:1")["rating"] = json!(5);
+        both(&mut a, &mut b, &mut f, T + 1500);
+        assert_eq!(a.lib["user"]["steam:1"]["rating"], 5);
         a.u("steam:1").as_object_mut().unwrap().remove("note");
         both(&mut a, &mut b, &mut f, T + 2000);
         assert!(is_blank(&b.lib["user"]["steam:1"]["note"]));

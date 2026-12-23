@@ -13,9 +13,7 @@ import { createHomeRows } from './homerows.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
-import { openStats } from './stats.js';
-import { openTrophies } from './trophies.js';
-import { openWhatPlay } from './whatplay.js';
+import { openStats, openTrophies, openWhatPlay } from '../open.js';
 
 export function mountHome(root) {
   let entries = [];

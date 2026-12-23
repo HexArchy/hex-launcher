@@ -7,10 +7,7 @@ import { openFriends } from '../friends.js';
 import { openDownloads, topDownloads } from '../downloads.js';
 import { openMedia } from '../media.js';
 import { openMenu } from './menu.js';
-import { openWhatPlay } from '../views/whatplay.js';
-import { openStats } from '../views/stats.js';
-import { openTrophies } from '../views/trophies.js';
-import { openStorage } from '../views/storage.js';
+import { openStats, openStorage, openTrophies, openWhatPlay } from '../open.js';
 
 /** `openNotes`: notifications are a page of Settings itself. */
 export function placeTiles(openNotes) {

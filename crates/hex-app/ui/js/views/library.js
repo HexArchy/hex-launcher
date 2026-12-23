@@ -191,20 +191,30 @@ export function mountLibrary(root) {
   function openPage(id) { flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => set({ pageId: id, pageFrom: 'library', screen: 'page' })); }
 
   let warmed = false;
+  // Off screen the list is not rebuilt: a scan or a settings write only marks it stale, and it is rebuilt on the way in (or by `prepare`).
+  let stale = false, staleTop = false;
+  function catchUp() { if (stale) { const top = staleTop; stale = staleTop = false; rebuild(top); } }
   subscribe((keys) => {
     const view = keys.has('segment') || keys.has('sort') || keys.has('launcher') || keys.has('libFilter');
-    if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours')) && filterNeedsData())) { paintHead(); rebuild(view); }
+    if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours')) && filterNeedsData())) {
+      paintHead(); stale = true; staleTop ||= view;
+      if (state.screen === 'library') catchUp();
+    }
     else if (keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
     if (keys.has('sel')) paintSelect();
     if (keys.has('screen') && state.screen !== 'library') stopSelect();
     if (keys.has('screen') && state.screen === 'library') {
+      catchUp();
       paintFocus(true);
       if (!warmed) { warmed = true; loadGenres({ warm: true }); }
     }
   });
-  paintHead(); rebuild(false); paintSelect();
+  paintHead(); paintSelect();
+  if (state.screen === 'library') rebuild(false); else stale = true;
 
   return {
+    /** Draws the hidden list while the app is idle, so that the first opening finds it ready. */
+    prepare: catchUp,
     command(cmd) {
       const i = idx();
       if (cmd === 'undo') { undoSelect(); return true; }

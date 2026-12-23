@@ -357,7 +357,7 @@ itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` 
   through `ProcessLauncher::spawn_tool` (no console window) and talks JSON-RPC on a loopback port only (`rpc.rs`).
 * **Lifetime**: started on demand, stopped after 45 s without work and when Hex exits; `--destiny-pid` ends it if Hex crashes.
 * **Sign-in** (`signin.rs`): OAuth with PKCE on itch.io's page in the user's browser, answer on `http://127.0.0.1:<port>/callback`. The client id
-  is public and comes from `HEX_ITCH_CLIENT_ID` at build time; without it there is no itch.io card and installs open the itch app.
+  is public and stands in `hex-app/src/itch.rs`; `HEX_ITCH_CLIENT_ID` at build time replaces it, and an empty one removes the itch.io card.
 * **Data**: `<profile>/itch/{butler.db, library.json, queue.json}`. The access key is only in butler's own `butler.db`, not encrypted. Nothing in this
   folder joins a backup, sync, an addon or MCP. The itch app's database is only read; a game known to both is shown once.
 * **Pause**: butler has none for a single download. Hex stops its queue and starts it again without the held ones.

@@ -4,16 +4,13 @@ import { h, ico } from '../dom.js';
 import { onMediaChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t, locale } from '../i18n.js';
-import { loadMedia, mediaMenu, whenText, gameTitle } from '../media.js';
+import { setMediaHints, loadMedia, mediaMenu, whenText, gameTitle } from '../media.js';
 import { createMediaGrid } from '../parts/mediagrid.js';
 import { createMediaViewer } from '../parts/mediaviewer.js';
 import { openMenu } from '../parts/menu.js';
 
 const KEY = 'hex.mediaGroup';
 const saved = () => { try { return localStorage.getItem(KEY) === 'game' ? 'game' : 'month'; } catch { return 'month'; } };
-let hints = [];
-/** What the hint bar shows for the gallery right now. */
-export const mediaHints = () => hints;
 
 export function mountMedia(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
@@ -83,9 +80,9 @@ export function mountMedia(root) {
     paintHints();
   }
   function paintHints() {
-    if (viewer.isOpen()) hints = [['move', 'hint.flip'], ['accept', viewer.isClip() ? 'hint.playPause' : 'hint.zoom'], ['menu', 'hint.menu'], ['back', 'hint.back']];
-    else if (grid.items.length && !onTop) hints = [['accept', 'hint.open'], ['menu', 'hint.actions'], ['tabs', 'hint.group'], ['back', 'hint.back']];
-    else hints = [['accept', 'hint.select'], ['back', 'hint.back']];
+    if (viewer.isOpen()) setMediaHints([['move', 'hint.flip'], ['accept', viewer.isClip() ? 'hint.playPause' : 'hint.zoom'], ['menu', 'hint.menu'], ['back', 'hint.back']]);
+    else if (grid.items.length && !onTop) setMediaHints([['accept', 'hint.open'], ['menu', 'hint.actions'], ['tabs', 'hint.group'], ['back', 'hint.back']]);
+    else setMediaHints([['accept', 'hint.select'], ['back', 'hint.back']]);
   }
 
   function paintEmpty() {
