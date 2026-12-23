@@ -37,6 +37,8 @@ pub trait Hands {
     fn hex_running(&mut self) -> bool;
     /// The program on the disk is the new one: silent NSIS skips a file it cannot write and still says 0.
     fn replaced(&mut self) -> bool;
+    /// The drive has no room left.
+    fn full(&mut self) -> bool;
     /// What is done for the user after the installer: start with Windows.
     fn after(&mut self, order: &Order);
     fn clean(&mut self);
@@ -83,6 +85,10 @@ fn install(h: &mut dyn Hands, order: &Order, tell: &mut dyn FnMut(Report)) -> Ou
             break c;
         }
     };
+    let begun = last.is_some_and(|l| l.0 >= Stage::Files);
+    if begun && (code != 0 || !h.replaced()) && h.full() {
+        return Outcome::Failed(Why::Full);
+    }
     if code == 0 && !h.replaced() {
         return Outcome::Failed(Why::Locked);
     }
@@ -113,6 +119,7 @@ mod tests {
         online: bool,
         running: bool,
         old_file: bool,
+        full: bool,
         after: usize,
         cleaned: usize,
         started: usize,
@@ -156,6 +163,9 @@ mod tests {
         }
         fn replaced(&mut self) -> bool {
             !self.old_file
+        }
+        fn full(&mut self) -> bool {
+            self.full
         }
         fn after(&mut self, _: &Order) {
             self.after += 1;
@@ -208,6 +218,17 @@ mod tests {
         assert_eq!(gone(true, true, false, vec!["7 files"]), Outcome::Failed(Why::Code(2)));
         let mut f = Fake { old_file: true, webview: true, stages: vec!["7 done"], ..Default::default() };
         assert_eq!((go(&mut f).0, f.after), (Outcome::Failed(Why::Locked), 0));
+    }
+
+    #[test]
+    fn a_disk_that_fills_up_is_named() {
+        for (code, old_file) in [(2, false), (0, true)] {
+            let mut f = Fake { code, old_file, full: true, webview: true, stages: vec!["7 files"], ..Default::default() };
+            assert_eq!((go(&mut f).0, f.after), (Outcome::Failed(Why::Full), 0));
+        }
+        // a full disk that did not hurt is nobody's business
+        let mut f = Fake { full: true, webview: true, stages: vec!["7 done"], ..Default::default() };
+        assert_eq!(go(&mut f).0, Outcome::Done { webview: true });
     }
 
     #[test]

@@ -30,6 +30,18 @@ pub struct Update {
     pub restart: bool,
     /// Where Hex's own window was: x, y, width, height in pixels.
     pub at: Option<[i32; 4]>,
+    /// The file in which Hex wrote that when it closed.
+    pub at_file: Option<PathBuf>,
+    /// The installer's own window, invisible meanwhile.
+    pub parent: isize,
+}
+
+impl Update {
+    /// Where the picture belongs: what Hex wrote last, just before it closed.
+    pub fn place(&self) -> Option<[i32; 4]> {
+        let read = |p: &PathBuf| std::fs::read(p).ok().filter(|b| b.len() < 64).and_then(|b| rect(std::str::from_utf8(&b).ok()?));
+        self.at.or_else(|| self.at_file.as_ref().and_then(read))
+    }
 }
 
 pub fn parse(args: &[String]) -> Mode {
@@ -42,6 +54,8 @@ pub fn parse(args: &[String]) -> Mode {
             token: value("--token").unwrap_or_default(),
             restart: args.iter().any(|a| a == "--restart"),
             at: value("--at").and_then(|v| rect(&v)),
+            at_file: value("--at").and_then(|v| place_file(&v)),
+            parent: value("--parent").and_then(|v| v.parse().ok()).unwrap_or(0),
         });
     }
     if args.iter().any(|a| a == "--preview") {
@@ -54,6 +68,22 @@ pub fn parse(args: &[String]) -> Mode {
         return Mode::Pass;
     }
     Mode::Show
+}
+
+/// `@C:\Users\A%20B\.hex-launcher\update.at` (src/updater.rs of Hex). Only a file of that name on a drive of this computer is opened.
+fn place_file(s: &str) -> Option<PathBuf> {
+    let p = PathBuf::from(decode(s.strip_prefix('@')?)?);
+    let drive = p.to_str()?.as_bytes().get(..3).is_some_and(|b| b[0].is_ascii_alphabetic() && b[1..] == *b":\\");
+    (drive && p.to_str()?.ends_with("\\update.at")).then_some(p)
+}
+
+fn decode(s: &str) -> Option<String> {
+    let mut out = Vec::new();
+    let mut b = s.bytes();
+    while let Some(c) = b.next() {
+        out.push(if c == b'%' { u8::from_str_radix(std::str::from_utf8(&[b.next()?, b.next()?]).ok()?, 16).ok()? } else { c });
+    }
+    String::from_utf8(out).ok()
 }
 
 fn rect(s: &str) -> Option<[i32; 4]> {
@@ -130,6 +160,30 @@ mod tests {
         // nonsense is ignored, not obeyed
         assert_eq!(rect("0,0,10,10"), None);
         assert_eq!(rect("a,b"), None);
+    }
+
+    #[test]
+    fn the_place_is_read_when_the_picture_opens() {
+        let d = std::env::temp_dir().join(format!("hex place {}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("update.at");
+        let arg = format!("@{}", f.display()).replace(' ', "%20");
+        let Mode::Update(u) = parse(&v(&["--update-view", "--parent", "1234", "--at", &arg])) else { panic!() };
+        assert_eq!((u.at, u.parent), (None, 1234));
+        if cfg!(windows) {
+            assert_eq!(u.place(), None);
+            std::fs::write(&f, "100,50,1600,900").unwrap();
+            assert_eq!(u.place(), Some([100, 50, 1600, 900]));
+            // the window was moved since
+            std::fs::write(&f, "-1900,50,1600,900").unwrap();
+            assert_eq!(u.place(), Some([-1900, 50, 1600, 900]));
+            std::fs::write(&f, "").unwrap();
+            assert_eq!(u.place(), None);
+        }
+        std::fs::remove_dir_all(d).unwrap();
+        for bad in [r"@\\server\x\update.at", r"@C:\x\secret.txt", r"C:\x\update.at", "@C:\\%zz\\update.at", "@"] {
+            assert_eq!(place_file(bad), None, "{bad}");
+        }
     }
 
     #[test]

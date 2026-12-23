@@ -21,6 +21,7 @@ impl Host for Pretend {
             installed: self.installed.clone(),
             dir: dir.map_or_else(|| PathBuf::from(r"C:\Program Files\Hex Launcher"), Path::to_path_buf),
             running: false,
+            elsewhere: false,
             webview: true,
             free: Some(12 << 20 << 10),
         }
@@ -83,7 +84,7 @@ impl Job for Script {
 pub struct Nothing;
 impl Host for Nothing {
     fn facts(&mut self, _: Option<&Path>) -> Facts {
-        Facts { installed: None, dir: PathBuf::new(), running: false, webview: true, free: None }
+        Facts { installed: None, dir: PathBuf::new(), running: false, elsewhere: false, webview: true, free: None }
     }
     fn close_hex(&mut self) {}
     fn begin(&mut self, _: &Order) -> Box<dyn Job> {

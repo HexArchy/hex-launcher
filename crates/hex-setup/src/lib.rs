@@ -3,6 +3,7 @@
 
 pub mod anim;
 pub mod cli;
+pub mod follow;
 pub mod host;
 pub mod mesh;
 pub mod payload;

@@ -72,6 +72,7 @@ texts! {
 
     running_title: "Hex сейчас открыт", "Hex is open right now";
     running_line: "Чтобы заменить файлы, Hex нужно закрыть.\nПосле установки его можно открыть снова.", "It has to close before its files can be replaced.\nYou can start it again afterwards.";
+    running_other: "Он открыт у другого пользователя этого компьютера.\nЕсли продолжить, он закроется и там.\nСохранения и библиотека не пострадают.", "It is open for another user of this computer.\nIf you continue, it closes there too.\nSaves and the library stay safe.";
     running_go: "Закрыть Hex и продолжить", "Close Hex and continue";
     back: "Назад", "Back";
 
@@ -96,6 +97,7 @@ texts! {
     why_locked: "Файлы Hex заняты другой программой.\nЗакройте её и попробуйте ещё раз.", "Another program is using Hex's files.\nClose it and try again.";
     why_start: "Windows не дала запустить установку: {why}", "Windows did not let the installer start: {why}";
     why_unpack: "Не получилось подготовить файлы: {why}", "The files could not be prepared: {why}";
+    why_full: "На диске кончилось место.\nОсвободите немного и попробуйте ещё раз.", "The disk is full.\nFree some space and try again.";
     why_webview: "Не получилось установить Microsoft WebView2.", "Microsoft WebView2 could not be installed.";
 
     leave_title: "Закрыть окно?", "Close this window?";

@@ -14,7 +14,8 @@ use crate::show::{Effect, Key, Look, Screen, Show};
 use crate::text::{t, Lang, T};
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use windows::core::{w, Result, BOOL, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -25,6 +26,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows::Win32::UI::Accessibility::HIGHCONTRASTW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -160,11 +162,38 @@ struct App {
     quit: Option<i32>,
 }
 
+/// Milliseconds of the last frame since the first look at the clock, plus one; 0 before the first frame.
+static BEAT: AtomicU64 = AtomicU64::new(0);
+
+fn clock() -> u64 {
+    static BEGAN: OnceLock<Instant> = OnceLock::new();
+    BEGAN.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
+}
+
+/// The installer waits for this window to go and shows its own when it is gone, so a window that hangs must not stay.
+fn watch() {
+    clock();
+    std::thread::spawn(|| loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let (now, beat) = (clock(), BEAT.load(Ordering::Relaxed));
+        if crate::follow::hangs((beat > 0).then(|| now.saturating_sub(beat) as f32 / 1000.0), now as f32 / 1000.0) {
+            system::log("the picture of the update hangs: ending it");
+            // SAFETY: our own process. Not `exit`: that waits for locks the hanging thread may hold.
+            unsafe {
+                let _ = TerminateProcess(GetCurrentProcess(), 4);
+            }
+        }
+    });
+}
+
 /// Opens the window and stays until it is closed. An error means that no picture is possible here at all.
 pub fn run(start: Start, lang: Lang) -> Result<i32> {
     let version = env!("CARGO_PKG_VERSION").to_string();
     let (calm, contrast) = settings();
     let update = matches!(start, Start::Update(_));
+    if update {
+        watch();
+    }
     let preview = matches!(start, Start::Preview(_));
     let look = Look { lang, calm, contrast, preview };
     // SAFETY: window calls with live arguments on the thread that owns the window.
@@ -188,12 +217,13 @@ pub fn run(start: Start, lang: Lang) -> Result<i32> {
         });
         let (x, y, w, h) = match &start {
             // over the window Hex had, if that place still exists
-            Start::Update(Update { at: Some([x, y, w, h]), .. }) => {
-                let r = RECT { left: *x, top: *y, right: x + w, bottom: y + h };
+            Start::Update(u) if u.place().is_some() => {
+                let [x, y, w, h] = u.place().unwrap_or_default();
+                let r = RECT { left: x, top: y, right: x + w, bottom: y + h };
                 let (work, scale) = work_area(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST));
                 let inside = r.left < work.right && r.right > work.left && r.top < work.bottom && r.bottom > work.top;
                 if inside {
-                    (*x, *y, *w, *h)
+                    (x, y, w, h)
                 } else {
                     fit(work, scale, 960.0)
                 }
@@ -233,7 +263,18 @@ pub fn run(start: Start, lang: Lang) -> Result<i32> {
         Start::Preview(folder) => (Show::new(Box::new(Pretend::default()), &version, look), Some(Player::new(folder))),
         Start::Update(u) => {
             let v = if u.version.is_empty() { version.clone() } else { u.version.clone() };
-            (Show::update(Box::new(crate::preview::Nothing), Box::new(system::Follow::new(u)), &v, look), None)
+            (
+                Show::update(
+                    Box::new(crate::preview::Nothing),
+                    {
+                        let eyes = system::RealEyes::new(&u);
+                        Box::new(crate::follow::Follow::new(u, eyes))
+                    },
+                    &v,
+                    look,
+                ),
+                None,
+            )
         }
     };
     let mut gfx = Gfx::for_window(hwnd, false)?;
@@ -279,6 +320,7 @@ impl App {
     fn live(&mut self) -> i32 {
         let mut last = Instant::now();
         loop {
+            BEAT.store(clock(), Ordering::Relaxed);
             // SAFETY: a live message structure.
             unsafe {
                 let mut m = MSG::default();

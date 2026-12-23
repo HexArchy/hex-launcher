@@ -12,6 +12,8 @@ pub struct Facts {
     /// Where Hex is, or where it will go.
     pub dir: PathBuf,
     pub running: bool,
+    /// It runs only for another user who is signed in too.
+    pub elsewhere: bool,
     pub webview: bool,
     /// Free bytes on the drive of `dir`; `None` when Windows did not say, and then nobody is stopped.
     pub free: Option<u64>,
@@ -55,6 +57,8 @@ pub enum Why {
     Start(String),
     Unpack(String),
     WebView,
+    /// The disk filled up on the way.
+    Full,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

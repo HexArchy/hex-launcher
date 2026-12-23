@@ -11,9 +11,16 @@
 ; * An update (/P /UPDATE, what every released version passes) shows hex-setup-view.exe instead of the installer's own window. That is
 ;   only a picture: nothing here waits for it, and without it, or when something fails, this window is there as before.
 
+; * An update keeps the old program beside the new one until everything is written. When something fails (a full disk, a file nobody lets
+;   go of), the old one is put back and started, so the user always has a Hex that works, and it comes back exactly once: after success
+;   Tauri's template starts it, after a failure .onInstFailed. The renamed old program may go on running for another user of this
+;   computer who is signed in too; it leaves with the next update or restart.
+
 Var HexToken
 Var HexKeepDesktop
 Var HexView
+Var HexOld          ; where the old program waits, empty when nothing was moved
+Var HexOldVersion
 
 ; calm words of our own on the pages (English.nsh, Russian.nsh)
 !define MUI_WELCOMEPAGE_TITLE "$(hexWelcomeTitle)"
@@ -44,14 +51,14 @@ Var HexView
         StrCpy $R1 ""
         ${GetOptions} $InstallerArgs "/HEXRECT=" $R2
         ${IfNot} ${Errors}
-          StrCpy $R1 "$R1 --at $R2"
+          StrCpy $R1 '$R1 --at "$R2"'
         ${EndIf}
         ${GetOptions} $InstallerArgs "/R" $R2
         ${IfNot} ${Errors}
           StrCpy $R1 "$R1 --restart"
         ${EndIf}
         ClearErrors
-        Exec '"$PLUGINSDIR\hex-setup-view.exe" --update-view --dir "$INSTDIR" --kb ${ESTIMATEDSIZE} --version ${VERSION} --token $HexToken$R1'
+        Exec '"$PLUGINSDIR\hex-setup-view.exe" --update-view --dir "$INSTDIR" --kb ${ESTIMATEDSIZE} --version ${VERSION} --token $HexToken --parent $HWNDPARENT$R1'
         ${IfNot} ${Errors}
           StrCpy $HexView 1
           ; our own window stays, unseen and off the taskbar
@@ -79,10 +86,26 @@ Var HexView
     ${EndIf}
   FunctionEnd
 
-  ; the reason is in this window: the picture goes, the window comes
+  ; NSIS calls this when its button is pressed after it had to stop. During an update hex-setup-view.exe presses it, because nobody can see
+  ; the window; the reason was said in a message before, and Hex tells the user that the old version is still there.
   Function .onInstFailed
+    ${If} $HexOld != ""
+      Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+      Rename "$HexOld" "$INSTDIR\${MAINBINARYNAME}.exe"
+      WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "$HexOldVersion"
+      StrCpy $HexOld ""
+    ${EndIf}
     !insertmacro HexStage "failed"
-    Call HexShowSelf
+    ${If} $PassiveMode = 1
+    ${AndIf} $UpdateMode = 1
+    ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      ClearErrors
+      ${GetOptions} $InstallerArgs "/R" $R0
+      ${IfNot} ${Errors}
+        ${GetOptions} $InstallerArgs "/ARGS" $R0
+        nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
+      ${EndIf}
+    ${EndIf}
   FunctionEnd
 
   ; Hex is started before this. The picture leaves when Hex is on the screen; its file can only be removed after that.
@@ -118,8 +141,60 @@ Var HexView
   ${EndIf}
   ClearErrors
   !insertmacro HexStage "files"
+  ${If} $UpdateMode = 1
+  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ; it was started a moment ago: give its window time to stand, then nothing is written before it can be seen
+    ${If} $HexView = 1
+      StrCpy $R1 0
+      ${Do}
+        FindWindow $R0 "HexLauncherUpdateView"
+        ${If} $R0 <> 0
+        ${OrIf} $R1 > 40
+          ${Break}
+        ${EndIf}
+        Sleep 100
+        IntOp $R1 $R1 + 1
+      ${Loop}
+    ${EndIf}
+    !insertmacro HexNeedsView
+    ; both programs have to fit for a moment
+    ${GetRoot} "$INSTDIR" $R0
+    ClearErrors
+    ${DriveSpace} "$R0\" "/D=F /S=M" $R1
+    ${IfNot} ${Errors}
+      IntOp $R2 ${ESTIMATEDSIZE} / 1024
+      IntOp $R2 $R2 + 8
+      ${If} $R1 < $R2
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$(hexNoRoom)" /SD IDOK
+        Abort "$(hexNoRoom)"
+      ${EndIf}
+    ${EndIf}
+    System::Call "kernel32::GetTickCount() i .R0"
+    IntFmt $R0 "%08X" $R0
+    ReadRegStr $HexOldVersion SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ClearErrors
+    Rename "$INSTDIR\${MAINBINARYNAME}.exe" "$INSTDIR\${MAINBINARYNAME}.$R0.old"
+    ${IfNot} ${Errors}
+      StrCpy $HexOld "$INSTDIR\${MAINBINARYNAME}.$R0.old"
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
 !macroend
 
+; the picture is gone (closed by force, or it hung and ended itself): this window has to be seen after all
+!macro HexNeedsView
+  ${If} $HexView = 1
+    FindWindow $R0 "HexLauncherUpdateView"
+    ${If} $R0 = 0
+      Call HexShowSelf
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+
+!macro NSIS_HOOK_PREUNINSTALL
+  Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.*.old"
+!macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $DeleteAppDataCheckboxState = 1
@@ -136,13 +211,15 @@ Var HexView
 ; runtime that is outdated or damaged gets updated/repaired (seen: 0x80080005 on start). Failures are not fatal here:
 ; the app itself explains WebView2 problems on start.
 !macro NSIS_HOOK_POSTINSTALL
-  !insertmacro HexStage "finish"
-  ${If} $HexView = 1
-    FindWindow $R0 "HexLauncherUpdateView"
-    ${If} $R0 = 0
-      Call HexShowSelf
-    ${EndIf}
+  !insertmacro HexNeedsView
+  ; "ignore" in the message about a file that cannot be written comes here without a program
+  ${If} $HexOld != ""
+  ${AndIfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    Abort
   ${EndIf}
+  !insertmacro HexStage "finish"
+  StrCpy $HexOld ""
+  Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.*.old"
   ${If} $HexKeepDesktop = 0
     Delete "$DESKTOP\${PRODUCTNAME}.lnk"
   ${EndIf}

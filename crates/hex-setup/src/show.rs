@@ -745,7 +745,7 @@ impl Show {
                 Offer::Newer => (t(T::newer_title), t(T::newer_line)),
             },
             Screen::Options => (t(T::options), String::new()),
-            Screen::Running => (t(T::running_title), t(T::running_line)),
+            Screen::Running => (t(T::running_title), t(if self.facts.elsewhere { T::running_other } else { T::running_line })),
             Screen::Working => (
                 t(match self.offer() {
                     Offer::Fresh => T::working,
@@ -763,6 +763,7 @@ impl Show {
                 let why = match &self.why {
                     Some(Why::Code(c)) => fill(&t(T::why_abort), &[("code", &c.to_string())]),
                     Some(Why::Locked) => t(T::why_locked),
+                    Some(Why::Full) => t(T::why_full),
                     Some(Why::Start(e)) => fill(&t(T::why_start), &[("why", e)]),
                     Some(Why::Unpack(e)) => fill(&t(T::why_unpack), &[("why", e)]),
                     Some(Why::WebView) => t(T::why_webview),
@@ -1316,6 +1317,7 @@ mod tests {
                 installed: p.installed.clone(),
                 dir: dir.map_or(r"C:\Program Files\Hex Launcher".into(), Path::to_path_buf),
                 running: p.running,
+                elsewhere: false,
                 webview: true,
                 free: p.free,
             }
@@ -1527,7 +1529,7 @@ mod tests {
         run(&mut s, 0.3);
         let e = s.effects();
         assert!(e.contains(&Effect::Quit(0)));
-        assert!(!e.iter().any(|e| matches!(e, Effect::Sound(_))));
+        assert!(!e.iter().any(|e| matches!(e, Effect::Sound(_) | Effect::StartHex)), "starting Hex is the part of the installer");
     }
 
     #[test]

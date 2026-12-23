@@ -10,7 +10,7 @@
 //! The page draws all of it (`ui/js/parts/update.js`): the question, the download, "Updating Hex". It follows [`State`] through the event
 //! `update-changed` and answers with `update_answer`. A page that does not take the question within [`PAGE`] gets the system's own box
 //! instead, so an update can also repair a broken page. While the Windows installer works, `hex-setup-view.exe` shows the same picture in
-//! the same place (`/HEXRECT`, see installer/hooks.nsh). What was installed and where the user was waits in `update.json` for the next start.
+//! the same place (`/HEXRECT`, see installer/hooks.nsh), read from a file that is written when the window closes. What was installed and where the user was waits in `update.json` for the next start.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard};
@@ -34,6 +34,8 @@ const EVERY: Duration = Duration::from_secs(6 * 3600);
 const PAGE: Duration = Duration::from_secs(8);
 const EVENT: &str = "update-changed";
 const RECORD: &str = "update.json";
+/// Beside it: where the window was when it closed for the installer.
+const PLACE: &str = "update.at";
 
 /// What the page shows. `phase`: `ask`, `download`, `wait` (a game or a copy runs, the installer waits for its end), `install`,
 /// `refused` (no permission), `failed`.
@@ -137,6 +139,7 @@ fn write_record(path: &Path, r: &Record) {
 fn take_record(path: &Path, running: &str) -> Option<Outcome> {
     let r: Record = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let _ = std::fs::remove_file(path);
+    let _ = std::fs::remove_file(path.with_file_name(PLACE));
     // neither the old nor the new one: somebody installed another version by hand, nothing to tell
     let ok = r.to == running;
     (ok || r.from == running).then_some(Outcome { ok, version: r.to, notes: r.notes, place: r.place })
@@ -285,13 +288,32 @@ fn ask(app: &AppHandle, ask: &State) -> bool {
 }
 
 /// Where the window is, in the pixels of the screen: the installer's picture takes its place.
-fn window_rect(app: &AppHandle) -> Option<String> {
+fn window_place(app: &AppHandle) -> Option<String> {
     let w = app.get_webview_window("main")?;
     if !w.is_visible().ok()? || w.is_minimized().ok()? {
         return None;
     }
     let (p, s) = (w.outer_position().ok()?, w.outer_size().ok()?);
-    Some(format!("/HEXRECT={},{},{},{}", p.x, p.y, s.width, s.height))
+    Some(format!("{},{},{},{}", p.x, p.y, s.width, s.height))
+}
+
+/// The installer's arguments are fixed when the check begins, and the window can be moved until the program closes. So the argument only names
+/// the file, and the place goes into it at the very end. Written so that NSIS reads it as one value: no spaces, slashes or quotes.
+fn place_arg(file: &Path) -> Option<String> {
+    let mut s = String::from("/HEXRECT=@");
+    for c in file.to_str()?.chars() {
+        if " /%\"'`".contains(c) {
+            s.push_str(&format!("%{:02X}", c as u32));
+        } else {
+            s.push(c);
+        }
+    }
+    Some(s)
+}
+
+/// A hidden window has no place: the file is emptied, never left with an old one.
+fn note_place(file: &Path, place: Option<String>) {
+    let _ = std::fs::write(file, place.unwrap_or_default());
 }
 
 /// Windows answers "access denied" when the user says no to the permission question.
@@ -301,14 +323,19 @@ fn refused(e: &tauri_plugin_updater::Error) -> bool {
 
 async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, String> {
     let hook_app = app.clone();
+    let place_file = record_path(app).map(|p| p.with_file_name(PLACE));
+    let hook_file = place_file.clone();
     let mut builder = app.updater_builder().on_before_exit(move || {
+        if let Some(f) = &hook_file {
+            note_place(f, window_place(&hook_app));
+        }
         // runs right before the installer is started and the process ends (the plugin's own default cleanup is repeated here)
         crate::sysmod::shutdown_cleanup(&hook_app);
         hook_app.cleanup_before_exit();
     });
     // goes behind the plugin's own arguments; an installer that does not know it ignores it
-    if let Some(rect) = window_rect(app) {
-        builder = builder.installer_arg(rect);
+    if let Some(arg) = place_file.as_deref().and_then(place_arg) {
+        builder = builder.installer_arg(arg);
     }
     let updater = builder.build().map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
@@ -420,6 +447,23 @@ mod tests {
         std::fs::write(&p, b"{").unwrap();
         assert_eq!(take_record(&p, "0.5.1"), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_place_is_the_one_at_the_end() {
+        let dir = std::env::temp_dir().join(format!("hex-place-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join(PLACE);
+        note_place(&f, Some("0,0,1600,900".into()));
+        note_place(&f, Some("-1920,40,1600,900".into()));
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "-1920,40,1600,900");
+        note_place(&f, None);
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "");
+        write_record(&dir.join(RECORD), &record());
+        assert!(take_record(&dir.join(RECORD), "0.5.1").is_some() && !f.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        let a = place_arg(Path::new(r"C:\Users\Анна O'Neil\.hex-launcher\update.at")).unwrap();
+        assert_eq!(a, r"/HEXRECT=@C:\Users\Анна%20O%27Neil\.hex-launcher\update.at");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The real computer: what is installed, unpacking the installer safely, starting it with administrator rights and watching it.
 
-use crate::host::{Facts, Host, Job, Order, Outcome, Report, Stage};
+use crate::follow::{Eyes, Installer};
+use crate::host::{Facts, Host, Job, Order, Report, Stage};
 use crate::work::{self, stage_of, Hands, Started};
 use crate::{cli, payload};
 use sha2::{Digest, Sha256};
@@ -11,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::{w, HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, LocalFree, ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED, HANDLE, HLOCAL, HWND, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{CloseHandle, LocalFree, ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED, HANDLE, HLOCAL, HWND, LPARAM, WAIT_TIMEOUT, WPARAM};
 use windows::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
 use windows::Win32::Security::{
     GetTokenInformation, TokenElevation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER,
@@ -22,9 +23,11 @@ use windows::Win32::System::LibraryLoader::{FindResourceW, LoadResource, LockRes
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyW, RegGetValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject, INFINITE};
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject, INFINITE};
+use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{GetDlgItem, IsWindow, PostMessageW, SW_HIDE, SW_SHOWNORMAL, WM_COMMAND};
 
 const PRODUCT: &str = "Hex Launcher";
 const EXE: &str = "hex-launcher.exe";
@@ -107,6 +110,19 @@ fn running() -> bool {
     !pids().is_empty()
 }
 
+/// Hex runs, but only for somebody else who is signed in to this computer: it cannot be asked to close from here.
+fn elsewhere() -> bool {
+    // SAFETY: live out pointers; no process is opened.
+    let session = |pid| unsafe {
+        let mut s = 0;
+        ProcessIdToSessionId(pid, &mut s).ok().map(|()| s)
+    };
+    // SAFETY: no arguments.
+    let own = session(unsafe { GetCurrentProcessId() });
+    let all = pids();
+    own.is_some() && !all.is_empty() && all.into_iter().all(|p| session(p).is_some_and(|s| Some(s) != own))
+}
+
 fn webview() -> bool {
     [(HKEY_LOCAL_MACHINE, format!(r"SOFTWARE\WOW6432Node\{WEBVIEW}")), (HKEY_CURRENT_USER, format!(r"SOFTWARE\{WEBVIEW}"))]
         .iter()
@@ -164,7 +180,7 @@ impl Host for Real {
             (_, Some(d)) => d.to_path_buf(),
             _ => default_dir(),
         };
-        Facts { installed: there.map(|t| t.0), dir: self.dir.clone(), running: running(), webview: webview(), free: free(&self.dir) }
+        Facts { installed: there.map(|t| t.0), dir: self.dir.clone(), running: running(), elsewhere: elsewhere(), webview: webview(), free: free(&self.dir) }
     }
 
     fn close_hex(&mut self) {
@@ -483,6 +499,11 @@ impl Hands for RealHands {
         installed_bytes() == 0 || stamp(&self.dir.join(EXE)).is_some_and(|s| s.0 == installed_bytes())
     }
 
+    fn full(&mut self) -> bool {
+        // what NSIS had written is still there or already gone: the room for a second copy tells it
+        free(&self.dir).is_some_and(|f| f < (4 << 20))
+    }
+
     fn after(&mut self, order: &Order) {
         if !order.autostart {
             return;
@@ -538,45 +559,70 @@ pub fn pass(args: &str) -> i32 {
     }
 }
 
-/// Follows an update that the NSIS installer is doing (it started this program).
-pub struct Follow {
-    pub about: cli::Update,
+/// What the picture of an update can see (crate::follow).
+pub struct RealEyes {
+    exe: PathBuf,
     before: Option<(u64, std::time::SystemTime)>,
-    done: Option<Instant>,
     began: Instant,
-    last: Stage,
+    /// The installer's window.
+    parent: isize,
 }
 
-impl Follow {
-    pub fn new(about: cli::Update) -> Self {
-        Follow { before: stamp(&about.dir.join(EXE)), about, done: None, began: Instant::now(), last: Stage::Permission }
+impl RealEyes {
+    pub fn new(about: &cli::Update) -> Self {
+        let exe = about.dir.join(EXE);
+        RealEyes { before: stamp(&exe), exe, began: Instant::now(), parent: about.parent }
     }
 }
 
-impl Job for Follow {
-    fn poll(&mut self) -> Report {
-        let word = read(HKEY_LOCAL_MACHINE, KEY, "SetupStage").unwrap_or_default();
-        if let Some((s, _)) = stage_of(&word, &self.about.token) {
-            self.last = s;
+const CANCEL: i32 = 2;
+
+impl Eyes for RealEyes {
+    fn now(&self) -> f32 {
+        self.began.elapsed().as_secs_f32()
+    }
+
+    fn word(&self) -> String {
+        read(HKEY_LOCAL_MACHINE, KEY, "SetupStage").unwrap_or_default()
+    }
+
+    fn written(&self) -> u64 {
+        let now = stamp(&self.exe);
+        if now == self.before {
+            0
+        } else {
+            now.map_or(0, |n| n.0)
         }
-        let mut r = Report::at(self.last.max(Stage::Files));
-        let now = stamp(&self.about.dir.join(EXE));
-        if r.stage == Stage::Files {
-            r.total = self.about.kb * 1024;
-            r.done = if now == self.before { 0 } else { now.map_or(0, |n| n.0.min(r.total)) };
+    }
+
+    /// NSIS switches its cancel button off while it works and on again when it had to stop.
+    fn installer(&self) -> Installer {
+        if self.parent == 0 {
+            return Installer::Unknown;
         }
-        // the installer shows its own window when something is wrong, so this one goes at once
-        let failed = word == format!("{} failed", self.about.token);
-        if self.last == Stage::Done {
-            let t = *self.done.get_or_insert_with(Instant::now);
-            if !self.about.restart || super::window::hex_is_back() || t.elapsed() > Duration::from_secs(6) {
-                r.outcome = Some(Outcome::Done { webview: true });
+        let h = HWND(self.parent as *mut c_void);
+        // SAFETY: calls that take any handle value and only read.
+        unsafe {
+            if !IsWindow(Some(h)).as_bool() {
+                return Installer::Gone;
+            }
+            match GetDlgItem(Some(h), CANCEL) {
+                Ok(b) if IsWindowEnabled(b).as_bool() => Installer::Stopped,
+                _ => Installer::Works,
             }
         }
-        if failed || self.began.elapsed() > Duration::from_secs(180) {
-            r.outcome = Some(Outcome::Failed(crate::host::Why::Code(0)));
+    }
+
+    fn go_on(&mut self) {
+        log("the update could not finish: the installer puts the old Hex back");
+        // SAFETY: a message with plain values to the window that started this program; NSIS ignores it while the button is off.
+        unsafe {
+            let _ = PostMessageW(Some(HWND(self.parent as *mut c_void)), WM_COMMAND, WPARAM(CANCEL as usize), LPARAM(0));
         }
-        r
+    }
+
+    fn hex_is_back(&self) -> bool {
+        super::window::hex_is_back()
     }
 }
 
