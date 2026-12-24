@@ -46,6 +46,13 @@ pub(crate) fn format_date(time: &str, precision: u64, lang: Lang) -> String {
     let m: usize = m.and_then(|m| m.parse().ok()).filter(|m| (1..=12).contains(m)).unwrap_or(0);
     let d: u32 = d.and_then(|d| d.parse().ok()).unwrap_or(0);
     // "18.11.2011" and "18/11/2011" need no names of months
+    if matches!(lang, Lang::ZhCn | Lang::Ja | Lang::Ko) {
+        return match (precision, m, d) {
+            (11.., 1.., 1..) => format!("{y}/{m:02}/{d:02}"),
+            (10.., 1.., _) => format!("{y}/{m:02}"),
+            _ => y.to_string(),
+        };
+    }
     if lang.is_newer() {
         let sep = if matches!(lang, Lang::De | Lang::Pl | Lang::Tr | Lang::Uk) { '.' } else { '/' };
         return match (precision, m, d) {
@@ -236,6 +243,7 @@ mod tests {
         assert_eq!(format_date("+2019-00-00T00:00:00Z", 9, Lang::En), "2019");
         assert_eq!(format_date("+2009-05-17T00:00:00Z", 11, Lang::De), "17.05.2009");
         assert_eq!(format_date("+2019-02-00T00:00:00Z", 10, Lang::Fr), "02/2019");
+        assert_eq!(format_date("+2009-05-17T00:00:00Z", 11, Lang::Ja), "2009/05/17");
         assert_eq!(format_date("garbage", 11, Lang::Ru), "");
         assert_eq!(cache_name("Minecraft (TLauncher)", "ru"), cache_name("minecraft", "ru"));
         assert!(commons("a/b.png", 640).is_none());

@@ -1,5 +1,5 @@
 "NSAppleEventsUsageDescription" = "시스템 메뉴의 재시동과 시스템 종료는 macOS의 “System Events”를 통해 실행됩니다.";
-"NSDesktopFolderUsageDescription" = "Hex Launcher는 사용자가 선택한 폴더만 읽습니다. 그 안의 게임, 저장 데이터, 백업이 대상입니다.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher는 사용자가 선택한 폴더만 읽습니다. 그 안의 게임, 저장 데이터, 백업이 대상입니다. 요청한 바로 가기도 여기에 만들어집니다.";
 "NSDocumentsFolderUsageDescription" = "많은 게임이 “문서”에 저장 데이터를 보관합니다. Hex Launcher는 게임의 저장 데이터를 표시하고 백업합니다.";
 "NSDownloadsFolderUsageDescription" = "Hex Launcher는 사용자가 선택한 폴더만 읽습니다. 그 안의 게임, 저장 데이터, 백업이 대상입니다.";
 "NSRemovableVolumesUsageDescription" = "이 드라이브에 있는 게임이 Hex Launcher에 표시됩니다.";
