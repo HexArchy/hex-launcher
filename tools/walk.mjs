@@ -140,6 +140,17 @@ async function walk(b, open, route, lang, put) {
   return done.size;
 }
 
+/** Runs in the page: a question stays when the window loses the focus (a new screen mode takes it), the menu of a thing goes. */
+const BLUR = `(async () => {
+  const m = await import('/js/parts/menu.js'), blur = () => dispatchEvent(new Event('blur')), bad = [];
+  let said = 0;
+  m.openMenu(null, [{ label: 'yes', run: () => { said++; } }], { title: 'question', onclose: () => { said++; } }); blur();
+  if (!m.isMenuOpen() || said) bad.push('losing the focus answers a question');
+  m.closeMenu(); m.openMenu(null, [{ label: 'x', run() {} }]); blur();
+  if (m.isMenuOpen()) bad.push('losing the focus leaves the menu of a thing open');
+  return bad;
+})()`;
+
 async function main() {
   const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), port = +arg('port', 8950), t0 = Date.now();
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
@@ -152,7 +163,7 @@ async function main() {
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})()` });
-      if (!n) { await b.go(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); const miss = [...gaps.missingInEn, ...gaps.missingInRu]; if (miss.length) report.set('i18n: missing in one language: ' + miss.join(', '), 1); }
+      if (!n) { await b.go(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); const miss = [...gaps.missingInEn, ...gaps.missingInRu]; if (miss.length) report.set('i18n: missing in one language: ' + miss.join(', '), 1); for (const m of await b.js(BLUR)) report.set(m, 1); }
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;

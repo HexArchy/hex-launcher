@@ -29,8 +29,9 @@ function scrollerOf(target, finger) {
   return null;
 }
 
-/** nav: { back(), swipe(dir) } from input.js; dir is 1 for "further down", like the wheel; the answer: may the same gesture go on? */
-export function mountTouch({ back, swipe }) {
+/** nav: { back(), swipe(dir), layer() } from input.js; dir is 1 for "further down", like the wheel; the answer: may the same gesture go on?
+ *  `layer`: a menu, a question or a PIN pad is open. A press beside it closes it, and that was all this finger had to do. */
+export function mountTouch({ back, swipe, layer }) {
   let g = null, glide = 0, eatClick = 0, heldAt = -1e9;
 
   // The strip a swipe back starts in. An element of its own: the lists below would take the gesture for scrolling.
@@ -62,7 +63,7 @@ export function mountTouch({ back, swipe }) {
     eatClick = 0;
     if (e.target.closest(OWN)) return;
     const finger = e.pointerType === 'touch', s = scrollerOf(e.target, finger);
-    g = { id: e.pointerId, target: e.target, x0: e.clientX, y0: e.clientY, y: e.clientY, edge: e.target === edge, scroll: s, moved: false, axis: '', steps: 0, held: false, track: [], timer: 0 };
+    g = { id: e.pointerId, target: e.target, x0: e.clientX, y0: e.clientY, y: e.clientY, edge: e.target === edge, over: layer(), scroll: s, moved: false, axis: '', steps: 0, held: false, track: [], timer: 0 };
     if (!g.edge) g.timer = setTimeout(hold, HOLD_MS);
   }, true);
 
@@ -83,7 +84,7 @@ export function mountTouch({ back, swipe }) {
       if (s.el.scrollTop !== was) g.rolled = true;
       g.track.push([e.timeStamp, e.clientY]);
       while (g.track.length > 2 && e.timeStamp - g.track[0][0] > 110) g.track.shift();
-    } else if (!s) {
+    } else if (!s && !g.over) {
       // one step per thumb's breadth of travel: a long swipe goes over several rows, but only through one door
       const step = Math.trunc(dy / Math.max(90, innerHeight * .2));
       while (!g.done && g.steps !== step) { const dir = step < g.steps ? 1 : -1; g.steps -= dir; g.done = !swipe(dir); }
@@ -106,15 +107,16 @@ export function mountTouch({ back, swipe }) {
     if (!g || e.pointerId !== g.id) return;
     const s = g, dx = e.clientX - s.x0, dy = e.clientY - s.y0;
     drop();
+    const closed = s.over && !layer();
     if (s.held) { eatClick = performance.now() + 400; return; }
     if (!s.moved) return;
-    if (s.edge) { if (dx > innerWidth * .08 && dx > Math.abs(dy) * 1.5) back(); eatClick = performance.now() + 80; return; }
+    if (s.edge) { if (!closed && dx > innerWidth * .08 && dx > Math.abs(dy) * 1.5) back(); eatClick = performance.now() + 80; return; }
     if (s.axis !== 'y') return;
     eatClick = performance.now() + 80;   // a drag over a tile does not open it
     if (s.scroll && !s.scroll.native) {
       const a = s.track[0], b = s.track[s.track.length - 1], v = a && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
-      if (s.rolled) { if (!reduced() && Math.abs(v) > .2) flick(s.scroll.el, v); } else if (Math.abs(dy) > 60) swipe(dy < 0 ? 1 : -1);   // already at its end
-    } else if (!s.scroll && !s.steps && Math.abs(dy) > Math.min(60, innerHeight * .08)) swipe(dy < 0 ? 1 : -1);
+      if (s.rolled) { if (!reduced() && Math.abs(v) > .2) flick(s.scroll.el, v); } else if (!s.over && Math.abs(dy) > 60) swipe(dy < 0 ? 1 : -1);   // already at its end
+    } else if (!s.scroll && !s.over && !s.steps && Math.abs(dy) > Math.min(60, innerHeight * .08)) swipe(dy < 0 ? 1 : -1);
   }, true);
   window.addEventListener('pointercancel', (e) => { if (g && e.pointerId === g.id) { if (g.held) eatClick = performance.now() + 400; drop(); } }, true);
   // the browser's own long press would open the menu a second time

@@ -80,6 +80,13 @@ try {
   const key = await at('.pin-key', 7);
   await swipe(...key, key[0], 100);
   ok('PIN pad: a swipe does not reach Home under it', await place() === 'home' && await b.js(`import('/js/parts/pinpad.js').then((m) => m.isPinOpen())`), await place());
+  await swipe(620, 740, 620, 300);
+  ok('PIN pad: a swipe that begins beside it closes it, no more', await place() === 'home' && !(await b.js(`import('/js/parts/pinpad.js').then((m) => m.isPinOpen())`)), await place());
+  await open('page/0');
+  await tap(...await at('#page .more'));
+  const was = await menu();
+  await swipe(4, 400, 420, 410);
+  ok('Game page: a swipe from the edge with a menu open closes the menu, no more', was > 1 && !(await menu()) && await place() === 'page', await place());
 
   // Library
   await open('library/all');

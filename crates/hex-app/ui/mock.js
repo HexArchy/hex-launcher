@@ -471,7 +471,7 @@ const commands = {
   get_components: () => [{ ...comp }],
   get_data_notices: () => [],
   get_environment: () => ({ version: '0.1.0', systemLanguage: (/sys=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || ((navigator.language || 'en').startsWith('ru') ? 'ru' : 'en'),
-    vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, onBattery: location.hash.includes('battery'), panelMm: +((/panel=(\d+)/.exec(location.hash) || [])[1]) || undefined, textScale: +((/systext=(\d+)/.exec(location.hash) || [])[1]) || 100, sandboxOff: location.hash.includes('nosandbox') }),
+    clock: (/clock=([\w-]+)/.exec(location.hash) || [])[1] || '', vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, onBattery: location.hash.includes('battery'), panelMm: +((/panel=(\d+)/.exec(location.hash) || [])[1]) || undefined, textScale: +((/systext=(\d+)/.exec(location.hash) || [])[1]) || 100, sandboxOff: location.hash.includes('nosandbox') }),
   detect_launchers: async () => {
     await sleep(location.hash.includes('slowscan') ? 60000 : 900);
     const l = library(); emit('library-changed', l);

@@ -10,7 +10,7 @@ let now = 0;
 
 export const watchGifts = (parts) => (ui = parts);
 
-/** The list of the PC's answer. New things are shown one after the other. */
+/** The list of the PC's answer. New things are shown one after the other, and never in the place of what is open: a note is being written there. */
 export function gifts(list) {
   for (const g of list) {
     if (known.has(g.n)) continue;
@@ -21,6 +21,18 @@ export function gifts(list) {
 }
 
 function next() {
+  const sheet = document.getElementById('sheet');
+  if (queue.length && !sheet.hidden) {
+    if (now >= 0) ui.toast(t('gift'));
+    now = -1;
+    const shut = new MutationObserver(() => {
+      if (!sheet.hidden) return;
+      shut.disconnect();
+      setTimeout(next, 250);
+    });
+    shut.observe(sheet, { attributes: true });
+    return;
+  }
   const g = queue.shift();
   now = g ? g.n : 0;
   if (g) open(g);

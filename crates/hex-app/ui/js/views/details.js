@@ -445,6 +445,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     active = true;
     scroller.scrollTop = 0;
     if (!cur || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
+    if ((gameById(game.id) || {}).installed) clearSec(by.fit);   // installed since: "will it run" is answered
     refocus();
     // the same game again: trophies and sessions may have moved while the details were closed
     const my = token;

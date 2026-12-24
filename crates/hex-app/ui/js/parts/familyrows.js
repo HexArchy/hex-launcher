@@ -2,7 +2,7 @@
 import { t, locale } from '../i18n.js';
 import { api } from '../ipc.js';
 import { state, set, isChild, feature } from '../state.js';
-import { fmtDur } from '../util.js';
+import { clockText, fmtDur } from '../util.js';
 import { openMenu } from './menu.js';
 import { askText } from './ask.js';
 import { askPin, askNewPin } from './pinpad.js';
@@ -13,7 +13,7 @@ import { openKidGames } from '../open.js';
 const DAY = [null, 30, 60, 90, 120, 180, 240], EVENING = [null, 18, 19, 20, 21, 22, 23].map((x) => x && x * 60);
 const RECENT = 14 * 86400;
 const mins = (m) => fmtDur(m * 60);
-const hour = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+const hour = (m) => clockText(new Date(2000, 0, 1, Math.floor(m / 60), m % 60));
 /** Which days can be the free ones; bit 0 is Monday. */
 const FREE = [0b1100000, 0b1110000, 0b0110000, 0b1000000];
 const freeDays = (bits, weekday = 'long') => new Intl.ListFormat(locale(), { type: 'conjunction' }).format([0, 1, 2, 3, 4, 5, 6].filter((i) => bits >> i & 1).map((i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday })));

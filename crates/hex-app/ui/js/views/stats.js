@@ -269,11 +269,12 @@ export function mountStats(root) {
       const at = takeOverlayAt();   // back from a game: the same section, month and row
       page = at ? at.page : 'overview'; month = at ? at.month : null; fi = 0; again = at ? at.fi : 0; data = null; hist = null; histFailed = false;
       if (page === 'history') loadHistory();
-      const m = /[?&]month=(\d{4}-\d{2})/.exec(location.hash);   // design-time only: #stats&month=2026-11 opens the month view there
+      const flags = at ? '' : location.hash;   // back from a game the address is an old story
+      const m = /[?&]month=(\d{4}-\d{2})/.exec(flags);   // design-time only: #stats&month=2026-11 opens the month view there
       if (m) { page = 'months'; month = m[1]; fi = 2; }
-      if (/[#&]histp\b/.test(location.hash)) { page = 'history'; fi = 1; loadHistory(); }   // design-time only: #stats&histp
+      if (/[#&]histp\b/.test(flags)) { page = 'history'; fi = 1; loadHistory(); }   // design-time only: #stats&histp
       load();
-      const yr = /[&#]year=(\d{4}(?:-\d{2})?)/.exec(location.hash);   // design-time only: #stats&year=2026[&yp=<page>]
+      const yr = /[&#]year=(\d{4}(?:-\d{2})?)/.exec(flags);   // design-time only: #stats&year=2026[&yp=<page>]
       if (yr) openYearOf(yr[1]);
       requestAnimationFrame(() => root.classList.add('shown'));
     } else { root.classList.remove('shown'); if (story) story.close(); }

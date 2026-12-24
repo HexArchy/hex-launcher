@@ -320,6 +320,18 @@ impl SystemInfo for MacSystem {
             None => unix::language_from_env(|k| std::env::var(k).ok()),
         }
     }
+    /// Language & Region: the switch "24-hour time" where it was moved, else the region.
+    fn clock(&self) -> String {
+        let read = |key: &str| unix::run_capture("/usr/bin/defaults", &["read", "-g", key], Duration::from_secs(3)).map(|v| v.trim().to_string());
+        let on = |key: &str| read(key).is_some_and(|v| v == "1");
+        if on("AppleICUForce24HourTime") {
+            "h23".into()
+        } else if on("AppleICUForce12HourTime") {
+            "h12".into()
+        } else {
+            unix::locale_tag(&read("AppleLocale").unwrap_or_default())
+        }
+    }
     fn text_scale(&self) -> u32 {
         let v = unix::run_capture("/usr/bin/defaults", &["read", "com.apple.universalaccess", "FontSizeCategory"], Duration::from_secs(3));
         v.map_or(100, |t| parse_text_size(&t))

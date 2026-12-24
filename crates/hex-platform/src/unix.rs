@@ -172,6 +172,14 @@ pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
     Ok((st.f_blocks as u64 * st.f_frsize as u64, st.f_bavail as u64 * st.f_frsize as u64))
 }
 
+/// `en_DE.UTF-8@euro` -> `en-DE`; nothing for `C` and `POSIX`.
+pub(crate) fn locale_tag(name: &str) -> String {
+    match name.split(['.', '@']).next().unwrap_or_default() {
+        "C" | "POSIX" => String::new(),
+        l => l.replace('_', "-"),
+    }
+}
+
 /// `ru` when the locale says Russian, else `en` (LC_ALL > LC_MESSAGES > LANG > LANGUAGE).
 pub(crate) fn language_from_env(get: impl Fn(&str) -> Option<String>) -> &'static str {
     let v = ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"].iter().find_map(|k| get(k).filter(|v| !v.is_empty() && v != "C" && v != "POSIX"));
@@ -181,6 +189,14 @@ pub(crate) fn language_from_env(get: impl Fn(&str) -> Option<String>) -> &'stati
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_names() {
+        assert_eq!(locale_tag("en_DE.UTF-8@euro"), "en-DE");
+        assert_eq!(locale_tag("en_US@rg=dezzzz"), "en-US");
+        assert_eq!(locale_tag("C.UTF-8"), "");
+        assert_eq!(locale_tag(""), "");
+    }
 
     #[test]
     fn locale_order() {

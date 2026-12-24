@@ -28,7 +28,7 @@ const ROUTES = [
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в Windows|Same as Windows|As in Windows|Выключить|Shut down|Сон|Sleep|Закрыть Hex|Close Hex|Lock now|Заблокировать|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Oyna|Şimdi kilitle|Çık|Hex Launcher'dan çık|Yeniden başlat|Türkçe|Windows ile aynı|Kapat|Uyku|Jak w |Wyłącz|Uśpij|Zamknij Hex|Грати|Заблокувати|Вийти|Перезавантажити|Перезапустити|Українська|Як у |Вимкнути|Закрити Hex)/;
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
 /** Rows that are gone once they were used: nothing to come back to. */
-const ONCE = /^(Закончить настройку|Finish setup)/;
+const ONCE = /^(Закончить настройку|Finish setup|Отметить всё|Mark all)/;
 const MAX_ROWS = +arg('rows', 40);
 
 // ---- runs in the page

@@ -232,6 +232,10 @@ pub trait SystemInfo: Send + Sync {
     }
     /// UI language of the user, reduced to what Hex ships: a code of `hex_core::Lang`, `"en"` for every other.
     fn language(&self) -> &'static str;
+    /// How the user wants to read the time: `h23`, `h12`, or a locale tag that has the answer; empty when Hex cannot tell.
+    fn clock(&self) -> String {
+        String::new()
+    }
     /// Text size the user chose in the OS, in percent; 100 where Hex cannot tell.
     fn text_scale(&self) -> u32 {
         100

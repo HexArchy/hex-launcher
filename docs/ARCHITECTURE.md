@@ -293,7 +293,7 @@ is absent only means fewer sources. The text of the interface lives in `ui/js/` 
 | `start_preparation` | none | `PrepareState` (returns at once; does scan -> Steam art -> enhancer in the background, idempotent while running) |
 
 ```ts
-interface Environment { version:string; textScale:number /*text size of the OS in %, 100 when unknown*/; highContrast:boolean /*Linux only, elsewhere the media query says it*/;
+interface Environment { version:string; clock:string /*time of day as the system writes it: h23, h12 or a locale tag, '' unknown; util.js clockText / clockOpts*/; textScale:number /*text size of the OS in %, 100 when unknown*/; highContrast:boolean /*Linux only, elsewhere the media query says it*/;
   panelMm?:number /*diagonal of the built-in screen when it is the only one that is on; read once, by the first start*/; onBattery:boolean;
   systemLanguage:"ru"|"en" /*en when not Russian*/; vulkan:boolean /*the AI enhancer can run: vulkan-1.dll on Windows, libvulkan.so.1 on Linux, always true on macOS*/; sandboxOff:boolean /*this run has no WebView2 sandbox*/; dataDir:string; portable:boolean /*data lives next to the exe*/; installedGameCount:number }
 interface LauncherDetection { source:Source; name:string; installed:boolean /*launcher found on this PC*/; gameCount:number; installedCount:number; enabled:boolean /*not in disabledLaunchers*/; error:string|null }
