@@ -2017,7 +2017,9 @@ version = "0.4.9"
 dependencies = [
  "hex-frames",
  "hex-platform",
+ "hex-store",
  "serde_json",
+ "windows",
 ]
 
 [[package]]
