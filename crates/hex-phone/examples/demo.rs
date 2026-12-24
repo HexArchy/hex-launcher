@@ -50,6 +50,7 @@ impl Demo {
             id,
             title: TITLES[i % 12].into(),
             installed: i % 4 != 3,
+            away: false,
             favorite: false,
             minutes: (i as u64 * 517) % 4000,
         }

@@ -6,7 +6,7 @@
 
 use crate::reg::{self, Hive, Uninstall};
 use crate::report;
-use crate::util::{copy_of_other_store, exe_from_command, win_path};
+use crate::util::{copy_of_other_store, exe_from_command, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::PathBuf;
 
@@ -148,7 +148,7 @@ impl LibrarySource for UbisoftSource {
         if installs.is_empty() && known > 0 {
             report::problem("registry list of Ubisoft Connect's installs", format!("empty, but Windows lists {known} of its games"));
         }
-        let out = collect(installs, &un, |p| p.exists());
+        let out = collect(installs, &un, |p| kept(p));
         // folders under the launcher's game folders that no entry above names: a reinstalled Windows or a game copied over
         // (Ubisoft Connect lists them only after "Locate installed game"); no id is known for them, so they are only reported
         for root in game_roots() {

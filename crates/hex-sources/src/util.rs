@@ -1,5 +1,7 @@
 //! Small pure helpers shared by adapters.
 
+use hex_core::{ScannedGame, Source};
+pub use hex_platform::drives::{is_away, there};
 use std::path::{Path, PathBuf};
 
 /// `f` over `items` on up to `threads` threads; results come back in the order of the items. For many small disk reads.
@@ -141,6 +143,30 @@ pub fn win_path(s: &str) -> PathBuf {
         let t = if t.len() > 1 { t.trim_end_matches('/') } else { t };
         PathBuf::from(if t.is_empty() { "/" } else { t })
     }
+}
+
+/// For a folder or program that a store's own record names: it is there, or its drive is not connected and the record is all there
+/// is to go by. The second kind of game stays installed, and [`crate::scan_one`] marks it.
+pub fn kept(p: &Path) -> bool {
+    // the marker of another store says something only when it is seen
+    if is_away(p) {
+        !p.ends_with(".egstore")
+    } else {
+        p.exists()
+    }
+}
+
+/// Stands for all games in `dir`, on a drive that is not connected: nothing outside of the folder tells which they are. The library
+/// keeps those it knew there (`hex_store::Store::apply_scan`).
+pub fn unseen(source: Source, dir: &Path) -> ScannedGame {
+    let mut g = ScannedGame::new(source, "", "", true);
+    g.install_dir = Some(dir.to_path_buf());
+    g
+}
+
+/// Installed, and its folder can be seen now.
+pub fn in_reach(g: &ScannedGame) -> bool {
+    g.installed && g.install_dir.as_deref().is_some_and(|d| !is_away(d))
 }
 
 /// The store whose copy lies in this folder. A game bought on Steam or Epic that starts through its publisher's client (EA app,

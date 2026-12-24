@@ -12,7 +12,7 @@
 use super::{add, by_title, exe_inside, no_link, open, read_file, run, safe_id};
 use crate::reg::{self, Uninstall};
 use crate::report;
-use crate::util::{exe_from_command, program_data, program_files_x86, win_path};
+use crate::util::{exe_from_command, is_away, kept, program_data, program_files_x86, unseen, win_path};
 use crate::xbox::{attr, tags, unescape};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
@@ -128,6 +128,10 @@ impl GameCenter {
         let mut out = Vec::new();
         for dir in folders {
             report::read(1);
+            if is_away(dir) {
+                out.push(unseen(self.source, dir));
+                continue;
+            }
             let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             // a folder taken over from the other client belongs to the one whose helper it has
             if !dir.join(self.api).is_file() && dir.join(other).is_file() {
@@ -149,7 +153,7 @@ impl GameCenter {
             // no hint of a program: the one started often hands over to another (`win64\WorldOfTanks.exe`)
             let mut g = ScannedGame::new(self.source, m.app_id, m.title, true);
             g.install_dir = Some(dir.clone());
-            add(&mut out, g, &|p| p.exists());
+            add(&mut out, g, &kept);
         }
         by_title(out)
     }
@@ -228,6 +232,14 @@ mod tests {
         for j in junk() {
             assert_eq!(parse_metadata(&crate::util::decode_text(&j)), None);
         }
+    }
+
+    #[test]
+    fn a_folder_on_a_missing_drive_stands_for_its_game() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let g = WG.games(&[root.join("WoWS"), root.join("Tanki")]);
+        assert_eq!(g.iter().map(|g| g.install_dir.clone()).collect::<Vec<_>>(), [Some(root.join("WoWS")), Some(root.join("Tanki"))]);
+        assert!(g.iter().all(|g| g.native_id.is_empty() && g.installed));
     }
 
     #[test]

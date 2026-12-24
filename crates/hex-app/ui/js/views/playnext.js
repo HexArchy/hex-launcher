@@ -1,7 +1,7 @@
 // "Play next": the first page of "What to play?" (whatplay.js mounts it). One row of big tiles in the user's order; under it the game in focus
 // with two buttons, Play (or Install) and Remove. Moving: the menu button (X) picks a tile up and the arrows carry it, or a mouse drags it.
 import { h } from '../dom.js';
-import { state, gameById } from '../state.js';
+import { state, gameById, isAway } from '../state.js';
 import { midSentence, t } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { playLabel } from '../parts/gameblock.js';
@@ -76,7 +76,7 @@ export function createNextPage({ start, changed, on }) {
     if (g) {
       at.textContent = t('nx.at', { n: k + 1, m: n });
       name.textContent = g.title;
-      line.textContent = carried ? t('nx.moving') : !g.installed ? t(g.system ? 'emu.away' : 'info.notInstalled') : g.lastPlayed ? t('wp.why.last', { when: midSentence(fmtLastPlayed(g.lastPlayed)) }) : t('nx.never');
+      line.textContent = carried ? t('nx.moving') : isAway(g) ? t('emu.away') : !g.installed ? t('info.notInstalled') : g.lastPlayed ? t('wp.why.last', { when: midSentence(fmtLastPlayed(g.lastPlayed)) }) : t('nx.never');
       go.replaceChildren(h('span', { class: 'plbl' }, playLabel(g)));
     }
     [go, no].forEach((x, i) => x.classList.toggle('is-focus', zone === 'btn' && b === i));

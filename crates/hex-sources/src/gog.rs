@@ -5,7 +5,7 @@
 use crate::reg::{self, Hive};
 use crate::report;
 use crate::sqlite::Db;
-use crate::util::{exe_from_command, split_args, unix_seconds, win_path};
+use crate::util::{exe_from_command, kept, split_args, unix_seconds, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -214,7 +214,7 @@ impl LibrarySource for GogSource {
                 report::read(1);
                 let entry = Self::read(&id);
                 half += usize::from(entry.is_none());
-                if let Some(g) = entry.and_then(|e| entry_to_game(&e, |p| p.is_dir())) {
+                if let Some(g) = entry.and_then(|e| entry_to_game(&e, |p| kept(p))) {
                     out.push(g);
                 }
             }

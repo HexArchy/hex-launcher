@@ -100,7 +100,7 @@ fn gather(app: &AppHandle, lang: &str, memory: &Memory) -> Result<Vec<(Candidate
     Ok(tiles
         .into_iter()
         // its drive is not connected: nothing to install
-        .filter(|(g, _)| g.installed || g.source != Source::Emulators)
+        .filter(|(g, _)| !g.away && (g.installed || g.source != Source::Emulators))
         .map(|(g, ids)| {
             let busy = g.play_next.is_some() || ids.iter().any(|id| state.launch.is_active(id));
             let (skips, seen) = memory.counts(&ids, g.last_played);

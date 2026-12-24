@@ -8,7 +8,7 @@ import { state, set, gameById } from './state.js';
 import { lang, t } from './i18n.js';
 import { fmtSize, percent } from './util.js';
 import { toast } from './parts/toast.js';
-import { openMenu } from './parts/menu.js';
+import { openMenu, setStoreMenu } from './parts/menu.js';
 import { invoke, loc, addonById, hasPerm, assetUrl, follow, speaker, whyNot, refreshContent, note } from './addons.js';
 import { emitAddonEvent } from './addonevents.js';
 
@@ -215,3 +215,5 @@ export function activateStoreGame(g) {
   if (!g.installed && can(s, 'install')) return storeAction(g.id, 'install');
   return openMenu(null, storeMenuItems(g), { at: centre(), title: g.title });
 }
+
+setStoreMenu(storeMenuItems);

@@ -195,6 +195,10 @@ export function setLibrary(payload) {
 // `games` is always replaced, never changed in place, so its identity tells whether the index is current
 let indexed = null, byId = new Map();
 /** A tile by its id or by the id of any of its copies. */
+/** Its drive is not connected: neither to be started nor installed nor removed now. An emulated game is reported as not installed then. */
+export const isAway = (g) => !!g.away || (!!g.system && !g.installed);
+export const isReady = (g) => !!g.installed && !g.away;
+
 export const gameById = (id) => {
   if (indexed !== state.games) { indexed = state.games; byId = new Map(); for (const g of indexed) if (!byId.has(g.id)) byId.set(g.id, g); }
   return byId.get(id) || tileOfCopy(indexed, id);
