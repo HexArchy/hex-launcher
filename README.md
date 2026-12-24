@@ -79,7 +79,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 |---|---|
 | **One screen for all games** | Every launcher on your computer in one library (see the table below), plus your own games. The same game from different stores becomes one tile. |
 | **Owned but not installed** | Sign in on each store's own website; the launcher never sees your password. |
-| **Installs and updates in one place** | Steam games are installed, updated, paused and moved to another drive from Hex; itch.io games too, through itch.io's own tool; the other stores open their own window for it. |
+| **Installs and updates in one place** | Steam games are installed, updated, paused and moved to another drive from Hex; itch.io games too, through itch.io's own tool; the other stores open their own window for it. If the launcher a game needs is missing, Hex offers its official setup or page ([list](docs/launchers.md)). |
 | **Trophies, friends, stats** | Trophies with rarity (Steam; RetroAchievements with your own key), friends from Steam, Epic, EA and Xbox and what they play (off until you switch them on), play time per day and month, a history of sessions, your year in games. |
 | **What to play?** | A few suggestions from your own games, by the time you have, and a short list of what comes next. |
 | **Will it run here?** | One sentence for a game you do not have yet, from its requirements and this computer. On Linux it also names an anti-cheat that is known to block Proton. |
@@ -131,7 +131,7 @@ What Hex can do besides finding and starting a game differs by store:
 
 ### How well it is tested
 
-- **Windows** is what the launcher is developed and used on. Installing and moving through Hex was tried on a real PC with one small Steam game; the other stores, pausing and agreements were tested only with stand-ins.
+- **Windows** is what the launcher is developed and used on. Installing and moving through Hex was tried on a real PC with one small Steam game; the other stores, uninstalling through them, pausing and agreements were tested only with stand-ins. The setups of eleven launchers were downloaded and their signatures checked, but none was run.
 - **macOS:** it passes its automatic tests and was opened on a real Mac with Apple Silicon, where its screens were looked at. A controller, sound, full screen and Intel Macs were not tried.
 - **Linux:** it has never run on a real Linux computer or a Steam Deck.
 
@@ -209,7 +209,7 @@ A Mac may say that it cannot check the app: [what to do then](#-macos). SmartScr
 
 <details><summary><b>Does it change my other launchers?</b></summary>
 
-Only when you ask for something that needs it: installing, updating, pausing, resuming or moving a game, switching the Steam account, putting back a game's saves, or adding Hex to a game streaming host. The full list is in [docs/privacy.md](docs/privacy.md#files-of-other-programs). Otherwise it reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
+Only when you ask for something that needs it: installing, updating, pausing, resuming, moving or uninstalling a game, switching the Steam account, putting back a game's saves, or adding Hex to a game streaming host. The full list is in [docs/privacy.md](docs/privacy.md#files-of-other-programs). Otherwise it reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
 
 </details>
 
@@ -246,7 +246,7 @@ Caches and logs (`logs`) are in the same folder. Another folder: set `HEX_DATA`,
 - **Hidden games:** nothing in the background; only when you open the page of one. The search for pictures by title has its own switch (Settings, Look and pictures).
 - **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time. If you move sign-ins to your other computer, a sealed file passes through the folder you chose.
 - **Bug report:** only when you press Send, and you see everything first. Your text and the diagnostics go to the developer: version, system, settings, number of games per launcher and the last 300 lines of the log, with game titles, folders, names and keys replaced.
-- **Nothing about you:** exchange rates from cbr.ru, itch.io covers, Riot's game pages, update checks against this repository's releases, and downloads of butler, Real-ESRGAN (about 45 MB) and WebView2 when they are needed.
+- **Nothing about you:** exchange rates from cbr.ru, itch.io covers, Riot's game pages, update checks against this repository's releases, and downloads of butler, Real-ESRGAN (about 45 MB) and WebView2 when they are needed, and the setup of a launcher from its maker when you say yes.
 - **Add-ons:** only the sites an add-on names, and only after you allow it. For a signed add-on Hex also asks its update address for a new version, at most once a day; you can switch that off.
 
 Every host by name: [docs/privacy.md](docs/privacy.md). Offline Hex works with what is already on your computer.
