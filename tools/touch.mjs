@@ -115,7 +115,7 @@ try {
   await swipe(4, 400, 420, 410);
   await swipe(4, 400, 420, 410);
   ok('Settings: swipe back leaves', await place() === 'home', await place());
-  await open('store/deals', 1800);
+  await open('store/catalog', 1800);
   await swipe(640, 650, 640, 150);
   ok('Store: a flick scrolls', await b.js(`Math.max(...[...document.querySelectorAll('#store *')].map((e) => e.scrollTop))`) > 100);
   await open('storepage/steam:1145350', 1800);
