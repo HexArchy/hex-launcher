@@ -4,9 +4,6 @@ import { state, set, subscribe, mountLate } from './state.js';
 
 const loaders = [];
 
-/** A module that something opens later: fetched while the app is idle, like the screens. */
-export function lazyModule(load) { loaders.push(load); return load; }
-
 /** Stands in for a mounted view. `key` ('overlay' or 'screen') of the state is `name` while the view is open. */
 export function lazyView(key, name, load, mount) {
   let view = null, loading = null, queue = [];

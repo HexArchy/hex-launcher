@@ -29,6 +29,7 @@ import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
+import { bindPhone } from './phone.js';
 import { lazyView } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountUpdate, loadUpdate } from './parts/update.js';
@@ -36,11 +37,11 @@ import { mountHints } from './parts/hints.js';
 import { mountAnnounce } from './parts/announce.js';
 import { mountQuiet } from './parts/quiet.js';
 import { mountIdle } from './parts/idle.js';
-import { startPreload, idle } from './preload.js';
+import { startPreload } from './preload.js';
 import { setUiScale, setTextSize } from './scale.js';
 import { applyTheme } from './theme.js';
 import { loadNotes, bindSystemEvents, loadDisplay } from './system.js';
-import { loadAddonTheme } from './addontheme.js';
+import { bootAddons } from './addons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -157,6 +158,7 @@ async function boot() {
   bindShopEvents();
   bindFriendsEvents();
   bindMcpEvents();
+  bindPhone();
   bindTrophyEvents();
   bindSteamEvents();
   bindDownloads();
@@ -174,8 +176,7 @@ async function boot() {
     loadComponents();
     loadShopSettings();
     loadDisplay();
-    loadAddonTheme();
-    idle(() => import('./addons.js').then((m) => m.bootAddons()).catch((e) => console.error(e)), 2500);
+    bootAddons();
     loadStore();   // not awaited: the Store tab fills in later
     bindStream();
   }
@@ -193,7 +194,6 @@ async function boot() {
   bg.start();   // library, route and focus are in place: the first frame already has the hero
   }
   startPreload(library.prepare);
-  idle(() => import('./phone.js').then((m) => m.bindPhone()).catch((e) => console.error(e)), 2500);
   if (window.__hexReady) window.__hexReady();
 }
 

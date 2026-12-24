@@ -38,8 +38,7 @@ import { streamUsed } from '../stream.js';
 import { createSigninPage } from '../parts/signinrows.js';
 import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
-import { applyAddonTheme } from '../addontheme.js';
-import { loadAddons, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
+import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
 
 const AI = 'realesrgan';
@@ -517,7 +516,7 @@ export function mountSettings(root) {
     openMenu(rl.el('profile'), [{ label: t('set.x.profileAsk'), run: () => askProfile(x) }, { label: t('set.x.profileClear'), run: () => saveExtras({ profile: '' }) }], { title: t('set.x.profile') });
   }
 
-  // a built-in theme clears the add-on theme; an add-on theme sets only the colours it names (js/addontheme.js)
+  // a built-in theme clears the add-on theme; an add-on theme sets only the colours it names (js/addons.js applyAddonTheme)
   async function pickTheme(x) {
     if (data.activeTheme) { try { await api.addonsSetTheme(null, null); } catch (e) { console.error(e); } data.activeTheme = null; applyAddonTheme(null); }
     patchSettings({ theme: x }); render();

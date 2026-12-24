@@ -7,6 +7,7 @@ import { openManage, openGameHelp } from '../open.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
+import { storeMenuItems } from '../addonstores.js';
 import { isPinned, togglePin } from '../homeprefs.js';
 import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
@@ -15,10 +16,6 @@ let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
-
-/** The menu of a game from an add-on's store. Set by addonstores.js: there is no such game before the add-ons are loaded. */
-let storeMenu = () => [];
-export const setStoreMenu = (fn) => { storeMenu = fn; };
 
 /** `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
 export function openMenu(anchor, list, { at, onclose, title, align, full, index = 0 } = {}) {
@@ -182,7 +179,7 @@ function statusAndCollections(g) {
 
 /** The short "…" menu of one game: six rows at most, in every state. Hiding, the place on Home, the rating, launch options, the folder, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
 export function gameMenuItems(g, { page, onPage, select } = {}) {
-  if (g.addon && g.addon.kind === 'store') return storeMenu(g);
+  if (g.addon && g.addon.kind === 'store') return storeMenuItems(g);
   if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });

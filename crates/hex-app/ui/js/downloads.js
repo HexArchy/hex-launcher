@@ -8,6 +8,7 @@ import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
 import { unitPx } from './scale.js';
 import { needOf } from './room.js';
+import { storeAction } from './addonstores.js';
 
 const BUSY = ['preparing', 'downloading', 'verifying', 'installing'];
 const OVER = ['done', 'failed'];
@@ -106,7 +107,7 @@ const plain = (e) => (typeof e === 'string' && /^[a-zA-Z]+$/.test(e) ? e : 'stor
 
 /** Asks the backend; says what happens next, or what went wrong with the way to the store's own window. */
 async function send(d, action, target = null, size = null, variant = null) {
-  if (d.store) return import('./addonstores.js').then((m) => m.storeAction(d.id, action));   // an addon's store: asked in its sandbox
+  if (d.store) return storeAction(d.id, action);   // an addon's store: asked in its sandbox
   const app = sourceApp(d.source);
   try {
     const route = await api.downloadsRequest(d.id, action, target, size, variant);

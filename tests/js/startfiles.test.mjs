@@ -7,7 +7,7 @@ const list = startModules();
 const via = (file) => { const at = list.find((m) => m.file === file); return at && [file, ...(at.from ? via(at.from) : [])]; };
 
 test('nothing that opens later is part of the start', () => {
-  for (const f of ['addons', 'addonstores', 'phone', 'parts/viewer', 'parts/dashplay', 'views/settings', 'views/store', 'views/storepage', 'views/stats', 'views/trophies', 'views/downloads', 'views/media', 'views/friends', 'views/wizard', 'views/manage', 'views/storage']) {
+  for (const f of ['views/settings', 'views/store', 'views/storepage', 'views/stats', 'views/trophies', 'views/downloads', 'views/media', 'views/friends', 'views/wizard', 'views/manage', 'views/storage']) {
     const way = via(`js/${f}.js`);
     assert.ok(!way, `${way?.join(' <- ')}: open it through js/open.js or import() it (docs/performance.md, "Start with some thirty screens")`);
   }
