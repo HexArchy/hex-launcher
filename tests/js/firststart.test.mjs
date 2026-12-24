@@ -88,6 +88,28 @@ test('the step stays where there is something to choose or to see', async () => 
   }
 });
 
+test('full screen is asked only of a person with a gamepad, and is on', async () => {
+  const asked = [];
+  api.windowSetFullscreen = async (on) => { asked.push(on); };
+  const last = async (over) => { await start([launcher('steam')], over); wizard.command('accept'); return keys().join(); };
+  assert.equal(await last({ input: 'kbd' }), 'finish');
+  wizard.command('accept');
+  assert.equal(await last({ input: 'pad', fullscreen: true }), 'finish');   // a Steam Deck, --big-screen
+  wizard.command('accept');
+  assert.deepEqual(asked, []);
+  assert.equal(await last({ input: 'pad' }), 'sofa,finish');
+  assert.equal(here(), 'finish');
+  set({ input: 'mouse' });
+  assert.equal(keys().join(), 'sofa,finish');   // the row does not run away from the pointer
+  wizard.command('accept');
+  assert.deepEqual(asked, [true]);
+  set({ settings: { ...state.settings, startFullscreen: false } });
+  await last({ input: 'pad' });
+  wizard.command('up'); wizard.command('accept'); wizard.command('down'); wizard.command('accept');
+  assert.deepEqual(asked, [true]);
+  assert.equal(state.overlay, null);
+});
+
 test('the offered launchers: only what is not here, Steam on top, the rare ones apart', async () => {
   const { main, rest } = await launcherOffers();
   assert.equal(main[0].source, 'steam');

@@ -45,6 +45,7 @@ export function mountWizard(root) {
   let aiNote = null;                             // 'cancelled' after the user stopped a download
   const draft = { language: null, disabled: new Set(), downloadArt: true, ai: false, fullscreen: false, autostart: false };
   const fd = { init: false, enabled: true, off: new Set(), seen: false };   // the friends step: applied in commit() only when the step was visited
+  let bySofa = false, sofaFull = true;           // a first start done with a gamepad ends with one switch: full screen
   let lastSig = '';
 
   let fromSettings = false;
@@ -290,6 +291,7 @@ export function mountWizard(root) {
       return {
         mark: true, title: t(none ? 'home.empty' : ready ? 'wz.r.doneTitle' : 'wz.r.title'), text: t(none ? 'home.emptyHint' : ready ? (padHere() ? 'wz.r.donePad' : 'wz.r.doneText') : 'wz.r.text'),
         body: [ready ? foundSummary() : h('div', { class: 'wz-progs' }, scanRow, artRow),   // what was counted there stands in the summary
+          sofa() ? h('div', { class: 'wz-rows' }, switchRow({ k: 'sofa', label: t('wz.win.full'), hintText: t('wz.win.fullHint'), on: sofaFull, onToggle: (v) => { sofaFull = v; } })) : null,
           ready && mode === 'first' ? note(t('wz.r.later'), 'quiet') : null,
           p.offline ? note(t('wz.r.offline'), 'quiet') : null,
           p.error ? note(t('wz.r.error', { e: plainError(p.error) }), 'warn') : null],
@@ -298,6 +300,12 @@ export function mountWizard(root) {
     },
   };
 
+  /** Asked once, only of a person with a gamepad in hand whose Hex is still a window. It stays when a mouse is touched afterwards. */
+  function sofa() {
+    if (step !== 'prepare' || mode !== 'first' || state.fullscreen || draft.fullscreen) return false;
+    if (state.input === 'pad') bySofa = true;
+    return bySofa;
+  }
   const padHere = () => [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((g) => g && g.connected);
 
   /** What the first run found, at a glance: launchers with their game counts, signed-in accounts. */
@@ -380,8 +388,10 @@ export function mountWizard(root) {
     await commit();
   }
 
-  function finish() {
+  async function finish() {
+    const full = sofa() && sofaFull;
     set({ overlay: null });
+    if (full) await toggleFullscreen(true);
     if (lang() !== bootLang) location.reload();
   }
 
@@ -437,7 +447,7 @@ export function mountWizard(root) {
   /** What changes the structure of the current step; progress ticks only patch bars in place. */
   function sig() {
     const c = comp(), p = state.prepare;
-    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' || step === 'launchers' ? state.libVer : 0, step === 'launchers' && state.launcherSetup ? state.launcherSetup.phase + state.launcherSetup.issue : '', pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) + state.accLost : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) + state.steamKeySet : ''].join('|');
+    return [step, sofa(), c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' || step === 'launchers' ? state.libVer : 0, step === 'launchers' && state.launcherSetup ? state.launcherSetup.phase + state.launcherSetup.issue : '', pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) + state.accLost : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) + state.steamKeySet : ''].join('|');
   }
   function patch() {
     if (sig() !== lastSig) { render(false); return; }
@@ -465,7 +475,7 @@ export function mountWizard(root) {
     bootLang = lang(); told = null;
     draft.language = null; draft.disabled = new Set(s.disabledSources || []); draft.downloadArt = s.downloadArt !== false;
     draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.winPicked = false; draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
-    pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false; hereSig = '';
+    pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false; hereSig = ''; bySofa = false; sofaFull = true;
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
     fromSettings = state.wizardFrom === 'settings'; state.wizardFrom = null;
     playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0;
@@ -490,7 +500,7 @@ export function mountWizard(root) {
       const on = state.overlay === 'wizard';
       root.hidden = !on;
       if (on) open(); else root.classList.remove('shown', 'at-once');
-    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('accLost') || keys.has('launcherSetup') || keys.has('friendsCfg'))) {
+    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('accLost') || keys.has('launcherSetup') || keys.has('input') || keys.has('friendsCfg'))) {
       patch(); lookAgain();
     }
   });
