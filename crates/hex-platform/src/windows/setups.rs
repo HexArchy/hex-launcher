@@ -19,7 +19,8 @@ struct WinSetup {
     process: Option<OwnedHandle>,
 }
 
-impl VendorSetups for WinSetups {
+impl WinSetups {
+    /// `<status>|<subject of the certificate>`: what Windows says about the signature of a file.
     fn signature(&self, file: &Path) -> Result<String> {
         const ASK: &str = "$s = Get-AuthenticodeSignature -LiteralPath $env:HEX_SIG_FILE; \"$($s.Status)|$($s.SignerCertificate.Subject)\"";
         let out = std::process::Command::new(sysdir::powershell())
@@ -31,7 +32,9 @@ impl VendorSetups for WinSetups {
             .output()?;
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
+}
 
+impl VendorSetups for WinSetups {
     fn check(&self, file: &Path, signer: Signer) -> Result<Box<dyn Setup>> {
         const FILE_SHARE_READ: u32 = 1;
         let lock = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(file)?;
@@ -63,6 +66,10 @@ fn alone(file: &Path) -> Result<()> {
 }
 
 impl Setup for WinSetup {
+    fn clear_beside(&self) -> Result<()> {
+        alone(&self.file)
+    }
+
     fn open(&mut self) -> Result<()> {
         alone(&self.file)?;
         // Windows Installer by its own path: what opens an .msi can be changed by any program of the user
@@ -123,6 +130,8 @@ mod tests {
         let lock = std::fs::OpenOptions::new().read(true).share_mode(1).open(&f).unwrap();
         assert!(std::fs::write(&f, b"x").is_err() && std::fs::remove_file(&f).is_err() && std::fs::rename(&f, dir.join("y")).is_err());
         assert!(WinSetups.signature(&f).unwrap().starts_with("Valid|"), "it can still be read");
+        let ran = std::process::Command::new(&f).args(["-NoProfile", "-Command", "exit 7"]).creation_flags(CREATE_NO_WINDOW).status().unwrap();
+        assert_eq!(ran.code(), Some(7), "and started");
         drop(lock);
         let mut bytes = std::fs::read(&f).unwrap();
         let mid = bytes.len() / 2;
