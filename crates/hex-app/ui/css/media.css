@@ -54,7 +54,7 @@
 .mv-seek::after { border-radius: calc(36 * var(--u)); }
 .mv .vbtn { pointer-events: auto; }
 .mv.idle .vbtn, .mv.idle .mv-seek { pointer-events: none; }
-.mv-fail { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(36 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.8, var(--dim))); }
+.mv-fail { background: #000; position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(36 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.8, var(--dim))); }
 html.reduce-motion .mv-media, html.reduce-motion .mv-chrome, html.reduce-motion .mcap { transition: none; }
 
 .pshot.pall { display: grid; place-items: center; font-size: calc(34 * var(--ut)); background: rgba(255, 255, 255, .1); }
