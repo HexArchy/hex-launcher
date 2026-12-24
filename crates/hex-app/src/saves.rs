@@ -533,6 +533,21 @@ fn backup_now(app: &AppHandle, id: &str, kind: Kind, allow_large: bool) -> Resul
     }
 }
 
+/// A copy before something else changes the game, for [`crate::proton`]. True: they are kept (also from before), false: there are none
+/// that Hex knows. The error is a code of [`SaveError`]; large saves nobody has agreed to are one too.
+pub(crate) fn copy_now(app: &AppHandle, id: &str) -> Result<bool, &'static str> {
+    let _op = Op::begin(app, id, "backup").ok_or("busy")?;
+    match backup_now(app, id, Kind::Manual, false) {
+        Ok(r) if r.status == "large" => Err("large"),
+        Ok(_) => Ok(true),
+        Err(SaveError::Empty) => Ok(false),
+        Err(e) => {
+            code(id, "backup", &e);
+            Err(e.code())
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn saves_backup(app: AppHandle, id: String, allow_large: bool) -> CmdResult<BackupResult> {
     blocking(move || {

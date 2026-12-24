@@ -859,7 +859,12 @@ pub fn start_clock(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || loop {
-        std::thread::sleep(TICK);
+        // without a game only the evening comes nearer; a game that starts rings
+        if app.state::<AppState>().launch.any_active() {
+            std::thread::sleep(TICK);
+        } else {
+            crate::pulse::nap(TICK, TICK * 3);
+        }
         let playing = app.state::<AppState>().launch.any_active();
         let Some((minutes, why)) = get().ok().and_then(|f| f.tick(wall(), Instant::now(), playing)) else { continue };
         let why = if why == Why::Day { "day" } else { "evening" };

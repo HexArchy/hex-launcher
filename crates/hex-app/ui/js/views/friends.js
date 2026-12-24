@@ -279,7 +279,7 @@ export function mountFriends(root) {
       load(true);
     });
     clearInterval(timer);
-    timer = setInterval(() => { if (state.overlay === 'friends') load(true); }, EVERY);
+    timer = setInterval(() => { if (state.overlay === 'friends' && !document.hidden) load(true); }, EVERY);
     requestAnimationFrame(() => root.classList.add('shown'));
     enter([panel]);
   }

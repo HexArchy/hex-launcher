@@ -284,7 +284,7 @@ pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("hex-downloads-start".into()).spawn(move || {
         std::thread::sleep(START_DELAY);
-        service(&app).start(crate::background::is_background);
+        service(&app).start(crate::background::is_background, crate::pulse::aligned);
     });
 }
 

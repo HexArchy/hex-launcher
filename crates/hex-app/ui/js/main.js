@@ -19,7 +19,6 @@ import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { bindDownloads } from './downloads.js';
 import { bindPrompts } from './prompts.js';
 import { mountPrompts } from './parts/prompt.js';
-import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { bindStream } from './stream.js';
 import { bindFriendsEvents } from './friends.js';
@@ -157,7 +156,6 @@ async function boot() {
   bindShopEvents();
   bindFriendsEvents();
   bindMcpEvents();
-  bindTrophyEvents();
   bindSteamEvents();
   bindDownloads();
   mountPrompts();
@@ -193,6 +191,7 @@ async function boot() {
     const more = (load, run) => load().then(run).catch((e) => console.error(e));
     await mountSoon();
     more(() => import('./preload.js'), (m) => m.startPreload(library.prepare));
+    more(() => import('./trophies.js'), (m) => m.bindTrophyEvents());
     loadRunning();
     loadThirdParty();   // launcher groups: the play picker and Settings need them
     more(() => import('./custom.js'), (m) => m.mountCustomDrop());

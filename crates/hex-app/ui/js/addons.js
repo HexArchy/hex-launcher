@@ -9,6 +9,7 @@ import { storeTitle } from './edits.js';
 import { loadAddonTheme } from './addontheme.js';
 import { lang, t } from './i18n.js';
 import { toast } from './parts/toast.js';
+import { everySeen } from './parts/quiet.js';
 import { openMenu } from './parts/menu.js';
 import { storeGames, storesOf, activateStoreGame, forgetStores } from './addonstores.js';
 import { bindAddonEvents } from './addonevents.js';
@@ -84,7 +85,7 @@ async function crash(b, reason) {
 }
 
 /** Watchdog: a worker that answered and then spins (while(true), a heavy timer) cannot answer a ping. Asked after every content refresh and
- *  once a minute while any sandbox lives (no timer at all when none does); an addon that stays silent is dropped like a timed-out one. */
+ *  once a minute while any sandbox lives and Hex can be seen; an addon that stays silent is dropped like a timed-out one. */
 let dog = 0;
 function checkBoxes() {
   for (const b of boxes.values()) {
@@ -92,8 +93,8 @@ function checkBoxes() {
     b.pingTimer = setTimeout(() => crash(b, 'not responding'), PING_TIMEOUT);
     post(b, { t: 'ping' });
   }
-  if (boxes.size && !dog) dog = setInterval(checkBoxes, 60000);
-  else if (!boxes.size && dog) { clearInterval(dog); dog = 0; }
+  if (boxes.size && !dog) dog = everySeen(checkBoxes, 60000);
+  else if (!boxes.size && dog) { dog(); dog = 0; }
 }
 
 /** Updated add-ons whose new version has not started yet. */
@@ -682,8 +683,8 @@ async function runDueTasks() {
 
 function syncTasks() {
   const any = state.addons.some((a) => a.enabled && a.hasEntry && granted(a, 'background') && (a.contributes.tasks || []).length);
-  if (any && !taskTimer) taskTimer = setInterval(runDueTasks, 60000);
-  else if (!any && taskTimer) { clearInterval(taskTimer); taskTimer = 0; }
+  if (any && !taskTimer) taskTimer = everySeen(runDueTasks, 60000);
+  else if (!any && taskTimer) { taskTimer(); taskTimer = 0; }
 }
 
 /** Wallpapers of addons ([{ addon, addonName, id, name }]); choosing one copies the image into the wallpapers folder (host side). */

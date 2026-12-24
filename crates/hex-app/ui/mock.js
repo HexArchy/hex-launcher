@@ -13,6 +13,7 @@ import { makePhoneCommands } from './mockphone.js';
 import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeMediaCommands } from './mockmedia.js';
+import { makeGoodForCommands } from './mockgoodfor.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
@@ -226,7 +227,7 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || 'auto', downloadArt: true, artByTitle: true, autostart: false, readAloud: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false,
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false,
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
 {
@@ -354,6 +355,7 @@ const commands = {
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero, child: () => { const l = library().games; return l.length < everything().games.length ? l.map((g) => g.id) : null; } }),
   ...edits.commands,
   ...makeSteamCommands({ games, find, emit }),
+  ...makeGoodForCommands({ games, find }),
   ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeModsCommands({ find, NOW }),

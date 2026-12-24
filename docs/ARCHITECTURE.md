@@ -127,6 +127,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `library_genres` | `{lang}` | `{[gameId]: {id, name}[]}` from the disk cache only |
 | `library_platforms` | `{lang}` | `{[gameId]: {windows, mac, linux, wine?}}` from the disk cache only |
 | `warm_genres` | `{lang}` | `bool`; fetches missing genres slowly in the background, then `genres-updated` |
+| `library_good_for` | `{lang}` | `{gameId: {pad?, sofa?, online?, lang?}}`: played with a controller to the end, several people at one screen, together online, texts or voices in `lang`. From the same cached pages as the genres, no request; a field that is missing is unknown |
 | `quit_game` | `{id, force}` | number of windows or processes reached. `false` asks the windows to close, `true` ends the processes inside the install folder, never launchers or anti-cheat |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
@@ -143,6 +144,9 @@ Library, game page and system commands without a section of their own (the rest 
 | `get_friends` | `{id}` | `{total, online, playing[{name, game, sameGame, avatar}]}` or `null` |
 | `get_extras_settings` / `set_extras_settings` | none / `{enabled?, key?, profile?, hltb?}` | `{enabled, hasKey, profile, hltb}`; the key itself is never returned |
 | `get_launch_options` | `{id}` | `{args, exe, exes[], argsDirect, canVerify, canUninstall, manageOpensPage, ownUninstaller, skipArg, skipLauncher}` |
+| `proton_info` | `{id}` | `{tools: [{name, label}], current, canSet, running}`; `null` where Steam does not play the game through Proton (always outside Linux) |
+| `proton_set` | `{id, tool, anyway}` | `{info, saved}`; `tool: null` = as Steam decides. Errors `saves` (nothing changed, `anyway` goes on without a copy), `gone`, `unreadable`, `dry-run`, `busy` and those of the account switch |
+| `proton_open` | `{id}` | the game's properties in Steam |
 | `set_launch_options` | `{id, args, exe: string\|null, skip?}` | `null` |
 | `game_verify` / `game_uninstall` | `{id}` | `null`: the store's launcher is asked and does it. Only an itch.io game Hex installed is deleted by Hex (butler) |
 | `open_external` | `{url}` | `null`; https on a Steam host only |
@@ -184,7 +188,7 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_catalog_meta` | `{lang}` | `{genres, tags, currency, priceSteps, offline}` |
 | `shop_catalog_extra` | `{source: "gog"\|"epic"}` | `CatalogItem[]` |
 | `shop_related` | `{key, lang}` | `{dlc, demo, similar, byDeveloper, developer, offline}` |
-| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, newer, via: "crossover"\|"proton"\|null, tier, deck, wont, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere. `newer`: parts from after the tables ([will-it-run.md](will-it-run.md)); `wont`: a real obstacle, the install dialog repeats the sentence |
+| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, newer, via: "crossover"\|"proton"\|null, tier, deck, wont, antiCheat: "all"\|"online"\|null, antiCheatAt, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere. `newer`: parts from after the tables ([will-it-run.md](will-it-run.md)); `wont`: a real obstacle, the install dialog repeats the sentence |
 | `shop_wont_run` | `{lang}` | keys of the wished games with a real obstacle, from pages kept on disk; missing pages are fetched one in 15 s and show the next time |
 | `shop_ignore` | `{key, on}` | `null` |
 | `shop_wishlist_target` | `{key, minor: number\|null}` | the target price as `Money` or `null` |
@@ -220,7 +224,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/; readAloud:boolean /*a voice of the system names what has the focus; default false*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
-  uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
+  uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; uiSounds:boolean; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
   idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/;
   notifyUpdates:boolean /*"download finished" also for updates a store made by itself*/ }
@@ -358,6 +362,7 @@ A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`
 | `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
 | `installed`, `favorite` | boolean |
 | `rating` | `{min?, max?}` of 1 to 5 (a game without a rating never matches) or `{none: true}` |
+| `goodFor` | `pad`, `sofa`, `online` or `lang` (`library_good_for`); a game nothing is known about does not match, and the filter sheet says how many those are |
 | `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
 | `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
 
@@ -826,6 +831,13 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
 * **Steps** (`hex-accounts/src/steamentry.rs`): try the edit -> close Steam (the switch's own steps) -> read again, because Steam writes the file when it closes -> pictures into `config/grid` -> copy to `shortcuts.vdf.hex-bak`, new file by rename -> start Steam if it ran. A Steam that was closed stays closed.
 * **Whose is it**: Hex's entry has the launch option `--big-screen`; Hex's pictures (`crates/hex-app/steam`, drawn by `node tools/steam-art.mjs`) carry a text near their start. Undo takes off only those. An entry the user made by hand for the same program is not doubled or changed, it only gets the pictures it does not have. When Hex has moved, its entry gets the new path and keeps its number.
 
+### Proton version of one game (Linux)
+One row among the launch options of a game (`ui/js/parts/protonrow.js`), for installed games of Steam that Steam plays in their Windows version: it was told to, has a `compatdata` folder for them, or there is no Linux version. The choice is Steam's own setting, so nothing is stored in Hex.
+* **Format** (`hex-platform/src/steam/compat.rs`): `CompatToolMapping` in `config/config.vdf`, a block per app number; no block = Steam decides (`0` is Steam's choice for all games and stays alone). The file also holds a sign-in, so only the one block is cut or inserted, every other byte stays, and the edit is read again before it counts. A file the code cannot follow is refused.
+* **Versions**: Valve's from the app facts of `891390` in `appinfo.vdf` when they are installed, others from `compatibilitytools.d`. Names are never guessed: without those facts Valve's versions are missing from the list. Nothing is downloaded.
+* **Steps** (`hex-app/src/proton.rs`, `hex-accounts/src/steamcompat.rs`): copy the saves (`saves`) -> try the edit -> close Steam -> read again -> `config.vdf.hex-bak`, new file by rename with the same permissions -> start Steam if it ran. Refused while a game runs. Where Steam must stay up (Game Mode) the row only shows the choice and opens the game's properties in Steam.
+* Mock: `ui/mockgoodfor.js` (`&ptn`, `ptnhost`, `ptnnone`, `ptnfail`, `ptngone`).
+
 ## Hydra, custom games, monthly stats
 
 * **Hydra** (`hex-sources/src/hydra.rs`, `Source::Hydra`): read-only. The library lives in a LevelDB (`%APPDATA%\hydralauncher\hydra-db`, or
@@ -1178,6 +1190,11 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 
 Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `full` (the disk of this PC), `failed`; about the password `askPassword`, `passwordChanged`, `passwordGone`, `lockWait`, `wrongPassword`, `weakPassword`, `notYet`. Events: `sync-changed` (no payload): a run started or ended; `sync-password` (once per start): the password is needed; `settings-changed` (`Settings`): a run brought settings of another PC.
 
+## Interface sounds
+
+`ui/js/sounds.js`, imported by `haptics.js` only while `uiSounds` is on: the same events the pad feels, plus keys, clicks and new notes. The tones are made with WebAudio. Silent while a game runs, without focus, in the tray and in the idle pictures; a step sooner than 170 ms
+after the last one makes no sound; the audio device is given back after 4 s. `node tools/sounds.mjs` renders them without playing and fails when one is too loud, too long or clicks.
+
 ## Playing from another PC
 
 Code: `hex-app/src/stream/` (`mod.rs` what is offered and the start, `wake.rs` Wake-on-LAN, `host.rs` single games on the host's list), `hex-platform/src/moonlight.rs` (`StreamClient`),
@@ -1191,11 +1208,15 @@ There is no streaming protocol and no pairing of our own: Moonlight does both.
 - **What the other PC has** comes from its sync file: `"pc": {"v": 1, "installed": [ids]}`, written only with `stream_tell` on. Ids only; an id that looks like a path is left out. `Store::listable_installed` decides what may be named outside of this PC (never a hidden game), for this list and for the host's; a further rule belongs there; another `v` is ignored; older versions of Hex skip the key.
 - **Waking**: Moonlight's port is tried first; a magic packet goes out only from a home-network address, to its broadcast address, every 10 s for two minutes at most, until the user stops it. The address is the one Moonlight learnt or the one typed (`stream.json`).
 - **Play time is counted once**, by the PC the game runs on when Hex is there; that reaches this one through sync. This PC counts only a game started by its own name on a host without Hex. Trophies, saves and the display mode of this PC are left alone in every case.
+- **GeForce NOW** (`stream/cloud.rs`, `hex-platform/src/geforcenow.rs`) is one more target when its app is installed. NVIDIA documents no way to start it at a game from outside, so Hex opens the shortcut the user made in that app (found by the game's
+  name) and otherwise the app only, and says which. No row for an installed game without a shortcut. Its catalogue is not known here: "will it run here" says "may have it". Nothing is followed and no time is counted.
 - **Single games on the host's list** start `hex-launcher.exe --big-screen --play=<id>`; only entries with Hex's own mark are changed or removed.
 
 | Command | Args | Returns |
 |---|---|---|
-| `stream_view` | none | `{client, pcs: {id, name, paired, hex, desktop, games, known, has, steam, wake, mac}[], sync, tell, others}` (`games`: offered by name, `has`: installed there, `known`: it says so) |
+| `stream_view` | none | `{client, pcs: {id, name, paired, hex, desktop, games, known, has, steam, wake, mac}[], sync, tell, others}` (`games`: offered by name, `has`: installed there, `known`: it says so); `cloud`: null without the GeForce NOW app, else `{games: ids with a shortcut, shortcuts: a new one would be found}` |
+| `cloud_start` | `id` | true: GeForce NOW starts at the game, through the user's shortcut; false: only the app opened; errors `noCloud`, `gone` |
+| `bluetooth_open` (`couch.rs`) | none | null; opens the system's Bluetooth page |
 | `stream_start` | `pc`, `how` = `game`, `hex`, `desktop`, `steam`, `id?` | null; errors `gone`, `noMoonlight`, `notPaired`, `failed` |
 | `stream_open` | none | null; opens Moonlight |
 | `stream_reach` | `pc` | `up`, `asleep` (can be woken) or `silent` |

@@ -16,7 +16,7 @@ import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
 import { t, IS_MAC } from './i18n.js';
 import { wheelSteps } from './wheel.js';
 import { toggleFullscreen } from './parts/topbar.js';
-import { padCommand } from './haptics.js';
+import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
 import { mountTouch } from './touch.js';
 import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
@@ -117,6 +117,8 @@ export function mountInput(v) {   // v: the mounted views by name
     followSoon();   // the browser's focus goes where the ring went
     return handled;
   }
+  /** A key or a side button of the mouse: heard when the interface sounds are on (the pad comes through padCommand anyway). */
+  const press = (cmd, repeat) => (heard() ? padCommand(cmd, (c) => dispatch(c, repeat)) : dispatch(cmd, repeat));
   function run(cmd, repeat) {
     if (state.opening) { state.opening(); return true; }   // the opening before the first screen: any button ends it
     if (isCouchOpen()) return couchCommand(cmd, repeat);
@@ -214,31 +216,31 @@ export function mountInput(v) {   // v: the mounted views by name
   };
   window.addEventListener('keydown', (e) => {
     if (macKey(e) !== 'system' && (e.key !== 'F10' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
-    e.preventDefault(); setMode('kbd', true); root.classList.add('kbd'); dispatch('system', e.repeat);
+    e.preventDefault(); setMode('kbd', true); root.classList.add('kbd'); press('system', e.repeat);
   }, true);
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     setMode('kbd', true);
     const mk = macKey(e);
     if (e.key === 'F11' || mk === 'fullscreen') { e.preventDefault(); if (!e.repeat && feature('windowed')) toggleFullscreen(); return; }
-    if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); dispatch(e.shiftKey ? 'up' : 'down'); return; }
+    if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); press(e.shiftKey ? 'up' : 'down'); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;   // text fields handle their own keys
-    if (mk) { e.preventDefault(); root.classList.add('kbd'); if (!e.repeat) dispatch(mk); return; }
-    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); dispatch('search'); return; }
-    if (e.ctrlKey && e.key === ',') { e.preventDefault(); dispatch('settings'); return; }
-    if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); dispatch(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && state.undo) { e.preventDefault(); dispatch('undo'); return; }
+    if (mk) { e.preventDefault(); root.classList.add('kbd'); if (!e.repeat) press(mk); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); press('search'); return; }
+    if (e.ctrlKey && e.key === ',') { e.preventDefault(); press('settings'); return; }
+    if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); press(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && state.undo) { e.preventDefault(); press('undo'); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyJ' && isJoinCard()) { e.preventDefault(); root.classList.add('kbd'); if (!layerOpen()) focusJoinCard(); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && state.screen === 'library' && !state.overlay) { e.preventDefault(); dispatch('markAll'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && state.screen === 'library' && !state.overlay) { e.preventDefault(); press('markAll'); return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     // Space marks a library tile (multi-select); on a header button it stays the button's own key
-    if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); dispatch('mark'); return; }
-    if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
+    if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); press('mark'); return; }
+    if (e.shiftKey && e.key === 'F10') { e.preventDefault(); press('menu'); return; }
     if (e.key === 'Tab') {
       root.classList.add('kbd');
       // in a menu or a question Tab is the arrows; in an open layer it goes round inside it
       const row = isAskOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen();
-      if (row || isMenuOpen() || isSheetOpen()) { e.preventDefault(); dispatch(e.shiftKey ? (row ? 'left' : 'up') : row ? 'right' : 'down'); } else if (tabInside(e.shiftKey)) e.preventDefault();
+      if (row || isMenuOpen() || isSheetOpen()) { e.preventDefault(); press(e.shiftKey ? (row ? 'left' : 'up') : row ? 'right' : 'down'); } else if (tabInside(e.shiftKey)) e.preventDefault();
       return;
     }
     const at = e.key === ' ' || e.key === 'Enter' ? strayFocus() : null;   // Tab or a reader put the focus somewhere else than the ring: the key is for that
@@ -246,7 +248,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.key === ' ') {   // presses what has the focus, except the big tile of Home: a stray Space must not start a game
       root.classList.add('kbd'); e.preventDefault();
       const tile = state.screen === 'home' && !state.overlay && !state.homeRows && zoneIndex() < 0 && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !isPinOpen() && !isPromptOpen() && !isUpdateOpen();
-      if (!e.repeat && !tile) dispatch('accept');
+      if (!e.repeat && !tile) press('accept');
       return;
     }
     const cmd = KEYS[e.key];
@@ -254,8 +256,8 @@ export function mountInput(v) {   // v: the mounted views by name
       // a key held down moves, it never presses twice: a slow hand must not open a game and start it with one Enter
       if (e.repeat && !HELD.has(cmd)) { e.preventDefault(); return; }
       root.classList.add('kbd');
-      // dispatch() clicks a focused zone button itself: no second activation from the browser
-      if (dispatch(cmd, e.repeat)) e.preventDefault();
+      // press() clicks a focused zone button itself: no second activation from the browser
+      if (press(cmd, e.repeat)) e.preventDefault();
       return;
     }
     if (e.key.length === 1 && e.key !== ' ' && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !isPinOpen() && !isPromptOpen() && !isUpdateOpen() && !state.overlay) {   // typing anywhere starts a search
@@ -266,7 +268,7 @@ export function mountInput(v) {   // v: the mounted views by name
 
   const unkbd = (deliberate) => { if (setMode('mouse', deliberate)) root.classList.remove('kbd'); };
   window.addEventListener('pointerdown', () => unkbd(true), true);
-  window.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDefault(); dispatch('back'); } });   // the side button of the mouse
+  window.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDefault(); press('back'); } });   // the side button of the mouse
   // Real movement only: net displacement within a short window. Content scrolling under a still cursor produces none.
   let lx = null, ly = 0, ax = 0, ay = 0, anchorAt = 0;   // last point, and the anchor the displacement is measured from
   const mouseMoved = (e) => {

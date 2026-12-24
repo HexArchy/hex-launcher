@@ -245,7 +245,12 @@ impl Shared {
         let me = self.clone();
         let _ = std::thread::Builder::new().name("hex-phone-net".into()).spawn(move || {
             while me.turn.load(Ordering::SeqCst) == turn {
-                std::thread::sleep(LOOK);
+                // with a phone at hand the page wants to know at once; else a changed network can wait while nobody looks
+                if me.active.load(Ordering::SeqCst) {
+                    std::thread::sleep(LOOK);
+                } else {
+                    crate::pulse::nap(LOOK, LOOK * 6);
+                }
                 me.look(turn);
                 me.note_active();
             }

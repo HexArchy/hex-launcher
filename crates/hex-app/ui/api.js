@@ -118,6 +118,7 @@ export const api = {
   undoUpdateGames: (token) => call('undo_update_games', { token }),
   libraryHltb: (warm) => call('library_hltb', { warm: !!warm }),
   libraryGenres: (lang) => call('library_genres', { lang }),
+  libraryGoodFor: (lang) => call('library_good_for', { lang }),
   libraryPlatforms: (lang) => call('library_platforms', { lang }),
   warmGenres: (lang) => call('warm_genres', { lang }),
   getSettings: async () => fromBackend(await call('get_settings')),
@@ -271,6 +272,8 @@ export const api = {
   // playing from another PC (src/stream): the PCs, starting there, waking one; and single games on the list of the host program here
   streamView: () => call('stream_view'),
   streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
+  cloudStart: (id) => call('cloud_start', { id }),
+  bluetoothOpen: () => call('bluetooth_open'),
   streamOpen: () => call('stream_open'),
   streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),
   streamReach: (pc) => call('stream_reach', { pc }),
@@ -346,6 +349,9 @@ export const api = {
   // Hex as an entry of the Steam library: { available, installed, running }
   steamEntryStatus: () => call('steam_entry_status'),
   steamEntrySet: (on) => call('steam_entry_set', { on }),
+  protonInfo: (id) => call('proton_info', { id }),
+  protonSet: (id, tool, anyway) => call('proton_set', { id, tool: tool || null, anyway: !!anyway }),
+  protonOpen: (id) => call('proton_open', { id }),
   getTrophies: (id, lang) => call('get_trophies', { id, lang }),
   getTrophyPins: (id) => call('get_trophy_pins', { id }),
   setTrophyPins: (id, pins) => call('set_trophy_pins', { id, pins }),

@@ -28,6 +28,7 @@ mod folderscan;
 mod friends;
 mod gamehelp;
 mod gamelookup;
+mod goodfor;
 mod haptics;
 mod hardware;
 mod images;
@@ -47,6 +48,8 @@ mod platform;
 mod prepare;
 mod profiles;
 mod prompts;
+mod proton;
+mod pulse;
 mod riotinfo;
 mod saves;
 mod scrub;
@@ -322,6 +325,8 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
                 std::thread::spawn(move || sysmod::quit_by_hand(&a));
             }
         }
+        // back from the tray or the task bar: the resting loops do not wait for their half minute
+        tauri::WindowEvent::Focused(true) if background::is_background() => pulse::ring(),
         // An .exe, a shortcut or an Internet shortcut.
         tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app, paths),
         _ => {}
@@ -590,6 +595,7 @@ fn main() {
             copies::separate_copy,
             copies::join_games,
             details::library_genres,
+            goodfor::library_good_for,
             details::library_platforms,
             macpads::mac_pads,
             details::warm_genres,
@@ -665,6 +671,8 @@ fn main() {
             sync::stream_tell,
             stream::stream_view,
             stream::stream_start,
+            stream::cloud::cloud_start,
+            couch::bluetooth_open,
             stream::stream_open,
             stream::stream_set_mac,
             stream::stream_reach,
@@ -714,6 +722,9 @@ fn main() {
             gamehelp::help_open,
             details::get_store_size,
             details::open_external,
+            proton::proton_info,
+            proton::proton_set,
+            proton::proton_open,
             launchopts::get_launch_options,
             launchopts::set_launch_options,
             launchopts::game_verify,

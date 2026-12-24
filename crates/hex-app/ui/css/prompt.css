@@ -19,3 +19,7 @@
 .stage-actions button { padding: calc(12 * var(--u)) calc(26 * var(--u)); border-radius: calc(40 * var(--u)); background: rgba(0, 0, 0, .35); }
 .stage-actions button:hover { background: rgba(255, 255, 255, .16); }
 .stage-pad { font-size: calc(30 * var(--ut)); color: #e8e8ea; text-shadow: var(--shadow-text); }
+/* what to hold on a new game pad (parts/padpair.js) */
+.pp-caps { display: flex; align-items: center; gap: calc(20 * var(--u)); margin: calc(34 * var(--u)) 0 calc(26 * var(--u)); font-size: calc(34 * var(--ut)); color: var(--text-dim); }
+.pp-caps .gl-svg { height: calc(64 * var(--ut)); }
+.prompt .pp-how { color: var(--text); }

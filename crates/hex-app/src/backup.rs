@@ -758,6 +758,7 @@ pub async fn backup_restore(app: AppHandle, name: String, parts: Vec<String>, re
         let mut settings = d.lib()?.settings();
         settings.autostart = crate::setup::autostart_enabled();
         crate::haptics::configure(&settings);
+        crate::pulse::ring();
         let (a, on) = (app.clone(), settings.tray);
         let _ = app.run_on_main_thread(move || sync_tray(&a, on));
         let _ = app.emit("shop-changed", json!({ "what": "wishlist" }));
