@@ -41,7 +41,7 @@
     <iframe id="app" class="app" title="Hex Launcher live demo" data-i18n-title="app.title" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
     <div class="veil" id="veil" aria-hidden="true"><img src="assets/logo.svg" alt="" width="96" height="96"></div>
     <div class="intro" id="intro" hidden>
-      <video class="intro-video" id="introVideo" muted playsinline preload="none" poster="assets/hero-poster.jpg" aria-hidden="true">
+      <video class="intro-video" id="introVideo" muted playsinline preload="none" poster="assets/hero-poster.webp" aria-hidden="true">
         <source src="assets/hero.webm" type="video/webm">
         <source src="assets/hero.mp4" type="video/mp4">
       </video>
@@ -49,7 +49,7 @@
         <img class="intro-logo" src="assets/logo.svg" alt="" width="64" height="64">
         <h2 data-i18n="intro.title">All your games on one calm screen</h2>
         <p data-i18n="intro.text">Hex Launcher is a desktop app for Windows, macOS and Linux. Its live demo wants a bigger screen with a keyboard, a mouse or a gamepad.</p>
-        <button class="intro-pause" id="introPause" type="button" hidden data-i18n="intro.pause">Pause the film</button>
+        <button class="intro-pause" id="introPause" type="button" hidden data-i18n="intro.play">Play the film</button>
         <div class="intro-actions">
           <a class="btn btn-primary" href="#download" data-i18n="dl.get">Download</a>
           <button class="btn btn-ghost" type="button" id="openDemo" data-i18n="intro.demo">Open the demo anyway</button>
@@ -79,53 +79,75 @@
   <div class="wrap">
     <p class="eyebrow">Hex Launcher</p>
     <h2 class="display" data-i18n="about.title">All your games on one calm screen.</h2>
-    <p class="lede" data-i18n="about.lede">A big backdrop for the selected game, one row of covers, your play time and a single Play button. Hex Launcher finds the games of every launcher on your computer and puts them in one library you drive with a mouse, a keyboard or a gamepad.</p>
+    <p class="lede" data-i18n="about.lede">A big backdrop for the selected game, one row of covers, your play time and a single Play button. Hex Launcher finds the games of the launchers on your computer and puts them in one library you drive with a mouse, a keyboard or a gamepad.</p>
     <ul class="stores" aria-label="Launchers it reads" data-i18n-label="stores">
       <li>Steam</li><li>Epic Games</li><li>EA app</li><li>Riot</li><li>GOG</li><li>Battle.net</li><li>Ubisoft Connect</li><li>Xbox</li><li>itch.io</li><li>Amazon Games</li><li>Rockstar Games</li><li>Hydra</li><li>Minecraft launchers</li><li>CrossOver</li><li>Heroic</li><li>Lutris</li>
     </ul>
   </div>
 </section>
 
-<section class="sec features" aria-label="Features" data-i18n-label="features">
-  <div class="wrap cards">
-    <article class="card">
-      <div class="card-ico" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M15 17h18a9 9 0 0 1 8.7 11.3l-1.6 6.1a4.6 4.6 0 0 1-8 1.7L29 32H19l-3.1 4.1a4.6 4.6 0 0 1-8-1.7l-1.6-6.1A9 9 0 0 1 15 17Z"/><path d="M16 22v6m-3-3h6"/><circle cx="31" cy="23" r="1.2"/><circle cx="35" cy="27" r="1.2"/></svg></div>
-      <h3 data-i18n="f1.t">Console feel</h3>
-      <p data-i18n="f1.p">Made for the sofa: gamepad first, with haptics, a full-screen big-screen mode and a launch screen that steps aside when the game is up.</p>
-    </article>
-    <article class="card">
-      <div class="card-ico" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="6" y="9" width="36" height="24" rx="3"/><path d="M18 39h12M24 33v6"/></svg></div>
-      <h3 data-i18n="f2.t">Windows, macOS, Linux</h3>
-      <p data-i18n="f2.p">Made on Windows first; the macOS and Linux apps are built from the same code and do what their system allows. An installer for Windows, apps for Apple silicon and Intel Macs, AppImage, deb and rpm for Linux.</p>
-    </article>
-    <article class="card">
-      <div class="card-ico" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 6 39 12v10c0 9.6-6.3 17.3-15 20-8.7-2.7-15-10.4-15-20V12Z"/><path d="m17.5 24 4.5 4.5 9-9"/></svg></div>
-      <h3 data-i18n="f3.t">Private by design</h3>
-      <p data-i18n="f3.p">No ads, no telemetry, no account of ours. Other launchers are changed only when you install, update or move a game from Hex, and your store sign-ins stay on your computer.</p>
-    </article>
-    <article class="card">
-      <div class="card-ico" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="m17 15-9 9 9 9M31 15l9 9-9 9M27 11l-6 26"/></svg></div>
-      <h3 data-i18n="f4.t">Free and open source</h3>
-      <p data-i18n="f4.p">Free and open source (GPL-3.0), built with Rust and Tauri 2. Trophies, friends, play-time stats, a store tab with deals, add-ons and an MCP server for AI assistants.</p>
-    </article>
+<section class="sec views" aria-label="What it is like" data-i18n-label="features">
+  <article class="view">
+    <div class="view-text"><h2 class="title" data-i18n="v.library.t">Every launcher, one library</h2><p class="sub" data-i18n="v.library.p">Hex finds the games of the launchers you already have and shows them together. A game you own in two stores is one tile.</p></div>
+    <img class="view-pic" data-view="library" src="assets/views/library-en-1600.webp" srcset="assets/views/library-en-800.webp 800w, assets/views/library-en-1600.webp 1600w" sizes="(max-width: 1480px) calc(100vw - 48px), 1400px" width="1600" height="900" loading="lazy" decoding="async" alt="The library: covers of thirteen games in two rows" data-i18n-alt="v.library.a">
+  </article>
+  <article class="view">
+    <div class="view-text"><h2 class="title" data-i18n="v.sofa.t">Made for the sofa</h2><p class="sub" data-i18n="v.sofa.p">A gamepad does everything, and so do a mouse and a keyboard. Press Play, and Hex steps aside until you come back.</p></div>
+    <img class="view-pic" data-view="sofa" src="assets/views/sofa-en-1600.webp" srcset="assets/views/sofa-en-800.webp 800w, assets/views/sofa-en-1600.webp 1600w" sizes="(max-width: 1480px) calc(100vw - 48px), 1400px" width="1600" height="900" loading="lazy" decoding="async" alt="Home: a racing game fills the screen, with its cover, its hours and a Play button" data-i18n-alt="v.sofa.a">
+  </article>
+  <article class="view">
+    <div class="view-text"><h2 class="title" data-i18n="v.next.t">You know what comes next</h2><p class="sub" data-i18n="v.next.p">Line up to ten games. When you cannot decide, tell Hex how much time you have, and it suggests three.</p></div>
+    <img class="view-pic" data-view="next" src="assets/views/next-en-1600.webp" srcset="assets/views/next-en-800.webp 800w, assets/views/next-en-1600.webp 1600w" sizes="(max-width: 1480px) calc(100vw - 48px), 1400px" width="1600" height="900" loading="lazy" decoding="async" alt="Play next: three covers in a row, the second one chosen" data-i18n-alt="v.next.a">
+  </article>
+  <article class="view">
+    <div class="view-text"><h2 class="title" data-i18n="v.year.t">Your year in games</h2><p class="sub" data-i18n="v.year.p">Hours, the longest evening, a new find: page by page, every December. Keep it as a picture. It stays on your computer.</p></div>
+    <img class="view-pic" data-view="year" src="assets/views/year-en-1600.webp" srcset="assets/views/year-en-800.webp 800w, assets/views/year-en-1600.webp 1600w" sizes="(max-width: 1480px) calc(100vw - 48px), 1400px" width="1600" height="900" loading="lazy" decoding="async" alt="The year in games: “In 2026 you played for 59 hours” over a game’s picture" data-i18n-alt="v.year.a">
+  </article>
+  <article class="view">
+    <div class="view-text"><h2 class="title" data-i18n="v.child.t">A screen of their own for children</h2><p class="sub" data-i18n="v.child.p">You choose the games and the minutes per day. No store, no friends, and your PIN on the way out.</p></div>
+    <img class="view-pic" data-view="child" src="assets/views/child-en-1600.webp" srcset="assets/views/child-en-800.webp 800w, assets/views/child-en-1600.webp 1600w" sizes="(max-width: 1480px) calc(100vw - 48px), 1400px" width="1600" height="900" loading="lazy" decoding="async" alt="A child’s home screen: five covers, a colourful puzzle game and a Play button" data-i18n-alt="v.child.a">
+  </article>
+  <article class="view">
+    <div class="view-text"><h2 class="title" data-i18n="v.idle.t">Beautiful even when nobody plays</h2><p class="sub" data-i18n="v.idle.p">Leave it alone for a while, and your own games and screenshots fill the screen. Any button brings Hex back.</p></div>
+    <img class="view-pic" data-view="idle" src="assets/views/idle-en-1600.webp" srcset="assets/views/idle-en-800.webp 800w, assets/views/idle-en-1600.webp 1600w" sizes="(max-width: 1480px) calc(100vw - 48px), 1400px" width="1600" height="900" loading="lazy" decoding="async" alt="A picture of a game over the whole screen, with a small clock in the corner" data-i18n-alt="v.idle.a">
+  </article>
+</section>
+
+<!-- What the next version adds is on this page already: it goes public together with that version -->
+<section class="sec more-list" aria-labelledby="more-title">
+  <div class="wrap">
+    <h2 class="title" id="more-title" data-i18n="more.title">Also in Hex</h2>
+    <ul class="lines">
+      <li><h3 data-i18n="m1.t">Save backups</h3><p data-i18n="m1.p">Hex finds a game’s saves, keeps copies and brings an older one back.</p></li>
+      <li><h3 data-i18n="m2.t">Downloads and disk space</h3><p data-i18n="m2.p">Installs, updates and moves of the stores in one list, and what fills your drives.</p></li>
+      <li><h3 data-i18n="m3.t">Will it run here?</h3><p data-i18n="m3.p">Before you buy or install: the requirements next to what your computer has.</p></li>
+      <li><h3 data-i18n="m4.t">Prices and sales</h3><p data-i18n="m4.p">A wishlist, prices and discounts of several stores in one tab.</p></li>
+      <li><h3 data-i18n="m5.t">Guides and maps</h3><p data-i18n="m5.p">Player guides, the wiki and maps of a game, from its own menu.</p></li>
+      <li><h3 data-i18n="m6.t">What changed</h3><p data-i18n="m6.p">The notes of a game’s last updates, readable from the sofa.</p></li>
+      <li><h3 data-i18n="m7.t">Screenshots and clips</h3><p data-i18n="m7.p">All your games in one gallery.</p></li>
+      <li><h3 data-i18n="m8.t">Trophies, friends, statistics</h3><p data-i18n="m8.p">What you earned, who is online, and your hours by day and by game.</p></li>
+      <li><h3 data-i18n="m9.t">Easy to read</h3><p data-i18n="m9.p">Larger text, high contrast, less motion, names for screen readers.</p></li>
+      <li><h3 data-i18n="m10.t">Add-ons and AI assistants</h3><p data-i18n="m10.p">Themes and stores by others, and an MCP server. Both ask you first.</p></li>
+    </ul>
+    <h2 class="title early" id="early-title" data-i18n="early.title">New, and still early</h2>
+    <p class="sub" data-i18n="early.p">These pass our own tests, but few real devices have seen them yet. Tell us how they do on yours.</p>
+    <ul class="lines">
+      <li><h3 data-i18n="e1.t">Your phone as a remote</h3><p data-i18n="e1.p">A page in your home network, no app.</p></li>
+      <li><h3 data-i18n="e2.t">Play from another PC</h3><p data-i18n="e2.p">Through Moonlight and Sunshine.</p></li>
+      <li><h3 data-i18n="e3.t">Mods</h3><p data-i18n="e3.p">See them, and start the game with or without them.</p></li>
+      <li><h3 data-i18n="e4.t">Emulators</h3><p data-i18n="e4.p">Their games next to all the others.</p></li>
+      <li><h3 data-i18n="e5.t">Screen and sound per game</h3><p data-i18n="e5.p">HDR, resolution and output, set before the game and put back after it.</p></li>
+      <li><h3 data-i18n="e6.t">Your library on every computer</h3><p data-i18n="e6.p">Through a folder you already sync: OneDrive, iCloud Drive, Nextcloud, Syncthing.</p></li>
+    </ul>
   </div>
 </section>
 
-<!-- What is new in the next version: every line here ships with it -->
-<section class="sec does" aria-labelledby="does-title">
-  <div class="wrap">
-    <h2 class="display small" id="does-title" data-i18n="does.title">Everything around the game.</h2>
-    <ul class="does-list">
-      <li><h3 data-i18n="n1.t">One library, one tile per game</h3><p data-i18n="n1.p">A game you own in two stores is one tile: you choose the copy that starts, and its own store says how long you played.</p></li>
-      <li><h3 data-i18n="n2.t">Collections that fill themselves</h3><p data-i18n="n2.p">Save a filter as a collection, pick many games at once, and let “What to play?” suggest three when you cannot decide.</p></li>
-      <li><h3 data-i18n="n3.t">Downloads and disk space</h3><p data-i18n="n3.p">Installs, updates and moves of the stores in one list. See what fills your drives and remove what you no longer play.</p></li>
-      <li><h3 data-i18n="n4.t">Save backups</h3><p data-i18n="n4.p">Hex finds a game’s saves, keeps copies and brings an older one back. A backup can be made after every session.</p></li>
-      <li><h3 data-i18n="n5.t">Screenshots and history</h3><p data-i18n="n5.p">Screenshots and clips of all your games in one gallery, and your sessions by day, by month and by game.</p></li>
-      <li><h3 data-i18n="n6.t">Made to be read</h3><p data-i18n="n6.p">Text size, high contrast and less motion, on a monitor or across the room. The system menu holds volume, sound output and power.</p></li>
-      <li><h3 data-i18n="n7.t">Search in everything</h3><p data-i18n="n7.p">One field looks through your games, collections, settings and the store.</p></li>
-      <li><h3 data-i18n="n8.t">Your library on every computer</h3><p data-i18n="n8.p">Favourites, collections and play time travel through a folder you already sync: iCloud Drive on a Mac, OneDrive on Windows, Nextcloud or Syncthing on Linux. No server of ours.</p></li>
-    </ul>
-  </div>
+<section class="sec facts-sec" aria-label="Good to know" data-i18n-label="facts">
+  <ul class="wrap facts">
+      <li><h3 data-i18n="f1.t">Windows first</h3><p data-i18n="f1.p">Made and used every day on Windows. The macOS and Linux apps come from the same code and do what their system allows.</p></li>
+      <li><h3 data-i18n="f2.t">Private</h3><p data-i18n="f2.p">No ads, no telemetry, no account of ours. Store sign-ins stay on your computer.</p></li>
+      <li><h3 data-i18n="f3.t">Free and open</h3><p data-i18n="f3.p">GPL-3.0, written in Rust with Tauri 2. Read it, build it, change it.</p></li>
+  </ul>
 </section>
 
 <section class="sec get" id="download" aria-labelledby="get-title">

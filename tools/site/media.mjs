@@ -1,5 +1,5 @@
 // Pictures and the hero video of the public site, made from the built site (tools/build-site.ps1) in headless Chrome:
-//   site/src/assets: favicon-32.png, apple-touch-icon.png, hero-poster.jpg, hero.mp4, hero.webm (the
+//   site/src/assets: favicon-32.png, apple-touch-icon.png, hero-poster.webp, hero.mp4, hero.webm (the
 //   small-screen intro), and docs/media: social-preview.png (1280x640, also the site's og.png: the build copies it), hero.mp4, hero.gif (the README).
 // The video is the demo itself: Home, a few covers, Play, the launch, Freedoom running, hold Esc, the return.
 // and views/*.webp, the large pictures of the page in both languages and two sizes.
@@ -57,7 +57,7 @@ try {
     await openDemo(1920, 1080, 3500);
     const home = path.join(tmp, 'home.png');
     await b.shot(home);
-    ff('-i', home, '-vf', 'scale=1600:900:flags=lanczos', '-q:v', '3', path.join(ASSETS, 'hero-poster.jpg'));
+    ff('-i', home, '-vf', 'scale=1600:900:flags=lanczos', '-c:v', 'libwebp', '-quality', '76', '-compression_level', '6', path.join(ASSETS, 'hero-poster.webp'));
     const homeUrl = 'data:image/png;base64,' + fs.readFileSync(home).toString('base64');
     const font = "'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif";
     await html(1280, 640, `
@@ -76,7 +76,7 @@ try {
     console.log('views');
     const dir = path.join(ASSETS, 'views');
     fs.mkdirSync(dir, { recursive: true });
-    const VIEWS = { library: 'library/all', sofa: 'home/custom:hexgl&pad', next: 'whatplay&pad', year: 'stats&year=' + new Date(Date.now() - 334 * 864e5).getFullYear(), child: 'home/custom:hextris', idle: 'home/custom:underrun&idle' };
+    const VIEWS = { library: 'library/all', sofa: 'home/custom:hexgl&pad', next: 'whatplay&pad&keys=ArrowRight', year: 'stats&year=' + new Date(Date.now() - 334 * 864e5).getFullYear(), child: 'home/custom:hextris', idle: 'home/custom:freedoom&idle' };
     await size(1920, 1080);
     for (const lang of ['en', 'ru']) for (const [name, route] of Object.entries(VIEWS)) {
       await b.go(SITE + '404.html', 100);
