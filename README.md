@@ -95,7 +95,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | **Windows games on a Mac** | CrossOver / Whisky bottles become a library row with one-click start; every game shows whether it runs on your Mac. |
 | **Steam account switcher** | Several Steam accounts on one computer: Steam restarts with the one you pick. |
 | **Addons** | Rows, screens, themes and even store integrations can be added or replaced by addons. No fork needed. |
-| **AI assistant (MCP)** | Windows only. Optional, off by default. Your assistant can look at your library; starting a game always needs your yes. |
+| **AI assistant (MCP)** | Windows only. Optional, off by default. Your assistant can look at your library; starting a game needs your yes. |
 | **Playnite import** | Games, play time and favourites move over in one step (Windows). |
 | **Auto-update** | Signed updates from GitHub releases on all three systems. |
 | **Private by design** | No telemetry. Other launchers' files are only changed for what you ask (see [Privacy](#-privacy)). Account keys are encrypted with Windows DPAPI, the macOS Keychain or the Linux Secret Service, except the one of itch.io. |
@@ -262,7 +262,7 @@ Since addons can change almost everything, you do not need to fork the launcher.
 ## 🤖 Use with an AI assistant (MCP)
 
 Windows only for now. Settings > Add-ons > AI assistants (MCP) has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start the launcher with `--mcp` and ask about your library and stats.
-It is read-mostly, rate limited and audited; it never runs arbitrary code, and starting a game always needs your confirmation inside the launcher. Details: [`docs/mcp.md`](docs/mcp.md).
+It is read-mostly, rate limited and audited; it never runs arbitrary code, and starting a game needs your yes inside the launcher, for one start or for 24 hours. Details: [`docs/mcp.md`](docs/mcp.md).
 Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets coding agents build, drive and screenshot the app.
 
 ## 🎛️ Controls
