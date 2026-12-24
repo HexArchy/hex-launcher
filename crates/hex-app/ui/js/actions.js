@@ -246,7 +246,7 @@ export async function setHidden(id, hidden) {
 export async function refresh({ silent = false } = {}) {
   if (state.refreshing) return;
   set({ refreshing: true });
-  try { setLibrary(await api.refresh()); if (!silent) toast(t('toast.refreshed')); return true; }
+  try { const lib = await api.refresh(); if (lib) setLibrary(lib); if (!silent) toast(t('toast.refreshed')); return true; }
   catch (e) { console.error(e); if (!silent) errorHelp(t('toast.refreshFail'), retry(() => refresh())); return false; }
   finally { set({ refreshing: false }); }
 }
