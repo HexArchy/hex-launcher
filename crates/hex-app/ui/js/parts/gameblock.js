@@ -5,7 +5,7 @@ import { state, isAway } from '../state.js';
 import { t } from '../i18n.js';
 import { logoInfo } from './art.js';
 import { launchPhase, isQuitting } from '../actions.js';
-import { downloadOf, downloadLabel, launcherOf } from '../downloads.js';
+import { downloadOf, downloadLabel, launcherOf, updateNow, updateLabel } from '../downloads.js';
 import { sourceShort } from '../util.js';
 import { promptOfGame } from '../prompts.js';
 import { canReturn } from '../gamereturn.js';
@@ -24,6 +24,8 @@ export function playLabel(game) {
   if (isAway(game)) return t('emu.away');
   const setup = launcherOf(game);
   if (setup) return setup.label;
+  const upd = updateNow(game);
+  if (upd) return updateLabel(upd);
   if (game.installed) return t('play.play');
   const d = downloadOf(game);
   return d ? downloadLabel(d) : t('play.install');
