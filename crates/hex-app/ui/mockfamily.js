@@ -1,11 +1,11 @@
 // Mock of PINs and child profiles (crates/hex-app/src/family). The PIN is 1234 everywhere.
 // Design-time: #pinned (this profile has a PIN), #locked (and waits for it), #pinbroken, #pinreset, #kids (a child profile exists, a PIN too), #kidparent (its page is open to the
-// parent; clockahead, playcut, playlate: what it tells about the clock, a killed Hex and a game started past it; freeday: other limits at the weekend), #child (the child's profile is open; childover / childeve: no time left, childnone: no games, childall: no limit; askphone / askno / asklate: a parent's phone answers yes, no or not at all), #hidlock (hidden games ask for the PIN).
+// parent; clockahead, playcut, playlate: what it tells about the clock, a killed Hex and a game started past it; freeday: other limits at the weekend), #child (the child's profile is open, 18 minutes left; childearly: 42; childover / childeve: no time left, childnone: no games, childall: no limit; askphone / askno / asklate: a parent's phone answers yes, no or not at all), #hidlock (hidden games ask for the PIN).
 
 /** What a child profile may ask for, the same list as CHILD and LOCKED in src/family/gate.rs (a test there compares them). */
 export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environment', 'window_minimize', 'window_toggle_maximize', 'window_close', 'window_is_maximized', 'window_set_fullscreen',
-  'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'couch_later', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours',
-  'stage_end', 'ui_log', 'screen_reader', 'speak_aloud', 'family_more', 'family_ask', 'family_ask_end', 'family_allow', 'family_lock', 'get_library', 'refresh', 'play', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count',
+  'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'couch_later', 'couch_timer', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours',
+  'stage_end', 'ui_log', 'screen_reader', 'speak_aloud', 'family_more', 'family_ask', 'family_ask_end', 'family_allow', 'family_lock', 'get_library', 'refresh', 'play', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count', 'game_window', 'game_return',
   'stage_begin', 'stage_handoff', 'stage_show', 'prompts_view', 'prompt_show', 'prompt_dismiss', 'update_view', 'update_answer', 'set_favorite', 'set_hidden', 'set_status', 'set_play_next', 'set_rating', 'game_note',
   'set_game_note', 'game_copies', 'create_collection', 'delete_collection', 'set_in_collection', 'save_smart_collection', 'delete_smart_collection', 'update_games', 'undo_update_games', 'library_genres',
   'library_platforms', 'warm_genres', 'library_good_for', 'get_game_details', 'get_trophies', 'get_trophy_pins', 'set_trophy_pins', 'get_stats', 'play_history', 'game_sessions', 'session_fix', 'games_running', 'game_updated_since', 'year_review', 'suggest_games', 'suggest_refuse', 'suggest_reset', 'set_settings', 'notes_list',
@@ -21,7 +21,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
   const kids = flag('kids') || flag('kidparent') || child;
   const f = {
     pins: new Map(), enter: true, hidden: flag('hidlock'), hiddenOpen: false, parent: flag('kidparent'), locked: flag('locked') || flag('pinbroken'), wrong: 0, until: 0,
-    kids: new Map(), used: flag('childover') ? 60 : 42,
+    kids: new Map(), used: flag('childover') ? 60 : flag('childearly') ? 18 : 42,
   };
   if (flag('pinned') || kids || f.locked || f.hidden) f.pins.set('default', GOOD);
   if (kids) {

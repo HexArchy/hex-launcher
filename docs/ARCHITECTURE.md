@@ -129,6 +129,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `warm_genres` | `{lang}` | `bool`; fetches missing genres slowly in the background, then `genres-updated` |
 | `library_good_for` | `{lang}` | `{gameId: {pad?, sofa?, online?, lang?}}`: played with a controller to the end, several people at one screen, together online, texts or voices in `lang`. From the same cached pages as the genres, no request; a field that is missing is unknown |
 | `quit_game` | `{id, force}` | number of windows or processes reached. `false` asks the windows to close, `true` ends the processes inside the install folder, never launchers or anti-cheat |
+| `game_window` | `{id}` | `true` when the running game has a window Hex can bring to the front. Only processes the launch tracker counts to that game, no store helper; `false` on Wayland and in Game Mode |
+| `game_return` | `{id}` | brings that window to the front (`ClientWindows`, activation only, the process is never opened); `false`: no window, or the system did not switch |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
@@ -252,7 +254,7 @@ Events (Tauri `listen`):
 | `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
-| `couch-later` | `{action, left}`: the countdown to a planned sleep or shutdown runs; `{action: null}`: it is over |
+| `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action: "sleep", left: 0, ask: true}`: the sleep timer ran out over a game and asks; `{action: null}`: it is over |
 | `play-asked` | none: a second start named a game, `get_launch_mode` has it |
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
@@ -557,7 +559,8 @@ while something moves, up to 60 s when idle or while a game runs.
 | `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the first drive to offer, a target has `fits` |
 | `downloads_request {id, action, target, size, variant}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
 | `downloads_clear` | forgets the finished ones |
-| `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads |
+| `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads; `null` ends the sleep timer too |
+| `couch_timer {minutes}` | the sleep timer, 1 to 720 minutes; one plan at a time. `couch_status.later.at` is its end (Unix seconds) |
 | `itch_games` | ids of the itch.io games Hex installed itself; only these can be deleted from Hex |
 
 **Awake** (`hex-app/src/awake.rs`). While a download moves, the computer does not fall asleep by itself (the screen may). Not counted: paused, failed, waiting for an answer or a closed client; no new bytes for 15 min;
@@ -565,6 +568,8 @@ a step without bytes for more than 60 min; a line that only waits its turn for 1
 **Sleep or shut down when done**: chosen in the system menu, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
 a running game or a sleep in between cancels it (a gap of 20 s between two looks counts as one, so a countdown never runs out right after waking up); a new download only postpones it.
 While Hex itself writes (saves, backup, sync, a move, its own update) it waits, for 60 min at most. A shutdown is dropped, not done, when a step without bytes has shown nothing for 60 min.
+A plan dropped by itself leaves one note of kind `stayed` (`title` = `sleep`/`shutdown`, `body` = `game`, `step`, `writing`, `refused`); one the player ended leaves none.
+**Sleep timer**: the same plan with an end instead of downloads, so the same 60 s, the same waiting while Hex writes; it holds nothing awake. Over a running game it asks and never sleeps without a yes; no answer for 60 min drops it.
 **Finished** (`hex-app/src/dldone.rs`): gathered for 15 s (3 s in front), held while a game runs, told once: a quiet line in front, else a note of kind `done` with a system notification. Updates of a store's own need `notifyUpdates`.
 
 `route` tells the UI what will be seen: `quiet`, `clientRestart` (closed by its own exit, back in the tray), `clientClosed` (the user quits

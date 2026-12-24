@@ -10,7 +10,7 @@ import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
-import { askFit } from '../downloads.js';
+import { askFit, updateFact } from '../downloads.js';
 import { dateText } from '../parts/priceline.js';
 import { trophiesOf, pinsOf, pinnedOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
@@ -113,7 +113,9 @@ export function mountPage(root) {
   }
   function fillSize(g) {
     fillRoom(g);
-    v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
+    const upd = updateFact(g);
+    colSize.firstChild.textContent = upd ? upd.label : t('info.size');
+    v.size.textContent = upd ? upd.value : fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
     if (g.installed || g.system || isChild()) return;
     if (g.sizeBytes != null) askFit(g.id).catch(() => {});
     if (g.sizeBytes != null || storeSize.has(g.id)) return;
@@ -253,7 +255,7 @@ export function mountPage(root) {
   subscribe((keys) => {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
-    if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) block.update(cg); }
+    if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); if (cg.installed) fillSize(cg); } }
     if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { note.fill(cg); fillUpdated(cg); } }   // back from "Manage game", where the note can change, or from its pictures
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
