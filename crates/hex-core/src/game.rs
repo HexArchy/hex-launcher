@@ -41,6 +41,9 @@ pub struct ScannedGame {
     pub native_id: String,
     pub title: String,
     pub installed: bool,
+    /// Since when (unix s) the drive of this installed game is not connected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<i64>,
     #[serde(default)]
     pub install_dir: Option<PathBuf>,
     #[serde(default)]
@@ -81,6 +84,7 @@ impl ScannedGame {
             native_id: native_id.into(),
             title: title.into(),
             installed,
+            away: None,
             install_dir: None,
             size_bytes: None,
             playtime_secs: 0,
@@ -191,6 +195,9 @@ pub struct CopyRef {
     pub id: GameId,
     pub source: Source,
     pub installed: bool,
+    /// See [`Game::away`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub away: bool,
 }
 
 /// The merged game record sent to the UI.
@@ -204,6 +211,9 @@ pub struct Game {
     /// Installed OR bought on a signed-in account (see "Accounts" in docs/ARCHITECTURE.md). Always true when `installed`.
     #[serde(default)]
     pub owned: bool,
+    /// Installed, but on a drive that is not connected: it can be neither started nor removed now. Left out otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub away: bool,
     pub install_dir: Option<PathBuf>,
     pub size_bytes: Option<u64>,
     pub playtime_secs: u64,
@@ -253,6 +263,11 @@ pub struct Game {
 }
 
 impl Game {
+    /// Installed, and on a drive that is connected: it can be played now.
+    pub fn is_ready(&self) -> bool {
+        self.installed && !self.away
+    }
+
     /// Merge scan data with user state. Playtime and last_played take the larger value.
     pub fn merge(scanned: ScannedGame, user: &UserState) -> Game {
         let hours = Hours {
@@ -268,6 +283,7 @@ impl Game {
             title: scanned.title,
             installed: scanned.installed,
             owned: scanned.installed,
+            away: scanned.installed && scanned.away.is_some(),
             install_dir: scanned.install_dir,
             size_bytes: scanned.size_bytes,
             playtime_secs,
