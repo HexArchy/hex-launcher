@@ -15,14 +15,18 @@ const SAW = {
   profiles: 'pf-default pf-p1 pf-p2',
   notifications: '',
 };
-/** Entries of the menu that are no page of the settings. */
-const SCREENS = ['nav-whatplay', 'nav-stats', 'quit'];
-/** Pages that were cut out of one of the pages above, so their entry is new and their rows are not. */
-const CUT_OUT = ['screen'];
+/** The other screens in the menu. */
+const SCREENS = ['nav-whatplay', 'nav-stats', 'nav-media', 'nav-notifications'];
+/** Pages that were cut out of the pages above or hold them, so their entry is new and the rows are not. */
+const NEW = ['screen', 'system', 'region', 'start', 'backups', 'net'];
+/** The row that leads to a page is no new thing either. */
+const WAYS = ['nav-home', 'nav-region', 'nav-start', 'about'];
 
-test('the menu of a child has the entries it had', async () => {
+test('the menu and the settings of a child have the entries they had', async () => {
   await open(null);
-  assert.deepEqual(keys().sort(), [...SCREENS, ...[...Object.keys(SAW), ...CUT_OUT].map((p) => 'nav-' + p)].sort());
+  assert.deepEqual(keys().sort(), [...SCREENS].sort());
+  await open('root');
+  assert.deepEqual(keys(), ['nav-profiles', 'nav-pictures', 'nav-screen', 'nav-gamepad', 'nav-system']);
 });
 
 test('every page of a child has its rows and no other', async () => {
@@ -31,12 +35,12 @@ test('every page of a child has its rows and no other', async () => {
     const to = arrive(page, key);
     (want[to.page] ||= []).push(to.key);
   }
-  for (const page of [...Object.keys(SAW), ...CUT_OUT]) {
-    if (SAW[page] === null) continue;
+  for (const page of [...Object.keys(SAW), ...NEW]) {
+    if (SAW[page] === null || arrive(page).page !== page) continue;
     await open(page);
-    const k = keys().filter((x) => !x.startsWith('note-'));
+    const k = keys().filter((x) => !x.startsWith('note-') && !WAYS.includes(x) && !(page === 'region' && x === 'lang'));   // the list of the languages, now one row
     if (k.length) have[page] = k.sort();
   }
-  for (const k in want) want[k].sort();
+  for (const k in want) want[k] = [...new Set(want[k])].sort();   // two old rows may be one now
   assert.deepEqual(have, want);
 });

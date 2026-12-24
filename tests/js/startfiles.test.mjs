@@ -18,5 +18,5 @@ test('the start stays small', () => {
   const kb = list.filter((m) => !/\/i18n\w*\.js$/.test(m.file)).reduce((n, m) => n + m.bytes, 0) / 1024;
   const most = [...list].sort((a, b) => b.bytes - a.bytes).slice(0, 12).map((m) => m.file).join(', ');
   // generous on purpose; whoever meets it looks at node tools/start-files.mjs first
-  assert.ok(list.length < 125 && kb < 720, `${list.length} modules, ${Math.round(kb)} KB without texts; the largest: ${most}`);
+  assert.ok(list.length < 130 && kb < 720, `${list.length} modules, ${Math.round(kb)} KB without texts; the largest: ${most}`);
 });

@@ -307,36 +307,39 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
     let app = app.clone();
     #[cfg(target_os = "macos")]
     let was_full = std::sync::atomic::AtomicBool::new(win.is_fullscreen().unwrap_or(false));
-    win.on_window_event(move |ev| match ev {
-        // the green button and the menu switch full screen without the page
-        #[cfg(target_os = "macos")]
-        tauri::WindowEvent::Resized(_) => {
-            let full = w2.is_fullscreen().unwrap_or(false);
-            if was_full.swap(full, std::sync::atomic::Ordering::SeqCst) != full {
-                let _ = tauri::Emitter::emit(&w2, "window-fullscreen", full);
+    win.on_window_event(move |ev| {
+        background::window_event(&w2, ev);
+        match ev {
+            // the green button and the menu switch full screen without the page
+            #[cfg(target_os = "macos")]
+            tauri::WindowEvent::Resized(_) => {
+                let full = w2.is_fullscreen().unwrap_or(false);
+                if was_full.swap(full, std::sync::atomic::Ordering::SeqCst) != full {
+                    let _ = tauri::Emitter::emit(&w2, "window-fullscreen", full);
+                }
             }
-        }
-        tauri::WindowEvent::CloseRequested { api, .. } => {
-            // where the tray cannot be reached, a hidden window would be lost
-            if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) && !platform::get().system().tray_hidden() {
-                api.prevent_close();
-                let _ = w2.hide();
-                sysmod::set_webview_visible(&w2, false);
-                let a = app.clone();
-                std::thread::spawn(move || family::put_away(&a));
-            } else {
-                // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
-                // without the main window nothing could reach the process any more
-                api.prevent_close();
-                let a = app.clone();
-                std::thread::spawn(move || sysmod::quit_by_hand(&a));
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                // where the tray cannot be reached, a hidden window would be lost
+                if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) && !platform::get().system().tray_hidden() {
+                    api.prevent_close();
+                    let _ = w2.hide();
+                    sysmod::set_webview_visible(&w2, false);
+                    let a = app.clone();
+                    std::thread::spawn(move || family::put_away(&a));
+                } else {
+                    // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
+                    // without the main window nothing could reach the process any more
+                    api.prevent_close();
+                    let a = app.clone();
+                    std::thread::spawn(move || sysmod::quit_by_hand(&a));
+                }
             }
+            // back from the tray or the task bar: the resting loops do not wait for their half minute
+            tauri::WindowEvent::Focused(true) if background::is_background() => pulse::ring(),
+            // An .exe, a shortcut or an Internet shortcut.
+            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app, paths),
+            _ => {}
         }
-        // back from the tray or the task bar: the resting loops do not wait for their half minute
-        tauri::WindowEvent::Focused(true) if background::is_background() => pulse::ring(),
-        // An .exe, a shortcut or an Internet shortcut.
-        tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app, paths),
-        _ => {}
     });
 }
 
@@ -515,6 +518,7 @@ fn main() {
             stage::stage_handoff,
             stage::stage_end,
             stage::stage_show,
+            wakeup::game_end_now,
             prompts::prompts_view,
             prompts::prompt_show,
             prompts::prompt_dismiss,
@@ -584,6 +588,7 @@ fn main() {
             addons_dev::addons_dev_note,
             commands::get_library,
             commands::refresh,
+            commands::library_heard,
             commands::play,
             gogstart::play_direct,
             commands::install,
@@ -651,6 +656,7 @@ fn main() {
             shop::shop_title_art,
             shop::shop_art_search,
             shop::shop_page,
+            shop::shop_page_regions,
             shop::shop_wishlist_add,
             shop::shop_wishlist_remove,
             shop::shop_wishlist_import_steam,

@@ -188,7 +188,7 @@ async function boot() {
   } else if (settings.view === 'library' && !returned) set({ screen: 'library' });
   offerAtStart(); renderTop();
   if (typed != null) search.open(typed);
-  if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
+  if (isTauri && isOnboarded(settings)) refresh({ silent: true });
   } finally {
   bg.start();   // library, route and focus are in place: the first frame already has the hero
   }
