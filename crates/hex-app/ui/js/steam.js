@@ -106,7 +106,7 @@ export const forgetOwners = () => owners.clear();
  * Before Play on a Steam game: when another account owns it, ask "switch and play?". Resolves true to go on with the plain launch
  * (the game is not another account's, or the user chose to play here), false when the switch took over or the user cancelled.
  */
-export async function steamPlayGate(g, anchor) {
+export async function steamPlayGate(g, still = () => true) {
   const pressedAt = performance.now();
   if (g.source !== 'steam' || !g.installed || isChild()) return true;
   if (state.steamBusy) { toast(t('sw.err.busy')); return false; }
@@ -118,8 +118,9 @@ export async function steamPlayGate(g, anchor) {
   if (!o || (steamActive() && steamActive().steamId === o.steamId)) return true;
   const acc = steamList().find((a) => a.steamId === o.steamId);
   if (!acc) return true;
+  if (!still()) return false;   // given up meanwhile
   const choice = await new Promise((resolve) => {
-    openMenu(anchor || focusedButton(), [
+    openMenu(focusedButton(), [
       { label: t('ask.cancel'), run: () => resolve('cancel') },
       { label: t('sw.askDo'), run: () => resolve('switch') },
       { label: t('sw.askHere'), run: () => resolve('here') },
