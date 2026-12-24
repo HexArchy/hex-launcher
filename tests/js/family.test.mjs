@@ -48,7 +48,7 @@ test('a damaged file: the way to reset in place of the keys, another profile onl
   await fam.showLock();
   assert.equal(box().querySelectorAll('.pin-key').length, 0);
   assert.ok(box().textContent.includes(t('pin.broken')) && box().textContent.includes('D:\\hex'));
-  assert.equal(box().querySelectorAll('button').length, 0);
+  assert.deepEqual(box().querySelectorAll('button').map((b) => b.textContent), [t('exit.quit')]);   // no way on: the first step of the text
   pad.pinCommand('back');   // the menu to close Hex, not the keys
   assert.ok(isMenuOpen() && box().names.has('behind'));
   menuCommand('back');
@@ -116,7 +116,11 @@ test('the pages of profiles: the games first for a parent, a child begins at its
   const own = pages().p;
   await own.load();
   const list = own.pages.profiles();
-  assert.deepEqual(list.map((r) => [r.key, r.kind, !!r.locked]), [['pf-p2', 'nav', false], ['pf-default', 'action', true], ['pf-p1', 'action', false]]);
-  list[0].run();
-  assert.deepEqual(keys(own.pages.profile()), ['used']);   // no limit, no words about one
+  assert.deepEqual(list.map((r) => [r.key, r.kind, !!r.locked]), [['pf-p2', 'item', false], ['pf-default', 'action', true], ['pf-p1', 'action', false]]);
+  assert.ok(list[0].desc.includes(t('fam.played', { u: '' }).trim()) && !list[0].run);   // no limit: what there is to tell stands in the row
+  state.family = { ...state.family, children: { p2: kid } };
+  const mine = own.pages.profiles()[0];
+  assert.equal(mine.kind, 'nav');
+  mine.run();
+  assert.deepEqual(keys(own.pages.profile()), ['used', 'today', 'calm']);
 });
