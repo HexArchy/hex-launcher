@@ -65,9 +65,11 @@ pub fn read(c: &mut Ctx<'_>) {
                 continue;
             }
             let id = get("DISC_ID").or_else(|| disc_id(&p));
+            let folder = p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("EBOOT.PBP")).then(|| p.parent().map(Path::to_path_buf)).flatten();
             let title = get("TITLE").map(|t| t.replace(['\n', '\r'], " "));
             let cmd = i.play(&p);
             let Some(mut f) = Found::new(s, p, title.as_deref().map(|t| (t, true)), (i, cmd)) else { continue };
+            f.place = folder;
             if let Some(v) = id.and_then(|id| ini.get("PlayTime", &id).map(String::from)) {
                 let mut n = v.split(',').map(|x| x.trim().parse::<i64>().unwrap_or(0));
                 f.secs = n.next().and_then(|n| u64::try_from(n).ok()).unwrap_or(0);

@@ -5,6 +5,7 @@ import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild } from './state.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
+import { nextGames } from './nextlist.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
@@ -148,6 +149,14 @@ export function playCopy(id, copy) {
   if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
+/** An emulated game whose drive was not connected at the last look: it may be by now. */
+async function playAway(g) {
+  if (!isChild()) { toast(t('emu.looking')); await refresh({ silent: true }); }   // a look at the whole library takes a moment
+  const now = gameById(g.id);
+  if (now && now.installed) return play(now.id);
+  toast(t('emu.awayHint', { t: g.title }), 5000);
+}
+
 /** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. `from`: the name of the PC the game runs on (parts/streamplay.js). */
 export async function play(id, via = null, copy = null, start = null, from = '') {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
@@ -156,6 +165,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   id = tile.id;
   const asks = promptOfGame(id);
   if (asks) return showPrompt(asks);   // the button says "needs your answer"
+  if (g.system && !g.installed) return playAway(tile);
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
@@ -408,10 +418,14 @@ export async function setStatus(id, status) {
   try {
     if (g.playNext != null && (status === 'done' || status === 'dropped')) {   // finished: it leaves "Play next" by itself, and one step brings both back
       const r = await api.updateGames([id], { kind: 'status', status });
-      offerUndo(t('nx.over', { t: g.title, s: t('st.' + status) }), { token: r.token });
+      const next = status === 'done' ? nextGames().find((x) => x.id !== id) : null;
+      offerUndo(next ? t('nx.then', { n: next.title, s: t('st.done') }) : t('nx.over', { t: g.title, s: t('st.' + status) }), { token: r.token }, next && next.id);
       return;
     }
-    await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title }));
+    await api.setStatus(id, status);
+    const next = status === 'done' ? nextGames()[0] : null;
+    if (next) offerUndo(t('nx.then', { n: next.title, s: t('st.done') }), null, next.id);
+    else toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title }));
   }
   catch (e) { console.error(e); toast(t('toast.collFail')); }
 }

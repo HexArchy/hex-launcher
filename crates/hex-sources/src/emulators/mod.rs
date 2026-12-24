@@ -7,6 +7,7 @@
 //!
 //! One source with one switch; the console's name is on the game (`ScannedGame::system`).
 
+pub mod added;
 mod cemu;
 mod dolphin;
 mod env;
@@ -49,6 +50,10 @@ struct Found {
     key: String,
     disc: Option<u32>,
     poor: u8,
+    /// The folder that is the game, when it is not one file (an unpacked disc).
+    place: Option<PathBuf>,
+    /// The emulator's program.
+    runner: Option<PathBuf>,
     cmd: LaunchCmd,
     names: String,
     /// Started by the console's own emulator rather than a core of RetroArch.
@@ -91,6 +96,8 @@ impl Found {
             key: id_part(&by_file.title),
             disc: by_file.disc.or(named.disc),
             poor: u8::from(by_file.unfinished || named.unfinished) * 2 + u8::from(by_file.asia_only || named.asia_only),
+            place: None,
+            runner: start.0.program().map(Path::to_path_buf),
             cmd: start.1,
             names: start.0.names.clone(),
             own: start.0.emu != Emu::RetroArch,
@@ -144,6 +151,8 @@ struct Ctx<'a> {
     out: Vec<Found>,
     /// Games an emulator lists without saying how to start them (RetroArch: no core chosen yet).
     waiting: usize,
+    /// RetroArch's folders of pictures.
+    thumbs: Vec<PathBuf>,
 }
 
 impl<'a> Ctx<'a> {
@@ -219,6 +228,13 @@ fn merge(found: Vec<Found>) -> Vec<(ScannedGame, LaunchCmd)> {
         g.sort_by(|a, b| a.rank().cmp(&b.rank()).then_with(|| a.path.cmp(&b.path)));
         // the smallest key: which file is started may change, the id may not
         let key = g.iter().map(|f| f.key.clone()).min().unwrap_or_default();
+        let mut places: Vec<PathBuf> = Vec::new();
+        for f in &g {
+            let p = f.place.clone().unwrap_or_else(|| outer(&f.path));
+            if !places.contains(&p) {
+                places.push(p);
+            }
+        }
         let mut rest = g.into_iter();
         let Some(mut f) = rest.next() else { continue };
         rest.for_each(|mut o| f.learn(&mut o));
@@ -234,9 +250,17 @@ fn merge(found: Vec<Found>) -> Vec<(ScannedGame, LaunchCmd)> {
         (s.cover, s.hero, s.logo, s.icon) = (f.cover, f.hero, f.logo, f.icon);
         (s.playtime_secs, s.last_played) = (f.secs, f.last.filter(|t| *t > 0));
         s.exe_hint = Some(f.names);
+        (s.files, s.runner) = (places, f.runner);
         out.push((s, f.cmd));
     }
     out
+}
+
+/// `set.zip#game.sfc` -> `set.zip`.
+fn outer(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    let low = s.to_ascii_lowercase();
+    [".zip#", ".7z#", ".apk#"].iter().find_map(|x| low.find(x).map(|n| n + x.len() - 1)).map_or_else(|| p.to_path_buf(), |n| PathBuf::from(&s[..n]))
 }
 
 struct Read {
@@ -257,7 +281,7 @@ fn read(env: &Env) -> Read {
     if installs.is_empty() {
         return Read { games: Vec::new(), names, waiting: 0 };
     }
-    let mut c = Ctx { env, disk: Disk::new(env.os), installs: &installs, out: Vec::new(), waiting: 0 };
+    let mut c = Ctx { env, disk: Disk::new(env.os), installs: &installs, out: Vec::new(), waiting: 0, thumbs: Vec::new() };
     let step = |what: &str, c: &mut Ctx<'_>, f: &mut dyn FnMut(&mut Ctx<'_>)| {
         let n = c.out.len();
         f(c);
@@ -276,7 +300,9 @@ fn read(env: &Env) -> Read {
     if waiting > 0 {
         report::note(format!("without a core: {waiting}"));
     }
-    Read { games: merge(c.out), names, waiting }
+    let mut games = merge(c.out);
+    retroarch::covers(&c.thumbs, &mut games);
+    Read { games, names, waiting }
 }
 
 /// What Settings says about this source.
@@ -302,6 +328,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 #[derive(Default)]
 pub struct EmulatorSource {
+    /// `gamefolders.json` of the profile, see [`added`].
+    folders: Option<PathBuf>,
     /// How each game starts, from the last scan.
     starts: Mutex<HashMap<String, LaunchCmd>>,
 }
@@ -309,6 +337,16 @@ pub struct EmulatorSource {
 impl EmulatorSource {
     pub fn new() -> Self {
         Self::default()
+    }
+    /// Also the emulators in the folders this file remembers.
+    pub fn with_folders(mut self, file: PathBuf) -> Self {
+        self.folders = Some(file);
+        self
+    }
+    fn env(&self) -> Env {
+        let mut e = Env::real();
+        e.added = self.folders.as_deref().map(added::read).unwrap_or_default();
+        e
     }
     fn scan_env(&self, env: &Env) -> Read {
         let mut r = read(env);
@@ -326,7 +364,7 @@ impl LibrarySource for EmulatorSource {
         LauncherInfo::default()
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        let r = self.scan_env(&Env::real());
+        let r = self.scan_env(&self.env());
         *lock(&INFO) = Info { names: r.names.iter().map(|n| (*n).to_string()).collect(), waiting: r.waiting };
         Ok(r.games.into_iter().map(|g| g.0).collect())
     }
@@ -335,7 +373,7 @@ impl LibrarySource for EmulatorSource {
         known(self)
             .or_else(|| {
                 // started from the saved library before the first scan of this run
-                self.scan_env(&Env::real());
+                self.scan_env(&self.env());
                 known(self)
             })
             .ok_or_else(|| SourceError::Other("the game file or its emulator was not found".into()))

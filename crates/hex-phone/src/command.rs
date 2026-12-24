@@ -75,6 +75,15 @@ pub enum Command {
     Play {
         id: String,
     },
+    /// The "Play next" list.
+    Next {},
+    /// Puts a game into it, before the game `before` or last, or takes it off.
+    Place {
+        id: String,
+        on: bool,
+        #[serde(default)]
+        before: Option<String>,
+    },
     Volume {
         v: u8,
     },
@@ -118,6 +127,8 @@ pub enum Refusal {
     Closed,
     /// The game or the field is not there (any more).
     Gone,
+    /// "Play next" has all the games it takes.
+    Full,
     /// Too many commands.
     Slow,
     /// The PC could not do it.
@@ -132,6 +143,7 @@ impl Command {
             Command::Text { v, .. } => v.chars().count() <= MAX_TEXT && !v.chars().any(|c| c.is_control() && c != '\n'),
             Command::Games { q, n, .. } => q.chars().count() <= MAX_QUERY && (1..=MAX_PAGE).contains(n),
             Command::Game { id } | Command::Cover { id, .. } | Command::Play { id } => id_ok(id),
+            Command::Place { id, before, .. } => id_ok(id) && before.as_deref().is_none_or(id_ok),
             Command::Volume { v } => *v <= 100,
             Command::Answer { n, .. } => id_ok(n),
             _ => true,
@@ -173,6 +185,9 @@ mod tests {
             r#"{"c":"sent"}"#,
             r#"{"c":"sent","n":-1}"#,
             r#"{"c":"sent","n":1,"path":"C:/a.png"}"#,
+            r#"{"c":"place","id":"steam:1"}"#,
+            r#"{"c":"place","id":"steam:1","on":true,"before":""}"#,
+            r#"{"c":"next","hidden":true}"#,
             "{\"c\":\"play\",\"id\":\"a\\u0000b\"}",
             "{\"c\":\"text\",\"field\":1,\"v\":\"a\\u001b[\"}",
             long.as_str(),

@@ -2,7 +2,7 @@
 //! question waits does the page of a grown-up profile answer, and then with nothing but that question.
 
 use crate::phone::{choose, dry, read_cfg, DEVICES_FILE, LOOK};
-use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Reply, Step, Ui, Volume};
+use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Refusal, Reply, Step, Ui, Volume};
 use hex_platform::lan::LanNet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -45,6 +45,12 @@ impl Backend for Asker {
     }
     fn picture(&self, _: &str, _: bool) -> Option<(&'static str, Vec<u8>)> {
         None
+    }
+    fn next(&self) -> Vec<GameCard> {
+        Vec::new()
+    }
+    fn place(&self, _: &str, _: bool, _: Option<&str>) -> Result<(), Refusal> {
+        Err(Refusal::Closed)
     }
     fn link(&self) -> Option<Link> {
         None

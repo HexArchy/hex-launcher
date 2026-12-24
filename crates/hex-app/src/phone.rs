@@ -5,7 +5,7 @@
 
 use crate::state::AppState;
 use hex_core::{Game, GameRunState};
-use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Refusal, Step, Ui, Volume};
 use hex_platform::couch::PowerAction;
 use hex_platform::lan::{LanKind, LanNet};
 use serde::{Deserialize, Serialize};
@@ -155,6 +155,14 @@ pub fn on_game_state(id: &str, state: GameRunState) {
     }
     if let Some(s) = SHARED.get().and_then(|s| s.server.get()) {
         s.poke();
+    }
+}
+
+/// The library changed: an open phone page may show "Play next".
+pub fn on_library() {
+    if let Some((s, server)) = SHARED.get().and_then(|s| Some((s, s.server.get()?))) {
+        lock(&s.games).take();
+        server.poke();
     }
 }
 
@@ -340,6 +348,13 @@ fn allowed(games: Vec<Game>, off: &[hex_core::Source]) -> Vec<Game> {
     v
 }
 
+/// "Play next" in its order, of the games a phone may know of.
+fn next_of(games: &[Game]) -> Vec<&Game> {
+    let mut v: Vec<&Game> = games.iter().filter(|g| g.play_next.is_some()).collect();
+    v.sort_by_key(|g| (g.play_next, &g.id));
+    v
+}
+
 fn matches(g: &Game, text: &str) -> bool {
     let has = |t: &str| t.to_lowercase().contains(text);
     text.is_empty() || has(&g.title) || g.original_title.as_deref().is_some_and(has)
@@ -408,6 +423,10 @@ impl Backend for Shared {
         (small && matches!(kind, "image/jpeg" | "image/png" | "image/webp")).then(|| std::fs::read(&path).ok()).flatten().map(|b| (kind, b))
     }
 
+    fn next(&self) -> Vec<GameCard> {
+        next_of(&self.games(false)).into_iter().map(|g| self.card(g)).collect()
+    }
+
     fn link(&self) -> Option<Link> {
         let (_, id, link) = lock(&self.link).clone().filter(|(at, ..)| at.elapsed() < LINK_LIFE)?;
         // hidden since then: its name is not for the phone any more
@@ -440,6 +459,14 @@ impl Backend for Shared {
         }
         // Hex sits in the tray and its page sleeps
         crate::commands::play_impl(&self.app.state::<AppState>(), id).is_ok()
+    }
+
+    fn place(&self, id: &str, on: bool, before: Option<&str>) -> Result<(), Refusal> {
+        let state = self.app.state::<AppState>();
+        let done = state.store.lock().map_err(|_| Refusal::Failed)?.set_play_next(id, on, before);
+        done.map_err(|e| if e.to_string() == "full" { Refusal::Full } else { Refusal::Failed })?;
+        // the TV shows it, and through `on_library` every open phone page
+        crate::commands::emit_library_changed(&self.app).map_err(|_| Refusal::Failed)
     }
 
     fn set_volume(&self, level: u8) -> bool {
@@ -637,6 +664,18 @@ mod tests {
         ];
         let got: Vec<String> = allowed(all, &[hex_core::Source::Epic]).into_iter().map(|g| g.id).collect();
         assert_eq!(got, ["gog:4", "steam:1"]);
+        // nor in "Play next", where they keep their place for the day they come back
+        let mut all = [
+            game("steam:1", "steam", false, None),
+            game("steam:2", "steam", true, None),
+            game("epic:3", "epic", false, None),
+            game("gog:4", "gog", false, None),
+        ];
+        for (g, place) in all.iter_mut().zip([40, 10, 20, 30]) {
+            g.play_next = Some(place);
+        }
+        let games = allowed(all.to_vec(), &[hex_core::Source::Epic]);
+        assert_eq!(next_of(&games).iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["gog:4", "steam:1"]);
     }
 
     #[test]

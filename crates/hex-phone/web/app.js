@@ -195,11 +195,19 @@ function child({ may, question: q }) {
 function paint() {
   const game = state.zone === 'game';
   show('remote', tab === 'remote');
+  if (tab === 'next' && !state.next.length) {
+    tab = 'games'; // the last one was taken off or finished
+    which();
+    if (!shown) list(true);
+  }
   show('games', tab === 'games');
-  for (const [id, name] of [['tabRemote', 'remote'], ['tabGames', 'games']]) {
+  show('next', tab === 'next');
+  show('tabNext', !!state.next.length);
+  for (const [id, name] of [['tabRemote', 'remote'], ['tabGames', 'games'], ['tabNext', 'next']]) {
     $(id).classList.toggle('on', tab === name);
     $(id).setAttribute('aria-pressed', String(tab === name));
   }
+  if (tab === 'next') queue();
   show('pad', !game);
   show('playing', game);
   show('back', !game);
@@ -556,6 +564,7 @@ async function openGame(g) {
   const note = el('p', 'note');
   note.hidden = true;
   const parts = [pic, el('h1', '', g.title), el('p', '', g.minutes ? t('played', { t: span(g.minutes * 60) }) : t('never')), note];
+  const queued = state.next.includes(g.id);
   if (!g.installed) parts.push(el('p', '', t('notInstalled')));
   else if (state.zone === 'game') parts.push(el('p', '', t('no.game')));
   else {
@@ -572,7 +581,13 @@ async function openGame(g) {
     });
     parts.push(play);
   }
-  parts.push(button('plain', 'close', closeSheet));
+  parts.push(
+    button('plain', queued ? 'offNext' : 'toNext', async () => {
+      closeSheet();
+      if (await place(g.id, !queued)) toast(t(queued ? 'removed' : 'added'));
+    }),
+    button('plain', 'close', closeSheet),
+  );
   const mine = openSheet(parts, g.title);
   picture(g.id, true).then(async (url) => {
     const u = url || (await picture(g.id, false));
@@ -584,6 +599,80 @@ async function openGame(g) {
     note.textContent = full.game.note;
     note.hidden = false;
   }
+}
+
+// ---------- "Play next": the PC keeps the order, the page shows it and asks for a change ----------
+
+let queueOf = ''; // the order that is drawn
+let queueRun = 0;
+let moves = 0; // on their way: what the PC says before it has them all is old
+let moving = Promise.resolve();
+
+/** Before the game `before`, or last. True when the PC did it. */
+function place(id, on, before) {
+  const cmd = before ? { c: 'place', id, on, before } : { c: 'place', id, on };
+  return (moving = moving.then(async () => !(await ask(cmd)).e));
+}
+
+const arrow = (dir) => {
+  const b = el('button', 'icon');
+  b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${dir === 'up' ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+  return b;
+};
+
+async function queue() {
+  if (moves || state.next.join('\n') === queueOf) return;
+  const me = ++queueRun;
+  const r = await ask({ c: 'next' });
+  if (me !== queueRun || r.e) return;
+  const order = r.games.map((g) => g.id).join('\n');
+  if (order === queueOf) return;
+  queueOf = order;
+  draw(r.games);
+}
+
+function draw(games, focus) {
+  $('queue').replaceChildren(
+    ...games.map((g, i) => {
+      const li = el('li');
+      const open = el('button', 'open');
+      const thumb = el('span', 'thumb');
+      open.append(thumb, el('span', '', g.title));
+      open.addEventListener('click', () => openGame(g));
+      picture(g.id, false).then((url) => {
+        if (!url) return;
+        const img = el('img');
+        img.alt = '';
+        img.src = url;
+        thumb.append(img);
+      });
+      li.append(open);
+      for (const dir of ['up', 'down']) {
+        const to = dir === 'up' ? i - 1 : i + 1;
+        const b = arrow(dir);
+        b.disabled = to < 0 || to >= games.length;
+        b.setAttribute('aria-label', t(dir) + ': ' + g.title);
+        b.addEventListener('click', () => move(games, i, to, dir));
+        if (focus && focus.id === g.id && focus.dir === dir) setTimeout(() => (b.disabled ? open : b).focus({ preventScroll: true }));
+        li.append(b);
+      }
+      return li;
+    }),
+  );
+}
+
+/** Shown at once; what the PC says afterwards counts. */
+async function move(games, from, to, dir) {
+  const list = [...games];
+  const [g] = list.splice(from, 1);
+  list.splice(to, 0, g);
+  queueRun++;
+  queueOf = list.map((x) => x.id).join('\n');
+  draw(list, { id: g.id, dir });
+  moves++;
+  if (!(await place(g.id, true, list[to + 1]?.id))) queueOf = '';
+  moves--;
+  if (tab === 'next') queue();
 }
 
 // ---------- sheets ----------
@@ -666,6 +755,11 @@ $('tabGames').addEventListener('click', () => {
   paint();
   which();
   if (!shown) list(true);
+});
+$('tabNext').addEventListener('click', () => {
+  tab = 'next';
+  scrollTo(0, 0);
+  paint();
 });
 
 setLang((navigator.language || '').startsWith('ru') ? 'ru' : 'en');

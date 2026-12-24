@@ -3,7 +3,7 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use hex_phone::crypto::{client, code_key, Key, SessionKeys, PAIR_ID};
-use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Reply, Step, Ui, Volume};
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Refusal, Reply, Step, Ui, Volume};
 use hex_platform::lan::{LanKind, LanNet};
 use hex_platform::secret::{KeySealer, MemoryStore};
 use hex_platform::Sealer;
@@ -21,6 +21,7 @@ struct Fake {
     game: AtomicBool,
     did: Mutex<Vec<String>>,
     link: Mutex<Option<Link>>,
+    next: Mutex<Vec<String>>,
     /// A child's profile is open.
     child: AtomicBool,
     question: Mutex<Option<Question>>,
@@ -60,6 +61,9 @@ impl Backend for Fake {
     fn picture(&self, id: &str, _: bool) -> Option<(&'static str, Vec<u8>)> {
         self.game(id).map(|_| ("image/png", vec![5; 100_000]))
     }
+    fn next(&self) -> Vec<GameCard> {
+        self.next.lock().unwrap().iter().filter_map(|id| self.game(id)).collect()
+    }
     fn link(&self) -> Option<Link> {
         self.link.lock().unwrap().clone()
     }
@@ -77,6 +81,19 @@ impl Backend for Fake {
     }
     fn play(&self, id: &str) -> bool {
         self.log(format!("play {id}"))
+    }
+    fn place(&self, id: &str, on: bool, before: Option<&str>) -> Result<(), Refusal> {
+        self.log(format!("place {id} {on} {before:?}"));
+        let mut n = self.next.lock().unwrap();
+        n.retain(|x| x != id);
+        if on && n.len() >= 2 {
+            return Err(Refusal::Full);
+        }
+        if on {
+            let at = before.and_then(|b| n.iter().position(|x| x == b)).unwrap_or(n.len());
+            n.insert(at, id.into());
+        }
+        Ok(())
     }
     fn set_volume(&self, v: u8) -> bool {
         self.log(format!("volume {v}"))
@@ -589,6 +606,30 @@ fn threat_10_a_flood_of_a_paired_phone() {
 }
 
 #[test]
+fn play_next_is_seen_and_ordered_but_never_with_a_hidden_game() {
+    let r = rig("next");
+    let mut c = pair(&r);
+    let ids = |v: &Value| v.as_array().unwrap().iter().map(|g| g["id"].as_str().or(g.as_str()).unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(c.ask(r#"{"c":"next"}"#), json!({ "games": [] }));
+    assert_eq!(c.ask(r#"{"c":"place","id":"steam:1","on":true}"#), json!({ "ok": true }));
+    assert_eq!(c.ask(r#"{"c":"place","id":"steam:2","on":true,"before":"steam:1"}"#), json!({ "ok": true }));
+    assert_eq!(ids(&c.ask(r#"{"c":"next"}"#)["games"]), ["steam:2", "steam:1"]);
+    assert_eq!(ids(&c.ask(r#"{"c":"wait"}"#)["next"]), ["steam:2", "steam:1"], "the page hears of it");
+    r.fake.took();
+    // steam:9 is hidden: as unknown as any other, also as the neighbour
+    for cmd in [
+        r#"{"c":"place","id":"steam:9","on":true}"#,
+        r#"{"c":"place","id":"steam:9","on":false}"#,
+        r#"{"c":"place","id":"steam:1","on":true,"before":"steam:9"}"#,
+    ] {
+        assert_eq!(c.ask(cmd)["e"], "gone", "{cmd}");
+    }
+    assert!(r.fake.took().is_empty());
+    *r.fake.next.lock().unwrap() = vec!["a".into(), "b".into()];
+    assert_eq!(c.ask(r#"{"c":"place","id":"steam:1","on":true}"#)["e"], "full");
+}
+
+#[test]
 fn threat_11_a_hostile_phone_has_only_the_list() {
     let r = rig("hostile");
     let mut c = pair(&r);
@@ -795,6 +836,8 @@ fn threat_13_a_childs_profile_opens_nothing_else_to_a_phone() {
         r#"{"c":"games","n":45}"#,
         r#"{"c":"game","id":"steam:1"}"#,
         r#"{"c":"cover","id":"steam:1"}"#,
+        r#"{"c":"next"}"#,
+        r#"{"c":"place","id":"steam:1","on":true}"#,
         r#"{"c":"play","id":"steam:1"}"#,
         r#"{"c":"volume","v":30}"#,
         r#"{"c":"mute","on":true}"#,
@@ -925,7 +968,9 @@ fn fuzz_commands_of_a_paired_phone() {
     let r = rig("fuzzcmd");
     let mut c = pair(&r);
     let (before, end, mut d, mut n) = (panics().load(Ordering::SeqCst), Instant::now() + fuzz_time(), Dice(0xfee1), 0u64);
-    const SEEDS: [&str; 15] = [
+    const SEEDS: [&str; 17] = [
+        r#"{"c":"next"}"#,
+        r#"{"c":"place","id":"steam:1","on":true,"before":"steam:2"}"#,
         r#"{"c":"answer","n":"n1","a":"30"}"#,
         r#"{"c":"nav","d":"ok"}"#,
         r#"{"c":"nav","d":"back"}"#,
@@ -966,7 +1011,12 @@ fn fuzz_commands_of_a_paired_phone() {
         assert_eq!(status, 200, "{:?}", String::from_utf8_lossy(&plain));
         assert!(!c.keys.open(&c.sid, c.n, &a).unwrap().is_empty());
         for did in r.fake.took() {
-            let fine = did == "Back" || did.starts_with("volume ") || did.starts_with("mute ") || (did.starts_with("text 7 ") && did.ends_with(" false"));
+            let fine = did == "Back"
+                || did.starts_with("place steam:1 ")
+                || did.starts_with("place steam:2 ")
+                || did.starts_with("volume ")
+                || did.starts_with("mute ")
+                || (did.starts_with("text 7 ") && did.ends_with(" false"));
             assert!(fine, "{did} came of {:?}", String::from_utf8_lossy(&plain));
         }
         n += 1;

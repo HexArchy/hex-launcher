@@ -28,9 +28,9 @@ export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   fillFace(face, game);
   face.append(h('span', { class: 'lring' }));
   if (showSource || (sourceFor && sourceFor.has(game.id))) face.append(launcherMark(game.addon ? 'addon' : game.source, 'src'));   // small source mark: Library, and search results with the same title
-  if (!game.installed) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
+  if (!game.installed && !game.system) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
   return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', role: 'option', dataset: { id: game.id }, 'aria-label': game.title,
-    'aria-description': [game.addon ? '' : sourceName(game.source), game.installed ? '' : t('a11y.notInstalled')].filter(Boolean).join(', ') || null },
+    'aria-description': [game.addon ? '' : sourceName(game.source), game.installed ? '' : t(game.system ? 'emu.away' : 'a11y.notInstalled')].filter(Boolean).join(', ') || null },
     face, h('span', { class: 'lname' }, game.title));
 }
 

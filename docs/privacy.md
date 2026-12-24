@@ -60,7 +60,7 @@ Add-ons can reach only the hosts their manifest names, and only after you allow 
 Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it.
 The AI assistant server (MCP, Windows, off by default) opens no network port ([mcp.md](mcp.md)); what the assistant does with the answers is up to the assistant.
 Hex on the phone (off by default) opens a page for your home network and nothing beyond it: no cloud, no account, no other server. A paired phone gets titles, covers,
-play time, your notes and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
+play time, your notes, "Play next" and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
 A screenshot or clip reaches a phone only when you send that one file with "To the phone"; the phone cannot look for others.
 A phone you chose for it also gets a child's question (the name of the child's profile, the minutes played today, the wished game), only while the question waits and only in the home network.
 

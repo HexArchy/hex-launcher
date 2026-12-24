@@ -105,6 +105,22 @@ pub fn pick_link<'a>(title: &str, list: &'a [Candidate]) -> Option<&'a Candidate
     })
 }
 
+/// Words Steam adds to the later release of a console game: "METAL GEAR SOLID 2 ... - Master Collection Version", "Persona 4 Golden".
+const RELEASE_WORDS: [&str; 12] =
+    ["master", "collection", "version", "zodiac", "age", "golden", "reunion", "scholarship", "dx", "special", "remix", "original"];
+
+/// [`pick_link`] for a game of a console emulator: also a later release of the same game. Only its pictures are used.
+pub fn pick_console<'a>(title: &str, list: &'a [Candidate]) -> Option<&'a Candidate> {
+    pick_link(title, list).or_else(|| {
+        let prefix = format!("{} ", hex_sources::normalize_title(title));
+        list.iter().filter(|_| prefix.len() > 1).find(|c| {
+            let n = hex_sources::normalize_title(&c.name);
+            // "Original Soundtrack" and the like hold a word of neither list
+            n.strip_prefix(&prefix).is_some_and(|rest| rest.split(' ').all(|w| EDITION_WORDS.contains(&w) || RELEASE_WORDS.contains(&w)))
+        })
+    })
+}
+
 /// Searches the Steam store for `title`.
 pub fn search(f: &dyn Fetcher, title: &str) -> Result<Vec<Candidate>, FetchError> {
     if hex_sources::normalize_title(title).is_empty() {
@@ -144,7 +160,8 @@ pub fn auto_link_pass(store: &SharedStore, f: &dyn Fetcher, delay: Duration) -> 
         match search(f, &title) {
             Ok(list) => {
                 let Ok(mut st) = store.lock() else { break };
-                match pick_link(&title, &list) {
+                let console = id.starts_with("emulators:");
+                match if console { pick_console(&title, &list) } else { pick_link(&title, &list) } {
                     Some(c) => {
                         // the link does not drop an own cover (Hydra); the layered art does that
                         if st.set_art_link(&id, Some(c.appid)).is_ok() {
@@ -169,6 +186,21 @@ pub fn auto_link_pass(store: &SharedStore, f: &dyn Fetcher, delay: Duration) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_console_game_takes_the_pictures_of_its_later_release() {
+        let pick = |t: &str, names: &[&str]| {
+            let l: Vec<Candidate> = names.iter().map(|n| Candidate { appid: 1, name: n.to_string(), image_url: None, image: None }).collect();
+            pick_console(t, &l).map(|c| c.name.clone())
+        };
+        let mgs = "METAL GEAR SOLID 2: Sons of Liberty - Master Collection Version";
+        assert_eq!(pick("Metal Gear Solid 2: Sons of Liberty", &[mgs]).as_deref(), Some(mgs));
+        assert_eq!(pick("Persona 4", &["Persona 4 Revival", "Persona 4 Golden"]).as_deref(), Some("Persona 4 Golden"));
+        assert_eq!(pick("Crisis Core: Final Fantasy VII", &["CRISIS CORE –FINAL FANTASY VII– REUNION Digital Contents"]), None);
+        assert_eq!(pick("Final Fantasy XII", &["FINAL FANTASY XII THE ZODIAC AGE ORIGINAL SOUNDTRACK", "FINAL FANTASY® XIII"]), None);
+        assert_eq!(pick("Soulcalibur", &["SOULCALIBUR VI"]), None);
+        assert_eq!(pick("ポケ!", &[]), None);
+    }
     use crate::{Paths, Store};
 
     use std::sync::{Arc, Mutex};
