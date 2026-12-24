@@ -80,7 +80,7 @@ export function mountManage(root) {
     let r = null;
     try { r = await ask(g.id); } catch (e) { console.error(e); }
     if (!r || state.overlay !== 'manage' || state.manageId !== g.id || !show(r)) return;
-    const cur = rl.current();
+    const cur = !rl.waiting && rl.current();
     render();
     if (cur && !resume) rl.focusKey(cur.key);   // the row may come in above the focus
   }

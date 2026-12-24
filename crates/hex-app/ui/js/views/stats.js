@@ -399,7 +399,7 @@ export function mountStats(root) {
     root.hidden = !on;
     if (on) {
       const was = takeOverlayAt();   // back from a game: the same section, month and row
-      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = keptOf(month || thisMonth()).take(); hist = keptHist.take(); histOld = !!hist; far = false; histFailed = false; moved = false;
+      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = keptOf(month || thisMonth()).take(); hist = keptHist.take(); histOld = !!hist; far = false; histFailed = false; moved = !!was;
       day = was ? was.day : null; jump = was ? was.jump : null; at = was && page === 'history' ? was.row || null : null; start = null; stepped = !!was;
       if (page === 'history') {
         fi = 1;

@@ -97,6 +97,8 @@ export function createRows(list) {
     set fi(v) { fi = v; held = null; },
     reset() { sig = ''; held = null; const back = backFromMenu(); want = back && back.line; },
     get rows() { return rows; },
+    /** Back from the menu, the row to stand on has not come yet. */
+    get waiting() { return !!want; },
     /** The focused row. */
     current: () => rows[fIdx[fi]] || null,
     /** Put the focus on a row by key (if it exists). */

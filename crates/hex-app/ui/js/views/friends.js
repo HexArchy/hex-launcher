@@ -322,14 +322,17 @@ export function mountFriends(root) {
   // ---- life cycle
   function onOpen() {
     const at = takeOverlayAt();   // back from a game's page: the same friend, on the row that opened it
-    stack = []; who = null; pages.forget(); note = '';
+    stack = []; who = null; note = ''; if (!at || !at.stack) pages.forget();
     data = null; failed = false; offOpen = !!at && !!at.off; untouched = true; fi = -1; sig = ''; rows = [];
     loadFriendsCfg();
     render();
     load(false).then(() => {
       if (state.overlay !== 'friends') return;
       const p = at && at.friend && people().find((x) => x.key === at.friend);
-      if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); } else if (at && at.on) { const i = rows.findIndex((r) => r.key === at.on); if (i >= 0) { fi = i; untouched = false; paint(true); } }
+      if (p && at.stack) {   // back from the menu: the same page of the friend, deeper ones too
+        who = p.key; stack = at.stack; listAt = at.list; render();
+        const i = rows.findIndex((r) => r.key === at.on); fi = i >= 0 ? i : first(); paint(true);
+      } else if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); } else if (at && at.on) { const i = rows.findIndex((r) => r.key === at.on); if (i >= 0) { fi = i; untouched = false; paint(true); } }
       load(true);
     });
     clearInterval(timer);
@@ -354,7 +357,7 @@ export function mountFriends(root) {
   });
 
   return {
-    here: () => ({ friend: who, off: offOpen, on: rows[fi] && rows[fi].key }),
+    here: () => ({ friend: who, off: offOpen, on: rows[fi] && rows[fi].key, ...(stack.length ? { stack: [...stack], list: listAt } : {}) }),
     command(cmd) {
       untouched = false;
       const by = { up: -1, down: 1, pageLeft: -5, pageRight: 5, first: -Infinity, last: Infinity }[cmd];
