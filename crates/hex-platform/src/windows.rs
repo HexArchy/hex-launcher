@@ -16,6 +16,7 @@ pub mod display;
 pub mod elevation;
 pub mod folders;
 pub mod gamepad;
+mod hardware;
 pub mod lan;
 pub mod moonlight;
 mod padbattery;
@@ -422,6 +423,10 @@ impl SystemInfo for WinSystem {
             return Err(std::io::Error::last_os_error().into());
         }
         Ok(m.ullTotalPhys)
+    }
+
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        Ok(hardware::read(self.total_ram_bytes().ok()))
     }
 
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
