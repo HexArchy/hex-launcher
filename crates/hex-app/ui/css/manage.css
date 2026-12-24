@@ -1,19 +1,13 @@
 /* "Управление игрой" and the Accounts page: the Settings frame (back button, title, row list) plus a game name under the title,
    section titles, and indented rows for the accounts of an opened platform. White / grey only, text >= 28u. */
-.manage .st-sub { position: absolute; left: calc(230 * var(--u)); top: calc(134 * var(--u)); width: calc(1500 * var(--u)); font-size: calc(32 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.72, var(--dim))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.manage .st-list { top: calc(210 * var(--u)); padding-bottom: calc(60 * var(--u)); }   /* the last row ends above the fade */
-.st-head { margin: calc(26 * var(--u)) calc(40 * var(--u)) calc(4 * var(--u)); font-size: calc(30 * var(--ut)); font-weight: 400; letter-spacing: .02em; color: rgba(255, 255, 255, max(.72, var(--dim))); flex: none; }
-.st-head:first-child { margin-top: calc(6 * var(--u)); }
 .st-row.sub { margin-left: calc(96 * var(--u)); min-height: calc(92 * var(--u)); background: rgba(255, 255, 255, .05); }
 .st-row.sub.on { background: rgba(255, 255, 255, .13); }
-.st-row.sub .st-l { font-size: calc(34 * var(--ut)); }
+.st-row.sub .st-l { font-size: var(--fs-ctl); }
 .st-info.sub { margin-left: calc(136 * var(--u)); }
 .st-row.sub2 { margin-left: calc(192 * var(--u)); }
-.st-row.open .st-go .ico { transform: none; opacity: .9; }
+.st-row.open[data-end] .st-go .ico { transform: rotate(180deg); opacity: .9; }
 .st-lead .swav { width: calc(68 * var(--u)); height: calc(68 * var(--u)); }
 .st-thumb { display: block; width: calc(210 * var(--u)); height: calc(79 * var(--u)); object-fit: cover; border-radius: calc(12 * var(--u)); background: rgba(255, 255, 255, .08); }
-.artpick .st-sub { position: absolute; left: calc(230 * var(--u)); top: calc(134 * var(--u)); width: calc(1500 * var(--u)); font-size: calc(32 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.72, var(--dim))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.artpick .st-list { top: calc(210 * var(--u)); }
 /* "Название и картинки": every picture whole in a box of one size, so the labels line up */
 .artedit .st-thumb { width: calc(168 * var(--u)); height: calc(94 * var(--u)); object-fit: contain; }
 .artedit .st-thumb[data-shape="hero"] { object-fit: cover; }
