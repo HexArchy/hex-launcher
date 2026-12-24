@@ -262,7 +262,8 @@ jobs:
       - name: Stage UI without design-time files (same rule as tools/stage-ui.ps1)
         shell: bash
         run: |
-          tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}'
+          # "-" = sealed without an Apple identity: a bundle with no seal at all is "damaged" for macOS and cannot be opened by any way
+          tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
       - name: Build (unsigned)
         shell: bash
         working-directory: crates/hex-app

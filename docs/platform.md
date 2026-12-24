@@ -137,8 +137,9 @@ Steam Input's virtual pad, so rumble goes through the Gamepad API. The AppImage 
 
 ### macOS: what is confirmed and what is only read in code
 
-Checked on a real Mac (macOS 27.2, Apple Silicon) without opening the app: clippy, all workspace tests, an unsigned release bundle. Nothing in the
-third column has been seen on a screen yet.
+Checked on a real Mac (macOS 27.2, Apple Silicon): clippy, all workspace tests, a release bundle without an Apple identity, every route of the
+interface in WKWebView (`docs/testing.md`, "The engine of macOS"), and the app itself off-screen with empty data: the opening of the first start, the
+scan of Steam and CrossOver, Home, a clean exit. Nothing in the third column has been seen running yet.
 
 | Feature | Confirmed by a build or a test there | Read in code or in the system's documentation, not seen running |
 |---|---|---|
@@ -212,7 +213,7 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | Overlay | Targets | Notes |
 |---|---|---|
 | `tauri.linux.conf.json` | AppImage (GStreamer bundled for trailers), deb and rpm (WebKitGTK 4.1, appindicator; codecs, portal, `pactl`, `notify-send` and fonts are recommended) | PNG icons, AppStream metainfo and desktop entry in `linux/`; drops the Playnite PowerShell resource |
-| `tauri.macos.conf.json` | `app` + `dmg` | macOS 11+, hardened runtime, dmg layout and background (`installer/dmg.tiff`, 1x and 2x); the bundler builds `.icns` from `icon.png` |
+| `tauri.macos.conf.json` | `app` + `dmg` | macOS 11+, hardened runtime, dmg layout and background (`installer/dmg.tiff`, 1x and 2x); `icon.icns` holds every size up to 1024. The layout is set by the Finder through AppleScript; with `CI=true` Tauri leaves it out unless `TAURI_BUNDLER_DMG_IGNORE_CI=true` (`release.yml` sets it). A build without an Apple identity needs `"signingIdentity": "-"`, or macOS calls the downloaded app damaged |
 
 - `release.yml` runs on a `v*` tag: Windows always, as two files (the setup program with the NSIS installer inside, and the NSIS installer alone for the updater and winget); macOS dmg signed and notarized when the `APPLE_*` secrets exist (otherwise an unsigned
   arm64 dmg that `latest.json` never lists); Linux AppImage / deb / rpm only when the repository variable `BUILD_LINUX` is `true`.
