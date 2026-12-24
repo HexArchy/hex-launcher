@@ -102,11 +102,18 @@ test('the pages of profiles: the games first for a parent, a child begins at its
   state.family = family({ children: { p2: kid } });
   api.familyState = async () => state.family;
   api.familyChildEnd = async () => family({});
+  api.familyWeek = async () => 310;
   const { p, said } = pages();
   await p.load();
   p.pages.profiles().find((r) => r.key === 'pf-p2').run();
   const rows = p.pages.profile();
-  assert.deepEqual(keys(rows), ['games', 'minutes', 'until', 'today', 'pin', 'switch', 'intro', 'h-away', 'end', 'delete']);
+  assert.deepEqual(keys(rows), ['games', 'minutes', 'until', 'today', 'pin', 'switch', 'h-away', 'end', 'delete']);
+  await turn(); await turn();
+  const news = { ...kid, backAt: Date.now() / 1000 - 9e4, cutAt: Date.now() / 1000 - 60 };   // two things happened: the later one is told
+  state.family = family({ children: { p2: news } });
+  const told = p.pages.profile();
+  assert.deepEqual(keys(told).slice(5), ['switch', 'h-report', 'week', 'news', 'h-away', 'end', 'delete']);
+  assert.ok(told.find((r) => r.key === 'week').label.includes('5') && told.find((r) => r.key === 'news').label.startsWith('Hex'));
   rows.find((r) => r.key === 'end').run();
   await turn();
   assert.equal(said.at(-1), 'focus switch');   // not the last row, which deletes

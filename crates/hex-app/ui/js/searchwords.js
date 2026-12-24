@@ -7,8 +7,10 @@ import { normalize } from './util.js';
 // A word after "=" is a second name, worth as much as the first (what the page was called before).
 export const WORDS = {
   // pages of the settings
+  'lib.title': '=библиотека =library мои_игры все_игры my_games all_games games collection',
+  'set.title': '=настройки =параметры =settings =options =preferences',
   'set.cat.region': '=магазин =store скидки цены настройки магазина deals prices settings',
-  'set.w.size': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger шрифт буквы крупный мелкий большой плохо видно font letters small интерфейса текста interface text',
+  'set.w.size': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger шрифт буквы крупный мелкий большой плохо видно font letters small интерфейса текста interface text ui',
   'wz.p.title': 'playnite перенести импорт import',
   'set.cat.stores': 'магазины лаунчер библиотека выключить отключить убрать_лаунчер убрать_магазин спрятать_лаунчер включить не видит =steam =epic =gog =ubisoft =battle_net epic_games xbox itch amazon minecraft roblox эмуляторы игры вход логин войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove_store remove_launcher emulators games login log in sign account out connect link password',
   'set.cat.system': 'настройки система system settings',
@@ -21,7 +23,7 @@ export const WORDS = {
   'set.cat.language': 'english русский перевод сменить поменять английский translation change russian',
   'set.cat.screen': 'экран дисплей display screen',
   'set.cat.gamepad': 'контроллер джойстик пад подключить настроить кнопки gamepad joystick pad xbox dualsense dualshock playstation buttons connect',
-  'set.cat.profiles': 'запретить_покупки ограничить_время_игры играет_много limit_time block_purchases =профиль =profile семья ребёнок ребёнка дети детский родители родительский контроль ограничить ограничение возраст пользователь пин family child kids children parents parental control controls limit user pin',
+  'set.cat.profiles': 'запретить_покупки ограничить_время_игры играет_много limit_time block_purchases =профиль =profile семья ребёнок ребёнка дети детский родители родительский контроль ограничить ограничение возраст пользователь пин family child kids children parents parental control controls limit user pin пароль_вход вход_пинкод пин_вход lock_hex password_hex',
   'set.cat.start': 'окно запуск window startup',
   'set.cat.backups': 'данные бэкап настройки перенести data backup',
   'set.cat.net': 'конфиденциальность слежка слежение данные интернет сеть отправляет телеметрия сбор privacy tracking data internet network sends telemetry',
@@ -34,8 +36,8 @@ export const WORDS = {
   // launchers and accounts
   'st.add': 'установить поставить скачать новый магазин epic gog steam install download new store',
   'st.closed': 'ключ api steam key стим скрытый профиль достижения друзья не видны hidden profile achievements friends',
-  'set.lib.now': 'лаунчеры launchers сканировать обновить поиск найти игры не видит не нашёл нет_игр мало_игр не_все_игры новые rescan refresh scan find missing games new',
-  'ran.row': 'фпс fps кадры кадров статтеры рывки фризы лаги тормозит дёргается плавность производительность статистика frames stutter lag smooth performance statistics',
+  'set.lib.now': 'лаунчеры launchers сканировать обновить_список обновить_библиотеку поиск найти игры не видит не нашёл нет_игр мало_игр не_все_игры новые игра_пропала игра_исчезла game_disappeared game_gone rescan refresh scan find missing games new',
+  'ran.row': 'низкий low фпс fps кадры кадров статтеры рывки фризы лаги тормозит дёргается плавность производительность статистика frames stutter lag smooth performance statistics fps_counter',
   'set.d.outside': 'замечать слежение notice outside track count time',
   // friends
   'wz.f.master': 'список онлайн друг list online friend',
@@ -45,7 +47,7 @@ export const WORDS = {
   'set.p.accent': 'акцент accent colour color highlight',
   'set.p.wall': 'фон картинка background picture',
   'set.w.idle': 'скринсейвер бездействие простой простоя картинки screensaver idle pictures',
-  'sys.art': 'скачивать обложки фоны картинки арт скачать искать по названию download covers backgrounds art images pictures title',
+  'sys.art': 'нет_картинок нет_обложек пустые_картинки missing_covers no_covers скачивать обложки фоны картинки арт скачать искать по названию download covers backgrounds art images pictures title',
   'set.p.ai': 'качество картинки картинок quality pictures picture images upscale ai скачать download нейросеть нейросетью фонов neural network',
   // store
   'set.shop.region': 'страна country',
@@ -67,7 +69,7 @@ export const WORDS = {
   'ctl.confirm': 'крестик кружок поменять местами swap cross circle nintendo',
   'ctl.mouse': 'мышь мышка курсор указатель cursor pointer',
   'set.g.vib': 'отдача вибрирует haptics rumble',
-  'snd.row': 'громкость щелчки кнопок sound audio volume clicks интерфейса interface',
+  'snd.row': 'музыка_меню звуки_меню пищит menu_music menu_sounds beep громкость щелчки кнопок sound audio volume clicks интерфейса interface',
   'set.g.light': 'подсветка цвет led lightbar',
   // notifications
   'set.n.updates': 'патчи patches',
@@ -88,9 +90,9 @@ export const WORDS = {
   'fr.title': 'пригласить invite друг онлайн кто играет список friend online who playing list',
   'set.cat.stats': 'время часы сколько наиграл играл история итоги год time hours played playtime history year',
   'set.cat.trophies': 'ачивки достижения платина achievements platinum',
-  'pl.shots': 'скрины снимки фото клипы видео записи галерея captures clips videos recordings gallery photos pictures',
-  'dl.title': 'скачивание качается скачать очередь пауза прогресс download downloading queue pause progress',
-  'dsk.title': 'место свободное память ssd hdd освободить очистить почистить удалить_игру удалить мало_места нет_места uninstall_game размер занимает диск drive storage free clear uninstall size full disc hard',
+  'pl.shots': 'обрезать_видео вырезать_видео trim_video cut_video скрины снимки фото клипы видео записи галерея captures clips videos recordings gallery photos pictures',
+  'dl.title': 'обновить_игры обновления_игр update_games скачивание качается скачать очередь пауза прогресс download downloading queue pause progress',
+  'dsk.title': 'другой_диск перенести_игру another_drive move_game место свободное память ssd hdd освободить очистить почистить удалить_игру удалить мало_места нет_места uninstall_game размер занимает диск drive storage free clear uninstall size full disc hard',
   'set.cat.notifications': 'сообщения новости колокольчик messages news bell',
   // the library
   'lib.installed': 'библиотека мои_игры все список установленная library my_games all_games list',
@@ -107,7 +109,7 @@ export const WORDS = {
   'rk.place': 'ключ код промокод активация ввести ваучер steam key code promo activate voucher enter',
   // the computer and Hex itself
   'couch.sleep': 'сон уснуть усыпить ждущий после загрузки компьютер таймер sleep suspend after download timer pc computer',
-  'couch.shutdown': 'компьютер пк выключение отключить питание после загрузки turn off power pc computer after download',
+  'couch.shutdown': 'компьютер пк выключение отключить питание после загрузки turn off power pc computer after download выключить_компьютер turn_off_pc',
   'couch.restart': 'компьютер пк перезагрузка перезапустить ребут reboot pc computer',
   'couch.volume': 'звук громче тише музыка sound audio louder quieter mute volume',
   'couch.output': 'звук наушники колонки динамики телевизор sound audio headphones speakers headset device',
@@ -120,9 +122,10 @@ export const WORDS = {
   'sv.title': 'сохранение сейв сейвы восстановить вернуть копия игры игру save saved backup restore recover game',
   'mods.title': 'модификации мод mod modding workshop',
   'ed.title': 'обложка обложку постер арт картинка картинку сменить поменять изменить переименовать название cover poster artwork art image picture change rename',
-  'mg.opts': 'аргументы ключи опции запуск командная строка не_запускается exe launch options arguments command line parameters',
+  'mg.opts': 'аргументы ключи опции запуск командная строка exe launch options arguments command line parameters',
   'gs.title': 'разрешение hdr герцы частота монитор игры громкость resolution refresh rate hz monitor game',
-  'menu.verify': 'проверка целостность починить сломалась не_запускается integrity repair fix broken check',
+  'trb.row': 'починить сломалась repair fix broken не_запускается не_работает зависла закрыть_игру выйти_игры перестать_ждать stop_game quit_game close_game wont_start not_working stuck',
+  'menu.verify': 'проверка целостность починить сломалась integrity repair fix broken check',
   'menu.folder': 'папка файлы где лежит установлена folder files location directory browse',
   'my.rating': 'оценить звёзды оценка поставить rate stars score',
   'my.note': 'записка записать пометка notes memo',

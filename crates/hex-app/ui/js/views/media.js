@@ -36,15 +36,17 @@ export function mountMedia(root) {
   let album = null;   // the open album: { id ('' = of no known game), title }
   let stale = false;     // the viewer changed something the tiles behind it show
   let direct = null, viewerOnly = false;   // direct: the file to open at once; closing that viewer closes the whole overlay
-  let pick = false, busy = false;   // pick: only to choose the background of `only`; busy: it is being set
+  let pick = false, busy = false;   // pick: only to choose the background of `only`, or a picture for the function it is; busy: it is being set
+  let backTo = null;     // where in Settings a choice was asked for
   let onTop = false;     // the grouping button has the focus, not the tiles
   const grid = createMediaGrid({ scroll, space, caption: (it) => [only || album ? '' : gameTitle(it), madeText(it)].filter(Boolean) });
 
   const owner = (it) => (it.game && gameById(it.game) ? it.game : '');
-  const albums = () => group === 'game' && !only && !album;
+  const albums = () => group === 'game' && !only && !album && !pick;
   const mine = () => {
     if (!data) return [];
     if (only) return data.items.filter((i) => i.game === only && (!pick || usable(i)));
+    if (pick) return data.items.filter(usable);
     if (album) return data.items.filter((i) => owner(i) === album.id);
     return group === 'fav' ? data.items.filter((i) => i.fav) : data.items;
   };
@@ -89,7 +91,7 @@ export function mountMedia(root) {
   function groups() {
     if (albums()) return [{ title: '', items: albumTiles() }];
     const list = mine();
-    if (list.length && (pick || (list.length <= FEW && (only || album || group === 'fav')))) return [{ title: '', items: list }];
+    if (list.length && ((pick && only) || (list.length <= FEW && (only || album || pick || group === 'fav')))) return [{ title: '', items: list }];
     const by = new Map();
     const month = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' });
     for (const it of list) {
@@ -109,7 +111,7 @@ export function mountMedia(root) {
     const g = only && gameById(only), n = mine().length;
     title.textContent = pick ? t('md.pick') : album ? album.title : g ? g.title : t('md.title');
     sub.textContent = pick ? (g ? g.title : '') : [n ? t('md.count', { n: n.toLocaleString(locale()) }) : '', data && data.truncated ? t('md.truncated') : '', data && data.scanning && n ? t('md.scanning') : ''].filter(Boolean).join('  ·  ');
-    bGroup.hidden = !!only || !!album || !n;
+    bGroup.hidden = !!only || !!album || !!pick || !n;
     if (bGroup.hidden) onTop = false;
     bGroup.replaceChildren(t(NAMES[group]), ico('chevron', 'down'));
     bGroup.classList.toggle('focus', onTop);
@@ -128,7 +130,7 @@ export function mountMedia(root) {
     const say = (title, hint, label, run) => empty.show({ title, hint, acts: [{ label, run }] });
     if (failed) say(t('md.fail'), '', t('cat.retry'), () => load(true));
     else if (waiting()) empty.show({ title: t('md.first'), wait: true });
-    else if (pick) say(t('md.emptyGame'), '', t('hint.back'), leave);
+    else if (pick) say(t(only ? 'md.emptyGame' : 'md.empty'), '', t('hint.back'), leave);
     else if (only) say(t('md.emptyGame'), t('md.emptyHint'), t('md.all'), () => { only = null; data = null; load(); });
     else say(t('md.empty'), t('md.emptyHint'), t('md.rescan'), () => load(true));
   }
@@ -178,7 +180,7 @@ export function mountMedia(root) {
   async function choose(it) {
     if (busy) return;
     busy = true;
-    const done = await useBackdrop(it, only);
+    const done = await (only ? useBackdrop(it, only) : pick(it));
     busy = false;
     if (done && pick && state.overlay === 'media') leave();
   }
@@ -195,7 +197,7 @@ export function mountMedia(root) {
     data.items = data.items.filter((x) => x !== it && x.path !== it.path);
     if (viewer.isOpen()) { stale = true; viewer.removed(it); if (viewer.isOpen()) paintHints(); } else render(true);
   });
-  function leave() { set({ overlay: from, ...(from === 'settings' ? { settingsPage: 'media' } : {}) }); }
+  function leave() { set({ overlay: from, ...(backTo ? { overlayAt: backTo } : {}), ...(from === 'settings' ? { settingsPage: 'media' } : {}) }); }
 
   // ---- mouse: hover = focus (only a pointer that really moved), click = open, right click = menu
   const at = (e) => { const c = e.target.closest('.mcell'); return c ? +c.dataset.i : -1; };
@@ -226,7 +228,7 @@ export function mountMedia(root) {
       if (on) {
         const o = state.mediaOpen || {};
         state.mediaOpen = null;
-        only = o.game || null; from = o.from || null; direct = o.path || null; pick = !!(o.pick && only);
+        only = o.game || null; from = o.from || null; direct = o.path || null; pick = (only || typeof o.pick === 'function') && o.pick; backTo = o.back || null;
         onTop = viewerOnly = stale = false; data = null; album = null; group = saved();
         root.classList.toggle('direct', !!direct);   // only the viewer: no gallery flashes behind it
         load();

@@ -14,7 +14,7 @@
 поставить свой фон -> pictures/wall
 врубить вибрацию -> gamepad/vib
 друзья из стима -> place/friends | net/master | root/nav-stores
-игра вылетает -> system/bug | */verify | */opts
+игра вылетает -> */trouble | system/bug | */verify | */opts
 поменять обложку киберпанка -> cyberpunk/look
 моды на элден ринг -> elden/mods
 lhepmz -> place/friends | net/master
@@ -94,7 +94,7 @@ my controller wont connect -> gamepad/pair | root/nav-gamepad | gamepad/try
 sticks are drifting -> gamepad/try
 free stuff -> place/free
 whats on sale -> place/deals
-game keeps crashing -> system/bug | */verify | */opts
+game keeps crashing -> */trouble | system/bug | */verify | */opts
 where are my saves -> backups/saves | */saves
 change the launguage -> region/lang
 kid account -> root/nav-profiles | profiles/addchild

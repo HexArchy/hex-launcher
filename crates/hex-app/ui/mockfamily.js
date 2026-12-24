@@ -91,6 +91,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
       family_child_new: async ({ name }) => { parent(); f.kids.set(profiles.create(name), { ...BLANK }); return state(); },
       family_child_set: async ({ profile, rules }) => { parent(); f.kids.set(profile, { ...BLANK, ...rules }); return state(); },
       family_child_end: async ({ profile }) => { parent(); f.kids.delete(profile); f.pins.delete(profile); return state(); },
+      family_week: async () => { parent(); return flag('weeknone') ? 0 : 310; },
       family_ages: async ({ ids, fetch }) => {
         parent();
         const us = flag('agesus'), said = us ? [13, 17, 0, 10, 17, 13, 10] : [12, 18, 3, 7, 16, 12, 7], all = library().games.map((g) => g.id);

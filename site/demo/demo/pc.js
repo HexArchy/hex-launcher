@@ -62,6 +62,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     media_game: async () => ({ items: [], total: 0, fresh: 0 }),   // the page already shows these pictures as the game's screenshots
     media_reveal: async () => { say('folder'); },
     media_copy: copyPicture,
+    media_set_wallpaper: async ({ path }) => path,
     media_set_backdrop: async ({ id, path }) => setHero(id, path),
     open_folder: async () => { say('folder'); },
     open_wallpapers_folder: async () => { say('folder'); },

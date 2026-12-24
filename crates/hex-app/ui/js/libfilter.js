@@ -24,7 +24,7 @@ export function resetLibraryFilters() { set({ libFilter: NO_FILTER(), launcher: 
 export const statusLabel = (s) => t('st.' + s);
 
 /** The filter sheet's fields plus the launcher, as rules. */
-const rules = (f = state.libFilter, launcher = state.launcher) => rulesOf({ ...f, source: launcher });
+const rules = (f = state.libFilter, launcher = state.launcher) => rulesOf({ ...f, source: launcher, ...(state.segment === 'installed' ? { installed: null } : {}) });
 
 /** The name of the collection the library shows, or null. It is the title of the screen and not one of the filters. */
 export const openedCollection = (f = state.libFilter) => (f.smart ? (smartById(f.smart) || {}).name : f.collection) || null;
@@ -84,8 +84,10 @@ function sheetRows(draft, choice, edit) {
   const row = (id, label, list, text, any = 'lf.any') => choice(id, t(label), options(list, draft[id]), () => draft[id], (v) => { draft[id] = v; }, (v) => (v == null ? t(any) : text(v)));
   // the collection row lists ordinary and smart ones together
   const coll = [null, ...state.collections.map((name) => ({ name })), ...(edit ? [] : state.smart.map((s) => ({ smart: s.id })))];
-  const inUse = (k) => !!draft[k] && (k !== 'text' || !!draft.text.trim());
+  const inUse = (k) => (k === 'installed' ? draft[k] === false : !!draft[k]) && (k !== 'text' || !!draft.text.trim());
   const rare = [
+    // the tab "Installed" has none of them
+    ...(edit || state.segment === 'installed' ? [] : [{ id: 'installed', label: t('lf.instNo'), kind: 'toggle', value: () => '', on: () => draft.installed === false, flip: () => { draft.installed = draft.installed === false ? null : false; } }]),
     row('goodFor', 'lf.good', GOOD_FOR, (v) => t('lf.good.' + v)),
     row('rating', 'lf.rating', RATED, ratingText, 'lf.anyF'),
     ...(state.hltbOn || draft.timeToBeat || Object.keys(state.hours).length ? [row('timeToBeat', 'lf.ttb', HOURS, (v) => rangeText(v, 'r.hours'), 'lf.anyN')] : []),

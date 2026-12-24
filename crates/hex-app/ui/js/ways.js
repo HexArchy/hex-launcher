@@ -39,7 +39,7 @@ export const MOVED = {
   window: ['start', null], 'window/auto': ['start', 'auto'], 'window/start': ['start', 'start'], 'window/tray': ['start', 'tray'], 'notifications/toast': ['start', 'notices'], 'notifications/updates': ['start', 'notices'],
   data: ['backups', 'bk-make'], restore: ['backups', 'folder'], 'data/bk-restore': ['backups', 'folder'], 'data/cache': ['menu', 'nav-storage'], 'data/bug': ['system', 'bug'],
   friends: ['net', 'master'], 'friends/social': ['net', 'social'], 'friends/social-card': ['net', 'social'], 'pictures/steam': ['net', 'art'], 'pictures/bytitle': ['net', 'art'],
-  'launchers/outside': ['net', 'outside'], 'launchers/hltb': ['net', 'hltb'], 'launchers/report': ['system', 'bug'],
+  'launchers/outside': ['net', 'outside'], 'net/frames': ['screen', 'frames'], 'launchers/hltb': ['net', 'hltb'], 'launchers/report': ['system', 'bug'],
   'root/update': ['system', 'update'], 'root/about': ['system', 'about'], offer: ['menu', 'offer'],
 };
 

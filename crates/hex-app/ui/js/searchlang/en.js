@@ -84,14 +84,15 @@ export default {
     'cloud online_backup',
     'sync synchronise synchronize',
     'bug problem error issue trouble',
-    'not_working wont_start doesnt_work wont_launch crash crashing freeze frozen broken wont_open doesnt_start lag black_screen wont_run stopped_working cant_start',
+    'not_working wont_start doesnt_work wont_launch crash crashing freeze frozen broken wont_open doesnt_start not_launching not_starting not_responding black_screen wont_run stopped_working cant_start',
+    'lag laggy stutter stuttering choppy slow',
     'check test verify try',
     'report contact support feedback complain',
     'folder directory location',
     'favourite favorite starred',
     'reset start_over from_scratch',
   ],
-  filler: 'whats hows wheres when while then than that these those there here it its is isnt be been being was were will would could should shall may might do does did doing done have has had having you your yours he she they them his her him their our us we who whom whose which wich why '
+  filler: 'everything whats hows wheres when while then than that these those there here it its is isnt be been being was were will would could should shall may might do does did doing done have has had having you your yours he she they them his her him their our us we who whom whose which wich why '
     + 'so just only also too very really much many some any all every each if else but not no yes from by into onto out up down off over under after before again still already now always never today tonight week month ever about as menu '
     + 'show see look find view tell give let lets put use using change changing keep keeps get gets got something anything nothing stuff thing things im ive id dont cant wont doesnt',
   talk: 'i im ive me my mine is are am was isnt arent cant dont doesnt wont how why where can want please does do',
