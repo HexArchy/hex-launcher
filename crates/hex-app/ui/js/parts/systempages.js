@@ -17,6 +17,7 @@ import { askText } from './ask.js';
 import { toast } from './toast.js';
 import { updateRows } from './update.js';
 import { createBackupPages } from './backuprows.js';
+import { framesRow } from './framesrow.js';
 
 // the store's countries: the ones first in the menu, then every country Steam prices in a known currency (hex-shop offers.rs STEAM_REGIONS)
 const REGIONS = ['RU', 'KZ', 'UZ', 'BY', 'UA', 'TR', 'AR', 'US', 'DE', 'PL'];
@@ -69,6 +70,7 @@ export function createSystemPages(s) {
   const { rl, show, rerender, part, partRow } = s;
   const bk = createBackupPages({ rl, show, isPage: (p) => s.current() === p, rerender });
   let extras = null, saves = null, busy = false;
+  const frames = framesRow(rerender);
   const loadExtras = () => part('net-extras', async () => { extras = await api.getExtrasSettings(); });
   const loadFriends = () => part('net-friends', async () => { await loadFriendsCfg(); return !!state.friendsCfg; });
 
@@ -165,6 +167,7 @@ export function createSystemPages(s) {
           { title: t('sys.art'), desc: t('sys.artHint') }),
         ...(extras ? [{ key: 'hltb', kind: 'toggle', desc: t('sys.hltbHint'), on: !!extras.hltb, run: () => setExtras({ hltb: !extras.hltb }) }] : partRow('net', 'net-extras', t('set.x.hltb'))),
         { key: 'outside', kind: 'toggle', desc: t('set.d.outsideHint'), on: state.settings.noticeOutside, run: () => patchSettings({ noticeOutside: !state.settings.noticeOutside }) },
+        ...frames.rows(), ...partRow('net', 'net-frames', t('ran.row')),
         { key: 'note', kind: 'info', quiet: true, label: t('sys.netNote') },
       ];
     },
@@ -176,7 +179,7 @@ export function createSystemPages(s) {
     load: {
       system: () => (isChild() ? null : bk.load()),
       backups: () => Promise.all([bk.load(), part('saves', async () => { saves = await api.savesSettings(); })]),
-      net: () => Promise.all([loadFriends(), loadExtras()]),
+      net: () => Promise.all([loadFriends(), loadExtras(), ...(feature('frames') ? [part('net-frames', frames.load)] : [])]),
     },
   };
 }

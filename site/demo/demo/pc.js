@@ -76,7 +76,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     screen_reader: async () => false, speak_aloud: async () => false,
     platform_capabilities: async () => ({
       os: OS, capabilities: [],
-      features: { display: OS !== 'macos', haptics: false, notifications: false, tray: false, streaming: false, phone: true, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
+      features: { display: OS !== 'macos', frames: false, haptics: false, notifications: false, tray: false, streaming: false, phone: true, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
     }),
   };
 }
