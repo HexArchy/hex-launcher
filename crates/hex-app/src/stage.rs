@@ -66,6 +66,8 @@ const BEHIND_OURS: Duration = Duration::from_secs(1);
 const PAGE_REST: Duration = Duration::from_secs(1);
 /// A pause of the watcher beside the game, and the bell that ends it.
 const PLAY_LOOK: Duration = Duration::from_millis(150);
+/// After the bell: Windows also gives us the focus for a moment between two windows of a game that starts.
+const SETTLE: Duration = Duration::from_millis(60);
 static CAME: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(false), std::sync::Condvar::new());
 /// What the display may take of the black before the return: so long for the last process of the game, so long in all.
 const LAST_PROCESS: Duration = Duration::from_millis(700);
@@ -84,10 +86,19 @@ pub fn came_forward() {
     CAME.1.notify_all();
 }
 
+/// What rang before the hand-off (the launch screen itself coming to the front) says nothing about the game.
+fn forget_bell() {
+    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+}
+
 fn play_pause() {
     let g = CAME.0.lock().unwrap_or_else(|e| e.into_inner());
     let (mut g, _) = CAME.1.wait_timeout_while(g, PLAY_LOOK, |came| !*came).unwrap_or_else(|e| e.into_inner());
-    *g = false;
+    let came = std::mem::take(&mut *g);
+    drop(g);
+    if came {
+        std::thread::sleep(SETTLE);
+    }
 }
 
 /// Our window for [`own_window`]; 0 where the system does not tell.
@@ -1154,6 +1165,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
         let unnamed = game_hwnd == -1;
         let (mut pre_at, mut pre_runs) = (Instant::now(), unnamed && !launch.prelauncher_pids(&id).is_empty());
         let mut rest = PageRest { app: &app, away: None };
+        forget_bell();
         let recover = loop {
             play_pause();
             if !live() {
@@ -1772,6 +1784,20 @@ mod tests {
         // the window went away
         assert!(!b.step(at(t0, 3100), Fg::Ours, None));
         assert!(!b.step(at(t0, 3200), Fg::Ours, Some(1)));
+    }
+
+    #[test]
+    fn the_bell_does_not_take_the_first_moment_for_a_return() {
+        // the only test that rings it: the bell is one for the program
+        came_forward();
+        forget_bell();
+        let from = Instant::now();
+        play_pause();
+        assert!(from.elapsed() >= PLAY_LOOK, "the focus of the launch screen itself: {:?}", from.elapsed());
+        came_forward();
+        let from = Instant::now();
+        play_pause();
+        assert!(from.elapsed() >= SETTLE, "one window of the game made way for the next: {:?}", from.elapsed());
     }
 
     #[test]
