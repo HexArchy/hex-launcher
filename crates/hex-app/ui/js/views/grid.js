@@ -40,9 +40,10 @@ export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   const face = h('span', { class: 'lface' });
   fillFace(face, game, { ratio: 241 / 362 });   // .lface in css/library.css
   face.append(h('span', { class: 'lring' }));
-  if (showSource || (sourceFor && sourceFor.has(game.id))) face.append(launcherMark(game.addon ? 'addon' : game.source, 'src'));   // small source mark: Library, and search results with the same title
+  const twin = !!sourceFor && sourceFor.has(game.id);
+  if (showSource || twin) face.append(launcherMark(game.addon ? 'addon' : game.source, 'src'));   // small source mark: Library, and search results with the same title
   if (!game.installed && !game.system) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
-  return h('button', { class: 'lcell' + (isReady(game) ? '' : ' ni'), type: 'button', tabindex: '-1', role: 'option', dataset: { id: game.id }, 'aria-label': game.title,
+  return h('button', { class: 'lcell' + (isReady(game) ? '' : ' ni') + (twin ? ' twin' : ''), type: 'button', tabindex: '-1', role: 'option', dataset: { id: game.id }, 'aria-label': game.title,
     'aria-description': [game.addon ? '' : sourceName(game.source), isAway(game) ? t('emu.away') : game.installed ? '' : t('a11y.notInstalled')].filter(Boolean).join(', ') || null },
     face, h('span', { class: 'lname' }, game.title));
 }

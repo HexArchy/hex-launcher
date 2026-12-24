@@ -13,8 +13,8 @@ import { screenLine } from '../gamescreen.js';
 import { createProtonRow } from '../parts/protonrow.js';
 import { openGameScreen } from './gamescreen.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, canUninstall, isHexItch, hasLauncherApp, openLauncher, openFolder, patchSettings } from '../actions.js';
-import { canMove, moveMenu } from '../downloads.js';
+import { verifyGame, uninstallGame, uninstallWay, canManage, canUninstall, isHexItch, hasLauncherApp, openLauncher, openFolder, patchSettings } from '../actions.js';
+import { canMove, moveMenu, moveOf, shortState, openDownloads } from '../downloads.js';
 import { openArtEdit } from './artedit.js';
 import { openCopies, copyNames } from './copies.js';
 import { openSaves } from './saves.js';
@@ -178,7 +178,9 @@ export function mountManage(root) {
     const disk = [];
     if (g.source !== 'thirdparty' && !g.system) disk.push({ key: 'saves', kind: 'nav', label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     if (mods) disk.push({ key: 'mods', kind: 'nav', label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
-    if (canMove(g)) disk.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
+    const going = moveOf(g.id);
+    if (going) disk.push({ key: 'move', kind: 'nav', label: t('dl.move'), desc: t('dl.moveHint'), value: shortState(going), run: () => { resume = 'move'; openDownloads(going.id); } });
+    else if (canMove(g)) disk.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => { resume = 'move'; moveMenu(g.id, rl.el('move')); } });
     group('disk', isReady(g) ? t('mg.disk') : '', disk);
 
     const start = [];
@@ -212,7 +214,7 @@ export function mountManage(root) {
 
     if (info ? info.canUninstall || isHexItch(g) : canUninstall(g)) {
       const setup = !!info && !!info.ownUninstaller;
-      group('remove', t('mg.remove'), [{ key: 'uninstall', kind: 'action', danger: true, label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : setup ? t('mg.uninstallSetup') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) }]);
+      group('remove', t('mg.remove'), [{ key: 'uninstall', kind: 'action', danger: true, label: t('menu.uninstall'), desc: t({ hex: 'mg.uninstallHex', setup: 'mg.uninstallSetup', windows: 'mg.uninstallWin', page: 'mg.uninstallIn', client: 'mg.uninstallHint' }[uninstallWay(g, setup)], { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) }]);
     }
     if (g.source === 'custom') group('remove', t('mg.remove'), [{ key: 'cremove', kind: 'action', danger: true, label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) }]);
     return rows;
@@ -245,7 +247,7 @@ export function mountManage(root) {
         if (goal && holder(goal) === 'more' && rl.el('more')) setTimeout(() => { if (state.overlay === 'manage' && !isMenuOpen() && resume === goal) openMore(goal); }, 300);
       } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
     } else if (state.overlay === 'manage' && !game()) set({ overlay: null });
-    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores') || keys.has('downloads'))) render();
   });
 
   return {

@@ -63,6 +63,14 @@ hex_core::lang_texts! {
     web_windows: "Hex Launcher не смог открыть окно: компонент Windows «Microsoft Edge WebView2» не запустился.\n\n{why}\n\nЧто помогает:\n1. Перезагрузить ПК (часто WebView2 как раз обновлялся).\n2. Переустановить WebView2 Runtime с сайта Microsoft (кнопка «Да»).\n3. Не запускать Hex Launcher от имени администратора.\n4. Если стоит антивирус, разрешить msedgewebview2.exe.\n\nЖурнал: {log}\n\nОткрыть страницу WebView2 у Microsoft?", "Hex Launcher could not open its window: the Windows component \"Microsoft Edge WebView2\" did not start.\n\n{why}\n\nWhat helps:\n1. Restart the PC (WebView2 is often in the middle of an update).\n2. Reinstall the WebView2 Runtime from Microsoft (button \"Yes\").\n3. Do not run Hex Launcher as administrator.\n4. If an antivirus is installed, allow msedgewebview2.exe.\n\nLog: {log}\n\nOpen Microsoft's WebView2 page?";
     web_blocked: "Запуск Microsoft Edge WebView2 заблокирован в реестре Windows (так делают программы-«оптимизаторы»):\n\n{list}\n\nИз-за этого Hex Launcher не может открыть окно.\n\nСнять блокировку? Windows спросит разрешение администратора. Будут удалены только эти записи «Debugger»; Edge и WebView2 снова смогут запускаться.", "Starting Microsoft Edge WebView2 is blocked in the Windows registry (\"optimizer\" tools do this):\n\n{list}\n\nBecause of this Hex Launcher cannot open its window.\n\nRemove the block? Windows will ask for administrator permission. Only these \"Debugger\" entries are removed; Edge and WebView2 can start again.";
 
+    web_lost_title: "Интерфейс Hex Launcher снова и снова останавливается", "The Hex Launcher interface keeps stopping";
+    web_lost: "Это случилось несколько раз подряд. Обычно помогает перезапуск. Если нет, сохраните отчёт и пришлите его нам: в нём нет имён, игр и ключей.", "It happened several times in a row. A restart usually helps. If it does not, save a report and send it to us: it holds no names, games or keys.";
+    web_busy_title: "Hex Launcher нужно перезапустить", "Hex Launcher needs a restart";
+    web_busy: "Интерфейс остановился. Сейчас идёт игра или загрузка. Игра не закроется, но её время может перестать считаться, а загрузка прервётся.", "The interface has stopped. A game or a download is running. The game stays open, but its time may no longer be counted, and the download is interrupted.";
+    web_restart: "Перезапустить Hex", "Restart Hex";
+    web_report: "Сохранить отчёт", "Save a report";
+    web_later: "Позже", "Later";
+
     wv_download: "Загрузка WebView2 от Microsoft", "Downloading WebView2 from Microsoft";
     wv_install: "Установка WebView2 от Microsoft", "Installing WebView2 from Microsoft";
     wv_connect: "Подключение к серверу Microsoft…", "Connecting to Microsoft's server…";

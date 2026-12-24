@@ -22,7 +22,7 @@ use crate::store::{now_unix, SharedStore};
 use hex_core::{Game, GameRunState, GameStateEvent, LaunchCmd, LibraryPayload, Session};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -110,6 +110,11 @@ impl Active {
         }
     }
 
+    /// Until everybody knows that a run which is over has ended.
+    fn wait_told(&self, id: &str) {
+        let _ = self.told.wait_timeout_while(lock(&self.games), Self::PATIENCE, |g| g.get(id) == Some(&true));
+    }
+
     fn remove(&self, id: &str) {
         lock(&self.games).remove(id);
         self.told.notify_all();
@@ -120,6 +125,29 @@ impl Active {
     }
 }
 
+/// "Is this run really over?", asked from outside while its tracker still waits (see [`LaunchService::end_now`]).
+#[derive(Default)]
+struct Ask(AtomicU8);
+
+impl Ask {
+    const NONE: u8 = 0;
+    const ASKED: u8 = 1;
+    const NO: u8 = 2;
+    const OVER: u8 = 3;
+
+    fn is(&self, s: u8) -> bool {
+        self.0.load(Ordering::SeqCst) == s
+    }
+
+    /// A run that is over stays over.
+    fn turn(&self, from: u8, to: u8) {
+        let _ = self.0.compare_exchange(from, to, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
+
+/// So long somebody who pressed Play waits for the look at the processes.
+const ASK_WAIT: Duration = Duration::from_secs(3);
+
 pub struct LaunchService {
     sink: Arc<dyn LaunchSink>,
     procs: Arc<dyn ProcessSource>,
@@ -128,6 +156,7 @@ pub struct LaunchService {
     /// Matcher of every game started by `play` (used by `quit_game` only while the game is active).
     matchers: Arc<Mutex<HashMap<String, Matcher>>>,
     pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
+    asks: Arc<Mutex<HashMap<String, Arc<Ask>>>>,
     /// Games whose last start was [`LaunchService::play_through`].
     away: Mutex<HashSet<String>>,
     /// Games that were found running, each with the flag that ends the watching.
@@ -152,6 +181,7 @@ impl LaunchService {
             active: Arc::default(),
             matchers: Arc::default(),
             pres: Arc::default(),
+            asks: Arc::default(),
             away: Mutex::default(),
             outside: Mutex::default(),
             left: Arc::default(),
@@ -264,8 +294,11 @@ impl LaunchService {
         let outside = stop.is_some();
         lock(&self.pres).insert(id.to_string(), pres.clone());
         lock(&self.matchers).insert(id.to_string(), matcher.clone());
+        let ask = Arc::new(Ask::default());
+        lock(&self.asks).insert(id.to_string(), ask.clone());
         let job = Job {
             id: id.to_string(),
+            ask,
             count,
             stop,
             left: self.left.clone(),
@@ -277,6 +310,7 @@ impl LaunchService {
             active: self.active.clone(),
             matchers: self.matchers.clone(),
             all_pres: self.pres.clone(),
+            asks: self.asks.clone(),
             shutdown: self.shutdown.clone(),
         };
         let spawned = std::thread::Builder::new().name(format!("hex-track-{id}")).spawn(move || job.run());
@@ -371,6 +405,32 @@ impl LaunchService {
         }
         let Some(m) = lock(&self.matchers).get(game_id).cloned() else { return Vec::new() };
         crate::quit::select_pids(&m, &self.procs.snapshot(), std::process::id())
+    }
+
+    /// Play was pressed while the tracker still waits whether the game only starts itself again. It looks at the processes at once, and
+    /// when the game ran and none of it is left, that run ends now, with everything an end brings (the session, the word to everybody),
+    /// which is over when this returns. True also when it had ended already. False: it goes on as if nobody had asked.
+    pub fn end_now(&self, game_id: &str) -> bool {
+        if !self.is_active(game_id) {
+            self.active.wait_told(game_id);
+            return !self.is_active(game_id);
+        }
+        if !self.game_tracked(game_id) {
+            return false;
+        }
+        let Some(ask) = lock(&self.asks).get(game_id).cloned() else { return false };
+        ask.turn(Ask::NO, Ask::NONE);
+        ask.turn(Ask::NONE, Ask::ASKED);
+        let end = Instant::now() + ASK_WAIT;
+        while ask.is(Ask::ASKED) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if !ask.is(Ask::OVER) {
+            ask.turn(Ask::ASKED, Ask::NONE);
+            return ask.is(Ask::OVER);
+        }
+        self.active.wait_told(game_id);
+        true
     }
 
     /// Pids of the pre-launchers of an active game, those outside its folder too.
@@ -963,6 +1023,7 @@ impl Tracker {
 
 struct Job {
     id: String,
+    ask: Arc<Ask>,
     /// False: another PC records this session.
     count: bool,
     /// Somebody else started the game; set when it is to be left alone.
@@ -976,6 +1037,7 @@ struct Job {
     active: Arc<Active>,
     matchers: Arc<Mutex<HashMap<String, Matcher>>>,
     all_pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
+    asks: Arc<Mutex<HashMap<String, Arc<Ask>>>>,
     shutdown: Arc<AtomicBool>,
 }
 
@@ -1004,9 +1066,11 @@ impl Job {
             }
         }
         self.active.over(&self.id);
+        self.ask.0.store(Ask::OVER, Ordering::SeqCst);
         let _told = Told(self); // also when the sink panics
         lock(&self.matchers).remove(&self.id);
         lock(&self.all_pres).remove(&self.id);
+        lock(&self.asks).remove(&self.id);
         self.session(session);
         self.checkpoint(None);
         self.emit(GameRunState::Stopped);
@@ -1016,7 +1080,12 @@ impl Job {
         self.shutdown.load(Ordering::SeqCst) || self.stop.as_ref().is_some_and(|s| s.load(Ordering::SeqCst))
     }
 
-    /// Sleep `d`, waking early on shutdown. Returns false when shut down.
+    /// Nothing of the game runs: neither the game nor a helper or updater of its folder, which may be about to start it again.
+    fn all_gone(&self, procs: &[ProcInfo], me: u32) -> bool {
+        !procs.iter().any(|p| p.pid != me && !is_crash_box(&p.name) && self.matcher.matches_dir_or_hint(p)) && self.pres.of(&self.matcher, procs).is_empty()
+    }
+
+    /// Sleep `d`, waking early on shutdown and when somebody asks for a look. Returns false when shut down.
     fn nap(&self, d: Duration) -> bool {
         // a game runs for hours beside this loop: five looks a second, not fifty. `shutdown_and_wait` has the patience for one.
         const LOOK: Duration = Duration::from_millis(200);
@@ -1024,6 +1093,9 @@ impl Job {
         while let Some(left) = end.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()) {
             if self.ends() {
                 return false;
+            }
+            if self.ask.is(Ask::ASKED) {
+                return true;
             }
             std::thread::sleep(LOOK.min(left));
         }
@@ -1040,6 +1112,7 @@ impl Job {
         let mut noted = Instant::now();
         let mut watch = Watch::default();
         loop {
+            let asked = self.ask.is(Ask::ASKED); // before the look: an older one is no answer
             let procs = self.procs.snapshot();
             let now = Instant::now();
             let found = watch.found(now, &self.matcher, &procs, me);
@@ -1060,6 +1133,13 @@ impl Job {
                     lock(&self.left).extend(procs.iter().filter(|p| self.matcher.matches_dir_or_hint(p)).map(|p| p.pid));
                     return self.finish(s);
                 }
+            }
+            if asked {
+                if !found && tr.is_running() && self.all_gone(&procs, me) {
+                    let s = tr.abort();
+                    return self.finish(s);
+                }
+                self.ask.turn(Ask::ASKED, Ask::NO);
             }
             if tr.is_running() && noted.elapsed() >= self.opts.checkpoint {
                 noted = Instant::now();
@@ -1482,6 +1562,72 @@ mod tests {
         svc.play(&g, &cmd).unwrap();
         assert!(svc.is_active("steam:1"));
         assert_eq!(*rec.0.lock().unwrap(), ["before", "Launching", "Running", "session", "Stopped", "before", "Launching"]);
+    }
+
+    /// A tracker as slow as the real one: only a question makes it look sooner.
+    fn slow() -> LaunchOptions {
+        LaunchOptions { poll: Duration::from_millis(400), exit_grace: Duration::from_secs(30), ..fast() }
+    }
+
+    fn running(opts: LaunchOptions) -> (Arc<Rec>, Arc<Fake>, LaunchService, Game, LaunchCmd) {
+        let rec = Arc::new(Rec::default());
+        let procs = Arc::new(Fake(Mutex::new(vec![proc(11, p("C:\\Games\\Foo\\foo.exe"))])));
+        let svc = LaunchService::with_options(rec.clone(), opts, procs.clone());
+        let g = game("1", Some(p("C:\\Games\\Foo")), Some("foo.exe"));
+        let cmd = LaunchCmd::exe(p("C:\\x.exe"), vec![]);
+        svc.play(&g, &cmd).unwrap();
+        wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
+        (rec, procs, svc, g, cmd)
+    }
+
+    #[test]
+    fn play_pressed_again_ends_a_run_whose_game_is_gone() {
+        let (rec, procs, svc, g, cmd) = running(slow());
+        procs.0.lock().unwrap().clear();
+        let t0 = Instant::now();
+        assert!(svc.end_now("steam:1"));
+        assert!(t0.elapsed() < Duration::from_millis(1500), "one look, not the grace: {:?}", t0.elapsed());
+        // everything is told, once, before the next start
+        assert_eq!(*rec.events.lock().unwrap(), ["steam:1:Launching", "steam:1:Running", "session", "steam:1:Stopped"]);
+        assert!(svc.end_now("steam:1"), "over already");
+        svc.play(&g, &cmd).unwrap();
+        // the next one has not shown up: a press does not end what a store still brings
+        assert!(!svc.end_now("steam:1") && svc.is_active("steam:1"));
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        assert_eq!(rec.events.lock().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn play_pressed_again_ends_nothing_while_something_of_the_game_runs() {
+        let (rec, procs, svc, ..) = running(slow());
+        assert!(!svc.end_now("steam:1"), "it runs");
+        // an updater or an anti-cheat of the folder may be about to start it again
+        for left in [p("C:\\Games\\Foo\\updater.exe"), p("C:\\Games\\Foo\\EasyAntiCheat_EOS.exe"), p("C:\\Games\\Foo\\REDprelauncher.exe")] {
+            *procs.0.lock().unwrap() = vec![proc(12, left)];
+            assert!(!svc.end_now("steam:1"), "{left}");
+        }
+        // it came back by itself: still the same session
+        *procs.0.lock().unwrap() = vec![proc(13, p("C:\\Games\\Foo\\foo.exe"))];
+        assert!(!svc.end_now("steam:1"));
+        assert_eq!(*rec.events.lock().unwrap(), ["steam:1:Launching", "steam:1:Running"]);
+        // only its crash box is left
+        *procs.0.lock().unwrap() = vec![proc(14, p("C:\\Games\\Foo\\CrashReportClient.exe"))];
+        assert!(svc.end_now("steam:1"));
+    }
+
+    #[test]
+    fn a_game_that_swaps_its_process_plays_on_when_nobody_asks() {
+        let (rec, procs, svc, ..) = running(LaunchOptions { exit_grace: Duration::from_millis(600), untracked_stop_after: Duration::from_secs(5), ..fast() });
+        procs.0.lock().unwrap().clear();
+        std::thread::sleep(Duration::from_millis(100));
+        *procs.0.lock().unwrap() = vec![proc(12, p("C:\\Games\\Foo\\foo.exe"))];
+        std::thread::sleep(Duration::from_millis(800));
+        assert!(svc.is_active("steam:1"));
+        assert_eq!(rec.events.lock().unwrap().len(), 2);
+        // a link without a folder: nobody can tell, so nothing ends
+        let g = game("2", None, None);
+        svc.play(&g, &LaunchCmd::Uri { uri: "steam://run/2".into() }).unwrap();
+        assert!(!svc.end_now("steam:2") && svc.is_active("steam:2"));
     }
 
     /// Moonlight stands for the game of the other PC; one that was open before is nobody's game, and only one PC counts.

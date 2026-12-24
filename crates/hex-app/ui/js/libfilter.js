@@ -1,10 +1,9 @@
 // Library filters: genre (from Steam appdetails that are already cached), play status, collection, title text.
 // One sheet (parts/filtersheet.js with a custom spec), one short summary on the screen, one reset. No DOM here except the sheet spec.
-import { state, set, subscribe, NO_FILTER, filtersActive, knownGenres, STATUSES, tabLaunchers, persistView, smartById, libraryGames, knownSystems, ruleCtx } from './state.js';
+import { state, set, subscribe, NO_FILTER, SORTS, filtersActive, knownGenres, STATUSES, tabLaunchers, persistView, smartById, libraryGames, knownSystems, ruleCtx } from './state.js';
 import { sourceShort } from './util.js';
 import { t, numbered, quoted } from './i18n.js';
-import { toast } from './parts/toast.js';
-import { openFilters, closeFilters, updateFiltersMeta, refreshSheet } from './parts/filtersheet.js';
+import { openFilters, updateFiltersMeta, refreshSheet } from './parts/filtersheet.js';
 import { askText } from './parts/ask.js';
 import { loadGenres, loadGoodFor, loadHours } from './libdata.js';
 import { rulesOf, matcher, GOOD_FOR } from './rules.js';
@@ -27,8 +26,11 @@ export const statusLabel = (s) => t('st.' + s);
 /** The filter sheet's fields plus the launcher, as rules. */
 const rules = (f = state.libFilter, launcher = state.launcher) => rulesOf({ ...f, source: launcher });
 
-/** How many filters narrow the library right now (the badge on the Фильтры button). */
-export const filterCount = () => Object.keys(rules()).length + (state.libFilter.smart ? 1 : 0);
+/** The name of the collection the library shows, or null. It is the title of the screen and not one of the filters. */
+export const openedCollection = (f = state.libFilter) => (f.smart ? (smartById(f.smart) || {}).name : f.collection) || null;
+/** The filters set on top of the tab and the opened collection. */
+const ownRules = () => { const { collection, ...own } = rules(); return own; };   // eslint-disable-line no-unused-vars -- left out
+export const filterCount = () => Object.keys(ownRules()).length;
 
 /** Everything that narrows the library now, the tab included: what "save as a collection" saves. */
 export function currentRules() {
@@ -61,10 +63,9 @@ function parts(r) {
 }
 export const rulesText = (r) => parts(rulesOf(r)).join(' · ');
 
-/** "«dark» · Экшены · Играю" (at most three parts, then "+N"). */
-/** At most `most` entries, whole ones; `+2` stands for the others. */
+/** "«dark» · Экшены · Играю". At most `most` entries, whole ones; `+2` stands for the others. */
 export function filterSummary(most = 3) {
-  const s = smartById(state.libFilter.smart), p = [...(s ? [s.name] : []), ...parts(rules())];
+  const p = parts(ownRules());
   return p.length > most ? [...p.slice(0, most), '+' + (p.length - most)].join(' · ') : p.join(' · ');
 }
 
@@ -109,35 +110,30 @@ function sheetRows(draft, choice, edit) {
 
 const spec = {
   get title() { return t('lf.title'); },
-  get hint() { return t('lf.hint'); },
-  hintText: ({ launcher, ...f }) => unknownText(f.goodFor ? libraryGames({ ...NO_FILTER(), ...f, goodFor: null }, launcher) : [], f.goodFor) || t('lf.hint'),
+  hint: '',
+  // a line only where a filter can miss games: nothing is known about some of them
+  hintText: ({ launcher, ...f }) => unknownText(f.goodFor ? libraryGames({ ...NO_FILTER(), ...f, goodFor: null }, launcher) : [], f.goodFor) || (f.genre != null ? t('lf.hint') : ''),
+  // no order in it: "reset" keeps the order, which is no filter
   defaults: () => ({ ...NO_FILTER(), launcher: null }),
   showText: ({ launcher, ...f }) => { const n = libraryGames({ ...NO_FILTER(), ...f }, launcher).length; return n ? t('sheet.showN', { n: numbered('u.gameSee', n) }) : t('sheet.showNone'); },
-  rows: (draft, { choice }) => [...sheetRows(draft, choice, false),
-    { id: 'save', label: t('sc.save'), kind: 'text', value: () => '', edit: async () => {
-      const { launcher, ...f } = draft;
-      if (!Object.keys(rules(f, launcher)).length) { toast(t('sc.nothing')); return; }
-      closeFilters();
-      applyFilter(draft);
-      (await import('./smart.js')).saveSmart();
-    } }],
+  rows: (draft, { choice }) => [choice('sort', t('lf.sort'), Object.keys(SORTS), () => draft.sort, (v) => { draft.sort = v; }, (v) => t('sort.' + v)), ...sheetRows(draft, choice, false)],
 };
 
 function applyFilter(q) {
-  const { launcher, ...f } = q;
-  set({ libFilter: { ...NO_FILTER(), ...f }, launcher: launcher || null, libFocusId: null });
+  const { launcher, sort, ...f } = q;
+  set({ libFilter: { ...NO_FILTER(), ...f }, launcher: launcher || null, sort, libFocusId: null });   // no id: the new list starts at its top
   persistView();
   if (f.timeToBeat) loadHours(true);
   if (f.goodFor) loadGoodFor();
 }
 
-/** The one filters sheet of the library. Applies when it closes. */
+/** The one sheet of the library: the order, then the filters. Applies when it closes. */
 export function openLibraryFilters() {
   wide = false;
   sheet = spec;
   loadGoodFor(true);
   loadGenres({ warm: true });
-  openFilters({ ...state.libFilter, launcher: state.launcher }, null, applyFilter, spec);
+  openFilters({ ...state.libFilter, launcher: state.launcher, sort: state.sort }, null, applyFilter, spec);
 }
 
 /** The same sheet for the conditions of a smart collection. `done(draft)` runs when it closes with changes. */

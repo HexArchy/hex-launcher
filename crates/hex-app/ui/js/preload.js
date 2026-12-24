@@ -86,7 +86,7 @@ export function startPreload(prepare = () => {}) {
   started = true;
   wireArtCache();
   // the user's own computer, no network and no pictures: the library list, the files of the other screens, the search index
-  setTimeout(() => idle(() => { prepare(); warmScreens(idle); idle(warmSearch, 4000); }, 4000), LOCAL_DELAY);
+  setTimeout(() => idle(() => { prepare(); warmScreens(idle); idle(warmSearch, 4000); idle(() => import('./savesgate.js').catch(() => {})); }, 4000), LOCAL_DELAY);
   const run = async () => {
     if (!ok()) { whenOk(() => idle(run, 4000)); return; }
     if (isChild()) { idle(() => { warmHome(); }, 3000); return; }   // no store there

@@ -63,8 +63,13 @@ const ALL: &[&str] = &[
     "idle-visible-nopad",
     "idle-hidden",
     "idle-anim",
+    "idle-behind-game",
+    "idle-minimised",
+    "idle-foreign-full",
     "soak",
 ];
+/// These put real windows on the main screen and take the foreground: never part of the default or of `all`, only by name.
+const ON_SCREEN: &[&str] = &["idle-behind-game", "idle-minimised", "idle-foreign-full"];
 const DEFAULT: &[&str] = &[
     "lint",
     "start-cold",
@@ -137,7 +142,7 @@ fn parse_args(target: &Path) -> Res<Opts> {
             "--cores" => o.cores = val("--cores")?.parse()?,
             "--reps" => o.reps = val("--reps")?.parse::<usize>()?.max(1),
             "-h" | "--help" => {
-                println!("hex-perf [scenario ...] [--exe PATH] [--data DIR] [--out DIR] [--label NAME] [--compare results.json] [--trace] [--strict] [--keep] [--cores N] [--reps N]\n  [--soak-min N] [--idle-secs N] [--games N] [--big-games N] [--port N] [--window WxH] [--trailer-url URL] [--list]\nscenarios: {}\n(default: all but soak; `all` adds soak)", ALL.join(" "));
+                println!("hex-perf [scenario ...] [--exe PATH] [--data DIR] [--out DIR] [--label NAME] [--compare results.json] [--trace] [--strict] [--keep] [--cores N] [--reps N]\n  [--soak-min N] [--idle-secs N] [--games N] [--big-games N] [--port N] [--window WxH] [--trailer-url URL] [--list]\nscenarios: {}\n(default: all but soak and idle-anim; `all` adds them)\non the main screen, taking the foreground, only by name: {}", ALL.join(" "), ON_SCREEN.join(" "));
                 std::process::exit(0);
             }
             n if !n.starts_with('-') => o.names.push(n.to_string()),
@@ -148,7 +153,7 @@ fn parse_args(target: &Path) -> Res<Opts> {
         o.names = DEFAULT.iter().map(ToString::to_string).collect();
     }
     if o.names.iter().any(|n| n == "all") {
-        o.names = ALL.iter().map(ToString::to_string).collect();
+        o.names = ALL.iter().filter(|n| !ON_SCREEN.contains(n)).map(ToString::to_string).collect();
     }
     for n in &o.names {
         if !ALL.contains(&n.as_str()) {
@@ -173,7 +178,16 @@ impl Env<'_> {
     fn launch_with(&self, data: Option<&Path>, games: usize, no_throttle: bool, tray: bool) -> Res<(App, u16)> {
         fixture::prepare(&self.root, data, &self.work.join("data"), games, tray)?;
         let port = self.o.port.map(Ok).unwrap_or_else(app::free_port)?;
-        let app = App::start(&Launch { exe: &self.exe, data: &self.work.join("data"), window: self.o.window, port, no_throttle, tray })?;
+        let app = App::start(&Launch { exe: &self.exe, data: &self.work.join("data"), window: self.o.window, port, no_throttle, tray, on_screen: false })?;
+        Ok((app, port))
+    }
+
+    /// A real window, without the switches that keep a covered page drawing.
+    fn launch_on_screen(&self) -> Res<(App, u16)> {
+        let data = self.work.join("data");
+        fixture::prepare(&self.root, self.o.data.as_deref(), &data, self.o.games, false)?;
+        let port = self.o.port.map(Ok).unwrap_or_else(app::free_port)?;
+        let app = App::start(&Launch { exe: &self.exe, data: &data, window: self.o.window, port, no_throttle: false, tray: false, on_screen: true })?;
         Ok((app, port))
     }
 
@@ -309,6 +323,55 @@ impl Env<'_> {
             r.fails.push(format!("GPU dedicated memory {:.0} MB > cap {} MB", b.gpu_dedicated_mb, scen::GPU_DEDICATED_CAP_MB));
         }
         r.detail = json!({ "idleProbe": probe, "snapshot": snap, "visibility": vis });
+        Ok(r)
+    }
+
+    /// What Hex costs beside a game, minimised, and under a full-screen program it knows nothing of. `before_*`: the same window in front.
+    fn on_screen_row(&self, name: &str) -> Res<Row> {
+        let secs = self.o.idle_secs;
+        let (app, port) = self.launch_on_screen()?;
+        // no focus emulation: with it the page never reports `hidden`
+        let mut run = Run::connect(port, app.pid, false, false)?;
+        run.go("home/0", 22000)?;
+        let before = app::sample(app.pid)?;
+        let mut r = Row::new(name, "idle");
+        r.set("before_rss_mb", before.rss_mb);
+        r.set("before_private_mb", before.private_mb);
+        r.set("before_gpu_dedicated_mb", before.gpu_dedicated_mb);
+        let _dummy = match name {
+            "idle-minimised" => {
+                app::minimise_window(app.pid)?;
+                None
+            }
+            "idle-behind-game" => {
+                // the real launch screen and its watcher; the game itself is only the dummy window. It must be up within 5 s, or the watcher gives up
+                run.cdp.eval("window.__TAURI__.core.invoke('get_library').then(l=>window.__TAURI__.core.invoke('stage_begin',{id:(l.games||l)[0].id,away:false})).then(()=>true)")?;
+                Some(app::Dummy::open(secs + 90)?)
+            }
+            _ => Some(app::Dummy::open(secs + 90)?),
+        };
+        run.cdp.pump(8000)?;
+        let vis = run.cdp.eval("document.visibilityState")?;
+        let a = app::sample(app.pid)?;
+        let probe = run.cdp.eval(&format!("__perf.idleProbe({})", secs * 1000))?;
+        let b = app::sample(app.pid)?;
+        r.set("cpu_pct", app::cpu_pct(&a, &b));
+        r.set("secs", secs as f64);
+        r.set("rss_mb", b.rss_mb);
+        r.set("private_mb", b.private_mb);
+        r.set("renderer_mb", b.renderer_mb);
+        r.set("gpu_proc_mb", b.gpu_proc_mb);
+        r.set("gpu_dedicated_mb", b.gpu_dedicated_mb);
+        r.set("gpu_shared_mb", b.gpu_shared_mb);
+        r.set("gpu_util_pct", b.gpu_util);
+        r.set("procs", b.procs as f64);
+        r.set("raf_per_s", probe["rafPerSec"].as_f64().unwrap_or(0.0));
+        r.notes.push(format!("visibilityState={}", vis.as_str().unwrap_or("?")));
+        // under a program Hex knows nothing of, the answer is what this row is for
+        if name != "idle-foreign-full" && vis != "hidden" {
+            r.fails.push(format!("the page is {vis}, expected hidden"));
+        }
+        r.detail = json!({ "idleProbe": probe, "visibility": vis });
         Ok(r)
     }
 }
@@ -631,6 +694,7 @@ impl Env<'_> {
             "idle-visible-nopad" => Ok(vec![self.idle_row("idle-visible-nopad", false, false)?]),
             "idle-hidden" => Ok(vec![self.idle_row("idle-hidden", true, true)?]),
             "idle-anim" => Ok(vec![self.idle_anim_row()?]),
+            n if ON_SCREEN.contains(&n) => Ok(vec![self.on_screen_row(n)?]),
             "big-library" | "big-sort" | "big-search" => self.big_rows(name),
             _ => {
                 if shared.is_none() {

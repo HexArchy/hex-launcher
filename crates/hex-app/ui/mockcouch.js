@@ -26,7 +26,7 @@ export function makeCouchCommands({ emit } = {}) {
       network: flag('offline') ? { kind: 'offline', internet: false } : { kind: 'wifi', internet: true },
       pads: flag('nopad') ? [] : flag('xpad') ? [{ name: 'Xbox', percent: null, level: 'low', charging: false }] : [{ name: 'DualSense', percent: 45, level: null, charging: false }],
       power: { sleep: !flag('nosleep'), restart: true, shutdown: true },
-      later: { available: flag('dlnow'), action: plan, at },
+      later: { available: flag('dlnow') || (flag('#downloads') && !flag('dlnone') && !flag('dlquiet')), action: plan, at },
     }),
     couch_later: async ({ action }) => { plan = action; at = null; log('later', action); },
     couch_timer: async ({ minutes }) => { plan = 'sleep'; at = Date.now() / 1000 + minutes * 60; log('timer', minutes); },

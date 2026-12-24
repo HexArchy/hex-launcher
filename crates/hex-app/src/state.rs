@@ -4,7 +4,7 @@ use hex_store::components::Components;
 use hex_store::enhance::ArtService;
 use hex_store::procs::{ProcInfo, ProcessSource};
 use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -236,6 +236,10 @@ impl AppState {
             store.clone(),
             components.clone(),
             Arc::new(move || l2.any_active()),
+            Arc::new({
+                let app = app.clone();
+                move || screens(&app)
+            }),
             Arc::new(move || {
                 crate::commands::emit_library_if_changed(&a2);
             }),
@@ -323,11 +327,52 @@ fn flush_pause(failed: u32) -> Duration {
     Duration::from_secs((1u64 << failed.min(5)).min(30))
 }
 
+/// The longer and the shorter side of the largest screen the enhancer has worked for; 0: it has not run yet.
+static LARGEST: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+
+/// Sizes of the connected screens in pixels.
+fn screens(app: &AppHandle) -> Vec<(u32, u32)> {
+    let all: Vec<_> = app.available_monitors().unwrap_or_default().iter().map(|m| (m.size().width, m.size().height)).collect();
+    for s in &all {
+        is_larger(*s);
+    }
+    all
+}
+
+/// Whether this is larger than anything before it, which it is from then on no more.
+fn is_larger((w, h): (u32, u32)) -> bool {
+    let grown = |n: usize, v: u32| LARGEST[n].fetch_max(v, Ordering::SeqCst) < v;
+    grown(0, w.max(h)) | grown(1, w.min(h))
+}
+
+/// A window larger than every screen so far stands on a new one, for which some pictures have to be enlarged after all.
+fn watch_for_larger_screens(app: &AppHandle) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    let Some(win) = app.get_webview_window("main") else { return };
+    let app = app.clone();
+    ONCE.call_once(move || {
+        win.on_window_event(move |e| {
+            if let tauri::WindowEvent::Resized(s) = e {
+                if LARGEST[0].load(Ordering::SeqCst) > 0 && is_larger((s.width, s.height)) {
+                    app.state::<AppState>().art.kick();
+                }
+            }
+        });
+    });
+}
+
+/// The art passes stand still while a game runs and decode at the lowest priority.
+fn manners(app: &AppHandle) -> hex_store::steamart::Manners {
+    let launch = app.state::<AppState>().launch.clone();
+    hex_store::steamart::Manners::new(move || launch.any_active(), crate::background::thread_priority)
+}
+
 /// Background pass: high-resolution Steam art (local librarycache first, then the Steam image CDN).
 /// Once per start, never blocks the UI; emits `library-changed` while art arrives. `HEX_NO_ART=1` disables it.
 pub fn start_art_pass(app: &AppHandle) {
     use tauri::Manager;
     let state = app.state::<AppState>();
+    watch_for_larger_screens(app);
     // the override list is applied to the art already on disk first (local, no network): existing caches stop showing the update art
     {
         let (store, handle) = (state.store.clone(), app.clone());
@@ -345,13 +390,13 @@ pub fn start_art_pass(app: &AppHandle) {
         let handle = app.clone();
         // with downloads allowed the store squares are fetched in parallel with the Steam pass (recent and installed games first)
         let network = !no_art && settings.download_art;
-        let _ = hex_store::squareart::spawn_pass_with(state.store.clone(), network, false, move || {
+        let _ = hex_store::squareart::spawn_pass_with(state.store.clone(), network, false, manners(app), move || {
             crate::commands::emit_library_if_changed(&handle);
         });
         if network {
             // wide Xbox / PlayStation backgrounds of installed and played non-Steam games (Fortnite, VALORANT, ...), beside the Steam pass
             let handle = app.clone();
-            let _ = hex_store::squareart::spawn_hero_pass(state.store.clone(), move || {
+            let _ = hex_store::squareart::spawn_hero_pass(state.store.clone(), manners(app), move || {
                 crate::commands::emit_library_if_changed(&handle);
             });
         }
@@ -369,7 +414,7 @@ pub fn start_art_pass(app: &AppHandle) {
     let guard = PassGuard::new();
     let root = hex_store::steamart::steam_root_from(&state.sources);
     let handle = app.clone();
-    let pass = hex_store::steamart::spawn_pass(state.store.clone(), root, move || {
+    let pass = hex_store::steamart::spawn_pass(state.store.clone(), root, manners(app), move || {
         crate::commands::emit_library_if_changed(&handle);
     });
     // then the enhancer (Lanczos, or the AI upscaler when installed and enabled), installed games first
@@ -394,7 +439,7 @@ pub fn start_square_pass(app: &AppHandle, network: bool) {
     let state = app.state::<AppState>();
     let handle = app.clone();
     let guard = PassGuard::new();
-    let pass = hex_store::squareart::spawn_pass_with(state.store.clone(), network, network, move || {
+    let pass = hex_store::squareart::spawn_pass_with(state.store.clone(), network, network, manners(app), move || {
         crate::commands::emit_library_if_changed(&handle);
     });
     let again = app.clone();

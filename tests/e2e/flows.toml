@@ -552,15 +552,6 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-stores"
-route = "settings/stores"
-wait_for = "#settings"
-variants = ["&kbd", "&pad"]
-visual = false
-skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
-settle_ms = 1200
-
-[[screen]]
 name = "reach-settings-system"
 route = "settings/system"
 wait_for = "#settings"
@@ -617,15 +608,6 @@ settle_ms = 1200
 [[screen]]
 name = "reach-settings-backups"
 route = "settings/backups"
-wait_for = "#settings"
-variants = ["&kbd", "&pad"]
-visual = false
-skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
-settle_ms = 1200
-
-[[screen]]
-name = "reach-settings-system"
-route = "settings/system"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -809,7 +791,7 @@ steps = [
   { click = ".cbtn-more" },
   { wait = ".menu-item.on" },
   { key = "Enter" },
-  { wait = ".library.picking .lsel" },
+  { wait = ".library .lsel" },
   { key = "Enter" },
   { key = "ArrowRight" },
   { key = "Enter" },
@@ -817,7 +799,7 @@ steps = [
   { check = true },
   { shot = "library-select-several" },
   { key = "Escape" },
-  { gone = ".library.picking" },
+  { gone = ".library .lsel" },
 ]
 
 [[screen]]

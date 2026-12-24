@@ -57,5 +57,5 @@ export function arrive(page, key = null) {
 }
 
 const nameOf = (page) => { const [id, one] = split(page); return id === 'store' && one ? sourceName(one) : t('set.cat.' + id); };
-/** The names from the settings down to the page: "System, Data and backup". */
+/** The names from the settings down to the page: "System, Backups". */
 export function wayTo(page) { const up = parentOf(page); return (up && !TOPS.includes(up) ? wayTo(up) + ', ' : '') + nameOf(page); }
