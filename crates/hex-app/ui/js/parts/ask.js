@@ -4,10 +4,12 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { openOsk, closeOsk } from './osk.js';
 import { state } from '../state.js';
+import { say } from './a11y.js';
 
 let el = null, open = false, done = null;
 let input = null, items = [], f = 0;   // items: the field (or the text to read), then the buttons; f = the focused one
 let reading = false;
+let sayLater = 0;
 let kindNow = 'text', emptyOk = false, quick = false, secretNow = false;
 
 /** The on-screen keyboard types into the field; its Done key moves to OK, or is OK already (`quick`). */
@@ -26,6 +28,7 @@ function paint() {
 function finish(value) {
   if (!open) return;
   open = false;
+  clearTimeout(sayLater);
   el.classList.remove('shown');
   document.documentElement.classList.remove('ask-open');
   closeOsk();
@@ -75,8 +78,21 @@ function scrollText(dir) {
   return true;
 }
 
-/** Resolves with the trimmed text, or null when cancelled / left empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). `oneStep`: Done on the on-screen keyboard is OK. `secret`: a password, shown as dots and taken letter for letter. */
-export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false, oneStep = false, secret = false } = {}) {
+/** One quiet word about what is typed. A reader hears it when the typing rests, and only when it is another word than before. */
+function wordLine(word) {
+  const line = h('p', { class: 'ask-word' });
+  let told = '';
+  input.addEventListener('input', () => {
+    const w = word(input.value);
+    line.textContent = w;
+    clearTimeout(sayLater);
+    sayLater = setTimeout(() => { if (w && w !== told) say(`${input.getAttribute('aria-label')}: ${w}`); told = w; }, 900);
+  });
+  return line;
+}
+
+/** Resolves with the trimmed text, or null when cancelled / left empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). `oneStep`: Done on the on-screen keyboard is OK. `secret`: a password, shown as dots and taken letter for letter. `word(value)`: a word about it, under the field. */
+export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false, oneStep = false, secret = false, word = null } = {}) {
   prepare();
   emptyOk = empty; reading = false; quick = oneStep; secretNow = secret;
   input = lines > 1 ? h('textarea', { class: 'ask-input area', rows: String(lines), spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, 'aria-label': title })
@@ -92,7 +108,7 @@ export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.o
   const btns = [button(okLabel, 'ask-ok', submit), button(t('ask.cancel'), 'ghost', () => finish(null))];
   items = [input, ...btns];
   kindNow = kind;
-  return show(title, h('div', { class: 'ask-box' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, h('div', { class: 'ask-btns' }, btns)), () => { input.focus(); if (lines > 1) input.setSelectionRange(input.value.length, input.value.length); if (state.input === 'pad') openKeys(false); });
+  return show(title, h('div', { class: 'ask-box' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, word ? wordLine(word) : null, h('div', { class: 'ask-btns' }, btns)), () => { input.focus(); if (lines > 1) input.setSelectionRange(input.value.length, input.value.length); if (state.input === 'pad') openKeys(false); });
 }
 
 export function askCommand(cmd) {

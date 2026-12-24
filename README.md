@@ -80,13 +80,18 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | **One screen for all games** | Every launcher on your computer in one library (see the table below), plus your own games. The same game from different stores becomes one tile. |
 | **Owned but not installed** | Sign in on each store's own website; the launcher never sees your password. |
 | **Installs and updates in one place** | Steam games are installed, updated, paused and moved to another drive from Hex; itch.io games too, through itch.io's own tool; the other stores open their own window for it. |
-| **Trophies, friends, stats** | Trophies with rarity (Steam), friends from Steam, Epic, EA and Xbox and what they play (off until you switch them on), play time per day and month, a history of sessions. |
-| **What to play?** | A few suggestions from your own games, by the time you have. |
-| **Screenshots, saves, disk space** | A gallery of your captures, backups of game saves, and what takes the space on each drive. |
-| **Backup and sync** | Your library in one file, or shared between your computers through a folder you choose. |
+| **Trophies, friends, stats** | Trophies with rarity (Steam; RetroAchievements with your own key), friends from Steam, Epic, EA and Xbox and what they play (off until you switch them on), play time per day and month, a history of sessions, your year in games. |
+| **What to play?** | A few suggestions from your own games, by the time you have, and a short list of what comes next. |
+| **Will it run here?** | One sentence for a game you do not have yet, from its requirements and this computer. On Linux it also names an anti-cheat that is known to block Proton. |
+| **Emulators and mods** | Games of RetroArch, Dolphin, PCSX2, RPCS3 and other emulators as tiles; the mods of a game in one place, to play with or without them. |
+| **Other screens** | Games of another PC of yours through Moonlight, GeForce NOW, and your phone as a remote in the home network (off until you switch it on). |
+| **Family** | Several profiles, a PIN, and a child profile with chosen games and minutes a day. |
+| **Screenshots, saves, disk space** | A gallery of your captures that also trims clips, backups of game saves, and what takes the space on each drive. |
+| **Backup and sync** | Your library in one file, or shared between your computers through a folder you choose, with a password if you like. Game saves can go along. |
 | **Store tab** | Prices from Steam, GOG, Epic and (where it is on) the key shop plati.ru, prices of other regions for reference, deals, free games and a wishlist with target prices. |
 | **Good art without setup** | Covers and backgrounds for games from every store, a slow dissolve between a game's best backgrounds, optional Real-ESRGAN upscaling of low-res covers. |
 | **Console feel** | Gamepad first, with haptics and DualSense light bar on supported pads; PlayStation, Xbox and Switch button hints; keyboard and mouse too; full screen on `F11`. |
+| **For everybody** | Twelve languages, larger text, higher contrast, work with a screen reader, one-handed controls, touch. |
 | **Windows games on a Mac** | CrossOver / Whisky bottles become a library row with one-click start; every game shows whether it runs on your Mac. |
 | **Steam account switcher** | Several Steam accounts on one computer: Steam restarts with the one you pick. |
 | **Addons** | Rows, screens, themes and even store integrations can be added or replaced by addons. No fork needed. |
@@ -127,8 +132,10 @@ What Hex can do besides finding and starting a game differs by store:
 ### How well it is tested
 
 - **Windows** is what the launcher is developed and used on. Installing and moving through Hex was tried on a real PC with one small Steam game; the other stores, pausing and agreements were tested only with stand-ins.
-- **macOS:** the code builds and passes its automatic tests on a Mac, but the window of this version has not been opened there yet.
+- **macOS:** it passes its automatic tests and was opened on a real Mac with Apple Silicon, where its screens were looked at. A controller, sound, full screen and Intel Macs were not tried.
 - **Linux:** it has never run on a real Linux computer or a Steam Deck.
+
+- **On all of them** emulators, mods, the screen and sound of a game, playing from another PC, GeForce NOW, the phone page, and sync and game saves between two real computers were tested only with stand-ins.
 
 If something looks off, please [open an issue](https://github.com/HexArchy/hex-launcher/issues).
 
@@ -161,7 +168,12 @@ A short wizard opens on the first run on every system. Every step can be skipped
 ### 🍎 macOS
 
 1. Open the `.dmg` for your Mac (Apple menu > About This Mac: "Apple M…" means Apple Silicon) and drag **Hex Launcher** to **Applications**.
-2. Start it from Launchpad or Applications. The app is signed with an Apple Developer ID and notarized by Apple, so it opens without warnings.
+2. Start it from Launchpad or Applications.
+
+> **macOS says it cannot check the app?**
+> Then this build is not notarized by Apple. Apple [describes the way](https://support.apple.com/en-us/102445) to open an app you trust all the same: try to open it once, then
+> System Settings > **Privacy & Security**, scroll down to Security and click **Open Anyway**. The button is there for about an hour. Apple also warns that such an app
+> can be harmful, so compare the file with `SHA256SUMS.txt` from the release first: `shasum -a 256 HexLauncher-*.dmg`.
 
 **Windows games on a Mac.** Install [CrossOver](https://www.codeweavers.com/crossover) or [Whisky](https://getwhisky.app), put a game (or Steam for Windows) into a bottle, and Hex Launcher shows it in the library with one-click start.
 Each game also gets an **"On Mac"** label: *native*, *via CrossOver*, *with issues* or *won't run*, from Steam and ProtonDB data. With CrossOver installed, Home also lists the Windows games that run well in it.
@@ -184,14 +196,14 @@ No ads. No telemetry. The full list of sites, stored data and changed files is i
 - **itch.io is the exception.** Signing in there is optional. Its games are installed by butler, itch.io's own tool, which Hex downloads when you sign in; butler keeps its access key itself, **unencrypted**, in the Hex data folder until you sign out.
 - **Network.** Artwork, game facts and prices, the stores you signed in to, update checks, and the sites of add-ons you allowed. A bug report goes to the developer only when you send it.
 - **Your files.** Screenshots, clips and saves stay on this computer. Backups hold no sign-ins or keys.
-- **Sync** is off by default and goes through a folder you choose. Without a password whoever can open that folder can read your games, play time, notes, wishlist and computer names; with one (Settings, Sync between PCs) the files are encrypted ([what travels, and what the password does](docs/SYNC.md)). Sign-ins are not part of it; you can move them to your next computer once, encrypted, with a code you type yourself ([how it works](docs/SIGNIN-TRANSFER.md)).
+- **Sync** is off by default and goes through a folder you choose. Without a password whoever can open that folder can read your games, play time, notes, wishlist and computer names; with one (Settings, Data and backup, Sync between PCs) the files are encrypted ([what travels, and what the password does](docs/SYNC.md)). Sign-ins are not part of it; you can move them to your next computer once, encrypted, with a code you type yourself ([how it works](docs/SIGNIN-TRANSFER.md)).
 
 ## ❓ FAQ
 
 <details><summary><b>Is it safe? The Windows installer is not signed.</b></summary>
 
 The code is public to read, every release lists SHA-256 checksums of all files, and the in-app updater accepts only files signed with the project key (on all three systems).
-The macOS app is signed with an Apple Developer ID and notarized by Apple. SmartScreen's warning on Windows only means "few people have downloaded this yet".
+A Mac may say that it cannot check the app: [what to do then](#-macos). SmartScreen's warning on Windows only means "few people have downloaded this yet".
 
 </details>
 
@@ -231,7 +243,7 @@ Caches and logs (`logs`) are in the same folder. Another folder: set `HEX_DATA`,
 
 - **Game number:** Steam artwork and store data, PCGamingWiki, ProtonDB on macOS.
 - **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices; PCGamingWiki for games without a Steam number; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself).
-- **Hidden games:** nothing in the background; only when you open the page of one. The search for pictures by title has its own switch (Settings, Pictures).
+- **Hidden games:** nothing in the background; only when you open the page of one. The search for pictures by title has its own switch (Settings, Look and pictures).
 - **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time. If you move sign-ins to your other computer, a sealed file passes through the folder you chose.
 - **Bug report:** only when you press Send, and you see everything first. Your text and the diagnostics go to the developer: version, system, settings, number of games per launcher and the last 300 lines of the log, with game titles, folders, names and keys replaced.
 - **Nothing about you:** exchange rates from cbr.ru, itch.io covers, Riot's game pages, update checks against this repository's releases, and downloads of butler, Real-ESRGAN (about 45 MB) and WebView2 when they are needed.
@@ -266,7 +278,7 @@ Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets codi
 | What to play? (Home) · Filters (library) | `F2` | View | Create |
 | Menu and settings | `Ctrl ,` | Menu | Options |
 | System menu: volume, sleep … | `F10` | right stick click | R3 |
-| Mark a game · mark all · undo (library) | `Space` · `Ctrl A` · `Ctrl Z` | | |
+| Mark a game · mark all · undo (library) | `Space` · `Ctrl A` · `Ctrl Z` | undo: left stick click | undo: L3 |
 | Full screen | `F11` | | |
 
 Typing anywhere starts a search. Button hints in the bottom bar follow the pad in use (PlayStation, Xbox or Switch style). On a Mac use `⌘` in place of `Ctrl`; full screen is `⌃⌘F`, `F2` is also `⌥⌘F` and `F10` is also `⇧⌘M`.

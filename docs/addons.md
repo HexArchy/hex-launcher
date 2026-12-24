@@ -88,7 +88,7 @@ Everything it does except `test` can also be done inside Hex, in Settings > Conn
    hex-addon pack addon --out docs
    ```
 
-   In `docs` are now the package, its `.sha256` and `update.json`.
+   It is tested once more first, as above; if that fails, nothing is packed. In `docs` are now the package, its `.sha256` and `update.json`.
 
 7. **Publish.** Make a public repository called `hello` on GitHub, and then:
 
@@ -136,7 +136,7 @@ jobs:
           node-version: 22
       # whoever can change this tool gets your key: add --rev <commit> to build exactly the one you looked at
       - run: cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
-      # only this step sees the key, and nothing of the add-on has run before it
+      # only this step sees the key, and nothing of the add-on has run before it. Beside this key pack does not test
       - run: hex-addon pack addon --out site
         env:
           HEX_ADDON_KEY: ${{ secrets.HEX_ADDON_KEY }}
@@ -546,7 +546,7 @@ Add-on code runs in a Worker; the global `hex` is all it has. A call returns a P
 | `hex.permissions.list()` / `has(name)` | | what the user has granted (API 2) |
 | `hex.games.get(id)` | `games.read` | one game or `null` (API 2) |
 | `hex.on(name, handler)` | | `home.section`, `game.action`, `library.games`, `tile.activate`, `provider.library`, `provider.launch`, `provider.art`, `provider.storeData`, `game.panel`, `store.data`, `metadata.get`, `launch.before`, `launch.after`, `command.run`, `task.run`, and `store.library`, `store.launch`, `store.install`, `store.update`, `store.uninstall`, `store.pause`, `store.resume`, `store.cancel`, `store.move`, `store.downloads`. One handler per name, another name throws. The handler may be async; it gets one object (with `lang`, except `tile.activate` and `game.action`) and returns plain JSON. |
-| `hex.i18n.t(key, vars?)` | | text from the add-on's own language files in the UI language, see [Localisation](#localisation); `hex.i18n.lang` is the language of Hex (`en`, `ru`, `de`, `fr`, `es`, `pt-BR`, `pl`, `tr`, `uk`). Both use `en` until Hex has asked a handler something: requests carry the language, events do not |
+| `hex.i18n.t(key, vars?)` | | text from the add-on's own language files in the UI language, see [Localisation](#localisation); `hex.i18n.lang` is the language of Hex (`en`, `ru`, `de`, `fr`, `es`, `pt-BR`, `pl`, `tr`, `uk`, `zh-CN`, `ja`, `ko`). Both use `en` until Hex has asked a handler something: requests carry the language, events do not |
 | `hex.settings.get()` | | current values of the declared settings (defaults filled in) |
 | `hex.storage.get(key, fallback?)` | `storage` | value, else `fallback` (API 2), else `null` |
 | `hex.storage.set(key, value)` | `storage` | any JSON; keys `[A-Za-z0-9._:-]`, up to 64 characters. `true` |
@@ -721,7 +721,7 @@ action: id }` and the new tree replaces the old one.
 KB per file; the file and its size are checked at install, what is beyond the other limits is left out). Up to 8 variables per call, 80
 characters each.
 
-Hex speaks `en`, `ru`, `de`, `fr`, `es`, `pt-BR` (`pt` counts for it as well), `pl`, `tr` and `uk`. An add-on has two kinds of texts:
+Hex speaks `en`, `ru`, `de`, `fr`, `es`, `pt-BR` (`pt` counts for it as well), `pl`, `tr`, `uk`, `zh-CN`, `ja` and `ko`. An add-on has two kinds of texts:
 
 * **in the manifest** (`name`, `title`, `label`, `description`, `whatsNew`): a map instead of a text, `{ "en": "Hello", "de": "Hallo" }`;
 * **in the script**: `await hex.i18n.t('hello', { name })`, which fills `{name}`.
@@ -971,7 +971,7 @@ The same rules as in Hex: it is the same code. `hex-addon --help` lists all of i
 | `test <folder> [--lang <language>] [--web <answers.json>]` | runs it in the sandbox script of Hex (Node.js 22 or newer), see below |
 | `key new`, `key show` | your key; its public part and short form |
 | `key handover <folder> --to <public key>` | see [Another key](#another-key) |
-| `pack <folder> [--out <folder>] [--unsigned]` | package, `.sha256` and update file, by default into `<folder>-release` |
+| `pack <folder> [--out <folder>] [--unsigned] [--web <answers.json>] [--no-test]` | tests it, then makes package, `.sha256` and update file, by default in `<folder>-release` |
 | `sign <file.hexaddon>` | signs a finished package |
 | `verify <file or folder>` | whose it is, and whether every file is as it was signed |
 | `catalog check`, `catalog stop`, `catalog sign` | for whoever runs a catalogue |
@@ -988,7 +988,9 @@ page answers `{}`, so by itself it tries only "nothing found". Give it answers o
 ```
 
 `null` is a site that does not answer. An add-on with a `net:` permission is asked a second time without any network; if it fails then, that is a warning.
-`check` reads the script as text only: a mistake in the JavaScript itself is found by `test`, with its line. So run `test` before `pack`.
+`check` reads the script as text only: a mistake in the JavaScript itself is found by `test`, with its line. So `pack` runs `test` first when the add-on has
+a script, and packs nothing when it fails; `--no-test` leaves it out. Without Node.js it says so and packs. With the key in `HEX_ADDON_KEY` it runs
+nothing of the add-on, because that code could read the key: give `test` a step of its own, as in the workflow above.
 
 ## Planned
 

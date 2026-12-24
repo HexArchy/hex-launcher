@@ -20,7 +20,7 @@ const VERBOSE = !!arg('verbose', false);
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
 const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'library/all&child', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&saves&syncon', 'page/gog:1207658924&saves&syncon', 'home/0&play=gog:1207658924&svask', 'home/0&play=gog:1207658924&svwait', 'home/0&manage&hasmods', 'library/all&lfgood=pad&sheet', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
   'page/1&tropins', 'trophies&trogone', 'settings/accounts&emus', 'settings/accounts&emus&ranokey', 'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere', 'page/1&phnote',
-  'library/all/31&gfn&lowram&keys=Enter.ArrowDown', 'settings/gamepad&keys=ArrowDown.Enter.Enter', 'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'media&favs&phon', 'media&child', 'media&kbd&trimfull&keys=ArrowDown.Enter.ContextMenu.Enter',  'arrange&colls&pins', 'padtest', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
+  'library/all/31&gfn&lowram&keys=Enter.ArrowDown', 'settings/gamepad&keys=ArrowDown.Enter.Enter', 'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&year=2026&yp=0&yrbefore', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'media&favs&phon', 'media&child', 'media&kbd&trimfull&keys=ArrowDown.Enter.ContextMenu.Enter',  'arrange&colls&pins', 'padtest', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&histp', 'stats&histp&child', 'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_', 'page/0&away',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
@@ -33,6 +33,10 @@ const SKIP = /^(История$|History$|Играть|Play|Заблокиров�
 const OUTSIDE = /^(Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background|Kontynuuj w tle|Gotowe|Arka planda devam et|Bitti|Продовжити у фоні)/;
+/** The same three in Chinese, Japanese and Korean, where the verb often stands at the end. */
+const CJK = { skip: /^(开始游戏|立即锁定|退出|重新启动|与 .*相同|プレイ|今すぐロック|.*を終了$|再起動|.*と同じ|플레이|지금 잠그기|.*종료$|다시 시작|.*동일|简体中文|日本語|한국어)/,
+  outside: /^(开头|结尾|加入收藏|取消收藏|快进|复制|重试|刷新|概览|按月|打开|在.*(打开|发消息)|.*上的个人资料|选择|测试振动|地图|如何|通过 Hex|推荐|不推荐|存档|无法加载|開始|終了|お気に入り|再生位置|.*(コピー|開く|を送る|のプロフィール|を選択)( |$)|もう一度試す|更新|概要|月別|振動を|マップ|トロフィーの獲得|Hex Launcher経由|おすすめ|セーブデータ|.*読み込めません|시작|끝|즐겨찾기|탐색|.*(복사|열기|보내기|프로필|선택)( |$)|다시 시도|새로 고침|개요|월별|진동|지도|트로피 획득|Hex Launcher 사용|추천|비추천|저장 파일|.*불러올 수 없)/,
+  moves: /^(启动游戏|保存为|完成|在后台继续|ゲームを起動|コレクションとして保存|完了|バックグラウンドで続ける|게임 시작|모음집으로 저장|완료|백그라운드에서 계속)/ };
 /** Errors a route asks for. */
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
 const MAX_ROWS = 45;
@@ -109,7 +113,7 @@ async function walk(b, open, route, lang, put) {
     if (done.has(key)) break;
     done.add(key);
     const at = `"${s.focus.slice(0, 44)}"`;
-    if (!SKIP.test(s.focus)) {
+    if (!SKIP.test(s.focus) && !CJK.skip.test(s.focus)) {
       // the message of the row before may say the same: it goes first, or this row would look dead
       s.toast = await b.js('document.getElementById("toast")?.classList.remove("show", "act"); ""');
       const a = await press('A');
@@ -123,12 +127,12 @@ async function walk(b, open, route, lang, put) {
         const home = () => r.place === s.place && r.layers === inSheet;
         const screen = (x) => x.place.split('>')[0];
         while (n < 5 && !home()) { r = await press('B'); n++; if (screen(r) !== screen(s) && screen(a) === screen(s)) break; }
-        if (!home()) { if (!MOVES.test(s.focus)) put(`${at}: Back never returns (now ${r.place} ${r.layers})`); await open(); for (let k = 0; k < i; k++) await press('D'); } else {
+        if (!home()) { if (!MOVES.test(s.focus) && !CJK.moves.test(s.focus)) put(`${at}: Back never returns (now ${r.place} ${r.layers})`); await open(); for (let k = 0; k < i; k++) await press('D'); } else {
           if (n > max) put(`${at}: ${n} times Back`);
           if (!r.focus) put(`${at}: the focus is lost after Back`);
           else if (r.focus !== s.focus && r.nr !== s.nr) { put(`${at}: after Back the focus is on "${r.focus.slice(0, 40)}"`); }
         }
-      } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true' && !s.fact) put(`${at} does nothing`); } else {
+      } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && !CJK.outside.test(s.focus) && s.state !== 'true' && !s.fact) put(`${at} does nothing`); } else {
         if (!a.focus && !/>media$/.test(a.place) && !(await b.js('new Promise((r) => setTimeout(() => r(__walk.look().focus), 1500))'))) put(`${at}: pressing it loses the focus`);
         if (a.state != null && a.state !== s.state && (await press('A')).layers !== inSheet) await press('B');   // put a switch back (it may ask for a PIN)
       }

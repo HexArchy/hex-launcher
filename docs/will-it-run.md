@@ -28,8 +28,15 @@ fetches it. The rules are in `anticheat.rs`:
   the whole list 18 months after its date.
 * "Does not work" needs players' reports of the same (ProtonDB `borked`). Otherwise only online play is called blocked.
 
-Before a release, renew it: download `games.json`, run `node tools/anticheat.mjs games.json <day of its last commit>`, look at the diff, run
-`cargo test -p hex-shop anticheat` and change the date in `THIRD-PARTY-NOTICES.txt` and `tools/gen-notices.ps1`.
+## Before a release: the lists of others
+
+`node tools/data.mjs` says how old they are, `node tools/data.mjs --renew` fetches them (it also changes the day in `THIRD-PARTY-NOTICES.txt` and
+`tools/gen-notices.ps1`). Look at the diff and run `cargo test -p hex-shop fit`. `tools/release-notes.mjs` warns when nobody has looked for 60 days.
+
+| List | Source, licence | What for |
+| --- | --- | --- |
+| `crates/hex-shop/src/fit/anticheat.txt` | AreWeAntiCheatYet, MIT | part of Hex, see above |
+| `crates/hex-shop/tests/fixtures/cards.txt` | [`pci.ids`](https://pci-ids.ucw.cz/), 3-clause BSD | only for a test: a name the table below cannot read fails it (give it a row, or name it in the test), newer ones are printed (`cargo test -p hex-shop every_card -- --nocapture`) |
 
 ## Extending the tables
 
@@ -47,5 +54,4 @@ false. Place a part between two neighbours by what several reviews agree on.
 4. `cargo test -p hex-shop fit` and `cargo test -p hex-shop --test requirements` (a better computer never gets a worse answer; most real
    texts are understood).
 
-A useful check now and then: run the names of the current [`pci.ids`](https://pci-ids.ucw.cz/) through `gpu::own` and look at what is
-unknown or newer. In December 2026 only the Radeon RX 9050 and the Radeon 940M/960M were newer.
+Which cards are missing says the test on the list of names (above). In December 2026 only the Radeon RX 9050 and the Radeon 940M/960M were newer.

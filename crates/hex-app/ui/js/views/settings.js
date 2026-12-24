@@ -91,7 +91,7 @@ const MOVED = { library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'] 
 
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
 const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
-const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'bigpad', 'steamentry'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
+const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'bigpad'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
 const childRows = (rows, page = '') => {
   if (!isChild()) return rows;
   const left = page ? rows.filter((r) => !(CHILD_HAS_NOT[page] || []).includes(r.key))
@@ -146,7 +146,8 @@ export function mountSettings(root) {
       await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
     stream: () => away.load(),
-    window: async () => { if (!isChild()) steamRow.load(); try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
+    links: async () => { if (!isChild()) await steamRow.load(); },
+    window: async () => { try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     data: async () => {
       sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
@@ -185,7 +186,7 @@ export function mountSettings(root) {
   onMcpChanged(() => { if (state.overlay === 'settings' && (page === 'mcp' || page === 'mcplog')) load[page](); });
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: t('ask.cancel'), run: () => {} }, { label: doLabel, run }], { title });
   const fp = createFamilyPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, confirm });
-  const steamRow = createSteamRow({ rl, rerender: () => { if (page === 'window') render(); }, confirm });
+  const steamRow = createSteamRow({ rl, rerender: () => { if (page === 'links') render(); }, confirm });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
@@ -257,7 +258,7 @@ export function mountSettings(root) {
       const links = rest.length ? [{ ...nav('links', 'set.cat.links', 'set.cat.links'), desc: rest.map((r) => r.label).join(', ') }] : [];
       return childRows([...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned([...all, ...links])]);
     },
-    links: () => settingsRows().filter((r) => !LISTED.has(pageOf(r))),
+    links: () => [...settingsRows().filter((r) => !LISTED.has(pageOf(r))), ...steamRow.rows()],
 
     launchers: () => {
       const map = new Map(state.launchers.map((l) => [l.source, l]));
@@ -278,7 +279,8 @@ export function mountSettings(root) {
       rows.push({ key: 'h-lib', kind: 'head', label: t('set.cat.library') },
         { key: 'lib-now', kind: 'action', label: t('set.lib.now'), value: scanning || state.refreshing ? t('set.lib.scanning') : '', run: rescan },
         { key: 'lib-start', kind: 'toggle', label: t('set.lib.rescan'), on: !!cfg.rescanOnStart, run: () => patchSettings({ rescanOnStart: !cfg.rescanOnStart }) },
-        ...(state.family && state.family.hidden ? [] : [{ key: 'hidden', kind: 'toggle', label: t('set.lib.hidden'), on: !!cfg.showHidden, run: () => patchSettings({ showHidden: !cfg.showHidden }) }]));   // with a PIN on them they show only in their own tab
+        ...(state.family && state.family.hidden ? [] : [{ key: 'hidden', kind: 'toggle', label: t('set.lib.hidden'), on: !!cfg.showHidden, run: () => patchSettings({ showHidden: !cfg.showHidden }) }]),
+          { key: 'outside', kind: 'toggle', label: t('set.d.outside'), desc: t('set.d.outsideHint'), on: cfg.noticeOutside, run: () => patchSettings({ noticeOutside: !cfg.noticeOutside }) });   // with a PIN on them they show only in their own tab
       rows.push({ key: 'report', kind: 'action', label: t('set.l.report'), desc: t('set.l.reportHint'), run: copyDetectionReport });
       return rows;
     },
@@ -386,7 +388,7 @@ export function mountSettings(root) {
     },
 
     language: () => [
-      ...['auto', ...LANGS.map((l) => l.id)].map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), on: (state.settings.language || 'auto') === l,
+      ...['auto', ...LANGS.map((l) => l.id)].map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), lang: l === 'auto' ? null : l, on: (state.settings.language || 'auto') === l,
         run: () => { if ((state.settings.language || 'auto') !== l) patchSettings({ language: l }).then(() => location.reload()); } })),
       { key: 'note', kind: 'info', quiet: true, label: t('set.lang.note') },
     ],
@@ -401,7 +403,6 @@ export function mountSettings(root) {
       ] : []),
       ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
       ...(feature('tray') ? [{ key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) }] : []),
-      ...steamRow.rows(),
       { key: 'h-screen', kind: 'head', label: t('set.w.screen') },
       { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
@@ -432,8 +433,8 @@ export function mountSettings(root) {
       const pm = data.padMouse;
       if (pm && pm.usable) {
         // macOS: on only with the system's permission; the row asks for it
-        rows.push({ key: 'mouse', kind: 'toggle', label: t('ctl.mouse'), desc: t(pm.allowed ? 'ctl.mouseHint' : 'ctl.mouseAsk'), on: s.padMouse && pm.allowed,
-          run: async () => { if (!pm.allowed) { await patchSettings({ padMouse: true }); await api.padMouseAsk(); } else await patchSettings({ padMouse: !s.padMouse }); data.padMouse = await askPadMouse(); render(); } });
+        rows.push(choice('mouse', 'ctl.mouse', pm.allowed ? 'ctl.mouseHint' : 'ctl.mouseAsk', s.padMouse && pm.allowed ? s.padMouseSpeed || 'standard' : 'off', ['off', 'slow', 'standard', 'fast'], (x) => t('ctl.m.' + x),
+          async (x) => { await patchSettings(x === 'off' ? { padMouse: false } : { padMouse: true, padMouseSpeed: x }); if (x !== 'off' && !pm.allowed) await api.padMouseAsk(); data.padMouse = await askPadMouse(); render(); }));
       }
       if (feature('haptics')) rows.push(choice('vib', 'set.g.vib', 'set.g.vibHint', v, ['off', 'soft', 'normal', 'strong'], (x) => t('set.g.v.' + x), (x) => { patchSettings({ vibration: x }).then(() => { if (x !== 'off') buzz('preview', true); }); }));
       rows.push({ key: 'sounds', kind: 'toggle', label: t('snd.row'), desc: t('snd.hint'), on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } });
@@ -452,7 +453,7 @@ export function mountSettings(root) {
       if (!n.items.length && lost.has('notifications')) rows.push(...pageLost('notifications', t('set.n.fail')));
       else if (!n.items.length) rows.push({ key: 'none', kind: 'info', label: t('set.n.none') });
       for (const x of n.items.slice(0, 30)) rows.push({ key: 'note-' + x.id, kind: 'action', chev: true, label: noteText(x), desc: noteAge(x), value: x.read ? '' : t('set.n.new'), run: () => openNote(x) });
-      rows.push({ key: 'about', kind: 'info', quiet: true, label: t('set.n.about') });
+      if (!n.items.length) rows.push({ key: 'about', kind: 'info', quiet: true, label: t('set.n.about') });   // a list explains itself
       return rows;
     },
 
@@ -465,11 +466,9 @@ export function mountSettings(root) {
         sync.dataRow(),
         ...(data.saves && !parts.has('saves') ? [{ key: 'saves', kind: 'toggle', label: t('set.d.saves'), desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
         ...partRow('data', 'saves', t('set.d.saves')),
-        { key: 'outside', kind: 'toggle', label: t('set.d.outside'), desc: t('set.d.outsideHint'), on: state.settings.noticeOutside, run: () => patchSettings({ noticeOutside: !state.settings.noticeOutside }) },
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
         { key: 'nav-setup', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
-        { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(rl.el('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },
-        { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(rl.el('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
+        { key: 'cache', kind: 'action', chev: true, label: t('set.d.clear'), desc: t('set.d.clearHint'), value: c ? sizeText(c.storeBytes + c.artBytes) : '', run: cacheMenu },
         ...partRow('data', 'cache', t('set.d.cacheSize')),
         { key: 'bug', kind: 'action', chev: true, label: t('bug.report'), desc: t('bug.rowHint'), value: data.busy === 'diag' ? t('set.d.working') : '',
           run: () => openMenu(rl.el('bug'), [{ label: t('bug.write'), run: () => reportBug() }, { label: t('bug.file'), run: () => exportDiag() }], { title: t('bug.report') }) },
@@ -578,6 +577,10 @@ export function mountSettings(root) {
       { label: t('set.p.wallFolder'), run: () => { api.openWallpapersFolder().catch(() => {}); toast(t('set.p.wallFolderHint')); } }];
     openMenu(rl.el('wall'), items, { title: t('set.p.wall') });
   }
+  const cacheMenu = () => {
+    const c = data.cache, row = (kind, name, bytes) => ({ label: t(name) + (c ? '  ·  ' + sizeText(bytes(c)) : ''), run: () => clearCache(kind) });
+    openMenu(rl.el('cache'), [{ label: t('ask.cancel'), run: () => {} }, row('store', 'set.d.cStore', (x) => x.storeBytes), row('art', 'set.d.cArt', (x) => x.artBytes)], { title: t('set.d.clear') });
+  };
   async function clearCache(kind) {
     try { data.cache = await api.clearCache(kind); toast(t('set.d.cleared')); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
     render();

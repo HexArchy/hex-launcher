@@ -90,7 +90,7 @@ fn look(app: &AppHandle, source: Source, games: &[String]) -> Seen {
 }
 
 fn wish(s: &hex_core::Settings) -> Wish {
-    Wish { confirm: Confirm::parse(&s.pad_confirm), dead: s.pad_dead_zone as f32 / 100.0 }
+    Wish { confirm: Confirm::parse(&s.pad_confirm), dead: s.pad_dead_zone as f32 / 100.0, speed: hands::speed(&s.pad_mouse_speed) }
 }
 
 /// One thread as long as there is a grant. A window brought forward while the last round was being put away starts the next one.

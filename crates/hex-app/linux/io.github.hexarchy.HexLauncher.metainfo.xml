@@ -14,6 +14,9 @@
   <summary xml:lang="pl">Gry ze wszystkich twoich launcherów w jednym miejscu</summary>
   <summary xml:lang="tr">Tüm başlatıcılarının oyunları tek yerde</summary>
   <summary xml:lang="uk">Ігри з усіх ваших лаунчерів в одному місці</summary>
+  <summary xml:lang="zh-CN">你所有启动器里的游戏，集中在一处</summary>
+  <summary xml:lang="ja">すべてのランチャーのゲームをひとつの場所に</summary>
+  <summary xml:lang="ko">모든 런처의 게임을 한곳에</summary>
   <developer id="io.github.hexarchy">
     <name>HexArchy</name>
   </developer>
@@ -27,6 +30,9 @@
     <p xml:lang="pl">Hex Launcher to ekran główny dla gier w stylu konsoli. Znajduje gry z launcherów na twoim komputerze i łączy je w jedną bibliotekę.</p>
     <p xml:lang="tr">Hex Launcher, konsol tarzında bir oyun ana ekranıdır. Bilgisayarındaki başlatıcıların oyunlarını bulur ve tek bir kütüphanede toplar.</p>
     <p xml:lang="uk">Hex Launcher — це головний екран для ігор у стилі консолі. Він знаходить ігри з лаунчерів на вашому комп'ютері й збирає їх в одну бібліотеку.</p>
+    <p xml:lang="zh-CN">Hex Launcher 是一个像主机一样的游戏主界面。它会找到你电脑上各个启动器里的游戏，并汇集到一个游戏库中。</p>
+    <p xml:lang="ja">Hex Launcherは、ゲーム機のような操作感のゲーム用ホーム画面です。コンピューターにあるランチャーのゲームを見つけ、ひとつのライブラリーにまとめます。</p>
+    <p xml:lang="ko">Hex Launcher는 콘솔 방식의 게임 홈 화면입니다. 컴퓨터에 있는 런처의 게임을 찾아 하나의 라이브러리로 모읍니다.</p>
     <ul>
       <li>Works with a gamepad, a keyboard and a mouse</li>
       <li xml:lang="ru">Работает с геймпада, клавиатуры и мыши</li>
@@ -37,6 +43,9 @@
       <li xml:lang="pl">Działa z kontrolerem, klawiaturą i myszą</li>
       <li xml:lang="tr">Oyun kolu, klavye ve fareyle çalışır</li>
       <li xml:lang="uk">Працює з контролером, клавіатурою й мишею</li>
+      <li xml:lang="zh-CN">支持手柄、键盘和鼠标操作</li>
+      <li xml:lang="ja">コントローラー、キーボード、マウスで操作できます</li>
+      <li xml:lang="ko">컨트롤러, 키보드, 마우스로 조작할 수 있습니다</li>
       <li>Play time, trophies, friends and a store page with prices and free games</li>
       <li xml:lang="ru">Время в играх, трофеи, друзья и магазин с ценами и бесплатными играми</li>
       <li xml:lang="de">Spielzeit, Trophäen, Freunde und ein Shop mit Preisen und Gratisspielen</li>
@@ -46,6 +55,9 @@
       <li xml:lang="pl">Czas gry, trofea, znajomi oraz sklep z cenami i darmowymi grami</li>
       <li xml:lang="tr">Oynama süresi, kupalar, arkadaşlar ve fiyatlarla ücretsiz oyunların olduğu bir mağaza</li>
       <li xml:lang="uk">Час у грі, трофеї, друзі та крамниця з цінами й безкоштовними іграми</li>
+      <li xml:lang="zh-CN">游戏时间、奖杯、好友，以及带有价格和免费游戏的商店页面</li>
+      <li xml:lang="ja">プレイ時間、トロフィー、フレンド、価格や無料ゲームがわかるストアページ</li>
+      <li xml:lang="ko">플레이 시간, 트로피, 친구, 가격과 무료 게임을 볼 수 있는 스토어 페이지</li>
       <li>Your library stays on this computer, there is no Hex account</li>
       <li xml:lang="ru">Библиотека хранится на этом компьютере, аккаунт Hex не нужен</li>
       <li xml:lang="de">Deine Bibliothek bleibt auf diesem Computer, ein Hex-Konto gibt es nicht</li>
@@ -55,6 +67,9 @@
       <li xml:lang="pl">Twoja biblioteka zostaje na tym komputerze, konto Hex nie istnieje</li>
       <li xml:lang="tr">Kütüphanen bu bilgisayarda kalır, Hex hesabı yoktur</li>
       <li xml:lang="uk">Ваша бібліотека залишається на цьому комп'ютері, облікового запису Hex немає</li>
+      <li xml:lang="zh-CN">你的游戏库只保存在这台电脑上，不需要 Hex 账户</li>
+      <li xml:lang="ja">ライブラリーはこのコンピューターに保存され、Hexのアカウントは不要です</li>
+      <li xml:lang="ko">라이브러리는 이 컴퓨터에만 저장되며 Hex 계정은 필요 없습니다</li>
     </ul>
   </description>
   <launchable type="desktop-id">Hex Launcher.desktop</launchable>
@@ -76,6 +91,9 @@
       <caption xml:lang="pl">Ekran główny</caption>
       <caption xml:lang="tr">Ana ekran</caption>
       <caption xml:lang="uk">Головний екран</caption>
+      <caption xml:lang="zh-CN">主页</caption>
+      <caption xml:lang="ja">ホーム</caption>
+      <caption xml:lang="ko">홈</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/home.png</image>
     </screenshot>
     <screenshot>
@@ -88,6 +106,9 @@
       <caption xml:lang="pl">Biblioteka</caption>
       <caption xml:lang="tr">Kütüphane</caption>
       <caption xml:lang="uk">Бібліотека</caption>
+      <caption xml:lang="zh-CN">游戏库</caption>
+      <caption xml:lang="ja">ライブラリー</caption>
+      <caption xml:lang="ko">라이브러리</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/library.png</image>
     </screenshot>
     <screenshot>
@@ -100,6 +121,9 @@
       <caption xml:lang="pl">Strona gry</caption>
       <caption xml:lang="tr">Oyun sayfası</caption>
       <caption xml:lang="uk">Сторінка гри</caption>
+      <caption xml:lang="zh-CN">游戏页面</caption>
+      <caption xml:lang="ja">ゲームページ</caption>
+      <caption xml:lang="ko">게임 페이지</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/game.png</image>
     </screenshot>
   </screenshots>

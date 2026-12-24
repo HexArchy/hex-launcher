@@ -33,7 +33,7 @@ test('what people type instead of the code', async () => {
 test('both languages of the phone page say the same things, and every text it asks for is there', async () => {
   const { ALL, setLang, span } = await import(WEB + 'texts.js');
   assert.deepEqual(Object.keys(ALL.ru), Object.keys(ALL.en));
-  for (const l of ['de', 'fr', 'es', 'pt-BR', 'pl', 'tr', 'uk']) assert.deepEqual(Object.keys((await import(WEB + `lang/${l}.js`)).default).sort(), Object.keys(ALL.en).sort(), l);
+  for (const l of ['de', 'fr', 'es', 'pt-BR', 'pl', 'tr', 'uk', 'zh-CN', 'ja', 'ko']) assert.deepEqual(Object.keys((await import(WEB + `lang/${l}.js`)).default).sort(), Object.keys(ALL.en).sort(), l);
   const page = ['app.js', 'back.js', 'note.js', 'page.js', 'queue.js', 'sent.js', 'index.html'].map((f) => fs.readFileSync(new URL(WEB + f, import.meta.url), 'utf8')).join('\n');
   for (const [, k] of page.matchAll(/data-(?:t|label|hint)="(\w+)"|\bt\('([\w.]+)'[,)]/g)) if (k) assert.ok(ALL.en[k], k);
   await setLang('en');

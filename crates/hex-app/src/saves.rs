@@ -155,6 +155,11 @@ impl Drop for Op {
     }
 }
 
+/// A copy or a restore runs now.
+pub fn working() -> bool {
+    lock(&NOW).is_some()
+}
+
 /// No game may start while save files are being replaced.
 pub fn blocks_play() -> CmdResult<()> {
     match &*lock(&NOW) {

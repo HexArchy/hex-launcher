@@ -46,6 +46,7 @@ const PALETTES = [
   ['#9a5b4b', '#2a1511'], ['#5d6f8f', '#141a26'], ['#7a8a5a', '#1c2112'], ['#6b8795', '#13232b'],
 ];
 
+/** A background carries no lettering, like the stores' own ones: the page writes its texts over it. */
 function art(w, h, i, title) {
   const [a, b] = PALETTES[i % PALETTES.length];
   const svg =
@@ -54,7 +55,7 @@ function art(w, h, i, title) {
     `<stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
     `<rect width="${w}" height="${h}" fill="url(#g)"/>` +
     `<circle cx="${w * 0.72}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.28}" fill="#fff" opacity=".10"/>` +
-    `<text x="${w * 0.08}" y="${h * 0.9}" font-family="Segoe UI, system-ui, sans-serif" font-weight="700" font-size="${Math.round(h / 12)}" fill="#fff" opacity=".85">${title.replace(/&/g, '&amp;')}</text></svg>`;
+    (w === 1920 ? '</svg>' : `<text x="${w * 0.08}" y="${h * 0.9}" font-family="Segoe UI, system-ui, sans-serif" font-weight="700" font-size="${Math.round(h / 12)}" fill="#fff" opacity=".85">${title.replace(/&/g, '&amp;')}</text></svg>`);
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
@@ -227,7 +228,7 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || 'auto', downloadArt: true, artByTitle: true, autostart: false, readAloud: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false,
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false,
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
 {

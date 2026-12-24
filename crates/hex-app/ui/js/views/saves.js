@@ -115,7 +115,7 @@ export function mountSaves(root) {
     if (tr && !tr.no) {
       rows.push({ key: 'travel', kind: 'toggle', label: t('svt.row'), on: tr.on, desc: tr.on && tr.error ? sendErr(tr.error) : t('svt.rowHint'),
         run: async () => { tr.on = !tr.on; render(); try { await api.savesSet({ id, travel: tr.on }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } });
-    } else if (tr && info.places.length) rows.push({ key: 'travel', kind: 'info', quiet: true, label: t('svt.no.' + (NO.includes(tr.no) ? tr.no : 'any'), { size: size(tr.maxBytes) }) });
+    } else if (tr && info.places.length && !(tr.no === 'cloud' && info.cloud && info.backups.length)) rows.push({ key: 'travel', kind: 'info', quiet: true, label: t('svt.no.' + (NO.includes(tr.no) ? tr.no : 'any'), { size: size(tr.maxBytes) }) });
     rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });
     for (const p of info.places) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: shortPath(p.key), desc: placeDesc(p), run: () => placeMenu(id, p) });
     if (!info.places.length) rows.push({ key: 'none', kind: 'info', label: info.expected ? t('sv.noneExpected', { path: info.expected }) : t('sv.none') });

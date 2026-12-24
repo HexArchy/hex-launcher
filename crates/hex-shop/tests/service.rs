@@ -305,7 +305,7 @@ fn catalogue_meta_front_and_offline() {
     assert_eq!(ids, [19, 21, 122, 9, 492, 1667], "curated order, only what the list has");
     assert!(m.tags.iter().all(|t| t.id != 12095), "adult tags are never offered");
     assert!(m.tags.windows(2).all(|w| w[0].name.to_lowercase() <= w[1].name.to_lowercase()));
-    assert!(s.catalog_meta("ja").is_err());
+    assert!(s.catalog_meta("xx").is_err());
     let f = s.store_front("ru", &nothing(), true).unwrap();
     assert_eq!(f.top_sellers.len(), 2, "the Prime Status upgrade (type 4) is not a game");
     assert!(f.top_sellers[0].item.free);

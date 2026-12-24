@@ -16,7 +16,7 @@ export const filterRows = (fn) => { filter = fn; };
 export function createRows(list) {
   let rows = [], fIdx = [], fi = 0, sig = '', tiles = 0, col = 0;   // tiles: how many the list starts with; col: the column to return to
   const els = new Map();   // key -> element
-  let held = null, place = null;   // the key in focus and the page it is on: rows that arrive later above it do not move the focus
+  let held = null, place = null;   // the key in focus and the page it is on: rows that arrive later above it do not move the focus. The first row of a page nobody has moved on is not held: what comes above it is the new first one
 
   const rowOf = (el) => rows.find((x) => x.key === el.dataset.key);
   const focusKeyIdx = (key) => fIdx.findIndex((x) => rows[x].key === key);
@@ -40,7 +40,9 @@ export function createRows(list) {
     el.classList.toggle('sub', !!r.sub);
     el.classList.toggle('sub2', r.sub === 2);   // a second level (Settings > Launchers > Third-party > Minecraft > ...)
     el.classList.toggle('open', !!r.open);
-    el.querySelector('.st-l').textContent = r.label || '';
+    const label = el.querySelector('.st-l');
+    label.textContent = r.label || '';
+    if (r.lang) label.lang = r.lang; else label.removeAttribute('lang');   // the label is in another language than the page
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
     const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.icon ? 'ic:' + r.icon : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
@@ -85,7 +87,7 @@ export function createRows(list) {
     render(next, { scope = '', animate = false } = {}) {
       rows = filter ? filter(next) : next;
       fIdx = rows.map((r, i) => (focusable(r) ? i : -1)).filter((i) => i >= 0);
-      const at = scope === place && held ? focusKeyIdx(held) : -1;
+      const at = scope === place && held && fi > 0 ? focusKeyIdx(held) : -1;
       place = scope;
       fi = at >= 0 ? at : Math.max(0, Math.min(fi, fIdx.length - 1));
       tiles = rows.filter((r) => r.kind === 'tile').length;

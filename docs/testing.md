@@ -110,6 +110,9 @@ Job `ui-e2e` of `.github/workflows/ci.yml` (windows-latest): selftest build, the
 differ from the developer PC the baseline was made on); on failure the report is uploaded as the `ui-report` artifact. The job is
 `continue-on-error` while the list below is not empty.
 
+Job `ui-walk` runs `tools/walk.mjs` and `tools/a11y.mjs` on ten screens each in the runner's own headless Edge, without a build, when a pull
+request touches `crates/hex-app/ui`. It is not a required check. The lists stand in the workflow: put a screen there when it is new or broke once.
+
 ### Writing UI that passes
 
 Keep focus rings inside their clipping ancestors (padding on the row, not on the tile), give text with `overflow:hidden`
