@@ -182,18 +182,10 @@ static TRAY_LANG: std::sync::Mutex<Lang> = std::sync::Mutex::new(Lang::En);
 /// Set by `set_webview_visible`, read by the background-mode supervisor.
 pub static WEBVIEW_HIDDEN: AtomicBool = AtomicBool::new(false);
 
-/// WebView2 does not notice that its host window was hidden (tray) and keeps drawing at the monitor's refresh rate.
-/// Telling the controller makes the page `hidden`, which stops frames and animation timers.
-#[allow(unsafe_code, reason = "WebView2 COM call")]
+/// The window goes to the tray or comes out of it, and the page with it (`background.rs`).
 pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
     WEBVIEW_HIDDEN.store(!visible, Ordering::SeqCst);
-    #[cfg(windows)]
-    // SAFETY: runs on the UI thread with the live WebView2 controller; SetIsVisible takes a plain bool.
-    let _ = w.with_webview(move |wv| unsafe {
-        let _ = wv.controller().SetIsVisible(visible);
-    });
-    #[cfg(not(windows))]
-    let _ = w;
+    crate::background::page_in_tray(w.app_handle(), !visible);
 }
 
 pub fn show_main(app: &AppHandle) {
@@ -482,6 +474,36 @@ pub fn before_game(app: &AppHandle, id: &str, followed: bool) {
     if followed {
         told(&format!("set for {id}"), &display_lock().begin(id, &pref));
     }
+}
+
+/// Whether the end of this game would change the screen. A display that is busy right now is not waited for.
+pub fn holds_display(id: &str) -> bool {
+    display::global(&base_root()).try_lock().is_ok_and(|c| c.holds(id))
+}
+
+/// The game is over and Hex is about to return: its screen goes back now, while the picture is still black, not eight seconds later on Home.
+/// `None`: this game holds nothing, was never seen running, or the display is busy; then its end does it as always.
+/// `then` runs after it, on the same thread.
+pub fn give_back_now(id: &str, then: impl FnOnce() + Send + 'static) -> Option<std::sync::mpsc::Receiver<()>> {
+    if !holds_display(id) {
+        return None;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let id = id.to_string();
+    std::thread::spawn(move || {
+        // asked again under the lock: its end may have been told meanwhile
+        let done = display_lock().gone_early(&id);
+        told(&format!("given back after {id}, before the return"), &done);
+        let _ = tx.send(());
+        then();
+    });
+    Some(rx)
+}
+
+/// It was not the end after all: see [`give_back_now`].
+pub fn display_came_back(app: &AppHandle, id: &str) {
+    let Some(pref) = app.state::<AppState>().display_prefs.get(id) else { return };
+    told(&format!("set again for {id}, which started itself again"), &display_lock().came_back(id, &pref));
 }
 
 /// The game ended, or its start failed.

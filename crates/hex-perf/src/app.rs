@@ -20,6 +20,8 @@ pub struct Launch<'a> {
     pub no_throttle: bool,
     /// start with the tray behaviour (HEX_TRAY): closing the window hides it
     pub tray: bool,
+    /// a real window on the main screen: only there the app moves its window and rests its page
+    pub on_screen: bool,
 }
 
 pub fn free_port() -> Res<u16> {
@@ -43,7 +45,8 @@ impl App {
             .env("HEX_NO_UPDATE", "1")
             .env("HEX_NO_SHOP", "1")
             .env("HEX_WINDOW", format!("{}x{}", l.window.0, l.window.1))
-            .env("HEX_OFFSCREEN", "1")
+            .env_remove("HEX_OFFSCREEN")
+            .envs((!l.on_screen).then_some(("HEX_OFFSCREEN", "1")))
             .env_remove("HEX_ROUTE")
             .envs(l.tray.then_some(("HEX_TRAY", "1")))
             .stdin(Stdio::null())
@@ -159,6 +162,75 @@ pub fn hide_window(pid: u32) -> Res<()> {
         Ok(())
     } else {
         Err(format!("could not hide the window: {s}").into())
+    }
+}
+
+/// Minimises the window of the process this run started, as its own button does.
+pub fn minimise_window(pid: u32) -> Res<()> {
+    let ps = format!(
+        "Add-Type -Namespace W -Name U -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool ShowWindow(System.IntPtr h, int c); [DllImport(\"user32.dll\")] public static extern bool IsIconic(System.IntPtr h);'; $h=(Get-Process -Id {pid}).MainWindowHandle; if($h -ne 0){{ [W.U]::ShowWindow($h, 6) | Out-Null; if([W.U]::IsIconic($h)){{ 'minimised' }} else {{ 'still up' }} }} else {{ 'no window' }}"
+    );
+    let out = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &ps]).stderr(Stdio::null()).output()?;
+    let s = String::from_utf8_lossy(&out.stdout);
+    if s.trim() == "minimised" {
+        Ok(())
+    } else {
+        Err(format!("could not minimise the window: {}", s.trim()).into())
+    }
+}
+
+/// A black window of another process that fills the main screen, in the place of a game. It closes with this value, or by itself after `secs`.
+pub struct Dummy(Child);
+
+const DUMMY: &str = r#"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace W -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);'
+$f = New-Object System.Windows.Forms.Form
+$f.Text = 'hex-perf dummy'; $f.BackColor = 'Black'; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.TopMost = $true
+$f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$script:n = 0; $script:told = $false
+$t = New-Object System.Windows.Forms.Timer; $t.Interval = 100
+$t.Add_Tick({
+  $script:n++
+  if (-not $script:told) {
+    if ([W.F]::GetForegroundWindow() -eq $f.Handle) { $script:told = $true; [Console]::Out.WriteLine('front'); [Console]::Out.Flush() }
+    else { [W.F]::SetForegroundWindow($f.Handle) | Out-Null }
+    if ($script:n -gt 100) { $f.Close() }
+  }
+  if ($script:n -gt [int]$args0 * 10) { $f.Close() }
+})
+$f.Add_Shown({ $t.Start() })
+[System.Windows.Forms.Application]::Run($f)
+"#;
+
+impl Dummy {
+    /// Returns when the window is in front. Windows may refuse that to a program started from behind: a click on the black window is enough.
+    pub fn open(secs: u64) -> Res<Dummy> {
+        let script = format!("$args0 = {secs}\n{DUMMY}");
+        let mut child = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Sta", "-Command", &script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let out = child.stdout.take();
+        let dummy = Dummy(child);
+        let mut line = String::new();
+        if let Some(o) = out {
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(o), &mut line)?;
+        }
+        if line.trim() == "front" {
+            Ok(dummy)
+        } else {
+            Err("the dummy window did not get to the front: start hex-perf from a console that is in front, or click on the black window".into())
+        }
+    }
+}
+
+impl Drop for Dummy {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
