@@ -222,8 +222,8 @@ export function rotationArt(game, vw = innerWidth * devicePixelRatio, vh = inner
 
 /** Device pixels for the heximg width hint, so the backend serves a copy that size instead of the original: `frac` of the window width. */
 export const devW = (frac = 1) => Math.round(innerWidth * (window.devicePixelRatio || 1) * frac);
-/** The address of a picture that fills the window. Whoever loads one ahead has to ask with the very same address. */
-export const fullSrc = (path) => imgUrl(path, devW(), Math.round(innerHeight * (window.devicePixelRatio || 1)));
+/** The address of a picture that fills the window. Whoever loads one ahead has to ask with the very same address. `w`, `h`: a window that is about to have that size. */
+export const fullSrc = (path, w = innerWidth, h = innerHeight) => imgUrl(path, devW(w / innerWidth), Math.round(h * (window.devicePixelRatio || 1)));
 /** The tiles of the Home rows are 452u wide, so their covers are asked for that much larger. */
 export const ROW_TILE = 1.5;
 /** Device pixels of a tile face (241u wide) with headroom for the focus zoom; `k` times that for art cropped to fit. */
