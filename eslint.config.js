@@ -62,7 +62,7 @@ export default [
   {
     // the public site: the demo backend staged over the interface (modules), its boot script, the page's own script,
     // and the Freedoom page shell (tools/build-site.ps1)
-    files: ["site/demo/**/*.js"],
+    files: ["site/demo/**/*.js", "site/phone/*.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.browser } },
     rules: { ...common, "no-throw-literal": "off" },
   },
