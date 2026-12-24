@@ -11,6 +11,7 @@
 use super::{by_title, no_link, read_file};
 use crate::report;
 use crate::thirdparty::{self, Os};
+use crate::util::{is_away, unseen};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -97,6 +98,9 @@ fn instances(kind: &Kind, root: &Path) -> Vec<(ScannedGame, String)> {
     let cfg = read_file(&root.join(kind.cfg), kind.cfg).unwrap_or_default();
     // relative to the data folder unless it is absolute, which `join` knows
     let base = root.join(value(&cfg, "InstanceDir").unwrap_or_else(|| "instances".into()));
+    if is_away(&base) {
+        return vec![(unseen(Source::Prism, &base), String::new())];
+    }
     let mut out = Vec::new();
     for e in std::fs::read_dir(&base).into_iter().flatten().flatten().take(MAX) {
         let dir = e.path();
@@ -248,6 +252,15 @@ mod tests {
         );
         assert_eq!((g[0].0.playtime_secs, g[0].0.last_played, g[0].0.icon.clone()), (7200, Some(1_700_000_000), Some(d.join("icons").join("fab.png"))));
         assert_eq!((g[1].0.playtime_secs, g[1].0.icon.clone()), (0, None));
+    }
+
+    #[test]
+    fn instances_on_a_missing_drive() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let d = Dir::new("prism-far");
+        d.put("prismlauncher.cfg", format!("InstanceDir={}\n", root.join("packs").to_string_lossy().replace('\\', "/")));
+        let g = instances(&KINDS[0], &d);
+        assert!(g.len() == 1 && g[0].0.native_id.is_empty() && g[0].0.install_dir == Some(root.join("packs")), "{g:?}");
     }
 
     #[test]

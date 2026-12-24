@@ -27,7 +27,7 @@ export async function joinFriend(key, gameId) {
   const c = tile.id === gameId ? tile : (tile.copies || []).find((x) => x.id === gameId);
   if (!c || !c.installed) { pageFromOverlay(tile.id); toast(t('soc.e.install'), 5000); return; }
   if (state.overlay) set({ friendsFrom: null, overlay: null });
-  await play(tile.id, null, tile.id === gameId ? null : { ...tile, id: c.id, source: c.source, installed: true }, start);
+  await play(tile.id, null, tile.id === gameId ? null : { ...tile, id: c.id, source: c.source, installed: true, away: !!c.away }, start);
 }
 
 /** The invitation the user will send. No word about the friend. */

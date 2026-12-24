@@ -73,7 +73,7 @@ pub fn active() -> bool {
 
 /// A file or folder that was looked at; returns whether it exists.
 pub fn path(what: &str, p: &Path) -> bool {
-    let exists = p.exists();
+    let exists = crate::util::there(p);
     if active() {
         push(format!("  {what}: {} [{}]", p.display(), if exists { "exists" } else { "missing" }));
     }

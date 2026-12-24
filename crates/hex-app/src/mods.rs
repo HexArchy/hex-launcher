@@ -198,7 +198,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + '
 }
 
 fn installed(state: &AppState, id: &str) -> CmdResult<Game> {
-    state.store.lock().map_err(|e| e.to_string())?.game(id).filter(|g| g.installed).ok_or_else(|| "game is not installed".to_string())
+    state.store.lock().map_err(|e| e.to_string())?.game(id).filter(|g| g.is_ready()).ok_or_else(|| "game is not installed".to_string())
 }
 
 fn is_smapi(o: &Opts) -> bool {

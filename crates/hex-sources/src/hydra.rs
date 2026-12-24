@@ -15,7 +15,7 @@
 
 use crate::reg;
 use crate::report;
-use crate::util::win_path;
+use crate::util::{in_reach, is_away, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use rusty_leveldb::{LdbIterator, Options, DB};
 use serde_json::Value;
@@ -312,14 +312,14 @@ fn classify_entry(key: &str, json: &[u8], download: Option<&Path>, exe_exists: &
     if let (Some(e), None) = (&exe, exe_ok) {
         return Err(format!("executable missing: {}", e.display()));
     }
-    match (exe_ok, download.filter(|d| d.is_dir())) {
+    match (exe_ok, download.filter(|d| kept(d))) {
         (Some(exe), _) => {
             g.install_dir = Some(exe.parent().filter(|p| !p.as_os_str().is_empty()).ok_or("executable without a folder")?.to_path_buf());
             g.exe_hint = exe.file_name().map(|n| n.to_string_lossy().into_owned());
         }
         (None, Some(dir)) => {
             // Hydra itself starts nothing before the user has picked the program there
-            g.exe_hint = if through_hydra() { None } else { guess_exe(dir) };
+            g.exe_hint = if through_hydra() || is_away(dir) { None } else { guess_exe(dir) };
             g.install_dir = Some(dir.to_path_buf());
         }
         (None, None) => {
@@ -351,7 +351,7 @@ fn games_from_rows(rows: &Rows) -> (Vec<ScannedGame>, Vec<(String, String)>) {
     let mut dropped = Vec::new();
     for (k, v) in &rows.games {
         let dl = rows.downloads.iter().find(|(dk, _)| dk == k).and_then(|(_, d)| download_folder(d, default_dir.as_deref()));
-        match classify_entry(k, v, dl.as_deref(), &|p: &Path| p.is_file()) {
+        match classify_entry(k, v, dl.as_deref(), &|p: &Path| kept(p)) {
             Ok(g) => out.push(g),
             Err(why) => {
                 let title = serde_json::from_slice::<Value>(v).ok().and_then(|x| x.get("title")?.as_str().map(str::to_string)).unwrap_or_else(|| k.clone());
@@ -395,7 +395,7 @@ impl LibrarySource for HydraSource {
                         report::dropped(t, why);
                     }
                     // the folders live outside the database: one deleted since is no longer a game
-                    return Ok(games.iter().filter(|g| g.install_dir.as_ref().is_none_or(|d| d.is_dir())).cloned().collect());
+                    return Ok(games.iter().filter(|g| g.install_dir.as_ref().is_none_or(|d| kept(d))).cloned().collect());
                 }
             }
         }
@@ -407,7 +407,8 @@ impl LibrarySource for HydraSource {
         for (t, why) in &dropped {
             report::dropped(t, why);
         }
-        if let Ok(mut c) = self.cache.lock() {
+        // a game that nobody could look at is read again when its drive is back
+        if let Some(mut c) = self.cache.lock().ok().filter(|_| out.iter().all(in_reach)) {
             *c = Some((now, out.clone(), dropped));
         }
         Ok(out)
@@ -484,6 +485,20 @@ mod tests {
             .collect();
         v.sort();
         v
+    }
+
+    #[test]
+    fn a_game_on_a_missing_drive_is_kept_and_read_again() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let dir = tmp("far");
+        let game = |exe: PathBuf| serde_json::json!({"title": "Hades", "shop": "steam", "objectId": "1", "executablePath": exe});
+        let src = HydraSource::with_dirs(vec![fixture(&dir, &[("steam:1", game(root.join("Hades").join("Hades.exe")))])]);
+        for reads in 1..=2 {
+            let games = src.scan().unwrap();
+            assert!(games.len() == 1 && games[0].install_dir == Some(root.join("Hades")), "{games:?}");
+            assert_eq!(src.reads(), reads, "not from the cache: the drive may be back");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

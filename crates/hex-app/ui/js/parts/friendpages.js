@@ -145,7 +145,7 @@ export function makeFriendPages(ui) {
       }, { key: 'session' }));
     }
     const tile = gameById(c.copy);
-    if (tile && c.installed) kids.push(ui.row(t('soc.play'), t('soc.playHint', { p: storeName(c.mine) }), () => { set({ friendsFrom: null, overlay: null }); playCopy(tile.id, { ...tile, id: c.copy, source: c.mine, installed: true }); }, { key: 'play' }));
+    if (tile && c.installed) kids.push(ui.row(t('soc.play'), t('soc.playHint', { p: storeName(c.mine) }), () => { set({ friendsFrom: null, overlay: null }); playCopy(tile.id, { ...tile, id: c.copy, source: c.mine, installed: true, away: false }); }, { key: 'play' }));
     if (c.mine === 'steam' && c.friend === 'steam') kids.push(ui.note(t('soc.overlayHint')));
     if (c.url) kids.push(ui.note(t('soc.d.src')));
     return page(kids);

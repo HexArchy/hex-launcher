@@ -40,6 +40,9 @@ pub struct GameCard {
     pub id: String,
     pub title: String,
     pub installed: bool,
+    /// Not `installed` only because its drive is not connected to the PC.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub away: bool,
     pub favorite: bool,
     pub minutes: u64,
     #[serde(skip_serializing_if = "String::is_empty")]

@@ -8,7 +8,7 @@
 use super::{add, by_title, env_dir, exe_inside, inside, no_link, open, read_json, run, safe_id};
 use crate::reg::{self, Hive};
 use crate::report;
-use crate::util::{split_args, win_path};
+use crate::util::{kept, split_args, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ fn locate(root: &Path, slug: &str, exe: &str) -> Option<(PathBuf, PathBuf)> {
     let first = parts.next().map(|c| PathBuf::from(c.as_os_str()));
     let rest = Some(parts.as_path().to_path_buf()).filter(|p| !p.as_os_str().is_empty());
     let tries = [(slug.clone(), Some(rel.clone())), (slug, rest.clone()), (first.filter(|_| rest.is_some()), rest)];
-    tries.into_iter().filter_map(|(d, r)| Some((root.join(d?), r?))).find(|(d, r)| d.join(r).is_file())
+    tries.into_iter().filter_map(|(d, r)| Some((root.join(d?), r?))).find(|(d, r)| kept(&d.join(r)))
 }
 
 /// The games of `installed.json` with the arguments of their programs.
@@ -68,7 +68,7 @@ pub fn games(list: &Value) -> Vec<(ScannedGame, Vec<String>)> {
         g.exe_hint = Some(rel.to_string_lossy().into_owned());
         let mut one = Vec::new();
         if !out.iter().any(|o| o.0.native_id == g.native_id) {
-            add(&mut one, g, &|p| p.exists());
+            add(&mut one, g, &kept);
         }
         out.extend(one.pop().map(|g| (g, args)));
     }
@@ -117,6 +117,13 @@ mod tests {
         format!(
             r#"{{"target":{{"item_data":{{"name":"Game {id}","slugged_name":"{slug}","id_key_name":"{id}"}},"game_data":{{"exe_path":"{exe}","args":{args},"cwd":null}}}},"path":{path},"playtime":77,"needsUpdate":false}}"#
         )
+    }
+
+    #[test]
+    fn a_game_on_a_missing_drive_is_kept() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let v: Value = serde_json::from_str(&format!("[{}]", entry("k1", "one", "One.exe", &serde_json::to_string(&root).unwrap(), "null"))).unwrap();
+        assert_eq!(games(&v).iter().map(|g| g.0.install_dir.clone()).collect::<Vec<_>>(), [Some(root.join("one"))]);
     }
 
     #[test]
