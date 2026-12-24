@@ -597,6 +597,8 @@ impl App {
                 let notepad = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join("notepad.exe");
                 let _ = std::process::Command::new(notepad).arg(system::log_path()).spawn();
             }
+            Effect::Download if self.preview => {}
+            Effect::Download => system::open_downloads(),
             Effect::Hide if self.preview => self.quit = Some(0),
             Effect::Hide => {
                 self.hidden = true;
