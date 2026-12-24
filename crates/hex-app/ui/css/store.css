@@ -127,7 +127,9 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .sown-row .srow-l { flex-direction: row; align-items: center; gap: calc(22 * var(--u)); flex-wrap: wrap; }
 .sck .ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); display: block; }
 .sbtn { display: block; padding: calc(14 * var(--u)) calc(44 * var(--u)); border-radius: calc(40 * var(--u)); background: #fff; color: #0a0a0a; font-weight: 600; font-size: var(--fs-ctl); }
-.schev .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); transform: rotate(-90deg); transition: transform var(--dur-fast) var(--ease-spring); }
+.srow-r.sval { flex-direction: row; align-items: center; gap: calc(20 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); }
+.schev { flex: none; width: calc(34 * var(--u)); }
+.schev .ico { display: block; width: calc(34 * var(--u)); height: calc(34 * var(--u)); transition: transform var(--dur-fast) var(--ease-spring); }
 .schev.open .ico { transform: rotate(180deg); }
 .sreg .srow-r { flex-direction: row; align-items: baseline; gap: calc(20 * var(--u)); }
 
@@ -261,7 +263,6 @@ html.reduce-motion .scard.skel * { animation: none; }
 .schart .tg { stroke: rgba(255, 255, 255, .5); stroke-width: 2; stroke-dasharray: 10 10; vector-effect: non-scaling-stroke; }
 .schart .dot { fill: #fff; }
 .schart-l { display: flex; justify-content: space-between; gap: calc(24 * var(--u)); margin-top: calc(14 * var(--u)); font-size: var(--fs-note); color: var(--text-quiet); }
-.starget .srow-l b { font-weight: 600; }
 .srow.sreq { min-height: calc(100 * var(--u)); }
 .srow.sreq b { font-weight: 400; line-height: 1.32; }
 /* the published requirements: minimum and recommended side by side */

@@ -67,6 +67,8 @@ export function mountStorePage(root) {
   const notOut = () => !!(page && page.info && page.info.comingSoon);
   const info = (text, cls = '') => h('p', { class: 'sinfo ' + cls }, text);
   const section = (heading, ...kids) => h('section', { class: 'sblock' }, heading ? h('h2', null, heading) : null, ...kids);
+  /** Arrow down: a menu, or more of this page folds open below. */
+  const chev = (on) => h('span', { class: 'schev' + (on ? ' open' : '') }, ico('chevron'));
   const chip = (text, cls = '') => h('i', { class: 'schip ' + cls }, text);
 
   function ownedBlock() {
@@ -125,12 +127,13 @@ export function mountStorePage(root) {
   // Opens the menu of ready-made target prices.
   function targetRow() {
     const t0 = page.target;
-    const money = page.steam && page.steam.price.money;
-    const hit = t0 && money && t0.currency === money.currency && money.minor <= t0.minor;
     return rowBtn('starget', [
-      h('span', { class: 'srow-l' }, h('b', null, t0 ? t('store.targetNote', { price: moneyText(t0) }) : t('store.targetSet0')), h('span', { class: 'sdim' }, hit ? t('store.targetReached') : t('store.targetHint'))),
-      h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' }, ico('chevron'))),
-    ], () => openTargetMenu({ key: page.key, title: page.title, priceNow: page.steam.price, target: t0 }, rows.find((r) => r.el.classList.contains('starget')).el));
+      h('span', { class: 'srow-l' }, h('b', null, t('store.targetTitle')), t0 ? null : h('span', { class: 'sdim' }, t('store.targetHint'))),
+      h('span', { class: 'srow-r sval' }, h('span', null, t0 ? moneyText(t0) : t('store.targetNone')), chev(false)),
+    ], () => {
+      const p = page;
+      openTargetMenu({ key: p.key, title: p.title, priceNow: p.steam.price, target: t0 }, rows.find((r) => r.el.classList.contains('starget')).el, (target) => { p.target = target; if (page === p) build(f); });
+    });
   }
 
   // Will it run here: one sentence, the published requirements behind it. Nothing when the game is installed or was played here.
@@ -138,7 +141,7 @@ export function mountStorePage(root) {
     if (!hw) return null;
     const full = fitDetails(hw), text = h('b', null, withCloud(fitText(hw), hw));
     const row = full
-      ? rowBtn('sreq', [h('span', { class: 'srow-l' }, text), h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' + (hwOpen ? ' open' : '') }, ico('chevron')))], () => { hwOpen = !hwOpen; build(f); if (hwOpen) showSection(); })
+      ? rowBtn('sreq', [h('span', { class: 'srow-l' }, text), h('span', { class: 'srow-r' }, chev(hwOpen))], () => { hwOpen = !hwOpen; build(f); if (hwOpen) showSection(); })
       : h('p', { class: 'sinfo' }, text);
     return section(fitTitle(), row, hwOpen ? full : null);
   }

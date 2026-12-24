@@ -186,8 +186,8 @@ export async function importProfileLink() {
 }
 
 const TARGET_CUTS = [10, 25, 40, 50];
-/** Menu of ready-made targets (a cut below today's price) so a gamepad needs no typing. */
-export function openTargetMenu(item, anchor, opts) {
+/** Menu of ready-made targets (a cut below today's price) so a gamepad needs no typing. `onset(target)` gets the new one as Money, or null when it was taken away. */
+export function openTargetMenu(item, anchor, onset = () => {}) {
   const now = (item.priceNow || item.price || {}).money;
   const rows = [];
   if (now && now.minor > 0) {
@@ -196,29 +196,31 @@ export function openTargetMenu(item, anchor, opts) {
       const minor = Math.max(100, Math.round(now.minor * (100 - cut) / 100 / 100) * 100);
       if (minor >= now.minor || seen.has(minor)) continue;
       seen.add(minor);
-      rows.push({ label: t('store.targetCut', { price: moneyText({ minor, currency: now.currency }), n: cut }), run: () => setTarget(item, minor) });
+      rows.push({ label: t('store.targetCut', { price: moneyText({ minor, currency: now.currency }), n: cut }), run: () => setTarget(item, minor, onset) });
     }
   }
-  if ((now && now.minor > 0) || item.target) rows.push({ label: t('store.targetCustom'), run: () => customTarget(item, (now && now.currency) || 'RUB') });
-  if (item.target) rows.push({ label: t('store.targetClear'), run: () => setTarget(item, null) });
+  if ((now && now.minor > 0) || item.target) rows.push({ label: t('store.targetCustom'), run: () => customTarget(item, (now && now.currency) || 'RUB', onset) });
+  if (item.target) rows.push({ label: t('store.targetClear'), run: () => setTarget(item, null, onset) });
   if (!rows.length) { toast(t('store.targetNoPrice')); return; }
-  openMenu(anchor || null, rows, { ...(opts || {}), title: t('store.targetTitle') });
+  openMenu(anchor || null, rows, { title: t('store.targetTitle') });
 }
 
-async function customTarget(item, cur) {
-  const raw = await askText({ title: t('store.priceTitle'), hint: t('store.priceHint', { cur: cur === 'RUB' ? '₽' : cur }), placeholder: '500', okLabel: t('store.priceOk'), kind: 'number', maxLength: 9 });
+async function customTarget(item, cur, onset) {
+  const raw = await askText({ title: t('store.targetTitle'), hint: t('store.priceHint', { cur: cur === 'RUB' ? '₽' : cur }), placeholder: '500', okLabel: t('store.priceOk'), kind: 'number', maxLength: 9 });
   if (!raw) return;
   if (!/^\d*[.,]?\d*$/.test(raw.trim())) { toast(t('store.priceBad')); return; }
   const v = parseFloat(raw.replace(',', '.'));
   if (!(v > 0) || v > 1e6) { toast(t('store.priceBad')); return; }
-  setTarget(item, Math.max(100, Math.round(v * 100)));
+  setTarget(item, Math.max(100, Math.round(v * 100)), onset);
 }
 
-export async function setTarget(item, minor) {
-  try { await api.shopWishlistTarget(item.key, minor); } catch (e) { console.error(e); toast(t('toast.saveFail')); return false; }
-  toast(minor == null ? t('store.targetCleared') : t('store.targetSet', { price: moneyText({ minor, currency: ((item.priceNow || item.price || {}).money || {}).currency || 'RUB' }) }));
+async function setTarget(item, minor, onset) {
+  let kept;
+  try { kept = await api.shopWishlistTarget(item.key, minor); } catch (e) { console.error(e); toast(t('toast.saveFail')); return; }
+  const target = minor == null ? null : kept || { minor, currency: ((item.priceNow || item.price || {}).money || {}).currency || 'RUB' };
+  toast(target ? t('store.targetSet', { price: moneyText(target) }) : t('store.targetCleared'));
   loadStore();
-  return true;
+  onset(target);
 }
 
 /** Store url for a steam:, gog: or epic: key, or null. */

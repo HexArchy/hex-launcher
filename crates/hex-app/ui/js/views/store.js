@@ -87,7 +87,7 @@ export function mountStore(root) {
     if (item.freeNow && !owned) rows.push({ label: t('store.takeFree'), run: () => openExternal(item.freeNow.url) });
     if (steam && (!owned || onWishlist)) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist, { target: item.target, onback: () => { item.inWishlist = true; } }); } });
     if (onWishlist && !owned) {
-      rows.push({ label: item.target ? t('store.targetChange', { price: moneyText(item.target) }) : t('store.targetSet0'), run: () => openTargetMenu(item, cur() && cur().el) });
+      rows.push({ label: item.target ? t('store.targetNote', { price: moneyText(item.target) }) : t('store.targetSet0'), run: () => openTargetMenu(item, cur() && cur().el) });
     }
     const u = storeUrl(item.key);
     if (u) rows.push({ label: t('store.menu.web'), run: () => openExternal(u) });
