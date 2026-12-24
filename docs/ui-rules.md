@@ -18,14 +18,50 @@ The owner's rules for every screen. The e2e checks (`docs/testing.md`) enforce s
 - Art always fills its tile (crop around the logo or the most detailed part). No blurred side bars or letterboxing inside tiles; the only exception is a wide header in a portrait tile.
 - Nothing may be cut by a scroll or overflow container: every `overflow: hidden/auto` area keeps inner padding of at least the focus ring plus the focus scale.
 
+## The grid
+
+One place and one size for one role, in units of the 2560x1440 canvas. The variables are at the top of `css/base.css`; a screen uses them and has no numbers of its own.
+
+| Role | Place and size |
+|---|---|
+| Side margin | 230 (`--side`): title, tabs, rows, first tile; back button at 110 |
+| Top line | middle at 85 (`--head-mid`): back, title, buttons at the right, top bar; second line of a title (`.st-sub`) from 123 |
+| Tabs, list | tabs from 176, a list from 190 |
+| Title | `--fs-title` 60, weight 400; the name of a game `--fs-name` 64; the one question of a whole screen `--fs-big` 80 |
+| Heading | `--fs-head` 48/600: a dialog, an empty page, a number that counts |
+| Row, section | `--fs-row` 38: name of a row 500, name of a section 600, main button |
+| Control | `--fs-ctl` 34: buttons 600, values 400, rows of menus, panels and half-width lists |
+| Text, note | `--fs-text` 30 to read, `--fs-note` 28 for a second line; the name of a group of rows is a note in capitals |
+| White | names #fff, on pictures `--text-soft`, values `--text-dim`, notes `--text-quiet` |
+| Heights | row 104 at least (`--h-row`), button 84 (`--h-btn`), main button and what stands beside it 94, round button 96 |
+| Corners | small picture 20 (`--r-pic`), row, card and field 26 (`--r-plate`), dialog and menu 36 (`--r-box`), a pill half its height |
+| Side panel | 960 wide (`--w-panel`), title on the top line |
+
+The right edge of a row says what it does (`js/parts/rows.js`), and the values before it end at one line:
+
+| Row | Right edge | In code |
+|---|---|---|
+| switch | the switch | `kind: 'toggle'` |
+| choice: a menu or a field | arrow down | `kind: 'action', chev: true` |
+| opens a page | arrow to the right | `kind: 'nav'` |
+| acts at once | nothing | `kind: 'action'` |
+| takes something away, after a question | bin | `danger: true` |
+| asks for the PIN first | lock | `locked: true` |
+| only tells | nothing, a lighter name | `kind: 'item'` |
+
+Dialogs have their buttons at the right, the main one first and Cancel last. A question in a menu has Cancel first; the focus is on the harmless answer.
+
+Check: `node tools/align.mjs --quick` after a change of css, without `--quick` for every route at four sizes (`--shots=<dir>` keeps pictures). It fails on whatever is off this grid;
+what may differ is in `TOLERATED` with its reason. `tests/js/grid.test.mjs` (in `npm test`) looks for sizes, whites and corners of one's own in the css.
+
 ## Larger text and higher contrast
 
 Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. A screen follows both when:
 
-- `font-size` under 60u is `calc(N * var(--ut))`, not `--u`; the same for a `line-height` or `height` given in units that has to follow the text. Titles of 60u and more, tiles, icons and margins stay in `--u`.
+- `font-size` under 60u comes from the table above (they follow `--ut`), a number of its own is `calc(N * var(--ut))`, not `--u`; the same for a `line-height` or `height` given in units that has to follow the text. Titles of 60u and more, tiles, icons and margins stay in `--u`.
 - A box that holds text has `min-height` or room for 125 %; a row of text and controls may wrap or shorten its longest part with an ellipsis. A list scrolls, a screen without a scroll area leaves about 15 % of its height free.
 - A row height known to JS is computed with `textScale()` (`js/scale.js`, like `tileRowU()` in `vgrid.js`) and measured again on `resize`, which both settings of size fire.
-- Secondary text is `var(--text-dim)` or `rgba(255, 255, 255, max(.72, var(--dim)))`, never dimmed with `opacity`. Text on a picture stands on a scrim or a plate that `css/access.css` can make denser (`html.hc`). Text that cuts itself with an ellipsis cuts its wide shadow too, a grey box on bright art: give it room as in `css/base.css`.
+- Secondary text is `var(--text-dim)` or `var(--text-quiet)`, never dimmed with `opacity`. Text on a picture stands on a scrim or a plate that `css/access.css` can make denser (`html.hc`). Text that cuts itself with an ellipsis cuts its wide shadow too, a grey box on bright art: give it room as in `css/base.css`.
 - What has to give way only at the larger sizes goes to `css/access.css` under `.big-text`.
 
 Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` reports what gets cut, overlaps, stays small or falls under 4.5:1 compared with the standard size. Add the route to the list in that file.
