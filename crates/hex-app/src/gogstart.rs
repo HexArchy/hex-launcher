@@ -1,34 +1,53 @@
-//! A GOG game starts through GOG Galaxy when Galaxy is on this PC, so that its cloud saves, achievements and play time work like after
-//! Play in Galaxy. The call is the one of Galaxy's own desktop icons and of Playnite's GOG plugin; GOG does not document it and Hex has
-//! never been tried with a real Galaxy. The game's own program is therefore the second try, started once and only when nothing of the
-//! game runs and Galaxy does not ask the user anything. When Galaxy did not bring a game up, the rest of this run starts GOG games directly.
+//! GOG games and GOG Galaxy: a start through Galaxy, for those who switched it on (`gogGalaxy`, off by default), and the look after an
+//! install Galaxy was asked for. Both calls are those of Galaxy's own desktop icons and of Playnite's GOG plugin; GOG documents neither
+//! and Hex has never been tried with a real Galaxy, so each of them has a way out.
 //!
-//! The game is found by its folder either way (`hex_store::launch`), so play time and "Back to game" do not care who started it.
-//! A game with launch options of its own (arguments, another program, mods) is always started directly: Galaxy takes none.
+//! **Start.** Without the switch the game's own program is started. With it Galaxy starts the game and syncs its saves before and after.
+//! Galaxy may still be fetching them when no game is there yet, and a game started next to it would play on the old ones: Hex therefore
+//! never starts the game by itself then. It says that Galaxy has not started the game and the user chooses (`play_direct`, or waiting on).
+//! The game is found by its folder either way (`hex_store::launch`). One with launch options of its own (arguments, another program,
+//! mods) is always started directly: Galaxy takes none.
+//!
+//! **Install.** Shows Galaxy nothing after the call, its page of the game is opened, the documented link.
 
+use crate::commands::CmdResult;
+use crate::state::AppState;
 use hex_core::{Game, LaunchCmd, Source};
 use hex_store::launch::LaunchService;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
-
-/// Galaxy did not start a game in this run of Hex.
-static NO_ANSWER: AtomicBool = AtomicBool::new(false);
+use tauri::{AppHandle, Manager, State};
 
 const LOOK: Duration = Duration::from_secs(2);
 /// A Galaxy that was up answers fast, but may fetch the cloud save first.
 const PATIENCE: Duration = Duration::from_secs(40);
 /// The same with a Galaxy that has to start.
 const PATIENCE_COLD: Duration = Duration::from_secs(60);
-/// The client is gone or never came up: nothing is left that could start the game as well.
+/// A window of Galaxy came up: the user is busy there.
+const PATIENCE_WINDOW: Duration = Duration::from_secs(120);
+/// The client is gone or never came up.
 const GONE: Duration = Duration::from_secs(15);
 
-/// The start through Galaxy, `None`: start the game's own program as before.
-pub fn through_galaxy(game: &Game, own_options: bool) -> Option<LaunchCmd> {
-    if game.source != Source::Gog || own_options || NO_ANSWER.load(Ordering::Relaxed) {
+/// The game the user is asked about, and its own start.
+static ASKED: Mutex<Option<(String, LaunchCmd)>> = Mutex::new(None);
+
+fn asked() -> std::sync::MutexGuard<'static, Option<(String, LaunchCmd)>> {
+    ASKED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The start through Galaxy, `None`: start the game's own program.
+pub fn through_galaxy(game: &Game, wanted: bool, own_options: bool) -> Option<LaunchCmd> {
+    if game.source != Source::Gog || !wanted || own_options {
         return None;
     }
-    hex_sources::gog::GogSource::galaxy_start(game.native_id(), game.install_dir.as_deref()?)
+    can(game)
+}
+
+/// Galaxy is here and could start this game.
+pub fn can(game: &Game) -> Option<LaunchCmd> {
+    let dir = game.install_dir.as_deref().filter(|_| game.source == Source::Gog)?;
+    hex_sources::gog::GogSource::galaxy_start(game.native_id(), dir)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,7 +57,8 @@ enum Next {
     Up,
     /// The user stopped waiting, or the launch is over.
     Over,
-    Direct,
+    /// The user decides.
+    Ask,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -50,19 +70,25 @@ struct Look {
     /// Something of the game runs, its pre-launcher counts.
     game: bool,
     /// A window of Galaxy that was not there before the start: a sign-in, a question, an update.
-    asks: bool,
+    window: bool,
     client: bool,
 }
 
 fn next(l: Look) -> Next {
+    let patience = match l {
+        Look { client: false, .. } => GONE,
+        Look { window: true, .. } => PATIENCE_WINDOW,
+        Look { cold: true, .. } => PATIENCE_COLD,
+        _ => PATIENCE,
+    };
     if l.game {
         Next::Up
     } else if !l.active {
         Next::Over
-    } else if l.client && (l.asks || l.waited < if l.cold { PATIENCE_COLD } else { PATIENCE }) || l.waited < GONE {
+    } else if l.waited < patience {
         Next::Wait
     } else {
-        Next::Direct
+        Next::Ask
     }
 }
 
@@ -70,8 +96,13 @@ pub fn galaxy_up(launch: &LaunchService) -> bool {
     launch.program_running(hex_sources::gog::GALAXY)
 }
 
+fn game_there(launch: &LaunchService, id: &str) -> bool {
+    !launch.game_pids(id).is_empty() || !launch.prelauncher_pids(id).is_empty()
+}
+
 /// Watches a start through Galaxy. `before`: Galaxy's windows from before it, `cold`: Galaxy was not running.
-pub fn second_try(launch: Arc<LaunchService>, id: String, direct: LaunchCmd, before: Vec<u64>, cold: bool) {
+pub fn watch(app: AppHandle, launch: Arc<LaunchService>, id: String, direct: LaunchCmd, before: Vec<u64>, cold: bool) {
+    *asked() = None;
     let _ = std::thread::Builder::new().name("hex-gog-start".into()).spawn(move || {
         let from = Instant::now();
         loop {
@@ -81,26 +112,17 @@ pub fn second_try(launch: Arc<LaunchService>, id: String, direct: LaunchCmd, bef
                 waited: from.elapsed(),
                 cold,
                 active,
-                game: active && (!launch.game_pids(&id).is_empty() || !launch.prelauncher_pids(&id).is_empty()),
-                asks: crate::prompts::open_windows(Source::Gog).iter().any(|w| !before.contains(w)),
+                game: active && game_there(&launch, &id),
+                window: crate::prompts::open_windows(Source::Gog).iter().any(|w| !before.contains(w)),
                 client: galaxy_up(&launch),
             };
             match next(l) {
                 Next::Wait => continue,
-                Next::Up => return,
-                Next::Over => {
-                    // given up while Galaxy had its time: the next press does not go the same way
-                    NO_ANSWER.fetch_or(l.waited >= GONE, Ordering::Relaxed);
-                    return;
-                }
-                Next::Direct => {
-                    NO_ANSWER.store(true, Ordering::Relaxed);
-                    let r = launch.run_untracked(&direct);
-                    crate::diag::note(&format!(
-                        "play {id}: GOG Galaxy did not start it in {} s, its own program instead -> {}",
-                        l.waited.as_secs(),
-                        r.map(|()| "started".to_string()).unwrap_or_else(|e| format!("failed: {e}"))
-                    ));
+                Next::Up | Next::Over => return,
+                Next::Ask => {
+                    crate::diag::note(&format!("play {id}: GOG Galaxy has not started it in {} s, the user is asked", l.waited.as_secs()));
+                    *asked() = Some((id.clone(), direct));
+                    crate::stage::emit(&app, &id, "late", "");
                     return;
                 }
             }
@@ -108,43 +130,137 @@ pub fn second_try(launch: Arc<LaunchService>, id: String, direct: LaunchCmd, bef
     });
 }
 
+/// "Start without Galaxy": the game's own program, once, for the launch the user was asked about.
+#[tauri::command(async)]
+pub fn play_direct(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    crate::family::may_start(&id)?;
+    crate::saves::blocks_play()?;
+    let direct = {
+        let mut a = asked();
+        a.take_if(|(of, _)| *of == id).ok_or("nobody was asked about this game")?.1
+    };
+    if game_there(&state.launch, &id) {
+        return Err("the game is already running".into());
+    }
+    if !state.launch.is_active(&id) {
+        return Err("the launch is over".into());
+    }
+    let r = state.launch.run_untracked(&direct).map_err(|e| e.to_string());
+    crate::diag::note(&format!("play {id}: without GOG Galaxy -> {}", r.as_ref().err().map_or("started", String::as_str)));
+    r
+}
+
+/// How long nothing may be seen of an install before the game's page is opened; a Galaxy that has to start needs longer for its window.
+const INSTALL: Duration = Duration::from_secs(10);
+const INSTALL_COLD: Duration = Duration::from_secs(25);
+/// The newest install asked for: an older one opens nothing any more.
+static INSTALLS: AtomicU64 = AtomicU64::new(0);
+
+/// Open the game's page now? `None`: not needed any more.
+fn page_now(waited: Duration, cold: bool, answered: bool) -> Option<bool> {
+    (!answered).then_some(waited >= if cold { INSTALL_COLD } else { INSTALL })
+}
+
+/// An install Galaxy is about to be asked for: made before the command goes out, `follow` after it.
+pub struct Install {
+    id: String,
+    page: LaunchCmd,
+    before: Vec<u64>,
+    cold: bool,
+}
+
+impl Install {
+    /// `None`: another store, or the command is the page already.
+    pub fn new(app: &AppHandle, game: &Game, cmd: &LaunchCmd) -> Option<Install> {
+        if game.source != Source::Gog || !matches!(cmd, LaunchCmd::Exe { .. }) || !crate::prompts::sees_windows() {
+            return None;
+        }
+        let page = hex_sources::gog::GogSource::page_cmd(game.native_id())?;
+        let cold = !galaxy_up(&app.state::<AppState>().launch);
+        Some(Install { id: game.id.clone(), page, before: crate::prompts::open_windows(Source::Gog), cold })
+    }
+
+    pub fn follow(self, app: &AppHandle) {
+        let (app, mine) = (app.clone(), INSTALLS.fetch_add(1, Ordering::SeqCst) + 1);
+        let _ = std::thread::Builder::new().name("hex-gog-install".into()).spawn(move || {
+            let from = Instant::now();
+            loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let st = app.state::<AppState>();
+                // in front counts too: the dialog may be part of a window that was open already
+                let window = crate::prompts::in_front(Source::Gog) || crate::prompts::open_windows(Source::Gog).iter().any(|w| !self.before.contains(w));
+                let there = crate::prompts::is_working(&self.id) || st.store.lock().is_ok_and(|s| s.game(&self.id).is_some_and(|g| g.installed));
+                let answered = window || there || st.launch.any_active() || INSTALLS.load(Ordering::SeqCst) != mine;
+                match page_now(from.elapsed(), self.cold, answered) {
+                    None => return,
+                    Some(false) => continue,
+                    Some(true) => {
+                        let r = st.launch.run_untracked(&self.page);
+                        crate::diag::note(&format!(
+                            "install {}: nothing seen of GOG Galaxy, its page instead -> {}",
+                            self.id,
+                            if r.is_ok() { "sent" } else { "failed" }
+                        ));
+                        return;
+                    }
+                }
+            }
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn look(secs: u64) -> Look {
-        Look { waited: Duration::from_secs(secs), cold: false, active: true, game: false, asks: false, client: true }
+        Look { waited: Duration::from_secs(secs), cold: false, active: true, game: false, window: false, client: true }
     }
 
     #[test]
-    fn never_both_starts() {
+    fn nobody_is_asked_when_the_game_is_there_or_the_launch_is_over() {
         for secs in [2, 30, 39, 41, 61, 290] {
             assert_eq!(next(Look { game: true, ..look(secs) }), Next::Up, "{secs}: the game or its pre-launcher runs");
             assert_eq!(next(Look { game: true, client: false, ..look(secs) }), Next::Up);
             assert_eq!(next(Look { active: false, ..look(secs) }), Next::Over, "{secs}: the user stopped waiting");
-            assert_eq!(next(Look { asks: true, ..look(secs) }), Next::Wait, "{secs}: Galaxy asks the user");
         }
     }
 
     #[test]
-    fn the_games_own_program_is_the_second_try() {
+    fn the_user_decides_after_the_wait() {
         assert_eq!(next(look(38)), Next::Wait);
-        assert_eq!(next(look(42)), Next::Direct);
+        assert_eq!(next(look(42)), Next::Ask);
         assert_eq!(next(Look { cold: true, ..look(42) }), Next::Wait, "Galaxy is still starting");
-        assert_eq!(next(Look { cold: true, ..look(62) }), Next::Direct);
+        assert_eq!(next(Look { cold: true, ..look(62) }), Next::Ask);
+        assert_eq!(next(Look { window: true, ..look(62) }), Next::Wait, "the user is busy in Galaxy");
+        assert_eq!(next(Look { window: true, ..look(122) }), Next::Ask, "a main window that stays says nothing");
         assert_eq!(next(Look { client: false, ..look(6) }), Next::Wait, "it may still come up");
-        assert_eq!(next(Look { client: false, cold: true, ..look(16) }), Next::Direct, "no Galaxy: nothing else could start the game");
-        assert_eq!(next(Look { client: false, asks: true, ..look(16) }), Next::Direct);
+        assert_eq!(next(Look { client: false, cold: true, ..look(16) }), Next::Ask, "no Galaxy: nothing else could start the game");
     }
 
     #[test]
-    fn own_options_and_other_stores_start_as_before() {
+    fn only_with_the_switch_and_only_without_own_options() {
         let game = |s| {
             let mut g = hex_core::ScannedGame::new(s, "1207658924", "G", true);
             g.install_dir = Some(std::env::temp_dir());
             Game::merge(g, &hex_core::UserState::default())
         };
-        assert_eq!(through_galaxy(&game(Source::Gog), true), None);
-        assert_eq!(through_galaxy(&game(Source::Steam), false), None);
+        assert!(!hex_core::Settings::default().gog_galaxy, "off until the user wants it");
+        assert_eq!(through_galaxy(&game(Source::Gog), false, false), None);
+        assert_eq!(through_galaxy(&game(Source::Gog), true, true), None);
+        assert_eq!(through_galaxy(&game(Source::Steam), true, false), None);
+        assert_eq!(can(&game(Source::Steam)), None);
+    }
+
+    #[test]
+    fn the_page_opens_only_when_nothing_was_seen() {
+        let s = Duration::from_secs;
+        assert_eq!(page_now(s(9), false, false), Some(false));
+        assert_eq!(page_now(s(10), false, false), Some(true));
+        assert_eq!(page_now(s(10), true, false), Some(false), "Galaxy is still starting");
+        assert_eq!(page_now(s(25), true, false), Some(true));
+        for waited in [1, 10, 60] {
+            assert_eq!(page_now(s(waited), false, true), None, "a window or a download was seen");
+        }
     }
 }

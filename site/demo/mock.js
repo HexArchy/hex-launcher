@@ -358,13 +358,13 @@ delete own.pathOf;
 Object.assign(own, makeDemoShop({ games, emit, NOW }));
 
 /** Answered by the launcher's own mock on purpose: neutral answers without anybody's data. */
-export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close', 'full_screen_displays'];
+export const CORE = ['redeem_open', 'prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close', 'full_screen_displays'];
 /** The way to these is hidden in the demo (feature switches in pc.js, `visibleRows`, nothing signed in, no add-ons). */
 export const HIDDEN = [
   // the demo does not update itself
   'update_answer',
   // no store ever asks anything here
-  'prompt_show', 'prompt_dismiss', 'pad_mouse_ask', 'stage_show', 'itch_licence', 'itch_licence_answer',
+  'prompt_show', 'prompt_dismiss', 'pad_mouse_ask', 'stage_show', 'play_direct', 'itch_licence', 'itch_licence_answer',
   // no add-ons in the demo: no pages, no themes, no stores of their own
   'addons_look', 'addons_set_looks', 'addons_update', 'addons_update_result', 'addons_catalog', 'addons_catalog_open', 'addons_catalog_install', 'addons_dev_key', 'addons_dev_key_create',
   'addons_add_exe_root', 'addons_call', 'addons_clear_override', 'addons_dev_check', 'addons_dev_create', 'addons_dev_link', 'addons_dev_log', 'addons_dev_log_clear',

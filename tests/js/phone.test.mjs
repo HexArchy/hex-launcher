@@ -138,6 +138,8 @@ test('text goes only into the field it was typed for', async () => {
   assert.deepEqual([b.value, a.sent.slice(1)], ['', ['keydownEnter', 'keyupEnter']]);
   document.activeElement = { ...input('hunter2'), type: 'password' };
   assert.equal(look().field.value, '');
+  document.activeElement = input('AB1CD-EF2GH-IJ3KL');
+  assert.equal(look().field.value, '', 'the key of a game stays on the PC');
   document.activeElement = { tagName: 'BUTTON' };
   assert.equal(look().field, null);
 });

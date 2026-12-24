@@ -40,6 +40,11 @@ impl GogSource {
         Self::galaxy_exe().map(|exe| LaunchCmd::exe(exe.to_string_lossy(), args))
     }
 
+    /// The game's page in Galaxy.
+    pub fn page_cmd(id: &str) -> Option<LaunchCmd> {
+        Self::is_id(id).then(|| LaunchCmd::uri(format!("goggalaxy://openGameView/{id}")))
+    }
+
     /// The game's own uninstaller (Inno Setup, both Galaxy and the offline installers put it there), started the way Explorer does,
     /// so Windows asks for the rights it needs. It asks the user itself.
     pub fn uninstall_cmd(id: &str) -> Option<LaunchCmd> {
@@ -279,7 +284,7 @@ impl LibrarySource for GogSource {
             return Ok(LaunchCmd::exe(exe.to_string_lossy(), install_args(id)));
         }
         match crate::util::client_app(hex_platform::StoreId::Gog) {
-            Some(_) => Ok(LaunchCmd::uri(format!("goggalaxy://openGameView/{id}"))),
+            Some(_) => Self::page_cmd(id).ok_or(SourceError::NotInstalled),
             None => Err(SourceError::Unsupported("no GOG Galaxy".into())),
         }
     }
@@ -314,7 +319,7 @@ mod tests {
     fn only_a_product_id_reaches_galaxy() {
         assert!(GogSource::is_id("1207658924"));
         for bad in ["", "12a", "1 /command=shutdown", "-1", "123456789012345678901"] {
-            assert!(!GogSource::is_id(bad), "{bad}");
+            assert!(!GogSource::is_id(bad) && GogSource::page_cmd(bad).is_none(), "{bad}");
         }
         assert_eq!(install_args("1207658924"), ["/gameId=1207658924", "/command=installGame"]);
         let dir = Path::new(r"D:\GOG Games\Witcher 3\");

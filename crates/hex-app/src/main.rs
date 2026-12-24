@@ -54,6 +54,7 @@ mod profiles;
 mod prompts;
 mod proton;
 mod pulse;
+mod redeem;
 mod riotinfo;
 mod saves;
 mod scrub;
@@ -84,6 +85,7 @@ mod trophies;
 mod updater;
 mod vibepollo;
 mod wake;
+mod wakeup;
 mod webview_block;
 mod webview_policy;
 mod webview_rt;
@@ -578,6 +580,7 @@ fn main() {
             commands::get_library,
             commands::refresh,
             commands::play,
+            gogstart::play_direct,
             commands::install,
             commands::open_launcher,
             commands::open_folder,
@@ -644,6 +647,7 @@ fn main() {
             shop::shop_get_settings,
             shop::shop_set_settings,
             shop::shop_open_external,
+            redeem::redeem_open,
             shop::shop_mark_seen,
             shop::shop_catalog,
             shop::shop_catalog_meta,

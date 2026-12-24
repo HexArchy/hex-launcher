@@ -174,8 +174,8 @@ pub(crate) fn source_of(state: &AppState, s: Source) -> CmdResult<&dyn hex_core:
 }
 
 #[tauri::command(async)]
-pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    play_impl(&state, &id)
+pub fn play(app: AppHandle, id: String) -> CmdResult<()> {
+    play_impl(&app, &id)
 }
 
 /// How the store of a game starts it, before the user's own options.
@@ -192,7 +192,8 @@ fn out_of_reach(game: &hex_core::Game) -> bool {
     game.away && game.install_dir.as_deref().is_none_or(hex_platform::drives::is_away)
 }
 
-pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
+pub(crate) fn play_impl(app: &AppHandle, id: &str) -> CmdResult<()> {
+    let state = &*app.state::<AppState>();
     crate::family::may_start(id)?;
     crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
@@ -215,8 +216,9 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     if game.source == Source::Itch {
         cmd = crate::itch::prepare_launch(state, &game, cmd, opts.as_ref().is_some_and(|o| !o.args.trim().is_empty()))?;
     }
-    // GOG: through Galaxy when it is there, the game's own program stays at hand
-    let mut gog_direct = crate::gogstart::through_galaxy(&game, opts.is_some()).map(|galaxy| std::mem::replace(&mut cmd, galaxy));
+    // GOG: through Galaxy only when the user switched that on, the game's own program stays at hand
+    let gog_wanted = game.source == Source::Gog && state.store.lock().map_err(err)?.settings().gog_galaxy;
+    let mut gog_direct = crate::gogstart::through_galaxy(&game, gog_wanted, opts.is_some()).map(|galaxy| std::mem::replace(&mut cmd, galaxy));
     let gog_before = gog_direct.is_some().then(|| (crate::prompts::open_windows(Source::Gog), !crate::gogstart::galaxy_up(&state.launch)));
     let described = describe_launch(game.source, &cmd);
     let with_opts = opts.is_some();
@@ -237,15 +239,18 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     let bnet_cold = game.source == Source::BattleNet
         && matches!(cmd, hex_core::LaunchCmd::Exe { .. })
         && !state.launch.program_running(hex_sources::battlenet::client_process());
+    // a client that is not up yet starts in the tray first
+    crate::wakeup::before(state, &game, &cmd)?;
     let riot_was_running = riot_native.is_some() && hex_sources::riot::client_running();
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
     // a store may start the game through another client, which runs the copy it has installed itself (EA games on Epic and Steam)
     let also: Vec<std::path::PathBuf> =
         state.store.lock().map_err(err)?.copies(&game.id).into_iter().filter(|c| c.id != game.id && c.is_ready()).filter_map(|c| c.install_dir).collect();
     let mut out = state.launch.play_with(&game, &cmd, &also);
-    // taken only here: after a good start through Galaxy it is the second try
-    if let (Err(hex_store::launch::LaunchError::Start(e)), Some(direct)) = (&out, gog_direct.take_if(|_| out.is_err())) {
-        // Galaxy itself could not be started
+    // Galaxy itself could not be started and does not run: nothing of it can be at the saves
+    if let (Err(hex_store::launch::LaunchError::Start(e)), Some(direct)) =
+        (&out, gog_direct.take_if(|_| out.is_err() && !crate::gogstart::galaxy_up(&state.launch)))
+    {
         crate::diag::note(&format!("play {}: GOG Galaxy: {e}", game.id));
         cmd = direct;
         out = state.launch.play_with(&game, &cmd, &also);
@@ -264,7 +269,7 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     } else if out.is_ok() && bnet_cold && !crate::devenv::is_set("HEX_DRY_RUN") {
         bnet_nudge(state.launch.clone(), game.id, cmd);
     } else if let (true, Some(direct), Some((before, cold)), false) = (out.is_ok(), gog_direct, gog_before, crate::devenv::is_set("HEX_DRY_RUN")) {
-        crate::gogstart::second_try(state.launch.clone(), game.id, direct, before, cold);
+        crate::gogstart::watch(app.clone(), state.launch.clone(), game.id, direct, before, cold);
     }
     out
 }
@@ -862,10 +867,10 @@ pub fn third_party_open(state: State<'_, AppState>, group: String, launcher: Str
 
 /// Remembers the launcher of a group and starts the group's library game with it.
 #[tauri::command(async)]
-pub fn third_party_play(state: State<'_, AppState>, group: String, launcher: String) -> CmdResult<()> {
+pub fn third_party_play(app: AppHandle, state: State<'_, AppState>, group: String, launcher: String) -> CmdResult<()> {
     third_party_pick(&state, &group, &launcher)?;
     state.thirdparty.set(&group, &launcher).map_err(err)?;
-    play_impl(&state, &Source::Thirdparty.make_id(&group))
+    play_impl(&app, &Source::Thirdparty.make_id(&group))
 }
 
 /// The emulators the last look at the libraries found, and how many of their games wait for a core.

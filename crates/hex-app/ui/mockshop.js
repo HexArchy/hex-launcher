@@ -351,6 +351,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     shop_open_external: async ({ url }) => { console.info('[mock] open external', url); opened = url; },
     // design-time &claim: a page of Epic's store was opened and the game taken there, the next reading of the account finds it
     claimed: (source) => { const p = source === 'epic' && flag('claim') && free().find((f) => f.url && f.url === opened); if (!p || p.ownership.owned) return false; games.push({ ...games.find((g) => g.source === 'epic'), id: p.key, title: p.title, installed: false, installDir: null, lastPlayed: null, playtimeSecs: 0, favorite: false }); return true; },
+    redeem_open: async ({ source }) => { console.info('[mock] a place for keys', source); },
     shop_mark_seen: async () => { badge = false; },
   };
 }

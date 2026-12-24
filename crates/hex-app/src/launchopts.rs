@@ -371,6 +371,8 @@ pub struct LaunchInfo {
     /// The game has a pre-launcher that can be skipped with this argument, and arguments reach it.
     pub skip_arg: Option<String>,
     pub skip_launcher: bool,
+    /// GOG Galaxy is here and could start this game (the switch `gogGalaxy` makes sense).
+    pub galaxy: bool,
 }
 
 fn game_of(state: &AppState, id: &str) -> CmdResult<Game> {
@@ -411,6 +413,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             can_uninstall: g.is_ready() && (uninstall || crate::itch::has(&app, &id)),
             manage_opens_page: !asks_itself(g.source),
             own_uninstaller: uninstall && own_uninstaller(g.source),
+            galaxy: crate::gogstart::can(&g).is_some(),
         })
     })
     .await

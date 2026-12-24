@@ -97,7 +97,7 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       const exes = g.installDir ? [g.title.replace(/[^\w]/g, '') + '.exe', 'bin/' + g.title.replace(/[^\w]/g, '') + '64.exe', 'Launcher/start.exe'] : [];
       const noGalaxy = location.hash.includes('&nogalaxy');   // GOG games from offline installers
       return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', ...(noGalaxy ? [] : ['gog'])].includes(g.source),
-        canUninstall: g.installed && UNINSTALLS.includes(g.source), manageOpensPage: !['steam', 'epic', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'].includes(g.source), ownUninstaller: ['legacy', 'riot', 'battlenet', 'ea'].includes(g.source) || (g.source === 'gog' && noGalaxy), skipArg, skipLauncher: !!o.skip };
+        canUninstall: g.installed && UNINSTALLS.includes(g.source), manageOpensPage: !['steam', 'epic', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'].includes(g.source), ownUninstaller: ['legacy', 'riot', 'battlenet', 'ea'].includes(g.source) || (g.source === 'gog' && noGalaxy), skipArg, skipLauncher: !!o.skip, galaxy: g.source === 'gog' && !!g.installed && !noGalaxy };
     },
     set_launch_options: async ({ id, args, exe, skip }) => {
       if (!find(id)) throw 'unknown game';

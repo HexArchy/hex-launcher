@@ -69,6 +69,8 @@ export const api = {
   getLibrary: () => call('get_library'),
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
+  /** "Start without Galaxy" (after the `stage` event `late`). */
+  playDirect: (id) => call('play_direct', { id }),
   // launch screen (src/stage.rs)
   stageBegin: (id, away) => call('stage_begin', { id, away: !!away }),
   stageHandoff: () => call('stage_handoff'),
@@ -176,6 +178,7 @@ export const api = {
   shopWishlistImportSteam: () => call('shop_wishlist_import_steam'),
   shopGetSettings: () => call('shop_get_settings'),
   shopSetSettings: (settings) => call('shop_set_settings', { settings }),
+  redeemOpen: (source) => call('redeem_open', { source }),
   shopOpenExternal: (url) => call('shop_open_external', { url }),
   shopMarkSeen: () => call('shop_mark_seen'),
   shopWishlistTarget: (key, minor) => call('shop_wishlist_target', { key, minor }),

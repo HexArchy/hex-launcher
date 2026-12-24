@@ -62,6 +62,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("get_library", Arg::Free),
     ("refresh", Arg::Free),
     ("play", Arg::Game),
+    ("play_direct", Arg::Game),
     ("third_party_groups", Arg::Free),
     ("third_party_play", Arg::Group),
     // without the licence of an itch.io game it cannot start
@@ -215,6 +216,7 @@ mod tests {
         "shop_get_settings",
         "shop_set_settings",
         "shop_open_external",
+        "redeem_open",
         "shop_mark_seen",
         "shop_catalog",
         "shop_catalog_meta",

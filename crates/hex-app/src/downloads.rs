@@ -194,7 +194,12 @@ pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
             }
             let st = a.state::<AppState>();
             let game = st.store.lock().ok()?.game(&q.id)?;
-            st.sources.iter().find(|s| s.id() == source)?.install_cmd(&game).ok()
+            let cmd = st.sources.iter().find(|s| s.id() == source)?.install_cmd(&game).ok()?;
+            // it goes out right after this
+            if let Some(g) = crate::gogstart::Install::new(&a, &game, &cmd) {
+                g.follow(&a);
+            }
+            Some(cmd)
         }),
         open: Box::new(move |q| {
             // asked for from a download: straight to the list of downloads, where a client has a link for it
@@ -285,6 +290,13 @@ pub(crate) fn has_agreement(app: &AppHandle, id: &str) -> bool {
 pub(crate) fn questions_changed() {
     if let Some(s) = SERVICE.get() {
         s.questions_changed();
+    }
+}
+
+/// Something may have begun: look now instead of at the end of the pause.
+pub(crate) fn look_soon() {
+    if let Some(s) = SERVICE.get() {
+        s.look_soon();
     }
 }
 

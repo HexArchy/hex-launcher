@@ -8,6 +8,7 @@
 //! Nothing is raised while a game runs or while the user is in another program; the system's permission prompt is only noticed.
 //! The windows come from `hex_platform::ClientWindows`; where that is not there, nothing is followed and the UI says so.
 
+mod after;
 pub mod steamtasks;
 pub mod watch;
 pub mod who;
@@ -18,7 +19,7 @@ use hex_core::{DownloadsView, Source};
 use hex_platform::clientwin::{ClientProc, ClientWindow, Raised};
 use hex_platform::{ClientWindows, Support};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -56,9 +57,15 @@ struct Desk {
     working: Vec<String>,
     /// The one that looks, to wake it.
     thread: Option<std::thread::Thread>,
+    /// The last game that closed: whether anybody touched anything since, and the launch screen's count then.
+    after: Option<(after::Quiet, u64)>,
+    /// The downloads were asked to look again.
+    rung: Option<Instant>,
 }
 
-static DESK: Mutex<Desk> = Mutex::new(Desk { watches: BTreeMap::new(), shown: Vec::new(), working: Vec::new(), thread: None });
+static DESK: Mutex<Desk> = Mutex::new(Desk { watches: BTreeMap::new(), shown: Vec::new(), working: Vec::new(), thread: None, after: None, rung: None });
+/// How often the stores' downloads are looked at while the answer to an install or a check may come.
+const RING: Duration = Duration::from_secs(2);
 /// How often the desktop is looked at: a question may come any moment; a store that downloads by itself; nothing is raised over a game.
 const SOON: Duration = Duration::from_millis(300);
 const LATER: Duration = Duration::from_secs(2);
@@ -105,6 +112,25 @@ pub(crate) fn open_windows(s: Source) -> Vec<u64> {
     store_windows(windows(), s, &windows().procs()).0.iter().filter(|(w, _)| !w.minimised).map(|(w, _)| w.id).collect()
 }
 
+/// Hex can see the stores' windows here.
+pub(crate) fn sees_windows() -> bool {
+    !off()
+}
+
+/// The user looks at a window of this store.
+pub(crate) fn in_front(s: Source) -> bool {
+    if off() {
+        return false;
+    }
+    let w = windows();
+    w.foreground().is_some_and(|f| f.id != 0 && who::roles(s, &w.procs()).contains_key(&f.pid))
+}
+
+/// The store downloads this game now.
+pub(crate) fn is_working(id: &str) -> bool {
+    with(|d| d.working.iter().any(|w| w == id))
+}
+
 /// Hex is about to ask this store for something. Call it before the command goes out: the windows open now are not questions.
 pub fn expect(app: &AppHandle, source: Source, game: Option<&str>, why: Why) {
     if off() {
@@ -130,6 +156,44 @@ pub fn after_launch(app: &AppHandle, id: &str) {
     if let Some(s) = source_of(id) {
         expect(app, s, Some(id), Why::Play);
     }
+}
+
+/// The store's windows open now.
+pub fn windows_now(id: &str) -> Vec<u64> {
+    let Some(s) = source_of(id).filter(|_| !off()) else { return Vec::new() };
+    store_windows(windows(), s, &windows().procs()).0.iter().map(|(w, _)| w.id).collect()
+}
+
+/// A game has closed and Hex is back. For ten seconds its store may take the front with its main window (`known`: the windows it had
+/// while the game ran); Hex then comes forward once more. A new window is a question.
+pub fn after_play(app: &AppHandle, id: &str, known: &HashSet<u64>) {
+    let Some(source) = source_of(id).filter(|_| !off()) else { return };
+    let begun = crate::stage::begun();
+    if streamed() || with(|d| d.watches.get(source.as_str()).is_some_and(|w| w.window().is_some())) {
+        return;
+    }
+    // the activation of a moment ago goes through the window's own thread; what comes after it counts
+    let hex = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
+    if !hex {
+        return;
+    }
+    let quiet = after::Quiet::start();
+    let title = app.state::<AppState>().store.lock().ok().and_then(|s| s.shown_title(id));
+    let ask = Ask { source, game: Some(id.to_string()), title, why: Why::After, kind: None };
+    let mut w = Watch::new(ask, &[], true, Instant::now());
+    w.know(known);
+    w.exact = windows().support() == Support::Full;
+    w.hex_seen = windows().foreground().is_some_and(|f| f.pid == std::process::id());
+    with(|d| {
+        d.after = Some((quiet, begun));
+        d.watches.insert(source.as_str(), w);
+    });
+    run(app);
+}
+
+/// Somebody plays from this PC on another device: the picture there is theirs.
+fn streamed() -> bool {
+    crate::platform::get().streaming().session_active()
 }
 
 /// The downloads changed. A store that works may bring up a question by itself.
@@ -183,6 +247,10 @@ fn game_runs(app: &AppHandle, w: &Ask) -> bool {
     // a launch that waits for the store's answer is no running game yet
     let ours = match (&w.game, w.why) {
         (Some(id), Why::Play) => !st.launch.game_pids(id).is_empty(),
+        // its own end takes the tracker a few seconds; the next launch of it shows by the launch screen
+        (Some(id), Why::After) => {
+            st.launch.active().iter().any(|x| x != id && st.launch.is_active(x)) || with(|d| d.after.as_ref().is_none_or(|a| a.1 != crate::stage::begun()))
+        }
         _ => st.launch.any_active() || crate::stage::is_showing(),
     };
     ours || crate::steamswitch::steam_running_app(app) != 0
@@ -207,7 +275,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let sys = windows();
     let procs = sys.procs();
     let permission = sys.permission_asked(&procs);
-    let (mut died, mut slow, mut in_game, mut signed_out) = (None, true, true, false);
+    let (mut died, mut slow, mut in_game, mut signed_out, mut ring) = (None, true, true, false, false);
     for (key, ask, open) in all {
         let (list, client) = store_windows(sys, ask.source, &procs);
         let front = match sys.foreground() {
@@ -218,14 +286,17 @@ fn look(app: &AppHandle) -> Option<Duration> {
             Some(f) if f.id == 0 && who::roles(ask.source, &procs).contains_key(&f.pid) => Before::Store(0),
             Some(_) => Before::Other,
         };
-        let game = game_runs(app, &ask);
+        let after = ask.why == Why::After;
+        let game = game_runs(app, &ask) || after && matches!(front, Before::Store(_)) && streamed();
         in_game &= game;
         signed_out |= open && ask.source == Source::Steam && crate::steamswitch::nobody_signed_in(app);
         let steps = with(|d| {
             let working = ask.game.as_ref().is_some_and(|g| d.working.contains(g));
+            let input = after && d.after.as_ref().is_none_or(|a| a.0.touched());
             // dismissed in the meantime
             let Some(w) = d.watches.get_mut(key) else { return Vec::new() };
-            let steps = w.step(&Look { now: Instant::now(), windows: &list, front, game, permission, client, working });
+            let steps = w.step(&Look { now: Instant::now(), windows: &list, front, game, permission, client, working, input });
+            ring |= w.awaits_work(Instant::now());
             slow &= working && w.window().is_none();
             steps
         });
@@ -235,12 +306,18 @@ fn look(app: &AppHandle) -> Option<Duration> {
         with(|d| {
             if let Some(end) = d.watches.get(key).and_then(Watch::end) {
                 d.watches.remove(key);
+                if after {
+                    d.after = None;
+                }
                 died = (end == End::Died).then_some(ask.source).or(died);
             }
         });
     }
     if !permission {
         come_back(app);
+    }
+    if ring && with(|d| d.rung.is_none_or(|t| t.elapsed() >= RING).then(|| d.rung = Some(Instant::now()))).is_some() {
+        crate::downloads::look_soon();
     }
     publish(app, signed_out, died);
     // under the lock, so an `expect` right now either is seen here or starts a new thread
@@ -263,7 +340,12 @@ fn act(app: &AppHandle, ask: &Ask, d: Do) {
                 crate::padmouse::allow(app, ask.source);
             }
         }
-        Do::Return => to_front(app),
+        Do::Return => {
+            if ask.why == Why::After {
+                crate::diag::note(&format!("prompts: {} came to the front after the game, Hex takes it back once", ask.source.as_str()));
+            }
+            to_front(app);
+        }
         Do::Tell => {
             let st = app.state::<AppState>();
             if st.shop.settings().notify_toast && !st.launch.any_active() {
@@ -389,6 +471,8 @@ pub struct LaunchEyes {
     at: Option<Instant>,
     last: Seen,
     open: Vec<(u64, Role)>,
+    /// Every window the store had since the launch began.
+    pub known: HashSet<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -409,7 +493,17 @@ impl LaunchEyes {
         let console = root.zip(appid).map(|(r, a)| steamtasks::Console::new(&r, a));
         let vague = source.filter(|_| windows().support() != Support::Full);
         let before = vague.map(|s| store_windows(windows(), s, &windows().procs()).0.iter().map(|(w, _)| w.id).collect());
-        LaunchEyes { source, console, asked: None, installers: HashMap::new(), before, at: None, last: Seen::default(), open: Vec::new() }
+        LaunchEyes {
+            source,
+            console,
+            asked: None,
+            installers: HashMap::new(),
+            before,
+            at: None,
+            last: Seen::default(),
+            open: Vec::new(),
+            known: HashSet::new(),
+        }
     }
 
     /// This question is not over: its window is there, and Steam still waits for the answer.
@@ -427,6 +521,7 @@ impl LaunchEyes {
         let procs = w.procs();
         let (list, _) = store_windows(w, source, &procs);
         self.open = list.iter().map(|(w, r)| (w.id, *r)).collect();
+        self.known.extend(list.iter().map(|(w, _)| w.id));
         let task = self.console.as_mut().and_then(steamtasks::Console::waiting);
         self.last = Seen { window: self.choose(now, &list, task), permission: w.permission_asked(&procs) };
         self.last
@@ -488,6 +583,7 @@ mod tests {
             at: None,
             last: Seen::default(),
             open: Vec::new(),
+            known: HashSet::new(),
         }
     }
 
