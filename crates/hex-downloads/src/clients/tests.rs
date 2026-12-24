@@ -11,6 +11,7 @@ type Look = (bool, Option<bool>);
 struct Fake {
     fetch: Result<(), &'static str>,
     signed: bool,
+    unmarkable: bool,
     free: u64,
     /// The download waits here until the test lets it go.
     gate: Option<Mutex<mpsc::Receiver<()>>>,
@@ -27,6 +28,7 @@ impl Default for Fake {
         Fake {
             fetch: Ok(()),
             signed: true,
+            unmarkable: false,
             free: 1 << 40,
             gate: None,
             refuse: Mutex::default(),
@@ -49,6 +51,10 @@ impl Setup for FakeSetup {
         Ok(())
     }
     fn running(&mut self) -> Option<bool> {
+        // never opened: there is nothing to run
+        if self.0.load(SeqCst) == 0 {
+            return None;
+        }
         self.2.lock().unwrap().1
     }
 }
@@ -69,6 +75,9 @@ impl Hands for Fake {
     }
     fn check(&self, file: &Path, _: Signer) -> hex_platform::Result<Box<dyn Setup>> {
         assert!(file.is_file());
+        if self.unmarkable {
+            return Err(PlatformError::Other("no mark".into()));
+        }
         if !self.signed {
             return Err(PlatformError::Invalid("signature".into()));
         }
@@ -182,6 +191,15 @@ fn a_file_that_is_not_the_companys_is_deleted_and_never_opened() {
 }
 
 #[test]
+fn a_file_the_system_cannot_check_or_mark_is_not_opened_either() {
+    let b = Bench::new("mark", Fake { unmarkable: true, ..Fake::default() });
+    b.c.start(Source::Steam).unwrap();
+    b.until(Phase::Failed, Some(Issue::Other));
+    assert!(b.c.open().is_err());
+    assert_eq!((b.f.opened.load(SeqCst), b.files()), (0, 0));
+}
+
+#[test]
 fn what_went_wrong_has_a_name_and_leaves_nothing() {
     for (n, fetch, free, issue) in [
         ("net", Err("io: timed out"), 1 << 40, Issue::Network),
@@ -259,6 +277,40 @@ fn leftovers_go_at_the_next_start() {
     std::fs::write(b.root.join("999-1/SteamSetup.exe"), b"x").unwrap();
     b.c.tidy_leftovers();
     assert!(!b.root.exists());
+}
+
+#[test]
+fn the_look_for_leftovers_spares_a_download_that_has_begun() {
+    let (go, gate) = mpsc::channel();
+    let b = Bench::new("early", Fake { gate: Some(Mutex::new(gate)), ..Fake::default() });
+    std::fs::create_dir_all(b.root.join("999-1")).unwrap();
+    b.c.start(Source::Epic).unwrap();
+    let t = Instant::now();
+    while b.c.view().unwrap().bytes_done == 0 && t.elapsed() < Duration::from_secs(20) {
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    b.c.tidy_leftovers();
+    assert_eq!(b.files(), 1, "its folder, and not the old one");
+    go.send(()).unwrap();
+    b.until(Phase::Ready, None);
+}
+
+#[test]
+fn a_setup_that_is_open_keeps_its_file_after_cancel() {
+    let b = Bench::new("open", Fake::default());
+    b.c.start(Source::Epic).unwrap();
+    b.until(Phase::Ready, None);
+    b.c.open().unwrap();
+    b.c.cancel();
+    assert!(b.c.view().is_none());
+    // another launcher meanwhile
+    b.c.start(Source::Gog).unwrap();
+    b.until(Phase::Ready, None);
+    assert_eq!(b.files(), 2, "the window of the first still reads its file");
+    *b.f.now.lock().unwrap() = (false, Some(false));
+    b.c.cancel();
+    b.c.tidy_leftovers();
+    assert_eq!(b.files(), 0);
 }
 
 /// Asks the real addresses: downloads every setup of this system, reads its signature, deletes it. Nothing is opened. About 650 MB:

@@ -111,7 +111,7 @@ export function mountMedia(root) {
     paintHints();
   }
   function paintHints() {
-    if (viewer.isOpen()) setMediaHints(viewer.hints() || [['move', 'hint.flip'], ...(viewer.accepts() ? [['accept', 'hint.' + viewer.accepts()]] : []), ...(viewer.hasMenu() ? [['menu', 'hint.menu']] : []), ['back', 'hint.back']]);
+    if (viewer.isOpen()) setMediaHints(viewer.hints() || [['move', 'hint.flip'], ...(viewer.accepts() ? [['accept', 'hint.' + viewer.accepts()]] : []), ...(viewer.hasMenu() ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']]);
     else if (grid.items.length && !onTop) setMediaHints(albums() ? [['accept', 'hint.open'], ['back', 'hint.back']] : [['accept', 'hint.open'], ['menu', 'hint.actions'], ['tabs', 'hint.month'], ['back', 'hint.back']]);
     else setMediaHints([['accept', 'hint.select'], ['back', 'hint.back']]);
   }

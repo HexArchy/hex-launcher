@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
 import { lostRows } from '../parts/lost.js';
-import { allDownloads, describe, downloadMenu, retryAction, isBusy, readDownloads, reloadStores } from '../downloads.js';
+import { allDownloads, describe, downloadMenu, retryAction, isBusy, readDownloads, reloadStores, whenDone, downloading } from '../downloads.js';
 import { promptTitle, showLabel, showPrompt } from '../prompts.js';
 import { clearStoreDownloads } from '../addonstores.js';
 import { cancelSetup } from '../getlauncher.js';
@@ -67,6 +67,7 @@ export function mountDownloads(root) {
   return {
     command(cmd) {
       if (cmd === 'back' || cmd === 'settings') { leave(); return true; }
+      if (cmd === 'menu') { if (downloading()) whenDone(rl.el(rl.current()?.key) || root); return true; }
       rl.command(cmd);
       return true;
     },

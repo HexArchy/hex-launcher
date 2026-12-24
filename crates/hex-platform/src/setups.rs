@@ -4,7 +4,7 @@
 //! opened only after [`VendorSetups::check`] has read its signature, and nobody can swap it between the two.
 
 use crate::caps::Support;
-use crate::error::{Capability, PlatformError, Reason, Result};
+use crate::error::{PlatformError, Result};
 use std::path::Path;
 
 /// Whose signature a file has to carry.
@@ -20,11 +20,7 @@ pub trait VendorSetups: Send + Sync {
     fn support(&self) -> Support {
         Support::Full
     }
-    /// `<status>|<subject of the certificate>`: what Windows says about the signature of a file.
-    fn signature(&self, _file: &Path) -> Result<String> {
-        Err(PlatformError::unsupported(Capability::VendorSetups, Reason::NotOnThisOs))
-    }
-    /// The signature is valid and from `signer`, else an error and the file must not be opened.
+    /// The signature is valid and from `signer`, else [`PlatformError::Invalid`]. After any error the file must not be opened.
     fn check(&self, file: &Path, signer: Signer) -> Result<Box<dyn Setup>>;
     /// Removes a folder with setups that are not needed any more. What is still in use stays until the next time.
     fn tidy(&self, dir: &Path) {
@@ -34,6 +30,10 @@ pub trait VendorSetups: Send + Sync {
 
 /// A checked setup. As long as it lives the file cannot be changed.
 pub trait Setup: Send {
+    /// Before a start: removes everything else from the setup's folder. [`Self::open`] does it by itself.
+    fn clear_beside(&self) -> Result<()> {
+        Ok(())
+    }
     /// Shows the company's window. Blocks while the system asks for permission.
     fn open(&mut self) -> Result<()>;
     /// Is it still open? `None`: this system does not say.
@@ -104,6 +104,14 @@ impl Setup for FakeSetup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_repair_of_webview2_takes_microsofts_own_file_only() {
+        let ms = |s: &str| signed_by(s, "Microsoft Corporation");
+        assert!(ms("Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
+        assert!(!ms("Valid|CN=Evil, O=Microsoft Corporation"));
+        assert!(!ms("NotSigned|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
+    }
 
     #[test]
     fn only_the_company_itself_passes() {

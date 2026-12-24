@@ -15,7 +15,12 @@ export const ru = {
   'set.w.where.n': 'Экран {n}', 'set.w.where.other': 'Другой экран', 'set.w.where.away': '{name} (не подключён)',
   'set.w.edges': 'Края экрана', 'set.w.edgesHint': 'Если телевизор обрезает края картинки', 'set.w.edges.off': 'Без отступа',
   'ed.text': 'Сдвиньте углы внутрь, если телевизор их обрезает. Все четыре должны быть видны целиком.', 'ed.in': 'Углы внутрь', 'ed.out': 'Углы наружу',
-  'ed.move': 'Сдвинуть углы', 'search.inSettings': 'В настройках',
+  'acc.hAch': 'Достижения', 'acc.removeIt': 'Убрать аккаунт «{name}»', 'acc.removeDo': 'Убрать', 'prof.deleteIt': 'Удалить профиль «{name}»', 'fam.endIt': 'Снять ограничения с профиля «{name}»',
+  'addon.removeIt': 'Удалить дополнение «{n}»', 'set.n.clearIt': 'Очистить список уведомлений', 'set.mcp.revokeAll': 'Отозвать доступ у всех ассистентов', 'set.mcp.off2': 'Закрыть доступ',
+  'fam.add.kid': 'Добавить детский профиль…', 'fam.add.kidHint': 'Родительский контроль: какие игры видны, сколько времени и до какого часа',
+  'upd.check': 'Проверить обновления', 'upd.checking': 'Проверяем…', 'upd.to': 'Обновить до {v}', 'upd.is.newest': 'самая новая версия', 'upd.is.offline': 'нет сети',
+  'upd.is.failed': 'проверить не получилось', 'upd.afterGame': 'Спросим, когда закончится игра', 'upd.none': 'эта сборка не обновляется сама',
+  'ed.move': 'Сдвинуть углы', 'search.inSettings': 'Настройки и действия',
 };
 export const en = {
   'set.cat.links': 'Connections and add-ons',
@@ -33,5 +38,10 @@ export const en = {
   'set.w.where.n': 'Screen {n}', 'set.w.where.other': 'Another screen', 'set.w.where.away': '{name} (not connected)',
   'set.w.edges': 'Screen edges', 'set.w.edgesHint': 'If the TV cuts off the border of the picture', 'set.w.edges.off': 'No margin',
   'ed.text': 'Move the corners in if the TV cuts them off. All four should be fully visible.', 'ed.in': 'Corners in', 'ed.out': 'Corners out',
-  'ed.move': 'Move the corners', 'search.inSettings': 'In settings',
+  'acc.hAch': 'Achievements', 'acc.removeIt': 'Remove the account "{name}"', 'acc.removeDo': 'Remove', 'prof.deleteIt': 'Delete the profile "{name}"', 'fam.endIt': 'Remove the limits of "{name}"',
+  'addon.removeIt': 'Remove the add-on "{n}"', 'set.n.clearIt': 'Clear the list of notifications', 'set.mcp.revokeAll': 'Revoke access for all assistants', 'set.mcp.off2': 'Close the access',
+  'fam.add.kid': 'Add a child profile…', 'fam.add.kidHint': 'Parental controls: which games are shown, how long and until what hour',
+  'upd.check': 'Check for updates', 'upd.checking': 'Checking…', 'upd.to': 'Update to {v}', 'upd.is.newest': 'the newest version', 'upd.is.offline': 'no network',
+  'upd.is.failed': 'the check did not work', 'upd.afterGame': 'Hex asks when the game has ended', 'upd.none': 'this build does not update itself',
+  'ed.move': 'Move the corners', 'search.inSettings': 'Settings and actions',
 };

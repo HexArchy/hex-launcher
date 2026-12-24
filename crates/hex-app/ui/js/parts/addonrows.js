@@ -7,6 +7,7 @@ import { downloadText, storeMenuItems } from '../addonstores.js';
 import { api } from '../ipc.js';
 import { fmtSize } from '../util.js';
 import { openMenu } from './menu.js';
+import { awayRows } from './rows.js';
 import { askText } from './ask.js';
 import { toast } from './toast.js';
 import { lostRows } from './lost.js';
@@ -49,7 +50,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
     { key: 'h-about', kind: 'head', label: t('addon.h.about') },
     ...(loc(a.whatsNew) && !up ? [{ key: 'new', kind: 'item', label: t('adu.new'), desc: loc(a.whatsNew) }] : []),
     { key: 'more', kind: 'nav', label: t('adu.more'), desc: t('adu.moreHint'), run: () => show('addonmore') },
-    { key: 'remove', kind: 'action', danger: true, label: t('addon.remove'), desc: t('addon.removeHint'), run: () => confirmRemove(a) },
+    ...awayRows([{ key: 'remove', label: t('addon.removeIt', { n: loc(a.name) }), desc: t('addon.removeHint'), run: () => confirmRemove(a) }]),
   ];
 
   function openDetail(id, focus) {
@@ -60,8 +61,8 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
 
   function confirmRemove(a) {
     openMenu(rl.el('remove') || rl.el('ad-' + a.id), [
-      { label: t('addon.removeDo'), run: async () => { try { await removeAddon(a.id); toast(t('addon.removed')); if (isDetail()) back(); } catch (e) { fail(e); } } },
       { label: t('ask.cancel'), run: () => {} },
+      { label: t('addon.removeDo'), run: async () => { try { await removeAddon(a.id); toast(t('addon.removed')); if (isDetail()) back(); } catch (e) { fail(e); } } },
     ], { title: t('addon.removeAsk', { n: loc(a.name) }) });
   }
 
@@ -132,8 +133,8 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
     const ok = a.enabled && a.permissions.some((x) => x.name === 'override:' + p.id && x.granted);
     if (!ok) return toast(t('addon.prov.needOn'), 5000);
     openMenu(anchor, [
-      { label: t('addon.prov.yes'), run: () => setOverride(p.id, a.id).catch(fail) },
       { label: t('ask.cancel'), run: () => {} },
+      { label: t('addon.prov.yes'), run: () => setOverride(p.id, a.id).catch(fail) },
     ], { title: t('addon.prov.ask', { p: p.name, n: loc(a.name) }) });
   }
 

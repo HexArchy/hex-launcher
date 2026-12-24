@@ -1,0 +1,152 @@
+// What people type when they do not know what Hex calls a thing: name of the text of its row or screen -> their words for it, Russian then
+// English, separated by spaces. The one table for the search (settingsindex.js): to teach it a word, add the word here. The order does not
+// matter, endings do not either ("обложку", "covers"), and what the row says itself need not be repeated. Loaded with the search, not at start.
+import { normalize } from './util.js';
+
+export const WORDS = {
+  // pages of the settings
+  'set.cat.launchers': 'магазины лаунчер выключить отключить убрать спрятать включить не видит steam epic gog игры launcher stores turn off disable remove games',
+  'set.cat.accounts': 'вход логин войти залогиниться авторизация учётная запись пароль выйти steam epic gog ubisoft battle net xbox itch amazon подключить login log in sign account out connect link password',
+  'set.cat.friends': 'онлайн друг показывать online friend show',
+  'set.cat.shop': 'скидки цены настройки магазина deals prices settings',
+  'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',
+  'set.cat.mcp': 'claude chatgpt нейросеть ии ассистент помощник ai assistant',
+  'set.cat.phone': 'смартфон мобильный пульт андроид айфон qr код приложение android iphone smartphone mobile remote control app',
+  'set.cat.home': 'главный экран ряды порядок закреплённые настроить rows order home screen pinned customize arrange',
+  'set.cat.pictures': 'внешний вид оформление дизайн appearance design look',
+  'set.cat.language': 'english русский перевод сменить поменять английский translation change russian',
+  'set.cat.window': 'экран дисплей display screen',
+  'set.cat.gamepad': 'контроллер джойстик пад подключить настроить кнопки gamepad joystick pad xbox dualsense dualshock playstation buttons connect',
+  'set.cat.profiles': 'семья ребёнок ребёнка дети детский родители родительский контроль ограничить ограничение возраст пользователь пин family child kids children parents parental control controls limit user pin',
+  'set.cat.data': 'бэкап настройки перенести',
+  'set.cat.quit': 'закрыть программу лаунчер close quit app',
+  'set.cat.stream': 'стрим стриминг moonlight sunshine удалённо другой компьютер телевизор стрима streaming stream remote play',
+  // reached from another page
+  'set.cat.signins': 'второй компьютер другой пк новый войти аккаунты second computer new pc accounts login',
+  'upd.check': 'обновление обновить обновления версия новая hex update updates version new upgrade',
+  'fam.add.kid': 'родительский контроль ребёнок ребёнка дети ограничения parental controls child kids limits',
+  // launchers and library
+  'set.lib.now': 'сканировать обновить поиск найти игры не видит не нашёл нет игр новые rescan refresh scan find missing games new',
+  'set.lib.rescan': 'сканировать refresh scan',
+  'set.lib.hidden': 'спрятанные show',
+  'set.d.outside': 'время слежение считать track count time',
+  'set.l.report': 'не найдена missing',
+  // friends
+  'wz.f.master': 'список list',
+  'soc.set': 'позвать пригласить invite',
+  'soc.setCard': 'карточка card',
+  'wz.f.key': 'ключ api',
+  // look
+  'set.p.theme': 'тёмная чёрная светлая цвет цвета dark light black colour color mode',
+  'set.p.accent': 'цвет выделения colour color highlight',
+  'set.p.wall': 'фон картинка background picture',
+  'set.w.idle': 'заставка скринсейвер бездействие простой screensaver screen saver',
+  'set.p.steam': 'картинки арт art images',
+  'set.p.title': 'обложки арт скачать covers art download',
+  'set.p.ai': 'качество upscale ai',
+  'set.p.net': 'скачать download upscale ai',
+  // store
+  'set.shop.region': 'страна country',
+  'set.shop.currency': 'валюта рубли доллары тенге курс currency rubles dollars euro',
+  'set.shop.risky': 'plati ключи keys',
+  'set.shop.gog': '', 'set.shop.epic': '',
+  // window, screen, motion
+  'set.w.fullscreen': 'полный полноэкранный оконный окно режим f11 fullscreen window windowed mode',
+  'set.w.where': 'монитор телевизор дисплей второй monitor tv display second',
+  'set.w.autostart': 'автозапуск автозагрузка вместе с windows включать при включении autostart startup boot launch',
+  'set.w.start': 'запуск свёрнутым геймпад startup minimized controller',
+  'set.w.tray': 'трей tray закрыть свернуть сворачивать значок фон фоне часы close background minimize',
+  'set.w.scale': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger',
+  'set.w.edges': 'телевизор обрезает рамка отступ не помещается overscan tv crop margin border cut',
+  'set.w.text': 'шрифт буквы крупнее крупный мелкий большой больше увеличить плохо видно font letters larger bigger small',
+  'set.w.contrast': 'зрение яркость чёткий доступность слабовидящий accessibility brightness vision clear',
+  'set.w.read': 'экранный голос диктор речь озвучка доступность voice narrator speech screen reader accessibility',
+  'set.w.motion': 'анимация анимации эффекты плавность убрать укачивает animation animations effects accessibility',
+  // controller
+  'ctl.try': 'тест кнопки проверка test buttons check',
+  'pp.row': 'bluetooth блютус блютуз беспроводной джойстик dualsense pair wireless',
+  'ctl.confirm': 'крестик кружок поменять местами swap cross circle nintendo',
+  'ctl.dead': 'дрейф уводит мёртвая чувствительность drift sensitivity',
+  'ctl.mouse': 'мышь мышка курсор указатель cursor pointer',
+  'set.g.vib': 'отдача вибрирует haptics rumble',
+  'snd.row': 'громкость щелчки кнопок sound audio volume clicks',
+  'set.g.light': 'подсветка цвет led lightbar',
+  // notifications
+  'set.n.toast': 'всплывающие сообщения отключить popup messages disable turn off',
+  'set.n.updates': 'патчи patches',
+  // data
+  'bk.make': 'резервная бэкап сохранить сделать настройки backup save settings',
+  'set.cat.restore': 'вернуть бэкап настройки восстановление backup recover settings',
+  'set.cat.sync': 'облако синхронизировать два компьютера второй несколько ноутбук cloud onedrive icloud dropbox two computers second laptop',
+  'set.d.saves': 'сейвы бэкап автоматически backup saves automatic',
+  'set.setup.run': 'мастер сначала первая повторить сбросить wizard first again reset',
+  'set.d.clear': 'место память временные удалить почистить space temporary files delete',
+  'bug.report': 'баг поддержка отчёт проблема не работает жалоба support issue problem broken help feedback',
+  // achievements
+  'set.x.ach': 'трофеи ачивки trophies',
+  'set.x.profile': '',
+  'set.x.hltb': 'время прохождения сколько часов длина length howlongtobeat hltb time how long',
+
+  // screens of the menu
+  'wp.title': 'посоветуй совет выбрать случайная рандом скучно random suggest pick recommend bored',
+  'fr.title': 'друг онлайн кто играет список friend online who playing list',
+  'set.cat.stats': 'время часы сколько наиграл играл история итоги год time hours played playtime history year',
+  'set.cat.trophies': 'ачивки достижения платина achievements platinum',
+  'pl.shots': 'скрины снимки фото клипы видео записи галерея captures clips videos recordings gallery photos pictures',
+  'dl.title': 'скачивание качается скачать очередь пауза прогресс download downloading queue pause progress',
+  'dsk.title': 'место свободное память ssd hdd освободить очистить почистить удалить игры размер занимает диск drive storage free clear uninstall size full disc hard',
+  'set.cat.notifications': 'сообщения новости колокольчик messages news bell',
+  // the library
+  'lib.installed': 'библиотека мои игры все список установленная library my games list',
+  'lib.all': 'библиотека установить скачать не установленные купил покупки полный library install download not owned purchased bought every',
+  'lib.favorites': 'избранные любимые отмеченные favorites favourite favorite library starred',
+  'lib.hidden': 'спрятанные скрыл показать найти игры library show find games',
+  'cg.add': 'своя сторонняя пиратская exe ярлык файл вручную custom own file shortcut manually',
+  'fs.menu': 'папку каталог сканировать scan directory',
+  // the store
+  'store.wishlist': 'желаемое вишлист хочу ждать цену wish want list price',
+  'store.free': 'бесплатные халява раздача даром epic freebies giveaway games',
+  'store.deals': 'распродажа акции дешёвые выгодно sale discount discounts cheap offers',
+  'store.catalog': 'магазин купить новинки найти store shop buy browse new catalogue',
+  'rk.place': 'ключ код промокод активация ввести ваучер steam key code promo activate voucher enter',
+  // the computer and Hex itself
+  'couch.sleep': 'сон уснуть усыпить ждущий после загрузки компьютер таймер sleep suspend after download timer pc computer',
+  'couch.shutdown': 'компьютер пк выключение отключить питание после загрузки turn off power pc computer after download',
+  'couch.restart': 'компьютер пк перезагрузка перезапустить ребут reboot pc computer',
+  'couch.volume': 'звук громче тише музыка sound audio louder quieter mute volume',
+  'couch.output': 'звук наушники колонки динамики телевизор sound audio headphones speakers headset device',
+  'upd.place': 'обновление обновить обновления версия новая проверить update updates version new check upgrade',
+
+  // what can be done with a game
+  'play.install': 'скачать поставить загрузить инсталлировать download get',
+  'menu.uninstall': 'стереть снести деинсталлировать игру uninstall delete remove game',
+  'dl.move': 'переместить переезд игру другой диск папку ssd move transfer game relocate drive disk',
+  'sv.title': 'сохранение сейв сейвы восстановить вернуть копия игры игру save saved backup restore recover game',
+  'mods.title': 'модификации мод mod modding workshop',
+  'ed.title': 'обложка обложку постер арт картинка картинку сменить поменять изменить переименовать название cover poster artwork art image picture change rename',
+  'mg.opts': 'аргументы ключи опции запуск командная строка не запускается exe launch options arguments command line parameters',
+  'gs.title': 'разрешение hdr герцы частота монитор игры громкость resolution refresh rate hz monitor game',
+  'menu.verify': 'проверка целостность починить сломалась не запускается integrity repair fix broken check',
+  'menu.folder': 'папка файлы где лежит установлена folder files location directory browse',
+  'my.rating': 'оценить звёзды оценка поставить rate stars score',
+  'my.note': 'записка записать пометка notes memo',
+  'menu.hide': 'спрятать убрать скрыть игру hide game remove',
+  'menu.statusColl': 'коллекция коллекцию добавить избранное закрепить пройдена пройдено бросил папка категория collection add favorite favourite pin finished completed category tag',
+  'det.tro': 'ачивки достижения achievements',
+  'help.title': 'гайд прохождение помощь подсказка карта секреты застрял как пройти guide walkthrough wiki map tips stuck',
+  'sw.row': 'аккаунт сменить переключить другой switch change another',
+  'cp.join': 'дубликат дубль повтор одинаковые копии объединить duplicate double merge copies twice',
+};
+
+/** Words that say nothing about what is meant. */
+export const FILLER = new Set(('как где что это мне мой моя мои мою я хочу нужно надо можно ли в во на с со к ко из от до для и или по у о об не а же бы сделать открыть открой зайти настроить настройка настройки изменить '
+  + 'how do i to the a an my me is are can what where in on at of for with and or it make set setting settings open go please want need hex launcher лаунчере хекс change поменять сменить this').split(' '));
+
+/** Said before the name of a game that is meant itself: "играть hades", "buy hades". */
+export const VERBS = new Set('играть поиграть сыграть запустить запусти включить открыть открой найти найди купить скачать установить поставить загрузить страница игра игру play launch start run open find search buy get install download page game'.split(' '));
+
+/** "играть hades", "buy hades": the name that is left when the verbs are gone, or ''. */
+export function nameIn(query) {
+  const all = query.trim().split(/\s+/), left = all.filter((w) => !VERBS.has(normalize(w)) && !FILLER.has(normalize(w)));
+  return left.length && all.some((w) => VERBS.has(normalize(w))) ? left.join(' ') : '';
+}

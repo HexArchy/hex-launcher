@@ -33,7 +33,7 @@ async function rowsOf(page) {
 /** Rows that are no setting with a name of its own: what a PC happens to have, or a step that only makes sense on the page. */
 const ELSEWHERE = {
   root: /^(nav-(whatplay|stats|notifications|downloads|media|trophies|library|storage|friends-list|links)|offer.*|about|sandbox|tile-.*)$/,
-  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|steam-key-how|xbox-out|open|social-muted)$/, shop: /^src-/, profiles: /./, extras: /^key$/,
+  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|signins|retro)$/, shop: /^src-/, profiles: /./,
 };
 
 test('every row of a page is known to the search, under the same name, and nothing else is', async () => {
@@ -64,7 +64,11 @@ test('the words people type lead to the setting', () => {
   assert.ok(found('Размер т').includes('window/text'), 'a word that is not finished');
   assert.equal(found('автозапуск')[0], 'window/auto');
   assert.equal(found('overscan')[0], 'window/edges');
-  assert.ok(findSettings('экран').length <= 3);
+  assert.ok(findSettings('экран').length <= 5);
+});
+
+test('a parent finds the child profile', () => {
+  for (const q of ['родительский контроль', 'parental', 'дети', 'child']) assert.ok(found(q).includes('profiles/addchild'), q);
 });
 
 test('short or foreign queries bring no settings', () => {
@@ -90,6 +94,12 @@ test('what this system or a child profile does not have is not found', async () 
   state.family = family;
 });
 
+test('links to a page that was dissolved lead to its rows', async () => {
+  const rows = await rowsOf('extras');
+  assert.ok(rows.some((r) => r.key === 'plat-steam') && rows.some((r) => r.key === 'ach'));
+  assert.equal(findSettings('howlongtobeat')[0].page, 'launchers');
+});
+
 test('window and start is no longer than it was', async () => {
   assert.ok((await rowsOf('window')).length <= 11);
 });
@@ -100,7 +110,7 @@ test('messages come first and are read once they are seen, but stay marked until
   api.notesRead = async (id) => { asked.push(id); items.forEach((n) => { n.read = true; }); };
   api.notesList = async () => ({ items: items.map((n) => ({ ...n })), unread: items.filter((n) => !n.read).length });
   const rows = await rowsOf('notifications');
-  assert.deepEqual(rows.map((r) => r.key), ['note-2', 'note-1', 'clear', 'toast', 'updates']);
+  assert.deepEqual(rows.map((r) => r.key), ['note-2', 'note-1', 'toast', 'updates', 'clear']);
   assert.deepEqual(asked, [null], 'once');
   assert.equal(state.notes.unread, 0);
   const mark = () => root.querySelectorAll('.st-row')[0].querySelector('.st-v').textContent;

@@ -25,7 +25,7 @@ One place and one size for one role, in units of the 2560x1440 canvas. The varia
 | Role | Place and size |
 |---|---|
 | Side margin | 230 (`--side`): title, tabs, rows, first tile; back button at 110 |
-| Top line | middle at 85 (`--head-mid`): back, title, buttons at the right, top bar; second line of a title (`.st-sub`) from 123 |
+| Top line | middle at 85 (`--head-mid`): back, title, buttons at the right, top bar; second line of a title (`.st-sub`) from 123; the parent's name above a deeper title (`.st-over`) is a note that ends where the title begins |
 | Tabs, list | tabs from 176, a list from 190 |
 | Title | `--fs-title` 60, weight 400; the name of a game `--fs-name` 64; the one question of a whole screen `--fs-big` 80 |
 | Heading | `--fs-head` 48/600: a dialog, an empty page, a number that counts |
@@ -53,7 +53,7 @@ From heading to heading every row has a picture in front, or none. A list of gam
 
 A message (`toast()`) stands in the strip of the hint bar, where no screen has a control, and the bar gives way meanwhile; the button in it shows the key that does the same.
 
-Dialogs have their buttons at the right, the main one first and Cancel last. A menu that asks before something is taken away or broken off has Cancel first, in focus; a menu of ways to go on has the best way first and Cancel last.
+Dialogs have their buttons at the right, the main one first and Cancel last. A menu of ways to go on has the best way first and Cancel last; one that asks for a yes has Cancel first (above).
 
 Check: `node tools/align.mjs --quick` after a change of css, without `--quick` for every route at four sizes (`--shots=<dir>` keeps pictures). It fails on whatever is off this grid;
 what may differ is in `TOLERATED` with its reason. `tests/js/grid.test.mjs` (in `npm test`) looks for sizes, whites and corners of one's own in the css.
@@ -92,7 +92,10 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 - Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game".
 - The first page of Settings is for what a player changes; connections, add-ons and tools go below "Connections and add-ons". Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
+- X and every "..." button are called "Действия" / "Actions" (`hint.actions`), Start is "Меню" / "Menu". Only a button that does one thing at once is called by that thing.
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
+- Back goes exactly one step back. A page of Settings that is opened from outside the menu (the bell, a panel, an empty screen) is opened with `settingsFrom()` (`js/state.js`), and Back returns there.
+- What takes something away stands last on its page, under a heading of its own, and its row names what goes: `awayRows()` (`js/parts/rows.js`). In a menu that asks, "Cancel" is the first item; when another item is the usual way on, only the focus starts there (`index`). Check: `tests/js/awayrows.test.mjs`.
 - LB/RB switch the top tabs, LT/RT page (from letter to letter in the library by name), Select/View opens filters, the right stick scrolls and its click (R3, F10, the clock) opens the system menu over any screen. The hint bar at the bottom follows the last input device and covers no text: a list that runs to the edge of the window ends its mask at `var(--strip)`, and `legible.mjs --fit` reports what still lies under the bar.
 
 - A finger can do everything too, without a new button for it (`js/touch.js`): a tap is a click, holding opens the "..." menu of the thing under it, a swipe scrolls or, where nothing scrolls, goes one step as Down and Up do, a swipe from the left edge is Back.
@@ -107,7 +110,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 ## Text and data
 
-- A settings row gets its name, condition and search words in `ui/js/settingsindex.js`. A layer that fills the screen is checked with `&edges=50` (mock): words inside the border, ground and pictures up to the edge of the window.
+- A settings row gets its name and condition in `ui/js/settingsindex.js` and the everyday words for it, Russian and English, in `ui/js/searchwords.js`. A layer that fills the screen is checked with `&edges=50` (mock): words inside the border, ground and pictures up to the edge of the window.
 - Every string in Russian and English in `ui/js/i18n.js` or `i18n<area>.js`; `i18nGaps()` must be empty. Other languages are translated from these ([languages.md](languages.md)): leave room, German is about a third longer.
 - A box with words of the interface has no fixed width that they must fit into: it grows, the row wraps, or the list scrolls, and it stays 56u away from the edge of the window. Such a word never ends in "…" (only names from outside may). Check: `node tools/legible.mjs --fit --routes=<your route>` (German, Russian, Portuguese, two sizes, standard and largest text).
 - Every backend command has an answer with realistic data in `ui/mock*.js`.

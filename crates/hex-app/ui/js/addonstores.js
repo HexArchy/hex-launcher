@@ -178,8 +178,8 @@ export async function storeAction(gameId, action) {
 
 function confirmUninstall(g) {
   openMenu(null, [
-    { label: t('addon.store.uninstall'), run: () => storeAction(g.id, 'uninstall') },
     { label: t('ask.cancel'), run: () => {} },
+    { label: t('addon.store.uninstall'), run: () => storeAction(g.id, 'uninstall') },
   ], { at: centre(), title: t('addon.store.uninstallAsk', { t: g.title }) });
 }
 

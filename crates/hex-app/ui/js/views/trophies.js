@@ -2,7 +2,7 @@
 // Enter opens a game's trophy list (gametro.js). Trophies are Steam achievements of the signed-in account (see js/trophies.js).
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, settingsFrom, subscribe } from '../state.js';
 import { toast } from '../parts/toast.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, tierName, tlang, cup, lineText, trophyIcon, rarityText } from '../trophies.js';
@@ -89,7 +89,7 @@ export function mountTrophies(root) {
     else if (failed || !data) { body.append(h('p', { class: 'stt-none big' }, t('tro.loadFail'))); body.append(action(t('cat.retry'), () => load('scan'))); }
     else if (!data.available) {
       body.append(h('p', { class: 'stt-none big' }, t('tro.noAccount')), h('p', { class: 'stt-none flush' }, t('tro.noAccountHint')));
-      body.append(action(t('tro.openAccounts'), () => set({ overlay: 'settings', settingsPage: 'accounts' })));
+      body.append(action(t('tro.openAccounts'), () => settingsFrom('accounts')));
     } else {
       tools.append(action(t('tro.rescan'), () => load('rescan'), 'tro-refresh'));
       if (data.scanning) tools.append(h('span', { class: 'tro-scan' }, t('tro.scan', { d: data.scanDone, n: data.scanTotal })));

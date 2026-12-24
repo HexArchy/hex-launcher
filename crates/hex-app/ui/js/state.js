@@ -77,6 +77,7 @@ export const state = {
   dlRead: 'wait',      // the first downloads_view: wait | ok | lost
   dlStores: [],        // downloads_stores: what each store supports here
   prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
+  updCheck: { phase: 'none', version: '' },   // the last look for a newer Hex (src/updater.rs, Check)
   card: null,          // the card of parts/prompt.js on screen
   downloadsFrom: null, // overlay to go back to from Downloads
   artPickId: null,     // the game of the "Картинки игры" screen
@@ -144,6 +145,8 @@ export function leavePage(to = state.pageFrom || 'home') {
   if (o && o.on === to) { set({ screen: to }); return; }
   set({ screen: to, pageOver: null, ...(o ? { overlay: o.overlay, overlayAt: o.at } : {}) });
 }
+/** A page of Settings opened from outside the menu (the bell, a panel, an empty screen): Back returns to where the user was, not to the menu. */
+export const settingsFrom = (page, key = null) => set({ overlayAt: { page, key, out: { overlay: state.overlay, at: null } }, overlay: 'settings' });
 /** For an overlay that opens: where its focus goes, once. */
 export function takeOverlayAt() { const at = state.overlayAt; state.overlayAt = null; return at; }
 

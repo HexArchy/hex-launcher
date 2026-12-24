@@ -80,13 +80,13 @@ test('what an update newly asks for is said before it is taken', async () => {
   const r = { id: 'dev.t.d', name: 'D', from: '1.0.0', to: '2.0.0', asks: [perm('games.read'), perm('launch.exe')] };
   update(r, (p) => p.name);
   assert.match(x.menu.title, /games\.read[\s\S]*launch\.exe[\s\S]*adu\.alone/);
-  assert.deepEqual(x.menu.labels, ['adu.allow', 'adu.without', 'ask.cancel']);
+  assert.deepEqual(x.menu.labels, ['ask.cancel', 'adu.allow', 'adu.without']);
   assert.ok(!x.calls.some((c) => c[0] === 'addonsUpdate'));
-  x.menu.pick(1);
+  x.menu.pick(2);
   await tick();
   assert.deepEqual(x.calls.find((c) => c[0] === 'addonsUpdate'), ['addonsUpdate', 'dev.t.d', ['games.read', 'launch.exe'], false]);
   update({ ...r, asks: [perm('launch.exe')] }, (p) => p.name);
-  assert.deepEqual(x.menu.labels, ['adu.do', 'ask.cancel'], 'nothing that "allow" could mean');
+  assert.deepEqual(x.menu.labels, ['ask.cancel', 'adu.do'], 'nothing that "allow" could mean');
 });
 
 test('"Update all" leaves out what asks for more', async () => {

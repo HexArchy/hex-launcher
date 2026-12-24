@@ -3,7 +3,7 @@
 // without a jump. Nothing here waits for an animation, and Back always leaves: an update that runs goes on without its picture.
 import { h } from '../dom.js';
 import { api, onBackendEvent } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, isChild } from '../state.js';
 import { t, lang } from '../i18n.js';
 import { unitPx } from '../scale.js';
 import { shortNotes } from '../notes.js';
@@ -174,6 +174,18 @@ export async function askAgain() {
   if (await answer('again')) toast(t('note.updateHint'));
 }
 
+const FOUND = ['found', 'later'];
+/** The last row of the menu: which Hex this is, and whether there is a newer one. The answer stands in the row. */
+export function updateRows() {
+  const { phase, version: v } = state.updCheck, me = t('set.about', { v: state.env ? state.env.version : '' });
+  if (phase === 'none' || isChild()) return [{ key: 'about', kind: 'info', quiet: true, label: isChild() ? me : me + '  ·  ' + t('upd.none') }];
+  const look = () => { if (upd) { away = false; sync(); } else if (state.updCheck.phase !== 'checking') answer('again'); };
+  const found = FOUND.includes(phase);
+  return [{ key: 'update', kind: 'action', run: look, value: phase === 'checking' ? t('upd.checking') : '',
+    label: found ? t('upd.to', { v }) : t('upd.check'),
+    desc: phase === 'later' ? t('upd.afterGame') : me + (['newest', 'offline', 'failed'].includes(phase) ? '  ·  ' + t('upd.is.' + phase) : '') }];
+}
+
 function take(s) {
   upd = s;
   if (s && s.phase === 'ask') {
@@ -200,11 +212,13 @@ export async function loadUpdate() {
   const v = await api.updateView().catch(() => null);
   if (v && v.outcome) { news = v.outcome; restorePlace(v.outcome.place); }
   if (v && v.state) upd = v.state;
+  if (v && v.check) set({ updCheck: v.check });
   return !!(v && v.outcome);
 }
 
 export function mountUpdate() {
   onBackendEvent('update-changed', take);
+  onBackendEvent('update-checked', (c) => set({ updCheck: c }));
   let moved = 0;
   subscribe((keys) => {
     if (upd && RUNNING.includes(upd.phase) && (keys.has('screen') || keys.has('pageId') || keys.has('focusId'))) { clearTimeout(moved); moved = setTimeout(() => answer('place', place()), 300); }

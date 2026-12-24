@@ -77,8 +77,8 @@ export function createDevPages({ rl, show, current, rerender, details }) {
       { label: t('addon.dev.reload'), run: () => reload(a) },
       { label: t('addon.dev.pack'), run: () => pack(a) },
       { label: t('addon.dev.unlink'), sep: true, run: () => openMenu(el, [
-        { label: t('addon.dev.unlink'), run: () => removeAddon(a.id).catch(fail) },
         { label: t('ask.cancel'), run: () => {} },
+        { label: t('addon.dev.unlink'), run: () => removeAddon(a.id).catch(fail) },
       ], { title: t('addon.dev.unlinkAsk', { n: loc(a.name) }) }) },
     ], { title: loc(a.name) });
   }

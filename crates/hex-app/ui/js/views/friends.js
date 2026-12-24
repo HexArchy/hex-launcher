@@ -3,14 +3,14 @@
 // Refreshes on open and every 2.5 minutes while open.
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
-import { state, set, subscribe, takeOverlayAt } from '../state.js';
+import { state, set, settingsFrom, subscribe, takeOverlayAt } from '../state.js';
 import { t, midSentence, locale } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
 import { openMenu, openSub } from '../parts/menu.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { makeFriendPages } from '../parts/friendpages.js';
-import { gameArtSources, platformName, loadFriendsCfg } from '../friends.js';
+import { gameArtSources, platformName, loadFriendsCfg, setFriendsCfg } from '../friends.js';
 import { reveal } from '../nav.js';
 
 const EVERY = 150000;
@@ -20,7 +20,7 @@ export function mountFriends(root) {
   const scrim = h('div', { class: 'fr-scrim', onclick: () => close() });
   const title = h('h1', { class: 'fr-title' }, t('fr.title'));
   const sub = h('p', { class: 'fr-sub' });
-  const more = h('button', { class: 'fr-more ringable', type: 'button', 'aria-label': t('fr.more'), onclick: () => moreMenu() }, ico('dots'));
+  const more = h('button', { class: 'fr-more ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => moreMenu() }, ico('dots'));
   const head = h('div', { class: 'fr-head' }, h('div', { class: 'fr-ht' }, title, sub), more);
   const lines = h('div', { class: 'fr-lines' });
   const list = h('div', { class: 'fr-scroll', role: 'list' });
@@ -213,7 +213,7 @@ export function mountFriends(root) {
     const kids = [];
     if (loading) kids.push(message(t('fr.loading'), ''));
     else if (failed && !v) kids.push(message(t('fr.failed'), t('fr.failedHint'), action(t('fr.retry'), () => { untouched = true; load(true); })));
-    else if (!v || !v.enabled) kids.push(message(t('fr.off'), t('fr.offHint'), action(t('fr.open.settings'), openSettings)));
+    else if (!v || !v.enabled) kids.push(h('div', { class: 'fr-off' }, message(t('fr.off'), t('wz.f.local')), pageRow(t('wz.f.master'), t('wz.f.masterHint'), turnOn, { check: false })));
     else if (!connectedAny()) kids.push(message(t('fr.noAcc'), t('fr.noAccHint'), action(t('fr.open.settings'), openSettings)));
     else if (!v.people.length) kids.push(message(t('fr.none'), t('fr.noneHint'), action(t('fr.refresh'), () => load(true))));
     else {
@@ -239,14 +239,17 @@ export function mountFriends(root) {
     if (nav && el && el !== more) reveal(el);
   }
 
+  /** The switch stands here, beside what is read and where it stays: no way through Settings for one press. */
+  async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; load(true); }
+
   // ---- menus
-  function openSettings() { set({ overlay: 'settings', settingsPage: 'friends' }); }
+  const openSettings = () => settingsFrom('friends');
 
   function moreMenu() {
     openMenu(more, [
       { label: t('fr.refresh'), run: () => load(true) },
       { label: t('fr.open.settings'), run: openSettings },
-      { label: t('fr.open.accounts'), run: () => set({ overlay: 'settings', settingsPage: 'accounts' }) },
+      { label: t('fr.open.accounts'), run: () => settingsFrom('accounts') },
     ], { title: t('fr.title') });
   }
 

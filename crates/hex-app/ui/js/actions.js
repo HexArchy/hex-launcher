@@ -251,10 +251,10 @@ export async function install(id, { anyway = false } = {}) {
   const lack = anyway ? null : shortageOf(id);
   if (lack) {
     openMenu(document.querySelector('.screen.active .play') || document.body, [
+      { label: t('ask.cancel'), run: () => {} },
       { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) },
       { label: t('dsk.installAnyway'), run: () => install(id, { anyway: true }) },
-      { label: t('ask.cancel'), run: () => {} },
-    ], { title: shortageText(lack) });
+    ], { title: shortageText(lack), index: 1 });
     return;
   }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
@@ -530,10 +530,11 @@ export async function verifyGame(id) {
 }
 
 /** `setup`: the game's own uninstaller does it. */
-export function uninstallGame(id, anchor, setup = false) {
+export async function uninstallGame(id, anchor, setup = false) {
   const g = gameById(id);
   if (!g) return;
-  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g, setup) }], { title: t(isHexItch(g) ? 'uninstall.askHex' : setup ? 'uninstall.askSetup' : g.source === 'xbox' ? 'uninstall.askWin' : 'uninstall.ask', { t: g.title }) });
+  const how = isHexItch(g) ? 'hex' : setup ? 'setup' : g.source === 'xbox' ? 'windows' : ASKS_ITSELF.includes(g.source) ? 'client' : 'page';
+  try { (await import('./parts/uninstallask.js')).askUninstall(id, { anchor, how, run: () => doUninstall(g, setup) }); } catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 
 async function doUninstall(g, setup) {

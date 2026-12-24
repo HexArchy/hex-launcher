@@ -23,6 +23,7 @@ const GRID = [
   { sel: '.st-title, .topbar .heading', l: 230 },
   { sel: '.topbar .round-btn', mid: 85, w: 96, h: 96 },
   { sel: '.st-sub', l: 230, t: 123, fs: 30 },
+  { sel: '.st-over', l: 230, fs: 28, fw: 400 },
   { sel: '.st-list', l: 230, t: 190 },
   { sel: '.stt-tabs, .lib-head, .wp-asks', t: 176 },
   { sel: '.stt-tab, .wp-ask, .cbtn:not(.pair *), .cgenre, .ptoggle, .fs-btn, .fs-tag, .menu-item:not(.two)', h: 84, fs: 34 },
