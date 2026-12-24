@@ -41,7 +41,7 @@ export function createProtonRow({ el, rerender, shown }) {
   }
   function choose(game, tool) {
     if (tool === info.current) return;
-    if (info.running) openMenu(el(), [{ label: t('pt.do'), run: () => change(game, tool) }, { label: t('ask.cancel'), run: () => {} }], { title: t('pt.ask') });
+    if (info.running) openMenu(el(), [{ label: t('ask.cancel'), run: () => {} }, { label: t('pt.do'), run: () => change(game, tool) }], { title: t('pt.ask') });
     else change(game, tool);
   }
   async function pick() {

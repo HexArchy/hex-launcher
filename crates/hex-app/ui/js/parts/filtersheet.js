@@ -36,7 +36,7 @@ const choice = (id, label, list, get, set, text) => ({ id, label, kind: 'choice'
 const toggle = (id, label, key) => ({ id, label, kind: 'toggle', value: () => t(draft[key] ? 'sheet.on' : 'sheet.off'), on: () => draft[key], flip: () => { draft[key] = !draft[key]; } });
 
 function buildRows() {
-  if (custom) return [...custom.rows(draft, { choice, toggle }), { id: 'buttons', kind: 'buttons', sel: 1 }];
+  if (custom) return [...custom.rows(draft, { choice, toggle }), { id: 'buttons', kind: 'buttons', sel: 0 }];
   const cur = (meta && meta.currency) || 'RUB';
   const prices = [null, ...((meta && meta.priceSteps) || [300, 500, 1000, 2000, 3500]).map((n) => n * 100)];
   const tagName = (id) => { const x = meta && (meta.tags.find((y) => y.id === id) || meta.genres.find((y) => y.id === id)); return x ? x.name : '#' + id; };
@@ -54,7 +54,7 @@ function buildRows() {
     toggle('pad', t('sheet.pad'), 'controller'),
     toggle('owned', t('sheet.hideOwned'), 'hideOwned'),
     toggle('ign', t('sheet.hideIgnored'), 'hideIgnored'),
-    { id: 'buttons', kind: 'buttons', sel: 1 },
+    { id: 'buttons', kind: 'buttons', sel: 0 },
   ];
 }
 
@@ -74,10 +74,10 @@ function drawMain() {
   rows.forEach((r, i) => {
     let node;
     if (r.kind === 'buttons') {
-      const reset = h('button', { class: 'fs-btn', type: 'button', tabindex: '-1', onclick: () => { r.sel = 0; f = i; doReset(); } }, t('sheet.reset'));
+      const reset = h('button', { class: 'fs-btn', type: 'button', tabindex: '-1', onclick: () => { r.sel = 1; f = i; doReset(); } }, t('sheet.reset'));
       const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true) }, (custom && custom.show) || t('sheet.show'));
-      node = h('div', { class: 'fs-row buttons' }, reset, show);
-      r.btns = [reset, show];
+      node = h('div', { class: 'fs-row buttons' }, show, reset);   // the main one first, as in every dialog
+      r.btns = [show, reset];
     } else {
       const val = r.kind === 'toggle' ? h('span', { class: 'sw', 'aria-hidden': 'true' }, h('i')) : h('span', { class: 'fs-val' });
       const prev = h('span', { class: 'fs-arrow', onclick: (e) => { e.stopPropagation(); f = i; r.step(-1); refresh(); } }, ico('chevron'));
@@ -103,7 +103,7 @@ function refresh() {
     if (r.kind === 'toggle') r.node.classList.toggle('is-on', !!r.on());
   });
   if (custom && custom.hintText) el.querySelector('.fs-hint[data-id=hint]').textContent = custom.hintText(draft);
-  if (custom && custom.showText) rows.find((r) => r.kind === 'buttons').btns[1].textContent = custom.showText(draft);
+  if (custom && custom.showText) rows.find((r) => r.kind === 'buttons').btns[0].textContent = custom.showText(draft);
   paintMain();
 }
 
@@ -123,7 +123,7 @@ function activate() {
   else if (r.kind === 'toggle') { r.flip(); refresh(); }
   else if (r.kind === 'tags') drawTags();
   else if (r.kind === 'text') r.edit(refresh);
-  else if (r.kind === 'buttons') { if (r.sel === 0) doReset(); else close(true); }
+  else if (r.kind === 'buttons') { if (r.sel) doReset(); else close(true); }
 }
 
 function doReset() {

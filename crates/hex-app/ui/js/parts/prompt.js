@@ -87,7 +87,7 @@ export function askLicence(title, text) {
     f = -1;
     const body = h('div', { class: 'pr-text' }, text);
     const head = t('pr.lic.title', { t: title });
-    open({ kind: 'licence', key: 'licence', text: body, back: () => end(false), btns: [button(t('pr.lic.no'), () => end(false), 'ghost'), button(t('pr.lic.yes'), () => end(true))] }, head,
+    open({ kind: 'licence', key: 'licence', text: body, back: () => end(false), btns: [button(t('pr.lic.yes'), () => end(true)), button(t('pr.lic.no'), () => end(false), 'ghost')] }, head,
       [h('h2', null, head), h('p', null, t('pr.lic.hint')), body]);
     body.scrollTop = 0;
   });
