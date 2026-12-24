@@ -102,7 +102,8 @@ impl Listening {
     /// one, and every paired phone has lost its page: a browser keeps its key per address and port.
     fn close(self) {
         self.stop.store(true, Ordering::SeqCst);
-        self.loop_.thread().unpark();
+        // a call from here ends its wait; where the address is gone it looks by itself, see `WAIT`
+        let _ = TcpStream::connect_timeout(&self.addr, Duration::from_millis(200));
         let _ = self.loop_.join();
     }
 }
@@ -177,7 +178,7 @@ impl Phone {
     fn open(&self, net: &LanNet, port: u16) -> std::io::Result<Listening> {
         // this one address, never "all addresses"
         let socket = TcpListener::bind((net.addr, port))?;
-        // the loop looks for `stop` by itself: a listener whose address is gone cannot be woken from outside
+        // the loop looks for `stop` by itself, too: a listener whose address is gone cannot be woken from outside
         socket.set_nonblocking(true)?;
         let (addr, stop) = (socket.local_addr()?, Arc::new(AtomicBool::new(false)));
         let (inner, net2, stop2) = (self.0.clone(), net.clone(), stop.clone());
@@ -292,15 +293,22 @@ impl Drop for Slot<'_> {
     }
 }
 
+/// The longest wait for a caller, and so for the end of a listener whose address is gone.
+const WAIT: Duration = Duration::from_secs(5);
+
 fn accept(i: &Arc<Inner>, socket: &TcpListener, net: &LanNet, addr: SocketAddr, stop: &Arc<AtomicBool>) {
-    let mut last = Instant::now();
     while !stop.load(Ordering::SeqCst) {
         let Ok((s, peer)) = socket.accept() else {
-            // quick while somebody is there, else a few looks a second: this also runs beside a game
-            std::thread::park_timeout(Duration::from_millis(if last.elapsed() < Duration::from_secs(30) { 40 } else { 300 }));
+            let from = Instant::now();
+            // a socket in trouble answers at once and for ever
+            if hex_platform::lan::wait_for_caller(socket, WAIT) && from.elapsed() < Duration::from_millis(1) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
             continue;
         };
-        last = Instant::now();
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
         let IpAddr::V4(ip) = peer.ip() else { continue };
         if !net.contains(ip) {
             continue;

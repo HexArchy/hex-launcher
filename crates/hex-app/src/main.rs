@@ -49,6 +49,7 @@ mod prepare;
 mod profiles;
 mod prompts;
 mod proton;
+mod pulse;
 mod riotinfo;
 mod saves;
 mod scrub;
@@ -324,6 +325,8 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
                 std::thread::spawn(move || sysmod::quit_by_hand(&a));
             }
         }
+        // back from the tray or the task bar: the resting loops do not wait for their half minute
+        tauri::WindowEvent::Focused(true) if background::is_background() => pulse::ring(),
         // An .exe, a shortcut or an Internet shortcut.
         tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app, paths),
         _ => {}
@@ -354,7 +357,7 @@ fn main() {
     if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
         vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    stream::host::ask(&args);
+    stream::host::ask_at_start(&args);
     // diag::init() runs in `setup` because a second start is stopped by the single-instance plugin before that and must not rotate the log.
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -668,6 +671,8 @@ fn main() {
             sync::stream_tell,
             stream::stream_view,
             stream::stream_start,
+            stream::cloud::cloud_start,
+            couch::bluetooth_open,
             stream::stream_open,
             stream::stream_set_mac,
             stream::stream_reach,

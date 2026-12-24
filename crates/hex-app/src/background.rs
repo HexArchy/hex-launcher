@@ -1,9 +1,10 @@
 //! The launcher costs nothing while it is not looked at: window hidden / minimised (tray) or a game running.
-//! One light supervisor thread (a wake-up every 2 s) decides; entering background mode lowers the process priority class, turns on
+//! One light supervisor thread (a wake-up every 2 s, twice a minute while hidden) decides; entering background mode lowers the process priority class, turns on
 //! EcoQoS (power throttling), asks WebView2 for its low memory target and trims the working set; leaving restores everything.
 //! The UI side pauses its own timers and animations from `document.hidden` and the running-game state.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 /// True while the launcher is in background mode (read by workers that should wait: art, shop, friends).
@@ -18,14 +19,24 @@ pub fn wants_background(visible: bool, minimized: bool, game_running: bool) -> b
     !visible || minimized || game_running
 }
 
+/// Between two looks, and between two while nobody looks at Hex: then the window, the pad and the games ring (`pulse.rs`).
+const LOOK: Duration = Duration::from_secs(2);
+const AWAY: Duration = Duration::from_secs(30);
+/// Looks at the quick pace after a ring: the window says that it is coming before it is there.
+const BRISK: u8 = 4;
+
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("background-mode".into()).spawn(move || {
         let mut watch = crate::wake::Watch::new(std::time::SystemTime::now(), crate::platform::get().system().drives_key());
         let mut outside = crate::outside::Ticker::new();
+        let mut brisk = BRISK;
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            crate::wake::tick(&app, &mut watch, is_background());
+            // a program that may be a game is looked at again sooner
+            let away = if brisk > 0 { LOOK } else { Some(outside.left()).filter(|l| *l + LOOK < AWAY).map_or(AWAY, |l| l.max(LOOK)) };
+            let (rung, meant) = crate::pulse::nap(LOOK, away);
+            brisk = if rung { BRISK } else { brisk.saturating_sub(1) };
+            crate::wake::tick(&app, &mut watch, is_background(), meant);
             outside.tick(&app);
             let Some(w) = app.get_webview_window("main") else { continue };
             let visible = w.is_visible().unwrap_or(true) && !crate::sysmod::WEBVIEW_HIDDEN.load(Ordering::SeqCst);
@@ -68,7 +79,7 @@ fn apply(w: &tauri::WebviewWindow, on: bool, window_gone: bool) {
         win::trim();
     } else if !on {
         webview_memory(w, false);
-        crate::sync::looked_at();
+        crate::pulse::ring();
     }
 }
 

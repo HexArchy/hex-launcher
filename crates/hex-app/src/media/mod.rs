@@ -235,7 +235,7 @@ fn scan_now(app: &AppHandle, polite: bool) {
     let _one = m.walk.lock().unwrap_or_else(PoisonError::into_inner);
     let pause = || {
         while polite && crate::background::is_background() {
-            std::thread::sleep(Duration::from_secs(2));
+            crate::pulse::nap(Duration::from_secs(2), Duration::from_secs(60));
         }
     };
     pause();

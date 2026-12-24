@@ -7,8 +7,8 @@ globalThis.document ||= { documentElement: {} };
 const i18n = await import(new URL('i18n.js', UI)), { LANGS, langOfTag } = await import(new URL('langs.js', UI)), tool = await import(new URL('tools/i18n.mjs', ROOT));
 
 test('the system language, also a neighbour of one Hex speaks', () => {
-  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'ja', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'uk', 'en', null, null, null]);
-  i18n.setSystemLang('ja');
+  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'zh-TW', 'ja-JP', 'eu', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'uk', 'en', 'zh-CN', 'ja', null, null, null]);
+  i18n.setSystemLang('eu');
   assert.ok(LANGS.some((l) => l.id === i18n.resolveLang('auto')));
   i18n.setSystemLang('fr');
   assert.equal(i18n.resolveLang('auto'), 'fr');
@@ -25,6 +25,7 @@ test('plural forms follow the language', async () => {
   assert.equal(await words('tr'), 'oyun oyun oyun oyun oyun oyun', 'no plural after a number in Turkish');
   assert.equal(await words('uk'), 'ігор гра гри ігор гра ігор', '21 is "one" in Ukrainian, as in Russian');
   assert.equal(await words('pt-BR'), 'jogo jogo jogos jogos jogos jogos');
+  assert.equal(await words('zh-CN'), Array(6).fill('款游戏').join(' '), 'one form for every number');
 });
 
 test('Turkish: a dotted and a dotless i', async () => {
@@ -72,7 +73,11 @@ test('every language file is sound', async () => {
 
 test('on a Mac no text says "this PC"', async () => {
   const mac = await import(new URL('i18nmac.js', UI)), src = await tool.originals();
-  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i], ['pl', /\bt(en|ym|ego) PC\b/i], ['tr', /\bbu (bilgisayar|PC\b)/i], ['uk', /це(й|ого|ому) ПК/i]]) {
+  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i],
+    ['pl', /\bt(en|ym|ego) PC\b/i], ['tr', /\bbu (bilgisayar|PC\b)/i], ['uk', /це(й|ого|ому) ПК/i],
+    ['zh-CN', /这台(电脑|PC)/],
+    ['ja', /この(PC|パソコン|コンピューター)/],
+    ['ko', /(^|[^가-힣])이 (PC|컴퓨터)/]]) {
     const own = await tool.language(id), dict = { ...own.ui, ...own.mac };
     mac.fixKeys(dict, own.macFix);
     for (const [k, v] of Object.entries(dict)) assert.ok(!wrong.test(v), `${id} ${k}: ${v}`);
@@ -83,10 +88,11 @@ test('on a Mac no text says "this PC"', async () => {
 test('one key has one text: a later file must not take the key of another', async () => {
   const fs = await import('node:fs'), seen = new Map(), clash = [];
   for (const f of fs.readdirSync(UI).filter((x) => /^i18n.*\.js$/.test(x) && !/mac|linux/i.test(x))) {
-    for (const m of fs.readFileSync(new URL(f, UI), 'utf8').matchAll(/'([a-z0-9_]+(?:\.[A-Za-z0-9_]+)+)':\s*('(?:[^'\\]|\\.)*')/g)) {
+    // an area is a file, or a block of i18n.js once tools/fold-i18n.mjs has run
+    for (const part of fs.readFileSync(new URL(f, UI), 'utf8').split(/^(?=\/\/ ==== )/m).filter((p) => !/^\/\/ ==== (mac|linux)/.test(p))) for (const m of part.matchAll(/'([a-z0-9_]+(?:\.[A-Za-z0-9_]+)+)':\s*('(?:[^'\\]|\\.)*')/g)) {
       const k = `${m[1]} ${/[а-яё]/i.test(m[2]) ? 'ru' : 'en'}`, old = seen.get(k);
-      if (old && old.f !== f && old.text !== m[2]) clash.push(`${k}: ${old.f}, ${f}`);
-      else seen.set(k, { f, text: m[2] });
+      if (old && old.part !== part && old.text !== m[2]) clash.push(`${k}: ${old.f}, ${f}`);
+      else seen.set(k, { f, part, text: m[2] });
     }
   }
   assert.ok(seen.size > 1000);

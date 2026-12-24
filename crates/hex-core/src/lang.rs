@@ -16,10 +16,13 @@ pub enum Lang {
     Pl,
     Tr,
     Uk,
+    ZhCn,
+    Ja,
+    Ko,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 9] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr, Lang::Pl, Lang::Tr, Lang::Uk];
+    pub const ALL: [Lang; 12] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr, Lang::Pl, Lang::Tr, Lang::Uk, Lang::ZhCn, Lang::Ja, Lang::Ko];
 
     /// The value of `settings.language` and `<html lang>`.
     pub fn code(self) -> &'static str {
@@ -33,6 +36,9 @@ impl Lang {
             Lang::Pl => "pl",
             Lang::Tr => "tr",
             Lang::Uk => "uk",
+            Lang::ZhCn => "zh-CN",
+            Lang::Ja => "ja",
+            Lang::Ko => "ko",
         }
     }
 
@@ -53,6 +59,9 @@ impl Lang {
             Lang::Pl => "polish",
             Lang::Tr => "turkish",
             Lang::Uk => "ukrainian",
+            Lang::ZhCn => "schinese",
+            Lang::Ja => "japanese",
+            Lang::Ko => "koreana",
         }
     }
 
@@ -84,6 +93,9 @@ impl Lang {
             0x15 => Lang::Pl,
             0x1f => Lang::Tr,
             0x22 => Lang::Uk,
+            0x04 => Lang::ZhCn,
+            0x11 => Lang::Ja,
+            0x12 => Lang::Ko,
             _ => return None,
         })
     }
@@ -160,6 +172,9 @@ macro_rules! lang_texts {
             static PL: Words = Words::new(include_str!("../lang/pl.txt"));
             static TR: Words = Words::new(include_str!("../lang/tr.txt"));
             static UK: Words = Words::new(include_str!("../lang/uk.txt"));
+            static ZH_CN: Words = Words::new(include_str!("../lang/zh-CN.txt"));
+            static JA: Words = Words::new(include_str!("../lang/ja.txt"));
+            static KO: Words = Words::new(include_str!("../lang/ko.txt"));
             let own = match lang {
                 Lang::Ru | Lang::En => None,
                 Lang::De => DE.get(key.key()),
@@ -169,6 +184,9 @@ macro_rules! lang_texts {
                 Lang::Pl => PL.get(key.key()),
                 Lang::Tr => TR.get(key.key()),
                 Lang::Uk => UK.get(key.key()),
+                Lang::ZhCn => ZH_CN.get(key.key()),
+                Lang::Ja => JA.get(key.key()),
+                Lang::Ko => KO.get(key.key()),
             };
             own.unwrap_or(match (key, lang == Lang::Ru) { $((T::$name, true) => $ru, (T::$name, false) => $en),* })
         }
@@ -191,16 +209,23 @@ mod tests {
             ("tr_TR.UTF-8", Some(Lang::Tr)),
             ("uk_UA.UTF-8", Some(Lang::Uk)),
             ("est", None),
-            ("ja-JP", None),
+            ("zh-Hant-TW", Some(Lang::ZhCn)),
+            ("zh_CN.UTF-8", Some(Lang::ZhCn)),
+            ("koreana", Some(Lang::Ko)),
+            ("ja-JP", Some(Lang::Ja)),
+            ("xx-JP", None),
             ("", None),
         ] {
             assert_eq!(Lang::from_tag(tag), want, "{tag}");
         }
         assert_eq!(Lang::from_langid(0x0c07), Some(Lang::De), "German (Austria)");
-        assert_eq!(Lang::from_langid(0x0411), None);
+        assert_eq!(Lang::from_langid(0x0804), Some(Lang::ZhCn));
+        assert_eq!(Lang::from_langid(0x0412), Some(Lang::Ko));
+        assert_eq!(Lang::from_langid(0x0411), Some(Lang::Ja));
+        assert_eq!(Lang::from_langid(0x0436), None);
         assert_eq!(Lang::choose("auto", "fr-CA"), Lang::Fr);
         assert_eq!(Lang::choose("ru", "de"), Lang::Ru);
-        assert_eq!(Lang::choose("xx", "ja"), Lang::En);
+        assert_eq!(Lang::choose("xx", "eu"), Lang::En);
         for l in Lang::ALL {
             assert_eq!((Lang::from_tag(l.code()), Lang::from_tag(l.steam())), (Some(l), Some(l)));
         }

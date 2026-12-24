@@ -345,6 +345,7 @@ impl Store {
         let names = |e: &UserEdits| e.values().flat_map(UserEdit::pictures).map(|p| p.file.clone()).collect::<BTreeSet<_>>();
         if !names(before).is_subset(&names(&self.lib.user_edits)) {
             self.unused_art.store(true, Ordering::SeqCst);
+            self.bell.ring();
         }
     }
 

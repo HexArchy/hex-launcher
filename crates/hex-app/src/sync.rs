@@ -23,7 +23,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -629,6 +629,11 @@ fn takes_part(child: bool, c: &Config) -> bool {
 /// Keeps a second run out, also while the folder is read.
 static ONE: Mutex<()> = Mutex::new(());
 
+/// A run, or a restore from a backup.
+pub fn working() -> bool {
+    RUNNING.load(Ordering::SeqCst) || backup::working()
+}
+
 /// A run with everything around it. Waits for a restore or another run to end.
 fn run(app: &AppHandle) -> CmdResult<()> {
     let _run = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -761,19 +766,9 @@ fn run_due(l: &Look, mine: impl FnOnce() -> bool, folder: impl FnOnce() -> bool)
     due(300) || mine() || l.more && due(60) || folder()
 }
 
-/// Rung when somebody looks at Hex again.
-static BELL: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
-
-pub fn looked_at() {
-    *BELL.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
-    BELL.1.notify_all();
-}
-
-fn nap(d: Duration) {
-    let g = BELL.0.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut g, _) = BELL.1.wait_timeout_while(g, d, |rung| !*rung).unwrap_or_else(|e| e.into_inner());
-    *g = false;
-}
+/// Pauses while hidden, and while the sync is off: turning it on rings.
+const AWAY: Duration = Duration::from_secs(60);
+const OFF: (Duration, Duration) = (Duration::from_secs(120), Duration::from_secs(600));
 
 /// Soon after the start, then within a minute of a change here or in the folder, and every five minutes. Never while a game runs.
 pub fn start_background(app: &AppHandle) {
@@ -791,9 +786,11 @@ pub fn start_background(app: &AppHandle) {
                 playing: app.state::<AppState>().launch.any_active(),
                 hidden: crate::background::is_background(),
             };
-            let hidden = look.hidden;
+            let playing = look.playing;
             let on = || root_of(&app).ok().map(|r| load_config(&r)).filter(|c| c.enabled);
-            if let Some(c) = (!look.playing).then(on).flatten() {
+            let c = (!playing).then(on).flatten();
+            let off = c.is_none() && !playing;
+            if let Some(c) = c {
                 let folder = c.folder.unwrap_or_default();
                 let seen = || {
                     let f = folder.clone();
@@ -805,7 +802,11 @@ pub fn start_background(app: &AppHandle) {
                     last = Some(Instant::now());
                 }
             }
-            nap(Duration::from_secs(if hidden { 30 } else { 10 }));
+            if off {
+                crate::pulse::nap(OFF.0, OFF.1);
+            } else {
+                crate::pulse::nap(Duration::from_secs(10), AWAY);
+            }
         }
     });
 }
@@ -896,6 +897,7 @@ fn turn_on(app: &AppHandle, folder: PathBuf) -> CmdResult<()> {
     }
     // a folder that does not answer now is shown on the page and tried again
     let _ = run(app);
+    crate::pulse::ring();
     Ok(())
 }
 
@@ -1065,17 +1067,6 @@ mod tests {
         assert!(!run_due(&l, || true, || true) && run_due(&Look { playing: false, ..l }, || false, || false), "the first run after the start");
     }
 
-    #[test]
-    fn a_nap_ends_when_somebody_looks() {
-        let from = Instant::now();
-        let t = std::thread::spawn(|| nap(Duration::from_secs(30)));
-        std::thread::sleep(Duration::from_millis(50));
-        looked_at();
-        t.join().unwrap();
-        assert!(from.elapsed() < Duration::from_secs(10));
-        nap(Duration::from_millis(30));
-        assert!(from.elapsed() >= Duration::from_millis(80), "rung once, not for ever");
-    }
     use hex_core::Session;
     use hex_platform::clouds::FixedClouds;
     use hex_store::{Paths, Store};

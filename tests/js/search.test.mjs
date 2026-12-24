@@ -44,3 +44,12 @@ test('does not find', () => {
   for (const [q, not] of [['doom', 'Room 13'], ['rust', 'Resist'], ['стардью', 'Counter-Strike 2'], ['gta 5', 'Grand Theft Auto: San Andreas'], ['ведьмак 3', 'The Witcher 2: Assassins of Kings'], ['final fantasy 7', 'Final Fantasy X']]) assert.ok(!search(q).includes(not), `${q} -> ${not}`);
   for (const q of ['', '   ', 'zzzz', 'яяяя', 'zzzzqq', '---', '(']) assert.deepEqual(search(q), [], q);
 });
+
+test('Chinese, Japanese and Korean', () => {
+  const list = ['ELDEN RING', 'Cyberpunk 2077', 'The Witcher 3: Wild Hunt', '黑神话：悟空', 'ゼルダの伝説', '엘든 링 나이트레인', 'Stardew Valley', '仙剑奇侠传七', 'Monster Hunter: World'].map((title) => ({ title }));
+  const find = (q) => searchTitles(q, list, (a, b) => a.title.localeCompare(b.title)).map((g) => g.title)[0];
+  for (const [q, want] of Object.entries({
+    elden: 'ELDEN RING', 'ｅｌｄｅｎ': 'ELDEN RING', 艾尔登法环: 'ELDEN RING', 老头环: 'ELDEN RING', 巫师3: 'The Witcher 3: Wild Hunt', '赛博朋克 2077': 'Cyberpunk 2077', 悟空: '黑神话：悟空', 黑神话悟空: '黑神话：悟空', '仙剑 七': '仙剑奇侠传七',
+    ぜるだ: 'ゼルダの伝説', ゼルダ伝説: undefined, モンハン: 'Monster Hunter: World', 엘든링: '엘든 링 나이트레인', '링 엘든': '엘든 링 나이트레인', 스타듀: 'Stardew Valley', 'ㄷㅣㅇ두': 'ELDEN RING', '냗ㅇㄷㅈ': undefined,
+  })) assert.equal(find(q), want, q);
+});

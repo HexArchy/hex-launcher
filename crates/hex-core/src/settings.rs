@@ -83,6 +83,8 @@ pub struct Settings {
     pub big_screen_on_pad: bool,
     /// Gamepad vibration for the interface: "off", "soft", "normal" or "strong".
     pub vibration: String,
+    /// Quiet sounds of the interface (off by default).
+    pub ui_sounds: bool,
     /// Which face button of a pad means "yes": "auto" (the right one on Nintendo pads, the bottom one on every other), "bottom", "right".
     pub pad_confirm: String,
     /// How far a stick has to go before it counts, in percent.
@@ -155,6 +157,7 @@ impl Default for Settings {
             big_screen: false,
             big_screen_on_pad: false,
             vibration: "soft".into(),
+            ui_sounds: false,
             pad_confirm: "auto".into(),
             pad_dead_zone: 15,
             pad_mouse: true,
@@ -299,6 +302,7 @@ mod tests {
             "bigScreen",
             "bigScreenOnPad",
             "vibration",
+            "uiSounds",
             "padConfirm",
             "padDeadZone",
             "padMouse",

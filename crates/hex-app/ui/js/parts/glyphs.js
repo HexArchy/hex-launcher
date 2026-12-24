@@ -53,6 +53,13 @@ function padCap(x) {
   return svg(w, [el('rect', { x: 1.25, y: 1.25, width: w - 2.5, height: 37.5, rx: 14, class: 'gl-ring' }), label(txt, w / 2)], 'gl-p');
 }
 
+/** Buttons to hold together, by what is written on them. */
+export const pills = (names) => names.flatMap((txt, i) => {
+  const cap = padCap({ txt });
+  cap.style.width = '';   // as tall as the place wants, the width follows
+  return i ? [h('span', null, '+'), cap] : [cap];
+});
+
 /** The mark on the face button that does `id` with "yes" at the bottom, around (x, y): for the drawing of a pad. */
 export function faceSign(kind, id, x, y) {
   const txt = FACE[kind][id];

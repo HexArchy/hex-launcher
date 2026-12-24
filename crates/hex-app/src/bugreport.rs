@@ -113,7 +113,7 @@ fn log_tail(n: usize) -> String {
 
 /// Switches, numbers and choices from a fixed list stay; of anything else only that it is set, or how many there are.
 fn plain_settings(v: Value) -> Value {
-    const CHOICES: [&str; 15] = [
+    const CHOICES: [&str; 16] = [
         "view",
         "segment",
         "sort",
@@ -123,6 +123,7 @@ fn plain_settings(v: Value) -> Value {
         "textSize",
         "contrast",
         "vibration",
+        "uiSounds",
         "padConfirm",
         "lightBar",
         "theme",

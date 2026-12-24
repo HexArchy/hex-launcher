@@ -22,6 +22,7 @@ import * as stores from './i18nstores.js';
 import * as stream from './i18nstream.js';
 import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
+import * as cloudpad from './i18ncloudpad.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
 import { langInfo, langOfTag } from './langs.js';
@@ -296,6 +297,7 @@ const ru = {
   'hint.select': 'Выбрать', 'hint.open': 'Открыть', 'hint.menu': 'Меню', 'hint.tabs': 'Разделы', 'hint.back': 'Назад',
   'hint.filters': 'Фильтры', 'hint.more': 'Ещё', 'hint.close': 'Закрыть', 'hint.cancel': 'Отмена', 'hint.change': 'Изменить', 'hint.apply': 'Применить',
   'osk.title': 'Экранная клавиатура', 'osk.space': 'Пробел', 'osk.done': 'Готово', 'osk.bksp': 'Стереть', 'osk.shift': 'Заглавная', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
+  'osk.ime': 'Иероглифы и хангыль: с обычной клавиатуры или с телефона (Настройки, «Телефон»).',
   'osk.hType': 'Ввод', 'osk.hDel': 'Стереть', 'osk.hSpace': 'Пробел', 'osk.hMode': 'Знаки', 'osk.hDone': 'Готово', 'osk.hClose': 'Отмена',
   'set.w.scale': 'Размер интерфейса', 'set.w.scaleHint': 'Крупнее или мельче все надписи и плитки', 'set.w.scaleStd': 'Как задумано',
   'set.w.text': 'Размер текста', 'set.w.textHint': 'Крупнее только надписи, плитки остаются прежними', 'set.w.text.auto': 'Как в системе', 'set.w.text.standard': 'Обычный', 'set.w.text.large': 'Крупный', 'set.w.text.largest': 'Самый крупный',
@@ -895,6 +897,7 @@ const en = {
   'hint.select': 'Select', 'hint.open': 'Open', 'hint.menu': 'Menu', 'hint.tabs': 'Tabs', 'hint.back': 'Back',
   'hint.filters': 'Filters', 'hint.more': 'More', 'hint.close': 'Close', 'hint.cancel': 'Cancel', 'hint.change': 'Change', 'hint.apply': 'Apply',
   'osk.title': 'On-screen keyboard', 'osk.space': 'Space', 'osk.done': 'Done', 'osk.bksp': 'Backspace', 'osk.shift': 'Capital', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
+  'osk.ime': 'For the characters of your language use a keyboard, or your phone (Settings, Phone).',
   'osk.hType': 'Type', 'osk.hDel': 'Delete', 'osk.hSpace': 'Space', 'osk.hMode': 'Symbols', 'osk.hDone': 'Done', 'osk.hClose': 'Cancel',
   'set.w.scale': 'Interface size', 'set.w.scaleHint': 'Makes all text and tiles larger or smaller', 'set.w.scaleStd': 'As designed',
   'set.w.text': 'Text size', 'set.w.textHint': 'Makes only the text larger, tiles keep their size', 'set.w.text.auto': 'Same as the system', 'set.w.text.standard': 'Standard', 'set.w.text.large': 'Large', 'set.w.text.largest': 'Largest',
@@ -1297,6 +1300,7 @@ Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
+Object.assign(ru, cloudpad.ru); Object.assign(en, cloudpad.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };

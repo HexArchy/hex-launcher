@@ -9,6 +9,7 @@ import { clockText, percent } from '../util.js';
 import { closeMenu } from './menu.js';
 import { isStageOpen } from './stage.js';
 import { toast } from './toast.js';
+import { everySeen } from './quiet.js';
 
 const STEP = 5;
 const ARM_MS = 700;      // the question takes no "yes" for this long: a double press or double click never answers it
@@ -17,7 +18,7 @@ const ICON = { sleep: 'moon', restart: 'restart', shutdown: 'power' };
 
 let rows = [];
 let el = null, box = null, open = false, view = 'main', idx = 0, armedAt = 0;
-let status = null, returnTo = null, clockTimer = 0, statusTimer = 0;
+let status = null, returnTo = null, endClock = null, endStatus = null;
 const root = document.documentElement;
 
 export const isCouchOpen = () => open;
@@ -199,8 +200,8 @@ export function openCouch(v) {
   root.classList.add('couch-open');
   paint();
   refresh().then(() => { if (open && v) show(v); });
-  clockTimer = setInterval(() => { const c = box.querySelector('.cm-clock'); if (c) c.textContent = clockText(); }, 1000);
-  statusTimer = setInterval(refresh, REFRESH_MS);
+  endClock = everySeen(() => { const c = box.querySelector('.cm-clock'); if (c) c.textContent = clockText(); }, 1000);
+  endStatus = everySeen(refresh, REFRESH_MS);
   requestAnimationFrame(() => el.classList.add('shown'));
   return true;
 }
@@ -208,7 +209,7 @@ export function openCouch(v) {
 export function closeCouch() {
   if (!open) return;
   open = false;
-  clearInterval(clockTimer); clearInterval(statusTimer);
+  endClock(); endStatus();
   el.classList.remove('shown');
   root.classList.remove('couch-open');
   const back = returnTo; returnTo = null;

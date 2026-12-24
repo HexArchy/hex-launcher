@@ -1,7 +1,7 @@
 // The single store and its selectors. Views subscribe and patch their DOM; nothing here touches it.
 import { api } from './ipc.js';
 import { debounce } from './util.js';
-import { locale } from './i18n.js';
+import { lang as uiLang, locale } from './i18n.js';
 import { searchTitles, warmTitles } from './searchindex.js';
 import { matcher, rulesOf, needsData } from './rules.js';
 import { tileOfCopy, followTiles } from './copies.js';
@@ -20,7 +20,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
-    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: 'auto', padDeadZone: 15, padMouse: true, lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, idleShots: false, idleFavs: false, noticeOutside: true, notifyUpdates: false,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: 'auto', padDeadZone: 15, padMouse: true, lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, idleShots: false, idleFavs: false, noticeOutside: true, notifyUpdates: false,
     homeRows: [], homePins: [],
   },
   components: {},      // id -> ComponentInfo
@@ -208,8 +208,13 @@ export const gameById = (id) => {
 // ---- selectors
 
 // one collator for all comparisons: localeCompare with options sets one up per call (5000 titles: 330 ms instead of 8)
-const byTitle = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
-const cmpName = (a, b) => byTitle.compare(a.title, b.title);
+// The order of the interface language: pinyin in Chinese, and its own letters before the Latin ones where the language does that.
+let byTitle = null, titlesOf = '';
+const cmpName = (a, b) => {
+  const l = uiLang() === 'en' ? 'ru' : locale();   // English: Cyrillic titles stay in front, as they always were
+  if (titlesOf !== l) { titlesOf = l; byTitle = new Intl.Collator(l, { sensitivity: 'base', numeric: true }); }
+  return byTitle.compare(a.title, b.title);
+};
 const cmpRecent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || cmpName(a, b);
 export const SORTS = {
   recent: cmpRecent,

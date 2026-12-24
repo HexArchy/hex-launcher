@@ -30,7 +30,7 @@ import { t, plural, lang, cap } from '../i18n.js';
 import { LANGS, langInfo } from '../langs.js';
 import { loadSteamAccounts } from '../steam.js';
 import { createSteamRow } from '../parts/steamrow.js';
-import { buzz } from '../haptics.js';
+import { buzz, sound, syncSounds } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
 import { createFamilyPages } from '../parts/familyrows.js';
@@ -388,7 +388,7 @@ export function mountSettings(root) {
     },
 
     language: () => [
-      ...['auto', ...LANGS.map((l) => l.id)].map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), on: (state.settings.language || 'auto') === l,
+      ...['auto', ...LANGS.map((l) => l.id)].map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), lang: l === 'auto' ? null : l, on: (state.settings.language || 'auto') === l,
         run: () => { if ((state.settings.language || 'auto') !== l) patchSettings({ language: l }).then(() => location.reload()); } })),
       { key: 'note', kind: 'info', quiet: true, label: t('set.lang.note') },
     ],
@@ -426,6 +426,8 @@ export function mountSettings(root) {
       const rows = [];
       if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: data.pads.list.map((p) => [p.name, p.charge].filter(Boolean).join('  ·  ')).join(',   ') || t('set.g.none') });
       rows.push({ key: 'try', kind: 'nav', label: t('ctl.try'), desc: t('ctl.tryHint'), run: () => openPadTest('settings') });
+      // the page of the system leads to all its other settings: not for a child
+      if (feature('bluetooth') && !isChild()) rows.push({ key: 'pair', kind: 'action', chev: true, label: t('pp.row'), desc: t('pp.rowHint'), run: () => import('../parts/padpair.js').then((m) => m.choosePad(rl.el('pair'))) });
       rows.push(choice('confirm', 'ctl.confirm', 'ctl.c.autoWhat', yes, ['auto', 'bottom', 'right'], (x) => t('ctl.c.' + x), (x) => patchSettings({ padConfirm: x })));
       rows.push(choice('dead', 'ctl.dead', 'ctl.deadHint', zone, Object.keys(DEAD), (x) => t('ctl.d.' + x), (x) => patchSettings({ padDeadZone: DEAD[x] })));
       const pm = data.padMouse;
@@ -435,6 +437,7 @@ export function mountSettings(root) {
           run: async () => { if (!pm.allowed) { await patchSettings({ padMouse: true }); await api.padMouseAsk(); } else await patchSettings({ padMouse: !s.padMouse }); data.padMouse = await askPadMouse(); render(); } });
       }
       if (feature('haptics')) rows.push(choice('vib', 'set.g.vib', 'set.g.vibHint', v, ['off', 'soft', 'normal', 'strong'], (x) => t('set.g.v.' + x), (x) => { patchSettings({ vibration: x }).then(() => { if (x !== 'off') buzz('preview', true); }); }));
+      rows.push({ key: 'sounds', kind: 'toggle', label: t('snd.row'), desc: t('snd.hint'), on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } });
       if (data.pads && data.pads.sony || lb !== 'keep') rows.push(choice('light', 'set.g.light', 'set.g.lightHint', lb, ['keep', 'dim', 'off'], (x) => t('set.g.l.' + x), (x) => patchSettings({ lightBar: x })));
       return rows;
     },

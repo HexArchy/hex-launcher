@@ -1,6 +1,6 @@
 # Languages
 
-Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, Polish, Turkish and Ukrainian. Settings, Language: "same as the system" first, then every
+Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, Polish, Turkish, Ukrainian, simplified Chinese, Japanese and Korean. Settings, Language: "same as the system" first, then every
 language by its own name. The first start takes the language of the system; a system language Hex does not speak gives English.
 
 ## Where the texts are
@@ -62,6 +62,9 @@ which English a text was made, so a later change of the English shows up as open
 | Polish | ty, small letters; no form that tells man from woman ("nie udało się", "zapisano") | biblioteka, sklep, lista życzeń, trofea (Steam: osiągnięcia), kontroler, dodatek, zapisy, launcher, zwiastun, kafelek; "Hex" and names of stores do not decline |
 | Turkish | sen; "you" is mostly in the ending of the verb; no suffix on a `{place}`, a noun after it takes the ending ("{app} uygulamasını"); `%{p}` before the number | kütüphane, mağaza, istek listesi, kupalar (Steam: başarımlar), oyun kolu, eklenti, kayıtlar, başlatıcı, fragman, kutucuk; "PC" is "bilgisayar" |
 | Ukrainian | ви, small letters; what happened is said without a person ("не вдалося", "збережено"); its own words, not Russian ones respelled | бібліотека, крамниця, список бажаного, трофеї (Steam: досягнення), контролер, доповнення, збереження, лаунчер, обліковий запис, знімок / скріншот, кліп, сеанс, сповіщення, перенесення; straight apostrophe (комп'ютер), quotes «» |
+| Chinese (simplified) | 你, never 您 | 游戏库, 商店, 愿望单, 奖杯, 手柄, 插件, 存档 |
+| Japanese | です / ます, buttons as nouns | ライブラリー, ストア, ウィッシュリスト, トロフィー, コントローラー, アドオン, セーブデータ |
+| Korean | 합니다 / 하세요, buttons as nouns | 라이브러리, 스토어, 찜 목록, 트로피, 컨트롤러, 애드온, 저장 데이터 |
 
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
 `node tools/legible.mjs --fit --langs=de --text=largest`. `--fit` compares every screen with the English one and names only what is new: cut texts,
@@ -78,11 +81,17 @@ buttons in two lines, rows that break. Shorten the wording before you touch the 
 5. `parts/osk.js`: the letters of its keyboard. `hex-shop/src/fit/req.rs` and `details.rs`: how Steam names memory, processor, graphics, storage in it.
 6. `npm test`, `node tools/legible.mjs --fit --langs=<id> --text=largest`, and look at the screens.
 
-What the next ones need beyond that:
+Chinese, Japanese and Korean needed more than texts. What they stand on:
 
-* **Japanese, Korean, Chinese**: Hex brings no font of its own. Windows has Yu Gothic UI, Malgun Gothic and Microsoft YaHei UI, macOS its own; a Linux without
-  Noto Sans CJK shows boxes, and bringing that font costs about 15 to 20 MB per language and weight range. The font of the system must be named before the
-  Latin one per language, because Chinese and Japanese draw the same character differently (`<html lang>` decides). Lines break between any two characters:
-  `word-break: keep-all` for Korean, `line-break: strict` for Japanese. Letters need more height and no weight under 400. The keyboard is the real work:
-  Korean puts syllables together from 33 letters (a small table), Japanese (kana to kanji) and Chinese (pinyin) need a dictionary, so there the
-  keyboard of the system is the way.
+* **Fonts**: Hex brings none for them. `css/cjk.css` names the Latin font first and then the one of the system per `<html lang>`, because Chinese and
+  Japanese draw the same character differently: Microsoft YaHei UI, Yu Gothic UI, Malgun Gothic; PingFang, Hiragino, Apple SD Gothic Neo; Noto Sans
+  CJK. A Linux without Noto Sans CJK shows boxes (the package is named by the distribution, for instance `fonts-noto-cjk`). The setup program picks the
+  Windows font in the same way.
+* **Lines and sizes**: `word-break: keep-all` for Korean, `line-break: strict` for Japanese, more height, no thin weights, and a smallest size in
+  `scale.js`: a character with many strokes is not readable at 11 px.
+* **Writing**: the input method of the system does it. `ime.js` keeps Hex away from the keys while a word is being composed, so Enter takes the word and
+  does not press a button. The on-screen keyboard writes Latin letters only and says so (`osk.ime`, only these three have that line).
+* **Search and sorting**: `searchcjk.js` does not count spaces, reads Latin letters typed with the Korean keyboard on, and knows what players call well-known games.
+* **Counting**: one plural form. The counter word is in the unit (`u.game`: 款游戏, 本のゲーム, 개 게임), so Japanese and Korean write `{n}{w}`
+  without a space. `rd.months` still has its twelve parts.
+* A Korean particle after a `{place}` depends on the last sound of what comes in. Word the text so that none is needed, or write both: 이(가).
