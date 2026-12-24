@@ -3,8 +3,8 @@
 //! Secrets: Secret Service through the `keyring` crate. Paths: XDG. Launching: `xdg-open`. Processes: `/proc`, with
 //! Wine/Proton games resolved to their `.exe` so the install-folder matcher in hex-store keeps working. Signals for
 //! quitting. Stores: Steam (native, Flatpak, Snap), Heroic, Lutris. Gamepads: `/dev/hidraw`. Notifications:
-//! `notify-send`. Autostart: `~/.config/autostart`. Streaming: Sunshine. Display modes and HDR: not implemented
-//! (X11 `xrandr` / KDE `kscreen-doctor` / gamescope would each need their own path; Wayland has no common API).
+//! `notify-send`. Autostart: `~/.config/autostart`. Streaming: Sunshine. Display modes: `xrandr` under X11
+//! (Wayland has no common API: KDE, GNOME and gamescope would each need their own path).
 
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
@@ -20,7 +20,6 @@ use crate::secret::KeySealer;
 use crate::stores::{stores_for, FsLocator};
 use crate::streaming::Sunshine;
 use crate::unix;
-use crate::unsupported::Unsupported;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -38,7 +37,7 @@ pub fn parts() -> Parts {
         sealer: Arc::new(KeySealer::new(keyring)),
         paths: Arc::new(FixedPaths(paths)),
         launcher: Arc::new(XdgLauncher),
-        display: Arc::new(Unsupported(Reason::NotImplemented)),
+        display: Arc::new(crate::xrandr::Xrandr),
         gamepad: Arc::new(Hidraw),
         notifier: Arc::new(NotifySend),
         autostart: Arc::new(FileAutostart { flavor: Flavor::XdgDesktop, file: file_for(Flavor::XdgDesktop, &home, xdg_config.as_deref()) }),
@@ -489,12 +488,33 @@ impl SystemInfo for LinuxSystem {
     fn high_contrast(&self) -> bool {
         crate::desktop::high_contrast()
     }
+    fn screen_reader(&self) -> bool {
+        crate::desktop::screen_reader()
+    }
+    /// WebKitGTK is mostly built without voices. `spd-say` belongs to speech-dispatcher, which Orca uses too.
+    fn speak(&self, text: &str, lang: &str) -> Result<()> {
+        let quick = Duration::from_secs(3);
+        if crate::linux::which("spd-say").is_none() {
+            return Err(PlatformError::unsupported(Capability::SystemInfo, Reason::MissingDependency));
+        }
+        unix::run_capture("spd-say", &["--cancel"], quick);
+        if !text.is_empty() {
+            unix::run_capture("spd-say", &["--language", if lang == "ru" { "ru" } else { "en" }, "--", text], quick);
+        }
+        Ok(())
+    }
     fn window_positions(&self) -> bool {
         let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
         !wayland || std::env::var("GDK_BACKEND").as_deref() == Ok("x11")
     }
     fn tray_ready(&self) -> bool {
         crate::desktop::has_tray()
+    }
+    fn panel_mm(&self) -> Option<u32> {
+        crate::panel::drm_diagonal_mm(Path::new("/sys/class/drm"))
+    }
+    fn drives_key(&self) -> u64 {
+        std::fs::read_to_string("/proc/self/mountinfo").map_or(0, |t| crate::drives::mounts_key(&t))
     }
     fn instance_running(&self, identifier: &str) -> bool {
         // the name tauri-plugin-single-instance takes
@@ -626,7 +646,6 @@ mod tests {
     fn native_parts_are_consistent() {
         let p = crate::Platform::native();
         assert_eq!(p.os(), Os::Linux);
-        assert!(!p.supports(crate::Capability::DisplayControl));
         assert_eq!(p.stores().len(), 3);
         assert!(p.system().total_ram_bytes().unwrap() > 0);
         assert!((-14 * 60..=14 * 60).contains(&p.system().utc_offset_min().unwrap()));

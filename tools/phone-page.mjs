@@ -141,6 +141,21 @@ try {
   await b.sleep(400); await shot('clip');
   await tap('#sheetBody .plain');
   await until(async () => !(await seen('sheet')));
+  // a child's profile is open: its question, and nothing else of Hex
+  show('child');
+  check('a child\'s question takes the whole page', await until(async () => (await seen('child')) && !(await seen('app')) && (await b.js(`document.querySelectorAll('#childAnswers button').length === 3`))));
+  await fits('child'); await shot('child');
+  await tap('#childAnswers .main'); check('a quarter of an hour', await said('reply Quarter true'));
+  check('and the page says that it is done', await until(() => b.js(`!document.querySelector('#childAnswers button') && !document.getElementById('childWho').textContent`)));
+  show('childgame');
+  check('a game is asked for by name', await until(async () => /Silksong/.test(await text('childAsks'))));
+  await fits('childgame'); await shot('childgame');
+  await tap('#childAnswers .plain'); check('not now', await said('reply No true'));
+  show('childshut');
+  check('a phone that may not answer has no buttons', await until(async () => (await b.js(`!document.querySelector('#childAnswers button')`)) && (await text('childText')).length > 60));
+  await shot('childshut');
+  show('grown');
+  check('the remote is back in a grown-up profile', await until(() => seen('remote')));
 
   await b.go(origin + '/', 700);
   check('nothing sent comes twice', (await until(() => seen('remote'))) && !(await seen('sheet')));

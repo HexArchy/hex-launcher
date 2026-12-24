@@ -49,7 +49,7 @@ const copy = (it) => tell(api.mediaCopy(it.path), 'md.copied', 'md.copyFail');
 export function mediaCard(x, card) {
   const kind = kindOf(nameOf(x.path)), img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
   const el = card('pshot', img, kind.clip ? h('span', { class: 'mclip' }, ico('play')) : null);
-  el.setAttribute('aria-label', whenText(x.takenAt));
+  el.setAttribute('aria-label', x.takenAt ? whenText(x.takenAt) : nameOf(x.path).slice(0, 80));
   requestAnimationFrame(() => showThumb(img, { path: x.path, ...kind }, 640));   // in the page by then: stills are drawn for visible cards only
   return el;
 }

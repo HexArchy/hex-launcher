@@ -1,6 +1,6 @@
 // Store state glue: StoreHome loading, store page, wishlist, external links, backdrop.
 // Backend calls may fail: the UI keeps what it had, never an error screen.
-import { api, onShopChanged, onShopBadge, onShopTargetHit } from './ipc.js';
+import { api, onBackendEvent, onShopChanged, onShopBadge, onShopTargetHit } from './ipc.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
 import { play, install } from './actions.js';
@@ -83,6 +83,7 @@ export function bindShopEvents() {
   };
   window.addEventListener('focus', back);
   document.addEventListener('visibilitychange', back);
+  onBackendEvent('system-woke', () => { lastFocus = 0; back(); });   // the network is there again
 }
 
 /** Open the store page for `key`; Esc returns to the screen it was opened from. */

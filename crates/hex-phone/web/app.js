@@ -32,7 +32,7 @@ function label() {
 }
 
 function screen(name) {
-  for (const s of ['wait', 'pair', 'off', 'app']) show(s, s === name);
+  for (const s of ['wait', 'pair', 'child', 'off', 'app']) show(s, s === name);
   if (name !== 'app') {
     closeSheet();
     art('');
@@ -67,6 +67,8 @@ function lost(e) {
     screen('pair');
     return;
   }
+  // the PC closes the page after an answer: that is how it ends, not a fault
+  if (told) return;
   screen('off');
 }
 
@@ -106,6 +108,12 @@ async function watch(me) {
     // held open twice by two tabs of this phone they would answer each other at once
     if (s.rev === rev && Date.now() - asked < 1000) await new Promise((r) => setTimeout(r, 1000));
     rev = s.rev;
+    if (s.child) {
+      if (setLang(s.lang)) label();
+      child(s.child);
+      continue;
+    }
+    told = asking = '';
     state = s;
     got = Date.now();
     if (setLang(s.lang)) label();
@@ -116,7 +124,7 @@ async function watch(me) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) run++;
+  if (document.hidden) { run++; told = ''; }
   else if ($('pair').hidden) connect();
 });
 
@@ -154,6 +162,33 @@ $('retry').addEventListener('click', () => {
   screen('wait');
   connect();
 });
+
+// ---------- a child asks (the PC has a child's profile open, and nothing else is to be seen here) ----------
+
+let asking = ''; // the question on the screen
+let told = ''; // the one that was answered here
+
+function child({ may, question: q }) {
+  screen('child');
+  const now = q?.n || (may ? 'none' : 'shut');
+  if (now === asking) return;
+  asking = now;
+  if (q || !may) told = '';
+  $('childWho').textContent = q ? t(q.game ? 'asksGame' : 'asks', { who: q.who }) : '';
+  $('childAsks').textContent = q ? q.game || t('moreTime') : t(told ? 'told' : 'childOpen');
+  $('childText').textContent = q ? t('usedToday', { t: span(q.used * 60) }) : told ? '' : t(may ? 'noQuestion' : 'mayNot');
+  const answer = (cls, text, a) =>
+    button(cls, text, async () => {
+      $('childAnswers').classList.add('busy');
+      const r = await ask({ c: 'answer', n: q.n, a });
+      $('childAnswers').classList.remove('busy');
+      if (r.e && r.e !== 'gone') return;
+      told = r.e ? '' : q.n;
+      asking = '';
+      child({ may, question: null });
+    });
+  $('childAnswers').replaceChildren(...(!q ? [] : [...(q.game ? [answer('main', 'allowGame', 'game')] : [answer('main', 'give15', '15'), answer('main', 'give30', '30')]), answer('plain', 'notNow', 'no')]));
+}
 
 // ---------- what the state looks like ----------
 

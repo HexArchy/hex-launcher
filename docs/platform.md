@@ -57,11 +57,11 @@ What `support()` answers (Windows: `Full` for all of them):
 | Capability | Linux | macOS |
 |---|---|---|
 | `secretStore` | Partial: needs a Secret Service | Full |
-| `displayControl` | Unsupported (`NotImplemented`) | Unsupported (`NotOnThisOs`) |
+| `displayControl` | Partial under X11 with `xrandr` (no HDR), else Unsupported (`NotImplemented`, `MissingDependency`) | Unsupported (`NotOnThisOs`) |
 | `gamepad` | Partial: Sony pads, needs udev access | Partial: Sony pads |
 | `notifier` | Full with `notify-send`; else, and in Game Mode, `MissingDependency` | Partial: shown as Script Editor |
 | `elevation` | Partial with `pkexec`, else `MissingDependency`; nothing in Hex needs root | Unsupported (`NotImplemented`) |
-| `audio` | Full with `pactl`, Partial with only `wpctl` (volume), else `MissingDependency` | Partial: no output switch |
+| `audio` | Full with `pactl`, Partial with only `wpctl` (volume), else `MissingDependency` | Full; the output through Core Audio |
 | `power` | Full with logind | Partial: asks for Automation |
 | `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
 | `clipboard` | Partial with `wl-copy` (Wayland) or `xclip` (X11): a picture as PNG, other files as their address; else, and in Game Mode, `MissingDependency` | Full |
@@ -108,7 +108,12 @@ What `support()` answers (Windows: `Full` for all of them):
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |
-| Per-game HDR / resolution | ✓ | — (no common API) | — (gamescope handles it per game) | — (no public HDR switch) |
+| Screen of a game: display, resolution, refresh rate | ✓ DisplayConfig, `ChangeDisplaySettingsEx` | ◐ X11 with `xrandr`, untested; — Wayland (KDE, GNOME and others each have a tool of their own) | — Game Mode sets it per game | — `CGDisplaySetDisplayMode` exists; that a scaled (HiDPI) mode comes back exactly is unproven |
+| Screen of a game: HDR | ✓ DisplayConfig | — X11 has none, Wayland no common API | — Game Mode | — no public switch |
+| Sound output of a game | ✓ undocumented `IPolicyConfig`, as in the system menu: Windows has no documented way | ✓ `pactl` | ◐ same, untested | ✓ Core Audio (`kAudioHardwarePropertyDefaultOutputDevice`), compiled only |
+| Power of a game | ✓ power plans (`powrprof`); the "power mode" slider has no documented API; many laptops have one plan only, then no row | ◐ `powerprofilesctl`, untested | ◐ same, if installed | — `pmset` needs an administrator |
+| A stream from this PC is seen (screen and sound are left alone) | ✓ UDP port of Sunshine, Apollo, Vibepollo; remote desktop | ◐ `/proc/net/udp`, untested | ◐ same | ◐ `netstat`, untested |
+| Variable refresh rate | never touched | never touched | never touched | never touched |
 | Haptics, DualSense / DS4 | ✓ HID | ◐ `/dev/hidraw` (needs Steam's udev rules) | ◐ external pads only; built-in controls go through Steam Input | ✓ hidapi (IOKit) |
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
 | Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
@@ -129,7 +134,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Start with the system | ✓ Run key | ✓ `~/.config/autostart/hex-launcher.desktop` | ◐ Desktop Mode | ✓ LaunchAgent `local.hex.launcher` |
 | Playing from another PC (Moonlight) | ✓ registry | ✓ `Moonlight.conf`, also Flatpak and Snap | ✓ preferences file | ✓ Flatpak |
 | Moonlight host entry (`apps.json`) | ✓ Vibepollo / Apollo / Sunshine | ✓ Sunshine (native / AppImage / Flatpak) | ◐ Sunshine if installed | ✓ Sunshine |
-| System menu: volume, output | ✓ Core Audio (output switch: the undocumented `IPolicyConfig`) | ✓ `pactl` | ◐ same, untested | ◐ `osascript`, no output switch |
+| System menu: volume, output | ✓ Core Audio (output switch: the undocumented `IPolicyConfig`) | ✓ `pactl` | ◐ same, untested | ◐ volume `osascript`, output Core Audio (compiled only) |
 | System menu: sleep, restart, shut down | ✓ (Modern Standby PCs: screen off) | ✓ logind, only what needs no password | ◐ same, untested | ◐ `pmset`, System Events (asks for Automation) |
 | System menu: batteries, network | ✓ XInput levels, DualSense / DS4 percent | ✓ `/sys`, `/proc` | ◐ same, untested | ✓ `pmset`, GameController |
 | Admin prompt | ✓ UAC (Vibepollo in Program Files, WebView2 IFEO fix) | not needed | — | not needed |
@@ -162,8 +167,9 @@ scan of Steam and CrossOver, Home, a clean exit. Nothing in the third column has
 | Folder of games | `.app` bundles, ticked only when the app calls itself a game | |
 | Open and folder panels | compiles (`macos_desk.rs`: `NSOpenPanel` in Hex's own process) | the panel itself |
 | "Will it run here" | parser of `system_profiler` (sample texts) | the call itself, an external card (compiled for macOS from Windows only) |
-| System menu | `pmset`, `networksetup` parsing | volume, sleep, restart and shut down (Automation question on first use); switching the output is not offered |
+| System menu, sound of a game | `pmset`, `networksetup` parsing | volume, sleep, restart and shut down (Automation question on first use); listing and switching the sound output |
 | Text size, contrast | `FontSizeCategory` parser | the value of a changed setting; `prefers-contrast` in WKWebView |
+| Read the screen aloud | compiles (`defaults read com.apple.universalaccess` for VoiceOver) | whether that key may be read; the voices of WKWebView |
 | Keys, trackpad, full screen | step counter for wheel and trackpad (Node) | ⌘ shortcuts against the menu bar, green button |
 | Permission texts, `ru.lproj` | `plutil -lint`, present in the bundle | how the questions look |
 
@@ -185,6 +191,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | Save copies | folder rules, prefix of Steam, Heroic (a game's own setting) and Lutris, home of a sandboxed Steam | a copy and a restore with a real game |
 | Gallery | Steam's folders | GStreamer codecs |
 | Text size, contrast, folder dialog | compiles (desktop portal over D-Bus) | all of it; whether WebKitGTK already applies GNOME's text size |
+| Read the screen aloud | compiles (`org.a11y.Status` for Orca, `spd-say` as the voice where WebKitGTK has none) | all of it |
 | No dialog on this system | list of folders in the page, tried with keys against the mock at 1280x800 | with the Deck's own controls |
 | Tray | compiles (`StatusNotifierWatcher` is asked; hidden without one) | GNOME with and without the extension |
 | System menu | `pactl` and `wpctl` parsers | sound, logind |
@@ -202,7 +209,7 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 
 | Capability or condition | What happens in the UI |
 |---|---|
-| `display_info` finds no HDR and at most one mode (always without `displayControl`) | the "Экран" section of "Управление игрой" and `menu.display` disappear |
+| `display_info` finds nothing to choose from (one display with one mode and no HDR, one output, one power plan), or the end of the game cannot be seen | the row "Экран и звук" of "Управление игрой" is not there; on the page each choice hides by itself |
 | `gamepad` unsupported (`features.haptics`) | the vibration row in Settings > Геймпад hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
 | `pointer`, `padReader` or `clientWindows` unsupported (`pad_mouse_view.usable`) | the row "Геймпад вместо мыши" hides, and a store's question says that its window needs a mouse |
 | `notifier` unsupported | the "Уведомления системы" toggle hides (the notification centre stays) |
@@ -215,6 +222,63 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | `mcp` false; `windowsGames` false | the page for AI assistants hides; "Управление игрой" offers another program only when it found some |
 | Windows-only items | Playnite import shows when `detect_playnite.found`; WebView2 repair and its help only exist on Windows |
 | Texts | i18n keys that say "Windows" have per-OS variants (`set.w.autostart`, `set.lang.auto`, `acc.privacy`, `set.n.toast`) |
+
+## Handhelds
+
+**Text size.** A first start with one screen that is built in and small picks the text size by itself: the smallest size at which the smallest text (28 units) is
+at least 2 mm high (`sizeForPanel` in `js/scale.js`). It is saved as the ordinary setting; an existing install is never changed. The size of the panel is
+`SystemInfo::panel_mm`: the EDID out of `/sys/class/drm` (Linux) or the registry key of the active screen (Windows); on macOS nothing. Screens that give an
+aspect ratio instead of a size count as unknown.
+
+| Screen | smallest text, standard | picked |
+|---|---|---|
+| Steam Deck 7" / OLED 7.4", 1280x800 | 1.65 / 1.74 mm | largest: 2.06 / 2.18 mm |
+| ROG Ally 7", 1920x1080 | 1.69 mm | largest: 2.12 mm |
+| Legion Go S 8", 1920x1200 | 1.88 mm | large: 2.11 mm |
+| Legion Go 8.8", 2560x1600 | 2.07 mm | standard |
+
+**Touch** is in `js/touch.js`, the rule in ui-rules.md, the check in `tools/touch.mjs`. gamescope may hand a finger over as the left mouse button, so in Game Mode
+the mouse counts as a finger.
+
+**Sleep.** A wait of hours stands still while the computer sleeps. `wake.rs` notices a sleep (the clock jumped by 30 s or more between two looks of the supervisor), waits
+up to a minute for the network, then lets the background loops check whether they are due by the clock and tells the page (`system-woke`). Play time across a sleep is
+the tracker's (`hex-store/src/launch.rs`). A store client reconnects by itself; Hex does not touch it.
+
+**Memory cards.** The supervisor compares the mounted places (`SystemInfo::drives_key`). When they changed and stayed so for three looks, the libraries are
+read again (`drives-changed`); while a game is in front or Hex is hidden, that waits. A Steam game on a card that was taken out stays in the library, not installed.
+
+**SteamOS: the AppImage is the right package.** The system is read-only, so deb and rpm do not apply and would be lost with the next system update. A Flatpak would
+stand between Hex and what it needs: `/proc` of other programs, `hidraw`, Steam and Heroic as programs to start.
+The AppImage also updates itself. Not possible to say from here: whether its bundled libraries get along with the graphics driver of SteamOS (step 2 below).
+
+**Into Steam, by hand**, in Desktop Mode: make the AppImage executable, then Steam > Games > "Add a Non-Steam Game to My Library" > Browse. Pictures: open its page in the
+library, right-click the wide picture > "Set Custom Background" and "Set Custom Logo"; right-click its tile > Manage > "Set custom artwork". Hex does not write Steam's
+`shortcuts.vdf`; it has no "add Hex to Steam" of its own.
+
+**On-screen keyboard.** `steam://open/keyboard` is not on Valve's list of Steam links, so Hex does not use it. A text field touched in Game Mode opens Hex's own keyboard;
+the Steam button with X opens Steam's over it.
+
+**Windows, full screen experience.** An ordinary app cannot register as the home app (public documentation as of December 2026): the device maker sets it
+(`Microsoft-Windows-Gaming-Configuration`, `GamingHomeApp`), and the user may choose among "supported" apps, a word Microsoft does not explain. Tools that do it anyway use
+undocumented ways; Hex does not. It only asks `IsGamingFullScreenExperienceActive`: there is no tray in that mode, so closing Hex ends it instead of hiding it where
+nobody can find it.
+
+### For a person with a Steam Deck
+
+Nothing of this was seen on a real device. Please write down what happens at each step, with a photo where something looks wrong.
+
+1. Desktop Mode: copy the AppImage to `~/Applications`, make it executable, start it. Is the first screen there within ten seconds?
+2. A white or black window: start it in Konsole and keep the text (`EGL_BAD_PARAMETER`?). Then try `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Hex*.AppImage`.
+3. Is the text easy to read at arm's length? Settings should say "Largest" for the text size. Is anything cut off?
+4. Add it to Steam (above), go to Game Mode, start it. Does it fill the screen, 1280x800, without a border? Do the sticks and buttons work?
+5. Touch: tap a game; hold a finger on it (its menu opens); swipe the Library; swipe from the left edge (back); swipe up on Home. Touch the search field: does a keyboard come?
+6. Start a Steam game from Hex, play a minute, quit it. Does Steam ask something first? Is Hex in front again, and do the buttons work at once?
+7. During a game press the Steam button: Steam's menu must come, not something of Hex.
+8. Start a game, put the Deck to sleep for ten minutes, wake it, play five minutes, quit. The play time must have grown by about the minutes played, not by the sleep.
+9. Leave Hex on Home, sleep for ten minutes, wake. Do the buttons work at once? Does the Store load within a minute?
+10. On Home take the memory card out: within ten seconds its games are no longer "installed". Put it in: they come back (perhaps after Steam has seen the card).
+11. On battery leave Hex on Home for half an hour with the performance overlay at level 2: note the watts, and those of Steam's own home for comparison.
+12. Dock it to a television: is the text too large there? Settings > Appearance changes it.
 
 ## Packaging and updates
 

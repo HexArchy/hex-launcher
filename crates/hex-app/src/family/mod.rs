@@ -8,6 +8,7 @@
 //!
 //! Files, all in the base data folder and in no backup: `pins.json` (salted hashes), `family.json` (rules), `family-time.json` (time used).
 
+pub mod ask;
 mod clock;
 mod gate;
 mod pin;
@@ -39,23 +40,49 @@ const PARENT_FOR: Duration = Duration::from_secs(10 * 60);
 /// The PIN given on a switch opens the profile after the restart, once and only this long (seconds).
 const PASS_FOR: i64 = 60;
 const MAX_GAMES: usize = 5000;
+/// Saturday and Sunday.
+const WEEKEND: u8 = 0b110_0000;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Rules {
     /// Every copy of the chosen games.
     pub games: BTreeSet<String>,
     pub minutes: Option<u32>,
     pub until: Option<u32>,
+    /// The same two on free days. None: as on any other day; 0: no limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub free_minutes: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub free_until: Option<u32>,
+    /// Which days are free: bit 0 is Monday.
+    pub free_days: u8,
+}
+
+impl Default for Rules {
+    fn default() -> Rules {
+        Rules { games: BTreeSet::new(), minutes: None, until: None, free_minutes: None, free_until: None, free_days: WEEKEND }
+    }
 }
 
 impl Rules {
-    fn limits(&self) -> Limits {
-        Limits { minutes: self.minutes, until: self.until }
+    /// What holds on the day the ledger is at.
+    fn limits(&self, l: &Ledger) -> Limits {
+        let (day, evening) = l.weekdays();
+        let on = |weekday: u8, own: Option<u32>, free: Option<u32>| match free {
+            Some(f) if self.free_days >> weekday & 1 == 1 => Some(f).filter(|f| *f > 0),
+            _ => own,
+        };
+        Limits { minutes: on(day, self.minutes, self.free_minutes), until: on(evening, self.until, self.free_until) }
     }
     fn checked(self) -> Result<Rules, String> {
-        let ok = self.minutes.is_none_or(|m| (15..=24 * 60).contains(&m))
-            && self.until.is_none_or(|u| (12 * 60..24 * 60).contains(&u))
+        let minutes = |m: u32| (15..=24 * 60).contains(&m);
+        let until = |u: u32| (12 * 60..24 * 60).contains(&u);
+        let ok = self.minutes.is_none_or(minutes)
+            && self.until.is_none_or(until)
+            && self.free_minutes.is_none_or(|m| m == 0 || minutes(m))
+            && self.free_until.is_none_or(|u| u == 0 || until(u))
+            && (1..128).contains(&self.free_days)
             && self.games.len() <= MAX_GAMES;
         ok.then_some(self).ok_or_else(|| "bad limits".into())
     }
@@ -109,6 +136,9 @@ struct Inner {
     time: TimeFile,
     ticked: Instant,
     saved: Instant,
+    /// What the child asked a parent, and until when a "no" holds for the phone.
+    asked: Option<ask::Asked>,
+    quiet_until: Option<Instant>,
 }
 
 /// What the gate needs, readable while a PIN is being checked.
@@ -200,7 +230,20 @@ impl Family {
         let time = read_strict::<TimeFile>(&base.join("family-time.json")).ok().flatten().unwrap_or_default();
         let marked = list.list.iter().filter(|p| p.child).map(|p| p.id.clone()).collect();
         let all = list.list.into_iter().map(|p| p.id).collect();
-        let mut inner = Inner { broken, marked, all, locked: false, hidden_open: false, parent_until: None, time, ticked: clock, saved: clock, file };
+        let mut inner = Inner {
+            broken,
+            marked,
+            all,
+            locked: false,
+            hidden_open: false,
+            parent_until: None,
+            time,
+            ticked: clock,
+            saved: clock,
+            asked: None,
+            quiet_until: None,
+            file,
+        };
         inner.locked = !pass && inner.asks(&pins, &me, From::Start).is_some();
         let f = Family { base: base.to_path_buf(), me, pins: Mutex::new(pins), now: RwLock::default(), inner: Mutex::new(inner) };
         {
@@ -209,7 +252,9 @@ impl Family {
                 let _ = f.save(&i);
             }
             if i.is_child(&f.me) {
-                i.time.children.entry(f.me.clone()).or_default().sync(now, 0);
+                let l = i.time.children.entry(f.me.clone()).or_default();
+                l.wake();
+                l.sync(now, 0);
             }
             f.publish(&i);
         }
@@ -287,7 +332,7 @@ impl Family {
             return Err(gate::NO_GAME.into());
         }
         self.pass_time(&mut i, now, clock, false);
-        match i.time.children.get(&self.me).and_then(|l| l.left(rules.limits())) {
+        match i.time.children.get(&self.me).and_then(|l| l.left(rules.limits(l))) {
             Some((0, Why::Day)) => Err("family:day".into()),
             Some((0, Why::Evening)) => Err("family:evening".into()),
             _ => Ok(()),
@@ -317,12 +362,23 @@ impl Family {
             return None;
         }
         self.pass_time(&mut i, now, clock, playing);
-        let limits = i.rules(&self.me).limits();
-        let tell = playing.then(|| i.time.children.get_mut(&self.me)?.notice(limits)).flatten();
-        if tell.is_some() || clock.saturating_duration_since(i.saved) >= SAVE_EVERY {
+        let rules = i.rules(&self.me);
+        let l = i.time.children.entry(self.me.clone()).or_default();
+        // written at once: whoever ends Hex in the middle of a game leaves that behind
+        let news = l.set_playing(playing);
+        let limits = rules.limits(l);
+        let tell = playing.then(|| l.notice(limits)).flatten();
+        if news || tell.is_some() || clock.saturating_duration_since(i.saved) >= SAVE_EVERY {
             self.save_time(&mut i, clock);
         }
         tell
+    }
+
+    fn game_ended(&self) {
+        let mut i = lock(&self.inner);
+        if i.time.children.get_mut(&self.me).is_some_and(|l| l.set_playing(false)) {
+            self.save_time(&mut i, Instant::now());
+        }
     }
 
     /// The PIN of one of `of`.
@@ -359,7 +415,7 @@ impl Family {
         if i.locked || i.asks(&pins, &self.me, From::Start).is_none() {
             return false;
         }
-        (i.locked, i.hidden_open, i.parent_until) = (true, false, None);
+        (i.locked, i.hidden_open, i.parent_until, i.asked) = (true, false, None, None);
         self.publish(&i);
         true
     }
@@ -509,12 +565,7 @@ impl Family {
         }
         let id = profile.unwrap_or(&self.me).to_string();
         if id == self.me {
-            let of = self.adults();
-            // reset PINs: a child must not be its own parent
-            if of.is_empty() {
-                return Err("family:none".into());
-            }
-            self.pin(&of, pin, clock)?;
+            self.parents_pin(pin, clock)?;
         } else {
             drop(self.as_parent(clock)?);
         }
@@ -522,12 +573,23 @@ impl Family {
         if !i.is_child(&id) {
             return Err(gate::NO_CHILD.into());
         }
-        let limits = i.rules(&id).limits();
+        let rules = i.rules(&id);
         let l = i.time.children.entry(id).or_default();
         l.sync(now, 0);
-        l.grant(minutes, limits, now);
+        l.trust(now);
+        l.grant(minutes, rules.limits(l));
+        i.asked = None;
         self.save_time(&mut i, clock);
         Ok(())
+    }
+
+    fn parents_pin(&self, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
+        let of = self.adults();
+        // reset PINs: a child must not be its own parent
+        if of.is_empty() {
+            return Err("family:none".into());
+        }
+        self.pin(&of, pin, clock).map(drop)
     }
 
     fn state(&self, now: Now, clock: Instant) -> StateView {
@@ -546,7 +608,7 @@ impl Family {
             let rules = i.rules(&id);
             let l = i.time.children.entry(id.clone()).or_default();
             l.sync(now, 0);
-            let left = l.left(rules.limits());
+            let left = l.left(rules.limits(l));
             children.insert(
                 id,
                 Some(ChildView {
@@ -555,6 +617,8 @@ impl Family {
                     why: left.map(|x| x.1),
                     back_at: l.back_at.filter(|_| parent),
                     zone_at: l.zone_at.filter(|_| parent),
+                    ahead: l.ahead(now).filter(|_| parent),
+                    cut_at: l.cut_at.filter(|_| parent),
                     rules,
                 }),
             );
@@ -597,6 +661,10 @@ pub struct ChildView {
     why: Option<Why>,
     back_at: Option<i64>,
     zone_at: Option<i64>,
+    /// The days counted here are ahead of the clock, until then.
+    ahead: Option<i64>,
+    /// Hex was ended while a game ran.
+    cut_at: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -655,6 +723,11 @@ pub fn is_locked() -> bool {
 /// Nothing of this profile may be told to anybody: a child's, or one that waits for its PIN.
 pub fn is_shut() -> bool {
     FAMILY.get().is_some_and(|f| f.is_child() || f.is_locked())
+}
+
+/// For what is a parent's to say outside this module.
+pub fn as_parent() -> CmdResult<()> {
+    get()?.as_parent(Instant::now()).map(drop)
 }
 
 pub fn may_start(id: &str) -> CmdResult<()> {
@@ -732,6 +805,9 @@ pub fn put_away(app: &AppHandle) {
 
 /// The window went to the tray while a game ran: the lock comes with the end of the game, if the window is still away.
 pub fn game_over(app: &AppHandle) {
+    if let Some(f) = FAMILY.get().filter(|f| f.is_child()) {
+        f.game_ended();
+    }
     if !FAMILY.get().is_some_and(|f| !f.is_locked() && lock(&f.pins).ids().next().is_some()) {
         return;
     }
@@ -836,24 +912,17 @@ pub fn family_child_new(app: AppHandle, name: String) -> CmdResult<StateView> {
     state_of(&app)
 }
 
-/// The rules of a child's profile. `games` are tiles of this library: every copy of them is allowed.
+/// The rules of a child's profile. Their games are tiles of this library: every copy of them is allowed.
 #[tauri::command(async)]
-pub fn family_child_set(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    profile: String,
-    games: Vec<String>,
-    minutes: Option<u32>,
-    until: Option<u32>,
-) -> CmdResult<StateView> {
+pub fn family_child_set(app: AppHandle, state: State<'_, AppState>, profile: String, rules: Rules) -> CmdResult<StateView> {
     let f = get()?;
     let games: BTreeSet<String> = {
         let st = state.store.lock().map_err(|e| e.to_string())?;
         let copies: std::collections::HashMap<String, Vec<String>> =
             st.games_with_copies().into_iter().flat_map(|(_, ids)| ids.clone().into_iter().map(move |i| (i, ids.clone()))).collect();
-        games.into_iter().take(MAX_GAMES).flat_map(|id| copies.get(&id).cloned().unwrap_or_else(|| vec![id])).collect()
+        rules.games.into_iter().take(MAX_GAMES).flat_map(|id| copies.get(&id).cloned().unwrap_or_else(|| vec![id])).collect()
     };
-    f.set_rules(&profile, Rules { games: games.clone(), minutes, until }, Instant::now())?;
+    f.set_rules(&profile, Rules { games: games.clone(), ..rules }, Instant::now())?;
     furnish(&state, f, &profile, &games);
     state_of(&app)
 }

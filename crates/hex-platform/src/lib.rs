@@ -19,6 +19,8 @@ mod clientwin_linux;
 #[cfg(target_os = "macos")]
 mod clientwin_macos;
 pub mod clouds;
+#[cfg(target_os = "macos")]
+mod coreaudio;
 pub mod couch;
 #[cfg(target_os = "linux")]
 pub mod couch_linux;
@@ -29,6 +31,7 @@ pub mod desk;
 pub mod desktop;
 pub mod drives;
 pub mod error;
+pub mod fakepc;
 pub mod files;
 pub mod folders;
 pub mod gamefiles;
@@ -45,6 +48,7 @@ pub mod padread;
 mod padread_linux;
 #[cfg(target_os = "macos")]
 mod padread_macos;
+pub mod panel;
 pub mod paths;
 pub mod pointer;
 #[cfg(target_os = "linux")]
@@ -77,6 +81,7 @@ pub mod macos_desk;
 mod unix;
 #[cfg(windows)]
 pub mod windows;
+pub mod xrandr;
 
 pub mod pictures;
 mod platform;

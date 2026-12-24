@@ -61,6 +61,7 @@ The AI assistant server (MCP, Windows, off by default) opens no network port ([m
 Hex on the phone (off by default) opens a page for your home network and nothing beyond it: no cloud, no account, no other server. A paired phone gets titles, covers,
 play time, your notes and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
 A screenshot or clip reaches a phone only when you send that one file with "To the phone"; the phone cannot look for others.
+A phone you chose for it also gets a child's question (the name of the child's profile, the minutes played today, the wished game), only while the question waits and only in the home network.
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
 computer, small copies into its cache (Settings > Data empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
@@ -96,6 +97,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. The full list of what is shared: [SYNC.md](SYNC.md).
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.
+* "Screen and sound" of a game keeps the name and the system id of the display, sound output and power plan you chose (`display-prefs.json`, also in backups, not in sync), and while such a game runs what was set before (`display-restore.json`). The diagnostics report has the modes, not the names.
 * "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and
   no hidden games: a game you hide later leaves the list the next time the file is written. Games you added yourself are in it, by their id. (The library data in the same file still
   covers hidden games, as said above.) Hidden games are not offered for the list of a streaming program either; one that is on it already goes when you next save that list.

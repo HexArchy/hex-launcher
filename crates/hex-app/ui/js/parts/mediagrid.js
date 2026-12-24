@@ -2,14 +2,15 @@
 // 10,000 files cost as much as 50. (views/vgrid.js does the same for the Library's portrait tiles of one fixed row height.)
 import { h, ico } from '../dom.js';
 import { unitPx } from '../scale.js';
-import { locale } from '../i18n.js';
 import { showThumb } from '../media.js';
+import { t, locale } from '../i18n.js';
 
 export const MCOLS = 4, TILE_W = 506;
 const ROW = 310, HEAD = 104, GAP = 36, PAD = 20;   // design units; css/media.css has the same tile size
 const BUFFER = 500;
 
 export function createMediaGrid({ scroll, space, caption }) {
+  space.setAttribute('role', 'listbox'); space.setAttribute('aria-label', t('md.title'));
   let items = [], rows = [], heads = [], total = 0;
   let live = new Map();   // row number -> { el, cells: [{ el, img, i }] }
   let focus = -1, raf = 0, timer = 0, lastTop = 0, lastAt = 0;
@@ -56,10 +57,10 @@ export function createMediaGrid({ scroll, space, caption }) {
     for (let i = r.from; i < r.to; i++) {
       const it = items[i], img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
       const text = it.album ? [it.title, it.n] : caption(it);
-      cells.push({ i, img, el: h('button', { class: 'mcell ringable' + (i === focus ? ' is-focus' : ''), type: 'button', tabindex: '-1', dataset: { i }, 'aria-label': text.join(', ') },
+      cells.push({ i, img, el: h('button', { class: 'mcell ringable' + (i === focus ? ' is-focus' : ''), type: 'button', tabindex: '-1', role: 'option', 'aria-posinset': i + 1, 'aria-setsize': items.length, dataset: { i }, 'aria-label': text.join(', ') },
         h('span', { class: 'mface' }, img, face(it, text))) });
     }
-    return { el: h('div', { class: 'mg-row', style: `transform: translateY(calc(${r.y} * var(--u)))` }, cells.map((c) => c.el)), cells };
+    return { el: h('div', { class: 'mg-row', role: 'presentation', style: `transform: translateY(calc(${r.y} * var(--u)))` }, cells.map((c) => c.el)), cells };
   }
   // an address taken away cancels a picture that is still loading
   const drop = (r) => { r.el.remove(); for (const c of r.cells) { c.img.onerror = c.img.onload = null; c.img.removeAttribute('src'); } };

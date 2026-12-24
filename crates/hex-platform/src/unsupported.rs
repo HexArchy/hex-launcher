@@ -22,22 +22,19 @@ impl DisplayControl for Unsupported {
     fn support(&self) -> Support {
         Support::Unsupported(self.0)
     }
-    fn hdr_supported(&self) -> Result<bool> {
+    fn screens(&self) -> Result<Vec<Screen>> {
         self.err(Capability::DisplayControl)
     }
-    fn hdr_enabled(&self) -> Result<bool> {
+    fn modes(&self, _: &str) -> Result<Vec<DisplayMode>> {
         self.err(Capability::DisplayControl)
     }
-    fn set_hdr(&self, _: bool) -> Result<()> {
+    fn set_mode(&self, _: &str, _: DisplayMode) -> Result<()> {
         self.err(Capability::DisplayControl)
     }
-    fn current_mode(&self) -> Result<DisplayMode> {
+    fn set_hdr(&self, _: &str, _: bool) -> Result<()> {
         self.err(Capability::DisplayControl)
     }
-    fn modes(&self) -> Result<Vec<DisplayMode>> {
-        self.err(Capability::DisplayControl)
-    }
-    fn set_mode(&self, _: DisplayMode) -> Result<()> {
+    fn set_main(&self, _: &str) -> Result<()> {
         self.err(Capability::DisplayControl)
     }
 }
@@ -184,7 +181,7 @@ mod tests {
     #[test]
     fn every_call_is_a_typed_unsupported() {
         let u = Unsupported(Reason::NotOnThisOs);
-        let e = DisplayControl::set_hdr(&u, true).unwrap_err();
+        let e = DisplayControl::set_hdr(&u, "x", true).unwrap_err();
         assert!(e.is_unsupported());
         assert!(matches!(e, PlatformError::Unsupported { capability: Capability::DisplayControl, reason: Reason::NotOnThisOs }));
         assert!(GamepadIo::enumerate(&u).unwrap_err().is_unsupported());
