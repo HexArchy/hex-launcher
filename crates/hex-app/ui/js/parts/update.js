@@ -20,7 +20,7 @@ import { toast } from './toast.js';
 let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
 let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
 const ARM_MS = 700;   // the question comes by itself: a press meant for what was there before is not its "yes"
-let armedAt = 0;
+let armedAt = 0, field = null;   // field: what was typed into before the card came
 let full = null, bar = null, line = null, pieces = [], away = false, retry = 0;
 /** "Try again" is a yes to the next question, but not to one that comes hours later because this check found no network. */
 const AGAIN = 120000;
@@ -42,6 +42,7 @@ function openCard(key, title, body, btns, back) {
     root.addEventListener('pointerdown', (e) => { if (e.target === root && card) card.back(); });
     document.getElementById('app').append(root);
   }
+  if (!card) field = document.activeElement && document.activeElement.matches('input, textarea') ? document.activeElement : null;
   card = { key, btns, back, list: body.find((x) => x && x.classList.contains('upd-news')) || null };
   f = 0;
   armedAt = performance.now() + ARM_MS;
@@ -60,6 +61,8 @@ function closeCard() {
   document.documentElement.classList.remove('ask-open');
   setTimeout(() => { if (!card) root.hidden = true; }, 180);
   set({ card: null });
+  if (field && field.isConnected && field.offsetParent) field.focus({ preventScroll: true });
+  field = null;
 }
 
 const MOST = 6;
