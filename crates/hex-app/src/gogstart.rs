@@ -32,6 +32,14 @@ const GONE: Duration = Duration::from_secs(15);
 /// The game the user is asked about, and its own start.
 static ASKED: Mutex<Option<(String, LaunchCmd)>> = Mutex::new(None);
 
+/// Which start is watched: the watch of an older one of the same game would ask too early.
+static STARTS: AtomicU64 = AtomicU64::new(0);
+
+/// `mine`: the number of this watch, `active`: Hex waits for a game with its id.
+fn still(mine: u64, active: bool) -> bool {
+    active && STARTS.load(Ordering::SeqCst) == mine
+}
+
 fn asked() -> std::sync::MutexGuard<'static, Option<(String, LaunchCmd)>> {
     ASKED.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -103,11 +111,12 @@ fn game_there(launch: &LaunchService, id: &str) -> bool {
 /// Watches a start through Galaxy. `before`: Galaxy's windows from before it, `cold`: Galaxy was not running.
 pub fn watch(app: AppHandle, launch: Arc<LaunchService>, id: String, direct: LaunchCmd, before: Vec<u64>, cold: bool) {
     *asked() = None;
+    let mine = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = std::thread::Builder::new().name("hex-gog-start".into()).spawn(move || {
         let from = Instant::now();
         loop {
             std::thread::sleep(LOOK);
-            let active = launch.is_active(&id);
+            let active = still(mine, launch.is_active(&id));
             let l = Look {
                 waited: from.elapsed(),
                 cold,
@@ -224,6 +233,15 @@ mod tests {
             assert_eq!(next(Look { game: true, client: false, ..look(secs) }), Next::Up);
             assert_eq!(next(Look { active: false, ..look(secs) }), Next::Over, "{secs}: the user stopped waiting");
         }
+    }
+
+    #[test]
+    fn a_game_left_and_started_again_ends_the_first_watch() {
+        let first = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
+        assert!(still(first, true) && !still(first, false));
+        let second = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
+        assert!(!still(first, true), "the same id is active again, for the second start");
+        assert!(still(second, true));
     }
 
     #[test]
