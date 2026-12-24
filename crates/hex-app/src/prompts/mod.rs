@@ -468,7 +468,6 @@ pub struct LaunchEyes {
     installers: HashMap<u64, Instant>,
     /// Windows from before the launch, where "minimised" says little (see `Watch::exact`).
     before: Option<Vec<u64>>,
-    at: Option<Instant>,
     last: Seen,
     open: Vec<(u64, Role)>,
     /// Every window the store had since the launch began.
@@ -493,17 +492,7 @@ impl LaunchEyes {
         let console = root.zip(appid).map(|(r, a)| steamtasks::Console::new(&r, a));
         let vague = source.filter(|_| windows().support() != Support::Full);
         let before = vague.map(|s| store_windows(windows(), s, &windows().procs()).0.iter().map(|(w, _)| w.id).collect());
-        LaunchEyes {
-            source,
-            console,
-            asked: None,
-            installers: HashMap::new(),
-            before,
-            at: None,
-            last: Seen::default(),
-            open: Vec::new(),
-            known: HashSet::new(),
-        }
+        LaunchEyes { source, console, asked: None, installers: HashMap::new(), before, last: Seen::default(), open: Vec::new(), known: HashSet::new() }
     }
 
     /// This question is not over: its window is there, and Steam still waits for the answer.
@@ -511,19 +500,16 @@ impl LaunchEyes {
         self.open.iter().any(|(w, r)| *w == id && (*r == Role::Installer || self.asked.is_some()))
     }
 
-    pub fn look(&mut self, now: Instant) -> Seen {
+    /// `procs`: the programs that run, when they were read anew since the last look. Without them nothing is asked and the last answer holds.
+    pub fn look(&mut self, now: Instant, procs: Option<&[ClientProc]>) -> Seen {
         let Some(source) = self.source else { return Seen::default() };
-        if self.at.is_some_and(|t| now.duration_since(t) < Duration::from_millis(400)) {
-            return self.last;
-        }
-        self.at = Some(now);
+        let Some(procs) = procs else { return self.last };
         let w = windows();
-        let procs = w.procs();
-        let (list, _) = store_windows(w, source, &procs);
+        let (list, _) = store_windows(w, source, procs);
         self.open = list.iter().map(|(w, r)| (w.id, *r)).collect();
         self.known.extend(list.iter().map(|(w, _)| w.id));
         let task = self.console.as_mut().and_then(steamtasks::Console::waiting);
-        self.last = Seen { window: self.choose(now, &list, task), permission: w.permission_asked(&procs) };
+        self.last = Seen { window: self.choose(now, &list, task), permission: w.permission_asked(procs) };
         self.last
     }
 
@@ -580,7 +566,6 @@ mod tests {
             asked: None,
             installers: HashMap::new(),
             before,
-            at: None,
             last: Seen::default(),
             open: Vec::new(),
             known: HashSet::new(),

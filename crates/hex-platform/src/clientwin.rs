@@ -53,6 +53,10 @@ pub trait ClientWindows: Send + Sync {
     fn support(&self) -> Support;
     /// All processes, read without opening any of them.
     fn procs(&self) -> Vec<ClientProc>;
+    /// [`Self::procs`] never older than this call, where that one may answer with its last list.
+    fn procs_now(&self) -> Vec<ClientProc> {
+        self.procs()
+    }
     fn foreground(&self) -> Option<Front>;
     /// Windows of these processes a user can see or bring back, front to back: minimised ones too; not hidden ones (a client in
     /// the tray), tool windows, or windows of another virtual desktop.
