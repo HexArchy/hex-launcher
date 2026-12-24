@@ -45,7 +45,7 @@ export function createStreamPages({ rl, show, rerender, back }) {
     openMenu(rl.el('pc-' + pc.id), [
       ...(pc.hex ? [{ label: t('sm.openHex'), run: open('hex') }] : []),
       ...(pc.desktop ? [{ label: t('sm.openDesktop'), run: open('desktop') }] : []),
-      { label: t(pc.mac || !pc.wake ? 'sm.mac' : 'sm.macOther'), run: () => typeMac(pc) },
+      { label: t('sm.mac'), run: () => typeMac(pc) },
     ], { title: pc.name });
   }
   const pcText = (pc) => [t(pc.hex ? 'sm.pc.hex' : pc.desktop ? 'sm.pc.desktop' : 'sm.pc.apps'), t(pc.wake ? 'sm.pc.wake' : 'sm.pc.noWake')].join('. ');

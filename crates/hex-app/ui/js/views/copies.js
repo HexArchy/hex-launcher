@@ -1,4 +1,4 @@
-// "Копии игры": which store's copy Play starts, a copy shown as a game of its own, and two games joined into one.
+// "Версии игры": which store's copy Play starts, a copy shown as a game of its own, and two games joined into one.
 // Opened from "Управление игрой". A game with one copy opens straight on the "join with" list.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
@@ -64,7 +64,7 @@ export function mountCopies(root) {
     if (busy) return false;
     busy = true;
     try { await fn(); toast(done); return true; }
-    catch (e) { console.error(e); toast(t('cp.fail')); return false; }
+    catch (e) { console.error(e); toast(t('toast.saveFail')); return false; }
     finally { busy = false; }
   }
 

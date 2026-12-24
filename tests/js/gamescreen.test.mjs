@@ -23,7 +23,7 @@ test('the choice is one sentence', () => {
 });
 
 test('a row only where something can be chosen and given back', () => {
-  assert.equal(screenLine(info()).value, 'As it is');
+  assert.equal(screenLine(info()).value, 'Leave as is');
   assert.equal(screenLine(info({ followed: false })), null);
   assert.equal(screenLine(info({ screens: [desk] })), null, 'one display with one mode');
   assert.equal(screenLine(info({ screens: [] })), null);

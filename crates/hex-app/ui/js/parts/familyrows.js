@@ -1,5 +1,5 @@
 // Settings > Profiles: the list, and one calm page for each profile (its PIN; for a child's: games, time, more time today).
-import { t, locale } from '../i18n.js';
+import { t, locale, midSentence } from '../i18n.js';
 import { api } from '../ipc.js';
 import { state, set, isChild, feature } from '../state.js';
 import { clockText, fmtDur } from '../util.js';
@@ -106,9 +106,9 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const pickFree = () => menu(t(name + 'Free'), [{ label: t('fam.freeSame'), check: own == null, run: () => setRules(p, { [free]: null }) },
       ...values.map((v) => ({ label: say(v), check: own === (v || 0), run: () => setRules(p, { [free]: v || 0 }) })),
       { label: t('fam.freeWhich', { d: freeDays(r.freeDays, 'short') }) + '…', sep: true, run: pickDays }], own == null ? 0 : 1 + values.indexOf(own || null));
-    return { key, kind: 'action', chev: true, label: t(name), desc: t(name + 'Hint'), value: own == null ? say(now) : t('fam.freeBoth', { a: say(now), b: say(own) }),
+    return { key, kind: 'action', chev: true, label: t(name), desc: t(name + 'Hint'), value: own == null ? say(now) : t('fam.freeBoth', { a: say(now), b: midSentence(say(own)) }),
       run: () => menu(t(name), [...values.map((v) => ({ label: say(v), check: v === now, run: () => setRules(p, { [key]: v }) })),
-        { label: (own == null ? t('fam.freeOther') : t('fam.freeIs', { v: say(own) })) + '…', sep: true, run: pickFree }], values.indexOf(now)) };
+        { label: (own == null ? t('fam.freeOther') : t('fam.freeIs', { v: midSentence(say(own)) })) + '…', sep: true, run: pickFree }], values.indexOf(now)) };
   }
   const usedText = (k) => (k.left == null ? t('fam.played', { u: mins(k.used) }) : k.left ? t('fam.playedLeft', { u: mins(k.used), l: mins(k.left) }) : t('fam.over', { u: mins(k.used) }));
   /** How many tiles of this library the rules allow (every copy is listed in them), and the ones this library does not know. */

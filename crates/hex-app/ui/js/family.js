@@ -92,7 +92,7 @@ export async function timeLeft(again) {
 export function refused(e, again = null, game = null) {
   const k = why(e);
   if (k === 'day' || k === 'evening' || (k === 'game' && game)) {
-    openMenu(null, [{ label: t('fam.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k) });
+    openMenu(null, [{ label: t('launch.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k) });
     return true;
   }
   if (!['game', 'child', 'locked'].includes(k)) return false;
@@ -156,7 +156,7 @@ export async function showLock() {
   const f = state.family, list = await api.profilesList().catch(() => []);
   const me = list.find((p) => p.id === f.profile), others = list.filter((p) => p.id !== f.profile);
   const pick = () => openMenu(null, others.map((p) => ({ label: profileName(p), run: () => leave(p) })), { title: t('pin.other') });
-  const exit = () => openMenu(null, [{ label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }, { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }, { label: t('exit.stay'), run: () => {} }], { title: t('exit.title') });
+  const exit = () => openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }, { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }], { title: t('exit.title'), index: 1 });
   const show = () => askPin({ lock: true, back: exit, wait: f.wait, note: f.broken ? t('pin.broken') : '',
     title: f.pins.includes(f.profile) ? t('pin.enter', { name: profileName(me) }) : t('pin.parent'), run: (pin) => api.familyUnlock(pin),
     links: [...(others.length ? [{ label: t('pin.other') + '…', run: pick }] : []), { label: t('pin.forgot'), run: forgot }] }).then((ok) => { if (ok) location.reload(); });

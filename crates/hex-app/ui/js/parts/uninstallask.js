@@ -15,7 +15,7 @@ export function askUninstall(id, { anchor, how, disk = null, run, ...opts }) {
   const twin = !disk && dir && state.games.find((x) => x.id !== id && x.installed && x.installDir === dir);   // two entries, one folder
   const { drive = (/^[A-Za-z]:/.exec(dir) || [''])[0].toUpperCase(), bytes = g.sizeBytes, shared = twin ? twin.title : null } = disk || {};
   const name = short(g.title, 40);
-  const title = [drive ? t('uninstall.askFrom', { t: name, d: drive }) : t('uninstall.askGame', { t: name }),
-    shared ? t('dsk.askShared', { t: short(shared, 24) }) : bytes ? t('dsk.askFree', { s: fmtSize(bytes) }) : ''].filter(Boolean).join(' ');
-  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run }], { title, note: t(NEXT[how], { app: sourceApp(g.source) }), ...opts });
+  const title = [shared ? t('dsk.askShared', { t: short(shared, 24) }) : bytes ? t('dsk.askFree', { s: fmtSize(bytes) }) : '',
+    drive ? t('uninstall.askFrom', { t: name, d: drive }) : t('uninstall.askGame', { t: name })].filter(Boolean).join(' ');
+  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run }], { title, full: true, note: t(NEXT[how], { app: sourceApp(g.source) }), ...opts });
 }

@@ -258,7 +258,7 @@ export function mountWizard(root) {
         title: t('wz.q.title'), text: t('wz.q.text'),
         body: [h('div', { class: 'wz-rows' },
           switchRow({ k: 'steam', label: t('wz.q.steam'), hintText: t('wz.q.steamHint'), on: draft.downloadArt, onToggle: (v) => { draft.downloadArt = v; } }),
-          switchRow({ k: 'ai', label: t('wz.q.ai'), hintText: noVulkan ? t('wz.q.noVulkan') : t('wz.q.aiHint', { mb }), on: draft.ai && !noVulkan, disabled: noVulkan,
+          switchRow({ k: 'ai', label: t('wz.q.ai'), hintText: noVulkan ? t('set.p.noVulkan') : t('wz.q.aiHint', { mb }), on: draft.ai && !noVulkan, disabled: noVulkan,
             onToggle: (v) => {
               draft.ai = v; aiNote = null;
               const cc = comp();

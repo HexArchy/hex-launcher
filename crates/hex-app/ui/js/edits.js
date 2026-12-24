@@ -12,6 +12,6 @@ const CODES = ['not-image', 'too-big', 'too-small', 'network', 'full', 'none', '
 /** Runs a change and says how it went; true when it was made. A picture dialog closed without a choice says nothing. */
 export async function edit(run, done = 'ed.saved') {
   try { if (await run() === false) return false; toast(t(done)); return true; }
-  catch (e) { console.error(e); const c = String(e); toast(t('ed.e.' + (CODES.includes(c) ? c : 'other')), 5000); return false; }
+  catch (e) { console.error(e); const c = String(e); toast(t(CODES.includes(c) ? 'ed.e.' + c : 'toast.saveFail'), 5000); return false; }
 }
 export const resetEdit = (id, field = null) => edit(() => api.resetUserEdit(id, field), 'ed.resetDone');

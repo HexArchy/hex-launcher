@@ -96,7 +96,7 @@ function newsCard() {
   const title = n.ok ? t('upd.done', { v: n.version }) : t('upd.failed');
   const [body, link] = n.ok ? changes(newsList(n.notes)) : [h('p', null, t('upd.undone')), []];
   openCard('upd-news', title, [body],
-    n.ok ? [button(t('upd.ok'), close), ...link] : [button(t('upd.again'), () => { close(); retry = Date.now() + AGAIN; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
+    n.ok ? [button(t('upd.close'), close), ...link] : [button(t('upd.again'), () => { close(); retry = Date.now() + AGAIN; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
 }
 
 /** The download is the first three of the five pieces, the installer goes on with the other two (DOWNLOAD in crates/hex-setup/src/show.rs). */
