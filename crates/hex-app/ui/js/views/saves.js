@@ -125,7 +125,7 @@ export function mountSaves(root) {
   function nothing(g) {
     if (!info) return failed ? { title: t('sv.loadFail'), acts: [{ label: t('cat.retry'), run: () => { failed = false; render(); load(); } }, { label: t('sv.add'), run: () => pick(g.id) }] } : { title: t('sv.searching'), wait: true };
     if (info.places.length || info.backups.length || info.interrupted || info.travel && !info.travel.no) return null;
-    return { title: t(info.expected ? 'svt.none' : 'sv.none'), hint: t(info.registry ? 'sv.registry' : 'sv.noneHint'), acts: [{ label: t('sv.add'), run: () => pick(g.id) }] };
+    return { title: t(info.registry ? 'sv.regOnly' : info.expected ? 'svt.none' : 'sv.none'), hint: t(info.registry ? 'sv.regOnlyHint' : 'sv.noneHint'), acts: [{ label: t('sv.add'), run: () => pick(g.id) }] };
   }
 
   function rowsOf(g) {

@@ -113,9 +113,10 @@ export function mountCopies(root) {
     } }], { title: t('cp.joinAsk', { a: name(g), b: name(x) }), align: 'right' });
   }
 
-  function joinRows(g) {
-    const found = query ? searchGames(query).filter((x) => x.id !== g.id && !x.addon).slice(0, 30) : similar(g);
-    return [{ key: 'intro', kind: 'info', label: found.length ? t('cp.joinIntro') : query ? t('cp.none', { q: query }) : t('cp.noSimilar') },
+  const joinable = (g) => (query ? searchGames(query).filter((x) => x.id !== g.id && !x.addon).slice(0, 30) : similar(g));
+
+  function joinRows(g, found) {
+    return [{ key: 'intro', kind: 'info', label: t('cp.joinIntro') },
       ...found.map((x) => ({ key: 'j-' + x.id, kind: 'action', lead: x.source, label: short(x.title, 60), desc: [copyNames(x), x.installed ? t('cp.installed') : t('cp.notInstalled')].join('  ·  '), run: () => joinAsk(g, x) })),
       { key: 'find', kind: 'action', chev: true, label: t('cp.findRow'), value: query ? short(query, 24) : '', run: find }];
   }
@@ -129,10 +130,11 @@ export function mountCopies(root) {
     const had = listed && mode === 'list' && rl.current();
     if (!had && mode === 'list') rl.fi = 0;
     listed = mode === 'list' && !!copies;
-    const none = mode === 'join' ? null : failed ? { title: t('cp.loadFail'), acts: [{ label: t('cat.retry'), run: load }] } : copies ? null : { title: t('store.loading'), wait: true };
+    const found = mode === 'join' ? joinable(g) : null;
+    const none = found ? (found.length ? null : { title: query ? t('cp.none', { q: short(query, 40) }) : t('cp.noSimilar'), acts: [{ label: t('cp.findRow'), run: find }] }) : failed ? { title: t('cp.loadFail'), acts: [{ label: t('cat.retry'), run: load }] } : copies ? null : { title: t('store.loading'), wait: true };
     empty.show(none);
     if (none) return;
-    rl.render(mode === 'join' ? joinRows(g) : listRows(g), { scope: mode, animate });
+    rl.render(found ? joinRows(g, found) : listRows(g), { scope: mode, animate });
     if (had) rl.focusKey(had.key);
   }
 

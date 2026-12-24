@@ -594,7 +594,7 @@ const ru = {
   'cp.set': 'Теперь запускается версия {store}', 'cp.setLater': 'Версия {store} будет запускаться, когда вы её установите', 'cp.auto': 'Выбирать автоматически', 'cp.autoSet': 'Hex снова выбирает версию сам',
   'cp.once': 'Запустить эту версию один раз', 'cp.install': 'Установить эту версию', 'cp.separate': 'Показать отдельной игрой', 'cp.separated': '«{t}» теперь отдельная игра',
   'cp.join': 'Объединить с другой игрой…', 'cp.joinHint': 'Если это одна игра под разными названиями', 'cp.joinTitle': 'Объединить игры', 'cp.joinIntro': 'Выберите вторую игру. Время, статус и коллекции сохранятся',
-  'cp.noSimilar': 'Игр с похожим названием нет. Найдите нужную по названию', 'cp.none': 'По запросу «{q}» ничего не нашлось', 'cp.findRow': 'Найти по названию', 'cp.findTitle': 'Найти игру', 'cp.findHint': 'Название игры из вашей библиотеки', 'cp.find': 'Найти',
+  'cp.noSimilar': 'Игр с похожим названием нет', 'cp.none': 'По запросу «{q}» ничего не нашлось', 'cp.findRow': 'Найти по названию', 'cp.findTitle': 'Найти игру', 'cp.findHint': 'Название игры из вашей библиотеки', 'cp.find': 'Найти',
   'cp.joinAsk': 'Объединить «{a}» и «{b}»?', 'cp.joinDo': 'Объединить', 'cp.joined': 'Теперь это одна игра', 'cp.loadFail': 'Не удалось загрузить список версий',
   // game saves (views/saves.js)
   'sv.title': 'Сохранения', 'sv.kb': 'КБ', 'u.file': 'файл|файла|файлов',
@@ -606,6 +606,7 @@ const ru = {
   'sv.add': 'Указать папку', 'sv.addHint': 'Если сохранения лежат в другом месте', 'sv.pickTitle': 'Папка с сохранениями игры', 'sv.added': 'Папка добавлена',
   'sv.open': 'Открыть папку', 'sv.exclude': 'Не копировать', 'sv.include': 'Копировать', 'sv.forget': 'Убрать из списка',
   'sv.registry': 'Часть сохранений эта игра держит в реестре Windows. Их Hex не копирует.',
+  'sv.regOnly': 'Hex не может копировать эти сохранения', 'sv.regOnlyHint': 'Игра держит их в реестре Windows',
   'sv.copies': 'Копии', 'sv.k.manual': 'Вручную', 'sv.k.auto': 'После игры', 'sv.k.safety': 'Перед восстановлением',
   'sv.cloud': 'Сохранения этой игры синхронизирует {name}. После восстановления облако может вернуть свою версию: если игра или лаунчер спросит, выберите файлы на этом компьютере.',
   'sv.cloudMaybe': 'Если {name} синхронизирует сохранения этой игры, после восстановления облако может вернуть свою версию.',
@@ -1177,7 +1178,7 @@ const en = {
   'cp.set': 'The {store} version starts now', 'cp.setLater': 'The {store} version will start once you install it', 'cp.auto': 'Choose automatically', 'cp.autoSet': 'Hex chooses the version again',
   'cp.once': 'Play this version once', 'cp.install': 'Install this version', 'cp.separate': 'Show as a separate game', 'cp.separated': '"{t}" is a separate game now',
   'cp.join': 'Join with another game…', 'cp.joinHint': 'For one game under two names', 'cp.joinTitle': 'Join games', 'cp.joinIntro': 'Choose the second game. Play time, status and collections are kept',
-  'cp.noSimilar': 'No games with a similar name. Find the one you need by name', 'cp.none': 'Nothing found for "{q}"', 'cp.findRow': 'Find by name', 'cp.findTitle': 'Find a game', 'cp.findHint': 'The name of a game in your library', 'cp.find': 'Find',
+  'cp.noSimilar': 'No games with a similar name', 'cp.none': 'Nothing found for "{q}"', 'cp.findRow': 'Find by name', 'cp.findTitle': 'Find a game', 'cp.findHint': 'The name of a game in your library', 'cp.find': 'Find',
   'cp.joinAsk': 'Join "{a}" and "{b}"?', 'cp.joinDo': 'Join', 'cp.joined': 'This is one game now', 'cp.loadFail': 'Could not load the list of versions',
   // game saves (views/saves.js)
   'sv.title': 'Saves', 'sv.kb': 'KB', 'u.file': 'file|files',
@@ -1189,6 +1190,7 @@ const en = {
   'sv.add': 'Choose a folder', 'sv.addHint': 'If the saves are somewhere else', 'sv.pickTitle': 'Folder with the game\'s saves', 'sv.added': 'Folder added',
   'sv.open': 'Open folder', 'sv.exclude': 'Do not back up', 'sv.include': 'Back up', 'sv.forget': 'Remove from the list',
   'sv.registry': 'This game keeps some of its saves in the Windows registry. Hex does not back those up.',
+  'sv.regOnly': 'Hex cannot back up these saves', 'sv.regOnlyHint': 'The game keeps them in the Windows registry',
   'sv.copies': 'Backups', 'sv.k.manual': 'By hand', 'sv.k.auto': 'After playing', 'sv.k.safety': 'Before a restore',
   'sv.cloud': '{name} syncs the saves of this game. After a restore the cloud may bring its own version back: if the game or launcher asks, choose the files on this computer.',
   'sv.cloudMaybe': 'If {name} syncs the saves of this game, the cloud may bring its own version back after a restore.',
