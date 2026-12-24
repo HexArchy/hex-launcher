@@ -116,7 +116,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
 
   function kidRows(p) {
     const f = fam(), k = f.children[p.id], r = k && k.rules, now = Date.now() / 1000;
-    if (!k) return [switchRow(p), { key: 'rules', kind: 'action', chev: true, label: t('fam.rules'), desc: t('fam.rulesHint'), run: async () => { try { if (await becomeParent()) { rerender(); rl.focusKey('games'); } } catch (e) { failed(e); } } }, { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') }];
+    if (!k) return [switchRow(p), { key: 'rules', kind: 'action', locked: true, label: t('fam.rules'), desc: t('fam.rulesHint'), run: async () => { try { if (await becomeParent()) { rerender(); rl.focusKey('games'); } } catch (e) { failed(e); } } }, { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') }];
     const n = gamesCount(r);
     return [
       switchRow(p),
@@ -177,7 +177,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
           const facts = [p.active && t('prof.current'), isKid(p.id) && t('fam.d.child'), !isKid(p.id) && f.pins.includes(p.id) && t('fam.d.pin')].filter(Boolean).join('  ·  ');
           rows.push({ key: 'pf-' + p.id, kind: 'nav', label: profileName(p), desc: facts, run: () => (isChild() && !p.active ? switchTo(p, 'pf-' + p.id) : openPage(p.id)) });
         }
-        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', label: t('prof.add'), run: () => add(false) }, { key: 'addchild', kind: 'action', label: t('fam.add.kid'), desc: t('fam.add.kidHint'), run: addChild });
+        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', chev: true, label: t('prof.add'), run: () => add(false) }, { key: 'addchild', kind: 'action', chev: true, label: t('fam.add.kid'), desc: t('fam.add.kidHint'), run: addChild });
         return rows;
       },
       profile: () => { const p = at(); return !p ? [] : p.active ? ownRows(p) : isKid(p.id) ? kidRows(p) : plainRows(p); },

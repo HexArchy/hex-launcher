@@ -41,7 +41,7 @@ export function makeFriendPages(ui) {
       const off = ui.muted().includes(p.key);
       kids.push(ui.row(t('soc.mute'), t('soc.muteHint'), async () => { try { await api.socialMute(p.key, !off); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } }, { key: 'mute', check: off }));
     }
-    kids.push(ui.row(t('fr.same'), '', () => ui.same(p), { key: 'same', chev: true }));
+    kids.push(ui.row(t('fr.same'), '', () => ui.same(p), { key: 'same', chev: 'menu' }));
     if (p.accounts.length > 1) {
       kids.push(ui.row(t('fr.apart'), '', async () => { try { await api.friendsUnlink(p.key); ui.back(); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } }, { key: 'apart' }));
     }

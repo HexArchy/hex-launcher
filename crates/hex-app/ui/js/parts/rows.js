@@ -1,11 +1,16 @@
 // The PS5-style row list shared by Settings and the game "Управление игрой" screen: keyed rows that are patched in place
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
 // kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | card (what the page is about: picture, label, desc; not focusable) | head (section title, not focusable) | block (an element of the page's own, `node`, always the same one; not focusable).
+// An action says more with `chev` (it lets choose: a menu, a field), `danger` (it takes something away, after a question) or `locked` (it asks for the PIN first).
 import { h, ico, enter } from '../dom.js';
 import { t } from '../i18n.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
 import { reveal } from '../nav.js';
+
+/** What the right edge of a row says it does. One look each, everywhere: ui-rules.md "The grid". */
+const endOf = (r) => (r.locked ? 'lock' : r.danger ? 'bin' : r.kind === 'nav' || r.open != null ? 'page' : r.chev || (r.kind === 'account' && r.menu) ? 'choice' : '');
+const MARK = { lock: 'lock', bin: 'bin', page: 'chevron', choice: 'chevron' };
 
 const COLS = 4;   // tiles in a row (css/settings.css .st-list.tiled)
 const focusable = (r) => r.kind !== 'block' && r.kind !== 'info' && r.kind !== 'card' && r.kind !== 'status' && r.kind !== 'head';
@@ -29,7 +34,7 @@ export function createRows(list) {
   function build() {
     const el = h('button', { class: 'st-row ringable', type: 'button' },
       h('span', { class: 'st-lead' }), h('span', { class: 'st-tx' }, h('span', { class: 'st-l' }), h('span', { class: 'st-d' })),
-      h('span', { class: 'st-v' }), h('span', { class: 'st-more', 'aria-hidden': 'true' }, ico('dots')), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }, ico('chevron')),
+      h('span', { class: 'st-more', 'aria-hidden': 'true' }, ico('dots')), h('span', { class: 'st-mk', 'aria-hidden': 'true' }), h('span', { class: 'st-v' }), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }),
       h('span', { class: 'st-bar' }, h('i')));
     el.addEventListener('click', () => { const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.run && rr.run(); });
     el.querySelector('.st-more').addEventListener('click', (e) => { e.stopPropagation(); const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.more && rr.more(); });
@@ -53,12 +58,17 @@ export function createRows(list) {
     const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.icon ? 'ic:' + r.icon : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
     if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : h('img', { class: 'st-thumb', src: r.thumb, alt: '', dataset: { shape: r.shape || '' } }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true', dataset: { shape: r.shape || '' } }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
+    const mk = el.querySelector('.st-mk'), mkKey = r.mark ? r.mark.steamId || r.mark : '';   // whose value it is: a launcher id or an account
+    if (mkKey !== (mk.dataset.src || '')) { mk.dataset.src = mkKey; mk.replaceChildren(...(mkKey ? [r.mark.steamId ? avatarEl(r.mark) : launcherMark(r.mark)] : [])); }
+    mk.hidden = !mkKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
     el.querySelector('.st-more').hidden = !r.more;   // a "…" at the right edge: the row's own menu (also X / the menu key)
     el.querySelector('.sw').hidden = r.kind !== 'toggle';
     el.querySelector('.sw').classList.toggle('on', !!r.on);
     el.querySelector('.st-ck').hidden = !(r.kind === 'radio' && r.on);
-    el.querySelector('.st-go').hidden = r.kind !== 'nav' && !r.chev && !(r.kind === 'account' && r.menu);
+    const go = el.querySelector('.st-go'), end = endOf(r);
+    if (el.dataset.end !== end) { el.dataset.end = end; go.replaceChildren(...(end ? [ico(MARK[end])] : [])); }
+    go.hidden = !end;
     const bar = el.querySelector('.st-bar'); bar.hidden = r.bar == null;
     if (r.bar != null) bar.firstChild.style.transform = `scaleX(${r.bar})`;
     // a plain row is a button; only a switch and a choice carry a state

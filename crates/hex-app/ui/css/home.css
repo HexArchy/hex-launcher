@@ -45,8 +45,8 @@
 .titleline { position: absolute; left: calc(500 * var(--u)); top: calc(344 * var(--u)); height: calc(60 * var(--u)); right: calc(120 * var(--u));
   display: flex; align-items: center; gap: calc(20 * var(--u)); }
 .titleline .badge { flex: none; height: calc(38 * var(--ut)); padding: 0 calc(14 * var(--u)); border-radius: calc(8 * var(--u)); background: rgba(255, 255, 255, .2);
-  font-size: calc(28 * var(--ut)); font-weight: 600; display: grid; place-items: center; letter-spacing: .03em; text-transform: uppercase; text-shadow: none; }
-.titleline .t {  font-size: calc(40 * var(--ut)); font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
+  font-size: var(--fs-note); font-weight: 600; display: grid; place-items: center; letter-spacing: .03em; text-transform: uppercase; text-shadow: none; }
+.titleline .t {  font-size: var(--fs-row); font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
 
 /* ---- logo / title, play button */
 .gblock { position: absolute; inset: 0; pointer-events: none; transition: opacity 220ms ease; }
@@ -61,20 +61,20 @@
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 2px rgba(0, 0, 0, .55); filter: drop-shadow(0 2px 11px rgba(0, 0, 0, .45)); padding-bottom: calc(4 * var(--u)); }
 .gactions { position: absolute; left: calc(230 * var(--u)); bottom: calc(226 * var(--u)); display: flex; align-items: center; gap: calc(36 * var(--u)); }
 .play { width: calc(424 * var(--u)); height: calc(94 * var(--u)); border-radius: calc(47 * var(--u)); background: #fff; color: #0a0a0a;
-  font-size: calc(40 * var(--ut)); font-weight: 600; display: grid; place-items: center; text-align: center;
+  font-size: var(--fs-row); font-weight: 600; display: grid; place-items: center; text-align: center;
   transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease, color 160ms ease; box-shadow: 0 calc(6 * var(--u)) calc(26 * var(--u)) rgba(0, 0, 0, .28); }
 .play::after { border-radius: calc(55 * var(--u)); }
 .play:hover, html.kbd .play:focus-visible, .play.is-focus { transform: scale(1.03); }
 .play:active { transform: scale(.985); }
 .play[aria-disabled="true"] { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
 /* launch status: a ring and a label while a start is on its way; the stuck state is a quiet glass button that opens the help menu */
-.play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: calc(34 * var(--ut)); }
+.play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: var(--fs-ctl); }
 .play .plbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; padding: 0 calc(24 * var(--u)); }
 .play.busy .plbl { padding: 0; min-width: 0; flex: 0 1 auto; }
 .play .pspin { flex: none; width: calc(30 * var(--u)); height: calc(30 * var(--u)); border-radius: 50%; border: calc(4 * var(--u)) solid rgba(255, 255, 255, .3); border-top-color: #fff;
   animation: play-spin 900ms linear infinite; }
 .reduce-motion .play .pspin { animation: none; border-color: rgba(255, 255, 255, .6); }   /* the label carries the status */
-.play.stuck { background: rgba(255, 255, 255, .26); color: #fff; box-shadow: none; font-size: calc(34 * var(--ut)); }
+.play.stuck { background: rgba(255, 255, 255, .26); color: #fff; box-shadow: none; font-size: var(--fs-ctl); }
 @keyframes play-spin { to { transform: rotate(360deg); } }
 .more { width: calc(94 * var(--u)); height: calc(94 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, .18); display: grid; place-items: center;
   transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }
@@ -88,8 +88,8 @@
 .card.off { opacity: 0; }
 .card .k { flex: none; min-width: calc(150 * var(--u)); }
 .card .k b, .card .k span { display: block; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .k span { font-size: calc(28 * var(--ut)); font-weight: 400; line-height: 1.2; color: rgba(255, 255, 255, max(.86, var(--dim))); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
-.card .k b { font-size: calc(34 * var(--ut)); font-weight: 600; line-height: 1.2; }
+.card .k span { font-size: var(--fs-note); font-weight: 400; line-height: 1.2; color: var(--text-soft); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.card .k b { font-size: var(--fs-ctl); font-weight: 600; line-height: 1.2; }
 
 /* ---- hint of the game page peeking in from below */
 .peek { position: absolute; left: 50%; bottom: calc(22 * var(--u)); width: calc(110 * var(--u)); height: calc(70 * var(--u)); margin-left: calc(-55 * var(--u));
@@ -100,15 +100,15 @@
 @keyframes bob { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, calc(8 * var(--u)), 0); } }
 
 .home-empty { position: absolute; left: calc(230 * var(--u)); top: calc(560 * var(--u)); display: flex; flex-direction: column; gap: calc(14 * var(--u)); text-shadow: var(--shadow-text); }
-.home-empty b { font-size: calc(60 * var(--u)); font-weight: 600; }
-.home-empty span { font-size: calc(34 * var(--ut)); font-weight: 400; color: var(--text-dim); max-width: calc(1100 * var(--u)); line-height: 1.4; }
+.home-empty b { font-size: var(--fs-title); font-weight: 600; }
+.home-empty span { font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); max-width: calc(1100 * var(--u)); line-height: 1.4; }
 .home-empty .play { width: auto; align-self: flex-start; min-width: calc(424 * var(--u)); padding: 0 calc(56 * var(--u)); margin-top: calc(34 * var(--u)); }
 .home.no-games .peek { visibility: hidden; }
 .home.no-games .tile.focus .ring { opacity: 0; }   /* the button has the ring */
 
 
 /* library tile focused: the last game's backdrop stays, one line says what Enter does */
-.home-libline { position: absolute; left: calc(500 * var(--u)); top: calc(412 * var(--u)); font-size: calc(34 * var(--ut)); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
+.home-libline { position: absolute; left: calc(500 * var(--u)); top: calc(412 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
 
 /* one ring at a time: while a top zone (tabs, hero button) has the focus, the content ring is off */
 html.kbd.in-zone .tile.focus .ring, html.kbd.in-zone .wtile.focus .wt-ring, html.kbd.in-zone .lcell.focus .lring, html.kbd.in-zone .scard.focus .sring { opacity: 0; }
@@ -128,8 +128,8 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .hr-row { position: absolute; left: 0; top: 0; width: 100%; height: calc(480 * var(--u)); transition: transform 460ms var(--ease), opacity 300ms ease; opacity: .66; }
 .hr-row.cur { opacity: 1; }
 .hr-head { position: absolute; left: calc(230 * var(--u)); top: calc(8 * var(--u)); height: calc(64 * var(--u)); display: flex; align-items: baseline; gap: calc(24 * var(--u)); text-shadow: var(--shadow-text); }
-.hr-head b { font-size: calc(46 * var(--ut)); font-weight: 600; line-height: 1.3; }
-.hr-head span { font-size: calc(30 * var(--ut)); font-weight: 400; color: var(--text-dim); }
+.hr-head b { font-size: var(--fs-row); font-weight: 600; line-height: 1.3; }
+.hr-head span { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
 /* the track is taller than the tiles (room for the ring) and fades out at both edges; the first tile sits on the 230 margin */
 .hr-wrap { position: absolute; left: 0; top: calc(72 * var(--u)); width: 100%; height: calc(400 * var(--u));
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 calc(150 * var(--u)), #000 calc(100% - 300 * var(--u)), transparent calc(100% - 40 * var(--u)));
@@ -141,14 +141,14 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .wtile .face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: #1a1f28; display: block; box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .38); }
 .wtile .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
 .wtile .face img.fade-in { animation: fadein 300ms ease both; }
-.wtile .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(22 * var(--u)); text-align: center; font-size: calc(36 * var(--ut)); font-weight: 600; line-height: 1.22; overflow: hidden; word-break: break-word; color: #fff; background: #181d26; }
+.wtile .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(22 * var(--u)); text-align: center; font-size: var(--fs-ctl); font-weight: 600; line-height: 1.22; overflow: hidden; word-break: break-word; color: #fff; background: #181d26; }
 .wtile .ph span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .wt-ring { position: absolute; inset: calc(-12 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92); border-radius: calc(40 * var(--u)); opacity: 0; transition: opacity 180ms ease; pointer-events: none; }
 .wtile.focus .wt-ring { opacity: 1; }
 .wtile.focus .wt-in { transform: scale(1.03); }
 .wt-t, .wt-h { display: block; margin-top: calc(16 * var(--u)); padding: 0 calc(6 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
-.wt-t { font-size: calc(34 * var(--ut)); font-weight: 600; line-height: 1.25; }
-.wt-h { margin-top: calc(2 * var(--u)); font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.25; color: var(--text-dim); }
+.wt-t { font-size: var(--fs-ctl); font-weight: 600; line-height: 1.25; }
+.wt-h { margin-top: calc(2 * var(--u)); font-size: var(--fs-text); font-weight: 400; line-height: 1.25; color: var(--text-dim); }
 .wt-h[hidden] { display: none; }
 /* pinned games: a mark in the title line; while one is being moved only the tile row and its hint stay */
 .titleline .pinmark { flex: none; width: calc(34 * var(--u)); height: calc(34 * var(--u)); opacity: .8; }
@@ -157,17 +157,18 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .home.moving .gblock > * { pointer-events: none; }
 /* the way to the rows for the mouse (Down on the library tile does the same), there only while a row is on */
 .hr-open { position: absolute; right: calc(120 * var(--u)); bottom: calc(40 * var(--u)); display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u));
-  font-size: calc(32 * var(--ut)); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); transition: opacity 220ms ease; }
+  font-size: var(--fs-ctl); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); transition: opacity 220ms ease; }
 .hr-open[hidden], html.kbd .hr-open { display: none; }
 .hr-open .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
 .home.rows .hr-open { opacity: 0; pointer-events: none; }
 /* the way back to the hero for the mouse (Up from the first row and Back do the same) */
 .hr-up { position: absolute; right: calc(120 * var(--u)); top: calc(186 * var(--u)); z-index: 3; display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u));
-  font-size: calc(32 * var(--ut)); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); }
+  font-size: var(--fs-ctl); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); }
 .hr-up .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); transform: rotate(180deg); }
 .hr-up::after { inset: calc(-4 * var(--u)); border-radius: calc(46 * var(--u)); }
 /* with the hint bar showing (keyboard / gamepad) the chevron sits above it, not under it */
 html.kbd #home .peek { bottom: calc(112 * var(--u)); }
+html.kbd :is(.page, .storepage) .peek { opacity: 0; }   /* it would lie under the hint bar */
 html.osk-open #home .peek { bottom: calc(22 * var(--u)); }
 /* a top zone (tabs, hero) holds the focus: the content pills stay neutral, one focus at a time */
 html.kbd.in-zone .cbtn.focus:not(:hover) { background: rgba(255, 255, 255, .14); color: inherit; transform: none; }

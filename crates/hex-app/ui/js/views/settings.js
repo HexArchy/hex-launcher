@@ -314,12 +314,12 @@ export function mountSettings(root) {
       }
       for (const m of friendPlatforms(c)) {
         // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
-        if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', lead: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.platform === 'steam' && !m.busy ? () => steamFriends(m.act) : m.act });
-        else rows.push({ key: 'p-' + m.platform, kind: 'toggle', lead: m.platform, label: m.name, desc: m.status, on: m.on, run: () => setFriendsCfg({ platform: m.platform, on: !m.on }) });
+        if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', mark: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.platform === 'steam' && !m.busy ? () => steamFriends(m.act) : m.act });
+        else rows.push({ key: 'p-' + m.platform, kind: 'toggle', mark: m.platform, label: m.name, desc: m.status, on: m.on, run: () => setFriendsCfg({ platform: m.platform, on: !m.on }) });
       }
       rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });
       if (c.linked) rows.push({ key: 'linked', kind: 'info', quiet: true, label: t('set.f.linked', { n: c.linked }) });
-      if (c.enabled && !(cameFrom && cameFrom.overlay === 'friends')) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => openFriends('settings', { page: 'friends', key: 'open' }) });
+      if (c.enabled && !(cameFrom && cameFrom.overlay === 'friends')) rows.push({ key: 'open', kind: 'nav', label: t('set.f.open'), run: () => openFriends('settings', { page: 'friends', key: 'open' }) });
       return rows;
     },
 
@@ -455,7 +455,7 @@ export function mountSettings(root) {
       if (!n.items.length) return [...tell, ...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }];
       seen(n.items);
       return [
-        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'action', chev: true }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
+        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
         { key: 'h-tell', kind: 'head', label: t('set.title') },
         ...tell,
         ...awayRows([{ key: 'clear', label: t('set.n.clearIt'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) }]),
@@ -472,7 +472,7 @@ export function mountSettings(root) {
         ...(data.saves && !parts.has('saves') ? [{ key: 'saves', kind: 'toggle', desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
         ...partRow('data', 'saves', t('set.d.saves')),
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
-        { key: 'nav-setup', kind: 'action', desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
+        { key: 'nav-setup', kind: 'nav', desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
         { key: 'cache', kind: 'action', chev: true, desc: t('set.d.clearHint'), value: c ? sizeText(c.storeBytes + c.artBytes) : '', run: cacheMenu },
         ...partRow('data', 'cache', t('set.d.cacheSize')),
         { key: 'bug', kind: 'action', chev: true, desc: t('bug.rowHint'), value: data.busy === 'diag' ? t('set.d.working') : '',

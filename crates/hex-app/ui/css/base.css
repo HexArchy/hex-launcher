@@ -7,6 +7,25 @@
   --u: max(0.46px, calc(min(calc(100vw / 2560), calc(100vh / 1440)) * (1 - 2 * var(--edge)) * var(--ui)));
   --text: 1; /* "Размер текста" (js/scale.js): 1, 1.12 or 1.25 */
   --ut: calc(var(--u) * var(--text));   /* the unit of text under 60u and of anything whose size follows that text */
+  /* The grid and the size of each role: docs/ui-rules.md "The grid". tools/align.mjs and tests/js/grid.test.mjs hold every screen to it */
+  --fs-note: calc(28 * var(--ut));   /* the second line of a row, a caption, the name of a group */
+  --fs-text: calc(30 * var(--ut));   /* text to read, the name under a tile */
+  --fs-ctl: calc(34 * var(--ut));    /* a button, a value, a row of a menu or of a narrow list */
+  --fs-row: calc(38 * var(--ut));    /* a row of a page, a section, a text tab, the main button */
+  --fs-head: calc(48 * var(--ut));   /* the question of a dialog, an empty page, a number that counts */
+  --fs-title: calc(60 * var(--u));   /* the title of a screen or a side panel */
+  --fs-name: calc(64 * var(--u));    /* the name of a game */
+  --fs-big: calc(80 * var(--u));     /* the one question of a whole screen */
+  --text-quiet: rgba(255, 255, 255, max(.72, var(--dim)));   /* notes */
+  --text-soft: rgba(255, 255, 255, max(.88, var(--dim)));    /* text to read on a picture */
+  --side: calc(230 * var(--u));      /* where titles, tabs, rows and tiles begin and end */
+  --head-mid: calc(85 * var(--u));   /* the middle of the top line: back, title, top bar */
+  --h-btn: calc(84 * var(--u));      /* every button that is a pill; the main one has 94 */
+  --h-row: calc(104 * var(--u));     /* a row of a page, at least */
+  --w-panel: calc(960 * var(--u));   /* a panel at the right side */
+  --r-pic: calc(20 * var(--u));      /* a small picture, a row inside a box */
+  --r-plate: calc(26 * var(--u));    /* a row, a card, a field */
+  --r-box: calc(36 * var(--u));      /* a dialog, a menu, a card that floats */
   --dim: 0;  /* the least opacity of secondary text; "Выше контраст" raises it (css/access.css) */
   /* motion tokens: every duration / easing of the UI comes from here (transform + opacity only) */
   --ease: cubic-bezier(.2, .8, .2, 1);               /* decelerate: slides, page moves */
@@ -130,19 +149,23 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 #fatal { position: fixed; inset: 0; margin: 0; padding: 24px; background: #000; color: #fff; font: 14px/1.4 Consolas, monospace; white-space: pre-wrap; z-index: 99; }
-.toast { position: absolute; left: 50%; bottom: calc(126 * var(--u)); transform: translate(-50%, calc(20 * var(--u))); opacity: 0; pointer-events: none;
-  padding: calc(22 * var(--u)) calc(44 * var(--u)); border-radius: calc(60 * var(--u)); background: rgba(20, 22, 26, .9);
-  font-size: calc(32 * var(--ut)); font-weight: 600; transition: opacity 200ms var(--ease-in), transform 220ms var(--ease-in); z-index: 50; max-width: calc(1700 * var(--u)); text-align: center; line-height: 1.25; }
+/* its place is the strip of the hint bar, where no screen has a control; the bar gives way for as long. Home and a game page have their arrow in the middle of it while no hints show: beside it */
+.toast { position: absolute; left: 50%; bottom: calc(16 * var(--u)); transform: translate(-50%, calc(20 * var(--u))); opacity: 0; pointer-events: none;
+  padding: calc(16 * var(--u)) calc(44 * var(--u)); border-radius: calc(46 * var(--u)); background: rgba(20, 22, 26, .9);
+  font-size: var(--fs-ctl); font-weight: 600; transition: opacity 200ms var(--ease-in), transform 220ms var(--ease-in); z-index: 50; width: max-content; max-width: calc(2200 * var(--u)); box-sizing: border-box; text-align: center; line-height: 1.25; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); transition: opacity var(--dur-fade) ease, transform var(--dur-sheet) var(--ease-spring); }
+.toast.show ~ .hints { opacity: 0; }
+html:not(.kbd) #app:is([data-screen="home"], [data-screen="page"], [data-screen="storepage"]):not([data-overlay]) > .toast { left: 25%; max-width: calc(50% - 160 * var(--u)); }
+html.osk-open #app > .toast { bottom: calc(560 * var(--u)); }   /* above the keyboard on the screen */
 /* a trophy unlock: the toast pops in (scale overshoot) instead of sliding */
 .toast.pop.show { animation: trophy-pop 520ms var(--ease) both; }
 @keyframes trophy-pop { 0% { opacity: 0; transform: translate(-50%, calc(24 * var(--u))) scale(.82); } 55% { opacity: 1; transform: translate(-50%, calc(-6 * var(--u))) scale(1.06); } 100% { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 
 /* caption on a cover that carries no readable title (lone glyph on a flat colour) */
-.cap { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(40 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); text-align: center; font-size: calc(28 * var(--ut)); font-weight: 600; line-height: 1.25;
+.cap { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(40 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); text-align: center; font-size: var(--fs-note); font-weight: 600; line-height: 1.25;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .62)); pointer-events: none;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.lface .cap { font-size: calc(28 * var(--ut)); border-radius: 0 0 calc(24 * var(--u)) calc(24 * var(--u)); }
+.lface .cap { font-size: var(--fs-note); border-radius: 0 0 calc(24 * var(--u)) calc(24 * var(--u)); }
 
 /* a cover whose shape differs from its tile (portrait cover, square tile): whole cover in front, blurred copy behind */
 .fit > img:not(.fit-bg) { position: relative; object-fit: contain !important; object-position: 50% 50% !important; }

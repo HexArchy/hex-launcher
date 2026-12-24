@@ -143,7 +143,7 @@ export function mountManage(root) {
       if (info.galaxy) rows.push({ key: 'galaxy', kind: 'toggle', label: t('mg.galaxy'), desc: t('mg.galaxyHint'), on: !!state.settings.gogGalaxy,
         run: async () => { await patchSettings({ gogGalaxy: !state.settings.gogGalaxy }); render(); } });
       rows.push(...proton.rows());
-      if (/^steam:\d+$/.test(g.id)) rows.push({ key: 'sprops', kind: 'action', lead: 'steam', label: t('mg.steamProps'), desc: t('mg.steamPropsHint'), run: () => steamProps(g) });
+      if (/^steam:\d+$/.test(g.id)) rows.push({ key: 'sprops', kind: 'action', mark: 'steam', label: t('mg.steamProps'), desc: t('mg.steamPropsHint'), run: () => steamProps(g) });
       if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
     } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
     else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
@@ -155,8 +155,8 @@ export function mountManage(root) {
     const rows = [];
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (g.installDir && !g.away) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
-    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-    if (!g.addon) rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }), run: () => { resume = holder('copies'); openCopies(!g.copies); } });
+    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', mark: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+    if (!g.addon) rows.push({ key: 'copies', kind: 'nav', ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }), run: () => { resume = holder('copies'); openCopies(!g.copies); } });
     if (own(g) && canCut(g)) rows.push(cutRow(g));   // the others have it among the launch options
     if (!g.addon) rows.push(...pinRows(g));
     // (the demo leaves rows out by their key, and knows a game with a file of its own by this one)
@@ -176,8 +176,8 @@ export function mountManage(root) {
 
     // the game on the disk: what people come for. The first row is one that changes nothing
     const disk = [];
-    if (g.source !== 'thirdparty' && !g.system) disk.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
-    if (mods) disk.push({ key: 'mods', kind: 'action', chev: true, label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
+    if (g.source !== 'thirdparty' && !g.system) disk.push({ key: 'saves', kind: 'nav', label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
+    if (mods) disk.push({ key: 'mods', kind: 'nav', label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
     if (canMove(g)) disk.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
     group('disk', isReady(g) ? t('mg.disk') : '', disk);
 
@@ -188,17 +188,17 @@ export function mountManage(root) {
       else start.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t(own(g) ? 'mg.optsOwnHint' : 'mg.optsHint'), value: proton.own || (info && (info.args || info.exe || info.skipLauncher)) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
     }
     if (g.source === 'custom') start.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
-    if (screen) start.push({ key: 'disp', kind: 'action', chev: true, label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
+    if (screen) start.push({ key: 'disp', kind: 'nav', label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
     if (g.source === 'steam' && canSwitchSteam()) {
       const cur = steamActive() || steamList()[0];
-      start.push({ key: 'acc', kind: 'action', avatar: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: () => openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) });
+      start.push({ key: 'acc', kind: 'action', mark: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: () => openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) });
     }
     if (!own(g) && !start.some((r) => r.key === 'opts') && canCut(g)) start.push(cutRow(g));
     group('launch', t('mg.launch'), start);
 
     if (!g.addon) {
       group('game', t('cg.sec'), [
-        { key: 'look', kind: 'action', chev: true, label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } },
+        { key: 'look', kind: 'nav', label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } },
         ...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }),
       ]);
     }
@@ -212,9 +212,9 @@ export function mountManage(root) {
 
     if (info ? info.canUninstall || isHexItch(g) : canUninstall(g)) {
       const setup = !!info && !!info.ownUninstaller;
-      group('remove', t('mg.remove'), [{ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : setup ? t('mg.uninstallSetup') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) }]);
+      group('remove', t('mg.remove'), [{ key: 'uninstall', kind: 'action', danger: true, label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : setup ? t('mg.uninstallSetup') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) }]);
     }
-    if (g.source === 'custom') group('remove', t('mg.remove'), [{ key: 'cremove', kind: 'action', label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) }]);
+    if (g.source === 'custom') group('remove', t('mg.remove'), [{ key: 'cremove', kind: 'action', danger: true, label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) }]);
     return rows;
   }
 

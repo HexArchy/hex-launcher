@@ -122,7 +122,7 @@ export function mountFriends(root) {
     const idx = rows.length;
     const el = h('button', { class: 'fr-row fr-do ringable' + (main ? ' main' : ''), type: 'button', role: check === undefined ? null : 'switch', 'aria-checked': check === undefined ? null : String(!!check) },
       h('span', { class: 'fr-tx' }, h('span', { class: 'fr-nm' }, label), desc ? h('span', { class: 'fr-s' }, desc) : null),
-      check === undefined ? null : h('span', { class: 'sw' + (check ? ' on' : ''), 'aria-hidden': 'true' }, h('i')), chev ? h('span', { class: 'fr-chev side' }, ico('chevron')) : null);
+      check === undefined ? null : h('span', { class: 'sw' + (check ? ' on' : ''), 'aria-hidden': 'true' }, h('i')), chev ? h('span', { class: 'fr-chev side' + (chev === 'menu' ? ' menu' : '') }, ico('chevron')) : null);
     el.addEventListener('click', () => { fi = idx; paint(); run(); });
     el.addEventListener('pointerenter', () => { fi = idx; paint(); });
     rows.push({ el, run, key });

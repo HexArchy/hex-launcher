@@ -1,16 +1,16 @@
 /* Popup menu */
 .menu { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
 .menu-list { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: calc(520 * var(--u)); max-width: calc(1400 * var(--u)); max-height: calc(900 * var(--u)); overflow-y: auto; padding: calc(16 * var(--u)); box-sizing: border-box;
-  background: rgb(30, 32, 37); border-radius: calc(30 * var(--u)); box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5);
+  background: rgb(30, 32, 37); border-radius: var(--r-box); box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5);
   opacity: 0; scale: .94; transform-origin: 0 0; transition: opacity var(--dur-fast) ease, scale var(--dur-fast) var(--ease-spring); }
 .menu-list.shown { opacity: 1; scale: 1; }
-.menu-item { display: block; width: 100%; padding: 0 calc(32 * var(--u)); height: calc(84 * var(--u)); line-height: calc(84 * var(--u)); border-radius: calc(22 * var(--u));
-  font-size: calc(34 * var(--ut)); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-item { display: block; width: 100%; padding: 0 calc(32 * var(--u)); height: var(--h-btn); line-height: var(--h-btn); border-radius: var(--r-pic);
+  font-size: var(--fs-ctl); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-item.on { background: #f2f2f2; color: #000; font-weight: 600; }
-.menu-title { padding: calc(18 * var(--u)) calc(32 * var(--u)) calc(14 * var(--u)); font-size: calc(32 * var(--ut)); font-weight: 400; max-width: calc(760 * var(--u)); line-height: 1.25; color: rgba(255, 255, 255, max(.92, var(--dim)));
+.menu-title { padding: calc(18 * var(--u)) calc(32 * var(--u)) calc(14 * var(--u)); font-size: var(--fs-text); font-weight: 400; max-width: calc(760 * var(--u)); line-height: 1.25; color: var(--text-soft);
   display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }   /* a question is read whole; only an absurdly long name is cut */
 /* a warning under the question: it never blocks the choice */
-.menu-note { padding: 0 calc(32 * var(--u)) calc(18 * var(--u)); margin-top: calc(-4 * var(--u)); font-size: calc(28 * var(--ut)); font-weight: 400; line-height: 1.3; max-width: calc(760 * var(--u)); color: rgba(255, 255, 255, max(.72, var(--dim))); }
+.menu-note { padding: 0 calc(32 * var(--u)) calc(18 * var(--u)); margin-top: calc(-4 * var(--u)); font-size: var(--fs-note); font-weight: 400; line-height: 1.3; max-width: calc(760 * var(--u)); color: var(--text-quiet); }
 /* a command the user approves is shown whole; a very long one scrolls and the buttons stay in view */
 .menu-title.full { display: block; max-height: calc(480 * var(--u)); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain; padding-bottom: 0; margin-bottom: calc(14 * var(--u)); }
 .menu-title.full::-webkit-scrollbar { width: calc(8 * var(--u)); }
@@ -21,7 +21,7 @@
 .menu-chk { flex: none; width: calc(36 * var(--u)); font-style: normal; text-align: center; }
 .menu-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .menu-item.two { height: auto; min-height: calc(112 * var(--u)); padding-block: calc(14 * var(--u)); line-height: 1.3; }
-.menu-lbl small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: calc(26 * var(--ut)); font-weight: 400; opacity: max(.72, var(--dim)); }
+.menu-lbl small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-note); font-weight: 400; opacity: max(.72, var(--dim)); }
 .menu-sep { height: calc(2 * var(--u)); margin: calc(8 * var(--u)) calc(32 * var(--u)); background: rgba(255, 255, 255, .16); flex: none; }
 /* a taller list scrolls under a thin quiet bar (no native arrows) */
 .menu-list { overscroll-behavior: contain; }

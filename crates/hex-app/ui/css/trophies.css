@@ -8,7 +8,7 @@
 .tier-ultraRare, .tier-platinum { color: #bfd1dc; }
 .trar { display: flex; align-items: center; gap: calc(10 * var(--u)); }
 .trar em { font-style: normal; }
-.trar { color: rgba(255, 255, 255, max(.78, var(--dim))); }
+.trar { color: var(--text-dim); }
 .trar .ico { flex: none; }
 
 /* progress bar (page line, summary card) */
@@ -16,24 +16,24 @@
 .tbar i { display: block; height: 100%; background: #fff; border-radius: calc(4 * var(--u)); }
 
 /* the line under the details of the game page */
-.ptro { display: flex; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(34 * var(--u)); font-size: calc(30 * var(--ut)); text-shadow: var(--shadow-text); }
+.ptro { display: flex; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(34 * var(--u)); font-size: var(--fs-text); text-shadow: var(--shadow-text); }
 .ptro[hidden] { display: none; }
 .ptro b { font-weight: 600; white-space: nowrap; }
 .ptro .tbar { width: calc(280 * var(--u)); }
-.ptro em { font-style: normal; font-weight: 600; padding: calc(4 * var(--u)) calc(20 * var(--u)); border-radius: calc(26 * var(--u)); background: rgba(255, 255, 255, .16); }
-.tpl { display: inline-flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(36 * var(--ut)); }
+.ptro em { font-style: normal; font-weight: 600; padding: calc(4 * var(--u)) calc(20 * var(--u)); border-radius: var(--r-plate); background: rgba(255, 255, 255, .16); }
+.tpl { display: inline-flex; align-items: center; gap: calc(14 * var(--u)); font-size: var(--fs-row); }
 .tpl b { font-weight: 600; }
 
 /* details screen */
 .pcard.pfact.tsum { width: calc(440 * var(--u)); min-width: 0; gap: calc(14 * var(--u)); justify-content: center; }
 .pcard.pfact.tsum.plat { background: rgba(255, 255, 255, .2); }
 .tsum-top { display: flex; align-items: center; gap: calc(16 * var(--u)); }
-.pcard.pfact.tsum .pfv { font-size: calc(48 * var(--ut)); white-space: nowrap; }
+.pcard.pfact.tsum .pfv { font-size: var(--fs-head); white-space: nowrap; }
 .pcard.pfact.trophy { flex-direction: row; align-items: flex-start; gap: calc(26 * var(--u)); width: calc(780 * var(--u)); min-width: 0; max-width: none; }
-.pcard.pfact.trophy .pfv { font-size: calc(32 * var(--ut)); }
-.pcard.pfact.trophy.locked .pfv { color: rgba(255, 255, 255, max(.86, var(--dim))); font-weight: 400; }
+.pcard.pfact.trophy .pfv { font-size: var(--fs-ctl); }
+.pcard.pfact.trophy.locked .pfv { color: var(--text-soft); font-weight: 400; }
 .tbody { display: flex; flex-direction: column; gap: calc(6 * var(--u)); min-width: 0; flex: 1 1 auto; text-align: left; }
-.ticon { position: relative; flex: none; width: calc(124 * var(--u)); height: calc(124 * var(--u)); border-radius: calc(20 * var(--u)); overflow: hidden; background: rgba(255, 255, 255, .1); }
+.ticon { position: relative; flex: none; width: calc(124 * var(--u)); height: calc(124 * var(--u)); border-radius: var(--r-pic); overflow: hidden; background: rgba(255, 255, 255, .1); }
 .ticon.sm { width: calc(92 * var(--u)); height: calc(92 * var(--u)); border-radius: calc(16 * var(--u)); }
 .ticon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .ticon.off img { filter: grayscale(1) brightness(.72); }
@@ -44,22 +44,22 @@
 
 /* overview screen */
 .tro-tools { align-items: center; }
-.tro-scan { font-size: calc(30 * var(--ut)); color: rgba(255, 255, 255, max(.76, var(--dim))); white-space: nowrap; }
+.tro-scan { font-size: var(--fs-text); color: var(--text-quiet); white-space: nowrap; }
 .stt-retry.tro-refresh { margin-top: 0; }
 .tro-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: calc(24 * var(--u)); }
 .tro-tile .tro-th { display: flex; align-items: center; gap: calc(16 * var(--u)); }
 .tro-recent { display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
-.tro-r { position: relative; display: flex; align-items: center; gap: calc(26 * var(--u)); width: 100%; padding: calc(12 * var(--u)) calc(24 * var(--u)); border-radius: calc(22 * var(--u)); text-align: left; transition: background-color 140ms ease; }
+.tro-r { position: relative; display: flex; align-items: center; gap: calc(26 * var(--u)); width: 100%; padding: calc(12 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); text-align: left; transition: background-color 140ms ease; }
 .tro-r::after { inset: 0; opacity: 0 !important; }
 html.kbd .tro-r.on::after { opacity: .9 !important; }
 .tro-r.on { background: rgba(255, 255, 255, .14); }
 .tro-rb { display: flex; flex-direction: column; gap: calc(2 * var(--u)); min-width: 0; }
-.tro-rb b { font-size: calc(32 * var(--ut)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tro-rb > span { font-size: calc(28 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.76, var(--dim))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tro-rb b { font-size: var(--fs-ctl); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tro-rb > span { font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tro-gv { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); }
 
 /* one game's trophies (overlay): categories + tier filters + sort in the tab row, the summary, then every trophy in a list */
-.gametro .stt-tabs { right: calc(200 * var(--u)); align-items: center; }
+.gametro .stt-tabs { right: var(--side); align-items: center; }
 .gtro-n { font-style: normal; margin-left: calc(14 * var(--u)); opacity: .66; }
 .gtro-gap { flex: 1 1 auto; }
 /* one line is too short (large text, long words): the cups and the order on a line of their own */
@@ -68,23 +68,23 @@ html.kbd .tro-r.on::after { opacity: .9 !important; }
 .gametro.two .gtro-scroll { top: calc(404 * var(--u)); }
 .stt-tab.gtro-tier { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); padding: 0 calc(30 * var(--u)); }
 .stt-tab.gtro-tier.on .tcup, .stt-tab.gtro-tier:hover .tcup { filter: brightness(.6); }
-.gtro-sum { display: flex; flex-direction: column; gap: calc(12 * var(--u)); max-width: calc(760 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); }
-.gtro-sum .tsum-top b { font-size: calc(54 * var(--ut)); font-weight: 600; white-space: nowrap; }
+.gtro-sum { display: flex; flex-direction: column; gap: calc(12 * var(--u)); max-width: calc(760 * var(--u)); padding: calc(10 * var(--u)) 0 calc(30 * var(--u)); }
+.gtro-sum .tsum-top b { font-size: var(--fs-head); font-weight: 600; white-space: nowrap; }
 .gtro-list { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10 * var(--u)) calc(30 * var(--u)); }
-.gtro-r { position: relative; display: flex; align-items: flex-start; gap: calc(28 * var(--u)); width: 100%; min-width: 0; padding: calc(18 * var(--u)) calc(26 * var(--u)); border-radius: calc(24 * var(--u)); text-align: left; transition: background-color 140ms ease; }
+.gtro-r { position: relative; display: flex; align-items: flex-start; gap: calc(28 * var(--u)); width: 100%; min-width: 0; padding: calc(18 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); text-align: left; transition: background-color 140ms ease; }
 .gtro-r::after { inset: 0; opacity: 0 !important; }
 html.kbd .gtro-r.on::after { opacity: .9 !important; }
 .gtro-r.on { background: rgba(255, 255, 255, .14); }
 .gtro-rb { display: flex; flex-direction: column; gap: calc(4 * var(--u)); min-width: 0; flex: 1 1 auto; }
-.gtro-rb b { font-size: calc(34 * var(--ut)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gtro-r.locked .gtro-rb b { font-weight: 400; color: rgba(255, 255, 255, max(.86, var(--dim))); }
-.gtro-d { font-size: calc(30 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.8, var(--dim))); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.gtro-rb b { font-size: var(--fs-ctl); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gtro-r.locked .gtro-rb b { font-weight: 400; color: var(--text-soft); }
+.gtro-d { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .gtro-r.open .gtro-d { -webkit-line-clamp: unset; display: block; }
 .gtro-r.open .gtro-rb b { white-space: normal; }
-.gtro-m { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--u)) calc(26 * var(--u)); font-size: calc(28 * var(--ut)); font-weight: 400; }
-.gtro-at { color: rgba(255, 255, 255, max(.76, var(--dim))); }
-button.ptro { position: relative; color: inherit; cursor: pointer; text-align: left; border-radius: calc(20 * var(--u)); }
-.ptro-next { min-width: 0; font-weight: 400; max-width: calc(1100 * var(--u) + 48px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, max(.8, var(--dim))); }
+.gtro-m { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--u)) calc(26 * var(--u)); font-size: var(--fs-note); font-weight: 400; }
+.gtro-at { color: var(--text-quiet); }
+button.ptro { position: relative; color: inherit; cursor: pointer; text-align: left; border-radius: var(--r-pic); }
+.ptro-next { min-width: 0; font-weight: 400; max-width: calc(1100 * var(--u) + 48px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
 .stt-none.tro-gone { padding-left: 0; padding-right: 0; max-width: calc(1700 * var(--u)); margin-bottom: calc(30 * var(--u)); }
 button.ptro.ringable::after { inset: calc(-10 * var(--u)) calc(-22 * var(--u)); border-radius: calc(30 * var(--u)); }
 button.ptro:hover b { text-decoration: underline; text-underline-offset: calc(6 * var(--u)); }
@@ -92,6 +92,6 @@ button.ptro:hover b { text-decoration: underline; text-underline-offset: calc(6 
 button.ptro.pfr { margin-top: calc(22 * var(--u)); }
 .pfr-avs { display: flex; }
 .pfr-av { position: relative; display: grid; place-items: center; width: calc(52 * var(--u)); height: calc(52 * var(--u)); margin-right: calc(-12 * var(--u)); border-radius: 50%; overflow: hidden;
-  background: rgba(255, 255, 255, .2); font-size: calc(26 * var(--ut)); font-weight: 600; box-shadow: 0 0 0 calc(3 * var(--u)) rgba(0, 0, 0, .5); }
+  background: rgba(255, 255, 255, .2); font-size: var(--fs-note); font-weight: 600; box-shadow: 0 0 0 calc(3 * var(--u)) rgba(0, 0, 0, .5); }
 .pfr-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pfr-avs + b { margin-left: calc(16 * var(--u)); }

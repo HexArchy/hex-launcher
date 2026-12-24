@@ -115,7 +115,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
       ],
       restoreone: () => {
         if (error) return [{ key: 'err', kind: 'info', label: error }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => preview(cur) }, { key: 'folder', kind: 'action', label: t('bk.folder'), run: () => api.backupOpenFolder().catch(() => {}) }];
-        if (shut) return [{ key: 'shut', kind: 'info', label: t('bk.pinNeed') }, { key: 'pin', kind: 'action', label: t('bk.pinGive'), run: () => preview(cur) }];
+        if (shut) return [{ key: 'shut', kind: 'info', label: t('bk.pinNeed') }, { key: 'pin', kind: 'action', locked: true, label: t('bk.pinGive'), run: () => preview(cur) }];
         if (!info) return [{ key: 'wait', kind: 'info', label: t('bk.reading') }];
         const parts = PARTS.filter((p) => info.parts.includes(p));
         const rows = [{ key: 'from', kind: 'info', quiet: true, label: [info.version && t('bk.from', { v: info.version }), info.profile && t('bk.profile', { n: info.profile })].filter(Boolean).join(' · ') || t('bk.oldFile') }];

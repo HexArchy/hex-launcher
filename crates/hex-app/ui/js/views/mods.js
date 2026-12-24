@@ -114,7 +114,7 @@ export function mountMods(root) {
     if (play && always.length) rows.push({ key: 'always', kind: 'info', quiet: true, label: t('mods.always', { names: always.map(groupName).join(', ') }) });
     if (info.groups.length) rows.push({ key: 'h-mods', kind: 'head', label: t('mods.found') });
     for (const g of info.groups) {
-      rows.push({ key: 'g-' + g.id, kind: 'action', chev: true, label: groupName(g), desc: [g.detail, amount(g)].filter(Boolean).join(' · '), value: g.bytes ? fmtSize(g.bytes) : '', run: () => openGroup(g.id) });
+      rows.push({ key: 'g-' + g.id, kind: 'nav', label: groupName(g), desc: [g.detail, amount(g)].filter(Boolean).join(' · '), value: g.bytes ? fmtSize(g.bytes) : '', run: () => openGroup(g.id) });
     }
     if (!rows.length) rows.push({ key: 'none', kind: 'info', label: t('mods.nothing') });
     return rows;

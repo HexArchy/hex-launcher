@@ -192,8 +192,8 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       for (const a of state.addons) {
         rows.push({ key: 'ad-' + a.id, kind: 'nav', ...faceOf(a), label: loc(a.name), desc: stateText(a), value: a.stopped ? '' : t(a.enabled ? 'addon.state.on' : 'addon.state.off'), run: () => openDetail(a.id), more: () => rowMenu(a) });
       }
-      if (watched().length) rows.push({ key: 'upd', kind: 'nav', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
-      if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
+      if (watched().length) rows.push({ key: 'upd', kind: 'nav', icon: 'download', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
+      if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', icon: 'bag', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
       if (state.addonBroken.length) rows.push({ key: 'h-broken', kind: 'head', label: t('addon.h.broken') });
       for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push(...providerRows());
@@ -289,7 +289,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
         if (oneLost) return lostRows(t('adu.newLost'), () => openEntry(oneId));
         if (!one) return [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
         const rows = [card(one, one.picture)];
-        rows.push(one.installed ? { key: 'go', kind: 'action', label: t('adu.openIt'), run: () => openHere(one.id) } : { key: 'go', kind: 'action', label: t('adu.install'), desc: t('adu.installHint'), run: () => installEntry(one) });
+        rows.push(one.installed ? { key: 'go', kind: 'nav', label: t('adu.openIt'), run: () => openHere(one.id) } : { key: 'go', kind: 'action', label: t('adu.install'), desc: t('adu.installHint'), run: () => installEntry(one) });
         if (one.permissions.length) rows.push({ key: 'h-perms', kind: 'head', label: t('adu.needs') }, ...one.permissions.map(permText));
         rows.push({ key: 'h-about', kind: 'head', label: t('addon.h.about') });
         if (loc(one.whatsNew)) rows.push({ key: 'new', kind: 'item', label: t('adu.new'), desc: loc(one.whatsNew) });

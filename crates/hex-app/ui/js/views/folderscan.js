@@ -201,7 +201,7 @@ export function mountFolderScan(root) {
   }
 
   function reviewRows() {
-    const again = { key: 'other', kind: 'action', chev: true, label: t('fs.other'), run: reset };
+    const again = { key: 'other', kind: 'nav', label: t('fs.other'), run: reset };
     if (job.error) return [{ key: 'err', kind: 'info', label: t('fs.err.missing') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => begin(job.root) }, again];
     const note = skippedText();
     if (!job.rows.length) return [{ key: 'none', kind: 'info', label: t('fs.nothing') }, ...(note ? [{ key: 'skip', kind: 'info', quiet: true, label: note }] : []), again];
@@ -221,8 +221,8 @@ export function mountFolderScan(root) {
 
   const doneRows = () => [
     { key: 'ok', kind: 'info', label: t(job.emulators ? 'emu.doneGames' : 'fs.done', { n: counted(job.added, job.emulators) }) },
-    { key: 'lib', kind: 'action', chev: true, label: t('fs.library'), run: () => { reset(); set({ overlay: null, screen: 'library' }); } },
-    { key: 'other', kind: 'action', chev: true, label: t('fs.other'), run: reset },
+    { key: 'lib', kind: 'nav', label: t('fs.library'), run: () => { reset(); set({ overlay: null, screen: 'library' }); } },
+    { key: 'other', kind: 'nav', label: t('fs.other'), run: reset },
     { key: 'undo', kind: 'action', label: t('fs.undo', { n: counted(job.added, job.emulators) }), desc: t(job.emulators ? 'emu.undoHint' : 'fs.undoHint'), run: undo },
   ];
 

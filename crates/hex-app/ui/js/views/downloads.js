@@ -28,7 +28,7 @@ export function mountDownloads(root) {
     if (d.state === 'done' && d.own) return { ...r, value: d.own.open.label, run: d.own.open.run };
     // finished: the game is there, its page is the next step
     const g = d.state === 'done' && gameById(d.id);
-    if (g) return { ...r, chev: true, run: () => pageFromOverlay(g.id, d.id) };
+    if (g) return { ...r, kind: 'nav', run: () => pageFromOverlay(g.id, d.id) };
     if (!d.actions.length) return r;
     if (isBusy(d) && d.bytesTotal) r.bar = Math.min(1, (d.bytesDone || 0) / d.bytesTotal);
     return { ...r, chev: true, run: () => downloadMenu(d, rl.el(key)) };
@@ -50,7 +50,7 @@ export function mountDownloads(root) {
     section('now', t('dl.now'), now);
     section('next', t('dl.next'), next);
     section('recent', t('dl.recent'), recent.filter((d) => !stuck.includes(d)));
-    if (recent.length) out.push({ key: 'clear', kind: 'action', label: t('dl.clear'), run: () => { clearStoreDownloads(); if (recent.some((d) => d.own)) cancelSetup(); api.downloadsClear().catch((e) => console.error(e)); } });
+    if (recent.length) out.push({ key: 'clear', kind: 'action', icon: 'close', label: t('dl.clear'), run: () => { clearStoreDownloads(); if (recent.some((d) => d.own)) cancelSetup(); api.downloadsClear().catch((e) => console.error(e)); } });
     if (state.dlRead !== 'wait') lost = state.dlRead === 'lost';
     if (lost) out.unshift(...lostRows(t(out.length ? 'dl.old' : 'dl.lost'), retry, state.dlRead === 'wait'));
     else if (!out.length) out.push(state.dlRead === 'wait' ? { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') } : { key: 'none', kind: 'info', label: t('dl.none') });

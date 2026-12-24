@@ -62,15 +62,15 @@ export function mountArtEdit(root) {
   const picture = (g, field) => (field === 'cover' ? g.cover || g.square : field === 'hero' ? g.hero || (g.heroes && g.heroes[0] && g.heroes[0].path) : g[field]);
 
   function rowsOf(g) {
-    const rows = [{ key: 'name', kind: 'action', chev: true, label: t('ed.name'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : '', value: short(g.title, 34), run: () => nameMenu(g) }];
+    const rows = [{ key: 'name', kind: 'action', letter: [...g.title][0].toUpperCase(), chev: true, label: t('ed.name'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : '', value: short(g.title, 34), run: () => nameMenu(g) }];
     for (const f of PICTURES) {
       const p = picture(g, f);
       rows.push({ key: f, kind: 'action', chev: true, thumb: p ? imgUrl(p, 420) : 'none', shape: f, label: t('ed.' + f), desc: t('ed.d.' + f),
         value: working === f ? t('ed.working') : isEdited(g, f) ? t('ed.changed') : '', run: () => pictureMenu(g, f) });
     }
-    if (g.source === 'custom' || g.source === 'hydra') rows.push({ key: 'set', kind: 'action', chev: true, label: t('ed.set'), desc: t('ed.setHint'), run: () => { resume = 'set'; openArtPick(g.id); } });
+    if (g.source === 'custom' || g.source === 'hydra') rows.push({ key: 'set', kind: 'nav', label: t('ed.set'), desc: t('ed.setHint'), run: () => { resume = 'set'; openArtPick(g.id); } });
     if ((g.edited || []).length > 1) {
-      rows.push({ key: 'all', kind: 'action', label: t('ed.all'), desc: t('ed.allHint'),
+      rows.push({ key: 'all', kind: 'action', icon: 'restart', label: t('ed.all'), desc: t('ed.allHint'),
         run: () => openMenu(rl.el('all'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('ed.allYes'), run: () => resetEdit(g.id) }], { title: t('ed.allAsk') }) });
     }
     return rows;

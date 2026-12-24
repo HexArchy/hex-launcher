@@ -15,7 +15,7 @@ const saved = () => { try { return localStorage.getItem(KEY) === 'game' ? 'game'
 
 export function mountMedia(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => (album ? closeAlbum() : leave()) }, ico('back'));
-  const title = h('h1', { class: 'st-title' }, t('md.title')), sub = h('p', { class: 'mg-sub' });
+  const title = h('h1', { class: 'st-title' }, t('md.title')), sub = h('p', { class: 'st-sub' });
   const bGroup = h('button', { class: 'cbtn mg-group', type: 'button', tabindex: '-1', hidden: true, onclick: () => groupMenu() });
   const space = h('div', { class: 'mg-space' });
   const scroll = h('div', { class: 'mg-scroll' }, space);
