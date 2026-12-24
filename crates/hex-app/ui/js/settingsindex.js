@@ -34,8 +34,13 @@ export const ROWS = {
     'nav-system': ['set.cat.system'],
   },
   stores: {
-    'nav-launchers': ['set.cat.launchers'],
-    'nav-accounts': ['set.cat.accounts'],
+    add: ['st.add'],
+    'lib-now': ['set.lib.now'],
+  },
+  // of the pages of the stores only what a person looks for by name; which store has which row depends on this PC
+  'store-steam': {
+    ach: ['set.x.ach'],
+    'steam-key': ['st.closed'],
   },
   system: {
     'nav-language': ['set.cat.language'],
@@ -54,22 +59,10 @@ export const ROWS = {
   addons: {
     'nav-mcp': ['set.cat.mcp', () => feature('mcp')],
   },
-  launchers: {
-    'lib-now': ['set.lib.now'],
-    'lib-start': ['set.lib.rescan'],
-    outside: ['set.d.outside'],
-    hltb: ['set.x.hltb'],
-    report: ['set.l.report'],
-  },
   friends: {
     master: ['wz.f.master'],
     social: ['soc.set', friendsOn],
     'social-card': ['soc.setCard', () => friendsOn() && state.friendsCfg.social],
-  },
-  accounts: {
-    ach: ['set.x.ach'],
-    profile: ['set.x.profile'],
-    'steam-key': ['wz.f.key'],
   },
   pictures: {
     'nav-home': ['set.cat.home'],

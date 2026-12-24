@@ -247,7 +247,7 @@ export function mountFriends(root) {
     openMenu(more, [
       { label: t('fr.refresh'), run: () => load(true) },
       { label: t('fr.open.settings'), run: openSettings },
-      { label: t('fr.open.accounts'), run: () => settingsFrom('accounts') },
+      { label: t('fr.open.accounts'), run: () => settingsFrom('stores') },
     ], { title: t('fr.title') });
   }
 
