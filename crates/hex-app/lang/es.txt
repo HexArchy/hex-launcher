@@ -1,7 +1,7 @@
 # Tray, notifications, message boxes. Russian and English are in src/texts.rs; docs/languages.md
 tray_open = Abrir Hex Launcher
 tray_quit = Salir
-note_price = Precio objetivo alcanzado
+note_price = Precio deseado alcanzado
 note_free = Juego gratis
 note_release = Ya ha salido un juego de tus deseados
 note_found = Nuevos juegos encontrados
@@ -50,6 +50,13 @@ web_kaspersky = 1. Abre Kaspersky → Configuración → Configuración de segur
 web_trust = Añade el archivo del programa (la ruta está abajo) a las aplicaciones de confianza o exclusiones del antivirus, permítele iniciar otros programas y vuelve a iniciar Hex Launcher.
 web_windows = Hex Launcher no pudo abrir su ventana: el componente de Windows «Microsoft Edge WebView2» no se inició.\n\n{why}\n\nQué puede ayudar:\n1. Reiniciar el PC (a menudo WebView2 está a mitad de una actualización).\n2. Reinstalar WebView2 Runtime desde Microsoft (botón «Sí»).\n3. No ejecutar Hex Launcher como administrador.\n4. Si hay un antivirus instalado, permitir msedgewebview2.exe.\n\nRegistro: {log}\n\n¿Abrir la página de WebView2 de Microsoft?
 web_blocked = El inicio de Microsoft Edge WebView2 está bloqueado en el registro de Windows (lo hacen los programas «optimizadores»):\n\n{list}\n\nPor eso Hex Launcher no puede abrir su ventana.\n\n¿Quitar el bloqueo? Windows pedirá permiso de administrador. Solo se eliminan estas entradas «Debugger»; Edge y WebView2 podrán iniciarse de nuevo.
+web_lost_title = La interfaz de Hex Launcher se detiene una y otra vez
+web_lost = Ha pasado varias veces seguidas. Reiniciar suele ayudar. Si no, guarda un informe y envíanoslo: no contiene nombres, juegos ni claves.
+web_busy_title = Hay que reiniciar Hex Launcher
+web_busy = La interfaz se ha detenido. Hay un juego o una descarga en curso. El juego seguirá abierto, pero puede que su tiempo deje de contarse, y la descarga se interrumpirá.
+web_restart = Reiniciar Hex
+web_report = Guardar un informe
+web_later = Más tarde
 wv_download = Descargando WebView2 de Microsoft
 wv_install = Instalando WebView2 de Microsoft
 wv_connect = Conectando con el servidor de Microsoft…
