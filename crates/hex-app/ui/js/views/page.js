@@ -2,7 +2,7 @@
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById, leavePage, isChild } from '../state.js';
-import { play, quitGame, stopWaiting } from '../actions.js';
+import { play, quitGame, stopWaiting, isQuitting } from '../actions.js';
 import { api, onMediaChanged } from '../ipc.js';
 import { originName, playtimeInfo, fmtLast, fmtDur, fmtSizeOrApprox } from '../util.js';
 import { t, locale, plural } from '../i18n.js';
@@ -239,7 +239,7 @@ export function mountPage(root) {
     tile.textContent = '';
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
-    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isOutside(g.id);
+    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isQuitting(g.id) || isOutside(g.id);
     quit.textContent = t(starting(g.id) ? 'launch.stopWaiting' : 'play.quit');
     if (quit.hidden && fi > 1) setFocus(0);
     const pt = playtimeInfo(g);
