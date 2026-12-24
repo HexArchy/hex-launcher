@@ -332,7 +332,7 @@ const ru = {
   'set.g.v.off': 'Выкл', 'set.g.v.soft': 'Мягкая', 'set.g.v.normal': 'Обычная', 'set.g.v.strong': 'Сильная',
   'set.g.light': 'Подсветка геймпада', 'set.g.lightHint': 'DualSense и DualShock 4: световая панель и индикатор игрока',
   'set.g.l.keep': 'Не менять', 'set.g.l.dim': 'Тусклый белый', 'set.g.l.off': 'Выключена',
-  'set.g.none': 'Геймпад не найден', 'set.g.charging': 'заряжается',
+  'set.g.none': 'Геймпад не подключён', 'set.g.charging': 'заряжается',
   'set.vp.declined': 'Нужно разрешение администратора, запрос отклонён', 'set.vp.fail': 'Не удалось записать список приложений', 'exit.leaveMode': 'Выйти из режима',
   'set.d.empty': 'Пусто', 'set.d.cleared': 'Кэш очищен',
   'set.d.working': 'Работаю…',
