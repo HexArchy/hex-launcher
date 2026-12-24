@@ -3,9 +3,9 @@
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById, leavePage, isChild } from '../state.js';
 import { play, quitGame } from '../actions.js';
-import { api } from '../ipc.js';
-import { originName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
-import { t, locale } from '../i18n.js';
+import { api, onMediaChanged } from '../ipc.js';
+import { originName, playtimeInfo, fmtLast, fmtDur, fmtSizeOrApprox } from '../util.js';
+import { t, locale, plural } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
@@ -30,7 +30,7 @@ export function mountPage(root) {
   const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && quitGame(state.pageId) }, t('play.quit'));
   quit.hidden = true;
   block.actions.append(quit);
-  const v = { time: h('b'), last: h('b'), size: h('b'), hltb: h('b'), launcher: h('b'), folder: h('b') };
+  const v = { time: h('b'), last: h('b'), size: h('b'), hltb: h('b'), launcher: h('b') };
   const col = (label, b, cls = '') => h('div', { class: 'k ' + cls }, h('span', null, label), b);
   const colTime = col(t('info.time'), v.time);
   const colLast = col(t('info.last'), v.last);
@@ -38,21 +38,21 @@ export function mountPage(root) {
   colLast.append(updNote);
   const colHltb = col(t('info.hltb'), v.hltb);
   colHltb.hidden = true;
-  const colSize = col(t('info.size'), v.size), colFrom = col(t('info.launcher'), v.launcher), colFolder = col(t('info.folder'), v.folder, 'wide');
+  const colSize = col(t('info.size'), v.size), colFrom = col(t('info.launcher'), v.launcher);
   const ownName = h('b'), ownNote = h('em', { hidden: true });
   const colOwner = h('div', { class: 'k own', hidden: true }, h('span', null, t('info.account')), ownName, ownNote);
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
   const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
     h('div', { class: 'cols' },
       colTime, colLast, colSize, colHltb,
-      colFrom, colOwner, colFolder));
+      colFrom, colOwner));
   // one compact trophy line: cup, "23/50 · 46%" and a thin bar; hidden when the account has no trophies for the game
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
   const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
   // too little room for the install: says so before the button is pressed
   const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => openStorage() });
-  const note = createNoteLine((l, on) => showLine(l, on)), nline = note.el;
+  const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start) + ', ' + fmtDur(s.secs); }), nline = note.el;
   sec.append(nline, tline, fline, rline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
@@ -66,7 +66,7 @@ export function mountPage(root) {
   let inDetails = false;
   let fi = 0;   // 0 play, 1 more, 2 quit (only while the game runs)
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
-  const lines = [nline, tline, fline, rline];
+  const lines = [tline, fline, rline];   // the note is not a stop on the way down: View / F2 or a click opens it
   let line = null;   // the line under the facts that has the focus instead of a button
   const paintFocus = () => { btns().forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
   const setFocus = (i) => { fi = i; line = null; paintFocus(); };
@@ -126,10 +126,18 @@ export function mountPage(root) {
   }
 
   // an installed Steam game that was updated since it was last played: one quiet line under that date, from Steam's own file
+  // or what was captured the last time it was played, until it is looked at
   let updFor = null;
-  function fillUpdated(g) {
+  async function newShots(g) {
+    if (!g.lastPlayed || Date.now() / 1000 - g.lastPlayed > 14 * 86400) return 0;
+    try { return (await api.mediaGame(g.id)).fresh || 0; } catch { return 0; }
+  }
+  async function fillUpdated(g) {
     if (updFor !== g.id) updNote.hidden = true;
     updFor = g.id;
+    const n = await newShots(g);
+    if (updFor !== g.id) return;
+    if (n) { updNote.textContent = t('md.new', { n, w: plural('md.newW', n) }); updNote.hidden = false; return; }
     if (g.source !== 'steam' || !g.installed || !g.lastPlayed) { updNote.hidden = true; return; }
     api.updatedSincePlayed(g.id).then((at) => {
       if (updFor !== g.id) return;
@@ -230,9 +238,7 @@ export function mountPage(root) {
     fillSize(g);
     colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');
     v.launcher.textContent = originName(g);
-    colSize.hidden = !!g.system && g.sizeBytes == null;
-    colFolder.hidden = !!g.system;   // the files belong to the emulator's own folders
-    v.folder.textContent = g.installDir || t('info.notInstalled');
+    colSize.hidden = !!g.system && g.sizeBytes == null;   // the files belong to the emulator's own folders
     note.fill(g);
     fillTro(g);
     fillOwner(g);
@@ -244,7 +250,7 @@ export function mountPage(root) {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
     if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) block.update(cg); }
-    if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) note.fill(cg); }   // back from "Manage game", where the note can change
+    if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { note.fill(cg); fillUpdated(cg); } }   // back from "Manage game", where the note can change, or from its pictures
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
@@ -258,6 +264,7 @@ export function mountPage(root) {
       if (state.pageInfo) set({ pageInfo: false });
     }
   });
+  onMediaChanged(() => { const cg = state.screen === 'page' && gameById(state.pageId); if (cg) fillUpdated(cg); });
   fill();
   setFocus(0);
 
@@ -281,7 +288,7 @@ export function mountPage(root) {
         case 'right': if (!line) setFocus(Math.min(btns().length - 1, fi + 1)); return true;
         case 'accept': (line || btns()[fi]).click(); return true;
         case 'menu': block.more.click(); return true;
-        case 'filters': if (!nline.hidden) note.edit(); return true;
+        case 'filters': note.edit(); return true;
         case 'up': if (line) { const l = nextLine(-1); if (l) setLine(l); else setFocus(fi); return true; }   // falls through
         case 'back': leavePage(); return true;
         case 'down': { const l = nextLine(1); if (l) setLine(l); else openDetails(); return true; }

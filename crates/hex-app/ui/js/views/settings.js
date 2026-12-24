@@ -72,25 +72,24 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
   openMenu(anchor, [{ label: t('set.shop.find') + '…', run: find }, ...first.map((v, i) => ({ ...item(v), sep: i === 0 })), ...rest.map((v, i) => ({ ...item(v), sep: i === 0 }))], { title, align: 'right' });
 }
 
-/** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here lands in the "extra" group. */
+/** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here is a row of the page "links". */
 const SECTIONS = [
-  ['games', ['launchers', 'accounts', 'library', 'stream', 'shop', 'friends']],
+  ['games', ['launchers', 'accounts', 'shop', 'friends']],
   ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
-  ['extra', []],
-  ['app', ['profiles', 'data', 'setup', 'quit', 'sandbox', 'about']],
+  ['app', ['profiles', 'links', 'data', 'quit', 'sandbox', 'about']],
 ];
-function sectioned(rows) {
-  const id = (r) => r.key.replace(/^nav-/, '');
-  const known = new Set(SECTIONS.flatMap(([, ids]) => ids));
-  return SECTIONS.flatMap(([sec, ids]) => {
-    const own = sec === 'extra' ? rows.filter((r) => !known.has(id(r))) : ids.map((k) => rows.find((r) => id(r) === k)).filter(Boolean);
-    return own.length ? [{ key: 'sec-' + sec, kind: 'head', label: t('set.sec.' + sec) }, ...own] : [];
-  });
-}
+const LISTED = new Set(SECTIONS.flatMap(([, ids]) => ids));
+const pageOf = (r) => r.key.replace(/^nav-/, '');
+const sectioned = (rows) => SECTIONS.flatMap(([sec, ids]) => {
+  const own = ids.map((k) => rows.find((r) => pageOf(r) === k)).filter(Boolean);
+  return own.length ? [{ key: 'sec-' + sec, kind: 'head', label: t('set.sec.' + sec) }, ...own] : [];
+});
+/** Pages that became rows of another page: links to them still arrive. */
+const MOVED = { library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'] };
 
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
 const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
-const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'mini', 'bigpad', 'steamentry'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
+const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'bigpad', 'steamentry'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
 const childRows = (rows, page = '') => {
   if (!isChild()) return rows;
   const left = page ? rows.filter((r) => !(CHILD_HAS_NOT[page] || []).includes(r.key))
@@ -107,7 +106,7 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', profile: 'profiles', streamgames: 'stream' }, parentFi = {};   // pages below another page, and the row Back returns to
+  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', extras: 'links', addons: 'links', mcp: 'links', phone: 'links', stream: 'links' }, parentFi = {};   // pages below another page, and the row Back returns to
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below);
   const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
@@ -120,7 +119,13 @@ export function mountSettings(root) {
   const dev = createDevPages({ rl, current: () => page, rerender: () => render(), details: (id) => { page = 'addons'; ap.openDetail(id); },
     show: (p) => below2(p) });
   function below2(p) { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); }
-  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadEmulators(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
+  /** The launchers first, then their games. */
+  const rescan = async () => {
+    if (scanning || state.refreshing) return;
+    scanning = true; render();
+    try { await api.detectLaunchers(); await loadEmulators(); await part('tp', loadThirdParty); await refresh(); } catch (e) { console.error(e); toast(t('set.l.scanFail')); }
+    scanning = false; render();
+  };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
   const data = { themes: [], activeTheme: null, cache: null, walls: [], busy: '', extras: null, pads: null, padMouse: null, mcp: null, mcpLog: null };
   // A page of several parts: each is read on its own, and one that failed has a row in its place.
@@ -183,7 +188,7 @@ export function mountSettings(root) {
 
   const onComp = () => state.components[AI] || null;
   const goBack = () => { if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); read('extras'); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
-  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); if (p === 'signins') signins.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; lost.delete(p); read(p); render(true); };
+  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; lost.delete(p); read(p); render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); if (p === 'signins') signins.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; lost.delete(p); read(p); render(true); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
 
@@ -218,9 +223,9 @@ export function mountSettings(root) {
   };
   const loadEmulators = async () => { data.emu = await api.emulatorsInfo().catch(() => null); };
 
-  // ---- page definitions
-  const pages = {
-    root: () => childRows([...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned([
+  /** Every row that leads to settings, before the first page sorts them (SECTIONS). */
+  function settingsRows() {
+    return [
       nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
       nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
       nav('friends', 'set.cat.friends', 'set.cat.friendsSetHint'),
@@ -234,15 +239,23 @@ export function mountSettings(root) {
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
       nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint'),
-      nav('library', 'set.cat.library', 'set.cat.libraryHint'),
       ...(streamUsed() ? [nav('stream', 'set.cat.stream', 'set.cat.streamHint')] : []),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', fp.name()),
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
-      nav('setup', 'set.cat.setup', 'set.cat.setupHint'),
       { key: 'quit', kind: 'action', label: t('set.cat.quit'), run: () => api.quitApp().catch(() => {}) },
       ...(state.env && state.env.sandboxOff ? [{ key: 'sandbox', kind: 'info', label: t('set.sandboxOff') }] : []),
       ...(state.env ? [{ key: 'about', kind: 'info', quiet: true, label: t('set.about', { v: state.env.version }) + (state.env.dataDir ? '  ·  ' + t('set.dataDir', { dir: state.env.dataDir }) : '') }] : []),
-    ])]),
+    ];
+  }
+
+  // ---- page definitions
+  const pages = {
+    root: () => {
+      const all = settingsRows(), rest = all.filter((r) => !LISTED.has(pageOf(r)));
+      const links = rest.length ? [{ ...nav('links', 'set.cat.links', 'set.cat.links'), desc: rest.map((r) => r.label).join(', ') }] : [];
+      return childRows([...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned([...all, ...links])]);
+    },
+    links: () => settingsRows().filter((r) => !LISTED.has(pageOf(r))),
 
     launchers: () => {
       const map = new Map(state.launchers.map((l) => [l.source, l]));
@@ -259,7 +272,11 @@ export function mountSettings(root) {
       }
       rows.push(...emulatorRows(map.get('emulators')), ...thirdPartyRows(), ...partRow('launchers', 'tp', t('set.l.tp')));
       if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
-      rows.push({ key: 'rescan', kind: 'action', label: t('set.l.rescan'), value: scanning ? t('set.lib.scanning') : '', run: rescan });
+      const cfg = state.settings;
+      rows.push({ key: 'h-lib', kind: 'head', label: t('set.cat.library') },
+        { key: 'lib-now', kind: 'action', label: t('set.lib.now'), value: scanning || state.refreshing ? t('set.lib.scanning') : '', run: rescan },
+        { key: 'lib-start', kind: 'toggle', label: t('set.lib.rescan'), on: !!cfg.rescanOnStart, run: () => patchSettings({ rescanOnStart: !cfg.rescanOnStart }) },
+        ...(state.family && state.family.hidden ? [] : [{ key: 'hidden', kind: 'toggle', label: t('set.lib.hidden'), on: !!cfg.showHidden, run: () => patchSettings({ showHidden: !cfg.showHidden }) }]));   // with a PIN on them they show only in their own tab
       rows.push({ key: 'report', kind: 'action', label: t('set.l.report'), desc: t('set.l.reportHint'), run: copyDetectionReport });
       return rows;
     },
@@ -376,7 +393,14 @@ export function mountSettings(root) {
       ...(feature('windowed') ? [
         { key: 'fs', kind: 'toggle', label: t('set.w.fullscreen'), desc: t('set.w.fullscreenHint'), on: !!state.fullscreen, run: () => toggleFullscreen() },
         { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
+        // the two ways to come up exclude each other, so they are one choice
+        { key: 'start', kind: 'action', chev: true, label: t('set.w.start'), desc: t('set.w.startHint'), value: t('set.w.start.' + startMode()),
+          run: () => openMenu(rl.el('start'), ['same', 'big', ...(isChild() ? [] : ['mini'])].map((x) => ({ label: t('set.w.start.' + x), check: startMode() === x, run: () => patchSettings({ bigScreen: x === 'big', ...(isChild() ? {} : { startMinimized: x === 'mini' }) }) })), { title: t('set.w.start') }) },
       ] : []),
+      ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
+      ...(feature('tray') ? [{ key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) }] : []),
+      ...steamRow.rows(),
+      { key: 'h-screen', kind: 'head', label: t('set.w.screen') },
       { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
       { key: 'text', kind: 'action', chev: true, label: t('set.w.text'), desc: t('set.w.textHint'), value: t('set.w.text.' + (state.settings.textSize || 'auto')),
@@ -384,14 +408,9 @@ export function mountSettings(root) {
       { key: 'contrast', kind: 'action', chev: true, label: t('set.w.contrast'), desc: t('set.w.contrastHint'), value: t('set.w.contrast.' + (state.settings.contrast || 'auto')),
         run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ check: (state.settings.contrast || 'auto') === x, label: t('set.w.contrast.' + x), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
       { key: 'read', kind: 'toggle', label: t('set.w.read'), desc: t('set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
-      ...(feature('tray') ? [{ key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) }] : []),
-      ...(feature('windowed') ? [{ key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t(feature('tray') ? 'set.w.miniHint' : 'set.w.miniHintBar'), on: !!state.settings.startMinimized, run: () => patchSettings(state.settings.startMinimized ? { startMinimized: false } : { startMinimized: true, bigScreen: false }) },
-        { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) }] : []),
-      ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
-      ...steamRow.rows(),
       { key: 'idle', kind: 'action', chev: true, label: t('set.w.idle'), desc: t('set.w.idleHint'), value: idleText(state.settings.idleScreen || 0),
-        run: () => openMenu(rl.el('idle'), [0, 3, 5, 10].map((n) => ({ check: (state.settings.idleScreen || 0) === n, label: idleText(n), run: () => patchSettings({ idleScreen: n }) })), { title: t('set.w.idle') }) },
-      ...(state.settings.idleScreen && data.hasShots ? [{ key: 'idleshots', kind: 'toggle', label: t('set.w.idleShots'), desc: t('set.w.idleShotsHint'), on: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots }) }] : []),
+        run: () => openMenu(rl.el('idle'), [...[0, 3, 5, 10].map((n) => ({ label: idleText(n), check: (state.settings.idleScreen || 0) === n, run: () => patchSettings({ idleScreen: n }) })),
+          ...(state.settings.idleScreen && data.hasShots ? [{ label: t('set.w.idleShots'), sep: true, check: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots }) }] : [])], { title: t('set.w.idle') }) },
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
     ],
 
@@ -415,12 +434,6 @@ export function mountSettings(root) {
       if (data.pads && data.pads.sony || lb !== 'keep') rows.push(choice('light', 'set.g.light', 'set.g.lightHint', lb, ['keep', 'dim', 'off'], (x) => t('set.g.l.' + x), (x) => patchSettings({ lightBar: x })));
       return rows;
     },
-
-    library: () => [
-      { key: 'rescan', kind: 'toggle', label: t('set.lib.rescan'), on: !!state.settings.rescanOnStart, run: () => patchSettings({ rescanOnStart: !state.settings.rescanOnStart }) },
-      ...(state.family && state.family.hidden ? [] : [{ key: 'hidden', kind: 'toggle', label: t('set.lib.hidden'), on: !!state.settings.showHidden, run: () => patchSettings({ showHidden: !state.settings.showHidden }) }]),   // with a PIN on them they show only in their own tab
-      { key: 'refresh', kind: 'action', label: t('set.lib.refresh'), value: state.refreshing ? t('set.lib.scanning') : '', run: () => refresh() },
-    ],
 
     notifications: () => {
       const n = state.notes, toastOn = !!(state.shopSettings && state.shopSettings.notifyToast);
@@ -446,11 +459,12 @@ export function mountSettings(root) {
         ...(data.saves && !parts.has('saves') ? [{ key: 'saves', kind: 'toggle', label: t('set.d.saves'), desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
         ...partRow('data', 'saves', t('set.d.saves')),
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
+        { key: 'nav-setup', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
         { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(rl.el('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },
         { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(rl.el('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
         ...partRow('data', 'cache', t('set.d.cacheSize')),
-        { key: 'bug', kind: 'action', label: t('bug.report'), desc: t('bug.rowHint'), run: () => reportBug() },
-        { key: 'diag', kind: 'action', label: t('set.d.diag'), desc: t('set.d.diagHint'), value: data.busy === 'diag' ? t('set.d.working') : '', run: () => exportDiag() },
+        { key: 'bug', kind: 'action', chev: true, label: t('bug.report'), desc: t('bug.rowHint'), value: data.busy === 'diag' ? t('set.d.working') : '',
+          run: () => openMenu(rl.el('bug'), [{ label: t('bug.write'), run: () => reportBug() }, { label: t('bug.file'), run: () => exportDiag() }], { title: t('bug.report') }) },
         bk.folderNote(),
       ];
     },
@@ -498,10 +512,6 @@ export function mountSettings(root) {
       if (data.mcpLog.length) rows.push({ key: 'clear', kind: 'action', label: t('set.mcp.logClear'), run: () => confirm(rl.el('clear'), t('set.mcp.logClearAsk'), t('set.mcp.logClear'), async () => { try { await api.mcpAuditClear(); data.mcpLog = []; } catch (e) { console.error(e); } render(); }) });
       return rows;
     },
-
-    setup: () => [
-      { key: 'run', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
-    ],
   };
   function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
 
@@ -549,6 +559,7 @@ export function mountSettings(root) {
   }
 
   // ---- system helpers
+  const startMode = () => (state.settings.bigScreen ? 'big' : state.settings.startMinimized ? 'mini' : 'same');
   const idleText = (n) => (n ? t('set.w.idle.n', { n }) : t('set.w.idle.0'));
   function wallpaperMenu() {
     const cur = state.settings.wallpaper;
@@ -566,7 +577,7 @@ export function mountSettings(root) {
   async function exportDiag() {
     if (data.busy) return;
     data.busy = 'diag'; render();
-    await saveDiag(rl.el('diag'));
+    await saveDiag(rl.el('bug'));
     data.busy = ''; render();
   }
   // ---- rendering
@@ -589,9 +600,15 @@ export function mountSettings(root) {
       root.hidden = !on;
       if (on) {
         const at = takeOverlayAt();   // back from the screen a row opened: the same page and row
-        const want = at ? at.page : state.settingsPage; state.settingsPage = null;
+        const asked = at ? at.page : state.settingsPage, moved = MOVED[asked], want = moved ? moved[0] : asked; state.settingsPage = null;
         page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); lost.clear(); parts.clear(); if (!isChild()) loadAccounts(); read('profiles'); render(true);
-        if (want && pages[want]) { rl.focusKey('nav-' + (PARENT[want] || want)); if (PARENT[want]) open(PARENT[want]); open(want); }
+        if (want && pages[want]) {
+          const way = [want];   // every page on the way there: Back walks the same way out
+          while (PARENT[way[0]]) way.unshift(PARENT[way[0]]);
+          for (const p of way) { rl.focusKey('nav-' + p); open(p); }
+          if (moved) wantKey = moved[1];
+          render();
+        }
         else if (want) rl.focusKey(rl.el(want) ? want : 'nav-' + want);   // back from a screen of its own
         if (at && at.key) rl.focusKey(at.key);
         requestAnimationFrame(() => root.classList.add('shown'));

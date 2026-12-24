@@ -110,6 +110,9 @@ struct FamilyFile {
 #[serde(default)]
 struct TimeFile {
     children: BTreeMap<String, Ledger>,
+    /// When a parent's phone last said "no" to a child: it holds after a restart too.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    refused: BTreeMap<String, i64>,
 }
 
 /// Where the wish to open a profile comes from.
@@ -133,6 +136,8 @@ struct Inner {
     locked: bool,
     hidden_open: bool,
     parent_until: Option<Instant>,
+    /// The profile whose backups may be looked at: its PIN was given.
+    backups_of: Option<(String, Instant)>,
     time: TimeFile,
     ticked: Instant,
     saved: Instant,
@@ -228,6 +233,7 @@ impl Family {
         }
         let pass = file.pass.take().is_some_and(|p| p.profile == me && (0..=PASS_FOR).contains(&(now.utc - p.at)));
         let time = read_strict::<TimeFile>(&base.join("family-time.json")).ok().flatten().unwrap_or_default();
+        let quiet_until = time.refused.get(&me).and_then(|at| ask::still_quiet(*at, now, clock));
         let marked = list.list.iter().filter(|p| p.child).map(|p| p.id.clone()).collect();
         let all = list.list.into_iter().map(|p| p.id).collect();
         let mut inner = Inner {
@@ -237,11 +243,12 @@ impl Family {
             locked: false,
             hidden_open: false,
             parent_until: None,
+            backups_of: None,
             time,
             ticked: clock,
             saved: clock,
             asked: None,
-            quiet_until: None,
+            quiet_until,
             file,
         };
         inner.locked = !pass && inner.asks(&pins, &me, From::Start).is_some();
@@ -415,7 +422,7 @@ impl Family {
         if i.locked || i.asks(&pins, &self.me, From::Start).is_none() {
             return false;
         }
-        (i.locked, i.hidden_open, i.parent_until, i.asked) = (true, false, None, None);
+        (i.locked, i.hidden_open, i.parent_until, i.asked, i.backups_of) = (true, false, None, None, None);
         self.publish(&i);
         true
     }
@@ -536,6 +543,7 @@ impl Family {
         let mut i = lock(&self.inner);
         i.file.children.remove(profile);
         i.time.children.remove(profile);
+        i.time.refused.remove(profile);
         self.save(&i)?;
         self.save_time(&mut i, Instant::now());
         Ok(())
@@ -557,6 +565,30 @@ impl Family {
             }
         }
         self.pin(&[profile.to_string()], pin, clock).map(drop)
+    }
+
+    /// May a backup with this tag be looked at and restored here? The one of a profile that has a PIN on this PC asks for it; every
+    /// other file (another PC, a profile that is gone, no tag, PINs reset) belongs to nobody who could be asked.
+    fn open_backup(&self, tag: Option<&str>, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
+        let Some(id) = tag.and_then(|t| profiles::by_tag(&self.base, t)) else { return Ok(()) };
+        let of = {
+            let pins = lock(&self.pins);
+            let i = lock(&self.inner);
+            if !pins.broken && pins.get(&id).is_none() || i.backups_of.as_ref().is_some_and(|(p, until)| *p == id && clock < *until) {
+                return Ok(());
+            }
+            if i.is_child(&id) {
+                [vec![id.clone()], i.adults(&pins)].concat()
+            } else {
+                vec![id.clone()]
+            }
+        };
+        if pin.is_none() {
+            return Err(format!("family:pin:{id}"));
+        }
+        self.pin(&of, pin, clock)?;
+        lock(&self.inner).backups_of = Some((id, clock + PARENT_FOR));
+        Ok(())
     }
 
     fn give(&self, profile: Option<&str>, minutes: u32, pin: Option<&str>, now: Now, clock: Instant) -> CmdResult<()> {
@@ -730,6 +762,10 @@ pub fn as_parent() -> CmdResult<()> {
     get()?.as_parent(Instant::now()).map(drop)
 }
 
+pub fn may_open_backup(tag: Option<&str>, pin: Option<&str>) -> CmdResult<()> {
+    get()?.open_backup(tag, pin, Instant::now())
+}
+
 pub fn may_start(id: &str) -> CmdResult<()> {
     FAMILY.get().map_or(Ok(()), |f| f.start(id, wall(), Instant::now()))
 }
@@ -831,6 +867,7 @@ fn show(app: &AppHandle) {
     if let Ok(mut st) = app.state::<AppState>().store.lock() {
         st.set_view(view());
     }
+    crate::media::forget(app);
     let _ = crate::commands::emit_library_changed(app);
 }
 

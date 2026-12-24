@@ -7,31 +7,36 @@ import { h, ico } from '../dom.js';
 import { imgUrl } from '../ipc.js';
 import { t } from '../i18n.js';
 import { unitPx } from '../scale.js';
-import { mediaMenu, whenText, gameTitle } from '../media.js';
+import { mediaMenu, whenText, gameTitle, setFav, startClip, canShow } from '../media.js';
+import { isChild } from '../state.js';
 import { isQuiet } from './quiet.js';
+import { TILE_W } from './mediagrid.js';
 
 const MAX_ZOOM = 6, STEP_ZOOM = 1.5, SEEK = 5, IDLE_MS = 2600;
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 let muted = false;
 
-export function createMediaViewer({ onClose }) {
+/** `onClose(it)`: closed at this file (null: none is left); `onEdit()`: a favourite was changed. */
+export function createMediaViewer({ onClose, onEdit }) {
   const stage = h('div', { class: 'mv-stage' });
   const title = h('b'), sub = h('span'), count = h('span', { class: 'mv-n' });
   const btn = (icon, key, run, cls = '') => h('button', { class: 'vbtn ringable ' + cls, type: 'button', tabindex: '-1', 'aria-label': t(key), onclick: run }, ico(icon));
   const bPrev = btn('back', 'md.prev', () => step(-1)), bNext = btn('back', 'md.next', () => step(1), 'next');
   const bPlay = btn('pause', 'det.pause', () => toggle()), bMute = btn('volume', 'det.unmute', () => { muted = !muted; if (video) video.muted = muted; paint(); });
+  const bFav = btn('heart', 'md.fav', () => favour());
   const bMore = btn('dots', 'md.more', () => more()), bClose = btn('close', 'det.close', () => close());
   const fill = h('i', { class: 'vfill' }), time = h('span', { class: 'vtime' });
   const bSeek = h('button', { class: 'mv-seek ringable', type: 'button', tabindex: '-1', role: 'slider', 'aria-label': t('md.seek'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vtrack' }, fill));
-  const all = [bSeek, bPrev, bPlay, bMute, bNext, bMore, bClose];
+  const all = [bSeek, bPrev, bPlay, bMute, bNext, bFav, bMore, bClose];
   const prog = h('div', { class: 'mv-prog' }, bSeek, time);
   const chrome = h('div', { class: 'mv-chrome' }, h('div', { class: 'mv-top' }, h('div', { class: 'mv-tx' }, title, sub), count), h('div', { class: 'mv-bottom' }, prog, h('div', { class: 'vbar' }, all.slice(1))));
   const el = h('div', { class: 'mv', hidden: true, role: 'dialog', 'aria-label': t('md.title') }, stage, chrome);
 
-  let list = [], idx = 0, dir = 1, video = null, img = null, cur = null, idle = 0, ahead = null;   // cur: the focused control, null = the picture
+  let list = [], idx = 0, dir = 1, video = null, playing = null, img = null, cur = null, idle = 0, ahead = null;   // cur: the focused control, null = the picture
   let z = 1, x = 0, y = 0;
 
-  const buttons = () => all.filter((b) => !b.disabled && (video || ![bSeek, bPlay, bMute].includes(b)));
+  const buttons = () => all.filter((b) => !b.disabled && !b.hidden && (video || ![bSeek, bPlay, bMute].includes(b)));
+  const last = () => (bMore.hidden ? bFav : bMore);
   function focus(b) { cur = b && buttons().includes(b) ? b : null; for (const n of all) n.classList.toggle('is-focus', n === cur); }
 
   /** The controls fade away while nothing happens; not while one of them is focused or a clip is paused. */
@@ -49,6 +54,18 @@ export function createMediaViewer({ onClose }) {
     bPlay.setAttribute('aria-label', t(paused ? 'det.play' : 'det.pause'));
     paintTime();
   }
+  function paintFav() {
+    const on = !!(list[idx] && list[idx].fav);
+    bFav.replaceChildren(ico(on ? 'hearton' : 'heart'));
+    bFav.setAttribute('aria-label', t(on ? 'md.unfav' : 'md.fav'));
+    bFav.setAttribute('aria-pressed', String(on));
+  }
+  async function favour() {
+    const it = list[idx];
+    const done = setFav(it);
+    paintFav();
+    if (await done) onEdit(); else paintFav();
+  }
   function paintTime() {
     if (!video) return;
     const d = video.duration || 0, part = d ? Math.min(1, video.currentTime / d) : 0;
@@ -58,7 +75,7 @@ export function createMediaViewer({ onClose }) {
   }
 
   function free() {
-    if (video) { const v = video; video = null; v.pause(); v.removeAttribute('src'); v.load(); }
+    if (video) { const v = video; video = null; v.pause(); if (playing) playing.destroy(); playing = null; }
     img = null; ahead = null;
     stage.textContent = '';
   }
@@ -67,7 +84,7 @@ export function createMediaViewer({ onClose }) {
     free();
     prog.hidden = bPlay.hidden = bMute.hidden = true;
     stage.append(h('p', { class: 'mv-fail' }, t(key)));
-    if (cur) focus(bMore);
+    if (cur) focus(last());
   }
 
   function show() {
@@ -89,11 +106,11 @@ export function createMediaViewer({ onClose }) {
       for (const ev of ['play', 'pause', 'ended']) v.addEventListener(ev, mine(() => { paint(); wake(); }));
       for (const ev of ['timeupdate', 'loadedmetadata']) v.addEventListener(ev, mine(paintTime));
       stage.append(v);
-      v.src = imgUrl(it.path);
-      if (!isQuiet()) v.play().catch(() => {});
-    } else {
+      startClip(v, it).then((p) => { if (video !== v) { p.destroy(); return; } playing = p; if (!isQuiet()) v.play().catch(() => {}); }, mine(() => broken('md.brokenVideo')));
+    } else if (!canShow(it)) broken('md.brokenHdr');
+    else {
       // the small copy of the grid is there at once, the full picture takes its place when it is decoded
-      const low = h('img', { class: 'mv-media', alt: '', draggable: 'false', src: imgUrl(it.path, Math.round(400 * unitPx() * (devicePixelRatio || 1))) });
+      const low = h('img', { class: 'mv-media', alt: '', draggable: 'false', src: imgUrl(it.path, Math.round(TILE_W * unitPx() * (devicePixelRatio || 1))) });
       const full = img = h('img', { class: 'mv-media', alt: '', draggable: 'false' });
       full.onerror = () => { if (img === full) broken('md.broken'); };
       full.src = imgUrl(it.path);
@@ -101,12 +118,14 @@ export function createMediaViewer({ onClose }) {
         if (img !== full) return;
         low.remove();
         const n = list[idx + dir];
-        if (n && !n.clip) { ahead = new Image(); ahead.src = imgUrl(n.path); }
+        if (n && !n.clip && canShow(n)) { ahead = new Image(); ahead.src = imgUrl(n.path); }
       }, () => {});
       stage.append(low, full);
     }
+    bMore.hidden = isChild();   // nothing in it is a child's
     paint();
-    if (was) focus(buttons().includes(was) ? was : bMore);
+    paintFav();
+    if (was) focus(buttons().includes(was) ? was : last());
     wake();
   }
 
@@ -136,10 +155,10 @@ export function createMediaViewer({ onClose }) {
   const seek = (d) => { if (video) seekTo(video.currentTime + d); };
   function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; idx = n; dir = d; show(); }
   const step = (d) => go(idx + d, d);
-  function more() { if (video) video.pause(); mediaMenu(bMore, list[idx]); }
-  function close() {
+  function more() { if (bMore.hidden) return; if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true }); }
+  function close(empty = false) {
     if (el.hidden) return;
-    const it = list[idx];
+    const it = empty ? null : list[idx];
     free();
     clearTimeout(idle);
     el.hidden = true;
@@ -194,7 +213,7 @@ export function createMediaViewer({ onClose }) {
       case 'up': case 'down':
         // picture, then the progress line of a clip, then the buttons
         if (zoomed()) { y -= d * innerHeight * 0.18; apply(); return true; }
-        if (d > 0) { if (!cur) focus(video ? bSeek : bMore); else if (cur === bSeek) focus(bPlay); } else focus(cur && cur !== bSeek && video ? bSeek : null);
+        if (d > 0) { if (!cur) focus(video ? bSeek : last()); else if (cur === bSeek) focus(bPlay); } else focus(cur && cur !== bSeek && video ? bSeek : null);
         return true;
       case 'prevTab': step(-1); return true;
       case 'nextTab': step(1); return true;
@@ -209,10 +228,21 @@ export function createMediaViewer({ onClose }) {
     }
   }
 
+  /** A file is gone: the next one takes its place, or the viewer closes behind the last. */
+  function removed(it) {
+    const i = list.indexOf(it);
+    if (el.hidden || i < 0) return;
+    if (list.length < 2) { close(true); return; }
+    list = list.filter((x) => x !== it);
+    if (i < idx || idx >= list.length) idx--;
+    show();
+  }
+
   return {
-    el, command, close,
+    el, command, close: () => close(), removed,
     isOpen: () => !el.hidden,
-    isClip: () => !!video,
+    /** What confirm does with the picture itself: 'playPause', 'zoom' or nothing; and whether there is a menu. */
+    accepts: () => (video ? 'playPause' : img ? 'zoom' : null), hasMenu: () => !bMore.hidden,
     open(items, i) { list = items; idx = Math.max(0, Math.min(items.length - 1, i)); dir = 1; el.hidden = false; focus(null); show(); },
   };
 }

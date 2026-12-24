@@ -551,7 +551,10 @@ fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, emulated: Vec<(
         }
     };
     let mut cache = SizeCache::load(file);
-    cache.keep(known);
+    // while games are hidden or this is a child's view, a folder that is not in the list is not gone
+    if !app.state::<AppState>().store.lock().is_ok_and(|s| s.is_narrowed()) {
+        cache.keep(known);
+    }
     for (key, dir) in todo {
         let size = diskuse::measure(&dir, &mut gate);
         if lock(&JOB).run != run {
@@ -602,11 +605,14 @@ fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, emulated: Vec<(
 fn share(app: &AppHandle, cache: &mut SizeCache, file: &Path) -> bool {
     let state = app.state::<AppState>();
     let Ok(snap) = snapshot(&state) else { return false };
-    cache.games = snap.entries.iter().zip(&snap.sizes).filter(|(_, s)| s.measured).filter_map(|(e, s)| Some((e.game.id.clone(), s.bytes?))).collect();
+    let measured = snap.entries.iter().zip(&snap.sizes).filter(|(_, s)| s.measured).filter_map(|(e, s)| Some((e.game.id.clone(), s.bytes?)));
+    let mut games: BTreeMap<String, u64> = measured.collect();
     // an emulated game whose drive is away keeps its size: it comes back with the drive
     if let Ok(st) = state.store.lock() {
+        games.extend(std::mem::take(&mut cache.games).into_iter().filter(|(id, _)| st.is_veiled(id)));
         cache.emulated.retain(|id, _| st.title_of(id).is_some());
     }
+    cache.games = games;
     cache.games.extend(cache.emulated.iter().map(|(id, e)| (id.clone(), e.size.bytes)));
     let changed = state.store.lock().is_ok_and(|mut st| st.set_measured_sizes(cache.games.clone()));
     if changed {

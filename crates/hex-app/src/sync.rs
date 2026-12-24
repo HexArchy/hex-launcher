@@ -34,6 +34,8 @@ const REPLICA: &str = "library-sync.json";
 const READ_WAIT: u64 = 30;
 const WRITE_WAIT: u64 = 15;
 const DAY: i64 = 86_400;
+/// All files of one run together; a library with everything in it has a few MB. What is over counts as not readable now.
+const MAX_READ: usize = 4 * sealed::MAX_BYTES as usize;
 
 /// `<profile>/sync.json`. About this PC only: never in a backup.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -190,8 +192,13 @@ fn read_folder(folder: &Path, mine: &str, clouds: &dyn CloudFolders) -> CmdResul
     let files = syncfolder::sync_files(folder, mine, clouds).map_err(|_| "noFolder")?;
     files.away.iter().for_each(|p| clouds.request(p));
     out.away = files.away.len();
+    let mut left = MAX_READ;
     for p in files.here {
-        match sealed::read_limited(&p).and_then(|b| parse(&p, &b)) {
+        let read = sealed::read_limited(&p).and_then(|b| {
+            left = left.checked_sub(b.len()).ok_or(BadFile::TooBig)?;
+            parse(&p, &b)
+        });
+        match read {
             Ok(f) => out.found.push(f),
             Err(BadFile::Newer) => out.newer += 1,
             Err(BadFile::NotOurs) => {}

@@ -47,6 +47,17 @@ export function switchProfile(p, ask) {
   askPin({ title: own ? t('pin.enter', { name: profileName(p) }) : t('pin.parent'), hint: t('pin.switchHint'), run: go });
 }
 
+/** Runs `run(pin)` for a backup; one of a profile with a PIN asks for it first. Null: the user left. */
+export async function withBackupPin(run) {
+  let id;
+  try { return await run(null); } catch (e) { id = (/family:pin:(\w+)/.exec(String((e && e.message) || e)) || [])[1]; if (!id) throw e; }
+  const p = (await api.profilesList().catch(() => [])).find((x) => x.id === id);
+  const r = await askPin({ title: t('pin.enter', { name: profileName(p) }), hint: t('bk.pinHint'),
+    run: async (pin) => { try { return { ok: await run(pin) }; } catch (e) { if (why(e)) throw e; return { e }; } } });
+  if (r && r.e) throw r.e;
+  return r ? r.ok : null;
+}
+
 // ---- hidden games
 
 export const hiddenLocked = () => !!state.family && state.family.hiddenLocked;

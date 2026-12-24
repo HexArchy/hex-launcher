@@ -108,6 +108,12 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("notes_read", Arg::Free),
     ("notes_clear", Arg::Free),
     ("get_data_notices", Arg::Free),
+    // only pictures of the child's own games are in the answer (media/sight.rs)
+    ("media_list", Arg::Free),
+    ("media_game", Arg::Game),
+    ("media_seen", Arg::Free),
+    ("media_favourite", Arg::Free),
+    ("media_poster", Arg::Free),
     ("enter_big_screen_cmd", Arg::Free),
     ("pad_mouse_view", Arg::Free),
 ];
@@ -311,6 +317,7 @@ mod tests {
         "phone_status",
         "phone_set_enabled",
         "phone_code",
+        "phone_here",
         "phone_remove",
         // who may answer a child is not for the child to say
         "phone_answers",
@@ -432,11 +439,10 @@ mod tests {
         "saves_open_backups",
         "saves_pick_folder",
         // lists over everything on the computer or in the accounts
-        "media_list",
-        "media_game",
         "media_reveal",
         "media_copy",
-        "media_poster",
+        "media_delete",
+        "media_send",
         "media_set_backdrop",
         "trophies_overview",
         "year_trophies",

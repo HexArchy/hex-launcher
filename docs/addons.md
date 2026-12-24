@@ -4,7 +4,7 @@ An add-on is a small package that adds one thing to Hex Launcher: a row on Home,
 games for the library, a colour theme, or a few settings. Add-ons are built to be shared: an author signs them, puts them on any web
 page, and Hex offers the next version to everybody who has them.
 
-Quiet by design: the user sees them in **Settings > Add-ons** (Дополнения) as one row each, with its picture and a switch. The page of an
+Quiet by design: the user sees them in **Settings > Connections and add-ons > Add-ons** (Дополнения) as one row each, with its picture and a switch. The page of an
 add-on says what it does, who made it and what it may do. There is no promotion inside the launcher.
 
 ## Contents
@@ -40,7 +40,7 @@ built once, which takes a few minutes with [Rust](https://rustup.rs):
 cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
 ```
 
-Everything it does except `test` can also be done inside Hex, in Settings > Add-ons > For developers.
+Everything it does except `test` can also be done inside Hex, in Settings > Connections and add-ons > Add-ons > For developers.
 
 1. **Your key, once in your life as an author.**
 
@@ -61,7 +61,7 @@ Everything it does except `test` can also be done inside Hex, in Settings > Add-
 
    Take your GitHub name for `yourname`, in small letters. The `id` is for ever: a new `id` is a new add-on.
 
-3. **See it.** In Hex: Settings > Add-ons > For developers, switch the developer mode on, "Run from a folder…", choose `hello/addon`, then
+3. **See it.** In Hex: Settings > Connections and add-ons > Add-ons > For developers, switch the developer mode on, "Run from a folder…", choose `hello/addon`, then
    "Allow and turn on". The row is on Home under the last tile. Change a title in `addon/main.js` and save: the row changes at once.
 
 4. **Say where updates are.** Add two lines to `addon/hexaddon.json`, and make the version `1.0.0`:
@@ -102,7 +102,7 @@ Everything it does except `test` can also be done inside Hex, in Settings > Add-
 
    On GitHub: Settings > Pages > "Deploy from a branch", branch `main`, folder `/docs`. After a minute
    `https://yourname.github.io/hello/update.json` opens in the browser. Give people the link to the `.hexaddon` file next to it: they install
-   it with Settings > Add-ons > "Install from a file or folder…".
+   it with Settings > Connections and add-ons > Add-ons > "Install from a file or folder…".
 
 **The next version:** change the code, raise `version`, write what is new into `whatsNew`, `hex-addon pack addon --out docs`, commit, push. Hex
 offers it to everybody who has the add-on within a day.
@@ -152,7 +152,7 @@ jobs:
 
 You need Hex Launcher and a text editor. No build step, no packages, no account.
 
-1. **Switch developer mode on.** Settings > Add-ons > For developers > Developer mode. It is off by default, and switching it off again
+1. **Switch developer mode on.** Settings > Connections and add-ons > Add-ons > For developers > Developer mode. It is off by default, and switching it off again
    also stops every add-on that runs from a folder.
 2. **Create the add-on.** "New add-on…" on the same page: type a name, then the full path of a new or empty folder, for example `D:\addons\hello`. Hex
    writes a working example there and connects it.
@@ -334,10 +334,10 @@ dev.example.hello/
 hex.on('home.section', async () => ({ items: [{ id: 'a', title: 'Hello from an add-on' }] }));
 ```
 
-Put the folder into the add-ons folder (Settings > Add-ons > "Open the add-ons folder"), or use Settings > Add-ons > "Install from a file or
+Put the folder into the add-ons folder (Settings > Connections and add-ons > Add-ons > "Open the add-ons folder"), or use Settings > Connections and add-ons > Add-ons > "Install from a file or
 folder…". The add-ons folder is `%USERPROFILE%\.hex-launcher\addons` on Windows, `~/Library/Application Support/Hex Launcher/addons` on
 macOS and `~/.local/share/hex-launcher/addons` (or under `$XDG_DATA_HOME`) on Linux; a portable Hex keeps it in `data\addons` next to the
-program. Hex looks into it when it starts and when Settings > Add-ons is opened. A new add-on starts **off** with nothing granted: open it,
+program. Hex looks into it when it starts and when Settings > Connections and add-ons > Add-ons is opened. A new add-on starts **off** with nothing granted: open it,
 review the permissions, "Allow and turn on".
 
 ## Package and manifest
@@ -418,7 +418,7 @@ The user turns the row on in Settings > Home (off by default; on for an add-on c
 with Down on the Library tile or with "Rows" in the corner. Handler input `{ section, lang }`, answer `{ items: [tile, ...] }` (or a bare
 array), up to 30 tiles.
 
-Hex asks when it starts, after a change of the add-on, its settings or its permissions, when Settings > Add-ons is opened, and after
+Hex asks when it starts, after a change of the add-on, its settings or its permissions, when Settings > Connections and add-ons > Add-ons is opened, and after
 `hex.refresh()`. It keeps the answer in between: opening Home does not ask again.
 
 ```js
@@ -612,7 +612,7 @@ lives in `crates/hex-addons/src/providers.rs`). An add-on can take over some of 
 * The manifest is refused unless `overrides` lists known integrations, each has its `override:<id>` permission, `contributes.provider`
   exists, and every declared capability is one the integration has **and** one add-ons can take over (see Planned).
 * **Nothing changes by installing it.** The user turns the add-on on, grants `override:ea` (high risk; "Allow and turn on" skips it) and
-  then switches the integration on: add-on page > `Replace "EA" with this add-on`, or Settings > Add-ons > Integrations. Both ask first; the
+  then switches the integration on: add-on page > `Replace "EA" with this add-on`, or Settings > Connections and add-ons > Add-ons > Integrations. Both ask first; the
   row on the add-on page also says what it means (the add-on will see your EA games and decide what starts). The backend refuses without
   that confirmation.
 * **Switching back**: the same row set to "Built-in" (`addons_clear_override`). Turning the add-on off, removing it, or revoking the
@@ -728,7 +728,7 @@ that has the key, else the key. Manifest strings (`name`, `title`, ...) are `{ r
 
 ## Installing and updating
 
-Local install: a folder or a `.hexaddon` file, from Settings > Add-ons, or just drop a folder into the add-ons folder. An install checks
+Local install: a folder or a `.hexaddon` file, from Settings > Connections and add-ons > Add-ons, or just drop a folder into the add-ons folder. An install checks
 everything **before** anything is written (paths, sizes, file types, signature, manifest, entry). A folder dropped in by hand gets the same checks each time Hex
 looks into the add-ons folder; one that fails is listed under "Could not be read" with the reason, and does not run. A sibling file `<name>.hexaddon.sha256` (the hash, first 64 hex characters) is verified when present. Removing an add-on deletes its storage and settings.
 
@@ -843,7 +843,7 @@ A static JSON file at the `updateUrl` of the manifest. `hex-addon pack` writes i
 
 ## The catalogue
 
-A signed list of add-ons that a Hex can show under Settings > Add-ons > Catalogue. **No build has one yet**, and then there is no such row.
+A signed list of add-ons that a Hex can show under Settings > Connections and add-ons > Add-ons > Catalogue. **No build has one yet**, and then there is no such row.
 Debug and selftest builds take one from `HEX_ADDONS_REGISTRY` (its address) together with `HEX_ADDONS_REGISTRY_KEY` (its public key).
 
 ```json

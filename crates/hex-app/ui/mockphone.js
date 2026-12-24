@@ -20,6 +20,7 @@ export function makePhoneCommands({ emit, NOW }) {
     phone_set_enabled: ({ enabled: on }) => { enabled = on; code = null; return status(); },
     phone_code: ({ show }) => { code = show && enabled ? 'K7M2XQ4D' : null; return status(); },
     phone_remove: ({ id }) => { devices = devices.filter((d) => d.id !== id); return status(); },
+    phone_here: () => (enabled ? devices.filter((d) => d.here).map(({ id, name }) => ({ id, name })) : []),
     phone_answers: ({ id, on }) => { devices = devices.map((d) => (d.id === id ? { ...d, answers: on } : d)); return status(); },
     phone_report: () => null,
     phone_network_settings: () => null,

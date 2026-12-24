@@ -32,6 +32,8 @@ const DAY: i64 = 86_400;
 /// number from another PC would stay on all of them for good.
 const MAX_SESSION: u64 = 31 * 86_400;
 const MAX_PLAY: u64 = 40 * 366 * 86_400;
+/// Characters in one value. The longest one of the user's is a note, 1000 of them; a smart collection has 8 KB of rules.
+const MAX_VALUE: usize = 64 * 1024;
 /// Written into `library.json` with every run that changed it: tells whether the library is the one the replica knows.
 pub const REV: &str = "syncRev";
 
@@ -44,7 +46,21 @@ impl Reg {
         (self.0, &self.1).cmp(&(o.0, &o.1)).then_with(|| self.2.to_string().cmp(&o.2.to_string())).is_gt()
     }
     fn ok(&self) -> bool {
-        (0..LIMIT).contains(&self.0) && self.1.len() <= 64
+        (0..LIMIT).contains(&self.0) && self.1.len() <= 64 && fits(&self.2, &mut { MAX_VALUE })
+    }
+}
+
+fn fits(v: &Value, left: &mut usize) -> bool {
+    let own = 1 + v.as_str().map_or(0, str::len);
+    let Some(rest) = left.checked_sub(own) else { return false };
+    *left = rest;
+    match v {
+        Value::Array(a) => a.iter().all(|x| fits(x, left)),
+        Value::Object(o) => o.iter().all(|(k, x)| {
+            *left = left.saturating_sub(k.len());
+            fits(x, left)
+        }),
+        _ => true,
     }
 }
 
@@ -244,7 +260,7 @@ pub(crate) fn note(regs: &mut Regs, key: &str, was: Option<&Value>, is: Option<&
     if was.unwrap_or(&Value::Null) == is || old.is_some_and(|r| same(r, is)) || (old.is_none() && is.is_null()) {
         return;
     }
-    let after = (old.map_or(0, |r| r.0).max(above) + 1).min(LIMIT - 1);
+    let after = old.map_or(0, |r| r.0).max(above).saturating_add(1).min(LIMIT - 1);
     let t = match by.how {
         Trust::Known => after.max(by.now.clamp(1, LIMIT - 1)),
         Trust::New if old.is_none_or(|r| r.2.is_null()) => after,
@@ -351,7 +367,7 @@ fn apply(lib: &mut Value, old: &Doc, new: &mut Doc, groups: &[Vec<String>], all:
             continue;
         }
         let title = v["title"].as_str().unwrap_or_default();
-        if !id.starts_with("custom:") || !good_id(&id) || title.trim().is_empty() || title.chars().count() > 120 {
+        if !id.starts_with("custom:") || !good_id(&id) || !syncmore::good_title(title) {
             continue;
         }
         if here.is_some() {

@@ -65,6 +65,8 @@ What `support()` answers (Windows: `Full` for all of them):
 | `power` | Full with logind | Partial: asks for Automation |
 | `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
 | `clipboard` | Partial with `wl-copy` (Wayland) or `xclip` (X11): a picture as PNG, other files as their address; else, and in Game Mode, `MissingDependency` | Full |
+| `trash` | Partial with `gio`, else `MissingDependency`; never tried on a real one | Full; never tried on a real one |
+| `hdrPictures` (JPEG XR screenshots) | Unsupported (`NotOnThisOs`) | Unsupported (`NotImplemented`) |
 | `clientWindows` | Full on X11 (Partial when the window manager lists no windows), Unsupported elsewhere | Partial: the whole app |
 | `padReader` | Full: `/dev/input/js*` | Full: GameController, also in the background while a session is open |
 | `pointer` | Full on X11 (XTEST), Unsupported on Wayland and in Game Mode; the keyboard is `onboard` or `florence` when installed | Partial: needs the Accessibility permission; Keyboard Viewer |
@@ -117,6 +119,9 @@ What `support()` answers (Windows: `Full` for all of them):
 | Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
 | Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
 | The pad as a mouse in a store's window | ✓ `SendInput`, touch keyboard; not in windows with administrator rights. XInput pads, DualSense, DualShock 4, Switch Pro | ◐ X11 only | — Game Mode (Steam Input does it) | ◐ after the Accessibility permission |
+| Gallery: where captures are looked for (`UserFolders::captures`) | ✓ Steam, Game Bar, NVIDIA, AMD, GOG, Ubisoft, Medal, OBS, emulators, `Pictures\Screenshots` | ◐ Steam, emulators, `Pictures/Screenshots` | ◐ same | ◐ Steam, emulators, the folder set for screenshots unless it is one macOS asks about (Desktop, Documents, Downloads) |
+| Gallery: delete into the bin | ✓ never for good: what the bin does not take stays | ◐ `gio trash` | ◐ same | ◐ |
+| Gallery: HDR screenshots (JPEG XR) without an ordinary twin | ✓ tone-mapped by Windows' own decoder | — said so in the picture's place | — | — |
 | Gallery: copy a picture to the clipboard | ✓ | ✓ with `wl-clipboard` or `xclip` installed; without them the menu does not offer it | ✓ same (Desktop Mode) | ✓ |
 | MCP server for AI assistants | ✓ | — | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |

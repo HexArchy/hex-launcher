@@ -1,29 +1,45 @@
-//! The user's own screenshots and clips of all games in one place: Steam, Xbox Game Bar, NVIDIA and AMD.
+//! The user's own screenshots and clips of all games in one place, from the programs that make them ([`places`]).
 //!
 //! The index is both the list the gallery shows and the allow-list of the image protocol. A file is served, copied, or
 //! revealed only when it is in the index and its real path is still inside the folder it was found in. The page can never name a
-//! folder, no file is ever changed or deleted, and nothing here is uploaded.
+//! folder, no file is ever changed, one is deleted only when the user says so (into the system's recycle bin), and nothing is uploaded.
+//! Whose pictures may be seen is decided in [`sight`].
 //!
-//! Data: `<profile>/media-index.json` (cache) and `<profile>/media-thumbs` (small copies, at most `THUMBS_MAX`). A capture used as a
+//! Data: `<profile>/media-index.json` (cache), `<profile>/media-thumbs` (small copies, at most `THUMBS_MAX`) and
+//! `<profile>/media-marks.json` (favourites, what was looked at). A capture used as a
 //! game's background becomes one of the user's pictures of that game (`artedit`).
 
+mod marks;
 mod places;
 mod scan;
+mod send;
 mod serve;
+mod sight;
 
 use crate::state::AppState;
 use hex_platform::files::plain;
-use hex_store::persist;
-use scan::{Index, Matcher, Root};
+use hex_store::{persist, CaptureGame, Sight};
+use marks::Marks;
+use scan::{Index, Root};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use sight::{Games, NEVER, OTHER};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+pub use send::*;
 pub use serve::serve;
+
+/// The small copies of the gallery count as pictures of the cache (Settings).
+pub fn thumbs_size(root: &Path) -> u64 {
+    serve::thumbs_size(&root.join("media-thumbs"))
+}
+pub fn clear_thumbs(root: &Path) {
+    serve::clear_thumbs(&root.join("media-thumbs"));
+}
 
 type CmdResult<T> = Result<T, String>;
 
@@ -56,6 +72,10 @@ pub struct Media {
     scanning: AtomicBool,
     /// One walk at a time.
     walk: Mutex<()>,
+    look: RwLock<Option<Arc<Look>>>,
+    marks: Mutex<Option<Marks>>,
+    /// Deleted while a walk was under way, which may have seen them before.
+    gone: Mutex<HashSet<PathBuf>>,
 }
 
 impl Media {
@@ -64,7 +84,49 @@ impl Media {
         let mut st = state.store.lock().unwrap_or_else(PoisonError::into_inner);
         let root = st.paths().root.clone();
         adopt_backdrops(&root, &mut st);
-        Media { root, loaded: RwLock::default(), scanned: Mutex::new(None), scanning: AtomicBool::new(false), walk: Mutex::new(()) }
+        Media::at(root)
+    }
+
+    fn at(root: PathBuf) -> Media {
+        Media {
+            root,
+            loaded: RwLock::default(),
+            scanned: Mutex::new(None),
+            scanning: AtomicBool::new(false),
+            walk: Mutex::new(()),
+            look: RwLock::new(None),
+            marks: Mutex::new(None),
+            gone: Mutex::default(),
+        }
+    }
+
+    fn with_marks<T>(&self, f: impl FnOnce(&mut Marks) -> T) -> T {
+        let mut m = self.marks.lock().unwrap_or_else(PoisonError::into_inner);
+        f(m.get_or_insert_with(|| Marks::open(&self.root.join("media-marks.json"))))
+    }
+    fn marks(&self) -> Marks {
+        self.with_marks(|m| m.clone())
+    }
+    /// Changes the marks and saves them when the change says it did something.
+    fn mark(&self, f: impl FnOnce(&mut Marks) -> bool) -> CmdResult<()> {
+        self.with_marks(|m| if f(m) { m.save(&self.root.join("media-marks.json")) } else { Ok(()) })
+    }
+
+    fn save_index(&self, ix: &Index) {
+        if let Err(e) = std::fs::File::create(self.cache_file()).map_err(err).and_then(|f| serde_json::to_writer(std::io::BufWriter::new(f), ix).map_err(err)) {
+            crate::diag::step(&format!("media index not saved: {e}"));
+        }
+    }
+
+    fn drop_entry(&self, path: &Path) {
+        self.gone.lock().unwrap_or_else(PoisonError::into_inner).insert(path.to_path_buf());
+        let l = self.loaded();
+        if let Some(i) = l.by_path.get(path) {
+            let mut ix = l.ix.clone();
+            ix.entries.remove(*i);
+            self.save_index(&ix);
+            self.store(ix);
+        }
     }
 
     fn loaded(&self) -> Arc<Loaded> {
@@ -79,13 +141,6 @@ impl Media {
     }
     fn thumbs(&self) -> PathBuf {
         self.root.join("media-thumbs")
-    }
-
-    /// The real path of an indexed file, still inside its folder. None for anything else.
-    fn check(&self, path: &Path) -> Option<PathBuf> {
-        let l = self.loaded();
-        let e = &l.ix.entries[*l.by_path.get(path)?];
-        inside(path, &l.ix.roots[l.ix.dirs[e.dir].root].path)
     }
 }
 
@@ -128,8 +183,12 @@ fn inside(path: &Path, root: &Path) -> Option<PathBuf> {
     (real.starts_with(std::fs::canonicalize(root).ok()?) && real.is_file()).then_some(real)
 }
 
+fn steam_root(app: &AppHandle) -> Option<PathBuf> {
+    hex_store::steamart::steam_root_from(&app.state::<AppState>().sources)
+}
+
 fn roots(app: &AppHandle) -> Vec<Root> {
-    places::known(|| hex_store::steamart::steam_root_from(&app.state::<AppState>().sources))
+    places::known(|| steam_root(app))
 }
 
 /// Walks the folders now. `polite` waits while the launcher is in the background (a game may be running).
@@ -142,14 +201,22 @@ fn scan_now(app: &AppHandle, polite: bool) {
         }
     };
     pause();
-    let ix = scan::collect(roots(app), &pause);
+    m.gone.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    let games = games(app);
+    let mut ix = scan::collect(places::fresh(|| steam_root(app)), &|t| games.at(t).is_some(), &pause);
+    {
+        let gone = m.gone.lock().unwrap_or_else(PoisonError::into_inner);
+        if !gone.is_empty() {
+            let dirs = std::mem::take(&mut ix.dirs);
+            ix.entries.retain(|e| !gone.contains(&dirs[e.dir].path.join(&e.name)));
+            ix.dirs = dirs;
+        }
+    }
     *m.scanned.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     if ix == m.loaded().ix {
         return;
     }
-    if let Err(e) = std::fs::File::create(m.cache_file()).map_err(err).and_then(|f| serde_json::to_writer(std::io::BufWriter::new(f), &ix).map_err(err)) {
-        crate::diag::step(&format!("media index not saved: {e}"));
-    }
+    m.save_index(&ix);
     m.store(ix);
     let _ = app.emit(EVENT_CHANGED, ());
 }
@@ -191,17 +258,56 @@ fn ensure(app: &AppHandle, force: bool) {
     }
 }
 
-/// Titles and Steam ids of the library's tiles, rebuilt only when the library or the index changed.
-fn matcher(app: &AppHandle, ix: &Index) -> Matcher {
-    let state = app.state::<AppState>();
-    let Ok(st) = state.store.lock() else { return Matcher::default() };
-    let by_title: HashMap<String, String> =
-        st.games().into_iter().map(|g| (hex_store::normalize_title(&g.title), g.id)).filter(|(t, _)| !t.is_empty()).collect();
-    let mut apps: Vec<u32> = ix.dirs.iter().filter_map(|d| d.appid).collect();
-    apps.sort_unstable();
-    apps.dedup();
-    let by_app = apps.into_iter().filter_map(|a| Some((a, by_title.get(&hex_store::normalize_title(&st.title_of(&format!("steam:{a}"))?))?.clone()))).collect();
-    Matcher { by_title, by_app }
+/// The index together with the games of now.
+struct Look {
+    of: Arc<Loaded>,
+    games: Games,
+    /// Per entry, see [`Games::resolve`].
+    at: Vec<i32>,
+}
+
+impl Look {
+    /// The real path of an indexed file that may be shown, still inside its folder. None for anything else.
+    fn check(&self, path: &Path) -> Option<PathBuf> {
+        let l = &self.of;
+        let i = *l.by_path.get(path)?;
+        let e = &l.ix.entries[i];
+        (self.at[i] != NEVER).then(|| inside(path, &l.ix.roots[l.ix.dirs[e.dir].root].path)).flatten()
+    }
+    fn game(&self, i: usize) -> Option<&CaptureGame> {
+        usize::try_from(self.at[i]).ok().and_then(|g| self.games.list.get(g))
+    }
+}
+
+fn games(app: &AppHandle) -> Games {
+    let list = app.state::<AppState>().store.lock().map(|st| st.capture_games()).unwrap_or_default();
+    Games::new(list, crate::family::is_child())
+}
+
+/// What may be shown now, worked out anew: before every list.
+fn look(app: &AppHandle) -> Arc<Look> {
+    let m = app.state::<Media>();
+    let of = m.loaded();
+    let games = games(app);
+    let at = games.resolve(&of.ix);
+    let l = Arc::new(Look { of, games, at });
+    *m.look.write().unwrap_or_else(PoisonError::into_inner) = Some(l.clone());
+    l
+}
+
+/// The last answer, for the many requests of the pictures themselves.
+fn last_look(app: &AppHandle) -> Arc<Look> {
+    let m = app.state::<Media>();
+    let last = m.look.read().unwrap_or_else(PoisonError::into_inner).clone();
+    last.filter(|l| Arc::ptr_eq(&l.of, &m.loaded())).unwrap_or_else(|| look(app))
+}
+
+/// Who may see what changed (a PIN was given or taken back, a child's games): the next picture is judged anew.
+pub fn forget(app: &AppHandle) {
+    if let Some(m) = app.try_state::<Media>() {
+        *m.look.write().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+    crate::phone::unsend();
 }
 
 // ---- commands
@@ -215,41 +321,62 @@ pub struct MediaList {
     games: Vec<String>,
     /// `[folder, name, taken at, bytes, game or -1]`, newest first. Tuples keep 10,000 rows small.
     items: Vec<(usize, String, i64, u64, i32)>,
+    /// Indexes into `items`.
+    favourites: Vec<usize>,
     scanning: bool,
     truncated: bool,
     can_copy: bool,
+    can_trash: bool,
+    /// HDR screenshots without an ordinary twin can be shown.
+    can_hdr: bool,
 }
 
+/// `game`: only the pictures of this one, which is also the only place where those of a hidden game are.
 #[tauri::command(async)]
-pub fn media_list(app: AppHandle, rescan: bool) -> CmdResult<MediaList> {
+pub fn media_list(app: AppHandle, rescan: bool, game: Option<String>) -> CmdResult<MediaList> {
     ensure(&app, rescan);
     let m = app.state::<Media>();
-    let l = m.loaded();
-    let mt = matcher(&app, &l.ix);
-    let mut games: Vec<String> = Vec::new();
-    let mut at: HashMap<&String, i32> = HashMap::new();
-    let items =
-        l.ix.entries
-            .iter()
-            .zip(mt.resolve(&l.ix))
-            .map(|(e, g)| {
-                let g = g.map_or(-1, |g| {
-                    *at.entry(g).or_insert_with(|| {
-                        games.push(g.clone());
-                        games.len() as i32 - 1
-                    })
-                });
-                (e.dir, e.name.clone(), e.at, e.size, g)
+    let k = look(&app);
+    let l = &k.of;
+    let hidden_too = app.state::<AppState>().store.lock().is_ok_and(|s| s.settings().show_hidden);
+    let marks = m.marks();
+    let mut names: Vec<String> = Vec::new();
+    let mut at: HashMap<i32, i32> = HashMap::new();
+    let mut items = Vec::with_capacity(l.ix.entries.len());
+    let mut favourites = Vec::new();
+    for (i, e) in l.ix.entries.iter().enumerate() {
+        let g = k.game(i);
+        let show = match (&game, g) {
+            (Some(want), g) => g.is_some_and(|g| g.id == *want),
+            (None, Some(g)) => g.sight == Sight::Shown || hidden_too,
+            (None, None) => k.at[i] == OTHER,
+        };
+        if !show {
+            continue;
+        }
+        let n = g.map_or(-1, |g| {
+            *at.entry(k.at[i]).or_insert_with(|| {
+                names.push(g.id.clone());
+                names.len() as i32 - 1
             })
-            .collect();
+        });
+        if !marks.favourites.is_empty() && marks.favourites.contains(&*l.ix.path_of(e).to_string_lossy()) {
+            favourites.push(items.len());
+        }
+        items.push((e.dir, e.name.clone(), e.at, e.size, n));
+    }
+    let p = crate::platform::get();
     Ok(MediaList {
         dirs: l.ix.dirs.iter().map(|d| d.path.to_string_lossy().into_owned()).collect(),
         sep: std::path::MAIN_SEPARATOR,
-        games,
+        games: names,
         items,
+        favourites,
         scanning: m.scanning.load(Ordering::SeqCst),
         truncated: l.ix.truncated,
         can_copy: crate::dialogs::can_copy(),
+        can_trash: p.trash().support().is_usable() && !crate::family::is_child(),
+        can_hdr: p.hdr_pictures().support().is_usable(),
     })
 }
 
@@ -258,7 +385,8 @@ pub fn media_list(app: AppHandle, rescan: bool) -> CmdResult<MediaList> {
 pub struct GameMedia {
     items: Vec<GameShot>,
     total: usize,
-    can_copy: bool,
+    /// Taken the last time the game was played and not looked at yet.
+    fresh: usize,
 }
 
 #[derive(Serialize)]
@@ -278,15 +406,60 @@ pub fn media_game(app: AppHandle, id: String) -> CmdResult<GameMedia> {
     if m.scanned.lock().unwrap_or_else(PoisonError::into_inner).is_none() && m.loaded().ix.roots.is_empty() {
         scan_now(&app, false); // the very first look: there is nothing cached to answer from
     }
-    let l = m.loaded();
-    let mt = matcher(&app, &l.ix);
-    let mine: Vec<&scan::Entry> = l.ix.entries.iter().zip(mt.resolve(&l.ix)).filter(|(_, g)| g.is_some_and(|g| *g == id)).map(|(e, _)| e).collect();
-    let items = mine.iter().take(LIMIT).map(|e| GameShot { path: l.ix.path_of(e).to_string_lossy().into_owned(), taken_at: e.at, size: e.size }).collect();
-    Ok(GameMedia { items, total: mine.len(), can_copy: crate::dialogs::can_copy() })
+    let k = look(&app);
+    let ix = &k.of.ix;
+    let mine: Vec<&scan::Entry> = ix.entries.iter().enumerate().filter(|(i, _)| k.game(*i).is_some_and(|g| g.id == id)).map(|(_, e)| e).collect();
+    let last = k.games.list.iter().find(|g| g.id == id).and_then(|g| g.sessions.iter().map(|s| s.0).max());
+    let items = mine.iter().take(LIMIT).map(|e| GameShot { path: ix.path_of(e).to_string_lossy().into_owned(), taken_at: e.at, size: e.size }).collect();
+    Ok(GameMedia { items, total: mine.len(), fresh: marks::fresh(mine.iter().map(|e| e.at), last, m.marks().seen(&id)) })
+}
+
+/// The pictures of a game (or, without one, all of them) were looked at.
+#[tauri::command(async)]
+pub fn media_seen(app: AppHandle, id: Option<String>) -> CmdResult<()> {
+    app.state::<Media>().mark(|k| k.see(id.as_deref(), hex_store::now_unix()))
+}
+
+#[tauri::command(async)]
+pub fn media_favourite(app: AppHandle, path: String, on: bool) -> CmdResult<()> {
+    known(&app, &path)?;
+    app.state::<Media>().mark(|k| k.favourite(&path, on))
+}
+
+/// To the system's recycle bin; the page has asked before. Never for good: a file the bin does not take stays.
+#[tauri::command(async)]
+pub fn media_delete(app: AppHandle, path: String) -> CmdResult<()> {
+    let real = known(&app, &path)?;
+    if scan::is_recording(real.file_name().and_then(|n| n.to_str()).unwrap_or("")) {
+        return Err("steam-recording".into());
+    }
+    let m = app.state::<Media>();
+    let copies = serve::copies(&real, &m.thumbs());
+    let bin = crate::platform::get().trash();
+    bin.put(&plain(&real)).map_err(err)?;
+    copies.iter().for_each(|p| drop(std::fs::remove_file(p)));
+    // the HDR half of the same screenshot goes with it
+    for ext in ["jxr", "wdp"] {
+        let twin = real.with_extension(ext);
+        if twin != real && twin.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            let _ = bin.put(&plain(&twin));
+        }
+    }
+    m.drop_entry(Path::new(&path));
+    m.mark(|k| k.favourite(&path, false))
+}
+
+/// The bytes of a picture for another program: an HDR one as an ordinary JPEG.
+fn picture_file(app: &AppHandle, real: &Path) -> CmdResult<PathBuf> {
+    let name = real.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if !scan::is_hdr(name) {
+        return Ok(plain(real));
+    }
+    serve::hdr_copy(real, None, &app.state::<Media>().thumbs()).ok_or_else(|| "hdr".to_string())
 }
 
 fn known(app: &AppHandle, path: &str) -> CmdResult<PathBuf> {
-    app.state::<Media>().check(Path::new(path)).ok_or_else(|| "not in the gallery".to_string())
+    last_look(app).check(Path::new(path)).ok_or_else(|| "not in the gallery".to_string())
 }
 
 #[tauri::command(async)]
@@ -299,7 +472,7 @@ pub fn media_reveal(app: AppHandle, path: String) -> CmdResult<()> {
 pub fn media_copy(app: AppHandle, path: String) -> CmdResult<()> {
     let p = known(&app, &path)?;
     let picture = || {
-        let bytes = scan::is_image(&path).then(|| std::fs::read(&p).ok()).flatten()?;
+        let bytes = scan::is_image(&path).then(|| std::fs::read(picture_file(&app, &p).ok()?).ok()).flatten()?;
         let i = hex_store::images::decode_bytes(&bytes).ok()?.to_rgb8();
         let (width, height) = (i.width() as usize, i.height() as usize);
         Some(hex_platform::desk::Picture { rgb: i.into_raw(), width, height })
@@ -329,7 +502,7 @@ pub fn media_set_backdrop(app: AppHandle, id: String, path: String) -> CmdResult
     if !scan::is_image(&path) {
         return Err("not-image".into());
     }
-    crate::artedit::use_file(&app, &id, hex_store::EditField::Hero, &plain(&real))
+    crate::artedit::use_file(&app, &id, hex_store::EditField::Hero, &picture_file(&app, &real)?)
 }
 
 #[cfg(test)]
@@ -337,8 +510,12 @@ mod tests {
     use super::*;
     use scan::Kind;
 
-    fn media(root: &Path) -> Media {
-        Media { root: root.into(), loaded: RwLock::default(), scanned: Mutex::new(None), scanning: AtomicBool::new(false), walk: Mutex::new(()) }
+    /// Everything of the index with a library that knows nothing.
+    fn see(m: &Media, strict: bool) -> Look {
+        let of = m.loaded();
+        let games = Games::new(Vec::new(), strict);
+        let at = games.resolve(&of.ix);
+        Look { of, games, at }
     }
 
     #[test]
@@ -360,6 +537,50 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Times with 10,000 files: `cargo test -p hex-app ten_thousand -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn ten_thousand_files() {
+        let d = std::env::temp_dir().join("hex-media-10k");
+        let _ = std::fs::remove_dir_all(&d);
+        for g in 0..100 {
+            let dir = d.join("shots").join(format!("Game {g}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            for n in 0..100 {
+                std::fs::write(dir.join(format!("shot {n}.png")), b"x").unwrap();
+            }
+        }
+        let game = |i: usize| CaptureGame {
+            id: format!("steam:{i}"),
+            titles: vec![format!("Game {i}")],
+            apps: vec![],
+            sight: Sight::Shown,
+            sessions: (0..20).map(|s| (s * 9000, 3600)).collect(),
+        };
+        let games = Games::new((0..2000).map(game).collect(), false);
+        let root = places::local_dir(&d.join("shots")).unwrap();
+        let t = Instant::now();
+        let ix = scan::collect(vec![Root { kind: Kind::Amd, path: root }], &|t| games.at(t).is_some(), &|| {});
+        let walk = t.elapsed();
+        assert_eq!(ix.entries.len(), 10_000);
+        let m = Media::at(d.clone());
+        let t = Instant::now();
+        m.save_index(&ix);
+        let saved = t.elapsed();
+        let t = Instant::now();
+        let back: Index = serde_json::from_slice(&std::fs::read(m.cache_file()).unwrap()).unwrap();
+        assert!(back.is_sound());
+        m.store(back);
+        let read = t.elapsed();
+        let t = Instant::now();
+        let at = games.resolve(&m.loaded().ix);
+        let resolve = t.elapsed();
+        assert!(at.iter().all(|g| *g >= 0));
+        let size = std::fs::metadata(m.cache_file()).unwrap().len();
+        println!("10,000 files, 2,000 games: walk {walk:?}, index written {saved:?} ({size} bytes), read {read:?}, games found {resolve:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn only_indexed_files_inside_their_folder_pass() {
         let d = std::env::temp_dir().join(format!("hex-media-{}", std::process::id()));
@@ -370,19 +591,20 @@ mod tests {
             std::fs::write(f, b"x").unwrap();
         }
         let root = places::local_dir(&d.join("shots")).unwrap();
-        let ix = scan::collect(vec![Root { kind: Kind::Amd, path: root.clone() }], &|| {});
+        let ix = scan::collect(vec![Root { kind: Kind::Amd, path: root.clone() }], &|_| false, &|| {});
         assert_eq!(ix.entries.len(), 1, "pictures only");
-        let m = media(&d);
+        let m = Media::at(d.clone());
         m.store(ix.clone());
         let good = root.join("Hades").join("a.png");
-        assert!(m.check(&good).is_some());
+        assert!(see(&m, false).check(&good).is_some());
+        assert!(see(&m, true).check(&good).is_none(), "a child does not see what belongs to no game");
         for p in [
             root.join("Hades").join("notes.txt"),
             d.join("secret.png"),
             root.join("Hades").join("..").join("..").join("secret.png"),
             PathBuf::from(r"\\srv\s\a.png"),
         ] {
-            assert!(m.check(&p).is_none(), "{}", p.display());
+            assert!(see(&m, false).check(&p).is_none(), "{}", p.display());
         }
         // an index entry whose file now leads outside its folder (a tampered cache, a link put there later)
         let mut bad = ix;
@@ -390,11 +612,14 @@ mod tests {
         bad.entries[0].name = "secret.png".into();
         let p = bad.path_of(&bad.entries[0]);
         m.store(bad);
-        assert!(m.check(&p).is_none());
+        assert!(see(&m, false).check(&p).is_none());
+        m.store(scan::collect(vec![Root { kind: Kind::Amd, path: root.clone() }], &|_| false, &|| {}));
+        m.drop_entry(&good);
+        assert!(see(&m, false).check(&good).is_none() && m.loaded().ix.entries.is_empty());
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(d.join("secret.png"), shots.join("link.png")).unwrap();
-            assert_eq!(scan::collect(vec![Root { kind: Kind::Amd, path: root }], &|| {}).entries.len(), 1, "links are not followed");
+            assert_eq!(scan::collect(vec![Root { kind: Kind::Amd, path: root }], &|_| false, &|| {}).entries.len(), 1, "links are not followed");
         }
         let _ = std::fs::remove_dir_all(&d);
     }

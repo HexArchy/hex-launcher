@@ -40,7 +40,11 @@ impl UserFolders for WinFolders {
             .ok()
             .and_then(|v| utf16_path(&v.bytes));
         // FOLDERID_AppCaptures: written when the user moved the Game Bar folder
-        CaptureFolders { in_videos: true, gamebar: shell("{EDC0FE71-98D8-4F4A-B920-C8DC133CB165}"), nvidia }
+        let gamebar = shell("{EDC0FE71-98D8-4F4A-B920-C8DC133CB165}");
+        // FOLDERID_Screenshots
+        let shots = shell("{B7BEDE81-DF94-4682-A7D8-57A52620B86F}");
+        let drive = env("SystemDrive").unwrap_or_else(|| PathBuf::from("C:\\"));
+        CaptureFolders { gamebar, nvidia, ..folders::windows_captures(&self.known(), &drive, shots) }
     }
 }
 

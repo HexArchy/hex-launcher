@@ -400,6 +400,24 @@ fn a_question_is_answered_once_in_time_and_with_what_was_asked() {
     assert!(matches!(f.view(), View::Only(g) if g.len() == 4));
 }
 
+#[test]
+fn a_no_outlives_a_restart_of_hex() {
+    use hex_phone::Reply::No;
+    let h = home("askno");
+    let f = h.open_as(&h.kid);
+    f.ask(None, h.clock).unwrap();
+    f.reply(&f.question(h.clock).unwrap().n, No, NOON, h.clock).unwrap();
+    let again = |secs: i64| {
+        let f = Family::open(&h.dir, Now { utc: NOON.utc + secs, offset: 0 }, h.clock);
+        let now = f.ask(None, h.clock).is_ok();
+        (now, f.ask(None, h.at(300)).is_ok())
+    };
+    assert_eq!(again(5), (false, false), "Hex closed and started again");
+    assert_eq!(again(400), (false, true), "the rest of the ten minutes");
+    assert_eq!(again(600), (true, true));
+    assert_eq!(again(-86_400), (true, true), "a clock that was wrong shuts nobody up for a day");
+}
+
 fn wish() -> ask::Wish {
     ask::Wish { title: "Quake".into(), copies: ["steam:2", "gog:2"].map(String::from).into() }
 }
@@ -505,6 +523,53 @@ fn a_child_sees_and_starts_only_its_games() {
     assert_eq!(st.every_copy().len(), 4);
     st.set_view(View::All);
     assert_eq!((tiles(&st).len(), st.all_sessions().len()), (3, 2));
+}
+
+#[test]
+fn a_backup_of_a_profile_with_a_pin_asks_for_it() {
+    let h = home("backups");
+    let tag = |id: &str| profiles::tag(&h.dir, id).unwrap();
+    let (mine, kids, guests) = (tag(DEFAULT_ID), tag(&h.kid), tag(&h.guest()));
+    assert_eq!((tag(DEFAULT_ID), mine.len()), (mine.clone(), 32), "it stays the same");
+    let f = h.open();
+    f.unlock("1234", h.clock).unwrap();
+    f.parent("1234", h.clock).unwrap();
+    f.set_pin(&h.kid, None, Some("5555"), h.clock).unwrap();
+
+    let f = h.open_as(&h.guest());
+    f.unlock("1234", h.clock).unwrap();
+    // nobody's here: no tag, another PC, a profile without a PIN
+    for t in [None, Some(""), Some("feed"), Some(guests.as_str())] {
+        assert_eq!(f.open_backup(t, None, h.clock), Ok(()), "{t:?}");
+    }
+    let t = Some(mine.as_str());
+    assert_eq!(f.open_backup(t, None, h.clock), Err("family:pin:default".into()));
+    assert_eq!(f.open_backup(t, Some("5555"), h.clock), Err("family:wrong:0".into()), "a child's does not open it");
+    assert_eq!(f.open_backup(t, Some("1234"), h.clock), Ok(()));
+    // the restore after the preview does not ask again; another profile and a later moment do
+    assert_eq!(f.open_backup(t, None, h.at(599)), Ok(()));
+    assert_eq!(f.open_backup(Some(&kids), None, h.clock), Err(format!("family:pin:{}", h.kid)));
+    assert!(f.open_backup(t, None, h.at(600)).is_err());
+    assert_eq!(f.open_backup(Some(&kids), Some("1234"), h.clock), Ok(()), "a parent's opens a child's");
+    // the same count of wrong tries as everywhere
+    for _ in 0..4 {
+        assert_eq!(f.open_backup(t, Some("0000"), h.at(700)), Err("family:wrong:0".into()));
+    }
+    assert_eq!(f.open_backup(t, Some("0000"), h.at(700)), Err("family:wrong:30".into()));
+    assert_eq!(f.open_backup(t, Some("1234"), h.at(700)), Err("family:wait:30".into()));
+    assert_eq!(f.switch(DEFAULT_ID, Some("1234"), NOON, h.at(700)), Err("family:wait:30".into()));
+    // locked: the way in closes with it
+    assert_eq!(f.open_backup(Some(&kids), Some("1234"), h.at(800)), Ok(()));
+    assert!(f.relock() && f.open_backup(Some(&kids), None, h.at(800)).is_err());
+
+    // in its own profile too: the list of games may be hidden there
+    assert!(h.open_as(DEFAULT_ID).open_backup(t, None, h.clock).is_err());
+    // a profile that is gone and PINs that were reset keep nobody from the data
+    profiles::delete(&h.dir, &h.kid).unwrap();
+    let f = h.open();
+    assert_eq!(f.open_backup(Some(&kids), None, h.clock), Ok(()));
+    std::fs::remove_file(h.dir.join("pins.json")).unwrap();
+    assert_eq!(h.open().open_backup(t, None, h.clock), Ok(()));
 }
 
 #[test]
