@@ -218,21 +218,23 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 
 | `cached` | what comes | what it costs |
 |---|---|---|
-| left out | everything in one answer, `regions` too; `pending` is empty. For a page that does not know the other two | up to nine calls to Steam, and the slowest shop |
+| left out | everything in one answer, `regions` too; `pending` is empty. Nothing in the UI asks it | up to nine calls to Steam, and the slowest shop |
 | `true` | what is on disk, however old (`price.stale`, `price.fetchedAt`). Without a page on disk: `title` as handed over, `steam`, `best`, `info` are `null` | no request, a few ms; "recently viewed", wishlist and price history stay as they are |
 | `false` | the full answer but `regions` (always empty) | up to four calls to Steam; three seconds at most for GOG, Epic and plati.ru |
 
-`pending` names the shops (`steam`, `gog`, `epic`, `plati`) whose answer is not in the page: their rows say "comparing" instead of "no data" (whatever
+`pending` names the shops (`steam`, `gog`, `epic`, `plati`) whose answer is not in the page: one row "comparing" stands for them instead of "no data" (whatever
 `plati.note` and `official[].note` say), and `best` is only the best so far. The page asks in this order:
 
-1. At once, without a question: the tile it was opened from (`title`, `image`, `hero`, `price` or `priceNow`, `free`, `ownership`, `inWishlist`).
+1. At once, without a question: the tile it was opened from (`title`, `image`, `hero`, `price` or `priceNow`, `ownership`, `inWishlist`; `tilePage` in `ui/js/storeoffers.js`). A tile
+   without `ownership` or `inWishlist` is not enough for a page.
 2. `shop_page {key, title, lang, cached: true}` and `shop_page {key, title, lang, cached: false}` together. The first is painted only while the second is not
-   there; the second replaces it, the focus stays on the row with the same key (`best`, `steam`, `gog`, `epic`, `plati:<url>`, `regions`). `shopPage` in
-   `ui/api.js` leaves `cached` out when it is false: it has to hand over `false` as well.
+   there; the second replaces it, the focus stays on the row with the same key (`steam`, `gog`, `epic`, `plati:<url>`, `fold`, `target`, `req`). The row "comparing" stands on
+   top while plati.ru is pending (mostly the cheapest) and below the prices for the other shops, so an answer takes the place that waited for it. What was changed by hand meanwhile
+   (wishlist, target price, not interested) wins over an answer asked for before.
 3. With `pending` in the second answer: on `shop-changed {what: "page", key}` once more with `cached: true`. What is `pending` in that answer did not answer
    and is shown as "no data"; it is not asked for again until the page is opened anew. The event may come before the second answer is painted: remember it.
-4. `shop_page_regions {key}` when the folded row opens, once per page. The row is there for every `steam:` game that is not owned while
-   `settings.active.steam` is on; it says "comparing" until the answer is there and "no data" for an empty one.
+
+The page shows no prices of other regions any more, so nothing asks `shop_page_regions`; the command stays for a screen that wants them, once per opened page.
 
 A page asked again after a purchase (`onBought`) uses `cached: false`. `shop-changed` with `page` or `rates` needs no `shop_home`; on `rates` the page drops
 `state.shopRates` and asks `shop_rates`, which waits two seconds at most.
