@@ -3,6 +3,7 @@
 //! Pure: no network, no files, no operating system. It would rather say "not sure" than promise something: a yes needs every part the
 //! text asks for to be understood and at least as good, a no needs a clear distance. Nothing here speaks about frames per second.
 
+pub mod anticheat;
 pub mod cpu;
 pub mod gpu;
 pub mod rank;

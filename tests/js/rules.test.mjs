@@ -1,7 +1,7 @@
 // The rating rule of the library filter and of smart collections. Run: npm test (node only, no browser).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matcher, rulesOf, splitRules } from '../../crates/hex-app/ui/js/rules.js';
+import { matcher, rulesOf, needsData, splitRules } from '../../crates/hex-app/ui/js/rules.js';
 
 const games = [{ id: 'a', title: 'A', rating: 5 }, { id: 'b', title: 'B', rating: 3 }, { id: 'c', title: 'C', rating: null }, { id: 'd', title: 'D' }];
 const ids = (rules) => games.filter(matcher(rules, { genres: {}, hours: {}, now: 0 })).map((g) => g.id).join('');
@@ -25,4 +25,14 @@ test('a rating rule of a later version is kept and ignored', () => {
   assert.equal(ids(rules), 'abcd');
   assert.deepEqual(splitRules(rules), { known: {}, unknown: rules });
   assert.deepEqual(rulesOf({ text: '', rating: { min: 5 } }), { rating: { min: 5 } });
+});
+
+test('good for: only what is known to fit; an unknown game is left out, and an unknown value is no rule', () => {
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }], goodFor = { a: { pad: true, sofa: false }, b: { pad: false } };
+  const hits = (v) => list.filter(matcher({ goodFor: v }, { genres: {}, hours: {}, goodFor, now: 0 })).map((g) => g.id).join('');
+  assert.equal(hits('pad'), 'a');
+  assert.equal(hits('sofa'), '');
+  assert.deepEqual(rulesOf({ goodFor: 'pad' }), { goodFor: 'pad' });
+  assert.deepEqual(rulesOf({ goodFor: 'constructor' }), {});
+  assert.equal(needsData({ goodFor: 'lang' }), true);
 });

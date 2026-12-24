@@ -83,6 +83,7 @@ export function mountLibrary(root) {
       selN.textContent = n ? t('sel.n', { n: countText(n) }) : t('sel.pick');
       selAll.textContent = t(n && n === choosable().length ? 'sel.clear' : 'sel.all');
     }
+    fitChip();
     vg.redecorate();
   }
 
@@ -148,16 +149,26 @@ export function mountLibrary(root) {
     const h1 = document.querySelector('#topbar .heading');
     if (h1) h1.textContent = open || t('lib.title');   // an open collection names the screen: the chip is too narrow for it
     const n = filterCount();
-    chipT.textContent = open && n === 1 ? t('lf.collection') : filterSummary();   // the heading already has the name
+    chipWhole = open && n === 1 ? t('lf.collection') : null;   // the heading already has the name
     filtN.textContent = String(n);
     filtN.hidden = !n;
     dropReset.hidden = !n;
     fitChip();
   }
-  /** With large text there may be room for a few letters only: then the chip is just its ×, the number beside it says the rest. */
+  let chipWhole = null;
+  const cut = () => chipT.scrollWidth > chipT.clientWidth + 1 || normal[1].scrollWidth > normal[1].clientWidth + 1;
+  /** The most entries that fit; false when even one does not. */
+  function fillChip() {
+    for (let most = chipWhole ? 1 : 3; most; most--) {
+      chipT.textContent = chipWhole || filterSummary(most);
+      if (!cut()) return true;
+    }
+    return false;
+  }
+  /** No word of the chip is cut: first it names fewer filters, then the buttons get a line of their own. Only a name longer than that line ends in dots. */
   function fitChip() {
-    dropReset.classList.remove('bare');
-    if (!dropReset.hidden && chipT.clientWidth < chipT.scrollWidth * 0.75) dropReset.classList.add('bare');
+    head.classList.remove('two');
+    if (!fillChip()) { head.classList.add('two'); fillChip(); }
   }
 
   function focusIndex(i, scrollTo = true) {
@@ -210,7 +221,7 @@ export function mountLibrary(root) {
   function catchUp() { if (stale) { const top = staleTop; stale = staleTop = false; rebuild(top); } }
   subscribe((keys) => {
     const view = keys.has('segment') || keys.has('sort') || keys.has('launcher') || keys.has('libFilter');
-    if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours')) && filterNeedsData())) {
+    if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours') || keys.has('goodFor')) && filterNeedsData())) {
       paintHead(); stale = true; staleTop ||= view;
       if (state.screen === 'library') catchUp();
     }

@@ -4,13 +4,13 @@
 use crate::error::{PlatformError, Result};
 use crate::linux::{steam_client, steam_running_app};
 use crate::steam::{vdf_file, SteamClient};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 pub struct LinuxSteam;
 
-fn real(root: &Path) -> std::path::PathBuf {
+fn real(root: &Path) -> PathBuf {
     std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
 }
 
@@ -53,6 +53,10 @@ impl SteamClient for LinuxSteam {
     }
     fn start(&self, root: &Path, silent: bool) -> Result<()> {
         run(&real(root), silent.then_some("-silent"))
+    }
+    fn compat_folders(&self, root: &Path) -> Option<Vec<PathBuf>> {
+        const TOOLS: &str = "compatibilitytools.d";
+        Some([root, Path::new("/usr/share/steam"), Path::new("/usr/local/share/steam")].map(|d| d.join(TOOLS)).into())
     }
     fn active_user(&self, root: &Path) -> u32 {
         vdf_file::read(root).active_user

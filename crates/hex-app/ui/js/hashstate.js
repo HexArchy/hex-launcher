@@ -4,7 +4,8 @@
 // #settings/profiles&kidparent, #home/0&child, #home/0&locked, #library/all&hidlock, #kidgames&kidparent: PINs and child profiles (flags in mockfamily.js)
 // #settings/phone&phon: Hex on the phone (flags in mockphone.js)
 // #stats&year=2026[-11][&yp=<page>]: "Your year in games" (flags in mockyear.js).
-// #storepage/<key>, #page/<id of a game that is not installed>&info: "will it run here" with &lowram, lowdisk, lowgpu, newgpu, oddgpu, crossover, proton, deck, nohw (mockshop.js)
+// #storepage/<key>, #page/<id of a game that is not installed>&info: "will it run here" with &lowram, lowdisk, lowgpu, newgpu, oddgpu, crossover, proton, deck, nohw, anticheat (with proton or deck; anticheatall) (mockshop.js)
+// #page/<index>&manage&ptn: a Windows game on Linux with its Proton version (ptnhost: Game Mode, ptnnone: no saves found, ptnfail: they cannot be copied, ptngone: the chosen version is gone; mockgoodfor.js)
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: system[=output|sleep|restart|shutdown] (the system menu over any screen; gamerun: with a game running), rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
@@ -12,7 +13,7 @@ import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
 import { tileRowU } from './views/vgrid.js';
 import { openFilters } from './parts/filtersheet.js';
-import { openLibraryFilters, loadGenres } from './libfilter.js';
+import { openLibraryFilters, loadGenres, loadGoodFor } from './libfilter.js';
 import { openStats } from './views/stats.js';
 import { openMedia } from './media.js';
 import { openWhatPlay } from './views/whatplay.js';
@@ -83,9 +84,9 @@ export function applyHash() {
     const list = libraryGames();
     const g = list[+b || 0];
     set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index: the library picks the first tile itself
-    const lf = { system: flag('lfp') || null, genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
+    const lf = { goodFor: flag('lfgood') || null, system: flag('lfp') || null, genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
     if (flag('lfsmart') != null) loadGenres().then(() => { const s = state.smart[+flag('lfsmart') || 0]; if (s) set({ libFilter: { ...state.libFilter, smart: s.id }, libFocusId: null }); });   // &lfsmart=<n>: the n-th smart collection
-    if (lf.system || lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null }));
+    if (lf.goodFor || lf.system || lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null })).then(() => loadGoodFor());   // &lfgood=pad|sofa|online|lang
     if (flag('pick') != null) setTimeout(() => set({ sel: new Set(libraryGames().slice(0, +flag('pick') || 0).map((x) => x.id)) }), 600);   // &pick=3: choosing games, the first three marked
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // &sheet
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage

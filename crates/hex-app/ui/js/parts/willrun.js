@@ -12,13 +12,16 @@ export const fitTitle = () => t(onMac() ? 'fit.titleMac' : 'fit.title');
 
 /** The sentence, only when it warns: before installing. Too little space is no reason (the choice of a drive shows it), a Windows game on
  * a Mac without good reports is one. */
-export const fitWarning = (fit) => (fit.wont || (fit.via === 'crossover' && TIER[fit.tier] !== 'good') ? fitText(fit) : null);
+export const fitWarning = (fit) => (fit.wont || (fit.via === 'crossover' && TIER[fit.tier] !== 'good') || (fit.antiCheat && !lacks(fit)) ? fitText(fit) : null);
+const lacks = (fit) => !!fit.verdict && fit.verdict.level === 'no' && fit.verdict.parts[0] !== 'disk';
 
 /** One sentence for the answer of `shop_hardware`. */
 export function fitText(fit) {
   const v = fit.verdict, mac = onMac();
   const say = (key, more) => t('fit.' + key, { pc: t(mac ? 'fit.pcMac' : 'fit.pc'), ...more });
   const part = v && v.parts[0], many = v && v.parts.length > 1;
+  // Linux: a game kept out by its anti-cheat. That nothing starts says more than a weak part, a closed online game less
+  if (fit.antiCheat && (fit.antiCheat === 'all' || !lacks(fit))) return say('anti.' + (fit.deck ? 'deck' : fit.antiCheat));
   if (v && v.level === 'no') {
     if (part === 'system') return say(mac ? 'no.systemMac' : 'no.system', { need: mac ? macVersion(v.need) : v.need, have: mac ? macVersion(v.have) : v.have });
     return say('no.' + part, v.need != null ? { need: gb(v.need), have: gb(v.have) } : {});
@@ -45,6 +48,8 @@ export function fitDetails(fit) {
     return h('p', null, h('span', null, l.slice(0, at).replace(/\s*\*$/, '')), niceReq(l.slice(at + 1)));
   })) : null);
   const cols = [col('fit.min', fit.text.min), col('fit.rec', fit.text.rec)].filter(Boolean);
+  const at = fit.antiCheat && fit.antiCheatAt && new Date(fit.antiCheatAt + 'T12:00:00Z');
+  if (at) cols.push(h('p', { class: 'fitsrc' }, t('fit.antiSrc', { d: at.toLocaleDateString(locale(), { month: 'long', year: 'numeric' }) })));
   return cols.length ? h('div', { class: 'fitcols' }, cols) : null;
 }
 

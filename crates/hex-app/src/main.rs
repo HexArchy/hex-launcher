@@ -28,6 +28,7 @@ mod folderscan;
 mod friends;
 mod gamehelp;
 mod gamelookup;
+mod goodfor;
 mod haptics;
 mod hardware;
 mod images;
@@ -47,6 +48,7 @@ mod platform;
 mod prepare;
 mod profiles;
 mod prompts;
+mod proton;
 mod riotinfo;
 mod saves;
 mod scrub;
@@ -590,6 +592,7 @@ fn main() {
             copies::separate_copy,
             copies::join_games,
             details::library_genres,
+            goodfor::library_good_for,
             details::library_platforms,
             macpads::mac_pads,
             details::warm_genres,
@@ -716,6 +719,9 @@ fn main() {
             gamehelp::help_open,
             details::get_store_size,
             details::open_external,
+            proton::proton_info,
+            proton::proton_set,
+            proton::proton_open,
             launchopts::get_launch_options,
             launchopts::set_launch_options,
             launchopts::game_verify,
