@@ -234,6 +234,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ask-input { height: calc(100 * var(--u)); padding: 0 calc(36 * var(--u)); border-radius: calc(26 * var(--u)); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: calc(34 * var(--ut)); outline: none; }
 .ask-input.area { height: auto; padding: calc(24 * var(--u)) calc(36 * var(--u)); line-height: 1.4; resize: none; }
 .ask-input.focus, .ask-input:focus { border-color: #fff; background: rgba(255, 255, 255, .14); }
+.ask-box .ask-word { min-height: 1.4em; margin-top: calc(-8 * var(--u)); }
 .ask-box.wide { width: calc(1900 * var(--u)); }
 .ask-text { height: calc(860 * var(--u)); font-weight: 400; overflow: auto; padding: calc(28 * var(--u)) calc(36 * var(--u)); border-radius: calc(26 * var(--u)); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(0, 0, 0, .3);
   color: #e6e7ea; font-size: calc(26 * var(--ut)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; -webkit-user-select: text; user-select: text; }

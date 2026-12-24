@@ -2,7 +2,7 @@
 
 Guide for people and coding agents working in this repository. `CLAUDE.md` points here. When a command, path or rule below stops being true, fix it in the same change.
 
-Hex Launcher is a console-style game launcher. Rust workspace + Tauri 2, the UI is plain HTML/CSS/ES modules with no bundler. Windows first; macOS and Linux build from the same code. UI text in Russian and English.
+Hex Launcher is a console-style game launcher. Rust workspace + Tauri 2, the UI is plain HTML/CSS/ES modules with no bundler. Windows first; macOS and Linux build from the same code. UI text is written in Russian and English; ten more languages are translated from these.
 
 ## Map
 
@@ -38,10 +38,12 @@ cargo test --workspace
 npm install --no-save && npx eslint .     # JS lint; node is used only for this and the site helpers
 node tools/phone-page.mjs                 # the phone page in a headless browser against the real server on 127.0.0.1 (not in CI)
 node tools/site/check-demo.mjs            # a new command in ui/api.js needs an answer (or a place in HIDDEN) in site/demo/mock.js
+node tools/walk.mjs --routes=<route>      # and tools/a11y.mjs, tools/legible.mjs: a screen in headless Edge on its mocks (docs/ui-rules.md)
+node tools/data.mjs                       # how old the lists of others are that Hex carries; --renew before a release (docs/will-it-run.md)
 cargo run -p hex-e2e -- --build           # UI end-to-end tests (Windows; see docs/testing.md)
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of the above plus `cargo deny` and `cargo audit`. Releases are built by `.github/workflows/release.yml` from a `v*` tag; do not run `tools/release.ps1`.
+CI (`.github/workflows/ci.yml`) runs the checks above (the walk and a11y on a short list, when the UI changed) plus `cargo deny` and `cargo audit`. Releases are built by `.github/workflows/release.yml` from a `v*` tag; do not run `tools/release.ps1`.
 
 ## Seeing the UI
 

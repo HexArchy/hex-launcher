@@ -554,6 +554,23 @@ pub fn unnamed_chip(card: &mut Card, cpu: &str) {
 mod tests {
     use super::*;
 
+    /// `tools/data.mjs` renews the list. Fails for a card Hex can make nothing of: give it a row, or name it here. The ones that are only newer than the table are printed.
+    #[test]
+    fn every_card_on_the_list_is_understood() {
+        let list = include_str!("../../tests/fixtures/cards.txt");
+        let names: Vec<&str> = list.lines().filter(|l| !l.starts_with('#')).collect();
+        assert!(names.len() > 200, "{}", names.len());
+        let of = |maker| names.iter().filter(|n| n.starts_with(maker)).count();
+        assert!(of("NVIDIA ") > 150 && of("AMD ") > 20 && of("Intel ") > 10);
+        // no place in the table yet: Hex says nothing about them
+        const LEFT_OUT: [&str; 1] = ["AMD Radeon RX 7500"];
+        let unknown: Vec<_> = names.iter().filter(|n| own(n).is_none() && !LEFT_OUT.contains(n)).collect();
+        assert!(unknown.is_empty(), "neither in the table nor newer: {unknown:#?}");
+        for n in names.iter().filter(|n| newer(n).is_some()) {
+            println!("newer than the table: {n}");
+        }
+    }
+
     fn at(s: &str) -> Vec<(u16, u16)> {
         cards(&plain(s)).0.iter().map(|c| (c.rank.lo, c.rank.hi)).collect()
     }

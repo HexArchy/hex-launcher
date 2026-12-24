@@ -1,5 +1,5 @@
 //! Games whose anti-cheat blocks them under Proton, from a community list that is part of Hex (`anticheat.txt`, made by
-//! `tools/anticheat.mjs`; source and licence are named in it). Nothing is fetched.
+//! `tools/data.mjs`; source and licence are named in it). Nothing is fetched.
 //!
 //! A list ages, so it speaks only when it is sure: not when it is old itself, not against Valve, who tried the game on a Deck, and for a
 //! game that merely "does not work" only when the entry is recent or the reports of the players agree.

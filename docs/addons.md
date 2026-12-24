@@ -88,7 +88,7 @@ Everything it does except `test` can also be done inside Hex, in Settings > Conn
    hex-addon pack addon --out docs
    ```
 
-   In `docs` are now the package, its `.sha256` and `update.json`.
+   It is tested once more first, as above; if that fails, nothing is packed. In `docs` are now the package, its `.sha256` and `update.json`.
 
 7. **Publish.** Make a public repository called `hello` on GitHub, and then:
 
@@ -136,7 +136,7 @@ jobs:
           node-version: 22
       # whoever can change this tool gets your key: add --rev <commit> to build exactly the one you looked at
       - run: cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
-      # only this step sees the key, and nothing of the add-on has run before it
+      # only this step sees the key, and nothing of the add-on has run before it. Beside this key pack does not test
       - run: hex-addon pack addon --out site
         env:
           HEX_ADDON_KEY: ${{ secrets.HEX_ADDON_KEY }}
@@ -971,7 +971,7 @@ The same rules as in Hex: it is the same code. `hex-addon --help` lists all of i
 | `test <folder> [--lang <language>] [--web <answers.json>]` | runs it in the sandbox script of Hex (Node.js 22 or newer), see below |
 | `key new`, `key show` | your key; its public part and short form |
 | `key handover <folder> --to <public key>` | see [Another key](#another-key) |
-| `pack <folder> [--out <folder>] [--unsigned]` | package, `.sha256` and update file, by default into `<folder>-release` |
+| `pack <folder> [--out <folder>] [--unsigned] [--web <answers.json>] [--no-test]` | tests it, then makes package, `.sha256` and update file, by default in `<folder>-release` |
 | `sign <file.hexaddon>` | signs a finished package |
 | `verify <file or folder>` | whose it is, and whether every file is as it was signed |
 | `catalog check`, `catalog stop`, `catalog sign` | for whoever runs a catalogue |
@@ -988,7 +988,9 @@ page answers `{}`, so by itself it tries only "nothing found". Give it answers o
 ```
 
 `null` is a site that does not answer. An add-on with a `net:` permission is asked a second time without any network; if it fails then, that is a warning.
-`check` reads the script as text only: a mistake in the JavaScript itself is found by `test`, with its line. So run `test` before `pack`.
+`check` reads the script as text only: a mistake in the JavaScript itself is found by `test`, with its line. So `pack` runs `test` first when the add-on has
+a script, and packs nothing when it fails; `--no-test` leaves it out. Without Node.js it says so and packs. With the key in `HEX_ADDON_KEY` it runs
+nothing of the add-on, because that code could read the key: give `test` a step of its own, as in the workflow above.
 
 ## Planned
 

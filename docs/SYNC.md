@@ -14,7 +14,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | Which copies are one game, split or joined, and which copy starts | travels | yes | |
 | Home: `homeRows`, `homePins` | travels | yes | a pinned game this PC does not know is not shown, and stays pinned |
 | Look: `theme`, `accent`, `reduceMotion`, `idleScreen`, `idleShots`, `idleFavs`, `sort` | travels | yes | |
-| Controller: `vibration`, `uiSounds`, `padConfirm`, `padDeadZone`, `padMouse`, `padMouseHint`, `lightBar` | travels | yes | |
+| Controller: `vibration`, `uiSounds`, `padConfirm`, `padDeadZone`, `padMouse`, `padMouseSpeed`, `padMouseHint`, `lightBar` | travels | yes | |
 | `rescanOnStart`, `downloadArt`, `artByTitle` | travels | yes | a PC that joins with pictures from the net switched off keeps that, and the others follow |
 | `notifyUpdates` | travels | yes | |
 | Wishlist, target prices, "not interested", store settings | travels | yes | the region only once it was changed by hand; price history stays |
@@ -89,7 +89,7 @@ Hex looks every 10 seconds, but runs at most every 30: a change is written after
 
 ## Game saves
 
-Off by default. On for one game (Manage game, Saves) or for every game it is safe for (Settings, Sync between PCs). The wish: stop on one PC, press Play on the other, go on.
+Off by default. On for one game (Manage game, Saves) or for every game it is safe for (Settings, Data and backup, Sync between PCs). The wish: stop on one PC, press Play on the other, go on.
 The engine is `hex-store/src/saves/travel` (no Tauri, tested with pairs of made-up PCs), the app side `hex-app/src/saves/travel.rs`, the cards `ui/js/savesgate.js`. Losing a save is the worst thing Hex can do, so everything below prefers a question to a guess.
 
 ### Words

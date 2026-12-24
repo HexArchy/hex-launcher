@@ -432,8 +432,8 @@ export function mountSettings(root) {
       const pm = data.padMouse;
       if (pm && pm.usable) {
         // macOS: on only with the system's permission; the row asks for it
-        rows.push({ key: 'mouse', kind: 'toggle', label: t('ctl.mouse'), desc: t(pm.allowed ? 'ctl.mouseHint' : 'ctl.mouseAsk'), on: s.padMouse && pm.allowed,
-          run: async () => { if (!pm.allowed) { await patchSettings({ padMouse: true }); await api.padMouseAsk(); } else await patchSettings({ padMouse: !s.padMouse }); data.padMouse = await askPadMouse(); render(); } });
+        rows.push(choice('mouse', 'ctl.mouse', pm.allowed ? 'ctl.mouseHint' : 'ctl.mouseAsk', s.padMouse && pm.allowed ? s.padMouseSpeed || 'standard' : 'off', ['off', 'slow', 'standard', 'fast'], (x) => t('ctl.m.' + x),
+          async (x) => { await patchSettings(x === 'off' ? { padMouse: false } : { padMouse: true, padMouseSpeed: x }); if (x !== 'off' && !pm.allowed) await api.padMouseAsk(); data.padMouse = await askPadMouse(); render(); }));
       }
       if (feature('haptics')) rows.push(choice('vib', 'set.g.vib', 'set.g.vibHint', v, ['off', 'soft', 'normal', 'strong'], (x) => t('set.g.v.' + x), (x) => { patchSettings({ vibration: x }).then(() => { if (x !== 'off') buzz('preview', true); }); }));
       rows.push({ key: 'sounds', kind: 'toggle', label: t('snd.row'), desc: t('snd.hint'), on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } });

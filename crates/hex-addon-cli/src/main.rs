@@ -22,8 +22,9 @@ const HELP: &str = "hex-addon: make, check, sign and pack add-ons for Hex Launch
         the public key and its short form
   hex-addon key handover <folder> --to <public key> [--key <old key file>]
         from now on this add-on is signed with another key
-  hex-addon pack <folder> [--out <folder>] [--key <file>] [--unsigned]
-        the signed .hexaddon file, its .sha256 and the update file, ready to be put on the web
+  hex-addon pack <folder> [--out <folder>] [--key <file>] [--unsigned] [--web <answers.json>] [--no-test]
+        the signed .hexaddon file, its .sha256 and the update file, ready to be put on the web. An add-on with a script is
+        tested first and not packed when that fails; --no-test leaves it out. With the key in HEX_ADDON_KEY nothing is run
   hex-addon sign <file.hexaddon> [--key <file>]
         sign a package that exists already
   hex-addon verify <file.hexaddon | folder>
@@ -51,7 +52,7 @@ impl Args {
         let mut a = Args { words: Vec::new(), options: Vec::new() };
         while let Some(x) = it.next() {
             match x.strip_prefix("--") {
-                Some(name @ ("unsigned" | "help" | "theme")) => a.options.push((name.into(), None)),
+                Some(name @ ("unsigned" | "help" | "theme" | "no-test")) => a.options.push((name.into(), None)),
                 Some(name) => a.options.push((name.into(), Some(it.next().ok_or(format!("--{name} needs a value"))?))),
                 None => a.words.push(x),
             }
@@ -107,7 +108,7 @@ fn run(a: &Args) -> Result<bool, String> {
             Ok(true)
         }
         ["key", "handover", dir] => a.only(3, &["key", "to"]).and_then(|()| handover(Path::new(dir), a)),
-        ["pack", dir] => a.only(2, &["key", "out", "unsigned"]).and_then(|()| pack(Path::new(dir), a)),
+        ["pack", dir] => a.only(2, &["key", "out", "unsigned", "web", "no-test"]).and_then(|()| pack(Path::new(dir), a)),
         ["sign", file] => a.only(2, &["key"]).and_then(|()| resign(Path::new(file), a)),
         ["verify", what] => a.only(2, &[]).and_then(|()| verify(Path::new(what))),
         ["catalog", "check", file] => a.only(3, &[]).and_then(|()| catalog(Path::new(file)).map(|_| true)),
@@ -138,6 +139,12 @@ fn help(words: &[&str]) -> String {
 
 // ---------------------------------------------------------------- keys
 
+const KEY_VARIABLE: &str = "HEX_ADDON_KEY";
+
+fn key_in_variable() -> Option<String> {
+    std::env::var(KEY_VARIABLE).ok().filter(|t| !t.trim().is_empty())
+}
+
 fn default_key() -> Result<PathBuf, String> {
     let home = hex_platform::Platform::shared().paths().home_dir().ok_or("no home folder: name the key file with --key")?;
     Ok(author::key_file(&home))
@@ -149,8 +156,8 @@ fn key_path(a: &Args) -> Result<PathBuf, String> {
 
 fn find_key(a: &Args) -> Result<Option<AuthorKey>, String> {
     if a.get("key").is_none() {
-        if let Some(text) = std::env::var("HEX_ADDON_KEY").ok().filter(|t| !t.trim().is_empty()) {
-            return AuthorKey::parse(&text).map(Some).map_err(|e| format!("HEX_ADDON_KEY: {e}"));
+        if let Some(text) = key_in_variable() {
+            return AuthorKey::parse(&text).map(Some).map_err(|e| format!("{KEY_VARIABLE}: {e}"));
         }
         if !default_key().is_ok_and(|f| f.exists()) {
             return Ok(None);
@@ -237,29 +244,83 @@ const RUNNER: [(&str, &str); 4] = [
     ("run.mjs", include_str!("run.mjs")),
 ];
 
+/// What became of a run in the sandbox.
+enum Ran {
+    Well,
+    Badly,
+    /// The program `node` is not there, or does not start.
+    NoNode(String),
+}
+
 fn test(dir: &Path, a: &Args) -> Result<bool, String> {
     let lang = a.get("lang").unwrap_or("en");
     if !hex_addons::texts::LANGS.contains(&lang) {
         return Err(format!("--lang is one of {}", hex_addons::texts::LANGS.join(", ")));
     }
-    let web = a.get("web").map(|f| std::fs::canonicalize(f).map_err(|e| format!("{f}: {e}"))).transpose()?;
+    let web = web_file(a)?;
     if !check(dir, false) {
         println!("Repair this first.");
         return Ok(false);
     }
+    match run_node(dir, lang, web)? {
+        Ran::Well => {
+            println!("It answers everything it promises.");
+            Ok(true)
+        }
+        Ran::Badly => {
+            println!("Something is wrong, see above.");
+            Ok(false)
+        }
+        Ran::NoNode(e) => Err(format!("Node.js did not start ({e}). Install it from https://nodejs.org, or look at the Log in Hex instead")),
+    }
+}
+
+fn web_file(a: &Args) -> Result<Option<PathBuf>, String> {
+    a.get("web").map(|f| std::fs::canonicalize(f).map_err(|e| format!("{f}: {e}"))).transpose()
+}
+
+fn run_node(dir: &Path, lang: &str, web: Option<PathBuf>) -> Result<Ran, String> {
     let dir = std::fs::canonicalize(dir).map_err(|e| e.to_string())?;
     let tmp = std::env::temp_dir().join(format!("hex-addon-test-{}", std::process::id()));
     // a folder that is there already is somebody else's: what is in it would run
     std::fs::create_dir(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    let done = RUNNER.iter().try_for_each(|(name, text)| std::fs::write(tmp.join(name), text)).map_err(|e| e.to_string()).and_then(|()| {
+    let done = RUNNER.iter().try_for_each(|(name, text)| std::fs::write(tmp.join(name), text)).map_err(|e| e.to_string()).map(|()| {
         let mut c = std::process::Command::new("node");
         c.arg("run.mjs").arg(dir).arg(lang).arg(web.map(|w| shown(&w)).unwrap_or_default()).current_dir(&tmp).env("HEX_FRAME", tmp.join("frame.js"));
-        c.status().map_err(|e| format!("Node.js did not start ({e}). Install it from https://nodejs.org, or look at the Log in Hex instead"))
+        c.env_remove(KEY_VARIABLE); // the add-on's code runs there
+        c.status()
     });
     let _ = std::fs::remove_dir_all(&tmp);
-    let ok = done?.success();
-    println!("{}", if ok { "It answers everything it promises." } else { "Something is wrong, see above." });
-    Ok(ok)
+    Ok(match done? {
+        Ok(s) if s.success() => Ran::Well,
+        Ok(_) => Ran::Badly,
+        Err(e) => Ran::NoNode(e.to_string()),
+    })
+}
+
+/// The run before packing. False: it went wrong, and nothing is to be packed.
+fn tested(dir: &Path, a: &Args) -> Result<bool, String> {
+    let web = web_file(a)?;
+    if a.has("no-test") || package::read_source(dir).map_err(|e| e.to_string())?.manifest.entry.is_none() {
+        return Ok(true);
+    }
+    // on a build server only the step that signs may see the key: code of the add-on must not run beside it
+    if a.get("key").is_none() && !a.has("unsigned") && key_in_variable().is_some() {
+        println!("Not tested: the key is in {KEY_VARIABLE}, and the add-on's code must not run next to it. Run \"hex-addon test\" in a step of its own.");
+        return Ok(true);
+    }
+    println!("Testing it first (--no-test leaves this out):");
+    match run_node(dir, "en", web)? {
+        Ran::Well => Ok(true),
+        Ran::Badly => {
+            println!("Nothing was packed: repair this first, or pack with --no-test.");
+            Ok(false)
+        }
+        Ran::NoNode(_) => {
+            println!("Not tested: that needs Node.js 22 or newer from https://nodejs.org.");
+            Ok(true)
+        }
+    }
 }
 
 fn pack(dir: &Path, a: &Args) -> Result<bool, String> {
@@ -275,6 +336,9 @@ fn pack(dir: &Path, a: &Args) -> Result<bool, String> {
         );
     }
     let p = author::pack_folder(dir, key.as_ref())?;
+    if !tested(dir, a)? {
+        return Ok(false);
+    }
     let out = a.get("out").map_or_else(|| author::release_folder(dir), |o| Ok(PathBuf::from(o)))?;
     for f in p.write(&out)? {
         println!("{}", shown(&f));

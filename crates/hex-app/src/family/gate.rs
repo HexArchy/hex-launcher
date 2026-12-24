@@ -554,6 +554,7 @@ mod tests {
             "rescanOnStart",
             "bigScreenOnPad",
             "padMouse",
+            "padMouseSpeed",
             "new",
         ] {
             assert!(child("set_settings", &json!({ "settings": { "theme": "black", k: true } }), &games()).is_err(), "{k}");
