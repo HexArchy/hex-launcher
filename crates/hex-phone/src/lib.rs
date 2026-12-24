@@ -46,6 +46,18 @@ pub struct GameCard {
     pub note: String,
 }
 
+/// A page of the web the user chose on the TV ("Guides and maps"). The phone shows it as a link and never opens it by itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Link {
+    /// Another number for every link.
+    pub n: u64,
+    /// What it is, a word the page has a text for.
+    pub what: String,
+    /// The game.
+    pub title: String,
+    pub url: String,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Volume {
     pub level: u8,
@@ -71,6 +83,7 @@ pub trait Backend: Send + Sync {
     fn game(&self, id: &str) -> Option<GameCard>;
     /// (MIME type, picture)
     fn picture(&self, id: &str, wide: bool) -> Option<(&'static str, Vec<u8>)>;
+    fn link(&self) -> Option<Link>;
     fn volume(&self) -> Option<Volume>;
     fn power(&self) -> PowerCan;
 

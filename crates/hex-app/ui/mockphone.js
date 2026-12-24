@@ -1,17 +1,17 @@
 // Mock of the phone commands (same names / shapes as crates/hex-app/src/phone.rs).
-// Flags in the hash: #...&phon (on, two phones), &phqr (on, none yet: the code shows), &phpublic / &phnone / &phbusy (on, but not reachable), &phonepair (a phone comes in after a moment).
+// Flags in the hash: #...&phon (on, two phones), &phqr (on, none yet: the code shows), &phpublic / &phnone / &phbusy (on, but not reachable), &phonepair (a phone comes in after a moment), &phonehere (a phone has the page open).
 
 const H = location.hash;
 const flag = (f) => new RegExp('&' + f + '(&|=|$)').test(H);
 
 export function makePhoneCommands({ emit, NOW }) {
   const net = flag('phpublic') ? 'public' : flag('phnone') ? 'none' : flag('phbusy') ? 'busy' : 'on';
-  let enabled = net !== 'on' || flag('phon') || flag('phqr') || flag('phonepair');
+  let enabled = net !== 'on' || flag('phon') || flag('phqr') || flag('phonepair') || flag('phonehere');
   let code = null;
   let devices = flag('phon') ? [{ id: 'a1', name: 'iPhone', seen: NOW - 60, here: true }, { id: 'b2', name: 'Pixel 8', seen: NOW - 3 * 86400, here: false }] : [];
   const win = !/&(macos|linux|deck)/.test(H);
   const status = () => ({
-    enabled, active: false, net: enabled ? net : 'off', knowsPublic: win, networkSettings: win,
+    enabled, active: flag('phonehere'), net: enabled ? net : 'off', knowsPublic: win, networkSettings: win,
     ...(enabled ? { addresses: net === 'on' ? ['192.168.1.20:47815'] : [], code: code && { code, left: 170 }, devices, full: devices.length >= 8 } : {}),
   });
   if (flag('phonepair')) setTimeout(() => { code = null; devices = [{ id: 'c3', name: 'iPhone', seen: NOW, here: true }]; emit('phone-changed', { active: true, paired: 'iPhone' }); }, 2500);

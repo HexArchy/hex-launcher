@@ -62,6 +62,9 @@ pub struct Wishlist {
     /// The stored file could not be read: never written in this session.
     #[serde(skip)]
     pub read_only: bool,
+    /// There was no file, or a damaged one was replaced: what is missing was not removed by the user (see `share`).
+    #[serde(skip)]
+    pub doubtful: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,7 +99,10 @@ impl Wishlist {
             res = persist::read_json_lenient::<Wishlist>(path);
         }
         match res {
-            Ok((v, _)) => v.unwrap_or_default(),
+            Ok((v, warning)) => {
+                let doubtful = v.is_none() || warning.is_some();
+                Wishlist { doubtful, ..v.unwrap_or_default() }
+            }
             Err(_) => Wishlist { read_only: true, ..Default::default() },
         }
     }
@@ -403,7 +409,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("hex-shop-wl-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let p = d.join("wishlist.json");
-        assert_eq!(Wishlist::load(&p), Wishlist::default());
+        assert_eq!(Wishlist::load(&p), Wishlist { doubtful: true, ..Default::default() });
         let mut w = Wishlist::default();
         w.add("steam:1", "A", 3);
         w.record_price("steam:1", "RU", &Money::rub(7), 4);
@@ -413,7 +419,7 @@ mod tests {
         assert_eq!(Wishlist::load(&p), w);
         assert!(std::fs::read_to_string(&p).unwrap().contains("schemaVersion"));
         std::fs::write(&p, b"{broken").unwrap();
-        assert_eq!(Wishlist::load(&p), w, "damaged file is restored from the last good copy, never bricks the shop");
+        assert_eq!(Wishlist::load(&p), Wishlist { doubtful: true, ..w }, "damaged file is restored from the last good copy, never bricks the shop");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

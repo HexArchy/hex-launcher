@@ -16,7 +16,7 @@ export const ru = {
   'md.emptyHint': 'Снимки и записи Steam появятся здесь сами. Другие папки Hex не читает: среди снимков бывает личное', 'md.reveal': 'Показать в папке',
   'sv.registry': 'Часть сохранений эта игра держит в реестре Wine. Их Hex не копирует.',
   'pr.h.admin': 'Решаете только вы. Если окна разрешения не видно, оно под окном Hex: «Показать окно» свернёт Hex.',
-  'sync.rowHint': 'Библиотека Hex через вашу папку: Nextcloud, Syncthing, Dropbox, сетевой диск',
+  'sync.rowHint': 'Hex одинаковый на всех ваших ПК, через вашу папку: Nextcloud, Syncthing, Dropbox, сетевой диск',
 };
 export const en = {
   'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
@@ -35,5 +35,5 @@ export const en = {
   'md.emptyHint': 'Captures made with Steam show up here by themselves. Hex reads no other folders: some screenshots are private', 'md.reveal': 'Show in folder',
   'sv.registry': 'This game keeps some of its saves in the Wine registry. Hex does not back those up.',
   'pr.h.admin': 'Only you decide. If you cannot see the permission window, it is behind Hex: "Show the window" minimises Hex.',
-  'sync.rowHint': 'Your Hex library through your own folder: Nextcloud, Syncthing, Dropbox, a network drive',
+  'sync.rowHint': 'The same Hex on all your PCs, through your own folder: Nextcloud, Syncthing, Dropbox, a network drive',
 };

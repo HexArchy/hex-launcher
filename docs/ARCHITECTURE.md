@@ -119,6 +119,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
 | `get_game_news` | `{id}` | `{id, at, title, lead, blocks[], cut, url}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
+| `help_places` | `{id, lang}` | `{places: {kind, url, host, count, ru}[], partial}`: where a stuck player finds help for this game, best first, at most 6 (`hex_shop::guides`: Steam community guides, wiki, PCGamingWiki, Discord or site; Wikidata is CC0). Only what is known to exist; `partial`: a service did not answer. Asked for only when the user opens the list |
+| `help_open` | `{id, kind, achievement, to, lang}` | opens a place of the list just given, by its `kind`, or (`kind` null) a web search for the game or one achievement; `to`: `browser` or `phone` (rejects without a connected phone and for hidden games). The page never sends an address; it is checked in Rust again (`guides::allowed`) |
 | `game_updated_since` | `{id}` | when Steam updated the game after it was last played (from the local `appmanifest`, no network), else `null` |
 | `get_store_size` | `{id, lang}` | bytes or `null` |
 | `get_pcgw` | `{id}` | `{title, url, saves[], saveRows[{os, path}], cloud, hdr, ultrawide, controller, net}` or `null` (PCGamingWiki) |
@@ -229,7 +231,7 @@ Events (Tauri `listen`):
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
 Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
-`media-changed`, `trophies-changed`, `custom-drop`, `folder-scan`, `folder-drop`, `saves-changed`, `sync-changed`.
+`media-changed`, `trophies-changed`, `custom-drop`, `folder-scan`, `folder-drop`, `saves-changed`, `sync-changed`, `settings-changed`.
 
 `ui/api.js` is the only place that calls `window.__TAURI__`; everything else uses `api.*`, `onLibraryChanged`, `onGameState`, `imgUrl`.
 When `window.__TAURI__` is absent it uses `ui/mock.js` (same commands and shapes, 30 fake games, simulated play).
@@ -368,7 +370,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `restore-undo/`, `restore-replaced/`, `tmp/` | `undo.rs`, Playnite import |
 
 Files of other programs Hex changes: Steam `loginusers.vdf` (copy in `.vdf.bak`) and, on Linux and macOS, `registry.vdf`; Steam and Epic install records (see "Downloads");
-the streaming host's `apps.json` (copy in `.bak`) and `hex-launcher.png` beside it. In a folder the user chose: `Hex Launcher/{Sync,Backups,Sign-in}`.
+the streaming host's `apps.json` (copy in `.bak`) and `hex-launcher.png` beside it. In a folder the user chose: `Hex Launcher/{Sync,Pictures,Backups,Sign-in}`.
 
 Public store API (final): `Store::{open, paths, settings, set_settings, games, game, library, scan_errors, apply_scan, set_favorite, set_hidden,
 record_session, user_state_mut, save, is_image_allowed}`, `Paths`, `LaunchService::{new, play, run_untracked, is_active}`, `LaunchSink`,
@@ -850,11 +852,11 @@ refusal ends it. The answers live in the accounts cache until sign-out; a failur
 ## Names and pictures of the user
 `hex-store/src/useredits.rs`, commands in `hex-app/src/artedit.rs`, screen "Название и картинки" (`views/artedit.js`, overlay `artedit`, route `#library/<tab>/<n>&artedit`; mock `mockedit.js`, flags `edited`, `edfail=<code>`, `edcancel`).
 
-* **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
+* **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height, sha? }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
 * **Tile and copies**: an edit belongs to the tile and is kept on every copy, so another chosen copy, or a copy that leaves, changes nothing. A new copy with the same store title inherits it. Split: both halves keep the look, later edits are separate. Join: the game the join was started from decides, what it lacks comes from the other; undoing the join gives each its own back.
 * **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules; search and rules match the original too. A custom game has no store title, its name is the user's.
 * **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when no edit and no kept automatic backup names it any more (`backup::sweep_pictures`). Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
-* **Backup and sync**: a backup carries all of it (`looks`). Sync carries only the name of a game added by hand.
+* **Backup and sync**: a backup carries all of it (`looks`). So does sync; a picture is known by `sha` (SHA-256 of its file), which older records get at the first run.
 * Backgrounds chosen by older versions (`media.json`, `backdrops/`) move here at the first start.
 
 ## Game saves (backup and restore)
@@ -890,11 +892,11 @@ Rules that must stay true:
 `views/kidgames.js`. Its one place is Settings > Profiles; without a PIN and without a child profile nothing of it is seen or runs.
 
 * **What it is.** It keeps people out of the screen, not out of the files, and the page says so. Whoever can delete files of this Windows / macOS / Linux user can undo it.
-* **PIN.** 4 to 6 digits, argon2id with a random salt per PIN, in `pins.json`. After 5 wrong tries there is a wait (30 s, then longer, at most an hour) which a restart does not
-  shorten. A damaged file keeps the lock. The reset is deleting `pins.json` while Hex is closed: nothing else is lost, the rules of the children stay, and Settings > Profiles says
+* **PIN.** 4 to 6 digits, argon2id with a random salt per PIN, in `pins.json`. After 5 wrong tries there is a wait (30 s, then longer, at most 15 minutes) which a restart does not
+  shorten. A child's own PIN ends that count too, but only until 40 wrong tries have come together; then every wrong try waits until an adult's PIN is given. A damaged file keeps the lock. The reset is deleting `pins.json` while Hex is closed: nothing else is lost, the rules of the children stay, and Settings > Profiles says
   for a while that somebody did it.
 * **Where the PIN is asked**: at the start of Hex and on the way into the profile (`enter`), for hidden games (`hidden`), or both. Hidden games then are missing everywhere until their
-  tab is opened, and are put away again on Home. Closing the window to the tray locks again, except while a game runs.
+  tab is opened, and are put away again on Home. Closing the window to the tray locks again; while a game runs, with the end of the game.
 * **The gate.** `family::gated` stands in front of `generate_handler!`. While locked only `LOCKED` answers, in a child's profile also `CHILD` with the game it names. A command in none
   of the lists is refused, and `every_command_was_decided_about_once` fails until it is put into one: **a new command needs a line in `gate.rs`**, and in `CHILD_MAY` of
   `ui/mockfamily.js` when a child may use it.
@@ -908,7 +910,7 @@ Rules that must stay true:
 * **Time** (`family-time.json`): only while a game started by Hex runs, by the monotonic clock. The day never goes back, so a clock set back gives nothing; a clock set forward uses
   up the next day. Another time zone is followed from the next day on. One note 10 minutes and one 1 minute before the end through the usual notifications (kind `time`).
   **Hex never closes or touches the game**; it only starts no new one. A parent gives 15 or 30 minutes with the PIN.
-* **Backup and sync.** No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the
+* **Backup and sync.** Sync never runs in a child's profile (`sync::takes_part`), so its sessions stay in it. No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the
   restore page says that the lock has to be set anew. A restore never touches a lock that is there.
 * **Commands**: `family_state`, `family_unlock {pin}`, `family_lock`, `family_hidden {open, pin?}`, `family_pin_set {profile, pin?, next?}`, `family_pin_asks {enter, hidden, pin?}`,
   `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, games, minutes?, until?}`, `family_child_end {profile}`,
@@ -1040,6 +1042,7 @@ Game saves are another feature; the two are named apart in the UI.
 Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pure functions (and a simulation of three PCs), `hex-app/src/sync.rs` the files and the timing.
 
 - The folders on offer come from `platform::get().clouds()`, the cloud of the system first (iCloud Drive on a Mac, OneDrive on Windows; Linux has none of its own). Hex signs in nowhere: the cloud's own program moves the files.
+- What travels and what stays, for every kind of data: [SYNC.md](SYNC.md). A new one gets its line there.
 - `<chosen folder>/Hex Launcher/Sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
   are left out until the next run; conflicted copies merge without effect,
   also those in a doubled folder (`Hex Launcher 2`). A file that is still in the cloud (cloud-only on Windows, dataless or an `.icloud` stub on a Mac) is requested, counted as `away` and never read as empty. `syncfolder.rs` reads on a
@@ -1049,10 +1052,14 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 - `<profile>/sync.json` is this PC's config (`enabled, folder, device, ...`), `<profile>/library-sync.json` the replica: the merged state plus what the library looked like after the last run.
   A difference from that is an edit of the user. `syncRev` in `library.json` tells whether the library belongs to the replica; an older or reset library only gets filled, it deletes nothing.
 - Values are registers `[ms, device, value]`, the last change wins and is always stamped after the value it replaces; deletions are kept as `null`. Play time = union of sessions + the larger time without sessions.
-- Synced: `UserState` (unknown fields too; nothing that looks like a path or a secret), collections, smart collections, games added by hand (title, link or file name), picture links.
-  Not synced: settings, wishlist, launch options, copy rules, imports. A new keyed list joins as another space in `libsync::view` and `apply`.
+- In the merged state (`Doc`): `games` (`UserState`, unknown fields too; nothing that looks like a path or a secret) and `spaces`, keyed lists: `col`, `smart`, `custom`, `art` (`libsync.rs`); `names`, `split`, `first`, `join`, `look` (from `library.json`) and
+  `set`, `pins`, `rows`, `wish`, `wishOff`, `wishSet` (from other files, `syncmore::More`; read and written by `hex-app/src/syncrest.rs`). **New data is a new space, never a new field of `Doc` or `GameDoc`**: an older Hex carries spaces it does not know and drops fields.
+- A space this PC has not told about yet (it joins, or was just updated) is written after the others were read, with the lowest stamp: it fills gaps and overrules nothing. Settings nobody chose are not told at all.
+- Ids with one title are one tile for the merge, over all PCs (`syncmore::kin`); `elsewhere` in `library.json` has the titles of ids only other PCs have, so their sessions count for the tile here.
+- Order of a run: settings and wishlist, then the replica, then the library. A crash in between repeats, it loses nothing. A settings or wishlist file that was missing or damaged at the start is only filled (`settings_doubtful`, `Wishlist::doubtful`).
+- Pictures the user gave to games: `<chosen folder>/Hex Launcher/Pictures/<sha256>.jpg|png`, written once by whoever has them. Taken in only with the right checksum and after decoding; until then the game keeps its look. One that no file names is deleted after 30 days, and only when every file could be read.
 - A game added by hand elsewhere has the folder `<other-pc>` (`custom::AWAY`): not installed until the user picks its file. Removing such an entry stays local; a file of this PC is never dropped because of another.
-- Runs 8 s after the start, within a minute of a change, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
+- Runs 8 s after the start, within 40 s of a change here or in the folder, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
 
 | Command | Args | Returns |
 |---|---|---|
@@ -1062,7 +1069,7 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 | `sync_now` | none | the status |
 | `sync_backups` | `on` | the status; keeps backups in the folder too |
 
-Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Event `sync-changed` (no payload): a run started or ended.
+Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `full` (the disk of this PC), `failed`. Events: `sync-changed` (no payload): a run started or ended; `settings-changed` (`Settings`): a run brought settings of another PC.
 
 ## Playing from another PC
 

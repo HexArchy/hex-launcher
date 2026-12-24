@@ -1,6 +1,7 @@
 //! The shared folder of `sync`: where Hex's files are in it, which of them can be read now, and reading them without ever hanging.
 //!
-//! `<folder>/Hex Launcher/Sync/<device id>.json` for sync, `<folder>/Hex Launcher/Backups/` for copies of backups. Cloud programs
+//! `<folder>/Hex Launcher/Sync/<device id>.json` for sync, `Pictures/<sha256>.jpg|png` beside it for the pictures the user gave to games,
+//! `Backups/` for copies of backups. Cloud programs
 //! make this harder than it looks: two computers that create "Hex Launcher" at the same time get a second "Hex Launcher 2", a file can
 //! be listed but not downloaded, and a drive that sleeps answers never. All of them are read, asked for, and given up on in time.
 
@@ -16,6 +17,7 @@ pub const HOME: &str = "Hex Launcher";
 const SIGN_IN: &str = "Sign-in";
 const SYNC: &str = "Sync";
 const BACKUPS: &str = "Backups";
+const PICTURES: &str = "Pictures";
 const MAX_FILES: usize = 200;
 
 /// Runs `f` on a thread of its own and stops waiting after `secs`. `None`: no answer. While earlier calls still hang, the folder is
@@ -61,7 +63,7 @@ fn is(p: &Path, name: &str) -> bool {
 /// The folder the user means: somebody who picks "Hex Launcher" or its "Sync" on the second computer wants the folder around it.
 pub fn base_of(picked: &Path) -> PathBuf {
     let up = |p: &Path| p.parent().map(Path::to_path_buf);
-    let home = if [SYNC, BACKUPS, SIGN_IN].iter().any(|n| is(picked, n)) && picked.parent().is_some_and(|p| is(p, HOME)) { up(picked) } else { None };
+    let home = if [SYNC, BACKUPS, SIGN_IN, PICTURES].iter().any(|n| is(picked, n)) && picked.parent().is_some_and(|p| is(p, HOME)) { up(picked) } else { None };
     let home = home.as_deref().unwrap_or(picked);
     if is(home, HOME) { up(home) } else { None }.unwrap_or_else(|| picked.to_path_buf())
 }
@@ -85,6 +87,41 @@ fn own_dir(folder: &Path, what: &str) -> std::io::Result<PathBuf> {
 
 pub fn sync_dir(folder: &Path) -> std::io::Result<PathBuf> {
     own_dir(folder, SYNC)
+}
+
+pub fn pictures_dir(folder: &Path) -> std::io::Result<PathBuf> {
+    own_dir(folder, PICTURES)
+}
+
+/// A picture in the shared folder.
+#[derive(Debug, PartialEq)]
+pub struct SharedPicture {
+    /// `<sha256>.jpg` or `.png`.
+    pub name: String,
+    pub path: PathBuf,
+    /// The cloud program has not downloaded it.
+    pub away: bool,
+}
+
+/// Every picture there, also in doubled folders. Conflict copies are no names of ours and stay out.
+pub fn pictures(folder: &Path, clouds: &dyn CloudFolders) -> Vec<SharedPicture> {
+    let mut out = Vec::new();
+    for dir in all_dirs(folder, PICTURES).unwrap_or_default() {
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let real = stub_target(&name).unwrap_or(&name).to_string();
+            let ours = real.split_once('.').is_some_and(|(h, x)| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(x, "jpg" | "png"));
+            if !ours || real != name && dir.join(&real).exists() {
+                continue;
+            }
+            let path = dir.join(&real);
+            match clouds.state(&path) {
+                FileState::Missing => {}
+                s => out.push(SharedPicture { name: real, path, away: s == FileState::CloudOnly }),
+            }
+        }
+    }
+    out
 }
 
 pub fn backups_dir(folder: &Path) -> std::io::Result<PathBuf> {
@@ -148,7 +185,8 @@ pub type Seen = Vec<(PathBuf, u64, Option<std::time::SystemTime>)>;
 
 /// Names, sizes and times of what can be read: enough to see that something changed or arrived.
 pub fn seen(folder: &Path, clouds: &dyn CloudFolders) -> Seen {
-    let files = sync_files(folder, "", clouds).unwrap_or_default().here;
+    let mut files = sync_files(folder, "", clouds).unwrap_or_default().here;
+    files.extend(pictures(folder, clouds).into_iter().filter(|p| !p.away).map(|p| p.path));
     files.into_iter().filter_map(|p| std::fs::metadata(&p).ok().map(|m| (p, m.len(), m.modified().ok()))).collect()
 }
 
@@ -189,7 +227,7 @@ mod tests {
 
     #[test]
     fn the_picked_folder_may_be_ours() {
-        for p in ["/c/Hex Launcher/Sync", "/c/hex launcher", "/c/Hex Launcher/backups", "/c"] {
+        for p in ["/c/Hex Launcher/Sync", "/c/hex launcher", "/c/Hex Launcher/backups", "/c/Hex Launcher/Pictures", "/c"] {
             assert_eq!(base_of(Path::new(p)), Path::new("/c"), "{p}");
         }
         assert_eq!(base_of(Path::new("/c/Sync")), Path::new("/c/Sync"), "somebody else's Sync");

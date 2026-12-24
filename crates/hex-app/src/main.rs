@@ -23,6 +23,7 @@ mod extras;
 mod family;
 mod folderscan;
 mod friends;
+mod gamehelp;
 mod gamelookup;
 mod haptics;
 mod hardware;
@@ -59,6 +60,7 @@ mod stream;
 mod suggest;
 mod sync;
 mod syncfolder;
+mod syncrest;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -302,8 +304,9 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
             } else {
                 // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
                 // without the main window nothing could reach the process any more
+                api.prevent_close();
                 let a = app.clone();
-                std::thread::spawn(move || sysmod::quit(&a));
+                std::thread::spawn(move || sysmod::quit_by_hand(&a));
             }
         }
         // An .exe, a shortcut or an Internet shortcut.
@@ -684,6 +687,8 @@ fn main() {
             details::get_game_reviews,
             news::get_game_news,
             news::game_updated_since,
+            gamehelp::help_places,
+            gamehelp::help_open,
             details::get_store_size,
             details::open_external,
             launchopts::get_launch_options,

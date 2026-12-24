@@ -436,6 +436,9 @@ mod tests {
         "year_picture_copy",
         "year_picture_can_copy",
         "get_game_news",
+        // guides lead to the open web
+        "help_places",
+        "help_open",
         "get_pcgw",
         "get_hltb",
         "library_hltb",

@@ -28,6 +28,7 @@ import { makeUpdateCommands } from './mockupdate.js';
 import { makeStorageCommands } from './mockstorage.js';
 import { makeStreamCommands } from './mockstream.js';
 import { makeNewsCommands } from './mocknews.js';
+import { makeGameHelpCommands } from './mockgamehelp.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -340,6 +341,7 @@ const commands = {
   ...makeModsCommands({ find, NOW }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeNewsCommands({ find, NOW }),
+  ...makeGameHelpCommands({ find }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
   ...makeStreamCommands({ games, emit }),
   ...makeFolderCommands({ games, emit, library, NOW }),

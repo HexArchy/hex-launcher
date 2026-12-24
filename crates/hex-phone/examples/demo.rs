@@ -1,10 +1,10 @@
 //! The phone page with made-up games, on 127.0.0.1 only: `cargo run -p hex-phone --example demo [folder with pictures]`.
-//! Prints the address with a code; lines on stdin change what Hex "shows": `home`, `settings`, `ask`, `away`, `game`, `stop`, `code`, `kick`,
+//! Prints the address with a code; lines on stdin change what Hex "shows": `home`, `settings`, `ask`, `away`, `game`, `stop`, `link`, `code`, `kick`,
 //! `send` (the first picture named "wide" goes to every phone), `clip` (the file clip.mp4 of that folder does).
 //! Everything the phone does is printed. tools/phone-page.mjs drives it.
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
 use hex_phone::sent::Data;
-use hex_phone::{Action, Backend, Field, GameCard, Limits, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
 use hex_platform::lan::LanNet;
 use hex_platform::secret::{KeySealer, MemoryStore};
 use std::io::BufRead;
@@ -29,6 +29,7 @@ const TITLES: [&str; 12] = [
 struct Demo {
     ui: Mutex<Ui>,
     game: Mutex<bool>,
+    link: Mutex<Option<Link>>,
     volume: Mutex<Volume>,
     lang: String,
     pictures: Vec<PathBuf>,
@@ -81,6 +82,9 @@ impl Backend for Demo {
         let kind = if p.extension()? == "png" { "image/png" } else { "image/jpeg" };
         Some((kind, std::fs::read(p).ok()?))
     }
+    fn link(&self) -> Option<Link> {
+        self.link.lock().unwrap().clone()
+    }
     fn volume(&self) -> Option<Volume> {
         Some(*self.volume.lock().unwrap())
     }
@@ -127,6 +131,7 @@ fn main() {
     let demo = Arc::new(Demo {
         ui: Mutex::default(),
         game: Mutex::new(false),
+        link: Mutex::default(),
         volume: Mutex::new(Volume { level: 46, muted: false }),
         lang: args.get(1).cloned().unwrap_or_else(|| "ru".into()),
         pictures,
@@ -152,6 +157,12 @@ fn main() {
             "away" => *demo.ui.lock().unwrap() = Ui::default(),
             "game" => *demo.game.lock().unwrap() = true,
             "stop" => *demo.game.lock().unwrap() = false,
+            "link" => {
+                let url = "https://eldenring.wiki.gg/".into();
+                let mut link = demo.link.lock().unwrap();
+                let n = link.as_ref().map_or(1, |l| l.n + 1);
+                *link = Some(Link { n, what: "wiki".into(), title: "ELDEN RING".into(), url });
+            }
             "code" => code(),
             "kick" => phone.view().devices.iter().for_each(|d| {
                 phone.remove(&d.id);
