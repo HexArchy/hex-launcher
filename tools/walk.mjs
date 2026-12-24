@@ -43,7 +43,7 @@ function inPage() {
   const bs = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
   navigator.getGamepads = () => [{ id: 'walk (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: bs, timestamp: 0 }];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const seen = (e) => e.isConnected && !e.closest('[inert],[hidden]') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const words = (e) => (e.getAttribute('aria-label') || e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|На вечер|Русский|Космические/;   // names the mock's people and collections have
   const LAYERS = ['couch', 'osk', 'ask', 'fsheet', 'menu'];

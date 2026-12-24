@@ -123,6 +123,16 @@ if (typeof location !== 'undefined' && location.hash.includes('&morestores')) {
   for (const s of ['vkplay', 'wargaming', 'lesta', 'hoyoplay', 'humble', 'indiegala', 'gamejolt', 'legacy', 'prism']) LAUNCHER_INSTALLED[s] = true;
 }
 
+// design-time &only=steam.epic: a PC with just these stores (&only=none&few=0: with none at all)
+{
+  const only = /[&#]only=([a-z.]+)/.exec(typeof location === 'undefined' ? '' : location.hash);
+  if (only) {
+    const keep = only[1].split('.');
+    if (only[1] !== 'none') RAW.splice(0, RAW.length, ...RAW.filter((r) => keep.includes(r[0])));
+    for (const s of Object.keys(LAUNCHER_INSTALLED)) LAUNCHER_INSTALLED[s] = keep.includes(s);
+  }
+}
+
 // Windows-only games carry a ProtonDB tier (how they run through CrossOver)
 const WINE = ['platinum', 'gold', 'silver', 'borked'];
 function mockPlatforms() {
@@ -174,10 +184,10 @@ if (/[&#]emus/.test(location.hash)) {
   if (location.hash.includes('emuaway')) Object.assign(games.find((g) => g.id === 'emulators:ps2.lantern-road'), { installed: false, lastPlayed: Math.floor(NOW - 600) });
 }
 
-// design-time #...many (245 games) and #...huge (1800)
-if (location.hash.includes('many') || location.hash.includes('huge')) {
+// design-time #...many (245 games), #...huge (1800) and #...giant (5000)
+if (/many|huge|giant/.test(location.hash)) {
   const base = [...games];
-  for (let i = 0; games.length < (location.hash.includes('huge') ? 1800 : 245); i++) {
+  for (let i = 0; games.length < (location.hash.includes('giant') ? 5000 : location.hash.includes('huge') ? 1800 : 245); i++) {
     const b = base[i % base.length];
     games.push({ ...b, id: `${b.id}-x${i}`, title: `${b.title} ${Math.floor(i / base.length) + 2}`, lastPlayed: b.lastPlayed ? b.lastPlayed - (i + 1) * 3600 : null });
   }
@@ -221,6 +231,8 @@ let settings = {
   if (few) games.splice(+few[1]);
   if (location.hash.includes('newuser')) games.forEach((g) => { g.lastPlayed = null; g.playtimeSecs = 0; g.addedAt = null; });
   if (location.hash.includes('onegame')) games.forEach((g, i) => { if (i) { g.lastPlayed = g.lastPlayed && g.lastPlayed - 200 * D; g.playtimeSecs = Math.min(g.playtimeSecs, 3 * H); } });
+  const ago = /[&#]ago=(\d+)/.exec(location.hash);   // &ago=120: Hex was last used that many days ago
+  if (ago) games.forEach((g) => { if (g.lastPlayed) g.lastPlayed -= ago[1] * D; if (g.addedAt) g.addedAt -= ago[1] * D; });
   if (/[&#]pins/.test(location.hash)) settings.homePins = [games[5], games[2], games[9]].filter(Boolean).map((g) => g.id);
 }
 let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0, error: null, sizeBytes: 47000000 };
