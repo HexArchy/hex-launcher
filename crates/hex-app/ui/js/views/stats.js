@@ -8,7 +8,7 @@ import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from 
 import { t, plural, lang, locale, cap } from '../i18n.js';
 import { isCjk } from '../langs.js';
 import { fmtDur } from '../util.js';
-import { gameIcon, heroSrc } from '../parts/art.js';
+import { gameIcon, heroSrc, heroEntry, frameHero, CORS } from '../parts/art.js';
 import { reveal } from '../nav.js';
 import { beside } from '../sections.js';
 import { historyDays, dayOf, dayTitle, titleOf } from './history.js';
@@ -245,7 +245,7 @@ export function mountStats(root) {
     const right = h('div', { class: 'stt-col' }, h('section', { class: 'stt-sec' }, h('h2', null, t('stats.often')),
       list.length ? h('div', { class: 'stt-games' }, list.map(gameRow)) : h('p', { class: 'stt-none' }, t('stats.none'))));
     const g = list[0] && gameOf(list[0]), src = g ? heroSrc(g) : null;
-    if (art.dataset.src !== (src || '')) { art.dataset.src = src || ''; const img = src ? h('img', { alt: '', decoding: 'async', draggable: 'false' }) : null; if (img) { img.onload = () => img.classList.add('in'); img.src = src; } art.replaceChildren(...(img ? [img] : [])); }
+    if (art.dataset.src !== (src || '')) { art.dataset.src = src || ''; const img = src ? h('img', { alt: '', decoding: 'async', draggable: 'false' }) : null; if (img) { if (CORS) img.crossOrigin = 'anonymous'; img.onload = () => { frameHero(img, src, heroEntry(g, src)); img.classList.add('in'); }; img.src = src; } art.replaceChildren(...(img ? [img] : [])); }
     return h('div', { class: 'stt-cols' }, left, right);
   }
 

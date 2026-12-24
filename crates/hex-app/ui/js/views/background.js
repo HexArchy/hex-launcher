@@ -7,7 +7,7 @@ import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js'
 import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, heroSrc, loadImg, takeHero, analyze, brightness, devW, fullSrc, framing, heroEntry, rotationArt, CORS } from '../parts/art.js';
+import { pickHero, heroSrc, loadImg, takeHero, analyze, brightness, devW, fullSrc, heroEntry, frameHero, rotationArt, CORS } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 import { onBattery } from '../power.js';
@@ -71,8 +71,7 @@ export function mountBackground(root) {
   /** Puts a picture where it belongs in the window; what was measured, or null. */
   function place(img, game, src) {
     img.className = 'hero'; img.alt = ''; img.draggable = false;
-    const a = analyze(img, 'h:' + src), f = framing(img, a, heroEntry(game, src));
-    img.style.objectPosition = `${f.x}% ${f.y}%`;
+    const { a, f } = frameHero(img, src, heroEntry(game, src));
     img.style.transformOrigin = f.origin;
     return { a, light: a && brightness(a.g, f.view) };
   }

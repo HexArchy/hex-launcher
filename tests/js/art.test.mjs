@@ -30,4 +30,5 @@ test('a whole picture of unknown size keeps its limits, a tall one its top', () 
 test('the entry is found by the address that was asked for', () => {
   assert.equal(heroEntry({ heroes: [{ path: 'C:/b.jpg' }, hero] }, fullSrc(hero.path)), hero);
   assert.match(fullSrc(hero.path), /\?w=1920&h=1080$/);
+  assert.match(fullSrc(hero.path, 2560, 1440), /\?w=2560&h=1440$/);   // the window grows for the launch screen
 });
