@@ -9,6 +9,7 @@ mod files;
 mod http;
 pub mod pairing;
 pub mod policy;
+pub mod sent;
 mod server;
 mod session;
 

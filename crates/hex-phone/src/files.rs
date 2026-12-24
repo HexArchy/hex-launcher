@@ -10,6 +10,7 @@ const FILES: &[File] = &[
     ("/app.js", JS, include_bytes!("../web/app.js")),
     ("/link.js", JS, include_bytes!("../web/link.js")),
     ("/secure.js", JS, include_bytes!("../web/secure.js")),
+    ("/sent.js", JS, include_bytes!("../web/sent.js")),
     ("/texts.js", JS, include_bytes!("../web/texts.js")),
     ("/vendor/noble.js", JS, include_bytes!("../web/vendor/noble.js")),
     ("/icon.png", "image/png", include_bytes!("../web/icon.png")),

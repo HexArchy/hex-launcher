@@ -4,6 +4,7 @@ use crate::crypto::{hex, random, HostKey, SessionKeys, PAIR_ID};
 use crate::devices::{AddError, Devices};
 use crate::http::{self, ReadError, Request, Response};
 use crate::pairing::{self, Offer};
+use crate::sent::{self, Data, Outbox};
 use crate::session::{Session, IDLE};
 use crate::{files, policy, Backend};
 use base64::engine::general_purpose::STANDARD as B64;
@@ -113,6 +114,7 @@ struct Inner {
     devices: Mutex<Devices>,
     offer: Mutex<Option<Offer>>,
     sessions: Mutex<HashMap<[u8; 16], Session>>,
+    outbox: Mutex<Outbox>,
     listening: Mutex<Vec<Listening>>,
     callers: Mutex<HashMap<IpAddr, usize>>,
     greetings: Mutex<HashMap<IpAddr, (u32, Instant)>>,
@@ -140,6 +142,7 @@ impl Phone {
             devices: Mutex::new(devices),
             offer: Mutex::default(),
             sessions: Mutex::default(),
+            outbox: Mutex::default(),
             listening: Mutex::default(),
             callers: Mutex::default(),
             greetings: Mutex::default(),
@@ -185,6 +188,7 @@ impl Phone {
         lock(&self.0.listening).drain(..).for_each(Listening::close);
         lock(&self.0.offer).take();
         lock(&self.0.sessions).clear();
+        lock(&self.0.outbox).clear();
         self.poke();
     }
 
@@ -200,6 +204,22 @@ impl Phone {
     /// Somebody has a page open right now.
     pub fn in_use(&self) -> bool {
         lock(&self.0.sessions).values().any(|s| s.proven && s.used.elapsed() < Duration::from_secs(60))
+    }
+
+    /// Puts a picture or a clip on the page of one phone, whose page has to be open. `title`: empty for a game whose name stays here.
+    pub fn send(&self, device: &str, title: &str, name: &str, kind: &'static str, data: Data) -> bool {
+        let here = lock(&self.0.sessions).values().any(|s| s.proven && s.device == device && s.used.elapsed() < Duration::from_secs(60));
+        let ok = here && lock(&self.0.outbox).add(device, title, name, kind, data, Instant::now());
+        if ok {
+            self.poke();
+        }
+        ok
+    }
+
+    /// Takes back whatever was sent and not fetched yet (the profile was locked).
+    pub fn unsend(&self) {
+        lock(&self.0.outbox).clear();
+        self.poke();
     }
 
     /// Shows a new code; an older one is dead.
@@ -331,6 +351,7 @@ impl Inner {
         // first the key, then the pages: `greet` looks for the key again when it adds a page
         let ok = lock(&self.devices).remove(id);
         lock(&self.sessions).retain(|_, s| s.device != id);
+        lock(&self.outbox).forget(id);
         self.poke();
         self.backend.changed(None);
         ok
@@ -462,9 +483,13 @@ impl Inner {
         }
         let out = if fast { Command::parse(&plain).and_then(|c| self.run(c, &sid, &device, stop)) } else { Err(Refusal::Slow) };
         let out = out.unwrap_or_else(|e| Out::Json(json!({ "e": e })));
-        // one byte says what follows: { a JSON object, else the kind of picture
+        // one byte says what follows: { a JSON object, 3 a piece of what was sent, else the kind of picture
         let text = match out {
             Out::Json(v) => v.to_string().into_bytes(),
+            Out::Piece(mut b) => {
+                b.insert(0, 3);
+                b
+            }
             Out::Picture(kind, mut b) => {
                 b.insert(
                     0,
@@ -484,7 +509,7 @@ impl Inner {
         let b = &self.backend;
         let done = |ok: bool| if ok { Ok(Out::Json(json!({ "ok": true }))) } else { Err(Refusal::Failed) };
         match c {
-            Command::Wait { rev } => self.wait(rev, sid, stop),
+            Command::Wait { rev } => self.wait(rev, sid, device, stop),
             Command::Nav { d } => {
                 let ui = b.ui();
                 policy::may_step(&ui, b.game_active(), d)?;
@@ -546,6 +571,17 @@ impl Inner {
                 }
                 done(b.run_power(a, game))
             }
+            Command::Sent { n, part } => {
+                // the disk is read without the lock
+                let data = lock(&self.outbox).data(device, n, Instant::now()).ok_or(Refusal::Gone)?;
+                sent::piece(&data, part).map(Out::Piece).ok_or(Refusal::Gone)
+            }
+            Command::Got { n } => {
+                if lock(&self.outbox).done(device, n) {
+                    self.poke();
+                }
+                done(true)
+            }
             Command::Leave {} => {
                 self.remove(device);
                 done(true)
@@ -554,7 +590,7 @@ impl Inner {
     }
 
     /// Answers at once when the phone does not know the present state, else when it changes or the time is over.
-    fn wait(&self, known: Option<u64>, sid: &[u8; 16], stop: &AtomicBool) -> Result<Out, Refusal> {
+    fn wait(&self, known: Option<u64>, sid: &[u8; 16], device: &str, stop: &AtomicBool) -> Result<Out, Refusal> {
         let my = {
             let mut all = lock(&self.sessions);
             let s = all.get_mut(sid).ok_or(Refusal::Gone)?;
@@ -583,7 +619,7 @@ impl Inner {
         let (ui, game) = (b.ui(), b.game_active());
         Ok(Out::Json(json!({
             "rev": at, "lang": b.lang(), "zone": policy::zone(&ui, game), "field": policy::shown_field(&ui, game),
-            "now": b.playing(), "volume": b.volume(), "power": b.power(),
+            "now": b.playing(), "volume": b.volume(), "power": b.power(), "sent": lock(&self.outbox).list(device, Instant::now()),
         })))
     }
 }
@@ -591,4 +627,5 @@ impl Inner {
 enum Out {
     Json(Value),
     Picture(&'static str, Vec<u8>),
+    Piece(Vec<u8>),
 }

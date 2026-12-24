@@ -74,6 +74,16 @@ pub enum Command {
         #[serde(default)]
         yes: Option<u32>,
     },
+    /// A piece of something that was sent to this phone from the PC.
+    Sent {
+        n: u32,
+        #[serde(default)]
+        part: u32,
+    },
+    /// It is not needed any more.
+    Got {
+        n: u32,
+    },
     Leave {},
 }
 
@@ -138,6 +148,9 @@ mod tests {
             r#"{"c":"games","n":61}"#,
             r#"{"c":"games","n":0}"#,
             r#"{"c":"play","id":""}"#,
+            r#"{"c":"sent"}"#,
+            r#"{"c":"sent","n":-1}"#,
+            r#"{"c":"sent","n":1,"path":"C:/a.png"}"#,
             "{\"c\":\"play\",\"id\":\"a\\u0000b\"}",
             "{\"c\":\"text\",\"field\":1,\"v\":\"a\\u001b[\"}",
             long.as_str(),

@@ -1,6 +1,7 @@
 // The phone page: remote, games, what is running. Everything it knows comes from one held-open question (`wait`); hidden pages ask nothing.
 import { LinkError, leave, pair, resume, send } from './link.js';
 import { cleanCode } from './secure.js';
+import { gifts, watchGifts } from './sent.js';
 import { lang, setLang, span, t } from './texts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -110,6 +111,7 @@ async function watch(me) {
     if (setLang(s.lang)) label();
     screen('app');
     paint();
+    gifts(s.sent || []);
   }
 }
 
@@ -550,7 +552,7 @@ document.addEventListener('keydown', (e) => {
   if ($('sheet').hidden) return;
   if (e.key === 'Escape') closeSheet();
   if (e.key !== 'Tab') return;
-  const all = [...$('sheetBody').querySelectorAll('button')];
+  const all = [...$('sheetBody').querySelectorAll('button, a[href]')];
   const at = all.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1);
   e.preventDefault();
   all[(at + all.length) % all.length]?.focus();
@@ -584,6 +586,8 @@ $('powerButton').addEventListener('click', () => {
   );
   openSheet([el('h1', '', t('power')), ...list], t('power'));
 });
+
+watchGifts({ openSheet, closeSheet, button, el, toast });
 
 // ---------- start ----------
 

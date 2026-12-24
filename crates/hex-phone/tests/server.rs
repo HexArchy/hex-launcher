@@ -415,6 +415,42 @@ fn threat_8_a_removed_phone_is_out_at_once_and_for_good() {
 }
 
 #[test]
+fn what_is_sent_reaches_one_phone_only() {
+    use hex_phone::sent::{Data, PIECE};
+    let r = rig("sent");
+    let mut a = pair(&r);
+    let mut b = pair(&r);
+    let one = || Data::Bytes(Arc::new(vec![9; PIECE + 10]));
+    assert!(!r.phone.send(&a.id, "Hades", "Hades.jpg", "image/jpeg", one()), "its page is not open yet");
+    let rev = a.ask(r#"{"c":"wait"}"#)["rev"].as_u64().unwrap();
+    b.ask(r#"{"c":"wait"}"#);
+    assert!(!r.phone.send("nobody", "", "x.jpg", "image/jpeg", one()));
+    assert!(r.phone.send(&a.id, "Hades", "Hades.jpg", "image/jpeg", one()));
+    let s = a.ask(&format!(r#"{{"c":"wait","rev":{rev}}}"#));
+    let c = &s["sent"][0];
+    assert_eq!((c["title"].as_str(), c["name"].as_str(), c["size"].as_u64()), (Some("Hades"), Some("Hades.jpg"), Some(PIECE as u64 + 10)));
+    let n = c["n"].as_u64().unwrap();
+    let first = a.plain(&format!(r#"{{"c":"sent","n":{n}}}"#)).unwrap();
+    assert_eq!((first[0], first.len()), (3, PIECE + 1));
+    assert_eq!(a.plain(&format!(r#"{{"c":"sent","n":{n},"part":1}}"#)).unwrap().len(), 11);
+    assert_eq!(a.ask(&format!(r#"{{"c":"sent","n":{n},"part":2}}"#))["e"], "gone");
+    // the other phone is not told of it and cannot take it with the right number
+    assert_eq!(b.ask(r#"{"c":"wait"}"#)["sent"], json!([]));
+    assert_eq!(b.ask(&format!(r#"{{"c":"sent","n":{n}}}"#))["e"], "gone");
+    b.ask(&format!(r#"{{"c":"got","n":{n}}}"#));
+    assert_eq!(a.ask(r#"{"c":"wait"}"#)["sent"].as_array().unwrap().len(), 1);
+    a.ask(&format!(r#"{{"c":"got","n":{n}}}"#));
+    assert_eq!(a.ask(&format!(r#"{{"c":"sent","n":{n}}}"#))["e"], "gone");
+    // a locked profile and a removed phone take it back
+    assert!(r.phone.send(&a.id, "", "x.jpg", "image/jpeg", one()));
+    r.phone.unsend();
+    assert_eq!(a.ask(r#"{"c":"wait"}"#)["sent"], json!([]));
+    assert!(r.phone.send(&a.id, "", "x.jpg", "image/jpeg", one()));
+    r.phone.remove(&a.id);
+    assert!(!r.phone.send(&a.id, "", "x.jpg", "image/jpeg", one()));
+}
+
+#[test]
 fn threat_9_only_private_networks_and_neighbours() {
     let r = rig("net");
     for (addr, kind) in [([192, 168, 1, 5], LanKind::Public), ([8, 8, 8, 8], LanKind::Private), ([0, 0, 0, 0], LanKind::Private)] {
@@ -779,7 +815,7 @@ fn fuzz_commands_of_a_paired_phone() {
     let r = rig("fuzzcmd");
     let mut c = pair(&r);
     let (before, end, mut d, mut n) = (panics().load(Ordering::SeqCst), Instant::now() + fuzz_time(), Dice(0xfee1), 0u64);
-    const SEEDS: [&str; 12] = [
+    const SEEDS: [&str; 14] = [
         r#"{"c":"nav","d":"ok"}"#,
         r#"{"c":"nav","d":"back"}"#,
         r#"{"c":"text","field":7,"v":"abc","done":true}"#,
@@ -792,6 +828,8 @@ fn fuzz_commands_of_a_paired_phone() {
         r#"{"c":"power","a":"shutdown"}"#,
         r#"{"c":"power","a":"sleep","yes":4294967295}"#,
         r#"{"c":"mute","on":false}"#,
+        r#"{"c":"sent","n":7,"part":4294967295}"#,
+        r#"{"c":"got","n":7}"#,
     ];
     let mut s = TcpStream::connect(r.addr).unwrap();
     while Instant::now() < end {
