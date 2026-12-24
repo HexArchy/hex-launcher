@@ -16,7 +16,7 @@ const { state, set } = await import(ui + 'state.js');
 const { setLang } = await import(ui + 'i18n.js');
 const { play, pressOf, isStarting, stopWaiting, launchHelp, launchPhase, quitGame, isQuitting, bindBackendEvents } = await import(ui + 'actions.js');
 const { isPromptOpen } = await import(ui + 'parts/prompt.js');
-const { createGameBlock, playLabel } = await import(ui + 'parts/gameblock.js');
+const { createGameBlock, playLabel, startHint } = await import(ui + 'parts/gameblock.js');
 const { gameMenuItems, isMenuOpen, closeMenu } = await import(ui + 'parts/menu.js');
 setLang('en');
 bindBackendEvents();
@@ -231,5 +231,19 @@ test('the button: lit, then the ring and the word, then as before', async () => 
   stopWaiting(one.id);
   b.update(one);
   assert.deepEqual([has('lit'), has('busy'), b.play.getAttribute('aria-disabled')], [false, false, 'false']);
+  await p;
+});
+
+test('the hint bar names what the press does with this game, and nothing while the press is looked at', async () => {
+  const away = game('gog:1', { installed: false }), word = (g, r) => { set({ running: r ? { [g.id]: r } : {} }); return startHint(g); };
+  assert.deepEqual([word(one), word(away), word(one, 'closing')], ['play.play', 'play.install', 'play.play']);
+  assert.equal(word(one, 'running'), null);   // no window to go back to
+  set({ gameWindows: { [one.id]: true } });
+  assert.equal(word(one, 'running'), 'play.back');
+  set({ gameWindows: {}, running: {} });
+  wait.saves_ready = 100;
+  const p = launch().run();
+  assert.equal(startHint(one), null);
+  assert.equal(startHint(two), 'play.play');
   await p;
 });

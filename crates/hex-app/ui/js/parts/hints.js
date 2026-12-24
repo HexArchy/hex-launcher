@@ -1,5 +1,5 @@
 // The hint bar at the bottom: what the buttons do right now. Glyphs follow the last input device; with the mouse it hides.
-import { state, subscribe } from '../state.js';
+import { state, subscribe, gameById, SPECIAL_LIB } from '../state.js';
 import { isMenuOpen, isSubMenu } from './menu.js';
 import { isSheetOpen, isSheetTags } from './filtersheet.js';
 import { isAskOpen, isChoiceOpen } from './ask.js';
@@ -11,14 +11,42 @@ import { isUpdateOpen, updateHints } from './update.js';
 import { isCouchOpen, couchHints } from './couch.js';
 import { canGoNext } from '../undo.js';
 import { hintNodes } from './glyphs.js';
+import { startHint } from './gameblock.js';
 import { cat } from '../catalog.js';
 import { mediaHints } from '../media.js';
 import { everySeen } from './quiet.js';
 
+const $ = (sel) => document.querySelector(sel);
+/** The one marked thing of a screen: what "yes" is about. */
+const MARKED = ':is(.focus, .is-focus, .on)';
+/** "Yes" by what is marked: nothing for a thing that only tells or does nothing right now, what happens to the game for its tile, picture or main button, else `word`. */
+function yes(el, word = 'hint.select') {
+  if (!el || el.matches('[data-fact], [aria-disabled="true"], :disabled')) return [];
+  const g = el.dataset.id && el.matches('.play, .wp-art, .nx-art, .wtile') ? gameById(el.dataset.id) : null;
+  const does = g ? startHint(g) : word;
+  return does ? [['accept', does]] : [];
+}
+/** A page of rows (parts/rows.js), or the button of one that is empty: "Actions" only where the marked row has some. */
+function rowHints(id) {
+  const row = $(`#${id} .st-row.on`), el = row || $(`#${id} .empty-page:not([hidden]) .empty-btn.is-focus`);
+  return [...(row && row.dataset.kind === 'item' ? [] : yes(el)), ...(row && row.querySelector('.st-more:not([hidden])') ? [['menu', 'hint.actions']] : [])];
+}
+/** The top bar or the tabs of a screen have the focus: only what works from there. */
+const inZone = () => document.documentElement.classList.contains('in-zone');
+/** "Yes" on Home: the game of the big tile starts, the library opens. */
+function homeYes() {
+  if (inZone() || $('#home.no-games')) return [['accept', 'hint.select']];
+  if (state.homeRows) return yes($('#home .wtile.focus'));
+  return state.focusId === SPECIAL_LIB ? [['accept', 'hint.open']] : yes($('#home .gblock .play'));
+}
+/** "Yes" on a game's page and on a page of the store: the marked button, on their second screen the marked card. */
+const pageYes = (id) => yes($(`#${id}.det .pdet ${MARKED}`) || $(`#${id}:not(.det) ${MARKED}`));
+
 function whatPlayHints() {
-  const el = document.getElementById('whatplay').classList;
+  const el = $('#whatplay').classList, next = el.contains('next');
   if (el.contains('moving')) return [['move', 'nx.move'], ['accept', 'hint.done']];
-  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.select'], ...(document.querySelector(el.contains('next') ? '#whatplay .nx-tile' : '#whatplay .wp-card') ? [['menu', el.contains('next') ? 'nx.move' : 'wp.another']] : []), ...(el.contains('two') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
+  const on = $('#whatplay :is(.wp-art, .nx-art).focus, #whatplay .wp-btns .is-focus');   // a game or one of its buttons
+  return [...(state.undo ? [['undo', 'hint.undo']] : []), ...yes(on || $(`#whatplay ${MARKED}`)), ...(on && (!next || document.querySelectorAll('#whatplay .nx-tile').length > 1) ? [['menu', next ? 'nx.move' : 'wp.another']] : []), ...(el.contains('two') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
 }
 
 function statsHints() {
@@ -27,6 +55,9 @@ function statsHints() {
   if (day) return [['move', 'stats.h.day'], ...(day.classList.contains('none') ? [] : [['accept', 'hint.open']]), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
   return [...(state.undo ? [['undo', 'hint.undo']] : []), ['tabs', 'hint.tabs'], ...month, ['accept', 'hint.open'], ...(has('.hist-row.on:not(.out)') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
 }
+
+/** The overlays that are a list of rows and nothing else. */
+const ROWS = ['copies', 'manage', 'artpick', 'artedit', 'saves', 'mods', 'gamescreen', 'gamehelp', 'downloads', 'folderscan'];
 
 /** Hints for the current context: [[button, label key], ...]. */
 export function currentHints() {
@@ -41,15 +72,12 @@ export function currentHints() {
   if (isPromptOpen()) return promptHints();
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ...(state.wizardBack ? [['back', 'hint.back']] : [])];
   if (state.overlay === 'search') return [...(document.querySelector('#search .s-none .empty') ? [] : [['accept', 'hint.open']]), ['back', 'hint.close']];
-  if (state.overlay === 'copies') return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
-  if (state.overlay === 'downloads' && document.querySelector('#downloads .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-tabs:not([hidden])')) return [['accept', 'hint.select'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
-  if (state.overlay === 'downloads' && !document.querySelector('#downloads :is(.st-row.on, .empty-page:not([hidden]) .empty-btn)')) return [['back', 'hint.back']];
   if (state.overlay === 'kidgames') return [['accept', 'hint.mark'], ['back', 'hint.done']];
-  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'mods' || state.overlay === 'gamescreen' || state.overlay === 'gamehelp' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
-  if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
+  if (state.overlay === 'settings') return [['accept', 'hint.select'], ['back', 'hint.back']];
+  if (ROWS.includes(state.overlay)) return [...rowHints(state.overlay), ['back', 'hint.back']];
   if (state.overlay === 'edges') return [['move', 'ed.move'], ['accept', 'hint.done']];
   if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['menu', 'ctl.deadShort'], ['back', 'hint.back']];
   if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [...(document.querySelector('#stats .yr-row.on') ? [] : [['move', 'yr.h.page']]), ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
@@ -63,16 +91,19 @@ export function currentHints() {
   if (state.overlay === 'friends' && document.querySelector('#friends .fr-panel.sub')) return [...(document.querySelector('#friends .on') ? [['accept', 'hint.select']] : []), ...(document.querySelector('#friends .fr-menu:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
   if (state.overlay === 'friends') return [...(document.querySelector('#friends .on') ? [['accept', 'hint.open']] : []), ['menu', 'hint.actions'], ['back', 'hint.close']];
   // the message about a finished game names the next one: for as long as it stands there, that is what the button does
-  if (canGoNext()) return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.select'], ['filters', 'nx.goHint'], ...(state.screen === 'home' ? [['settings', 'hint.menu']] : [['back', 'hint.back']])];
+  if (canGoNext()) return [...(state.undo ? [['undo', 'hint.undo']] : []), ...(state.screen === 'home' ? homeYes() : state.screen === 'page' ? pageYes('page') : [['accept', 'hint.select']]), ['filters', 'nx.goHint'], ...(state.screen === 'home' ? [['settings', 'hint.menu']] : [['back', 'hint.back']])];
   switch (state.screen) {
     case 'home':
       if (state.homeMove) return [['move', 'set.h.move'], ['accept', 'hint.done']];
       // five at most: the menu holds every other screen, so its button is the one to know
-      return [['accept', 'hint.select'], ['menu', 'hint.actions'], ...(state.homeRows ? [['filters', 'hint.games']] : [...(state.games.length ? [['filters', 'wp.title']] : []), ['settings', 'hint.menu']]), ['system', 'hint.system'], ...(state.homeRows ? [['back', 'hint.back']] : [])];
-    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', document.querySelector('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ['menu', 'hint.actions'], ...(state.games.length ? [['filters', 'hint.filters'], ['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
-    case 'store': return [['accept', 'hint.open'], ['menu', 'hint.actions'], ...(state.storeTab === 'catalog' && cat.mode === 'grid' ? [['filters', 'hint.filters']] : []), ['tabs', 'hint.tabs'], ['back', 'hint.back']];
-    case 'page': return [['accept', 'hint.select'], ['menu', 'hint.actions'], ...(document.querySelector('.page:not(.det) .pnl:not([hidden])') ? [['filters', 'my.note']] : []), ['back', 'hint.back']];
-    case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];
+      return [...homeYes(), ...(inZone() || $('#home.no-games') ? [] : [['menu', 'hint.actions']]), ...(state.homeRows ? [] : [...(state.games.length ? [['filters', 'wp.title']] : []), ['settings', 'hint.menu']]), ['system', 'hint.system'], ...(state.homeRows ? [['back', 'hint.back']] : [])];
+    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', inZone() || $('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ...(inZone() ? [] : [['menu', 'hint.actions']]), ...(state.games.length ? [['filters', 'hint.filters'], ['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
+    case 'store': {
+      const on = inZone() ? null : $('#store .sbody .focus'), game = !!on && on.matches('.scard[data-key]');
+      return [...(inZone() ? [['accept', 'hint.select']] : yes(on, game ? 'hint.open' : 'hint.select')), ...(game ? [['menu', 'hint.actions']] : []), ...(state.storeTab === 'catalog' && cat.mode === 'grid' ? [['filters', 'hint.filters']] : []), ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    }
+    case 'page': return [...pageYes('page'), ['menu', 'hint.actions'], ...($('.page:not(.det) .pnl:not([hidden])') ? [['filters', 'my.note']] : []), ['back', 'hint.back']];
+    case 'storepage': return [...pageYes('storepage'), ...($('#storepage:not(.det) .spmore:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
     default: return [];
   }
 }
@@ -92,7 +123,7 @@ export function mountHints(root) {
   // Menus, sheets and dialogs live outside the state store: repaint when the DOM changes (once per frame at most). The slow poll is a safety net.
   let queued = 0;
   const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; paint(); }); };
-  new MutationObserver(later).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-overlay', 'data-screen'] });
+  new MutationObserver(later).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'aria-disabled', 'data-overlay', 'data-screen'] });
   everySeen(paint, 2000);
   paint();
 }

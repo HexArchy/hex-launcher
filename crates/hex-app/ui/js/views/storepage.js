@@ -248,6 +248,7 @@ export function mountStorePage(root) {
     main.hidden = !page || (!white && !isSteamKey(page.key));
     main.classList.toggle('play', white);
     main.classList.toggle('more', !white);
+    main.dataset.id = own ? page.ownership.gameId : '';
     if (page) main.textContent = own ? t(page.ownership.installed ? 'play.play' : 'play.install') : gift ? t(gift.epic ? 'store.claimEpic' : 'store.takeFree') : t(page.inWishlist ? 'store.removeWish' : 'store.addWish');
     note.hidden = !white;
     note.classList.toggle('quiet', own);
