@@ -25,12 +25,61 @@ test('the account names itself in the last row', () => {
   assert.match(rows.at(-1).label, /Hexplayer/);
 });
 
-/** In a question with one yes, "Cancel" is the first item of the menu. A choice of drives (sep) is no question. */
-test('no menu ends with Cancel', () => {
+/** The text from an opening bracket to its closing one; quotes and templates are passed over. */
+function block(s, from) {
+  let depth = 0;
+  for (let i = from; i < s.length; i++) {
+    const c = s[i];
+    if (c === "'" || c === '"' || c === '`') { for (i++; i < s.length && s[i] !== c; i++) if (s[i] === '\\') i++; continue; }
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c) && --depth === 0) return s.slice(from, i + 1);
+  }
+  return '';
+}
+/** The items of a list as they are written. */
+function parts(list) {
+  const out = [];
+  for (let i = 1; i < list.length - 1; i++) {
+    if (/[\s,]/.test(list[i])) continue;
+    let end = i;
+    while (end < list.length - 1 && list[end] !== ',') end += '([{'.includes(list[end]) ? block(list, end).length : 1;
+    out.push(list.slice(i, end)); i = end;
+  }
+  return out;
+}
+// an answer that does nothing: the No of a question
+const NO = /\brun: \(\) => (?:\{\}|(?:resolve|end|done|finish|answer)\((?:false|null|'cancel')?\)) \}$|^\[.*, (?:false|null)\]$/s;
+// not a question with a yes: a choice of drives, the choice that is set now, ways out of trouble ending in "Close", what to do with Hex itself
+const CHOICE = /\bsep: true|\bcheck: |t\('(?:launch\.close|exit\.stay)'\)/;
+/** The questions of a file in which No stands below another answer. */
+function late(s) {
   const bad = [];
+  for (const m of s.matchAll(/\b(?:openMenu|openSub|confirmMenu|card|holdCard|askReview)\(/g)) {
+    const call = block(s, m.index + m[0].length - 1);
+    const lists = [...call.matchAll(/(?:^\(|^\([^[{]*?, |\bbuttons: )(?=\[)/g)].map((x) => block(call, x.index + x[0].length));
+    for (const list of lists) parts(list).forEach((x, i) => { if (i && NO.test(x) && !CHOICE.test(x)) bad.push(x.slice(0, 70)); });
+  }
+  return bad;
+}
+
+test('in every question No is the first answer', () => {
+  const bad = [];
+  let seen = 0;
   for (const f of fs.readdirSync(ui, { recursive: true }).map(String).filter((x) => x.endsWith('.js') && !x.startsWith('lang'))) {
     const s = fs.readFileSync(new URL(f.replaceAll('\\', '/'), ui), 'utf8');
-    for (const m of s.matchAll(/\{ label: t\('(?:ask|acc)\.cancel'\), run: \(\) => (?:\{\}|\w+\([^)]*\)) \},?\s*\]/g)) bad.push(f + ': ' + m[0].slice(0, 60));
+    seen += (s.match(/\[\s*\{ label: t\('ask\.cancel'\), run: /g) || []).length;
+    for (const x of late(s)) bad.push(f + ': ' + x);
   }
   assert.deepEqual(bad, []);
+  assert.ok(seen > 25, 'the questions are found where they are written');
+});
+
+test('a new question with No below is caught, whatever it calls its No', () => {
+  for (const s of [
+    "openMenu(rl.el('x'), [{ label: t('a.yes'), run: async () => { if (await go(g.id)) leave(); } }, { label: t('a.keep'), run: () => {} }], { title: t('a') });",
+    "openMenu(null, [\n  { label: t('a.yes'), run: () => resolve(true) },\n  { label: t('a.no'), run: () => resolve(false) },\n], { title });",
+    "openSub([{ label: t('a.yes'), run: go }, { label: t('ask.cancel'), run: () => {} }], t('a'));",
+    "card({ title, buttons: [[t('a.yes'), true], [t('a.no'), false]] });",
+  ]) assert.equal(late(s).length, 1, s);
+  assert.deepEqual(late("openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('a.yes'), run: go }], { title });"), []);
 });

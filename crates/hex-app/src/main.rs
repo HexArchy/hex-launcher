@@ -691,6 +691,7 @@ fn main() {
             stream::cloud::cloud_start,
             couch::bluetooth_open,
             stream::stream_open,
+            stream::stream_site,
             stream::stream_set_mac,
             stream::stream_reach,
             stream::stream_wake,

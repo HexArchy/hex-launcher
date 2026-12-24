@@ -115,7 +115,7 @@ export function mountManage(root) {
     if (p) { await changeGameFile(g.id, p); cinfo = await api.getCustomInfo(g.id); render(); }
   }
   function removeAsk(g) {
-    openMenu(rl.el('cremove'), [{ label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }, { label: t('cg.removeNo'), run: () => {} }], { title: t('cg.removeAsk', { title: short(g.title, 36) }) });
+    openMenu(rl.el('cremove'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }], { title: t('cg.removeAsk', { title: short(g.title, 36) }) });
   }
 
   async function makeShortcut(g) {
