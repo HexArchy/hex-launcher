@@ -4,7 +4,7 @@
 //! Off until the user turns it on, and only while the library is synced. Each profile keeps its own choices and records in
 //! `<profile>/save-travel.json`; a child's profile takes no part. Replacing files happens in one place only: when the user presses Play.
 
-use super::{cfg, cloud, context_of, free, lock, row_fits, running_itself, store, Ctx, GameCfg, Op};
+use super::{cfg, cloud, context_of, free, lock, row_fits, running_itself, store, Ctx, GameCfg, Op, Own};
 use crate::state::AppState;
 use crate::sync::Link;
 use crate::synckey::Key;
@@ -399,7 +399,9 @@ pub async fn saves_skip(app: AppHandle, id: String) -> CmdResult<()> {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TravelView {
-    on: bool,
+    /// This game's own answer; nothing: as for all games.
+    own: Option<bool>,
+    all: bool,
     /// Why this game cannot, else empty.
     no: &'static str,
     /// Why the last state could not be sent.
@@ -425,7 +427,8 @@ pub(super) fn view(app: &AppHandle, c: &Ctx, g: &GameCfg, wiki: Option<&crate::e
             }
         }
     };
-    Some(TravelView { on: b.on(id), no, error: b.games.get(id).and_then(|g| g.error.clone()), max_bytes: MAX_BYTES, max_files: MAX_FILES })
+    let one = b.games.get(id);
+    Some(TravelView { own: one.and_then(|g| g.on), all: b.all, no, error: one.and_then(|g| g.error.clone()), max_bytes: MAX_BYTES, max_files: MAX_FILES })
 }
 
 /// The switch for all games. `None` while the library is not synced.
@@ -433,21 +436,23 @@ pub(super) fn all(app: &AppHandle) -> Option<bool> {
     link(app).map(|(root, ..)| Book::load(&root).all)
 }
 
-pub(super) fn set(app: &AppHandle, id: Option<&str>, on: Option<bool>, all: Option<bool>) -> CmdResult<()> {
-    if on.is_none() && all.is_none() {
+pub(super) fn set(app: &AppHandle, id: Option<&str>, own: Option<Own>, all: Option<bool>) -> CmdResult<()> {
+    if own.is_none() && all.is_none() {
         return Ok(());
     }
     let (root, ..) = link(app).ok_or("off")?;
+    let mut begins = false;
     edit(&root, |b| {
-        if let (Some(id), Some(on)) = (id, on) {
-            b.games.entry(id.to_string()).or_default().on = Some(on);
-        }
         if let Some(a) = all {
             b.all = a;
         }
+        if let (Some(id), Some(own)) = (id, own) {
+            b.games.entry(id.to_string()).or_default().on = own.stored();
+            begins = b.on(id);
+        }
     })?;
     // the other PC should find something, not only after the next evening
-    if on == Some(true) || all == Some(true) {
+    if begins || all == Some(true) {
         let (app, id) = (app.clone(), id.map(str::to_string));
         std::thread::spawn(move || id.map_or_else(|| round(&app), |id| send(&app, &id, true)));
     }
