@@ -8,6 +8,8 @@
 //! never takes the focus or a click. As soon as a protection against cheating is seen, the window goes and the trial ends.
 //!
 //! `cargo build --release -p hex-play --example overlay_trial`
+// elsewhere only the tests use the pure part
+#![cfg_attr(not(windows), allow(dead_code))]
 
 // ------------------------------------------------------------------ pure: what the numbers mean
 

@@ -8,14 +8,15 @@ import { everySeen } from './quiet.js';
 
 const SOON = 30;   // minutes
 
+const mine = () => { const f = state.family; return isChild() && f && f.children ? f.children[f.profile] : null; };
 /** Minutes; null without a limit, and for everybody who is no child. */
 export function minutesLeft() {
-  const f = state.family, me = isChild() && f && f.children ? f.children[f.profile] : null;
+  const me = mine();
   return me && me.left != null ? me.left : null;
 }
 export function leftText() {
   const n = minutesLeft();
-  return n == null ? '' : n ? t('left.today', { t: fmtDur(n * 60) }) : t('fam.no.day');
+  return n == null ? '' : n ? t('left.today', { t: fmtDur(n * 60) }) : t(mine().why === 'evening' ? 'fam.no.evening' : 'fam.no.day');
 }
 export async function readLeft() {
   if (!isChild()) return;

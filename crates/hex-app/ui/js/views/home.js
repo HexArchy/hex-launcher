@@ -4,9 +4,10 @@
 // library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter, emptyState } from '../dom.js';
-import { state, set, settingsFrom, subscribe, homeGames, homeLeft, homeRows, SPECIAL_LIB, feature, isChild } from '../state.js';
+import { state, set, subscribe, homeGames, homeLeft, homeRows, SPECIAL_LIB, feature, isChild } from '../state.js';
 import { isPinned, stepPin, endPinMove } from '../homeprefs.js';
 import { play } from '../actions.js';
+import { childEmpty } from '../family.js';
 import { t, plural } from '../i18n.js';
 import { createRow } from './row.js';
 import { createHomeRows } from './homerows.js';
@@ -43,8 +44,7 @@ export function mountHome(root) {
   const more = h('button', { class: 'hr-open ringable', type: 'button', hidden: true, onclick: () => openRows() }, ico('chevron'), h('span', null, t('hint.rows')));
   const empty = h('div', { class: 'empty-page home-empty', hidden: true });
   // no games yet: what to do about it. The buttons have the focus (Left, Right), Up goes to the top bar
-  const ways = isChild() ? [['fam.emptyAct', () => settingsFrom('profiles')]] : [['nl.install', () => noLauncher('installLauncher')], ['cg.add', () => noLauncher('addGame')]];
-  const say = emptyState({ title: t(isChild() ? 'fam.empty' : 'home.empty'), hint: t(isChild() ? 'fam.emptyHint' : 'home.emptyHint'), acts: ways.map(([label, run]) => ({ label: t(label), run })) }), emptyBtns = say.btns;
+  const say = emptyState(isChild() ? childEmpty() : { title: t('home.empty'), hint: t('home.emptyHint'), acts: [{ label: t('nl.install'), run: () => noLauncher('installLauncher') }, { label: t('cg.add'), run: () => noLauncher('addGame') }] }), emptyBtns = say.btns;
   empty.append(say.el);
   let emptyAt = 0;
   const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
