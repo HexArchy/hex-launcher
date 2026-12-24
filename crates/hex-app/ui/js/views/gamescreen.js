@@ -145,7 +145,7 @@ export function mountGameScreen(root) {
         run: () => pick('sound', t('gs.sound'), t('gs.asis'), info.outputs, p.sound, (x) => x.name, (x) => ({ sound: x })) });
     }
     if (has.plan) {
-      out.push({ key: 'plan', kind: 'action', chev: true, label: t('gs.plan'), desc: t('gs.planHint'), value: p.plan ? planName(p.plan) : t('gs.asis'),
+      out.push({ key: 'plan', kind: 'action', chev: true, label: t('gs.plan'), value: p.plan ? planName(p.plan) : t('gs.asis'),
         run: () => pick('plan', t('gs.plan'), t('gs.asis'), info.plans, p.plan, planName, (x) => ({ plan: x })) });
     }
     const from = takeFrom(info, (id) => (gameById(id) || {}).title);

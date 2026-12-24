@@ -32,7 +32,7 @@ export function accountModel(a) {
   let status = t('acc.out'), sub = null, tone = '';
   const actions = [];
   if (st === 'unsupported' || !signable) {
-    status = t('acc.unsupported');
+    status = t('gl.missing');
     actions.push({ ...launcher, role: 'main' });
   } else if (st === 'signingIn') {
     status = t('acc.signingIn'); tone = 'busy';

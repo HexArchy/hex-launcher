@@ -91,7 +91,7 @@ export function mountSaves(root) {
   function placeDesc(p) {
     if (p.excluded) return t('sv.excluded');
     if (p.error) return t('sv.e.' + (CODES.includes(p.error) ? p.error : 'io'));
-    return (p.files ? amount(p) : t('sv.noFiles')) + ' · ' + t('sv.by.' + p.by);
+    return [p.files ? amount(p) : t('sv.noFiles'), p.by === 'wiki' ? '' : t('sv.by.' + p.by), shortPath(p.key, 48)].filter(Boolean).join(' · ');
   }
 
   /** A switch that is there for all games, answered for this one: as for all, yes or no. `own`: true, false or null. */
@@ -132,8 +132,8 @@ export function mountSaves(root) {
       rows.push(ownRow(id, 'travel', tr.own, tr.all, { label: t('svt.row'), desc: (tr.own ?? tr.all) && tr.error ? sendErr(tr.error) : t('svt.rowHint') }, (v) => { tr.own = v; }));
     } else if (tr && info.places.length && !(tr.no === 'cloud' && info.cloud && info.backups.length)) rows.push({ key: 'travel', kind: 'info', quiet: true, label: t('svt.no.' + (tr.no === 'cloud' && id.startsWith('gog:') && !state.settings.gogGalaxy ? 'cloudOwn' : NO.includes(tr.no) ? tr.no : 'any'), { size: size(tr.maxBytes) }) });
     rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });
-    for (const p of info.places) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: shortPath(p.key), desc: placeDesc(p), run: () => placeMenu(id, p) });
-    if (!info.places.length) rows.push({ key: 'none', kind: 'info', label: info.expected ? t('sv.noneExpected', { path: info.expected }) : t('sv.none') });
+    for (const [i, p] of info.places.entries()) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: t('sv.folder', { n: i + 1 }), desc: placeDesc(p), run: () => placeMenu(id, p) });
+    if (!info.places.length) rows.push({ key: 'none', kind: 'info', label: t(info.expected ? 'svt.none' : 'sv.none') });
     rows.push(add);
     if (info.registry) rows.push({ key: 'reg', kind: 'info', quiet: true, label: t('sv.registry') });
     if (info.backups.length) {
