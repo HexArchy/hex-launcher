@@ -1,6 +1,6 @@
 // Mock of PINs and child profiles (crates/hex-app/src/family). The PIN is 1234 everywhere.
 // Design-time: #pinned (this profile has a PIN), #locked (and waits for it), #pinbroken, #pinreset, #kids (a child profile exists, a PIN too), #kidparent (its page is open to the
-// parent; clockahead, playcut, playlate: what it tells about the clock, a killed Hex and a game started past it; freeday: other limits at the weekend), #child (the child's profile is open; childover / childeve: no time left, childnone: no games, childall: no limit; askphone / askno / asklate: a parent's phone answers yes, no or not at all), #hidlock (hidden games ask for the PIN).
+// parent; clockahead, playcut, playlate: what it tells about the clock, a killed Hex and a game started past it; freeday: other limits at the weekend; agesload / agesfail: age ratings that are still coming, or do not come; agesus: by ESRB), #child (the child's profile is open; childover / childeve: no time left, childnone: no games, childall: no limit; askphone / askno / asklate: a parent's phone answers yes, no or not at all), #hidlock (hidden games ask for the PIN).
 
 /** What a child profile may ask for, the same list as CHILD and LOCKED in src/family/gate.rs (a test there compares them). */
 export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environment', 'window_minimize', 'window_toggle_maximize', 'window_close', 'window_is_maximized', 'window_set_fullscreen',
@@ -91,6 +91,20 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
       family_child_new: async ({ name }) => { parent(); f.kids.set(profiles.create(name), { ...BLANK }); return state(); },
       family_child_set: async ({ profile, rules }) => { parent(); f.kids.set(profile, { ...BLANK, ...rules }); return state(); },
       family_child_end: async ({ profile }) => { parent(); f.kids.delete(profile); f.pins.delete(profile); return state(); },
+      family_ages: async ({ ids, fetch }) => {
+        parent();
+        const us = flag('agesus'), said = us ? [13, 17, 0, 10, 17, 13, 10] : [12, 18, 3, 7, 16, 12, 7], all = library().games.map((g) => g.id);
+        const wait = fetch ? new Promise((r) => setTimeout(r, flag('agesload') ? 4000 : 300)) : null;
+        await wait;
+        if (fetch && flag('agesfail')) throw 'network';
+        const ages = {};
+        for (const id of fetch ? ids.slice(0, 1) : ids) {
+          const i = all.indexOf(id);
+          if (!id.startsWith('steam:')) ages[id] = null;
+          else if (fetch || i % 5 !== 4) ages[id] = i % 7 === 3 ? { age: 6, by: 'Steam' } : { age: said[i % 7] };
+        }
+        return { board: us ? 'ESRB' : 'PEGI', steps: us ? [0, 10, 13, 17] : [3, 7, 12, 16], ages };
+      },
       family_more: async ({ minutes, profile, pin }) => { if (profile) parent(); else pass(pin, adults()); f.used -= minutes; return state(); },
       family_ask: async ({ game }) => {
         const a = flag('askno') ? 'no' : flag('asklate') ? null : flag('askphone') ? (game ? 'game' : '15') : undefined;

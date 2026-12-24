@@ -234,6 +234,8 @@ export const api = {
   // rules: { games, minutes, until, freeMinutes, freeUntil (null: as on other days, 0: no limit), freeDays (bit 0 is Monday) }
   familyChildSet: (profile, rules) => call('family_child_set', { profile, rules }),
   familyChildEnd: (profile) => call('family_child_end', { profile }),
+  // { board, steps, ages: { id: { age, by } or null (no rating); not there: not known yet } }; fetch: Steam is asked about the first id
+  familyAges: (ids, lang, fetch) => call('family_ages', { ids, lang, fetch }),
   familyMore: (minutes, profile, pin) => call('family_more', { minutes, profile: profile || null, pin: pin || null }),
   displayInfo: (id) => call('display_info', { id }),
   // a child's question (src/family/ask.rs); true: it waits on a parent's phone and `family-answer` { a } tells the end

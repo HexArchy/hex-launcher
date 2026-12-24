@@ -20,3 +20,15 @@
 .kidgames .lib-scroll { bottom: calc(80 * var(--u)); }
 .kg-empty { text-align: center; padding-top: calc(200 * var(--u)); font-size: calc(36 * var(--ut)); color: var(--text-dim); }
 .kg-empty[hidden] { display: none; }
+/* the age rating of a game: words on a dark plate, never a sign of a board */
+.kg-age { position: absolute; left: calc(12 * var(--u)); top: calc(12 * var(--u)); max-width: calc(100% - 60 * var(--u)); box-sizing: border-box; padding: calc(4 * var(--u)) calc(12 * var(--u)); border-radius: calc(14 * var(--u));
+  background: rgba(10, 13, 18, .86); font-size: calc(28 * var(--ut)); font-weight: 600; line-height: 1.25; text-align: left; pointer-events: none; }
+.kg-age.no { background: rgba(10, 13, 18, .72); font-weight: 400; color: rgba(255, 255, 255, .82); }
+/* Most libraries have many games without a rating: the words stand only on the tile that is chosen, so the ages stay easy to see. */
+.kidgames :not(.focus) > .lface > .kg-age.no { opacity: 0; }
+/* a title in the place of a cover begins under the age */
+.kidgames .lface .ph { padding-top: calc(32 * var(--u) + 35 * var(--ut)); }
+.kidgames .lface .ph span { -webkit-line-clamp: 4; }
+.kidgames .lsel-n { white-space: normal; }
+.kg-about { font-size: calc(28 * var(--ut)); font-weight: 400; color: var(--text-dim); }
+.kidgames .cbtn { flex: none; }
