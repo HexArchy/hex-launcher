@@ -411,7 +411,8 @@ pub struct SavesInfo {
     expected: Option<String>,
     registry: bool,
     backups: Vec<BackupView>,
-    auto: bool,
+    /// This game's own answer; nothing: as for all games.
+    auto_own: Option<bool>,
     auto_all: bool,
     keep: u32,
     cloud: Option<CloudView>,
@@ -483,7 +484,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
         expected: f.expected.clone(),
         registry: f.registry,
         backups,
-        auto: auto_on(&c, id),
+        auto_own: g.auto,
         auto_all: c.auto_all,
         keep: c.keep,
         cloud: cloud(&ctx, f.wiki.as_ref(), galaxy),
@@ -595,15 +596,36 @@ pub async fn saves_delete(app: AppHandle, id: String, backup: String) -> CmdResu
     .await
 }
 
-/// `auto` and `travel`: this game's switches. `auto_all`, `travel_all` and `keep`: for all games. None leaves a value as it is.
+/// The answer of one game to a switch that is there for all games.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Own {
+    /// As for all games, also when that changes later.
+    All,
+    Yes,
+    No,
+}
+
+impl Own {
+    /// As it is stored. A file from before `All` could be chosen reads the same: nothing stored is `All`, true and false are the answers.
+    fn stored(self) -> Option<bool> {
+        match self {
+            Own::All => None,
+            Own::Yes => Some(true),
+            Own::No => Some(false),
+        }
+    }
+}
+
+/// `auto` and `travel`: this game's answers. `auto_all`, `travel_all` and `keep`: for all games. None leaves a value as it is.
 #[tauri::command]
 pub async fn saves_set(
     app: AppHandle,
     id: Option<String>,
-    auto: Option<bool>,
+    auto: Option<Own>,
     auto_all: Option<bool>,
     keep: Option<u32>,
-    travel: Option<bool>,
+    travel: Option<Own>,
     travel_all: Option<bool>,
 ) -> CmdResult<()> {
     if keep.is_some_and(|k| !KEEP.contains(&k)) {
@@ -616,7 +638,7 @@ pub async fn saves_set(
         }
         edit_cfg(|c| {
             if let (Some(id), Some(a)) = (id, auto) {
-                c.games.entry(id).or_default().auto = Some(a);
+                c.games.entry(id).or_default().auto = a.stored();
             }
             if let Some(a) = auto_all {
                 c.auto_all = a;
@@ -821,6 +843,7 @@ mod tests {
     use super::*;
     use hex_core::{LauncherInfo, ScannedGame};
     use hex_store::Store;
+    use serde_json::json;
     use std::sync::Arc;
 
     struct Pc {
@@ -913,6 +936,38 @@ mod tests {
         catch_up(&book, &a, &FAST);
         assert!(book.cfg().pending.is_empty());
         assert_eq!(a.saves().backups("epic:doom").len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// `config.json` as it was written while a game's page had only an on/off switch, and what that version makes of ours.
+    #[test]
+    fn the_answers_of_before_keep_their_meaning() {
+        let d = std::env::temp_dir().join(format!("hex-test-saves-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let old = r#"{"autoAll":true,"keep":10,"games":{
+            "steam:1":{"folders":[],"excluded":[],"auto":false,"largeOk":true,"lastError":null},
+            "steam:2":{"folders":[],"excluded":[],"auto":true,"largeOk":false,"lastError":null},
+            "steam:3":{"folders":[],"excluded":[],"auto":null,"largeOk":false,"lastError":null},
+            "steam:4":{"folders":[]}},"pending":["steam:2"]}"#;
+        std::fs::write(d.join("config.json"), old).unwrap();
+        let on = |c: &Cfg| ["steam:1", "steam:2", "steam:3", "steam:4", "steam:5"].map(|id| auto_on(c, id));
+        let book = Book::new(&d);
+        assert_eq!(on(&book.cfg()), [false, true, true, true, true]);
+        // the switch for all games moves only those without an answer of their own
+        book.edit(|c| c.auto_all = false).unwrap();
+        assert_eq!(on(&book.cfg()), [false, true, false, false, false]);
+        // back to "as for all games"; what else is known about the game stays
+        book.edit(|c| c.games.get_mut("steam:2").unwrap().auto = Own::All.stored()).unwrap();
+        book.edit(|c| c.games.get_mut("steam:3").unwrap().auto = Own::Yes.stored()).unwrap();
+        let again = Book::new(&d).cfg();
+        assert_eq!(on(&again), [false, false, true, false, false]);
+        assert!(again.keep == 10 && again.games["steam:1"].large_ok && again.pending == ["steam:2"]);
+        // the older version reads a switch per game or null, and that is what is written
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(d.join("config.json")).unwrap()).unwrap();
+        let auto = |id: &str| v["games"][id]["auto"].clone();
+        assert_eq!([auto("steam:1"), auto("steam:2"), auto("steam:3")], [json!(false), json!(null), json!(true)]);
+        assert!(serde_json::from_value::<Own>(json!("all")).unwrap() == Own::All && serde_json::from_value::<Own>(json!(true)).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

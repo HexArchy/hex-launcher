@@ -1,7 +1,7 @@
 // Strings of game saves that go on on another PC (savesgate.js, views/saves.js, parts/syncrows.js); i18n.js adds them to its two dictionaries.
 export const ru = {
   'svt.row': 'Продолжать на другом ПК', 'svt.rowHint': 'Когда вы нажмёте «Играть» на другом ПК, прогресс уже будет там',
-  'svt.all': 'Сохранения игр', 'svt.allHint': 'Продолжайте с того же места на любом ПК. Кроме игр, которые переносит сам магазин',
+  'svt.all': 'Передавать сохранения на другие ПК', 'svt.allHint': 'Продолжайте с того же места на любом ПК. Кроме игр, которые переносит сам магазин', 'svo.all': 'Как для всех игр: {v}',
   'svt.look': 'Проверяю сохранения...', 'svt.putting': 'Переношу сохранения...', 'svt.took': 'Продолжаем с того места, где вы были на «{pc}»',
   'svt.away': 'Общая папка не отвечает. Игра начнётся с сохранений этого ПК',
   'svt.askTitle': 'Откуда продолжить?', 'svt.askText': 'На двух ПК разные сохранения. Второй вариант останется в копиях сохранений этой игры.',
@@ -17,7 +17,7 @@ export const ru = {
 };
 export const en = {
   'svt.row': 'Continue on another PC', 'svt.rowHint': 'When you press Play on another PC, your progress is already there',
-  'svt.all': 'Game saves', 'svt.allHint': 'Go on from the same place on any PC. Except games whose store does it itself',
+  'svt.all': 'Carry game saves to other PCs', 'svt.allHint': 'Go on from the same place on any PC. Except games whose store does it itself', 'svo.all': 'As for all games: {v}',
   'svt.look': 'Checking the saves...', 'svt.putting': 'Bringing the saves over...', 'svt.took': 'Continuing from where you were on "{pc}"',
   'svt.away': 'The shared folder does not answer. The game starts with the saves of this PC',
   'svt.askTitle': 'Where to continue from?', 'svt.askText': 'The saves on the two PCs differ. The other one stays in the backups of this game\'s saves.',

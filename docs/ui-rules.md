@@ -50,7 +50,8 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 ## Input
 
-- Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game".
+- Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game". That has twelve rows at most: the game on the disk (saves, mods, moving) first, then the launch, then the library, one row "More..." for what is rare, and what removes the game last (`tests/js/managerows.test.mjs`). A new action goes behind "More..."; the search opens that menu on it.
+- A switch that holds for all games is in Settings once. A game's page answers it with "As for all games", "Yes" or "No" and shows what "all" is now.
 - The first page of Settings is for what a player changes; connections, add-ons and tools go below "Connections and add-ons". Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
 - X and every "..." button are called "Действия" / "Actions" (`hint.actions`), Start is "Меню" / "Menu". Only a button that does one thing at once is called by that thing.
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.

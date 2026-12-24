@@ -986,11 +986,11 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 
 | Command | Args | Returns |
 |---|---|---|
-| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, auto, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { on, no, error, maxBytes, maxFiles } or null }` |
+| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, autoOwn: bool or null, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { own: bool or null, all, no, error, maxBytes, maxFiles } or null }` |
 | `saves_backup` | `id, allowLarge` | `{ status: "done" / "unchanged" / "large", bytes, files }`; on `large` ask, then call again with `allowLarge` |
 | `saves_restore` | `id, backup` | bool: true when the current saves were kept as a safety backup, false when there were none |
 | `saves_delete` | `id, backup` | - |
-| `saves_set` | `id?, auto?, autoAll?, keep?, travel?, travelAll?` | - |
+| `saves_set` | `id?, auto?, autoAll?, keep?, travel?, travelAll?`; `auto` and `travel` are the answer of one game: `"all"` (as for all games), `"yes"` or `"no"` | - |
 | `saves_settings` | - | `{ autoAll, travelAll: bool or null }` (null: the library is not synced) |
 | `saves_ready` | `id` | before Play: `{ state: "go" / "ask" / "wait", label, why, cards: [{ here, label, at, secs, bytes }], token }`; puts newer saves of another PC in place when that is safe |
 | `saves_choose` | `id, token, second` | bool; false: the question is an old one, call `saves_ready` again |
