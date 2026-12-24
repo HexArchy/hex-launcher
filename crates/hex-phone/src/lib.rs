@@ -108,6 +108,8 @@ pub trait Backend: Send + Sync {
     fn play(&self, id: &str) -> bool;
     /// Changes "Play next". Both ids are games a phone may know of: the server has looked.
     fn place(&self, id: &str, on: bool, before: Option<&str>) -> Result<(), Refusal>;
+    /// Writes the note of a game a phone may know of. `Changed` when it is not `was` any more; looked at and written in one go.
+    fn set_note(&self, id: &str, was: &str, text: &str) -> Result<(), Refusal>;
     fn set_volume(&self, level: u8) -> bool;
     fn set_muted(&self, muted: bool) -> bool;
     fn run_power(&self, action: Action, with_game: bool) -> bool;

@@ -1,6 +1,7 @@
 //! The phone page with made-up games, on 127.0.0.1 only: `cargo run -p hex-phone --example demo [folder with pictures]`.
 //! Prints the address with a code; lines on stdin change what Hex "shows": `home`, `settings`, `ask`, `away`, `game`, `stop`, `link`, `code`, `kick`,
 //! `child` (a child asks for time), `childgame` (for a game), `childshut` (this phone may not answer), `grown` (back in a grown-up profile).
+//! `note` (the note of the first game is changed at the PC), `lang` (Hex speaks the other language), `fill` / `three` (so many in "Play next"), `down` (Hex is closed), `up` (and started again).
 //! `send` (the first picture named "wide" goes to every phone), `clip` (the file clip.mp4 of that folder does).
 //! Everything the phone does is printed. tools/phone-page.mjs drives it.
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
@@ -8,6 +9,7 @@ use hex_phone::sent::Data;
 use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Refusal, Reply, Step, Ui, Volume};
 use hex_platform::lan::LanNet;
 use hex_platform::secret::{KeySealer, MemoryStore};
+use std::collections::HashMap;
 use std::io::BufRead;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -35,21 +37,21 @@ struct Demo {
     child: Mutex<bool>,
     question: Mutex<Option<Question>>,
     volume: Mutex<Volume>,
-    lang: String,
+    lang: Mutex<String>,
+    notes: Mutex<HashMap<String, String>>,
     pictures: Vec<PathBuf>,
 }
 
 impl Demo {
     fn card(&self, i: usize) -> GameCard {
-        let note =
-            if i == 0 { "Собрать пепел для котла. Дальше пробую лук и третий круг без щита." } else { "" };
+        let id = format!("demo:{i}");
         GameCard {
-            id: format!("demo:{i}"),
+            note: self.notes.lock().unwrap().get(&id).cloned().unwrap_or_default(),
+            id,
             title: TITLES[i % 12].into(),
             installed: i % 4 != 3,
             favorite: false,
             minutes: (i as u64 * 517) % 4000,
-            note: note.into(),
         }
     }
     fn screen(&self, overlay: &str, layer: &str, field: Option<Field>) {
@@ -62,7 +64,7 @@ impl Backend for Demo {
         self.ui.lock().unwrap().clone()
     }
     fn lang(&self) -> String {
-        self.lang.clone()
+        self.lang.lock().unwrap().clone()
     }
     fn game_active(&self) -> bool {
         *self.game.lock().unwrap()
@@ -81,7 +83,8 @@ impl Backend for Demo {
     }
     fn picture(&self, id: &str, wide: bool) -> Option<(&'static str, Vec<u8>)> {
         let i: usize = id.strip_prefix("demo:")?.parse().ok()?;
-        let fit: Vec<&PathBuf> = self.pictures.iter().filter(|p| p.to_string_lossy().contains("wide") == wide).collect();
+        let fit: Vec<&PathBuf> =
+            self.pictures.iter().filter(|p| !p.to_string_lossy().ends_with(".mp4") && p.to_string_lossy().contains("wide") == wide).collect();
         let p = fit.get(i % fit.len().max(1))?;
         let kind = if p.extension()? == "png" { "image/png" } else { "image/jpeg" };
         Some((kind, std::fs::read(p).ok()?))
@@ -119,6 +122,16 @@ impl Backend for Demo {
             let at = before.and_then(|b| n.iter().position(|x| x == b)).unwrap_or(n.len());
             n.insert(at, id.into());
         }
+        Ok(())
+    }
+    fn set_note(&self, id: &str, was: &str, text: &str) -> Result<(), Refusal> {
+        let mut all = self.notes.lock().unwrap();
+        let ok = all.get(id).map_or("", String::as_str) == was;
+        println!("note {id} {text:?} {ok}");
+        if !ok {
+            return Err(Refusal::Changed);
+        }
+        all.insert(id.into(), text.trim().into());
         Ok(())
     }
     fn set_volume(&self, level: u8) -> bool {
@@ -167,21 +180,25 @@ fn main() {
         child: Mutex::default(),
         question: Mutex::default(),
         volume: Mutex::new(Volume { level: 46, muted: false }),
-        lang: args.get(1).cloned().unwrap_or_else(|| "ru".into()),
+        lang: Mutex::new(args.get(1).cloned().unwrap_or_else(|| "ru".into())),
+        notes: Mutex::new(HashMap::from([("demo:0".into(), "Собрать пепел для котла. Дальше пробую лук и третий круг без щита.".into())])),
         pictures,
     });
     demo.screen("", "", None);
     let file = std::env::temp_dir().join(format!("hex-phone-demo-{}.bin", std::process::id()));
-    let phone = Phone::new(demo.clone(), &file, Arc::new(KeySealer::new(MemoryStore::default())), "demo", Limits::default());
+    let sealer = Arc::new(KeySealer::new(MemoryStore::default()));
+    let start = || Phone::new(demo.clone(), &file, sealer.clone(), "demo", Limits::default());
+    let mut phone = start();
     for e in phone.listen_on(&[LanNet::this_pc()], 0) {
         println!("error {e}");
     }
-    let code = || {
+    let port = phone.addresses()[0].port();
+    let code = |phone: &Phone| {
         phone.show_code();
         let v = phone.view();
         println!("open http://{}/#k={}", v.addresses[0], v.code.unwrap().code);
     };
-    code();
+    code(&phone);
     let field = |id: u64, label: &str, value: &str| Some(Field { id, label: label.into(), value: value.into(), max: 60, lines: false });
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         match line.trim() {
@@ -203,11 +220,24 @@ fn main() {
                     phone.set_answers(&d.id, c != "childshut");
                 });
                 let game = (c == "childgame").then(|| "Hollow Knight: Silksong".into());
-                let who = if demo.lang == "ru" { "Маша" } else { "Kid" };
+                let who = if demo.lang() == "ru" { "Маша" } else { "Kid" };
                 *demo.question.lock().unwrap() = Some(Question { n: c.into(), who: who.into(), game, used: 60 });
             }
             "grown" => *demo.child.lock().unwrap() = false,
-            "code" => code(),
+            "code" => code(&phone),
+            n @ ("fill" | "three") => *demo.next.lock().unwrap() = (0..if n == "fill" { 10 } else { 3 }).map(|i| format!("demo:{i}")).collect(),
+            "note" => drop(demo.notes.lock().unwrap().insert("demo:0".into(), "Записано на ПК".into())),
+            "lang" => {
+                let mut l = demo.lang.lock().unwrap();
+                *l = if *l == "ru" { "en" } else { "ru" }.into();
+            }
+            "down" => phone.stop(),
+            "up" => {
+                phone = start();
+                for e in phone.listen_on(&[LanNet::this_pc()], port) {
+                    println!("error {e}");
+                }
+            }
             "kick" => phone.view().devices.iter().for_each(|d| {
                 phone.remove(&d.id);
             }),

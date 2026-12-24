@@ -25,6 +25,8 @@ const EVENT_CHANGED: &str = "phone-changed";
 const EVENT_STEP: &str = "phone-step";
 const EVENT_TEXT: &str = "phone-text";
 const EVENT_PLAY: &str = "phone-play";
+/// The note of this game was written on the phone.
+const EVENT_NOTE: &str = "phone-note";
 /// How often the networks are looked at while the switch is on.
 pub(crate) const LOOK: Duration = Duration::from_secs(5);
 const PORTS_TRIED: u16 = 10;
@@ -113,7 +115,9 @@ pub fn start_if_enabled(app: &AppHandle) {
         return;
     }
     let state = app.state::<AppState>();
-    let Ok(root) = state.store.lock().map(|s| s.paths().root.clone()) else { return };
+    let Ok((root, lang)) = state.store.lock().map(|s| (s.paths().root.clone(), s.settings().language.clone())) else { return };
+    // until the launcher's page says it: a phone may be there first
+    let lang = if lang == "auto" { crate::setup::system_language().into() } else { lang };
     let cfg = read_cfg(&root);
     let on = cfg.enabled && std::env::var("HEX_NO_PHONE").as_deref() != Ok("1");
     let s = Arc::new(Shared {
@@ -123,7 +127,7 @@ pub fn start_if_enabled(app: &AppHandle) {
         server: OnceLock::new(),
         net: Mutex::default(),
         ui: Mutex::default(),
-        lang: Mutex::new("en".into()),
+        lang: Mutex::new(page_lang(&lang)),
         turn: AtomicU64::new(0),
         active: AtomicBool::new(false),
         games: Mutex::default(),
@@ -153,9 +157,20 @@ pub fn on_game_state(id: &str, state: GameRunState) {
             (GameRunState::Stopped, None) => {}
         }
     }
+    poke();
+}
+
+/// Something an open phone page shows has changed.
+pub fn poke() {
     if let Some(s) = SHARED.get().and_then(|s| s.server.get()) {
         s.poke();
     }
+}
+
+/// The language of Hex as the phone page takes it: a short tag, and English for the ones it has no words for.
+pub(crate) fn page_lang(tag: &str) -> String {
+    let ok = (2..=8).contains(&tag.len()) && tag.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-');
+    if ok { tag } else { "en" }.into()
 }
 
 /// The library changed: an open phone page may show "Play next".
@@ -469,6 +484,24 @@ impl Backend for Shared {
         crate::commands::emit_library_changed(&self.app).map_err(|_| Refusal::Failed)
     }
 
+    fn set_note(&self, id: &str, was: &str, text: &str) -> Result<(), Refusal> {
+        crate::family::may("set_game_note", &json!({ "id": id })).map_err(|_| Refusal::Closed)?;
+        let state = self.app.state::<AppState>();
+        {
+            let mut st = state.store.lock().map_err(|_| Refusal::Failed)?;
+            let now = st.note(id).map_err(|_| Refusal::Gone)?.unwrap_or_default();
+            if now == text {
+                return Ok(());
+            }
+            if now != was {
+                return Err(Refusal::Changed);
+            }
+            st.set_note(id, text).and_then(|()| st.flush()).map_err(|_| Refusal::Failed)?;
+        }
+        let _ = self.app.emit_to("main", EVENT_NOTE, id);
+        Ok(())
+    }
+
     fn set_volume(&self, level: u8) -> bool {
         crate::couch::couch_volume(Some(level), None).is_ok()
     }
@@ -585,14 +618,10 @@ pub async fn phone_answers(id: String, on: bool) -> CmdResult<Status> {
 #[tauri::command]
 pub fn phone_report(report: Ui, lang: String) -> CmdResult<()> {
     let s = shared()?;
-    *lock(&s.lang) = if lang == "ru" { "ru".into() } else { "en".into() };
-    let mut now = lock(&s.ui);
-    if *now != report {
-        *now = report;
-        drop(now);
-        if let Some(p) = s.server.get() {
-            p.poke();
-        }
+    let lang = page_lang(&lang);
+    let other = std::mem::replace(&mut *lock(&s.lang), lang.clone()) != lang;
+    if std::mem::replace(&mut *lock(&s.ui), report.clone()) != report || other {
+        poke();
     }
     Ok(())
 }
@@ -690,6 +719,18 @@ mod tests {
         on_game_state("t:1", GameRunState::Stopped);
         on_game_state("t:1", GameRunState::Stopped);
         assert!(of("t:1").is_none());
+    }
+
+    #[test]
+    fn the_phone_page_gets_a_language_tag_and_nothing_else() {
+        for (tag, want) in [("ru", "ru"), ("pt-BR", "pt-BR"), ("", "en"), ("../x", "en"), ("en\"", "en")] {
+            assert_eq!(page_lang(tag), want);
+        }
+    }
+
+    #[test]
+    fn a_note_has_the_same_length_on_both_sides() {
+        assert_eq!(hex_phone::command::MAX_NOTE, hex_core::NOTE_MAX);
     }
 
     #[test]

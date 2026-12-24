@@ -411,9 +411,13 @@ pub fn game_note(state: State<'_, AppState>, id: String) -> CmdResult<Option<Str
 
 #[tauri::command(async)]
 pub fn set_game_note(state: State<'_, AppState>, id: String, note: String) -> CmdResult<()> {
-    let mut st = state.store.lock().map_err(err)?;
-    st.set_note(&id, &note).map_err(err)?;
-    st.flush().map(|_| ()).map_err(err)
+    {
+        let mut st = state.store.lock().map_err(err)?;
+        st.set_note(&id, &note).map_err(err)?;
+        st.flush().map_err(err)?;
+    }
+    crate::phone::poke();
+    Ok(())
 }
 
 /// Create a collection (or find the one with that name); returns its canonical name.
