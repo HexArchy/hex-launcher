@@ -1,14 +1,14 @@
 # file, lines with OS code outside of hex-platform, why they stay (tests/os_branches.rs)
 hex-app/src/accounts.rs 5 sign-in windows: how each web engine keeps and drops a profile, tied to a Tauri window
 hex-app/src/addons_dev.rs 1 developer tool for fake drives: Windows lists empty card readers
-hex-app/src/background.rs 9 power mode of our own process and its WebView2
+hex-app/src/background.rs 10 power mode of our own process and its WebView2
 hex-app/src/customgames.rs 3 version strings of an .exe, read with the Windows API; other systems have none
 hex-app/src/details.rs 1 size of an .app bundle, which is a folder
 hex-app/src/diag.rs 6 the diagnosis reports facts of its own system
 hex-app/src/dialogs.rs 2 hands the HWND of the main window to the platform layer
 hex-app/src/hardware.rs 5 name of processor and graphics card for the requirements check; should become a capability
 hex-app/src/macpads.rs 3 controllers in the web view of macOS
-hex-app/src/main.rs 10 start-up: WebView2 repair, showing without focus, Dock clicks and full screen of macOS
+hex-app/src/main.rs 12 start-up: WebView2 repair, pictures of the page in tests on macOS, showing without focus, Dock clicks and full screen of macOS
 hex-app/src/mcp.rs 6 the local pipe is a Windows feature; flashing our own task bar button
 hex-app/src/setup.rs 3 where the Vulkan loader lies on each system
 hex-app/src/stage.rs 9 z-order of our own window and the game's; should become a capability

@@ -16,7 +16,7 @@ const REMEMBERED = [true, true, true, true, false];
 function avatar(name, i) {
   const g = ['#6d747f', '#8a8f98', '#575d68', '#9aa0a8', '#4a4f59'][i % 5];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${g}"/>` +
-    `<text x="48" y="64" text-anchor="middle" font-family="Segoe UI" font-weight="700" font-size="48" fill="#fff">${[...name][0].toUpperCase()}</text></svg>`;
+    `<text x="48" y="64" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-weight="700" font-size="48" fill="#fff">${[...name][0].toUpperCase()}</text></svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 

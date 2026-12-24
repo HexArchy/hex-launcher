@@ -6,6 +6,8 @@
 # Workflow files and editor/lint configs are read by Linux tools too.
 .github/**/*.yml text eol=lf
 .editorconfig text eol=lf
+# codesign refuses entitlements with CRLF ("AMFIUnserializeXML: syntax error"), although plutil accepts them.
+*.plist text eol=lf
 
 # Binary files: no conversion, no diffs of bytes.
 *.png binary

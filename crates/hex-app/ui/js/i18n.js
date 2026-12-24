@@ -292,7 +292,7 @@ const ru = {
   'set.w.contrast': 'Выше контраст', 'set.w.contrastHint': 'Ярче второстепенный текст, плотнее фон под надписями, заметнее рамка выбора', 'set.w.contrast.auto': 'Как в системе', 'set.w.contrast.on': 'Включён', 'set.w.contrast.off': 'Выключен',
   'store.targetCustom': 'Своя цена…', 'store.priceTitle': 'Ждать цену не выше', 'store.priceHint': 'Число в {cur}. Скажу, когда цена упадёт до неё или ниже.', 'store.priceOk': 'Поставить цель', 'store.priceBad': 'Нужна цена цифрами',
   'store.histOne': 'Hex следит за ценой с {date}: сравнивать пока не с чем', 'store.histGoal': 'Ваша цель: {price}', 'store.histSpan': 'Hex видел: {from} – {to}',
-  'store.usualPrice': 'Обычная цена', 'store.left': 'осталось {n} {u}', 'store.ownedIn': 'Уже есть в {store}', 'store.takeFree': 'Забрать бесплатно ↗',
+  'store.usualPrice': 'Обычная цена', 'store.left': 'осталось {n}\u00A0{u}', 'store.ownedIn': 'Уже есть в {store}', 'store.takeFree': 'Забрать бесплатно ↗',
   'store.heroTarget': 'Ваша цена: {title}', 'store.wishFree': '{title} из желаемого сейчас бесплатно',
   'store.oneFailed': '{store} не отвечает: показаны сохранённые данные', 'store.dsort.best': 'Лучшие для вас',
   'store.why.target': 'Цель достигнута', 'store.why.wishlist': 'В желаемом', 'store.why.low': 'Минимум', 'store.why.taste': 'Похоже на ваши игры',
