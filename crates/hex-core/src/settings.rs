@@ -21,7 +21,7 @@ pub enum Segment {
     Hidden,
 }
 
-/// Library sort: Недавние, По имени, Время, Размер.
+/// Library sort: Недавние, По имени, Время, Размер, Недавно добавленные.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SortKey {
@@ -29,6 +29,8 @@ pub enum SortKey {
     Name,
     Time,
     Size,
+    /// Hex up to 0.4.9 does not know this one: `hex_store::settings_for_disk` keeps it apart.
+    Added,
 }
 
 /// User-facing settings, persisted by the store, edited through get_settings / set_settings.
