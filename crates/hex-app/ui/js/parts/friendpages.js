@@ -4,14 +4,13 @@ import { h } from '../dom.js';
 import { api } from '../ipc.js';
 import { openMenu } from './menu.js';
 import { translit, within } from '../fuzzy.js';
-import { set, gameById, pageFromOverlay } from '../state.js';
+import { gameById, pageFromOverlay } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { normalize } from '../util.js';
 import { toast } from './toast.js';
 import { askText } from './ask.js';
-import { playCopy } from '../actions.js';
 import { ownedGameFor, platformName } from '../friends.js';
-import { setSocial, joinFriend, inviteText, copyText, storeName } from '../social.js';
+import { setSocial, joinFriend, playFromPanel, inviteText, copyText, storeName } from '../social.js';
 
 const LIMIT = 60;
 
@@ -170,7 +169,7 @@ export function makeFriendPages(ui) {
       }, { key: 'session' }));
     }
     const tile = gameById(c.copy);
-    if (tile && c.installed) kids.push(ui.row(t('soc.play'), t('soc.playHint', { p: storeName(c.mine) }), () => { set({ friendsFrom: null, overlay: null }); playCopy(tile.id, { ...tile, id: c.copy, source: c.mine, installed: true, away: false }); }, { key: 'play' }));
+    if (tile && c.installed) kids.push(ui.row(t('soc.play'), t('soc.playHint', { p: storeName(c.mine) }), () => playFromPanel(tile, { ...tile, id: c.copy, source: c.mine, installed: true, away: false }, () => api.play(c.copy)), { key: 'play' }));
     if (c.url) kids.push(ui.note(t('soc.d.src')));
     return { ...page(kids), start: sends ? 'send' : 'copy' };
   }
