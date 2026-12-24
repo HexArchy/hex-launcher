@@ -76,7 +76,7 @@ export function mountPage(root) {
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
   const lines = [rline, tline, fline];   // the note is not a stop on the way down: View / F2 or a click opens it
   let line = null;   // the line under the facts that has the focus instead of a button
-  const paintFocus = () => { btns().forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
+  const paintFocus = () => { [...block.buttons, quit].forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && !b.hidden && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
   const setFocus = (i) => { fi = i; line = null; paintFocus(); };
   const setLine = (l) => { line = l; paintFocus(); };
   /** The line above or below; null past either end. */
