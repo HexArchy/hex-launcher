@@ -369,7 +369,7 @@ export const api = {
   mediaPoster: (path, jpeg) => call('media_poster', { path, jpeg }),
   mediaSetBackdrop: (id, path) => call('media_set_backdrop', { id, path }),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }),
-  steamAccounts: () => call('steam_accounts'),
+  steamAccounts: (light) => call('steam_accounts', { light: !!light }),   // light: without `avatar` and `games`
   steamGameOwner: (id) => call('steam_game_owner', { id }).catch(() => null),
   steamSwitch: (steamId, playId) => call('steam_switch', { steamId, playId: playId || null }),
   steamForget: (steamId) => call('steam_forget', { steamId }),

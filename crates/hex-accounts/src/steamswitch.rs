@@ -124,6 +124,13 @@ pub fn game_owners(root: &Path) -> BTreeMap<u32, String> {
     out
 }
 
+/// The same for one game: only its own manifest is read. A game that was moved can have an old one left in another library; the last
+/// one counts, as in [`game_owners`].
+fn owner_in_manifest(root: &Path, appid: u32) -> Option<String> {
+    let of = |lib: PathBuf| parse_owner(&std::fs::read_to_string(lib.join("steamapps").join(format!("appmanifest_{appid}.acf"))).ok()?);
+    hex_sources::steam::libraries(root).into_iter().rev().filter_map(of).find(|(id, _)| *id == appid).map(|(_, owner)| owner)
+}
+
 pub fn parse_owner(manifest: &str) -> Option<(u32, String)> {
     let v = hex_sources::vdf::parse_text(manifest).ok()?;
     let s = v.get("AppState")?;
@@ -197,13 +204,23 @@ pub fn active_user<'a>(env: &dyn SteamEnv, users: &'a [LoginUser]) -> Option<&'a
 }
 
 pub fn view(env: &dyn SteamEnv) -> SteamAccountsView {
+    view_of(env, true)
+}
+
+/// Who there is and who is signed in, without pictures and numbers of games: for the question before a start. It reads one small file
+/// instead of the manifest of every game.
+pub fn view_light(env: &dyn SteamEnv) -> SteamAccountsView {
+    view_of(env, false)
+}
+
+fn view_of(env: &dyn SteamEnv, full: bool) -> SteamAccountsView {
     let root = env.root();
     let users = read_users(&root);
     if users.is_empty() {
         return SteamAccountsView::default();
     }
     let active = active_user(env, &users).map(|u| u.steam_id.clone());
-    let owners = game_owners(&root);
+    let owners = if full { game_owners(&root) } else { BTreeMap::new() };
     SteamAccountsView {
         available: true,
         running: env.running(),
@@ -215,7 +232,7 @@ pub fn view(env: &dyn SteamEnv) -> SteamAccountsView {
                 account_name: u.account_name.clone(),
                 remembered: u.remembered,
                 active: active.as_deref() == Some(&u.steam_id),
-                avatar: avatar_path(&root, &u.steam_id).and_then(|p| data_url(&p)),
+                avatar: full.then(|| avatar_path(&root, &u.steam_id).and_then(|p| data_url(&p))).flatten(),
                 games: owners.values().filter(|o| **o == u.steam_id).count() as u32,
             })
             .collect(),
@@ -236,7 +253,7 @@ pub struct GameOwner {
 
 pub fn owner_of(env: &dyn SteamEnv, appid: u32) -> Option<GameOwner> {
     let root = env.root();
-    let owner = game_owners(&root).remove(&appid)?;
+    let owner = owner_in_manifest(&root, appid)?;
     let users = read_users(&root);
     let u = users.iter().find(|u| u.steam_id == owner)?;
     let active = active_user(env, &users).is_some_and(|a| a.steam_id == owner);
@@ -800,6 +817,44 @@ mod tests {
     }
 
     #[test]
+    fn the_light_view_says_the_same_about_who_is_there() {
+        let f = Fake::new("light", true);
+        std::fs::write(f.root.join("steamapps").join("appmanifest_10.acf"), manifest(10, B)).unwrap();
+        std::fs::write(f.root.join("config").join("avatarcache").join(format!("{B}.png")), b"x").unwrap();
+        let mut full = view(&f);
+        assert!(full.accounts.iter().any(|a| a.avatar.is_some()) && full.accounts.iter().any(|a| a.games > 0));
+        for a in &mut full.accounts {
+            (a.avatar, a.games) = (None, 0);
+        }
+        assert_eq!(view_light(&f), full);
+    }
+
+    /// What Play on a Steam game waits for with two accounts, before and now. Run by hand: `cargo test -p hex-accounts -- --ignored gate_cost --nocapture`
+    #[test]
+    #[ignore = "a measurement"]
+    fn gate_cost_with_300_games() {
+        let f = Fake::new("cost", true);
+        let pad: String = (0..60).map(|i| format!("\t\t\"{i}\"\t\t\"{}\"\n", "7".repeat(19))).collect();
+        for i in 0..300u32 {
+            let text = manifest(1000 + i, B).replacen("{\n", &format!("{{\n\t\"InstalledDepots\"\n\t{{\n{pad}\t}}\n"), 1);
+            assert!(parse_owner(&text).is_some());
+            std::fs::write(f.root.join("steamapps").join(format!("appmanifest_{}.acf", 1000 + i)), text).unwrap();
+        }
+        for id in [A, B] {
+            std::fs::write(f.root.join("config").join("avatarcache").join(format!("{id}.png")), vec![7u8; 9000]).unwrap();
+        }
+        let time = |run: &dyn Fn()| {
+            let mut ms: Vec<f64> = (0..15).map(|_| (std::time::Instant::now(), run()).0.elapsed().as_secs_f64() * 1000.0).collect();
+            ms.sort_by(f64::total_cmp);
+            ms[7]
+        };
+        let before = time(&|| assert!(view(&f).available && game_owners(&f.root).contains_key(&1200)));
+        let now = time(&|| assert!(view_light(&f).available && owner_of(&f, 1200).is_some()));
+        println!("300 manifests: view + owner {before:.2} ms, light {now:.2} ms (median of 15)");
+        assert!(now < before);
+    }
+
+    #[test]
     fn owners_come_from_the_manifests_of_every_library() {
         let f = Fake::new("owners", true);
         let lib2 = f.root.join("lib2");
@@ -824,6 +879,9 @@ mod tests {
         assert!(owner_of(&f, 20).unwrap().active);
         assert!(owner_of(&f, 40).is_none(), "an owner without a local account cannot be switched to");
         assert!(owner_of(&f, 99).is_none());
+        for id in [10, 20, 30, 40, 99] {
+            assert_eq!(owner_in_manifest(&f.root, id), o.get(&id).cloned(), "{id}: as the long way says");
+        }
         assert!(is_signed_in(&f, A) && !is_signed_in(&f, B));
         let _ = lib2;
         let v = view(&f);
