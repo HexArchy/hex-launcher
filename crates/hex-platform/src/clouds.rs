@@ -98,18 +98,23 @@ pub fn list_folders(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 /// "Name 2", "Name (1)", "Name (conflicted copy...)": what clouds call the second of two new folders.
-fn is_double(name: &str, of: &str) -> bool {
+pub fn is_double(name: &str, of: &str) -> bool {
     let rest = name.get(..of.len()).filter(|h| h.eq_ignore_ascii_case(of)).map(|_| &name[of.len()..]);
     rest.is_some_and(|r| {
         r.starts_with(" (") || r.starts_with('-') || r.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
     })
 }
 
+/// `<folder>/<home>` and its doubles.
+pub fn own_homes(folder: &Path, home: &str) -> std::io::Result<Vec<PathBuf>> {
+    let ours = |p: &PathBuf| same(p, home) || p.file_name().is_some_and(|n| is_double(&n.to_string_lossy(), home));
+    Ok(list_folders(folder)?.into_iter().filter(ours).collect())
+}
+
 /// Every `<home>/<what>` in a shared folder, also in doubles of `home` the cloud made because two computers created it at the same moment.
 /// Makes nothing.
 pub fn own_folders(folder: &Path, home: &str, what: &str) -> std::io::Result<Vec<PathBuf>> {
-    let homes = list_folders(folder)?.into_iter().filter(|p| same(p, home) || p.file_name().is_some_and(|n| is_double(&n.to_string_lossy(), home)));
-    Ok(homes.flat_map(|h| list_folders(&h).unwrap_or_default()).filter(|p| same(p, what)).collect())
+    Ok(own_homes(folder, home)?.into_iter().flat_map(|h| list_folders(&h).unwrap_or_default()).filter(|p| same(p, what)).collect())
 }
 
 pub fn state_of(file: &Path) -> FileState {

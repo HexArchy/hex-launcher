@@ -385,6 +385,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json`, `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
 | | `sync.json`, `library-sync.json` | `sync.rs` |
+| | `save-travel.json` | `saves/travel.rs` |
 | | `media-index.json`, `media-thumbs/`, `media-marks.json` | `media/` |
 | | `shop/` (`wishlist.json`, `prices.json`, caches) | `hex-shop` |
 | | `store-cache/` (details, reviews, ProtonDB, PCGamingWiki, HowLongToBeat, trophies), `covers/`, `thumbs/` | caches, fetched or made again; `covers/` also holds the pictures imported from Playnite |
@@ -906,19 +907,22 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 
 | Command | Args | Returns |
 |---|---|---|
-| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, auto, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted }` |
+| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, auto, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { on, no, error, maxBytes, maxFiles } or null }` |
 | `saves_backup` | `id, allowLarge` | `{ status: "done" / "unchanged" / "large", bytes, files }`; on `large` ask, then call again with `allowLarge` |
 | `saves_restore` | `id, backup` | bool: true when the current saves were kept as a safety backup, false when there were none |
 | `saves_delete` | `id, backup` | - |
-| `saves_set` | `id?, auto?, autoAll?, keep?` | - |
-| `saves_settings` | - | `{ autoAll }` |
+| `saves_set` | `id?, auto?, autoAll?, keep?, travel?, travelAll?` | - |
+| `saves_settings` | - | `{ autoAll, travelAll: bool or null }` (null: the library is not synced) |
+| `saves_ready` | `id` | before Play: `{ state: "go" / "ask" / "wait", label, why, cards: [{ here, label, at, secs, bytes }], token }`; puts newer saves of another PC in place when that is safe |
+| `saves_choose` | `id, token, second` | bool; false: the question is an old one, call `saves_ready` again |
+| `saves_skip` | `id` | start without what is not here yet |
 | `saves_place` | `id, key, what: "open" / "exclude" / "include" / "remove"` | - |
 | `saves_open_backups` | `id` | - |
 | `saves_pick_folder` | `id, title` | bool, false when cancelled |
 
 Errors are codes the UI words (`sv.e.*`): `broad path network link empty locked full large toobig changed damaged running unfinished io`. Event `saves-changed { id }`: a backup or restore ended, also an automatic one. `Pcgw.saveRows: [{ os, path }]` holds the save paths of the PCGamingWiki page the app already caches.
 
-Storage: `<default data root>/save-backups/<game>/<unix ms>-<manual|auto|safety>/{manifest.json,data/}`, `config.json` and `journal/` next to it; shared by all profiles. The number of backups kept is counted per kind, so automatic ones never push out manual ones.
+Storage: `<default data root>/save-backups/<game>/<unix ms>-<manual|auto|safety|before|choice|incoming>/{manifest.json,data/}`, `config.json` and `journal/` next to it; shared by all profiles. The number of backups kept is counted per kind, so automatic ones never push out manual ones.
 
 Rules that must stay true:
 - A backup only reads the originals. It is written under a temporary name, checked by SHA-256, then renamed.
@@ -926,6 +930,8 @@ Rules that must stay true:
 - Paths go through `Guard`: absolute, no `..`, no network paths, no links out of the folder, never a drive root, home, Documents, AppData or another shared folder as a whole.
 - "Running" is decided from the process list, Hex's own launches and Steam's `RunningAppID`; no process is ever opened. While a restore runs, Play is refused.
 - Registry saves are not copied, and the screen says so.
+- Going on on another PC: `hex-store::saves::travel` and `hex-app/src/saves/travel.rs`, rules in [SYNC.md](SYNC.md#game-saves). Files are replaced only when Play is pressed (`ui/js/savesgate.js`, or `play_asked` for a start from elsewhere), always
+  through the same restore. The folder is reached only through `Shelf`; with a password its `Cover` is the key (`saves/sealed.rs`). Mock: `#page/<i>&saves&syncon`, and `&play=<id>` with `&svask`, `&svwait`, `&svtook`, `&svaway`.
 
 ## Family: PINs and child profiles
 

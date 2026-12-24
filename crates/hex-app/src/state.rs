@@ -125,7 +125,8 @@ impl LaunchSink for Sink {
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }
     fn session(&self, game_id: &str, session: Session) {
-        crate::diag::note(&format!("game {game_id}: session {} s recorded", session.secs));
+        let secs = session.secs;
+        crate::diag::note(&format!("game {game_id}: session {secs} s recorded"));
         if let Ok(mut st) = self.store.lock() {
             // not written: it stays in the journal, and the flusher tries the library again
             if let Err(e) = self.open.record(&mut st, game_id, session) {
@@ -137,7 +138,7 @@ impl LaunchSink for Sink {
             return; // its saves are on the other PC
         }
         crate::trophies::on_session_end(&self.app, game_id);
-        crate::saves::on_session_end(&self.app, game_id);
+        crate::saves::on_session_end(&self.app, game_id, secs);
     }
     fn checkpoint(&self, game_id: &str, open: Option<Session>) {
         self.open.set(game_id, open);
