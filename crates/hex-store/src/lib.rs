@@ -35,6 +35,7 @@ pub mod squareart;
 pub mod steamart;
 mod store;
 pub mod suggest;
+pub mod syncmore;
 pub mod sysdir;
 pub mod undo;
 pub mod wrapup;
@@ -47,7 +48,8 @@ pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSin
 pub use playnite::{ImportOptions, ImportReport};
 pub use store::copies::CopyInfo;
 pub use store::playrows::{LogGame, LogRow, PlayLog};
-pub use store::useredits::{prepare_icon_from_cover, prepare_picture, read_picture, EditField};
+pub use store::useredits::sha_of as sealed_sha;
+pub use store::useredits::{check_picture, prepare_icon_from_cover, prepare_picture, read_picture, EditField};
 pub use store::{now_unix, run_pending_cover_checks, settings_for_disk, settings_from_disk, ArtSet, ImageIndex, Paths, SharedStore, Store, View};
 
 /// A network path (`\\server\share`, `\\?\UNC\...`, `//host/x`). Never served, launched or added: opening one leaks NTLM hashes over SMB.

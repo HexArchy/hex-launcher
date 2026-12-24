@@ -173,6 +173,7 @@ function paint() {
   $('back').disabled = state.zone === 'away';
   field();
   volume();
+  link();
   const can = state.power.sleep || state.power.shutdown;
   $('powerButton').dataset.can = String(can);
   const p = state.now[0];
@@ -185,6 +186,34 @@ function paint() {
   clock();
   art(tab === 'remote' ? p?.id || '' : '');
 }
+
+// ---------- a page the TV sent here: only shown, a tap opens it ----------
+
+let linkSeen = 0;
+let linkClosed = 0;
+function link() {
+  const l = state.link;
+  let url = null;
+  try {
+    url = l && l.n !== linkClosed ? new URL(l.url) : null;
+  } catch { /* not an address */ }
+  const ok = !!url && url.protocol === 'https:';
+  show('link', ok);
+  if (!ok) return;
+  $('linkOpen').href = url.href;
+  $('linkWhat').textContent = t('link.' + l.what);
+  $('linkTitle').textContent = l.title;
+  $('linkHost').textContent = url.host.replace(/^www\./, '');
+  if (l.n === linkSeen) return;
+  linkSeen = l.n;
+  if (tab === 'remote') return;
+  tab = 'remote';
+  paint();
+}
+$('linkClose').addEventListener('click', () => {
+  linkClosed = linkSeen;
+  show('link', false);
+});
 
 function clock() {
   const p = state?.now[0];

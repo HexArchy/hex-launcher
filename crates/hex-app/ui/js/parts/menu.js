@@ -3,7 +3,7 @@ import { h, reducedMotion } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, STATUSES, isChild } from '../state.js';
 import { sourceApp } from '../util.js';
-import { openManage } from '../open.js';
+import { openManage, openGameHelp } from '../open.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
@@ -193,11 +193,14 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   else if (!g.installed && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);
   if (other) list.push(other);
+  // on the game's own page only: this is where a player who is stuck comes back to, and the menus of tiles are full. Not for a child: it
+  // leads to the open web
+  if (onPage && !isChild()) list.push({ label: t('help.title'), run: () => openGameHelp(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
   // a hidden game is not on Home, so there is nothing to pin: the way back into the library stands here instead
   if (g.hidden) list.push({ label: t('menu.show'), run: () => setHidden(g.id, false) });
-  // with a second way to play the list would have a seventh row: pinning is on the manage screen too
-  else if (!(other && list.length + (select ? 1 : 0) > 3)) list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
+  // with a second way to play or the guides the list could have a seventh row: pinning is on the manage screen too
+  else if (!((other || onPage) && list.length + (select ? 1 : 0) > 3)) list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
   list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });
   if (select) list.push({ label: t('sel.start'), run: select });
   if (!isChild()) list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
