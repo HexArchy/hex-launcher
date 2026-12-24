@@ -33,7 +33,7 @@ async function rowsOf(page) {
 /** Rows that are no setting with a name of its own: what a PC happens to have, or a step that only makes sense on the page. */
 const ELSEWHERE = {
   root: /^(nav-(whatplay|stats|notifications|downloads|media|trophies|library|storage|friends-list|links)|offer.*|about|sandbox|tile-.*)$/,
-  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|steam-key-how|xbox-out|open|social-muted)$/, shop: /^src-/, profiles: /./, extras: /^key$/,
+  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|signins|retro)$/, shop: /^src-/, profiles: /./,
 };
 
 test('every row of a page is known to the search, under the same name, and nothing else is', async () => {
@@ -88,6 +88,12 @@ test('what this system or a child profile does not have is not found', async () 
   assert.deepEqual(rows, ['fs', 'start', 'scale', 'edges', 'text', 'contrast', 'read', 'motion']);
   api.familyState = ask;
   state.family = family;
+});
+
+test('links to a page that was dissolved lead to its rows', async () => {
+  const rows = await rowsOf('extras');
+  assert.ok(rows.some((r) => r.key === 'plat-steam') && rows.some((r) => r.key === 'ach'));
+  assert.equal(findSettings('howlongtobeat')[0].page, 'launchers');
 });
 
 test('window and start is no longer than it was', async () => {

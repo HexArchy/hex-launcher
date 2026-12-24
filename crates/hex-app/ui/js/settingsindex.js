@@ -24,7 +24,6 @@ export const ROWS = {
     'nav-accounts': ['set.cat.accounts', 'вход логин войти login sign'],
     'nav-friends': ['set.cat.friends', 'онлайн online'],
     'nav-shop': ['set.cat.shop', 'скидки deals'],
-    'nav-extras': ['set.cat.extras', 'трофеи trophies'],
     'nav-addons': ['set.cat.addons', 'плагины расширения моды plugins extensions'],
     'nav-mcp': ['set.cat.mcp', 'claude chatgpt нейросеть', () => feature('mcp')],
     'nav-phone': ['set.cat.phone', 'смартфон пульт android iphone remote', () => feature('phone')],
@@ -43,12 +42,17 @@ export const ROWS = {
     'lib-start': ['set.lib.rescan', 'сканировать refresh scan'],
     hidden: ['set.lib.hidden', 'спрятанные', () => !(state.family && state.family.hidden)],
     outside: ['set.d.outside', 'время слежение track'],
+    hltb: ['set.x.hltb', 'hltb howlongtobeat length'],
     report: ['set.l.report', 'не найдена missing'],
   },
   friends: {
     master: ['wz.f.master', 'список list'],
     social: ['soc.set', 'позвать invite', friendsOn],
     'social-card': ['soc.setCard', 'карточка card', () => friendsOn() && state.friendsCfg.social],
+  },
+  accounts: {
+    ach: ['set.x.ach', 'трофеи trophies'],
+    profile: ['set.x.profile', ''],
     'steam-key': ['wz.f.key', 'ключ api'],
   },
   pictures: {
@@ -104,11 +108,6 @@ export const ROWS = {
     'nav-setup': ['set.setup.run', 'мастер wizard'],
     cache: ['set.d.clear', 'место память space'],
     bug: ['bug.report', 'баг поддержка отчёт support'],
-  },
-  extras: {
-    ach: ['set.x.ach', 'трофеи trophies'],
-    profile: ['set.x.profile', ''],
-    hltb: ['set.x.hltb', 'время прохождения length time'],
   },
 };
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */

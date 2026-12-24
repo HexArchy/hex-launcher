@@ -24,7 +24,7 @@ import { openPadTest } from '../open.js';
 import { openEdges, edgeText } from './edges.js';
 import { readPads, askPadMouse } from '../pads.js';
 import { openArrange } from './arrange.js';
-import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
+import { openFriends, loadFriendsCfg, setFriendsCfg, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { setSocial } from '../social.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
@@ -91,7 +91,7 @@ const sectioned = (rows) => SECTIONS.flatMap(([sec, ids]) => {
   return own.length ? [{ key: 'sec-' + sec, kind: 'head', label: t('set.sec.' + sec) }, ...own] : [];
 });
 /** Pages that became rows of another page: links to them still arrive. */
-const MOVED = { library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'] };
+const MOVED = { library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'], extras: ['accounts', 'ach'] };
 
 /** The rows of a page: named from the index, without those this system or a child profile does not have, and no title over nothing. */
 const shownRows = (rows, page = 'root') => {
@@ -108,14 +108,13 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', extras: 'links', addons: 'links', mcp: 'links', phone: 'links', stream: 'links' }, parentFi = {};   // pages below another page, and the row Back returns to
+  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', addons: 'links', mcp: 'links', phone: 'links', stream: 'links' }, parentFi = {};   // pages below another page, and the row Back returns to
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below), retro = retroRow(rl, below.rerender);
   const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
   const phone = createPhonePage({ rl, isPage: (p) => page === p, rerender: () => { if (page === 'phone') render(); } });
   let wantKey = null;   // the row a link points at; its page may still be loading
   let cameFrom = null;   // { page, overlay, at }: this page was opened from there (the results of the search, the bell), and Back returns there
-  let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
   const ap = createAddonPages({ rl, current: () => page, show: (p) => (DEV_UP[p] ? below2(p) : open(p)), openHere: (id) => { page = 'addons'; ap.openDetail(id); }, back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
   const DEV_UP = { addonupd: 'addons', addoncat: 'addons', addonnew: 'addoncat', addonmore: 'addon', addondev: 'addons', addonlog: 'addondev', addoncheck: 'addondev' };   // where Back goes from the developer pages
   const devFi = {};   // page -> the row to come back to
@@ -155,11 +154,10 @@ export function mountSettings(root) {
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
     },
     profiles: () => fp.load(),
-    launchers: async () => { await Promise.all([loadEmulators().then(() => render()), part('tp', loadThirdParty)]); },
+    launchers: async () => { await Promise.all([loadEmulators().then(() => render()), part('tp', loadThirdParty), part('extras', loadExtras)]); },
     notifications: () => loadNotes(),
-    friends: async () => { loadSteamKey(); await loadFriendsCfg(); },
-    accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); if (!isChild()) retro.load(); await loadAccounts(); },
-    extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); return false; } render(); },
+    friends: () => loadFriendsCfg(),
+    accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); if (!isChild()) { retro.load(); part('extras', loadExtras); } await loadAccounts(); },
     addons: () => loadAddons(),
     pictures: async () => {
       if (isChild()) { await load.shots(); return; }
@@ -181,7 +179,7 @@ export function mountSettings(root) {
     if (state.overlay === 'settings' && page === p) render();
   }
   // pages that say nothing true before their data is there
-  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, extras: () => !data.extras, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, phone: () => !phone.ready(), profiles: () => !fp.loaded(), addons: () => lost.has('addons') && !state.addons.length };
+  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, phone: () => !phone.ready(), profiles: () => !fp.loaded(), addons: () => lost.has('addons') && !state.addons.length };
   const pageLost = (p, text) => lostRows(text, () => read(p), reading.has(p));
   const blankRows = (p) => (reading.has(p) && !lost.has(p) ? [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }] : pageLost(p, t(p === 'accounts' ? 'acc.none' : 'set.loadFail')));
   // the assistant side changed something (a call was logged, "always allow" was stored): refresh the page that shows it
@@ -192,7 +190,7 @@ export function mountSettings(root) {
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { if (cameFrom && page === cameFrom.page) set({ overlay: cameFrom.overlay, overlayAt: cameFrom.at }); else if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); read('extras'); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const goBack = () => { if (cameFrom && page === cameFrom.page) set({ overlay: cameFrom.overlay, overlayAt: cameFrom.at }); else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
   const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; lost.delete(p); read(p); render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); if (p === 'signins') signins.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; lost.delete(p); read(p); render(true); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
@@ -235,7 +233,6 @@ export function mountSettings(root) {
       nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
       nav('friends', 'set.cat.friends', 'set.cat.friendsSetHint'),
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
-      nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
       nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint'),
       nav('phone', 'set.cat.phone', 'set.cat.phoneHint'),
@@ -283,7 +280,9 @@ export function mountSettings(root) {
         { key: 'lib-start', kind: 'toggle', on: !!cfg.rescanOnStart, run: () => patchSettings({ rescanOnStart: !cfg.rescanOnStart }) },
         ...(state.family && state.family.hidden ? [] : [{ key: 'hidden', kind: 'toggle', on: !!cfg.showHidden, run: () => patchSettings({ showHidden: !cfg.showHidden }) }]),
           { key: 'outside', kind: 'toggle', desc: t('set.d.outsideHint'), on: cfg.noticeOutside, run: () => patchSettings({ noticeOutside: !cfg.noticeOutside }) });   // with a PIN on them they show only in their own tab
-      rows.push({ key: 'report', kind: 'action', desc: t('set.l.reportHint'), run: copyDetectionReport });
+      const x = data.extras;
+      if (x) rows.push({ key: 'hltb', kind: 'toggle', desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) });
+      rows.push(...partRow('launchers', 'extras', t('set.x.hltb')), { key: 'report', kind: 'action', desc: t('set.l.reportHint'), run: copyDetectionReport });
       return rows;
     },
 
@@ -291,7 +290,7 @@ export function mountSettings(root) {
       toggle: (p) => { accOpen = accOpen === p ? null : p; render(); rl.focusKey('plat-' + p); },
       anchor: (k) => rl.el(k),
       account: (p, acc) => { accFi = rl.fi; accDetail = { p, id: acc.id }; page = 'account'; rl.fi = 0; render(true); },
-    }), ...retro.rows()]),
+    })]).concat(achievementRows()),
 
     account: () => {
       const acc = accDetail && platformAccounts(accDetail.p).find((a) => a.id === accDetail.id);
@@ -311,13 +310,9 @@ export function mountSettings(root) {
       }
       for (const m of friendPlatforms(c)) {
         // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
-        if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', lead: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.act });
+        if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', lead: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.platform === 'steam' && !m.busy ? () => steamFriends(m.act) : m.act });
         else rows.push({ key: 'p-' + m.platform, kind: 'toggle', lead: m.platform, label: m.name, desc: m.status, on: m.on, run: () => setFriendsCfg({ platform: m.platform, on: !m.on }) });
       }
-      rows.push({ key: 'steam-key', kind: 'action', chev: true, lead: 'steam', desc: state.steamKeySet ? t('wz.f.keySet') : t('wz.f.keyHint'), value: state.steamKeySet ? t('set.x.keySet') : t('set.x.keyNone'),
-        run: () => (state.steamKeySet ? openMenu(rl.el('steam-key'), [{ label: t('wz.f.keyChange'), run: askSteamKey }, { label: t('set.x.keyClear'), run: clearSteamKey }, { label: t('wz.f.keyHow'), run: openSteamKeyHelp }], { title: t('wz.f.key') }) : askSteamKey()) });
-      if (!state.steamKeySet) rows.push({ key: 'steam-key-how', kind: 'action', label: t('wz.f.keyHow'), run: openSteamKeyHelp });
-      if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', label: t('set.f.xboxOut'), run: () => confirm(rl.el('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
       rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });
       if (c.linked) rows.push({ key: 'linked', kind: 'info', quiet: true, label: t('set.f.linked', { n: c.linked }) });
       if (c.enabled && !(cameFrom && cameFrom.overlay === 'friends')) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => openFriends('settings', { page: 'friends', key: 'open' }) });
@@ -486,17 +481,6 @@ export function mountSettings(root) {
     signins: () => signins.page(),
     phone: () => phone.page(),
 
-    extras: () => {
-      const x = data.extras;
-      return [
-        { key: 'intro', kind: 'info', label: t('set.x.intro') },
-        { key: 'ach', kind: 'toggle', desc: t('set.x.achHint'), on: !!x.enabled, run: () => saveExtras({ enabled: !x.enabled }) },
-        { key: 'profile', kind: 'action', chev: true, desc: t('set.x.profileHint'), value: x.profile || t('set.x.profileAuto'), run: () => profileFlow(x) },
-        { key: 'key', kind: 'nav', label: t('wz.f.key'), desc: t('set.x.keyWhere'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => { const at = rootFi; wantKey = 'steam-key'; keyFrom = true; open('friends'); rootFi = at; } },
-        { key: 'hltb', kind: 'toggle', desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) },
-      ];
-    },
-
     addons: () => ap.list(),
     addon: () => ap.detail(),
     ...ap.pages,
@@ -526,7 +510,21 @@ export function mountSettings(root) {
   };
   function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
 
-  // ---- optional data (Steam profile, HowLongToBeat); the key lives on the Friends page
+  // ---- optional data: the achievements of the Steam account (Accounts) and the time to beat (Launchers and library)
+  const loadExtras = async () => { data.extras = await api.getExtrasSettings(); set({ steamKeySet: !!data.extras.hasKey }); };
+  function achievementRows() {
+    const x = data.extras, key = state.steamKeySet;
+    const steam = !x || isChild() ? [] : [
+      { key: 'ach', kind: 'toggle', desc: t('set.x.achHint'), on: !!x.enabled, run: () => saveExtras({ enabled: !x.enabled }) },
+      { key: 'profile', kind: 'action', chev: true, desc: t('set.x.profileHint'), value: x.profile || t('set.x.profileAuto'), run: () => profileFlow(x) },
+      { key: 'steam-key', kind: 'action', chev: true, desc: t(key ? 'wz.f.keySet' : 'wz.f.keyHint'), value: t(key ? 'set.x.keySet' : 'set.x.keyNone'),
+        run: () => openMenu(rl.el('steam-key'), [{ label: t(key ? 'ra.change' : 'ra.enter'), run: askSteamKey }, { label: t('wz.f.keyHow'), run: openSteamKeyHelp }, ...(key ? [{ label: t('set.x.keyClear'), sep: true, run: clearSteamKey }] : [])], { title: t('wz.f.key') }) },
+    ];
+    const rows = [...steam, ...partRow('accounts', 'extras', t('set.x.ach')), ...retro.rows()];
+    return rows.length ? [{ key: 'h-ach', kind: 'head', label: t('acc.hAch') }, ...rows] : [];
+  }
+  /** Friends of Steam come from the sign-in or, for a hidden profile, from the user's own key. */
+  const steamFriends = (signIn) => openMenu(rl.el('p-steam'), [{ label: t('acc.signIn'), run: signIn }, { label: t('wz.f.key') + '…', run: askSteamKey }, { label: t('wz.f.keyHow'), run: openSteamKeyHelp }], { title: t('set.f.steamNeed') });
   async function saveExtras(patch) {
     try { data.extras = await api.setExtrasSettings(patch); forgetOptional(); }
     catch (e) { console.error('extras settings rejected'); toast(t('toast.saveFail')); }
@@ -641,7 +639,7 @@ export function mountSettings(root) {
         const asked = at ? at.page : state.settingsPage, moved = MOVED[asked], want = moved ? moved[0] : asked; state.settingsPage = null;
         fresh.clear();
         cameFrom = !at ? null : at.out ? { page: at.page, ...at.out } : at.from ? { page: at.page, overlay: 'search', at: at.from } : cameFrom;   // `at` without them: back from a screen of this page
-        page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); lost.clear(); parts.clear(); if (!isChild()) loadAccounts(); read('profiles'); render(true);
+        page = null; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); lost.clear(); parts.clear(); if (!isChild()) loadAccounts(); read('profiles'); render(true);
         if (want && pages[want]) {
           const way = [want];   // every page on the way there: Back walks the same way out
           while (PARENT[way[0]]) way.unshift(PARENT[way[0]]);

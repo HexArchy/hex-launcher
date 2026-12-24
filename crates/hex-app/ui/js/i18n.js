@@ -451,15 +451,15 @@ const ru = {
   'tro.loadFail': 'Не удалось загрузить трофеи', 'toast.trophy': 'Трофей: {n}', 'toast.trophies': 'Новых трофеев: {n}. {g}', 'tro.more': 'и ещё {n}',
   'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
   // optional data settings
-  'set.cat.extras': 'Достижения и время прохождения', 'set.cat.extrasHint': 'Данные из Steam и HowLongToBeat',
-  'set.x.intro': 'Всё выключено по умолчанию. Ключ необязателен: он нужен для друзей и трофеев без входа в Steam.',
+ 
+ 
   'set.x.ach': 'Достижения и друзья Steam', 'set.x.achHint': 'Работает и с закрытым профилем, если вы вошли в Steam',
   'set.x.profile': 'Профиль Steam', 'set.x.profileHint': 'Ссылка или ID. Пусто: аккаунт Steam на этом ПК', 'set.x.profileAsk': 'Профиль Steam',
   'set.x.profileAskHint': 'Ссылка вида steamcommunity.com/id/имя или длинный ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Аккаунт Steam на ПК',
   'set.x.keyAsk': 'Ключ Steam Web API', 'set.x.keyAskHint': '32 символа, берётся на странице steamcommunity.com/dev/apikey', 'set.x.keySet': 'Задан', 'set.x.keyNone': 'Не задан',
-  'set.x.keyWhere': 'Для друзей без входа в Steam. Задаётся на странице «Друзья»',
+ 
   'set.x.keyClear': 'Удалить ключ', 'set.x.keyBad': 'Это не похоже на ключ Steam Web API', 'set.x.profileClear': 'Сбросить профиль',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Время прохождения. На этот неофициальный сайт уходят названия ваших игр',
+  'set.x.hltb': 'Время прохождения игр', 'set.x.hltbHint': 'С сайта HowLongToBeat: на этот неофициальный сайт уходят названия ваших игр',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Друзья', 'top.friendsIn': 'Друзья, в игре: {n}',
   'fr.title': 'Друзья', 'fr.more': 'Ещё', 'fr.updated': 'Обновлено: {when}', 'fr.loading': 'Загружаю друзей...', 'fr.failed': 'Не удалось загрузить друзей',
@@ -494,7 +494,7 @@ const ru = {
   'mcp.t.wishlist_deals': 'Скидки на желаемое', 'mcp.t.search_store': 'Поиск в магазине', 'mcp.t.friends_online': 'Друзья в сети', 'mcp.t.launch_game': 'Запуск игры',
   'mcp.t.mcp_on': 'Доступ включён', 'mcp.t.mcp_off': 'Доступ выключен', 'mcp.t.revoke': 'Доступ отозван',
   'mcp.ask': '«{client}» просит запустить «{game}»', 'mcp.once': 'Запустить', 'mcp.always': 'Разрешить «{client}» на 24 часа', 'mcp.deny': 'Не запускать',
-  'set.f.conn': 'Аккаунт подключён', 'set.f.viaKey': 'Видно по вашему ключу Steam Web API', 'set.f.notConn': 'Аккаунт не подключён', 'set.f.xboxOut': 'Выйти из Xbox', 'set.f.xboxOutAsk': 'Выйти из Xbox? Друзья Xbox пропадут из списка.',
+  'set.f.conn': 'Аккаунт подключён', 'set.f.viaKey': 'Видно по вашему ключу Steam Web API', 'set.f.notConn': 'Аккаунт не подключён', 'set.f.xboxOutAsk': 'Выйти из Xbox? Друзья Xbox пропадут из списка.',
   'wz.f.key': 'Использовать мой ключ Steam', 'wz.f.keyHint': 'Для друзей со скрытым профилем, без входа в Steam. Ключ остаётся на этом ПК', 'wz.f.keySet': 'Ключ задан: друзья читаются по нему, даже при скрытом профиле', 'wz.f.keyEnter': 'Ввести', 'wz.f.keyChange': 'Изменить', 'wz.f.keyHow': 'Как получить ключ', 'set.f.steamNeed': 'Нужен вход для друзей',
   'set.f.linked': 'Объединённые профили: {n}', 'set.f.open': 'Открыть друзей', 'set.f.xboxNote': 'Вход в Xbox нужен только для друзей: установленные игры Xbox видны и без него.',
   // Downloads
@@ -1051,15 +1051,15 @@ const en = {
   'tro.loadFail': 'Could not load the trophies', 'toast.trophy': 'Trophy: {n}', 'toast.trophies': 'New trophies: {n}. {g}', 'tro.more': 'and {n} more',
   'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
   // optional data settings
-  'set.cat.extras': 'Achievements and time to beat', 'set.cat.extrasHint': 'Data from Steam and HowLongToBeat',
-  'set.x.intro': 'Everything is off by default. The key is optional: for friends and trophies without a Steam sign-in.',
+ 
+ 
   'set.x.ach': 'Steam achievements and friends', 'set.x.achHint': 'Works with a closed profile too when you are signed in to Steam',
   'set.x.profile': 'Steam profile', 'set.x.profileHint': 'A link or ID. Empty: the Steam account on this PC', 'set.x.profileAsk': 'Steam profile',
   'set.x.profileAskHint': 'A link like steamcommunity.com/id/name or the long ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Steam account on this PC',
   'set.x.keyAsk': 'Steam Web API key', 'set.x.keyAskHint': '32 characters, from steamcommunity.com/dev/apikey', 'set.x.keySet': 'Set', 'set.x.keyNone': 'Not set',
-  'set.x.keyWhere': 'For friends without a Steam sign-in. Set on the Friends page',
+ 
   'set.x.keyClear': 'Remove the key', 'set.x.keyBad': 'That does not look like a Steam Web API key', 'set.x.profileClear': 'Reset the profile',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Time to beat. The names of your games are sent to this unofficial site',
+  'set.x.hltb': 'Time to beat', 'set.x.hltbHint': 'From HowLongToBeat: the names of your games are sent to this unofficial site',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Friends', 'top.friendsIn': 'Friends, in game: {n}',
   'fr.title': 'Friends', 'fr.more': 'More', 'fr.updated': 'Updated: {when}', 'fr.loading': 'Loading friends...', 'fr.failed': 'Could not load friends',
@@ -1094,7 +1094,7 @@ const en = {
   'mcp.t.wishlist_deals': 'Wishlist deals', 'mcp.t.search_store': 'Store search', 'mcp.t.friends_online': 'Friends online', 'mcp.t.launch_game': 'Start a game',
   'mcp.t.mcp_on': 'Access switched on', 'mcp.t.mcp_off': 'Access switched off', 'mcp.t.revoke': 'Access revoked',
   'mcp.ask': '"{client}" asks to start "{game}"', 'mcp.once': 'Start', 'mcp.always': 'Allow "{client}" for 24 hours', 'mcp.deny': 'Do not start',
-  'set.f.conn': 'Account connected', 'set.f.viaKey': 'Seen through your Steam Web API key', 'set.f.notConn': 'Account not connected', 'set.f.xboxOut': 'Sign out of Xbox', 'set.f.xboxOutAsk': 'Sign out of Xbox? Xbox friends will leave the list.',
+  'set.f.conn': 'Account connected', 'set.f.viaKey': 'Seen through your Steam Web API key', 'set.f.notConn': 'Account not connected', 'set.f.xboxOutAsk': 'Sign out of Xbox? Xbox friends will leave the list.',
   'wz.f.key': 'Use my Steam key', 'wz.f.keyHint': 'For friends with hidden profiles, no Steam sign-in needed. The key stays on this PC', 'wz.f.keySet': 'Key set: friends are read with it, even with a hidden profile', 'wz.f.keyEnter': 'Enter', 'wz.f.keyChange': 'Change', 'wz.f.keyHow': 'How to get a key', 'set.f.steamNeed': 'Sign-in needed for friends',
   'set.f.linked': 'Joined profiles: {n}', 'set.f.open': 'Open friends', 'set.f.xboxNote': 'The Xbox sign-in is used only for friends: installed Xbox games show without it.',
   // game menu (short) and "Manage game"

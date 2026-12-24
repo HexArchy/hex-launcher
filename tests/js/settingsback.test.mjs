@@ -41,7 +41,7 @@ test('a page opened from a panel goes back to the panel', async () => {
 
 test('deeper pages first go up to the page that was opened', async () => {
   await from(null, 'accounts');
-  view.command('last'); view.command('accept');   // Sign in on a second PC
+  root.querySelectorAll('.st-row').find((r) => r.dataset.key === 'signins').click();
   await wait(60);
   await back();
   assert.ok(keys().includes('plat-steam'));
