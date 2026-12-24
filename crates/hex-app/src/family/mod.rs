@@ -347,7 +347,7 @@ impl Family {
         }
     }
 
-    /// Moves the child's ledger on. `playing`: a game started by Hex runs.
+    /// Moves the child's ledger on. `playing`: a game of the library runs, whoever started it.
     fn pass_time(&self, i: &mut Inner, now: Now, clock: Instant, playing: bool) {
         let passed = clock.saturating_duration_since(i.ticked);
         i.ticked = clock;
@@ -394,6 +394,21 @@ impl Family {
         }
         self.pass_time(&mut i, now, clock, was);
         i.time.children.entry(self.me.clone()).or_default().set_playing(playing);
+        self.save_time(&mut i, clock);
+    }
+
+    /// A game runs that was started outside Hex: it is counted like any other. When the time is over already, nothing can refuse it, so
+    /// the player is told and a parent can see it.
+    fn noticed(&self, now: Now, clock: Instant) {
+        self.games_changed(now, clock, true);
+        let mut i = lock(&self.inner);
+        if !i.is_child(&self.me) {
+            return;
+        }
+        let rules = i.rules(&self.me);
+        let l = i.time.children.entry(self.me.clone()).or_default();
+        let limits = rules.limits(l);
+        l.noticed(limits);
         self.save_time(&mut i, clock);
     }
 
@@ -674,6 +689,8 @@ impl Family {
                     zone_at: l.zone_at.filter(|_| parent),
                     ahead: l.ahead(now).filter(|_| parent),
                     cut_at: l.cut_at.filter(|_| parent),
+                    late_at: l.late_at.filter(|_| parent),
+                    late: if parent { l.late.div_ceil(60) } else { 0 },
                     rules,
                 }),
             );
@@ -720,6 +737,9 @@ pub struct ChildView {
     ahead: Option<i64>,
     /// Hex was ended while a game ran.
     cut_at: Option<i64>,
+    /// Games started outside Hex after the time was over: the last time, and the minutes together.
+    late_at: Option<i64>,
+    late: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -871,6 +891,21 @@ pub fn put_away(app: &AppHandle) {
 pub fn game_begun() {
     if let Some(f) = FAMILY.get().filter(|f| f.is_child()) {
         f.games_changed(wall(), Instant::now(), true);
+    }
+}
+
+/// A game runs that was started elsewhere.
+pub fn game_noticed() {
+    if let Some(f) = FAMILY.get().filter(|f| f.is_child()) {
+        f.noticed(wall(), Instant::now());
+    }
+}
+
+/// In a child profile what makes play time look shorter needs a parent's PIN.
+pub fn may_correct(pin: Option<&str>) -> CmdResult<()> {
+    match FAMILY.get().filter(|f| f.is_child()) {
+        Some(f) => f.parents_pin(pin, Instant::now()),
+        None => Ok(()),
     }
 }
 

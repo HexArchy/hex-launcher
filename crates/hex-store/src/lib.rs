@@ -21,6 +21,7 @@ pub mod libsync;
 pub mod logo;
 pub mod mods;
 pub mod mp4cut;
+pub mod outside;
 pub mod overrides;
 pub mod persist;
 pub mod playlog;
@@ -49,7 +50,7 @@ pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSin
 pub use playnite::{ImportOptions, ImportReport};
 pub use store::captures::{CaptureGame, Sight};
 pub use store::copies::CopyInfo;
-pub use store::playrows::{LogGame, LogRow, PlayLog};
+pub use store::playrows::{LogGame, LogRow, PlayLog, Played};
 pub use store::useredits::sha_of as sealed_sha;
 pub use store::useredits::{check_picture, prepare_icon_from_cover, prepare_picture, read_picture, EditField};
 pub use store::{now_unix, run_pending_cover_checks, settings_for_disk, settings_from_disk, ArtSet, ImageIndex, Paths, SharedStore, Store, View};

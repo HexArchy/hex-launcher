@@ -10,6 +10,7 @@
 #![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
 mod acl;
 pub mod audio;
+mod awake;
 pub mod clientwin;
 pub mod desk;
 pub mod display;
@@ -28,6 +29,7 @@ pub mod power;
 pub mod procs;
 pub mod quiet;
 pub mod quit;
+mod shortcut;
 mod steam;
 pub mod streaming;
 pub mod sysdir;
@@ -74,6 +76,8 @@ pub fn parts() -> Parts {
         pads: Arc::new(padread::WinPads),
         pointer: Arc::new(pointer::WinPointer),
         lan: Arc::new(lan::WinLan),
+        awake: Arc::new(awake::WinAwake),
+        shortcuts: Arc::new(shortcut::LnkFiles),
         stores: Vec::new(),
         tray: Support::Full,
     }

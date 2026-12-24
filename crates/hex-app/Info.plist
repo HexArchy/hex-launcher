@@ -13,7 +13,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Restart and Shut Down in the system menu are done through macOS System Events.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Hex Launcher reads only the folder you choose: games, saves or backups in it.</string>
+	<string>Hex Launcher reads only the folder you choose: games, saves or backups in it. A shortcut you ask for is put here.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Many games keep their saves in Documents. Hex Launcher shows and backs up the saves of your games.</string>
 	<key>NSDownloadsFolderUsageDescription</key>

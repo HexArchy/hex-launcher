@@ -550,6 +550,9 @@ pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Setti
     if before.tray != after.tray || before.language != after.language {
         crate::sysmod::sync_tray(app, after.tray);
     }
+    if before.notice_outside != after.notice_outside {
+        crate::outside::switched();
+    }
     if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
     }

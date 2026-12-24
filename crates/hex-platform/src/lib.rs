@@ -12,6 +12,11 @@
 //! tests run on any machine; only the parts that call the OS are behind `cfg`.
 
 pub mod autostart;
+pub mod awake;
+#[cfg(target_os = "linux")]
+mod awake_linux;
+#[cfg(target_os = "macos")]
+mod awake_macos;
 pub mod caps;
 pub mod clientwin;
 #[cfg(target_os = "linux")]
@@ -64,6 +69,7 @@ pub mod qini;
 pub mod reg;
 pub mod screens;
 pub mod secret;
+pub mod shortcut;
 pub mod steam;
 #[cfg(target_os = "linux")]
 mod steam_linux;

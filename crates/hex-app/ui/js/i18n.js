@@ -26,12 +26,15 @@ import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
 import { langInfo, langOfTag } from './langs.js';
 import * as gamehelp from './i18ngamehelp.js';
+import * as trophywords from './i18ntrophies.js';
 import * as willrun from './i18nwillrun.js';
 import * as next from './i18nnext.js';
 import * as pcsync from './i18nsync.js';
 import * as pcsaves from './i18nsaves.js';
 import * as steamentry from './i18nsteamentry.js';
 import * as calm from './i18ncalm.js';
+import * as outside from './i18noutside.js';
+import * as dlwake from './i18ndlwake.js';
 const ru = {
   // top bar / tabs
   'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -1283,14 +1286,17 @@ Object.assign(ru, access.ru); Object.assign(en, access.en);
 Object.assign(ru, family.ru); Object.assign(en, family.en);
 Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, calm.ru); Object.assign(en, calm.en);
+Object.assign(ru, outside.ru); Object.assign(en, outside.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
 Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);
+Object.assign(ru, trophywords.ru); Object.assign(en, trophywords.en);
 Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
 Object.assign(ru, pcsaves.ru); Object.assign(en, pcsaves.en);
 Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
+Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

@@ -2,7 +2,7 @@
 // Data comes from hex-accounts/trophies.rs (Steam achievements with a PS5 rarity tier). Text goes in via textContent only.
 // The tier glyphs are the only colour (muted bronze/silver/gold/platinum, css/trophies.css); everything else is white and grey.
 import { h, ico } from './dom.js';
-import { api, onTrophiesChanged } from './ipc.js';
+import { api, imgUrl, onTrophiesChanged } from './ipc.js';
 import { state, set } from './state.js';
 import { t, steamLang, locale } from './i18n.js';
 import { buzz } from './haptics.js';
@@ -10,6 +10,8 @@ import { toast } from './parts/toast.js';
 
 export const TIERS = ['ultraRare', 'veryRare', 'rare', 'common'];
 export const tierName = (tier) => t('tro.tier.' + tier);
+/** A PlayStation trophy has the metal its game gave it, not a share of players. */
+export const gradeName = (tier) => t('tro.grade.' + tier);
 export const tlang = steamLang;
 
 /** The cup in the colour of a tier (a platinum badge uses the same cup, larger). */
@@ -17,7 +19,7 @@ export const cup = (tier, cls = '') => { const e = ico('trophy', 'tcup tier-' + 
 
 export const percentText = (p) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, minimumFractionDigits: p < 10 ? 1 : 0 }).format(p);
 /** "3,2% игроков · Ультраредкий" */
-export const rarityText = (x) => (x.rarity == null ? tierName(x.tier) : t('tro.rarity', { p: percentText(x.rarity) }) + ' · ' + tierName(x.tier));
+export const rarityText = (x) => (x.graded ? gradeName(x.tier) : x.rarity == null ? tierName(x.tier) : t('tro.rarity', { p: percentText(x.rarity) }) + ' · ' + tierName(x.tier));
 
 /** "23/50 · 46%" */
 export const lineText = (g) => t('tro.line', { u: g.unlocked, n: g.total, p: g.percent });
@@ -42,6 +44,21 @@ export function forgetTrophies(id) {
   set({ trophyVer: state.trophyVer + 1 });
 }
 
+/** The ids the user pinned in a game, in that order. */
+export const PINS_MAX = 5;
+export const pinsOf = (id) => api.getTrophyPins(id).then((x) => (Array.isArray(x) ? x : [])).catch((e) => { console.error(e); return []; });
+/** The pinned trophies still to earn. An earned one leaves by itself. */
+export const pinnedOf = (g, pins) => pins.map((p) => g.items.find((x) => x.id === p)).filter((x) => x && !x.unlocked);
+/** Pins a trophy of `g`, or takes the pin off; the pins as they are now. */
+export async function togglePinned(id, g, pins, x) {
+  const now = pinnedOf(g, pins).map((y) => y.id);
+  const next = now.includes(x.id) ? now.filter((p) => p !== x.id) : [...now, x.id];
+  if (next.length > PINS_MAX) { toast(t('tro.pinsFull')); return pins; }
+  try { await api.setTrophyPins(id, next); } catch (e) { console.error(e); toast(t('toast.saveFail')); return pins; }
+  set({ trophyVer: state.trophyVer + 1 });   // the page behind names the next one
+  return next;
+}
+
 /** A session ended and Steam has new unlocks: a quiet toast, and every view that shows trophies asks again. */
 export function bindTrophyEvents() {
   onTrophiesChanged((e) => {
@@ -57,10 +74,10 @@ export function bindTrophyEvents() {
 }
 
 /** The same Steam icon on Steam's other CDNs (one host is often slow or blocked in some countries): the backend's address first. Other URLs pass through. */
-const STEAM_ICON = /^https:\/\/[a-z0-9.-]+\.steamstatic\.com\/(?:steamcommunity\/public|community_assets)\/images\/apps\/(\d{1,10})\/([0-9a-f]{40})\.(jpg|png)$/i;
+const STEAM_ICON = /^https:\/\/[a-z0-9.-]+\.steamstatic\.com\/(?:steamcommunity\/public|community_assets)\/images\/apps\/(\d{1,10})\/([\w-]{1,80})\.(jpg|png)$/i;
 export function iconMirrors(url) {
   const m = STEAM_ICON.exec(url || '');
-  if (!m) return url ? [url] : [];
+  if (!m) return url ? [imgUrl(url)] : [];   // a file of RPCS3 comes through the backend
   const [, app, hash, ext] = m;
   const all = [
     url,

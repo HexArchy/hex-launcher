@@ -41,8 +41,16 @@ pub fn wanted(args: &[String]) -> Option<String> {
     args.iter().skip(1).find_map(|a| a.strip_prefix(FLAG_PLAY)).filter(|i| good_id(i)).map(str::to_string)
 }
 
-/// Kept until the page asks for it (`get_launch_mode`).
+/// The page asks `get_launch_mode` for the game: it may still be loading, or wait for the PIN.
+pub const EVENT_ASKED: &str = "play-asked";
+
+/// Kept until the page asks for it.
 static PENDING: Mutex<Option<String>> = Mutex::new(None);
+
+/// A game waits for the page.
+pub fn waiting() -> bool {
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
 
 pub fn ask(args: &[String]) {
     if let Some(id) = wanted(args) {

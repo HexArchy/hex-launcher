@@ -6,6 +6,7 @@ mod addons;
 mod addons_dev;
 mod addons_updates;
 mod artedit;
+mod awake;
 mod background;
 mod backup;
 mod bugreport;
@@ -18,7 +19,9 @@ mod devenv;
 mod diag;
 mod dialogs;
 mod display;
+mod dldone;
 mod downloads;
+mod emutrophies;
 mod extras;
 mod family;
 mod folderscan;
@@ -36,6 +39,7 @@ mod media;
 mod mods;
 mod news;
 mod notify;
+mod outside;
 mod padmouse;
 mod phone;
 mod phoneask;
@@ -50,6 +54,7 @@ mod scrub;
 mod selfshot;
 mod setup;
 mod shop;
+mod shortcut;
 mod signins;
 mod social;
 mod speech;
@@ -80,7 +85,7 @@ mod winstate;
 mod yearreview;
 
 use state::AppState;
-use tauri::{Manager, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 /// Navigations the main window may make: its own pages (`tauri://localhost`, `http(s)://tauri.localhost`), the app's two protocols, a blank page.
 fn nav_allowed(url: &tauri::Url) -> bool {
@@ -360,11 +365,10 @@ fn main() {
                 vibepollo::enter_big_screen(app, true);
                 return;
             }
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                sysmod::set_webview_visible(&w, true);
-                let _ = w.show();
-                let _ = w.set_focus();
+            if app.get_webview_window("main").is_some() {
+                stream::host::ask(&args);
+                sysmod::show_main(app);
+                let _ = app.emit(stream::host::EVENT_ASKED, ());
             } else {
                 // no main window (it was closed while the process lived on): end it, the next start is a clean one
                 sysmod::quit(app);
@@ -435,7 +439,7 @@ fn main() {
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
                 sysmod::sync_tray(app.handle(), boot_settings.tray);
-                start_hidden = boot_settings.start_minimized && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst);
+                start_hidden = boot_settings.start_minimized && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) && !stream::host::waiting();
             }
             watch_window_events(&win, app.handle());
             if start_hidden && sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
@@ -695,6 +699,8 @@ fn main() {
             couch::couch_volume,
             couch::couch_output,
             couch::couch_power,
+            awake::couch_later,
+            shortcut::shortcut_make,
             hardware::shop_hardware,
             hardware::shop_wont_run,
             commands::get_data_notices,
@@ -720,6 +726,8 @@ fn main() {
             stats::get_stats,
             stats::play_history,
             stats::game_sessions,
+            stats::session_fix,
+            outside::games_running,
             yearreview::year_review,
             yearreview::year_trophies,
             yearreview::year_picture_save,
@@ -769,6 +777,10 @@ fn main() {
             extras::library_hltb,
             trophies::get_trophies,
             trophies::trophies_overview,
+            trophies::get_trophy_pins,
+            trophies::set_trophy_pins,
+            emutrophies::retro_account,
+            emutrophies::set_retro_account,
             steamswitch::steam_accounts,
             steamswitch::steam_game_owner,
             steamswitch::steam_switch,

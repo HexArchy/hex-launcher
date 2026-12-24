@@ -77,6 +77,13 @@ async function power(action) {
   try { await api.couchPower(action, withGame); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
 }
 
+/** When the downloads are done instead of now; null: not at all. The menu shows it at Sleep or Shut down. */
+async function later(action) {
+  if (performance.now() < armedAt) return;
+  const from = view;
+  try { await api.couchLater(action); if (status) status.later = { ...status.later, action }; show('main', from); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
+}
+
 // ---- rows
 
 const row = (key, icon, label, run, extra) => ({ key, run, el: h('button', { class: 'cm-row', type: 'button', tabindex: '-1', dataset: { key } }, icon ? ico(icon) : h('span', { class: 'ico' }), h('span', { class: 'cm-l' }, label), extra || null) });
@@ -98,14 +105,22 @@ function mainRows() {
   }
   const p = s.power || {};
   // Sleep keeps its distance from what ends the session
-  if (p.sleep) rows.push(row('sleep', 'moon', t('couch.sleep'), () => show('sleep')));
+  const plan = (a) => (s.later && s.later.action === a ? h('span', { class: 'cm-when' }, t('couch.later.on')) : null);
+  if (p.sleep) rows.push(row('sleep', 'moon', t('couch.sleep'), () => show('sleep'), plan('sleep')));
   rows.push(row('exit', 'exit', t('couch.exit'), () => { closeCouch(); api.quitApp().catch(() => {}); }));
   if (p.restart) rows.push(row('restart', 'restart', t('couch.restart'), () => show('restart')));
-  if (p.shutdown) rows.push(row('shutdown', 'power', t('couch.shutdown'), () => show('shutdown')));
+  if (p.shutdown) rows.push(row('shutdown', 'power', t('couch.shutdown'), () => show('shutdown'), plan('shutdown')));
   return rows;
 }
 const outputRows = () => status.audio.outputs.map((o) => row(o.id, o.current ? 'check' : null, o.name, () => pickOutput(o.id)));
-const askRows = () => [row('cancel', null, t('ask.cancel'), () => show('main', view)), row('yes', ICON[view], t('couch.' + view), () => power(view))];
+function askRows() {
+  const l = (view !== 'restart' && status && status.later) || {}, a = view;
+  const out = [row('cancel', null, t('ask.cancel'), () => show('main', a)), row('yes', ICON[a], t('couch.' + a), () => power(a))];
+  // only while something downloads
+  if (l.action === a) out.push(row('later', null, t('couch.later.off.' + a), () => later(null)));
+  else if (l.available) out.push(row('later', 'download', t('couch.later.' + a), () => later(a)));
+  return out;
+}
 
 function facts() {
   const s = status, out = [];

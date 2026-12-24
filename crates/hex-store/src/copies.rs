@@ -337,9 +337,12 @@ impl Store {
         let shown = super::make_tile(&part);
         let ids: Vec<String> = part.iter().map(|g| g.id.clone()).collect();
         let note = self.note_of(&ids);
+        let pins = self.pins_of(&ids);
         for g in &part {
             let same_note = self.lib.user.get(&g.id).and_then(|u| u.note.as_ref()) == note.as_ref();
+            let same_pins = self.lib.user.get(&g.id).map_or(pins.is_empty(), |u| u.trophy_pins == pins);
             if !same_note
+                || !same_pins
                 || (g.favorite, g.hidden, &g.status, g.rating, g.play_next, &g.collections)
                     != (shown.favorite, shown.hidden, &shown.status, shown.rating, shown.play_next, &shown.collections)
             {
@@ -350,6 +353,7 @@ impl Store {
                 u.rating = shown.rating;
                 u.play_next = shown.play_next;
                 u.note = note.clone();
+                u.trophy_pins = pins.clone();
                 u.collections = shown.collections.clone();
             }
         }

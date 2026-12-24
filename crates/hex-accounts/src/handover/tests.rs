@@ -92,14 +92,14 @@ impl Sessions {
 }
 
 fn answer(key: &str, c: Option<Credential>) -> crate::Result<Resp> {
-    let Some(c) = c else { return Ok(Resp { status: 400, body: r#"{"error":"invalid_grant","errorCode":"invalid_grant"}"#.into() }) };
+    let Some(c) = c else { return Ok(Resp { status: 400, body: r#"{"error":"invalid_grant","errorCode":"invalid_grant"}"#.into(), location: None }) };
     let mut v = serde_json::json!({ "access_token": c.access_token, "refresh_token": c.refresh_token, "expires_in": 3600 });
     match key {
         "epic" => v["account_id"] = "epic-user".into(),
         "gog" => v["user_id"] = "gog-user".into(),
         _ => {}
     }
-    Ok(Resp { status: 200, body: v.to_string() })
+    Ok(Resp { status: 200, body: v.to_string(), location: None })
 }
 
 impl World {
@@ -137,7 +137,7 @@ impl World {
 impl Http for World {
     fn get(&self, url: &str, _: &[(&str, &str)]) -> crate::Result<Resp> {
         if url.ends_with("/oauth/exchange") {
-            return Ok(Resp { status: 200, body: format!(r#"{{"code":"{}"}}"#, self.new_code("epic")) });
+            return Ok(Resp { status: 200, body: format!(r#"{{"code":"{}"}}"#, self.new_code("epic")), location: None });
         }
         assert!(url.starts_with("https://auth.gog.com/token"), "{url}");
         let q = url::Url::parse(url).unwrap().query_pairs().into_owned().collect();
@@ -153,7 +153,11 @@ impl Http for World {
         let ticket = v.pointer(if url.contains("xsts") { "/Properties/UserTokens/0" } else { "/Properties/RpsTicket" }).unwrap().as_str().unwrap();
         let foreign = self.s.lock().unwrap().foreign.iter().any(|t| ticket.ends_with(t.as_str()));
         let xid = if foreign { "xbox-somebody-else" } else { "xbox-user" };
-        Ok(Resp { status: 200, body: serde_json::json!({ "Token": ticket, "DisplayClaims": { "xui": [{ "uhs": "1", "xid": xid }] } }).to_string() })
+        Ok(Resp {
+            status: 200,
+            body: serde_json::json!({ "Token": ticket, "DisplayClaims": { "xui": [{ "uhs": "1", "xid": xid }] } }).to_string(),
+            location: None,
+        })
     }
     fn delete(&self, _: &str, _: &[(&str, &str)]) -> crate::Result<Resp> {
         unreachable!()

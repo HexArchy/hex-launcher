@@ -175,7 +175,7 @@ fn localized(v: Option<&Kv>, lang: &str) -> String {
 
 fn icon_of(appid: u32, file: Option<&Kv>) -> Option<String> {
     let f = file?.text()?.trim();
-    // only `<40 hex>.jpg|png` names are accepted; the URL is rebuilt on the one image host by `icon_url`
+    // only plain `.jpg|png` names are accepted; the URL is rebuilt on the one image host by `icon_url`
     let f = f.rsplit(['/', '\\']).next()?;
     icon_url(&format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{appid}/{f}"))
 }
@@ -509,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hostile_icon_name_is_dropped() {
+    fn a_hostile_icon_name_stays_in_the_games_own_folder() {
         let mut o = Vec::new();
         open(&mut o, "9");
         open(&mut o, "stats");
@@ -525,7 +525,7 @@ mod tests {
         close(&mut o);
         let a = parse_schema(&o, 9, "english");
         assert_eq!(a.len(), 1);
-        assert_eq!(a[0].raw.icon, None);
+        assert_eq!(a[0].raw.icon.as_deref(), Some("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/9/evil.jpg"));
     }
 
     #[test]

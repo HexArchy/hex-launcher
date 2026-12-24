@@ -108,6 +108,10 @@ export function mountManage(root) {
     openMenu(rl.el('cremove'), [{ label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }, { label: t('cg.removeNo'), run: () => {} }], { title: t('cg.removeAsk', { title: short(g.title, 36) }) });
   }
 
+  async function makeShortcut(g) {
+    try { toast(t('cut.made', { name: await api.shortcutMake(g.id) })); } catch (e) { console.error(e); toast(t('cut.fail')); }
+  }
+
   /** What Hex passes to the game when it starts it. */
   function launchRows(g) {
     const rows = [];
@@ -151,6 +155,10 @@ export function mountManage(root) {
       const cur = steamActive() || steamList()[0], many = canSwitchSteam();
       rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
+    }
+    if (feature('shortcuts') && isReady(g) && !g.addon && !g.hidden && /^[\w:.!+{}-]{3,160}$/.test(g.id)) {
+      launchHead();
+      rows.push({ key: 'cut', kind: 'action', label: t('cut.row'), desc: t('cut.hint'), run: () => makeShortcut(g) });
     }
     const acts = gameActionRows();   // items add-ons put here (Settings > Add-ons)
     if (acts.length) { head('addons', t('mg.addons')); for (const a of acts) rows.push({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) }); }

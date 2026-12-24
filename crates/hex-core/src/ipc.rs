@@ -58,6 +58,9 @@ pub enum GameRunState {
 pub struct GameStateEvent {
     pub id: String,
     pub state: GameRunState,
+    /// Hex noticed the game, it did not start it. Left out otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside: bool,
 }
 
 /// Launcher bar entries in `Source::ALL` order for every source that is installed or has games. Custom, Thirdparty, Emulators, Heroic,
@@ -216,7 +219,7 @@ mod tests {
 
     #[test]
     fn event_wire() {
-        let e = GameStateEvent { id: "steam:1".into(), state: GameRunState::Launching };
+        let e = GameStateEvent { id: "steam:1".into(), state: GameRunState::Launching, outside: false };
         assert_eq!(serde_json::to_value(&e).unwrap(), serde_json::json!({"id":"steam:1","state":"launching"}));
         let l = LauncherSummary { source: Source::BattleNet, name: "Battle.net".into(), installed: true, game_count: 1, installed_count: 1 };
         let v = serde_json::to_value(&l).unwrap();

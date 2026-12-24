@@ -10,6 +10,7 @@ import { reveal } from '../nav.js';
 import { isPinned, togglePin } from '../homeprefs.js';
 import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
+import { isOutside } from '../copies.js';
 
 let items = [], idx = 0, open = false, asks = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -193,7 +194,7 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   if (page) list.push({ label: t('menu.page'), run: page });
   const running = state.running[g.id] && state.running[g.id] !== 'closing';
   // one row for what the game is doing: end it, choose its launcher or install it
-  if (running) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
+  if (running) { if (!isOutside(g.id)) list.push({ label: t('play.quit'), run: () => quitGame(g.id) }); }
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   else if (!g.installed && !g.system && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);

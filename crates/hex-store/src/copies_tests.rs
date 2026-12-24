@@ -126,6 +126,27 @@ fn rating_and_note_belong_to_the_tile_and_survive_a_split() {
 }
 
 #[test]
+fn marked_trophies_belong_to_the_tile_and_survive_a_split() {
+    let mut l = lib("pins");
+    scan(&mut l.st, Source::Epic, vec![]);
+    let ids = |s: &str| s.split(' ').map(str::to_string).collect::<Vec<_>>();
+    l.st.set_trophy_pins("steam:1", &ids("B A B")).unwrap();
+    for bad in [ids("1 2 3 4 5 6"), vec![String::new()], vec!["x".repeat(301)], vec!["a\nb".into()]] {
+        assert!(l.st.set_trophy_pins("steam:1", &bad).is_err(), "{bad:?}");
+    }
+    assert!(l.st.trophy_pins("nope:1").is_err());
+    scan(&mut l.st, Source::Epic, vec![game(Source::Epic, "d", "DOOM", true)]);
+    l.st.separate_copy("epic:d").unwrap();
+    reopen(&mut l);
+    for id in ["steam:1", "epic:d"] {
+        assert_eq!(l.st.trophy_pins(id).unwrap(), ids("B A"), "{id}");
+    }
+    l.st.join_games("steam:1", "epic:d").unwrap();
+    l.st.set_trophy_pins("epic:d", &[]).unwrap();
+    assert!(l.st.trophy_pins("steam:1").unwrap().is_empty());
+}
+
+#[test]
 fn hours_are_those_of_the_chosen_copys_store_and_never_two_clients_together() {
     use hex_core::PlayedFrom::{Hex, Playnite, Store as FromStore};
     let mut l = lib("hours");

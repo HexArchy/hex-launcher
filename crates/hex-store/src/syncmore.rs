@@ -34,7 +34,7 @@ pub const SHOP: &str = "wishSet";
 
 /// The settings that travel: how the user likes Hex, on whatever PC. The others belong to one PC (screen, window, start, language,
 /// launchers, files, what is open now); [`SETTINGS_THAT_STAY`] names them, and a test wants every setting in one of the lists.
-pub const SETTINGS_THAT_TRAVEL: [&str; 16] = [
+pub const SETTINGS_THAT_TRAVEL: [&str; 17] = [
     "sort",
     "rescanOnStart",
     "reduceMotion",
@@ -51,9 +51,10 @@ pub const SETTINGS_THAT_TRAVEL: [&str; 16] = [
     "idleScreen",
     "idleShots",
     "idleFavs",
+    "notifyUpdates",
 ];
 /// `homeRows` and `homePins` travel as lists of their own.
-pub const SETTINGS_THAT_STAY: [&str; 21] = [
+pub const SETTINGS_THAT_STAY: [&str; 22] = [
     "view",
     "segment",
     "launcher",
@@ -75,6 +76,8 @@ pub const SETTINGS_THAT_STAY: [&str; 21] = [
     "bigScreen",
     "bigScreenOnPad",
     "wallpaper",
+    // it is about what this PC looks at
+    "noticeOutside",
 ];
 /// A PC that joins with these switched off keeps them off, and the others follow: joining never starts to send something.
 const OFF_WINS: [&str; 2] = ["downloadArt", "artByTitle"];

@@ -20,7 +20,11 @@ export function placeNext(games, id, on, before = null) {
   list.forEach((x, i) => { x.playNext = (i + 1) * 1000; });
 }
 
-export function makePlayCommands({ games }) {
+const played = (r) => ({ copy: r.id, title: r.title, start: r.start, secs: r.secs, full: r.full || r.secs });
+const counted = () => playLog().filter((r) => r.secs > 0);
+const removed = () => playLog().filter((r) => !r.secs).sort((a, b) => b.start - a.start).map(played);
+
+export function makePlayCommands({ games, emit, library }) {
   const flag = (f) => location.hash.includes(f);
   const next = /&next(?:=(\d+))?(?=&|$)/.exec(location.hash);
   if (next) games.filter((g) => !g.hidden && !['done', 'dropped'].includes(g.status)).filter((g, i) => i % 3 !== 1).slice(0, +next[1] || 6).forEach((g) => placeNext(games, g.id, true));
@@ -56,22 +60,31 @@ export function makePlayCommands({ games }) {
     },
     suggest_refuse: async ({ id }) => { refused.add(id); learned = true; },
     suggest_reset: async () => { refused.clear(); learned = false; },
+    // the correction stands beside the session, like in the backend
+    session_fix: async ({ id, start, secs, pin }) => {
+      if (/[#&]child(?=&|$)/.test(location.hash) && pin !== '1234') throw pin ? 'family:wrong:0' : 'family:pin';
+      const r = playLog().find((x) => x.id === id && x.start === start);
+      if (!r) throw 'unknown session';
+      r.full = r.full || r.secs;
+      r.secs = Math.min(secs, r.full);
+      emit('library-changed', library());
+    },
     play_history: async () => {
       await sleep(150);
       const by = new Map();
-      const put = (r, start, secs, continued) => { const k = ymd(new Date(start * 1000)); if (!by.has(k)) by.set(k, []); by.get(k).push({ id: r.id, title: r.title, start, secs, continued }); };
-      for (const r of playLog()) {   // cut at midnight, like the backend
+      const put = (r, start, secs, continued) => { const k = ymd(new Date(start * 1000)); if (!by.has(k)) by.set(k, []); by.get(k).push({ id: r.id, title: r.title, start, secs, continued, copy: r.id, session: r.start, now: r.secs, full: r.full || r.secs }); };
+      for (const r of counted()) {   // cut at midnight, like the backend
         const d = new Date(r.start * 1000), mid = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() / 1000);
         if (r.start + r.secs > mid) { put(r, r.start, mid - r.start, false); put(r, mid, r.start + r.secs - mid, true); } else put(r, r.start, r.secs, false);
       }
       const days = [...by.keys()].sort().reverse();
-      return { more: days.length > 60, days: days.slice(0, 60).map((date) => { const items = by.get(date).sort((a, b) => b.start - a.start); return { date, secs: items.reduce((a, x) => a + x.secs, 0), items }; }) };
+      return { removed: removed().slice(0, 20), more: days.length > 60, days: days.slice(0, 60).map((date) => { const items = by.get(date).sort((a, b) => b.start - a.start); return { date, secs: items.reduce((a, x) => a + x.secs, 0), items }; }) };
     },
     game_sessions: async ({ id }) => {
       await sleep(200);
-      if (flag('&away')) { const g = games.find((x) => x.id === id), start = g && g.lastPlayed; return { count: 1, secs: 4800, sessions: start ? [{ start, secs: 4800 }] : [] }; }
-      const mine = playLog().filter((r) => r.id === id).sort((a, b) => b.start - a.start);
-      return { count: mine.length, secs: mine.reduce((a, r) => a + r.secs, 0), sessions: mine.slice(0, 20).map(({ start, secs }) => ({ start, secs })) };
+      if (flag('&away')) { const g = games.find((x) => x.id === id), start = g && g.lastPlayed; return { count: 1, secs: 4800, sessions: start ? [played({ ...g, start, secs: 4800 })] : [], removed: [] }; }
+      const mine = counted().filter((r) => r.id === id).sort((a, b) => b.start - a.start);
+      return { removed: removed().filter((r) => r.copy === id), count: mine.length, secs: mine.reduce((a, r) => a + r.secs, 0), sessions: mine.slice(0, 20).map(played) };
     },
   };
 }

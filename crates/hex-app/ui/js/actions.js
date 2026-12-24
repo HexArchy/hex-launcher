@@ -19,7 +19,7 @@ import { licenceGate, promptOfGame, showPrompt } from './prompts.js';
 import { isPromptOpen } from './parts/prompt.js';
 import { buzz } from './haptics.js';
 import { openStage, leave as leaveStage, bindStage } from './parts/stage.js';
-import { started } from './copies.js';
+import { started, outside, isOutside } from './copies.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
@@ -311,17 +311,23 @@ export function bindBackendEvents() {
     // a download the user started has finished: switch the enhancement on
     if (c.state === 'ready' && was && was.state === 'downloading' && !state.settings.aiUpscale) patchSettings({ aiUpscale: true });
   });
-  onGameState(({ id: copy, state: st }) => {
-    const tile = gameById(copy), id = tile ? tile.id : copy;
-    started.set(id, copy);
-    // stopped after the "stuck" minute without ever running: the game never showed up
-    if (st === 'stopped' && state.running[id] === 'launching' && launchPhase(id) === 'stuck') { const g = gameById(id); if (g) toast(t('launch.never', { t: g.title }), 6000); }
-    if (st !== 'launching') untrackLaunch(id);
-    const r = { ...state.running };
-    if (st === 'stopped') delete r[id]; else r[id] = st;
-    set({ running: r });
-  });
+  onGameState(gameState);
 }
+
+function gameState({ id: copy, state: st, outside: far }) {
+  if (far && st !== 'stopped') outside.add(copy); else outside.delete(copy);
+  const tile = gameById(copy), id = tile ? tile.id : copy;
+  started.set(id, copy);
+  // stopped after the "stuck" minute without ever running: the game never showed up
+  if (st === 'stopped' && state.running[id] === 'launching' && launchPhase(id) === 'stuck') { const g = gameById(id); if (g) toast(t('launch.never', { t: g.title }), 6000); }
+  if (st !== 'launching') untrackLaunch(id);
+  const r = { ...state.running };
+  if (st === 'stopped') delete r[id]; else r[id] = st;
+  set({ running: r });
+}
+
+/** What ran before this page was there (Hex was in the tray, or the page was loaded again). */
+export const loadRunning = () => api.gamesRunning().then((l) => l.forEach((g) => { if (!state.running[(gameById(g.id) || g).id]) gameState(g); })).catch((e) => console.error(e));
 
 /** Stops a component download; falls back to remove_component, which also stops it. */
 export async function cancelComponent(id) {
@@ -384,7 +390,7 @@ const quitting = new Set();
 
 export async function quitGame(id) {
   const g = gameById(id);
-  if (!g || quitting.has(id) || !state.running[id]) return;
+  if (!g || quitting.has(id) || !state.running[id] || isOutside(id)) return;
   quitting.add(id);
   const copy = started.get(id) || id;
   try {

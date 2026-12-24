@@ -106,21 +106,26 @@ impl LaunchSink for Sink {
     fn state(&self, event: GameStateEvent) {
         // with the play line this tells "never started" (stopped without running) from "started and closed" in a friend's log
         if event.state != hex_core::GameRunState::Launching {
-            crate::diag::note(&format!("game {}: {:?}", event.id, event.state).to_lowercase());
+            let from = if event.outside { " (started elsewhere)" } else { "" };
+            crate::diag::note(&format!("game {}: {:?}{from}", event.id, event.state).to_lowercase());
         }
-        if event.state == hex_core::GameRunState::Running {
+        if event.state == hex_core::GameRunState::Running && !event.outside {
             crate::sysmod::game_runs(&event.id);
         }
-        // a game that is played on another PC never changed anything here
-        if event.state == hex_core::GameRunState::Stopped {
+        // a game that is played on another PC, or was started elsewhere, never changed anything here
+        if event.state == hex_core::GameRunState::Stopped && !event.outside {
             crate::sysmod::after_game(&event.id);
         }
         crate::haptics::on_game_state(&event.id, event.state);
         crate::phone::on_game_state(&event.id, event.state);
         match event.state {
             hex_core::GameRunState::Launching => crate::family::game_begun(),
+            hex_core::GameRunState::Running if event.outside => crate::family::game_noticed(),
             hex_core::GameRunState::Running => {}
             hex_core::GameRunState::Stopped => crate::family::game_over(&self.app),
+        }
+        if event.outside && !self.app.try_state::<AppState>().is_some_and(|s| crate::outside::told(&s, &event.id)) {
+            return;
         }
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }

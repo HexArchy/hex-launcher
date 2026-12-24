@@ -5,7 +5,7 @@ import { staggerIn } from './parts/stagger.js';
 import { landOnTile } from './parts/fly.js';
 import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
-import { bindBackendEvents, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
+import { bindBackendEvents, loadRunning, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { loadLang, setSystemLang, t, warmLang } from './i18n.js';
 import { setClock } from './util.js';
@@ -191,6 +191,7 @@ async function boot() {
     const more = (load, run) => load().then(run).catch((e) => console.error(e));
     await mountSoon();
     more(() => import('./preload.js'), (m) => m.startPreload(library.prepare));
+    loadRunning();
     loadThirdParty();   // launcher groups: the play picker and Settings need them
     more(() => import('./custom.js'), (m) => m.mountCustomDrop());
     more(() => import('./parts/pathpicker.js'), (m) => m.mountPathPicker());

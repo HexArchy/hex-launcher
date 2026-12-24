@@ -13,6 +13,8 @@
 //!
 //! Without an install dir an `Exe` is tracked under its own folder. A `Uri` cannot be tracked: it emits `stopped`
 //! after `untracked_stop_after`, with no session.
+//!
+//! `adopt` follows a game somebody else started (see `outside`): nothing is run or set for it, and it is never closed from here.
 
 use crate::prelaunch::{is_crash_box, is_prelauncher_exe, lives_outside};
 use crate::procs::{ProcInfo, ProcessSource, SystemProcesses};
@@ -128,6 +130,10 @@ pub struct LaunchService {
     pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
     /// Games whose last start was [`LaunchService::play_through`].
     away: Mutex<HashSet<String>>,
+    /// Games that were found running, each with the flag that ends the watching.
+    outside: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Processes still in a game's folder when its run was over: no new run of it.
+    left: Arc<Mutex<HashSet<u32>>>,
     shutdown: Arc<AtomicBool>,
     /// Tracker threads, joined by `shutdown_and_wait`.
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
@@ -147,6 +153,8 @@ impl LaunchService {
             matchers: Arc::default(),
             pres: Arc::default(),
             away: Mutex::default(),
+            outside: Mutex::default(),
+            left: Arc::default(),
             shutdown: Arc::default(),
             threads: Mutex::default(),
         }
@@ -178,6 +186,48 @@ impl LaunchService {
         lock(&self.away).contains(game_id)
     }
 
+    /// Follows a game that runs already and was started elsewhere: its time counts like any other, but no command is run, the screen
+    /// and the mods stay as they are, and Hex never closes it. False: Hex follows it already, or is closing.
+    pub fn adopt(&self, id: &str, matcher: Matcher) -> bool {
+        if self.shutdown.load(Ordering::SeqCst) || !self.active.begin(id) {
+            return false;
+        }
+        lock(&self.away).remove(id);
+        let stop = Arc::new(AtomicBool::new(false));
+        lock(&self.outside).insert(id.to_string(), stop.clone());
+        let o = &self.opts;
+        // nobody waits for it: a look now and then is enough, and what runs for less than a minute was not play
+        let opts = LaunchOptions {
+            poll: o.poll.mul_f32(2.5),
+            exit_grace: o.exit_grace * 2,
+            start_timeout: o.start_timeout.min(OTHER_HOLD * 2),
+            min_session_secs: o.min_session_secs * 12,
+            ..o.clone()
+        };
+        self.follow(id, matcher, Arc::default(), opts, true, Some(stop)).is_ok()
+    }
+
+    /// Whether this active game was started elsewhere.
+    pub fn is_outside(&self, game_id: &str) -> bool {
+        lock(&self.outside).contains_key(game_id) && self.is_active(game_id)
+    }
+
+    /// Ends the watching of every game that was started elsewhere. What was played so far is recorded.
+    pub fn release_outside(&self) {
+        lock(&self.outside).values().for_each(|stop| stop.store(true, Ordering::SeqCst));
+    }
+
+    /// The running programs that belong to no game Hex follows, now or until a moment ago.
+    pub(crate) fn unclaimed(&self) -> Vec<ProcInfo> {
+        let (mut procs, me) = (self.procs.snapshot(), std::process::id());
+        let taken: Vec<Matcher> = lock(&self.matchers).values().cloned().collect();
+        let mut left = lock(&self.left);
+        let alive: HashSet<u32> = procs.iter().map(|p| p.pid).collect();
+        left.retain(|pid| alive.contains(pid));
+        procs.retain(|p| p.pid != me && p.image.is_some() && !left.contains(&p.pid) && !taken.iter().any(|m| m.matches_dir_or_hint(p)));
+        procs
+    }
+
     fn start(&self, id: &str, cmd: &LaunchCmd, matcher: Matcher, through: Option<bool>) -> Result<(), LaunchError> {
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(LaunchError::Start("the launcher is closing".into()));
@@ -190,6 +240,7 @@ impl LaunchService {
         } else {
             lock(&self.away).remove(id);
         }
+        lock(&self.outside).remove(id);
         let pres = Arc::new(Pres::before(&matcher, &self.procs.snapshot()));
         if through.is_none() {
             self.sink.before_start(id, matcher.can_track());
@@ -201,17 +252,23 @@ impl LaunchService {
             }
             return Err(e);
         }
-        self.sink.state(GameStateEvent { id: id.to_string(), state: GameRunState::Launching });
-
-        lock(&self.pres).insert(id.to_string(), pres.clone());
-        lock(&self.matchers).insert(id.to_string(), matcher.clone());
+        self.sink.state(GameStateEvent { id: id.to_string(), state: GameRunState::Launching, outside: false });
         let mut opts = self.opts.clone();
         if through.is_some() {
             opts.start_timeout = opts.start_timeout.min(THROUGH_START);
         }
+        self.follow(id, matcher, pres, opts, through.unwrap_or(true), None)
+    }
+
+    fn follow(&self, id: &str, matcher: Matcher, pres: Arc<Pres>, opts: LaunchOptions, count: bool, stop: Option<Arc<AtomicBool>>) -> Result<(), LaunchError> {
+        let outside = stop.is_some();
+        lock(&self.pres).insert(id.to_string(), pres.clone());
+        lock(&self.matchers).insert(id.to_string(), matcher.clone());
         let job = Job {
             id: id.to_string(),
-            count: through.unwrap_or(true),
+            count,
+            stop,
+            left: self.left.clone(),
             matcher,
             pres,
             sink: self.sink.clone(),
@@ -230,7 +287,7 @@ impl LaunchService {
         });
         if let Err(e) = spawned {
             self.active.remove(id);
-            self.sink.state(GameStateEvent { id: id.to_string(), state: GameRunState::Stopped });
+            self.sink.state(GameStateEvent { id: id.to_string(), state: GameRunState::Stopped, outside });
             return Err(LaunchError::Start(format!("cannot start tracker thread: {e}")));
         }
         Ok(())
@@ -323,10 +380,11 @@ impl LaunchService {
     }
 
     /// Closes a running game: WM_CLOSE to its windows, or with `force` TerminateProcess on the processes picked by
-    /// [`crate::quit::select_pids`]. Returns how many windows or processes were hit. Does nothing in dry-run mode.
+    /// [`crate::quit::select_pids`]. Returns how many windows or processes were hit. Does nothing in dry-run mode, nor
+    /// to a game that was started elsewhere.
     pub fn quit_game(&self, game_id: &str, force: bool) -> usize {
         let pids = self.game_pids(game_id);
-        if pids.is_empty() || self.opts.dry_run {
+        if pids.is_empty() || self.opts.dry_run || self.is_outside(game_id) {
             return 0;
         }
         if force {
@@ -433,6 +491,8 @@ pub struct Matcher {
     /// An emulated game: lowercase file names of the emulator's process. Where it lies says nothing (a Flatpak runs from `/app/bin`, an
     /// AppImage from a mount), and the program that was started may only hand over (`flatpak`, `open`).
     names: Vec<String>,
+    /// A game nobody started here: only a program that can be the game itself counts. Its title and folder, which may explain a name.
+    wary: Option<String>,
 }
 
 /// Which pre-launchers belong to a launch.
@@ -515,7 +575,7 @@ fn is_shared_dir(dir: &str) -> bool {
 }
 
 /// Windows: lowercase, backslashes, no `\\?\` prefix, no trailing separator. Unix: only the trailing `/` goes (names are case-sensitive).
-fn norm_path(p: &str) -> String {
+pub(crate) fn norm_path(p: &str) -> String {
     #[cfg(windows)]
     {
         let s = p.replace('/', "\\").to_lowercase();
@@ -570,7 +630,30 @@ impl Matcher {
             also: Vec::new(),
             not: Vec::new(),
             names: Vec::new(),
+            wary: None,
         }
+    }
+
+    /// For [`LaunchService::adopt`].
+    pub(crate) fn wary(mut self, title: &str) -> Matcher {
+        let folder = self.dir.as_deref().and_then(|d| d.rsplit(SEP).next()).unwrap_or_default();
+        self.wary = Some(format!("{title} {folder}"));
+        self
+    }
+
+    /// The folder whose every program is this game's.
+    pub(crate) fn own_dir(&self) -> Option<&str> {
+        self.dir.as_deref().filter(|_| self.dir_trusted)
+    }
+
+    pub(crate) fn package(&self) -> Option<&(String, String)> {
+        self.package.as_ref()
+    }
+
+    /// Can this process be the game at all? Never a launcher, helper, anti-cheat, updater or crash reporter.
+    pub(crate) fn can_be_game(&self, p: &ProcInfo) -> bool {
+        let side = is_prelauncher_exe(&p.name) || is_crash_box(&p.name) || crate::quit::is_side_process(&p.name);
+        !side && self.wary.as_ref().is_none_or(|about| p.image.as_deref().is_some_and(|i| crate::folderscan::is_game_program(i, about)))
     }
 
     /// The folder a store made for one game. The program its records name is often only a starter (Fall Guys, Fortnite, games with
@@ -604,7 +687,7 @@ impl Matcher {
         !self.also.is_empty() && p.image.as_ref().map(|i| norm_path(&i.to_string_lossy())).is_some_and(|i| self.also.iter().any(|d| inside(&i, d)))
     }
 
-    fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
+    pub(crate) fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
         if game.source == hex_core::Source::Emulators {
             let names = game.exe_hint.as_deref().unwrap_or_default().split('|').filter(|n| !n.is_empty()).map(str::to_lowercase).collect();
             return Matcher { names, ..Matcher::new(None, None) };
@@ -718,6 +801,9 @@ impl Watch {
     pub fn found(&mut self, now: Instant, matcher: &Matcher, procs: &[ProcInfo], me: u32) -> bool {
         let mut other = false;
         for p in procs.iter().filter(|p| p.pid != me && !is_prelauncher_exe(&p.name) && !is_crash_box(&p.name) && matcher.matches_dir_or_hint(p)) {
+            if matcher.wary.is_some() && !matcher.can_be_game(p) {
+                continue;
+            }
             let (side, hit) = (crate::quit::is_side_process(&p.name), matcher.matches(p));
             if side {
                 // an anti-cheat bootstrap may be all the adapter knows, so it is not nothing
@@ -879,6 +965,9 @@ struct Job {
     id: String,
     /// False: another PC records this session.
     count: bool,
+    /// Somebody else started the game; set when it is to be left alone.
+    stop: Option<Arc<AtomicBool>>,
+    left: Arc<Mutex<HashSet<u32>>>,
     matcher: Matcher,
     pres: Arc<Pres>,
     sink: Arc<dyn LaunchSink>,
@@ -892,7 +981,7 @@ struct Job {
 
 impl Job {
     fn emit(&self, state: GameRunState) {
-        self.sink.state(GameStateEvent { id: self.id.clone(), state });
+        self.sink.state(GameStateEvent { id: self.id.clone(), state, outside: self.stop.is_some() });
     }
 
     fn session(&self, s: Option<Session>) {
@@ -923,18 +1012,22 @@ impl Job {
         self.emit(GameRunState::Stopped);
     }
 
+    fn ends(&self) -> bool {
+        self.shutdown.load(Ordering::SeqCst) || self.stop.as_ref().is_some_and(|s| s.load(Ordering::SeqCst))
+    }
+
     /// Sleep `d`, waking early on shutdown. Returns false when shut down.
     fn nap(&self, d: Duration) -> bool {
         // a game runs for hours beside this loop: five looks a second, not fifty. `shutdown_and_wait` has the patience for one.
         const LOOK: Duration = Duration::from_millis(200);
         let end = Instant::now() + d;
         while let Some(left) = end.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()) {
-            if self.shutdown.load(Ordering::SeqCst) {
+            if self.ends() {
                 return false;
             }
             std::thread::sleep(LOOK.min(left));
         }
-        !self.shutdown.load(Ordering::SeqCst)
+        !self.ends()
     }
 
     fn run(self) {
@@ -963,7 +1056,10 @@ impl Job {
                     self.session(s);
                     self.checkpoint(tr.open_session());
                 }
-                Tick::Stopped(s) => return self.finish(s),
+                Tick::Stopped(s) => {
+                    lock(&self.left).extend(procs.iter().filter(|p| self.matcher.matches_dir_or_hint(p)).map(|p| p.pid));
+                    return self.finish(s);
+                }
             }
             if tr.is_running() && noted.elapsed() >= self.opts.checkpoint {
                 noted = Instant::now();
