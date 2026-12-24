@@ -161,6 +161,7 @@ export function mountBackground(root) {
     const id = game.id, chain = ++rotChain;   // re-arming (alt-tab back) retires the running chain
     rot.timer = setTimeout(async function tick() {
       if (rot.id !== id || chain !== rotChain) return;
+      if (document.hidden) return;   // armed again when the window is back
       if (!rotationAllowed()) { rot.timer = setTimeout(tick, rotateMs()); return; }
       if (!rot.list) rot.list = await rotationList(game);
       if (rot.id !== id || chain !== rotChain) return;
@@ -197,10 +198,11 @@ export function mountBackground(root) {
     show(g);
     if (g && g.id) armRotation(g);
   };
-  // the picture leads: one move or a new screen asks for it at once; a held arrow asks for none until it rests
+  // the picture leads: one move or a new screen asks for it at once; a held arrow asks for none until it rests.
+  // In the Library, whose ground lets a twelfth of the picture through, every move waits: the change would cost each frame of a move two full windows
   let moved = 0;
   const rest = debounce(sync, 170);
-  const update = (now) => { const t = performance.now(), quick = now || t - moved > 300; moved = t; if (quick) sync(); rest(); };
+  const update = (now) => { const t = performance.now(), quick = now || (t - moved > 300 && state.screen !== 'library'); moved = t; if (quick) sync(); rest(); };
   subscribe((keys) => {
     if (keys.has('settings')) { syncWall(); update(); paintTint(); }
     if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update(keys.has('screen'));

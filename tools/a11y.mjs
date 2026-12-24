@@ -16,7 +16,7 @@ const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.s
 const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const SAY = !!arg('say', false), VERBOSE = !!arg('verbose', false);
 
-const PAGES = ['root', 'stores', 'system', 'shop', 'pictures', 'mcp', 'addons', 'notifications', 'devices', 'language', 'screen', 'window', 'gamepad', 'library', 'data', 'profiles', 'restore', 'sync', 'sync&syncon', 'signins&sgon', 'home', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'streamgames&vpgames'];
+const PAGES = ['root', 'stores', 'system', 'region', 'pictures', 'mcp', 'addons', 'notifications', 'devices', 'start', 'screen', 'gamepad', 'library', 'backups', 'net', 'profiles', 'sync', 'sync&syncon', 'signins&sgon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'streamgames&vpgames'];
 const ROUTES = [
   'settings/system&updcheck=later', 'friends&nofriends', 'settings/gamepad&nopad', 'settings/stream', 'settings/mcplog&mcpon', 'profile/p2&kidparent',
   'home/0&offline', 'page/4&offline', 'page/4&info&offline&fail=get_game_details', 'whatplay&offline', 'whatplay&offline&wpnone', 'library/all&lfgood=offline&offline', 'friends&fmock&offline',

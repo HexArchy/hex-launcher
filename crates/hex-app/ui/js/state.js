@@ -2,7 +2,6 @@
 import { api } from './ipc.js';
 import { debounce } from './util.js';
 import { lang as uiLang, locale } from './i18n.js';
-import { searchTitles, warmTitles } from './searchindex.js';
 import { matcher, rulesOf, needsData } from './rules.js';
 import { tileOfCopy, followTiles } from './copies.js';
 
@@ -56,7 +55,7 @@ export const state = {
   hours: {},           // game id -> hours for the main story, as far as they are cached
   hltbOn: false,       // the "time to beat" switch is on
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
-  goodFor: {},         // game id -> { pad, sofa, online, offline, lang }, a missing one is unknown; read when a filter needs it or there is no network (libfilter.js)
+  goodFor: {},         // game id -> { pad, sofa, online, offline, lang }, a missing one is unknown; read when a filter needs it or there is no network (libdata.js)
   offline: false,      // no network, and known so (offline.js)
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
@@ -227,7 +226,7 @@ export const cmpTitles = (a, b) => {
 };
 export const titlesLang = () => (uiLang() === 'en' ? 'ru' : locale());   // English: Cyrillic titles stay in front, as they always were
 const cmpName = (a, b) => cmpTitles(a.title, b.title);
-const cmpRecent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || cmpName(a, b);
+export const cmpRecent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || cmpName(a, b);
 export const SORTS = {
   recent: cmpRecent,
   added: (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpRecent(a, b),   // no date: was there before Hex, or came with a new launcher
@@ -236,7 +235,7 @@ export const SORTS = {
   size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0) || cmpName(a, b),
 };
 
-const shown = (g) => launcherOn(g.source) && !g.hidden;   // hidden games are in the tab "Hidden" of the library and nowhere else
+export const shown = (g) => launcherOn(g.source) && !g.hidden;   // hidden games are in the tab "Hidden" of the library and nowhere else
 
 /** Launchers that have games (the library "Source" chip), in launcher-bar order. */
 export function tabLaunchers() {
@@ -400,9 +399,6 @@ export function knownGenres() {
 
 /** Consoles of the emulated games in the library, by name. */
 export const knownSystems = () => [...new Set(state.games.filter((g) => g.system && launcherOn(g.source)).map((g) => g.system))].sort((a, b) => a.localeCompare(b));
-
-export const warmSearch = () => warmTitles(state.games);
-export const searchGames = (query) => searchTitles(query, state.games.filter(shown), cmpRecent);
 
 export function launcherInfo(source) { return state.launchers.find((l) => l.source === source) || null; }
 

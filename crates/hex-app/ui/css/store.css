@@ -9,7 +9,7 @@
   box-shadow: 0 calc(14 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, .4); }
 .shero-art { position: absolute; inset: 0; display: block; }
 .shero-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
-.shero-art img.fade-in { animation: fadein 300ms ease both; }
+.shero-art img.fade-in { animation: fadein 300ms ease backwards; }
 .shero-art .ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-title); font-weight: 600; padding: calc(40 * var(--u)); text-align: center; background: #181d26; }
 .shero-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 9, 14, .9) 0%, rgba(6, 9, 14, .78) 30%, rgba(6, 9, 14, .35) 62%, rgba(6, 9, 14, 0) 100%); pointer-events: none; }
 .shero-tx { position: absolute; left: calc(64 * var(--u)); bottom: calc(40 * var(--u)); width: calc(1100 * var(--u)); display: flex; flex-direction: column; align-items: flex-start; gap: calc(14 * var(--u)); }
@@ -45,7 +45,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .sfwrap { position: relative; display: block; flex: none; width: 100%; aspect-ratio: 490 / 229; margin-bottom: calc(10 * var(--u)); transition: transform var(--dur-focus) var(--ease-spring); }
 .sface { position: absolute; inset: 0; display: block; border-radius: calc(22 * var(--u)); overflow: hidden; background: #1a1f28; box-shadow: 0 calc(8 * var(--u)) calc(24 * var(--u)) rgba(0, 0, 0, .34); }
 .sface > img:not(.fit-bg) { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
-.sface > img.fade-in { animation: fadein 300ms ease both; }
+.sface > img.fade-in { animation: fadein 300ms ease backwards; }
 .sface .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(20 * var(--u)); text-align: center; font-size: var(--fs-text); font-weight: 600; line-height: 1.22; overflow: hidden; word-break: break-word; background: #181d26; }
 .sface .ph span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .sring { position: absolute; inset: calc(-8 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .94); border-radius: calc(30 * var(--u)); opacity: 0; transition: opacity 160ms ease; pointer-events: none; }
