@@ -97,6 +97,7 @@ export const forgetOwners = () => owners.clear();
  * (the game is not another account's, or the user chose to play here), false when the switch took over or the user cancelled.
  */
 export async function steamPlayGate(g, anchor) {
+  const pressedAt = performance.now();
   if (g.source !== 'steam' || !g.installed || isChild()) return true;
   if (state.steamBusy) { toast(t('sw.err.busy')); return false; }
   await loadSteamAccounts(true);   // fresh: the user may have switched inside Steam itself
@@ -110,7 +111,7 @@ export async function steamPlayGate(g, anchor) {
       { label: t('ask.cancel'), run: () => resolve('cancel') },
       { label: t('sw.askDo'), run: () => resolve('switch') },
       { label: t('sw.askHere'), run: () => resolve('here') },
-    ], { title: t('sw.ask', { name: o.name }), index: 1, byItself: true, onclose: () => setTimeout(() => resolve('cancel'), 0) });
+    ], { title: t('sw.ask', { name: o.name }), index: 1, pressedAt, onclose: () => setTimeout(() => resolve('cancel'), 0) });
   });
   if (choice === 'here') return true;
   if (choice === 'switch') await switchSteam(acc, { play: g.id });

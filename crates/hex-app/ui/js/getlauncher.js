@@ -24,7 +24,7 @@ const actions = () => import('./actions.js');
 const close = (label = t('launch.close')) => ({ label, run: () => {} });
 
 /** The one question. `wanted`: the game it is for. */
-export async function askLauncher(source, wanted = null) {
+export async function askLauncher(source, wanted = null, pressedAt = performance.now()) {
   if (isChild()) return;
   const now = state.launcherSetup;
   if (now && now.source === source && now.phase !== 'done' && now.phase !== 'failed') {
@@ -47,7 +47,7 @@ export async function askLauncher(source, wanted = null) {
     close(t('ask.cancel')),
     ...(o.bytes ? [{ label: t('gl.go'), run: () => start(source, o.app) }] : []),
     { label: t(o.bytes ? 'gl.page' : 'gl.openPage'), run: () => openPage(source, o.app) },
-  ], { title: t(!o.bytes ? 'gl.needPage' : wanted ? 'gl.need' : 'gl.ask', { app: o.app }), note: text, index: 1, byItself: true });
+  ], { title: t(!o.bytes ? 'gl.needPage' : wanted ? 'gl.need' : 'gl.ask', { app: o.app }), note: text, index: 1, pressedAt });
 }
 
 async function start(source, app) {

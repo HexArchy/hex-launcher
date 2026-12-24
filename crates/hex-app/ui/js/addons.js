@@ -312,12 +312,12 @@ export function toGame(a, kind, sourceId, it) {
 // ---------------------------------------------------------------- opening a launch target
 
 /** Asks before a program of an addon starts for the first time: whose it is and the whole command, once per command. */
-function confirmCommand(id, cmd) {
+function confirmCommand(id, cmd, pressedAt) {
   return new Promise((resolve) => {
     openMenu(null, [
       { label: t('ask.cancel'), run: () => resolve(false) },
       { label: t('addon.exe.run'), run: () => resolve(true) },
-    ], { byItself: true, full: true, title: t('addon.exe.ask', { n: loc((addonById(id) || {}).name) || id }) + '\n\n' + cmd, onclose: () => setTimeout(resolve, 0, false) });   // the menu closes before the chosen item runs
+    ], { pressedAt, full: true, title: t('addon.exe.ask', { n: loc((addonById(id) || {}).name) || id }) + '\n\n' + cmd, onclose: () => setTimeout(resolve, 0, false) });   // the menu closes before the chosen item runs
   });
 }
 
@@ -330,12 +330,12 @@ export function whyNot(e) {
 }
 
 /** A page opens at once; a program needs the user's yes on its first start (the backend insists on it). */
-export async function openTarget(id, launch) {
+export async function openTarget(id, launch, pressedAt = performance.now()) {
   try { await api.addonsLaunch(id, launch); }
   catch (e) {
     const m = String((e && e.message) || e);
     if (!m.startsWith('needs_confirm:')) throw e;
-    if (await confirmCommand(id, m.slice('needs_confirm:'.length))) await api.addonsLaunch(id, launch, true);
+    if (await confirmCommand(id, m.slice('needs_confirm:'.length), pressedAt)) await api.addonsLaunch(id, launch, true);
   }
 }
 
@@ -420,14 +420,14 @@ async function askProviders(ids) {
 /** Starts a game of an overriding addon: the addon says where (a link), the host checks and opens it. If the addon fails, the built-in
  *  integration's own game with the same title (when there is one) is started instead. */
 async function launchProviderGame(x, g) {
-  const p = state.providers.find((q) => q.id === x.provider) || { id: x.provider, name: x.provider };
+  const p = state.providers.find((q) => q.id === x.provider) || { id: x.provider, name: x.provider }, pressedAt = performance.now();
   try {
     let target = x.launch;
     if (!target) {
       const raw = await invoke(x.id, 'provider.launch', { provider: x.provider, game: x.itemId, lang: lang() });
       target = await api.addonsProviderSanitize(x.id, x.provider, 'launch', raw);
     }
-    await openTarget(x.id, target);
+    await openTarget(x.id, target, pressedAt);
     api.addonsProviderOk(x.provider).catch(() => {});
   } catch (e) {
     await providerFailed(p, e);
@@ -519,20 +519,21 @@ export async function activateAddonGame(g) {
     if (x.launch) { await openTarget(x.id, x.launch); return true; }
     if (x.refused) { toast(t('addon.linkRefused'), 5000); return true; }
     if (x.kind === 'deal') return true;   // an offer without a page
+    const pressedAt = performance.now();
     const r = await invoke(x.id, 'tile.activate', { section: x.source, item: x.itemId });
-    await applyResult(x.id, r);
+    await applyResult(x.id, r, pressedAt);
   } catch (e) { console.warn('addon activate', e && e.message); toast(whyNot(e)); }
   return true;
 }
 
 /** What an addon handler may answer to something the user pressed: { toast }, { launch }, { play: <library game id> } (needs games.read). */
-const applyResult = async (id, r) => follow(id, await api.addonsSanitizeRich(id, 'action', r || {}));
+const applyResult = async (id, r, pressedAt) => follow(id, await api.addonsSanitizeRich(id, 'action', r || {}), pressedAt);
 
 /** Does what a checked answer says. Only ever called right after a press of the user. */
-export async function follow(id, r) {
+export async function follow(id, r, pressedAt = performance.now()) {
   if (r.toast) toast(speaker(id) + ' · ' + r.toast);
   if (r.refused) toast(t('addon.linkRefused'), 5000);
-  if (r.launch) await openTarget(id, r.launch);
+  if (r.launch) await openTarget(id, r.launch, pressedAt);
   if (r.play) {
     const g = gameById(r.play);
     if (g && g.installed && !g.hidden && !g.addon) (await import('./actions.js')).play(g.id);   // never an install: that takes a press on the game itself
@@ -552,8 +553,8 @@ export function gameActionRows() {
 
 export async function runGameAction(act, g) {
   const a = addonById(act.addon);
-  const game = a && granted(a, 'games.read') ? { id: g.id, title: g.title, source: g.source, installed: !!g.installed } : { id: g.id };
-  try { await applyResult(act.addon, await invoke(act.addon, 'game.action', { action: act.id, game })); }
+  const game = a && granted(a, 'games.read') ? { id: g.id, title: g.title, source: g.source, installed: !!g.installed } : { id: g.id }, pressedAt = performance.now();
+  try { await applyResult(act.addon, await invoke(act.addon, 'game.action', { action: act.id, game }), pressedAt); }
   catch (e) { console.warn('addon action', e && e.message); toast(whyNot(e)); }
 }
 
@@ -633,9 +634,10 @@ export function panelRows(entry, act, keyBase) {
 
 /** A command of an addon (shown on its page in Settings). Answers like an action: { toast, launch, play }. */
 export async function runCommand(a, c) {
+  const pressedAt = performance.now();
   try {
     const raw = await invoke(a.id, 'command.run', { command: c.id, lang: lang() });
-    await follow(a.id, await api.addonsSanitizeRich(a.id, 'command', raw || {}));
+    await follow(a.id, await api.addonsSanitizeRich(a.id, 'command', raw || {}), pressedAt);
   } catch (e) { console.warn('addon command', e && e.message); toast(whyNot(e)); }
 }
 

@@ -19,7 +19,7 @@ import { toast } from './toast.js';
 
 let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
 let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
-let quiet = calm(false), field = null;   // field: what was typed into before the card came
+let quiet = calm(false), asked = false, field = null;   // asked: a press opens the card right now.   // field: what was typed into before the card came
 let full = null, bar = null, line = null, pieces = [], away = false, retry = 0;
 /** "Try again" is a yes to the next question, but not to one that comes hours later because this check found no network. */
 const AGAIN = 120000;
@@ -44,7 +44,7 @@ function openCard(key, title, body, btns, back) {
   if (!card) field = document.activeElement && document.activeElement.matches('input, textarea') ? document.activeElement : null;
   card = { key, btns, back, list: body.find((x) => x && x.classList.contains('upd-news')) || null };
   f = 0;
-  quiet = calm();
+  quiet = calm(!asked);
   root.setAttribute('aria-label', title);
   root.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), ...body.filter(Boolean), h('div', { class: 'ask-btns' }, btns)));
   root.hidden = false;
@@ -156,21 +156,21 @@ export function updateCommand(cmd) {
     if (cmd === 'back') { away = true; closePicture(); toast(t('upd.away')); }
     return true;
   }
-  if (quiet()) return true;
   if (cmd === 'back') { card.back(); return true; }
   if (cmd === 'left') f = Math.max(0, f - 1);
   else if (cmd === 'right') f = Math.min(card.btns.length - 1, f + 1);
   else if (cmd === 'up' || cmd === 'down') updateScroll((cmd === 'up' ? -90 : 90) * unitPx());
-  else if (cmd === 'accept') { card.btns[f].click(); return true; }
+  else if (cmd === 'accept') { if (!quiet()) card.btns[f].click(); return true; }
   paint();
   return true;
 }
 /** Right stick and the arrows: the list, when it is longer than the card. */
 export function updateScroll(px) { if (card && card.list) card.list.scrollTop += px; }
 
+function showNow() { away = false; asked = true; sync(); asked = false; }
 /** The notification of an update that was put off. */
 export async function askAgain() {
-  if (upd) { away = false; sync(); return; }
+  if (upd) { showNow(); return; }
   if (await answer('again')) toast(t('note.updateHint'));
 }
 
@@ -179,7 +179,7 @@ const FOUND = ['found', 'later'];
 export function updateRows() {
   const { phase, version: v } = state.updCheck, me = t('set.about', { v: state.env ? state.env.version : '' });
   if (phase === 'none' || isChild()) return [{ key: 'about', kind: 'info', quiet: true, label: isChild() ? me : me + '  ·  ' + t('upd.none') }];
-  const look = () => { if (upd) { away = false; sync(); } else if (state.updCheck.phase !== 'checking') answer('again'); };
+  const look = () => { if (upd) showNow(); else if (state.updCheck.phase !== 'checking') answer('again'); };
   const found = FOUND.includes(phase);
   return [{ key: 'update', kind: 'action', run: look, value: phase === 'checking' ? t('upd.checking') : '',
     label: found ? t('upd.to', { v }) : t('upd.check'),

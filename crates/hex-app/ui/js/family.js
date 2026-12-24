@@ -80,19 +80,19 @@ export async function openHidden() {
 // ---- a child's time
 
 /** May a game start? Says why not, with the way to more time. The backend checks again. */
-export async function timeLeft(again) {
+export async function timeLeft(again, pressedAt = null) {
   await loadFamily();
   const f = state.family, me = f && f.children[f.profile];
   if (!me || me.left !== 0) return true;
-  refused('family:' + me.why, again);
+  refused('family:' + me.why, again, null, pressedAt);
   return false;
 }
 
-/** A refused start in words, with the way to a parent. True when the error was one of these. `game`: the id that was to start. */
-export function refused(e, again = null, game = null) {
+/** A refused start in words, with the way to a parent. True when the error was one of these. `game`: the id that was to start. `pressedAt`: see openMenu; none: nobody pressed here (a shortcut). */
+export function refused(e, again = null, game = null, pressedAt = null) {
   const k = why(e);
   if (k === 'day' || k === 'evening' || (k === 'game' && game)) {
-    openMenu(null, [{ label: t('launch.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k), byItself: true });
+    openMenu(null, [{ label: t('launch.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k), byItself: pressedAt == null, pressedAt });
     return true;
   }
   if (!['game', 'child', 'locked'].includes(k)) return false;
@@ -105,11 +105,12 @@ let asked = null;   // the question that waits on a parent's phone
 /** A child asks for more time, or for a game: on a parent's phone if one may answer, else with the PIN here. */
 export async function askParent(anchor, again = null, game = null) {
   const here = () => (game ? allowHere(game, again) : moreTime(anchor && anchor.isConnected ? anchor : null, again));
+  const pressedAt = performance.now();
   let waits;
   try { waits = await api.familyAsk(game, lang()); } catch (e) { console.error(e); toast(t(game ? 'fam.no.game' : 'toast.saveFail')); return; }
   if (!waits) { here(); return; }
   const mine = asked = { again, game };
-  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('fam.pinHere'), run: here }], { title: t('fam.asked'), full: true, index: 1, byItself: true,
+  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('fam.pinHere'), run: here }], { title: t('fam.asked'), full: true, index: 1, pressedAt,
     onclose: () => { if (asked === mine) { asked = null; api.familyAskEnd().catch((e) => console.error(e)); } } });
 }
 
