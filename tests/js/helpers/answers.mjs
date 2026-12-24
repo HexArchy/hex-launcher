@@ -11,7 +11,7 @@ function goodList(list, what, { launch = false, max = 30 } = {}) {
   assert.ok(Array.isArray(list) && list.length > 0 && list.length <= max, what + ': a list with something in it');
   assert.equal(new Set(list.map((x) => x.id)).size, list.length, what + ': every id once');
   for (const x of list) {
-    assert.match(x.id, ID, what);
+    assert.match(String(x.id), ID, `${what}: "${x.id}" is not an id: letters, digits, . _ : - and up to 64 of them`);
     assert.ok(typeof x.title === 'string' && x.title.trim() && x.title.length <= 80, what + ': a title');
     if (launch) assert.ok(x.launch, what + ': a launch');
     if (x.game) assert.ok(LIBRARY.some((g) => g.id === x.game), what + ': a game of the library');
@@ -33,7 +33,7 @@ export async function askAll(box, m) {
   }
   for (const s of c.librarySources || []) goodList(items(await box.invoke('library.games', { source: s.id })), 'library.games', { launch: true, max: 500 });
   for (const a of c.gameActions || []) goodAction(await box.invoke('game.action', { action: a.id, game: GAME }), 'game.action');
-  for (const p of c.gamePanels || []) assert.ok((await box.invoke('game.panel', { panel: p.id, game: GAME })).ui.type, 'game.panel');
+  for (const p of c.gamePanels || []) { const v = await box.invoke('game.panel', { panel: p.id, game: GAME }); if (v != null) assert.ok(v.ui && v.ui.type, 'game.panel answers { ui: { type: ... } }, or null when there is nothing to show'); }
   for (const s of (c.storeSources || []).filter((x) => x.kind === 'deals')) goodList(items(await box.invoke('store.data', { source: s.id })), 'store.data', { max: 60 });
   for (const p of c.metadata || []) assert.ok(await box.invoke('metadata.get', { provider: p.id, game: GAME }), 'metadata.get');
   for (const h of c.launchHooks || []) goodAction(await box.invoke('launch.' + h.when, { hook: h.id, game: GAME }), 'launch.' + h.when);

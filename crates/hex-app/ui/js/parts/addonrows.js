@@ -10,8 +10,8 @@ import { openMenu } from './menu.js';
 import { askText } from './ask.js';
 import { toast } from './toast.js';
 import { lostRows } from './lost.js';
-import { readyFor, updatable, lookNow, setLooks, update, updateAll, withYes } from '../addonupdates.js';
-import { loc, addonById, artUrl, installFrom, installed, setEnabled, setPermission, grantAndEnable, removeAddon, setSetting, setOverride, clearOverride, runCommand, loadAddons } from '../addons.js';
+import { readyFor, watched, lookNow, setLooks, update, updateAll, withYes } from '../addonupdates.js';
+import { loc, addonById, stopText, artUrl, installFrom, installed, setEnabled, setPermission, grantAndEnable, removeAddon, setSetting, setOverride, clearOverride, runCommand, loadAddons } from '../addons.js';
 
 const provName = (id) => (state.providers.find((p) => p.id === id) || { name: id }).name;
 const permLabel = (p) => (p.key === 'net' ? t('addon.perm.net', { host: p.host }) : p.key === 'override' ? t('addon.perm.override', { host: provName(p.host) }) : t('addon.perm.' + p.key));
@@ -31,7 +31,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
   let looking = false, updating = false;   // a check or an update is on its way
   let cat = null, catLost = false, one = null, oneLost = false, oneId = null;   // the catalogue, and the entry whose page is open
 
-  const stateText = (a) => (readyFor(a.id) ? t('adu.has', { v: readyFor(a.id).to }) : a.devPath && !a.error ? t('addon.dev.from', { p: a.devPath }) : a.error ? t('addon.state.err', { e: a.error }) : loc(a.description) || t(a.enabled ? 'addon.state.on' : 'addon.state.off'));
+  const stateText = (a) => (a.stopped ? stopText(a.stopped) : readyFor(a.id) ? t('adu.has', { v: readyFor(a.id).to }) : a.devPath && !a.error ? t('addon.dev.from', { p: a.devPath }) : a.error ? t('addon.state.err', { e: a.error }) : loc(a.description) || t(a.enabled ? 'addon.state.on' : 'addon.state.off'));
 
   function toggle(a) {
     if (a.enabled) return setEnabled(a.id, false).catch(fail);
@@ -40,6 +40,17 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
   }
 
   function fail(e) { console.error(e); toast(t('addon.saveFail')); }
+  function installFail(e) {
+    const why = String(e && e.message ? e.message : e);
+    toast(why.startsWith('stopped:') ? stopText(why.slice(8)) : t('addon.installFail', { e: why.slice(0, 140) }), 7000);
+  }
+
+  const aboutRows = (a, up) => [
+    { key: 'h-about', kind: 'head', label: t('addon.h.about') },
+    ...(loc(a.whatsNew) && !up ? [{ key: 'new', kind: 'item', label: t('adu.new'), desc: loc(a.whatsNew) }] : []),
+    { key: 'more', kind: 'nav', label: t('adu.more'), desc: t('adu.moreHint'), run: () => show('addonmore') },
+    { key: 'remove', kind: 'action', label: t('addon.remove'), desc: t('addon.removeHint'), run: () => confirmRemove(a) },
+  ];
 
   function openDetail(id, focus) {
     cur = id;
@@ -57,7 +68,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
   function rowMenu(a) {
     openMenu(rl.el('ad-' + a.id), [
       { label: t('addon.menu.details'), run: () => openDetail(a.id) },
-      { label: t('addon.menu.perms'), run: () => openDetail(a.id, a.permissions.length ? 'perm-0' : null) },
+      ...(a.stopped ? [] : [{ label: t('addon.menu.perms'), run: () => openDetail(a.id, a.permissions.length ? 'perm-0' : null) }]),
       { label: t('addon.menu.remove'), run: () => confirmRemove(a) },
     ], { title: loc(a.name) });
   }
@@ -72,7 +83,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       openDetail(r.id);
     } catch (e) {
       console.error(e);
-      toast(t('addon.installFail', { e: String(e && e.message ? e.message : e).slice(0, 140) }), 7000);
+      installFail(e);
     }
   }
 
@@ -92,7 +103,10 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
 
   async function readCatalog(pressed) {
     catLost = false; if (pressed) rerender();
-    try { cat = await api.addonsCatalog(pressed); } catch (e) { console.error(e); catLost = true; }
+    try {
+      cat = await api.addonsCatalog(pressed);
+      if ((await api.addonsList()).some((a) => a.stopped && (addonById(a.id) || {}).enabled)) await loadAddons();   // the catalogue brought a stop
+    } catch (e) { console.error(e); catLost = !cat; }
     if (current() === 'addoncat') rerender();
   }
   async function openEntry(id) {
@@ -110,7 +124,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       cat = null;
       toast(t('addon.installed', { n: loc(r.name) }), 5000);
       openHere(r.id);
-    } catch (e) { console.error(e); toast(t('addon.installFail', { e: String(e && e.message ? e.message : e).slice(0, 140) }), 7000); }
+    } catch (e) { console.error(e); installFail(e); }
   }
 
   // ---- replacing an integration: the warning is shown every time, and nothing changes without a yes
@@ -175,8 +189,11 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
     list() {
       const rows = [];
       if (!state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') + ' ' + t('addon.noneHint') });
-      for (const a of state.addons) rows.push({ key: 'ad-' + a.id, kind: 'toggle', ...faceOf(a), label: loc(a.name), desc: stateText(a), on: a.enabled, run: () => toggle(a), more: () => rowMenu(a) });
-      if (updatable().length) rows.push({ key: 'upd', kind: 'nav', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
+      for (const a of state.addons) {
+        const row = { key: 'ad-' + a.id, ...faceOf(a), label: loc(a.name), desc: stateText(a), more: () => rowMenu(a) };
+        rows.push(a.stopped ? { ...row, kind: 'nav', run: () => openDetail(a.id) } : { ...row, kind: 'toggle', on: a.enabled, run: () => toggle(a) });
+      }
+      if (watched().length) rows.push({ key: 'upd', kind: 'nav', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
       if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
       if (state.addonBroken.length) rows.push({ key: 'h-broken', kind: 'head', label: t('addon.h.broken') });
       for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
@@ -194,6 +211,10 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       const needs = needsGrant(a), up = readyFor(a.id);
       if (!a.fingerprint && !a.devPath && !a.enabled && needs) rows.push({ key: 'bare', kind: 'info', label: t('adu.unsignedWarn') });
       if (up) rows.push({ key: 'up', kind: 'action', label: t('adu.to', { v: up.to }), desc: loc(up.whatsNew), value: updating ? t('adu.working') : up.asks.length ? t('adu.wants') : '', run: () => takeOne(up) });
+      if (a.stopped) {   // nothing to switch or to allow: what happened, a repaired version when there is one, and the way out
+        rows.splice(1, 0, { key: 'stop', kind: 'info', label: stopText(a.stopped) + '. ' + t('adu.stopHint') });
+        return [...rows.filter((r) => r.key !== 'bare'), ...aboutRows(a, up)];
+      }
       if (a.enabled || !needs) rows.push({ key: 'on', kind: 'toggle', label: t('addon.enable'), desc: a.error ? t('addon.state.err', { e: a.error }) : t('addon.enableHint'), on: a.enabled, run: () => setEnabled(a.id, !a.enabled).catch(fail) });
       else rows.push({ key: 'allow', kind: 'action', label: t('addon.allow'), desc: t('addon.allowHint'), run: () => grantAndEnable(a.id).catch(fail) });
       const loads = state.addonDownloads.filter((x) => x.id.startsWith('addon:' + a.id + ':store:'));
@@ -225,11 +246,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
         rows.push({ key: 'h-set', kind: 'head', label: t('addon.h.settings') });
         for (const f of a.contributes.settings) rows.push(settingRow(a, f));
       }
-      rows.push({ key: 'h-about', kind: 'head', label: t('addon.h.about') });
-      if (loc(a.whatsNew) && !up) rows.push({ key: 'new', kind: 'item', label: t('adu.new'), desc: loc(a.whatsNew) });
-      rows.push({ key: 'more', kind: 'nav', label: t('adu.more'), desc: t('adu.moreHint'), run: () => show('addonmore') });
-      rows.push({ key: 'remove', kind: 'action', label: t('addon.remove'), desc: t('addon.removeHint'), run: () => confirmRemove(a) });
-      return rows;
+      return [...rows, ...aboutRows(a, up)];
     },
 
     pages: {
@@ -257,7 +274,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
         }
         if (!ready.length) rows.push({ key: 'none', kind: 'info', label: t('adu.nothing') });
         rows.push({ key: 'look', kind: 'action', label: t('adu.look'), value: looking ? t('adu.looking') : '', run: look });
-        rows.push({ key: 'daily', kind: 'toggle', label: t('adu.daily'), desc: t('adu.dailyHint'), on, run: () => setLooks(!on).then(rerender).catch(fail) });
+        rows.push({ key: 'daily', kind: 'toggle', label: t('adu.daily'), desc: t(state.addonUpdates.catalog ? 'adu.dailyCat' : 'adu.dailyHint'), on, run: () => setLooks(!on).then(rerender).catch(fail) });
         return rows;
       },
 

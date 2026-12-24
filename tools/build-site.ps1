@@ -147,7 +147,7 @@ foreach ($f in Get-ChildItem (Join-Path $app 'js\lang') -Filter *.js) {
 
 # "Hex on the phone": the page the launcher serves to a phone, with a link to the demo around it instead of the encrypted one
 $phone = Join-Path $Out 'phone'
-Copy-Tree (Join-Path $root 'crates\hex-phone\web') $phone -Only @('index.html', 'app.css', 'app.js', 'texts.js', 'sent.js', 'lang')
+Copy-Tree (Join-Path $root 'crates\hex-phone\web') $phone -Skip @('link.js', 'secure.js', 'noble.js', 'LICENSE', 'README.md', 'icon.png')
 Copy-Tree (Join-Path $root 'site\phone') $phone
 $p = Join-Path $phone 'index.html'
 Edit-Text $p '<link rel="icon" href="/icon.png">' '<meta name="robots" content="noindex">'

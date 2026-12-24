@@ -160,6 +160,8 @@ fn limits() {
         format!("notifications a burst of {} then 1 per {} s", rate.notify.0, every(rate.notify.1)),
         format!("1 fetch per {} s (burst {})", every(rate.net.1), rate.net.0),
         format!("{}/s (burst {})", rate.log.1, rate.log.0),
+        format!("{}/s (burst {})", rate.text.1, rate.text.0),
+        format!("{} keys, {} characters per text", crate::texts::MAX_KEYS, crate::texts::MAX_TEXT),
         format!("asks Hex to request your rows, games and stores again; a burst of {}, then one per {} s", rate.refresh.0, every(rate.refresh.1)),
     ] {
         assert!(g.contains(&s), "the guide does not say {s:?}");

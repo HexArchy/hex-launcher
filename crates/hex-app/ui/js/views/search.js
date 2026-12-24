@@ -7,6 +7,7 @@ import { state, set, subscribe, pageFromOverlay, takeOverlayAt, searchGames, war
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { debounce } from '../util.js';
+import { say } from '../parts/a11y.js';
 import { repeated, setFocusCell, COLS, STORE_COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { createStoreCard } from '../parts/storecard.js';
@@ -91,6 +92,7 @@ export function mountSearch(root) {
     grid.hidden = !libList.length;
     vg.setList(libList, { marked: repeated(libList) });
   }
+  let told = '';
   function renderShop() {
     sgrid.replaceChildren(...shopList.map((s) => createStoreCard(s)));
     const term = input.value.trim();
@@ -104,8 +106,11 @@ export function mountSearch(root) {
     const none = !!term2 && !libList.length && !shopList.length && shopState !== 'loading';
     noneBtn = none ? h('button', { class: 'play ringable s-none-btn', type: 'button', tabindex: '-1', onclick: openCatalog }, t('search.openCatalog')) : null;
     if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
-    note.replaceChildren(...(none ? [h('b', null, t('search.none')), h('span', null, t('search.noneHint')), noneBtn] : []));   // same look as the other empty states, plus the one way on
+    note.replaceChildren(...(none ? [h('b', { role: 'heading', 'aria-level': '2' }, t('search.none')), h('span', null, t('search.noneHint')), noneBtn] : []));   // same look as the other empty states, plus the one way on
     if (none) storeNote.hidden = true, storeHead.hidden = true;
+    // the focus stays in the field: a reader is told what Enter opens, or that there is nothing
+    const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : '';
+    if (word !== told) { told = word; if (word) say(word); }
   }
 
   function run() {
@@ -200,7 +205,8 @@ export function mountSearch(root) {
 
   input.addEventListener('input', run);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); focusResult(0); }
+    if (e.key === 'Enter' && input.value.trim() && libList.length) { e.preventDefault(); if (!e.repeat) openItem({ kind: 'lib', id: libList[0].id }); }   // the best match, without a second Enter
+    else if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); focusResult(0); }
     else if (e.key === 'Escape') { e.preventDefault(); set({ overlay: null }); }
     e.stopPropagation();
   });

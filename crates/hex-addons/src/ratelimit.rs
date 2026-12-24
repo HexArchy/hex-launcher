@@ -36,6 +36,7 @@ pub struct Limits {
     pub net: Bucket,
     pub log: Bucket,
     pub refresh: Bucket,
+    pub text: Bucket,
 }
 
 /// Calls at once and calls per second, by kind of call.
@@ -46,9 +47,10 @@ pub struct Rates {
     pub net: (u32, f64),
     pub log: (u32, f64),
     pub refresh: (u32, f64),
+    pub text: (u32, f64),
 }
 
-pub const RATES: Rates = Rates { any: (40, 20.0), write: (20, 5.0), notify: (3, 0.1), net: (5, 0.5), log: (60, 20.0), refresh: (3, 0.1) };
+pub const RATES: Rates = Rates { any: (40, 20.0), write: (20, 5.0), notify: (3, 0.1), net: (5, 0.5), log: (60, 20.0), refresh: (3, 0.1), text: (400, 100.0) };
 
 impl Limits {
     pub fn new() -> Limits {
@@ -60,6 +62,7 @@ impl Limits {
             net: bucket(RATES.net),
             log: bucket(RATES.log),
             refresh: bucket(RATES.refresh),
+            text: bucket(RATES.text),
         }
     }
 
@@ -68,6 +71,10 @@ impl Limits {
         // a chatty log must not use up the calls the addon really needs
         if method == "log" {
             return self.log.take(now_ms);
+        }
+        // a row of 30 tiles asks for its texts at once, and each is one look into a map
+        if method == "i18n.t" {
+            return self.text.take(now_ms);
         }
         if !self.any.take(now_ms) {
             return false;
