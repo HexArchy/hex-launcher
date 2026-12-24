@@ -60,6 +60,13 @@ pub fn compact(bytes: Vec<u8>) -> Option<Vec<u8>> {
     Some(if out.len() < bytes.len() { out } else { bytes })
 }
 
+/// Plain pixels as a JPEG.
+pub fn jpeg_of(rgb: &[u8], w: u32, h: u32, quality: u8) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode(rgb, w, h, image::ExtendedColorType::Rgb8).ok()?;
+    Some(out)
+}
+
 /// Writes a picture as PNG, at most `w` wide. For programs that take nothing else.
 pub fn png_cover(src: &Path, dest: &Path, w: u32) -> io::Result<()> {
     if newer_or_equal(dest, src) {
@@ -157,6 +164,17 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
     }
     fs::rename(&tmp, &dest)?;
     Ok(Some(dest))
+}
+
+/// Every small copy there is of `src`; asked while `src` is still there, since they are found by its size and date.
+pub fn thumbs_of(src: &Path, dir: &Path) -> Vec<PathBuf> {
+    THUMB_STEPS
+        .iter()
+        .filter_map(|s| match thumb_lookup(src, *s, dir) {
+            Ok(Thumb::Ready(p)) => Some(p),
+            _ => None,
+        })
+        .collect()
 }
 
 /// What [`thumbnail`] will answer, found without decoding anything.

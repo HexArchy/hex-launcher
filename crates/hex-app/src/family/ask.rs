@@ -15,6 +15,13 @@ const LIFE: Duration = Duration::from_secs(5 * 60);
 /// After a "no" the phone is left alone for so long; the PIN works at once.
 const QUIET: Duration = Duration::from_secs(10 * 60);
 
+/// The rest of [`QUIET`] after a restart. A "no" that a wrong clock dated far off holds no longer than another.
+pub(super) fn still_quiet(at: i64, now: Now, clock: Instant) -> Option<Instant> {
+    let (gone, whole) = (now.utc.saturating_sub(at), QUIET.as_secs() as i64);
+    let left = whole.checked_sub(gone.max(0)).filter(|l| *l > 0 && gone > -whole)?;
+    Some(clock + Duration::from_secs(left as u64))
+}
+
 /// A game with all its copies.
 pub struct Wish {
     pub title: String,
@@ -66,7 +73,11 @@ impl Family {
         }
         let game = i.asked.take().and_then(|q| q.game);
         match (a, game) {
-            (Reply::No, _) => i.quiet_until = Some(clock + QUIET),
+            (Reply::No, _) => {
+                i.quiet_until = Some(clock + QUIET);
+                i.time.refused.insert(self.me.clone(), now.utc);
+                self.save_time(&mut i, clock);
+            }
             (Reply::Game, Some(g)) => self.allow(&mut i, &g.copies)?,
             (Reply::Quarter | Reply::Half, _) => {
                 let rules = i.rules(&self.me);

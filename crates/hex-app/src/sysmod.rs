@@ -485,10 +485,10 @@ pub struct CacheInfo {
 
 fn cache_info_now(state: &AppState) -> CmdResult<CacheInfo> {
     let st = state.store.lock().map_err(err)?;
-    let art_bytes = st.art_cache_files().iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum();
+    let art_bytes: u64 = st.art_cache_files().iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum();
     let root = st.paths().root.clone();
     drop(st);
-    Ok(CacheInfo { store_bytes: store_cache_size(&root), art_bytes })
+    Ok(CacheInfo { store_bytes: store_cache_size(&root), art_bytes: art_bytes + crate::media::thumbs_size(&root) })
 }
 
 #[tauri::command]
@@ -520,6 +520,7 @@ pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
                 for f in files {
                     let _ = std::fs::remove_file(f);
                 }
+                crate::media::clear_thumbs(&state.store.lock().map_err(err)?.paths().root.clone());
                 state.art.resume();
             }
             _ => return Err("unknown cache".to_string()),

@@ -1,8 +1,10 @@
 //! The phone page with made-up games, on 127.0.0.1 only: `cargo run -p hex-phone --example demo [folder with pictures]`.
 //! Prints the address with a code; lines on stdin change what Hex "shows": `home`, `settings`, `ask`, `away`, `game`, `stop`, `link`, `code`, `kick`,
 //! `child` (a child asks for time), `childgame` (for a game), `childshut` (this phone may not answer), `grown` (back in a grown-up profile).
+//! `send` (the first picture named "wide" goes to every phone), `clip` (the file clip.mp4 of that folder does).
 //! Everything the phone does is printed. tools/phone-page.mjs drives it.
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
+use hex_phone::sent::Data;
 use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Refusal, Reply, Step, Ui, Volume};
 use hex_platform::lan::LanNet;
 use hex_platform::secret::{KeySealer, MemoryStore};
@@ -209,6 +211,19 @@ fn main() {
             "kick" => phone.view().devices.iter().for_each(|d| {
                 phone.remove(&d.id);
             }),
+            what @ ("send" | "clip") => {
+                let name = if what == "send" { "wide" } else { "clip.mp4" };
+                if let Some(p) = demo.pictures.iter().find(|p| p.to_string_lossy().contains(name)) {
+                    let (kind, file, data) = if what == "send" {
+                        ("image/jpeg", "Hades II.jpg", Data::Bytes(Arc::new(std::fs::read(p).unwrap())))
+                    } else {
+                        ("video/mp4", "Hades II.mp4", Data::file(p.clone()).unwrap())
+                    };
+                    for d in phone.view().devices {
+                        println!("sent {}", phone.send(&d.id, TITLES[0], file, kind, data.clone()));
+                    }
+                }
+            }
             _ => break,
         }
         phone.poke();

@@ -10,7 +10,7 @@ import { unitPx } from '../scale.js';
 import { state, subscribe, gameById, isChild } from '../state.js';
 import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
-import { openMedia, mediaCard } from '../media.js';
+import { openMedia, mediaCard, onMediaGone } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
@@ -277,6 +277,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(heading(t('det.myShots')), row);
   }
 
+  onMediaGone(() => {
+    for (const k of [...memo.keys()]) if (k.startsWith('mine|')) memo.delete(k);
+    if (!cur) return;
+    const my = token;
+    api.mediaGame(cur.id).then((r) => { if (my === token) { fillMine(r); refocus(); } }).catch(() => {});
+  });
+
   // a summary card (the cup, or the platinum badge at 100 %), then the earned trophies latest first, then the locked ones;
   // a hidden one that is still locked is blurred
   function fillTrophies(g) {
@@ -415,12 +422,12 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const child = isChild();   // only what belongs to the game and this player: no reviews, forums, screenshots of the computer or friends
     if (!child && (game.source === 'steam' || /^steam:/.test(game.id))) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my);
+    run('mine', api.mediaGame, fillMine);
     if (!child) {
       if (gameById(game.id) && !gameById(game.id).installed) run('fit', askFit, fillFit);
       if (gameById(game.id)) run('news', api.getGameNews, (posts) => fillNews(posts, game.id));
       run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
       run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
-      run('mine', api.mediaGame, fillMine);
     }
     trophiesOf(game.id).then((r) => { if (my !== token) return; fillTrophies(r); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
     if (!child) run('friends', api.getFriends, fillFriends);

@@ -43,6 +43,40 @@ pub struct CaptureFolders {
     pub in_videos: bool,
     pub gamebar: Option<PathBuf>,
     pub nvidia: Option<PathBuf>,
+    /// Where the system itself puts a picture of the screen (Win+PrtScn, the screenshot tool of the desktop).
+    pub screenshots: Option<PathBuf>,
+    /// GOG Galaxy: a folder per game.
+    pub gog: Option<PathBuf>,
+    /// Ubisoft Connect, under each of its names: a folder per game.
+    pub ubisoft: Vec<PathBuf>,
+    /// Medal: `Clips/<game>`.
+    pub medal: Vec<PathBuf>,
+}
+
+/// The folders the programs document for themselves. `shots`: the system's own, when it says so.
+pub fn windows_captures(k: &KnownFolders, drive: &Path, shots: Option<PathBuf>) -> CaptureFolders {
+    let pictures = |n: &str| k.pictures.as_ref().map(|p| p.join(n));
+    CaptureFolders {
+        in_videos: true,
+        gamebar: None,
+        nvidia: None,
+        screenshots: shots.or_else(|| pictures("Screenshots")),
+        gog: k.documents.as_ref().map(|d| d.join("GOG Galaxy").join("Screenshots")),
+        ubisoft: ["Ubisoft Connect", "UbisoftConnect", "Uplay"].into_iter().filter_map(pictures).collect(),
+        medal: [Some(drive.join("Medal")), k.videos.as_ref().map(|v| v.join("Medal"))].into_iter().flatten().collect(),
+    }
+}
+
+/// macOS asks the user before a program reads the desktop, the documents or the downloads. A gallery must not cause that question, so
+/// screenshots are read only when the user moved them to a folder of their own.
+pub fn macos_screenshots(location: &str, k: &KnownFolders) -> Option<PathBuf> {
+    let l = location.trim();
+    let p = match l.strip_prefix("~/") {
+        Some(rest) => k.home.as_ref()?.join(rest),
+        None => PathBuf::from(l),
+    };
+    let asks = [&k.desktop, &k.documents, &k.downloads].into_iter().flatten().any(|d| p.starts_with(d));
+    (p.has_root() && !asks && k.home.as_ref() != Some(&p)).then_some(p)
 }
 
 pub trait UserFolders: Send + Sync {
@@ -245,6 +279,20 @@ mod tests {
         assert_eq!(k.downloads.unwrap(), Path::new("/data/dl"));
         assert_eq!(k.music.unwrap(), Path::new("/home/u/Music"), "switched off");
         assert_eq!((k.config.unwrap(), k.state.unwrap()), ("/home/u/.config".into(), "/s".into()));
+    }
+
+    #[test]
+    fn capture_programs_and_the_folders_macos_guards() {
+        let k = usual(Os::Windows, Path::new("/u"));
+        let c = windows_captures(&k, Path::new("/"), None);
+        assert_eq!(c.screenshots.unwrap(), Path::new("/u").join("Pictures").join("Screenshots"));
+        assert_eq!(c.medal, [Path::new("/Medal").to_path_buf(), Path::new("/u").join("Videos").join("Medal")]);
+        assert_eq!((c.gog.is_some(), c.ubisoft.len()), (true, 3));
+        let k = usual(Os::Macos, Path::new("/Users/u"));
+        assert_eq!(macos_screenshots("~/Pictures/Shots\n", &k).unwrap(), Path::new("/Users/u/Pictures/Shots"));
+        for guarded in ["~/Desktop", "/Users/u/Documents/Shots", "~/Downloads", "", "/Users/u", "Shots"] {
+            assert!(macos_screenshots(guarded, &k).is_none(), "{guarded}");
+        }
     }
 
     #[test]
