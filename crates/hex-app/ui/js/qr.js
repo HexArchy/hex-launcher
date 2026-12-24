@@ -100,6 +100,7 @@ export function qrSvg(text) {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
   svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('aria-hidden', 'true');   // the frame around it carries the name
   svg.setAttribute('shape-rendering', 'crispEdges');
   path.setAttribute('d', d);
   svg.append(path);

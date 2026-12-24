@@ -27,6 +27,8 @@ const ROUTES = [
 /** Rows that start a game, leave Hex or repeat the same screen in another language. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в Windows|Same as Windows|As in Windows|Выключить|Shut down|Сон|Sleep|Закрыть Hex|Close Hex)/;
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
+/** Rows that are gone once they were used: nothing to come back to. */
+const ONCE = /^(Закончить настройку|Finish setup)/;
 const MAX_ROWS = +arg('rows', 40);
 
 // ---- runs in the page
@@ -199,7 +201,7 @@ async function walk(b, open, route, lang, put) {
       while (n++ < 5 && (r.place !== from.place || r.topName !== from.topName)) { await press('Escape'); r = await b.js('__ax.look()'); if (r.place.split('>')[0] !== from.place.split('>')[0] && a.place.split('>')[0] === from.place.split('>')[0]) break; }
       if (r.place !== from.place || r.topName !== from.topName) { await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); for (let k = 0; k <= i; k++) await press('ArrowDown'); } else if (n > 1) {
         r = await check(b, put, `back on ${at}`, lang, from);
-        if (!from.name.startsWith(r.name || '-') && r.f !== from.f) put(`back from ${at} the reader is on "${r.name.slice(0, 44)}"`);
+        if (!from.name.startsWith(r.name || '-') && r.f !== from.f && !ONCE.test(from.name)) put(`back from ${at} the reader is on "${r.name.slice(0, 44)}"`);
       }
     }
     done.add(s.sig);

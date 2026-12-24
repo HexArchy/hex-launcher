@@ -11,7 +11,7 @@ const ZONES = '#topbar, #lib-head, #store-tabs, #store-hero';   // they take the
 /** What can lie over a screen, the topmost first. The keyboard on the screen is no layer: it types into a field of the one below. */
 const LAYERS = ['stage', 'couch', 'update', 'prompt', 'ask', 'fsheet', 'menu'];
 const FIND = { update: '.upd-full.shown, .upd.ask.shown', prompt: '.ask.prompt.shown', ask: '.ask.shown:not(.prompt, .upd)' };
-const NESTED = '.mv:not([hidden]), .pview:not([hidden])';   // the picture and video viewers live inside their screen
+const NESTED = '.mv:not([hidden]), .pview:not([hidden]), .yr.shown';   // the picture and video viewers and the year in games live inside their screen
 
 const isField = (e) => e.tagName === 'INPUT' || e.tagName === 'TEXTAREA';
 const reachable = (e) => e.isConnected && !e.closest('[inert], [hidden]') && e.getClientRects().length > 0;
@@ -69,6 +69,11 @@ function enterLayer(layer) {
   if (box.getAttribute('role') === 'menu') return;
   if (!box.hasAttribute('role')) box.setAttribute('role', 'dialog');
   put(box, 'aria-modal', 'true');
+  named(box, layer);
+  const under = layer.parentElement.closest('.overlay');   // a viewer inside it opened at once
+  if (under) named(under, under);
+}
+function named(box, layer) {
   const head = !box.hasAttribute('aria-label') && layer.querySelector('h1, h2');
   if (head) { head.id ||= 'a11y-h' + ++nr; put(box, 'aria-labelledby', head.id); }
 }
