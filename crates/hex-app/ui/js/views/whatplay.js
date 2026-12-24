@@ -7,7 +7,7 @@ import { state, set, subscribe, gameById } from '../state.js';
 import { t, steamLang, locale, midSentence } from '../i18n.js';
 import { play, install } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
-import { fillFace, heroSrc, devW } from '../parts/art.js';
+import { fillFace, heroSrc, devW, analyze, brightness, CORS } from '../parts/art.js';
 import { fmtDur, fmtLastPlayed } from '../util.js';
 import { nextGames } from '../playnext.js';
 import { undoLast } from '../undo.js';
@@ -198,6 +198,7 @@ export function mountWhatPlay(root) {
     if (animate) enter(cards.map((c) => c.el), 0);
   }
 
+  const TEXTS = { all: [0, 0, 1, 0.8, 160] };   // the texts stand all over the page; its scrim does the rest
   function backdrop(g) {
     const src = g ? heroSrc(g) || imgUrl(g.square || g.cover, devW()) : null;
     if (src === bgSrc) return;
@@ -205,11 +206,18 @@ export function mountWhatPlay(root) {
     const old = [...bg.children];
     if (src) {
       const img = h('img', { alt: '', draggable: 'false' });
-      img.onload = () => { if (bgSrc !== src) { img.remove(); return; } img.classList.add('in'); old.forEach((o) => o.classList.remove('in')); setTimeout(() => old.forEach((o) => o.remove()), 700); };
+      if (CORS) img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (bgSrc !== src) { img.remove(); return; }
+        const a = analyze(img, 'h:' + src), { all } = brightness(a && a.g, undefined, 1, TEXTS);
+        root.classList.toggle('bright', all > 0);
+        if (all) { const more = h('i', { class: 'wp-bright' }); more.style.setProperty('--all', all); bg.append(more); void more.offsetWidth; more.classList.add('in'); }   // comes and goes with its picture
+        img.classList.add('in'); old.forEach((o) => o.classList.remove('in')); setTimeout(() => old.forEach((o) => o.remove()), 700);
+      };
       img.onerror = () => img.remove();
       img.src = src;
       bg.append(img);
-    } else old.forEach((o) => o.remove());
+    } else { old.forEach((o) => o.remove()); root.classList.remove('bright'); }
   }
 
   function paint() {

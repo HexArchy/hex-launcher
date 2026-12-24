@@ -44,6 +44,13 @@
 .mv-chrome { position: absolute; inset: 0; pointer-events: none; transition: opacity 260ms ease; }
 .mv.idle .mv-chrome { opacity: 0; }
 .mv-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(52 * var(--u)) calc(110 * var(--u)) calc(90 * var(--u)); display: flex; justify-content: space-between; align-items: flex-start; gap: calc(60 * var(--u)); background: linear-gradient(rgba(0, 0, 0, .7), transparent); }
+/* only over a bright picture: a narrow edge under the texts, as strong as they need (--edge-top, --edge-bottom). It goes with them. */
+.mv-top::before, .mv-bottom::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--edge-top, 0); transition: opacity 260ms ease;
+  background: linear-gradient(#000 calc(100% - 90 * var(--u)), rgba(0, 0, 0, .5) calc(100% - 45 * var(--u)), transparent); }
+.mv-bottom::before { opacity: var(--edge-bottom, 0); background: linear-gradient(transparent, rgba(0, 0, 0, .5) calc(60 * var(--u)), #000 calc(120 * var(--u))); }
+.mv-top, .mv-bottom { isolation: isolate; }
+html.hc .mv-top::before, html.hc .mv-bottom::before { display: none; }
+html.reduce-motion .mv-top::before, html.reduce-motion .mv-bottom::before { transition: none; }
 .mv-tx { display: flex; flex-direction: column; gap: calc(6 * var(--u)); min-width: 0; }
 .mv-tx b { font-size: calc(42 * var(--ut)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mv-tx span, .mv-n { font-size: calc(30 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.8, var(--dim))); white-space: nowrap; font-variant-numeric: tabular-nums; }
