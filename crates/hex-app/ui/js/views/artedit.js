@@ -66,7 +66,7 @@ export function mountArtEdit(root) {
     for (const f of PICTURES) {
       const p = picture(g, f);
       rows.push({ key: f, kind: 'action', chev: true, thumb: p ? imgUrl(p, 420) : 'none', shape: f, label: t('ed.' + f), desc: t('ed.d.' + f),
-        value: working === f ? t('ed.working') : isEdited(g, f) ? t('ed.changed') : '', run: () => pictureMenu(g, f) });
+        value: working === f ? t('ed.working') : isEdited(g, f) ? t('ed.changed') : p ? '' : t('lo.none'), run: () => pictureMenu(g, f) });
     }
     if (g.source === 'custom' || g.source === 'hydra') rows.push({ key: 'set', kind: 'nav', label: t('ed.set'), desc: t('ed.setHint'), run: () => { resume = 'set'; openArtPick(g.id); } });
     if ((g.edited || []).length > 1) {
