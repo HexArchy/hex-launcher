@@ -89,9 +89,8 @@ export function mountSaves(root) {
   const pick = (id) => act('pick', async () => { if (await api.savesPickFolder(id, t('sv.pickTitle'))) toast(t('sv.added')); });
 
   function placeDesc(p) {
-    if (p.excluded) return t('sv.excluded');
-    if (p.error) return t('sv.e.' + (CODES.includes(p.error) ? p.error : 'io'));
-    return [p.files ? amount(p) : t('sv.noFiles'), p.by === 'wiki' ? '' : t('sv.by.' + p.by), shortPath(p.key, 48)].filter(Boolean).join(' · ');
+    const what = p.excluded ? [t('sv.excluded')] : p.error ? [t('sv.e.' + (CODES.includes(p.error) ? p.error : 'io'))] : [p.files ? amount(p) : t('sv.noFiles'), p.by === 'wiki' ? '' : t('sv.by.' + p.by)];
+    return [...what, shortPath(p.key, 48)].filter(Boolean).join(' · ');
   }
 
   /** A switch that is there for all games, answered for this one: as for all, yes or no. `own`: true, false or null. */
