@@ -33,7 +33,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   const targets = new Map([['steam:1145350', 129900]]);   // key -> minor
   const recent = ['steam:1086940', 'steam:892970', 'steam:1332010'];
   const steamIn = !flag('nosteam');
-  let badge = flag('badge');
+  let badge = flag('badge'), opened = null;
   // wishlist: key -> { addedAt, verdict, dropped }
   const wish = new Map();
   if (!flag('shopempty') && !location.search.includes('empty')) {
@@ -348,7 +348,9 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     },
     shop_get_settings: async () => shown(),
     shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase(), sources: { ...(s.sources || settings.sources) } }); delete settings.active; changed('home'); return shown(); },
-    shop_open_external: async ({ url }) => { console.info('[mock] open external', url); },
+    shop_open_external: async ({ url }) => { console.info('[mock] open external', url); opened = url; },
+    // design-time &claim: a page of Epic's store was opened and the game taken there, the next reading of the account finds it
+    claimed: (source) => { const p = source === 'epic' && flag('claim') && free().find((f) => f.url && f.url === opened); if (!p || p.ownership.owned) return false; games.push({ ...games.find((g) => g.source === 'epic'), id: p.key, title: p.title, installed: false, installDir: null, lastPlayed: null, playtimeSecs: 0, favorite: false }); return true; },
     shop_mark_seen: async () => { badge = false; },
   };
 }

@@ -693,7 +693,7 @@ Built in `hex-accounts` (vault, per-store clients, parsers); the window and comm
 | `sign_in` | `{source}` | `AccountInfo` (opens the login window and resolves when it closed: signed in, cancelled, closed by the user or failed; failure/cancel keeps the previous state and sets `error` on failure). Emits `account-changed` with `state:"signingIn"` at start. After success it syncs the owned games and emits `library-changed`. Rejects with an English string only for programming errors (`unsupported`, unknown source, another sign-in already open) |
 | `cancel_sign_in` | none | `null` (closes the login window; the pending `sign_in` resolves with the unchanged `AccountInfo`) |
 | `sign_out` | `{source}` | `AccountInfo` (deletes the stored token AND the store's WebView profile folder, drops owned-only games of that store, emits `account-changed` + `library-changed`) |
-| `sync_account` | `{source}` | `AccountInfo` (re-fetches owned games with the stored token; refreshes the token first; emits `account-changed`, `library-changed`; expired token -> `state:"expired"`, owned games stay in the library) |
+| `sync_account` | `{source}` | `AccountInfo` (re-fetches owned games with the stored token; refreshes the token first; emits `account-changed`, `library-changed`; expired token -> `state:"expired"`, owned games stay in the library). Also asked without a word when Hex is looked at again after a store's page was opened from it (`shopback.js`: signed-in stores only, each at most once in two minutes), so a game bought or claimed there is in the library at once |
 | `open_store_download` | `{source}` | `null` (official download page in the default browser) |
 
 Event `account-changed`: payload `AccountInfo` (every state change, also during sync).

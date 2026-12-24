@@ -434,7 +434,7 @@ const commands = {
   },
   cancel_sign_in: async () => { signRun++; accounts.filter((a) => a.state === 'signingIn').forEach((a) => setAcc(a.source, { state: 'signedOut' })); return null; },
   sign_out: async ({ source }) => { accOf(source); signRun++; commands.friends_mock_connect({ source, on: false }); return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null, accountId: null }); },
-  sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
+  sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); if (commands.claimed(source)) { a.ownedCount++; emit('library-changed', library()); } return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
   open_store_download: async ({ source }) => { accOf(source); },
   open_launcher: async ({ source }) => { if (!SOURCE_NAMES[source]) throw 'unknown source'; },
   // design-time: #...&tp=one shows a single launcher, #...&tp=none none
