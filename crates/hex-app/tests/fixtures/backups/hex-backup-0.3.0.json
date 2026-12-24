@@ -1,0 +1,81 @@
+{
+  "app": "hex-launcher",
+  "version": "0.3.0",
+  "createdAt": 1785000100,
+  "settings": {
+    "view": "library",
+    "segment": "all",
+    "sort": "time",
+    "launcher": "epic",
+    "coverSize": 260,
+    "showHidden": true,
+    "startFullscreen": false,
+    "rescanOnStart": false,
+    "reduceMotion": true,
+    "aiUpscale": false,
+    "setupDone": true,
+    "language": "ru",
+    "downloadArt": false,
+    "autostart": false,
+    "disabledLaunchers": [
+      "riot"
+    ],
+    "uiScale": 120,
+    "tray": true,
+    "startMinimized": true,
+    "bigScreen": false,
+    "bigScreenOnPad": true,
+    "vibration": "strong",
+    "lightBar": "dim",
+    "theme": "black",
+    "accent": "grey",
+    "wallpaper": null,
+    "homeRows": [
+      {
+        "id": "favorites",
+        "on": true
+      },
+      {
+        "id": "continue",
+        "on": false
+      },
+      {
+        "id": "col:Co-op",
+        "on": true
+      }
+    ]
+  },
+  "shop": {
+    "items": [
+      {
+        "key": "steam:99",
+        "title": "Wanted",
+        "addedAt": 1785000000,
+        "target": {
+          "minor": 19900,
+          "currency": "RUB"
+        }
+      }
+    ],
+    "ignored": [
+      "steam:66"
+    ],
+    "settings": {
+      "region": "KZ",
+      "hideRiskySellers": true,
+      "notifyToast": true,
+      "gogCatalog": true,
+      "epicCatalog": false
+    }
+  },
+  "display": {
+    "steam:10": {
+      "hdr": true,
+      "mode": {
+        "w": 1920,
+        "h": 1080,
+        "hz": 120
+      }
+    }
+  }
+}
