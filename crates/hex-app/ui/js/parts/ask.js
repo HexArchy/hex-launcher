@@ -81,6 +81,8 @@ export function askChoice({ title, buttons, backLabel = t('launch.close'), byIts
   reading = false; choosing = true; input = null;
   quiet = calmAfter(byItself, pressedAt);
   items = [...buttons, [backLabel, null]].map(([label, answer], i) => button(label, i ? 'ghost' : 'ask-ok', () => { if (!quiet()) finish(answer); }));
+  // the mouse takes the mark along, as in a menu: never two white buttons
+  items.forEach((b, i) => b.addEventListener('pointerenter', () => { if (state.input === 'mouse') { f = i; paint(); } }));
   return show(title, h('div', { class: 'ask-box' }, h('h2', null, title), h('div', { class: 'ask-btns' }, items)), () => {});
 }
 
