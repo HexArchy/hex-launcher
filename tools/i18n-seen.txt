@@ -1577,7 +1577,6 @@ ui:acc.removeAsk b977b5
 ui:acc.removeSteamAsk f2a4e5
 ui:acc.replaceAsk ac4215
 ui:acc.replaceDo 88f233
-ui:acc.noSignIn fbf99f
 ui:set.cat.addons ccfc53
 ui:set.cat.addonsHint 536f66
 ui:addon.none a0d94c
@@ -3172,6 +3171,11 @@ ui:cut.fail 270469
 ui:cut.gone 6bd43b
 ui:gl.need 31bc71
 ui:gl.ask 0591ae
+ui:gl.needPage be7c17
+ui:gl.playWait 8debd9
+ui:gl.playPart d844f3
+ui:gl.playGo 31fbef
+ui:gl.comes 898dbb
 ui:gl.about 1adb3b
 ui:gl.small af5640
 ui:gl.pageOnly 7ff803
@@ -3180,7 +3184,8 @@ ui:gl.via e4a2ee
 ui:gl.install c8f071
 ui:gl.go 569ca4
 ui:gl.page bcc3fd
-ui:gl.openPage ff7993
+ui:gl.openPage 69ad87
+ui:gl.site cb2693
 ui:gl.missing cb0ca4
 ui:gl.none a5fd68
 ui:gl.start 8cf49b
@@ -3197,7 +3202,7 @@ ui:gl.stop 0edca9
 ui:gl.wait d4af24
 ui:gl.i.network 0fae53
 ui:gl.i.address 7e8866
-ui:gl.i.signature 29000b
+ui:gl.i.signature 683a1a
 ui:gl.i.space 358b1c
 ui:gl.i.denied aee3a9
 ui:gl.i.notFinished 00e189
