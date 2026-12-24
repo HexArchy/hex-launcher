@@ -30,6 +30,10 @@ const EVENT_PLAY: &str = "phone-play";
 pub fn press_play(app: &AppHandle, id: &str) -> bool {
     // it may be hidden behind a game or in a minimised window
     crate::background::page_asked(app);
+    // the engine stopped: that brings the page back, and the phone may press again
+    if crate::webcrash::page_is_gone() {
+        return false;
+    }
     app.emit_to("main", EVENT_PLAY, id).is_ok()
 }
 /// The note of this game was written on the phone.

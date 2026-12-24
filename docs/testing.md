@@ -156,6 +156,30 @@ is computed differently, there is no `requestIdleCallback`, `steps()` animations
 `quit` leaves the way "Exit" does, so the exit code can be checked). With `HEX_OFFSCREEN=1` it stays outside the screen and is silent. Build with
 `TAURI_CONFIG='{"identifier":"local.hex.selftest.mac"}'` and give the same switches as in the list above. Its page keeps no data between runs.
 
+## When the web engine stops (by hand, Windows)
+
+`webcrash.rs` brings the page back. Its decisions are unit tests; the real thing needs a selftest build with an own `HEX_DATA`, an own identifier and **without**
+`HEX_OFFSCREEN` (such a window is never in front). End only processes below that Hex. In PowerShell, with `$hex` = the process id of the selftest Hex:
+
+```
+$all = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"
+$engine = @($all | Where-Object ParentProcessId -eq $hex)[0].ProcessId
+$page = @($all | Where-Object { $_.ParentProcessId -eq $engine -and $_.CommandLine -like '*--type=renderer*' }).ProcessId
+Stop-Process -Id $page -Force      # the page
+Stop-Process -Id $engine -Force    # the whole engine
+```
+
+Read the ids anew before every step, they change. `logs\startup.log` has a line `web engine: ...` for each.
+
+1. End the page on Home: it is there again after about a second, on Home, and the arrow keys and the pad work without a click.
+2. The same with a PIN on the profile (it asks again), in the tray and minimised (it comes back when the window is opened), and behind a running game (nothing
+   happens over the game; after it Home comes, not a black screen).
+3. End the page while the launch screen is up: it goes away, the game starts all the same.
+4. End the page three times within five minutes: the box with "Restart Hex", "Save a report" and "Later". "Later", another window, back to Hex: it asks again.
+5. End the engine with Hex in front: Hex starts again by itself. With another program in front it waits for its turn. With a game running and Hex in front it asks.
+6. A page that does not answer: in a debug build F12, console, `while (true) {}`, then click into the page a few times. The log has the first report and "lost: false";
+   the second one loads the page again. A loop of ten seconds instead must not do that.
+
 ## Performance harness (`hex-perf`)
 
 `crates/hex-perf` drives the same selftest build as `hex-e2e` (off-screen, never activated, own data folder) and measures it: frame pacing, long tasks,

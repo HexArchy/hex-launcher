@@ -88,6 +88,7 @@ mod updater;
 mod vibepollo;
 mod wake;
 mod wakeup;
+mod webcrash;
 mod webview_block;
 mod webview_policy;
 mod webview_rt;
@@ -374,7 +375,15 @@ fn main() {
     }
     stream::host::ask_at_start(&args);
     // diag::init() runs in `setup` because a second start is stopped by the single-instance plugin before that and must not rotate the log.
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|w| {
+        // not the page of a sign-in window
+        if w.label() == "main" {
+            webcrash::page_ended(w.app_handle());
+        }
+    });
+    let result = builder
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) {
                 sysmod::quit(app);
@@ -455,13 +464,15 @@ fn main() {
             sysmod::recover_display(app.handle());
             app.state::<AppState>().shop.set_ui_lang(texts::lang(app.handle()));
             background::start(app.handle());
+            let came_back = webcrash::start(app.handle());
             online::start(app.handle());
             frames::tidy(app.handle());
             let mut start_hidden = false;
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
                 sysmod::sync_tray(app.handle(), boot_settings.tray);
-                start_hidden = boot_settings.start_minimized && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) && !stream::host::waiting();
+                start_hidden =
+                    boot_settings.start_minimized && !came_back && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) && !stream::host::waiting();
             }
             watch_window_events(&win, app.handle());
             if start_hidden && sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
