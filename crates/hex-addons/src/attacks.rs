@@ -630,3 +630,126 @@ fn keys_and_their_files() {
     assert!(author::create_key(&e.root.join("my.key"), |_| Ok(())).is_err(), "not into the folder of an add-on");
     assert!(author::create_key(&e.root.join("n/a.key"), |_| Err("no".into())).is_err() && !e.root.join("n/a.key").exists());
 }
+
+// ---------------------------------------------------------------- the review before the release
+
+/// A package is judged from the archive when it comes and from its folder at every start. Both must see the same files, or an add-on that was
+/// taken is broken after the next start, and Hex tells the user that its author's files are missing.
+#[test]
+fn what_was_taken_is_still_right_after_a_restart() {
+    let k = key();
+    for extra in ["package.json", "lib/tsconfig.json", "node_modules/x/index.js", "hexaddon.schema.json", ".vscode/settings.json", "a/b/c/d/e/f/g/h.json"] {
+        for signed in [true, false] {
+            let e = env("tools");
+            let m = manifest("1.0.0", &[]).to_string();
+            let z = zip_of(&[("hexaddon.json", m.as_bytes()), ("main.js", b"1"), (extra, b"{}")]);
+            // what `hex-addon sign` does with a package somebody zipped by hand
+            let z = match package::read_zip(&z) {
+                Ok(p) if signed => author::pack(p, Some(&k), vec![]).unwrap().archive,
+                _ => z,
+            };
+            // refusing it is fine as well
+            let taken = install(&e, &z, Yes::default());
+            assert!(taken.is_ok() || extra.starts_with("a/") || extra.starts_with('.'), "{extra}: {:?}", taken.err());
+            if taken.is_err() {
+                continue;
+            }
+            let again = AddonHost::open(&e.root.join("addons"));
+            assert!(again.broken().is_empty(), "{extra}: {:?}", again.broken());
+            assert_eq!(again.info(ID).unwrap().fingerprint.is_some(), signed, "{extra}");
+        }
+    }
+}
+
+/// Archives and signature files with random damage: an error or a package that is right, never a panic, never a file outside, and a signature
+/// is only ever found good for exactly what the author signed. Longer by hand: `HEX_FUZZ_SECS=300`.
+#[test]
+fn fuzz_packages() {
+    use std::time::{Duration, Instant};
+    let time = std::env::var("HEX_FUZZ_SECS").ok().and_then(|s| s.parse().ok()).map_or(Duration::from_millis(400), Duration::from_secs);
+    let k = key();
+    let good = packed(&manifest("1.0.0", &["storage"]), Some(&k), vec![]).archive;
+    let mut signed_files = package::read_zip(&good).unwrap().files;
+    signed_files.retain(|(p, _)| p != SIGNATURE_FILE);
+    signed_files.sort();
+    let sheet = package::read_zip(&good).unwrap().files.into_iter().find(|(p, _)| p == SIGNATURE_FILE).unwrap().1;
+    // stored, not packed: then a changed byte is a changed file and not only a wrong checksum
+    let names = [
+        "hexaddon.json",
+        "main.js",
+        SIGNATURE_FILE,
+        "../evil.js",
+        "a/../../b.js",
+        "C:/x.js",
+        "MAIN.JS",
+        "x/hexaddon.json",
+        "nul.js",
+        "\u{202e}sj.a",
+        ".git/x.js",
+        "a//b.js",
+    ];
+    let mut x = 0x1234_5678_9abc_def1u64;
+    let mut roll = |n: usize| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x % n.max(1) as u64) as usize
+    };
+    let (end, mut n, mut taken, mut right) = (Instant::now() + time, 0u64, 0u64, 0u64);
+    while Instant::now() < end {
+        n += 1;
+        let answer = if roll(2) == 0 {
+            // the bytes of the archive
+            let mut b = good.clone();
+            for _ in 0..=roll(6) {
+                let at = roll(b.len());
+                match roll(4) {
+                    0 | 1 => b[at] = roll(256) as u8,
+                    2 => drop(b.drain(at..(at + roll(30)).min(b.len()))),
+                    _ => {
+                        let part = b[at..(at + roll(200)).min(b.len())].to_vec();
+                        let to = roll(b.len());
+                        b.splice(to..to, part);
+                    }
+                }
+                if b.is_empty() {
+                    b.push(0);
+                }
+            }
+            package::read_zip(&b)
+        } else {
+            // a well-formed archive with odd content
+            let mut f = signed_files.clone();
+            f.push((SIGNATURE_FILE.into(), sheet.clone()));
+            for _ in 0..roll(3) {
+                let i = roll(f.len());
+                match roll(4) {
+                    0 => f[i].0 = names[roll(names.len())].into(),
+                    1 if !f[i].1.is_empty() => {
+                        let at = roll(f[i].1.len());
+                        f[i].1[at] = roll(256) as u8;
+                    }
+                    2 => drop(f.remove(i)),
+                    _ => f.push((names[roll(names.len())].into(), b"{}".to_vec())),
+                }
+                if f.is_empty() {
+                    break;
+                }
+            }
+            package::from_files(f)
+        };
+        let Ok(p) = answer else { continue };
+        taken += 1;
+        for (name, _) in &p.files {
+            assert!(crate::manifest::safe_rel_path(name), "{name}");
+        }
+        if let Some(s) = &p.signer {
+            right += 1;
+            let mut f = p.files.clone();
+            f.retain(|(q, _)| q != SIGNATURE_FILE);
+            f.sort();
+            assert_eq!((f == signed_files, &s.key), (true, &k.public()), "a good signature over something else");
+        }
+    }
+    println!("{n} packages, {taken} taken, {right} with a good signature");
+}
