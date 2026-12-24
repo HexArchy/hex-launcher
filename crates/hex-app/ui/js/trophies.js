@@ -1,6 +1,7 @@
 // Trophies: shared pieces of the game page line, the details row and the overview screen.
 // Data comes from hex-accounts/trophies.rs (Steam achievements with a PS5 rarity tier). Text goes in via textContent only.
-// The tier glyphs are the only colour (muted bronze/silver/gold/platinum, css/trophies.css); everything else is white and grey.
+// The cups are the only colour (muted bronze/silver/gold/platinum, css/trophies.css): the metal a PlayStation game gave its trophy, and platinum for a
+// finished game. How rare a trophy is stands in words.
 import { h, ico } from './dom.js';
 import { api, imgUrl, onTrophiesChanged } from './ipc.js';
 import { state, set } from './state.js';
@@ -15,7 +16,7 @@ export const tierName = (tier) => t('tro.tier.' + tier);
 export const gradeName = (tier) => t('tro.grade.' + tier);
 export const tlang = steamLang;
 
-/** The cup in the colour of a tier (a platinum badge uses the same cup, larger). */
+/** The cup in a metal (a platinum badge uses the same cup, larger). */
 export const cup = (tier, cls = '') => { const e = ico('trophy', 'tcup tier-' + tier + (cls ? ' ' + cls : '')); return e; };
 
 export const percentText = (p) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, minimumFractionDigits: p < 10 ? 1 : 0 }).format(p);
@@ -94,7 +95,7 @@ export function iconMirrors(url) {
   return [...new Set(all)];
 }
 
-/** A trophy's picture always fills its square; a hidden locked one is blurred. */
+/** A trophy's picture always fills its square; a hidden locked one is blurred. The cup stands on it only where the game gave the trophy a metal. */
 export function trophyIcon(x, cls = '') {
   const box = h('span', { class: 'ticon' + (x.unlocked ? '' : ' off') + (x.hidden && !x.unlocked ? ' secret' : '') + (cls ? ' ' + cls : '') });
   if (x.icon) {
@@ -105,7 +106,7 @@ export function trophyIcon(x, cls = '') {
     im.addEventListener('error', () => { if (++i < srcs.length) im.src = srcs[i]; else im.remove(); });
     box.append(im);
   }
-  box.append(h('span', { class: 'tcorner' }, cup(x.unlocked || !x.hidden ? x.tier : 'common')));
+  if (x.graded) box.append(h('span', { class: 'tcorner' }, cup(x.tier)));
   return box;
 }
 
