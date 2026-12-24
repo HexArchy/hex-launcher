@@ -49,6 +49,7 @@ impl Hands for RealHands {
         hex_store::now_unix()
     }
     fn changed(&self, view: Option<&View>) {
+        crate::awake::setup(&self.0, view);
         let _ = self.0.emit(EVENT_CHANGED, view);
     }
     fn arrived(&self, s: Source) {

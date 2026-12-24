@@ -33,6 +33,9 @@ export async function readPads() {
   return { list, sony };
 }
 
+/** There is a pad, as far as is known: `pads` is the last answer of readPads(), or null before the first one. */
+export const anyPad = (pads) => (pads ? pads.list : connected()).length > 0;
+
 /** The entry that belongs to this pad of the browser: by its maker, or the only one there is. */
 export function entryOf(list, pad) {
   const kind = padKindOf(pad.id), fits = { ps: /dual/i, xbox: /xbox/i, switch: /switch|pro controller/i }[kind];

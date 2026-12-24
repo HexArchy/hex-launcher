@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged, onStage } from './ipc.js';
-import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
+import { installHere, downloadOf, launcherOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
@@ -60,8 +60,8 @@ async function galaxyLate(copy) {
   if (helpBusy()) { toast(t('gog.late')); return; }   // the Play button keeps the choice
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
   lateAsk = id;
-  openMenu(anchor, [withoutGalaxy(id), { label: t('gog.wait'), run: () => {} }],
-    { title: t('gog.late'), index: 1, onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  openMenu(anchor, [{ label: t('gog.wait'), run: () => {} }, withoutGalaxy(id)],
+    { title: t('gog.late'), onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
 }
 const withoutGalaxy = (id) => ({ label: t('gog.direct'), run: async () => {
   const copy = late.get(id), g = gameById(id);
@@ -122,7 +122,7 @@ export async function saveDiag(anchor = null) {
   toast(t('set.d.diagDone'));
   if (helpBusy()) return;
   const at = anchor ? undefined : { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 };
-  openMenu(anchor, [{ label: t('bug.sendIt'), run: () => reportBug() }, { label: t('bug.notNow'), run: () => {} }], { title: t('bug.offer'), at });
+  openMenu(anchor, [{ label: t('bug.notNow'), run: () => {} }, { label: t('bug.sendIt'), run: () => reportBug() }], { title: t('bug.offer'), at });
 }
 
 let reporting = false;
@@ -201,6 +201,8 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   const asks = promptOfGame(id);
   if (asks) return showPrompt(asks);   // the button says "needs your answer"
   if (isAway(g)) return playAway(tile, copy);
+  const setup = !via && !from && !state.running[id] && launcherOf(g);
+  if (setup) return setup.run();   // its launcher is on the way: the button says how far
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
@@ -446,8 +448,8 @@ export async function quitGame(id) {
       if (!left || !state.running[id]) return;
     }
     openMenu(null, [
-      { label: t('quit.force'), run: () => forceQuit(id) },
       { label: t('quit.wait'), run: () => {} },
+      { label: t('quit.force'), run: () => forceQuit(id) },
     ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask') });
   } finally { quitting.delete(id); }
 }

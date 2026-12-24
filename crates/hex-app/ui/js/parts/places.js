@@ -25,7 +25,7 @@ export function placeTiles(openNotes) {
   ];
 }
 
-// ---- the steps the first start left out: one quiet row, until it is used or turned down. settings.setupOffer: '' | 'new' | 'seen'
+// ---- the steps the first start left out: one quiet row, until their last page was seen or it is turned down. settings.setupOffer: '' | 'new' | 'seen'
 /** The dot on the gear: only from the next start on, and only until the menu was opened once. */
 let dot = false;
 export const offerAtStart = () => { dot = state.settings.setupOffer === 'new' && !isChild(); };
@@ -35,7 +35,7 @@ export function offerSeen() { if (state.settings.setupOffer === 'new' && !isChil
 
 export function offerRows(anchor) {
   if (!state.settings.setupOffer || isChild()) return [];
-  const run = () => { patchSettings({ setupOffer: '' }); set({ wizardMore: true, overlay: 'wizard' }); };
+  const run = () => set({ wizardMore: true, overlay: 'wizard' });
   const more = () => openMenu(anchor(), [{ label: t('so.title'), run }, { label: t('so.never'), run: () => patchSettings({ setupOffer: '' }) }], { title: t('so.title'), align: 'right' });
   return [{ key: 'offer', kind: 'action', label: t('so.title'), desc: t('so.hint'), run, more }];
 }

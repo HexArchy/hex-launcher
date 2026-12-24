@@ -287,7 +287,7 @@ is absent only means fewer sources. The text of the interface lives in `ui/js/` 
 | field | default | meaning |
 |---|---|---|
 | `setupDone` | false | the first-run wizard was completed or skipped. THE flag the brief calls "onboarded" (JSON key `onboarded` is also accepted on read, written as `setupDone`). Migration: an existing library without the key is treated as done, `downloadArt` = true |
-| `setupOffer` | "" | steps the first start left out: `new` (not shown yet), `seen` (its row is in the menu), "" (nothing to offer). Not taken from a backup |
+| `setupOffer` | "" | steps the first start left out: `new` (not shown yet), `seen` (its row is in the menu), "" (nothing to offer: the last of their pages was seen, or it was turned down). Not taken from a backup |
 | `autostart` | false | start with the system (`"<exe>" --autostart`): `HKCU\...\Run` value `Hex Launcher`, an XDG autostart file or a LaunchAgent. `set_settings` applies it; the returned `Settings.autostart` is the REAL state (false if the write failed) |
 | `disabledLaunchers` | [] | launchers the user switched off in the wizard / settings. Their games disappear from `Game` list and counts, they are not scanned; the launcher stays in `launchers[]` with `installed` as detected and `gameCount` 0 |
 | `language`, `downloadArt` | auto, true | language of the UI; fetch pictures from the stores |
@@ -578,6 +578,7 @@ while something moves, up to 60 s when idle or while a game runs.
 
 **Awake** (`hex-app/src/awake.rs`). While a download moves, the computer does not fall asleep by itself (the screen may). Not counted: paused, failed, waiting for an answer or a closed client; no new bytes for 15 min;
 a step without bytes for more than 60 min; a line that only waits its turn for 15 min; anything after 12 h without a break (with a plan the bytes alone count). On battery nothing is held, unless "sleep when done" was chosen, and then down to 20 %. The hold belongs to the process, so a crash ends it.
+The setup of a missing launcher counts like a download while it is fetched and checked, and as a step without bytes while its window is open; one that waits to be opened does not.
 **Sleep or shut down when done**: chosen in the system menu, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
 a running game or a sleep in between cancels it (a gap of 20 s between two looks counts as one, so a countdown never runs out right after waking up); a new download only postpones it.
 While Hex itself writes (saves, backup, sync, a move, its own update) it waits, for 60 min at most. A shutdown is dropped, not done, when a step without bytes has shown nothing for 60 min.
@@ -665,8 +666,8 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 - UI is plain ES modules in `crates/hex-app/ui`. `api.js` is the only Tauri touchpoint (falls back to `mock.js` in a plain browser).
 - All strings go through `js/i18n.js` (`settings.language` = auto or a language of `js/langs.js`, change reloads the page). Other languages than ru and en are loaded when used: [languages.md](languages.md).
 - The background art pass starts only when `downloadArt && setupDone`.
-- First run (`!setupDone`) shows three steps of the setup wizard (`views/wizard.js`): welcome, launchers, preparing. The others wait behind one row of the menu ("Finish setup",
-  `parts/places.js`, `setupOffer`). "Run the setup again" (Settings > Data and backup) runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
+- First run (`!setupDone`) shows three steps of the setup wizard (`views/wizard.js`): welcome, launchers, preparing. With exactly one launcher that has games the launchers step is left out. Done with a gamepad in a window, the last step has one switch, "Full screen", already on. Two more pages, accounts (with the
+  Playnite import when it was found) and friends (one switch), wait behind one row of the menu ("Finish setup", `parts/places.js`, `setupOffer`) and end on Home. "Run the setup again" (Settings > Data and backup) runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
   launchers (`detect_launchers`, toggles write `disabledSources`), accounts, friends, Playnite import (only when `detect_playnite.found`), picture quality (Steam art, opt-in Real-ESRGAN,
   Vulkan warning from `Environment.vulkan`), window (fullscreen, autostart), preparing (`start_preparation`, progress from `prepare-progress`; can be left running).
   The choices are committed in one `set_settings` when the last step starts.
@@ -1266,6 +1267,7 @@ There is no streaming protocol and no pairing of our own: Moonlight does both.
 | `bluetooth_open` (`couch.rs`) | none | null; opens the system's Bluetooth page |
 | `stream_start` | `pc`, `how` = `game`, `hex`, `desktop`, `steam`, `id?` | null; errors `gone`, `noMoonlight`, `notPaired`, `failed` |
 | `stream_open` | none | null; opens Moonlight |
+| `stream_site` | none | null; opens Moonlight's site in the browser |
 | `stream_reach` | `pc` | `up`, `asleep` (can be woken) or `silent` |
 | `stream_wake` / `stream_wake_stop` | `pc` / none | `up`, `late` or `stopped` / null |
 | `stream_set_mac` | `pc`, `mac` (empty: forget it) | the view; error `badMac` |

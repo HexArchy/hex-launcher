@@ -26,7 +26,7 @@ export function makeFriendPages(ui) {
       const g = p.game;
       kids.push(ui.row(t('soc.join'), t('soc.joinSub', { g: g ? g.title : '', p: 'Steam' }), () => joinFriend(p.join, g && g.appid ? 'steam:' + g.appid : ''), { main: true, key: 'join' }));
     }
-    kids.push(ui.row(t('soc.invite'), ui.social() ? t('soc.inviteHint') : t('soc.inviteOff'), () => invite(p), { key: 'invite', chev: true }));
+    if (ui.social()) kids.push(ui.row(t('soc.invite'), t('soc.inviteHint'), () => invite(p), { key: 'invite', chev: true }));
     for (const a of p.accounts) {
       const n = platformName(a.platform);
       if (a.canChat) kids.push(ui.row(t('soc.writeIn', { p: n }), many(a) || t('soc.writeHint', { p: n }), () => ui.open(a, 'chat'), { key: 'w-' + a.platform + a.id }));
@@ -45,12 +45,12 @@ export function makeFriendPages(ui) {
     if (p.accounts.length > 1) {
       kids.push(ui.row(t('fr.apart'), '', async () => { try { await api.friendsUnlink(p.key); ui.back(); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } }, { key: 'apart' }));
     }
+    if (!ui.social()) kids.push(ui.row(t('soc.turnOn'), t('soc.inviteHint'), () => ui.go('ask'), { key: 'invites', chev: true }));
     if (ui.social()) for (const a of p.accounts.filter((x) => !x.canChat && !x.canClient)) kids.push(ui.note(t('soc.noWrite', { p: platformName(a.platform) })));
     return { title: p.name, sub: p.game ? p.game.title : t('fr.st.' + p.state), kids };
   }
 
   function invite(p) {
-    if (!ui.social()) return ui.go('ask');
     query = '';
     ui.go('games');
     if (gamesFor !== p.key || gamesFail) loadGames(p);

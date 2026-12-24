@@ -71,7 +71,7 @@ export function mountArtEdit(root) {
     if (g.source === 'custom' || g.source === 'hydra') rows.push({ key: 'set', kind: 'nav', label: t('ed.set'), desc: t('ed.setHint'), run: () => { resume = 'set'; openArtPick(g.id); } });
     if ((g.edited || []).length > 1) {
       rows.push({ key: 'all', kind: 'action', icon: 'restart', label: t('ed.all'), desc: t('ed.allHint'),
-        run: () => openMenu(rl.el('all'), [{ label: t('ed.allYes'), run: () => resetEdit(g.id) }, { label: t('ed.allNo'), run: () => {} }], { title: t('ed.allAsk') }) });
+        run: () => openMenu(rl.el('all'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('ed.allYes'), run: () => resetEdit(g.id) }], { title: t('ed.allAsk') }) });
     }
     return rows;
   }

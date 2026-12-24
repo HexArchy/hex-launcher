@@ -21,7 +21,7 @@ export const accountError = (code) => t(ERR[code] || (/sync|fetch|list/i.test(St
  * { name, beta, status, sub, tone, actions }. tone: 'ok' | 'warn' | 'busy' | ''.
  * actions: [{ id, label, role }] role = main (the card's button) | launcher (open / download) | aux (menu only).
  */
-const setupLabel = (source) => { const d = setupRow(); return d && d.source === source && !['done', 'failed'].includes(d.state) ? downloadLabel(d) : ''; };
+export const setupLabel = (source) => { const d = setupRow(); return d && d.source === source && !['done', 'failed'].includes(d.state) ? downloadLabel(d) : ''; };
 export function accountModel(a) {
   const st = a.state;
   const signable = a.canSignIn && st !== 'unsupported';

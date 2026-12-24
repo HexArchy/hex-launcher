@@ -43,6 +43,7 @@ export function makeStreamCommands({ games, emit }) {
       setTimeout(() => { emit('stage', { id, phase: 'back', reason: 'exit' }); emit('game-state', { id, state: 'stopped' }); }, 9000);
     },
     stream_open: async () => {},
+    stream_site: async () => {},
     cloud_start: async ({ id }) => { await sleep(100); if (flag('gfngone')) throw 'noCloud'; return view.cloud.games.includes(id); },
     bluetooth_open: async () => {},
     stream_set_mac: async ({ pc, mac }) => {

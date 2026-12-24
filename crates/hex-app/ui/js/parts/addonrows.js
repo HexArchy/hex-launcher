@@ -1,5 +1,5 @@
-// Settings > Дополнения: the addon list (a switch and a "…" menu per addon), the page of one addon and its details, updates, and the catalogue
-// when there is one (js/addonupdates.js).
+// Settings > Дополнения: the addon list (A opens an addon, the word at the right says whether it is on, "…" is its menu),
+// the page of one addon and its details, updates, and the catalogue when there is one (js/addonupdates.js).
 // Quiet by design: no promo, no store; install is from a file or folder.
 import { t } from '../i18n.js';
 import { state, gameById } from '../state.js';
@@ -32,7 +32,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
   let looking = false, updating = false;   // a check or an update is on its way
   let cat = null, catLost = false, one = null, oneLost = false, oneId = null;   // the catalogue, and the entry whose page is open
 
-  const stateText = (a) => (a.stopped ? stopText(a.stopped) : readyFor(a.id) ? t('adu.has', { v: readyFor(a.id).to }) : a.devPath && !a.error ? t('addon.dev.from', { p: a.devPath }) : a.error ? t('addon.state.err', { e: a.error }) : loc(a.description) || t(a.enabled ? 'addon.state.on' : 'addon.state.off'));
+  const stateText = (a) => (a.stopped ? stopText(a.stopped) : readyFor(a.id) ? t('adu.has', { v: readyFor(a.id).to }) : a.devPath && !a.error ? t('addon.dev.from', { p: a.devPath }) : a.error ? t('addon.state.err', { e: a.error }) : loc(a.description));
 
   function toggle(a) {
     if (a.enabled) return setEnabled(a.id, false).catch(fail);
@@ -68,8 +68,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
 
   function rowMenu(a) {
     openMenu(rl.el('ad-' + a.id), [
-      { label: t('addon.menu.details'), run: () => openDetail(a.id) },
-      ...(a.stopped ? [] : [{ label: t('addon.menu.perms'), run: () => openDetail(a.id, a.permissions.length ? 'perm-0' : null) }]),
+      ...(a.stopped ? [] : [{ label: t(a.enabled ? 'addon.menu.off' : 'addon.menu.on'), run: () => toggle(a) }, { label: t('addon.menu.perms'), run: () => openDetail(a.id, a.permissions.length ? 'perm-0' : null) }]),
       { label: t('addon.menu.remove'), run: () => confirmRemove(a) },
     ], { title: loc(a.name) });
   }
@@ -191,8 +190,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       const rows = [];
       if (!state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') + ' ' + t('addon.noneHint') });
       for (const a of state.addons) {
-        const row = { key: 'ad-' + a.id, ...faceOf(a), label: loc(a.name), desc: stateText(a), more: () => rowMenu(a) };
-        rows.push(a.stopped ? { ...row, kind: 'nav', run: () => openDetail(a.id) } : { ...row, kind: 'toggle', on: a.enabled, run: () => toggle(a) });
+        rows.push({ key: 'ad-' + a.id, kind: 'nav', ...faceOf(a), label: loc(a.name), desc: stateText(a), value: a.stopped ? '' : t(a.enabled ? 'addon.state.on' : 'addon.state.off'), run: () => openDetail(a.id), more: () => rowMenu(a) });
       }
       if (watched().length) rows.push({ key: 'upd', kind: 'nav', icon: 'download', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
       if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', icon: 'bag', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
