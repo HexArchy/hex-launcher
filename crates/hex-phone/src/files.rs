@@ -19,10 +19,13 @@ const FILES: &[File] = &[
     ("/lang/de.js", JS, include_bytes!("../web/lang/de.js")),
     ("/lang/es.js", JS, include_bytes!("../web/lang/es.js")),
     ("/lang/fr.js", JS, include_bytes!("../web/lang/fr.js")),
+    ("/lang/ja.js", JS, include_bytes!("../web/lang/ja.js")),
+    ("/lang/ko.js", JS, include_bytes!("../web/lang/ko.js")),
     ("/lang/pt-BR.js", JS, include_bytes!("../web/lang/pt-BR.js")),
     ("/lang/pl.js", JS, include_bytes!("../web/lang/pl.js")),
     ("/lang/tr.js", JS, include_bytes!("../web/lang/tr.js")),
     ("/lang/uk.js", JS, include_bytes!("../web/lang/uk.js")),
+    ("/lang/zh-CN.js", JS, include_bytes!("../web/lang/zh-CN.js")),
     ("/vendor/noble.js", JS, include_bytes!("../web/vendor/noble.js")),
     ("/icon.png", "image/png", include_bytes!("../web/icon.png")),
 ];

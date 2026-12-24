@@ -41,6 +41,7 @@ html.osk-open .hints { display: none; }
 .osk-key.k-shift, .osk-key.k-bksp { min-width: calc(180 * var(--u)); }
 .osk-num { max-width: calc(760 * var(--u)); }
 .osk-num .osk-key { flex: 1; }
+.osk-how { font-size: calc(28 * var(--ut)); color: var(--text-dim); text-align: center; }
 .osk-hint { display: flex; gap: calc(40 * var(--u)); justify-content: center; opacity: .8; }
 /* the dialog above the keyboard moves up so its field stays in sight */
 html.osk-open .ask.shown .ask-box { transform: translateY(calc(-300 * var(--u))); }

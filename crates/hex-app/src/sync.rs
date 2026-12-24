@@ -629,6 +629,11 @@ fn takes_part(child: bool, c: &Config) -> bool {
 /// Keeps a second run out, also while the folder is read.
 static ONE: Mutex<()> = Mutex::new(());
 
+/// A run, or a restore from a backup.
+pub fn working() -> bool {
+    RUNNING.load(Ordering::SeqCst) || backup::working()
+}
+
 /// A run with everything around it. Waits for a restore or another run to end.
 fn run(app: &AppHandle) -> CmdResult<()> {
     let _run = ONE.lock().unwrap_or_else(|e| e.into_inner());

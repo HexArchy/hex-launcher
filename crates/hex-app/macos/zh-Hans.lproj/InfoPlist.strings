@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "系统菜单中的重新启动和关机通过 macOS 的“System Events”进行。";
+"NSDesktopFolderUsageDescription" = "Hex Launcher 只读取你选择的文件夹：其中的游戏、存档或备份。你要求创建的快捷方式也会放在这里。";
+"NSDocumentsFolderUsageDescription" = "许多游戏把存档放在“文稿”中。Hex Launcher 会显示并备份你的游戏存档。";
+"NSDownloadsFolderUsageDescription" = "Hex Launcher 只读取你选择的文件夹：其中的游戏、存档或备份。";
+"NSRemovableVolumesUsageDescription" = "这个磁盘上的游戏会显示在 Hex Launcher 中。";
+"NSNetworkVolumesUsageDescription" = "Hex Launcher 只读取你在这个网络磁盘上选择的文件夹。";
+"NSFileProviderDomainUsageDescription" = "Hex Launcher 会通过你选择的云端文件夹同步你的游戏库。";

@@ -78,6 +78,11 @@ fn desk() -> MutexGuard<'static, Option<Desk>> {
     g
 }
 
+/// The new version is being put in the place of this one.
+pub fn installing() -> bool {
+    desk().as_ref().and_then(|d| d.state.as_ref()).is_some_and(|s| s.phase == "install")
+}
+
 /// Waits until `ready` finds something at the desk, or the time is over.
 fn wait_for<T>(limit: Option<Duration>, mut ready: impl FnMut(&mut Desk) -> Option<T>) -> Option<T> {
     let end = limit.map(|l| Instant::now() + l);
@@ -337,6 +342,8 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
         crate::sysmod::shutdown_cleanup(&hook_app);
         hook_app.cleanup_before_exit();
     });
+    // directly behind `/ARGS` and what this process was started with, so it goes to the new version
+    builder = builder.installer_arg(crate::stream::host::FLAG_AGAIN);
     // goes behind the plugin's own arguments; an installer that does not know it ignores it
     if let Some(arg) = place_file.as_deref().and_then(place_arg) {
         builder = builder.installer_arg(arg);
@@ -423,6 +430,7 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
     crate::diag::step("update installed, restarting");
     // restart() ends the process without the Exit event, so the exit hook runs here
     crate::sysmod::shutdown_cleanup(app);
+    crate::stream::host::before_restart();
     app.restart();
 }
 

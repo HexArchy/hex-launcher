@@ -31,6 +31,11 @@ pub fn plain(text: &str) -> String {
     s.replace("(r)", " ").replace("(tm)", " ").replace("(c)", " ")
 }
 
+/// Kana, Han characters, Hangul.
+pub(crate) fn east_asian(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}')
+}
+
 /// `text` comes from [`plain`]. A comma or point between digits is a decimal point.
 pub fn words(text: &str) -> Vec<Word> {
     let c: Vec<char> = text.chars().collect();
@@ -50,7 +55,8 @@ pub fn words(text: &str) -> Vec<Word> {
                 i += 1;
             }
         } else if c[i].is_alphabetic() {
-            while i < c.len() && c[i].is_alphabetic() {
+            // "40 GBの空き容量", "8 GB 이상": the unit ends where the other script begins
+            while i < c.len() && c[i].is_alphabetic() && east_asian(c[i]) == east_asian(c[start]) {
                 i += 1;
             }
         } else {
@@ -92,7 +98,7 @@ pub fn amounts(w: &[Word]) -> Vec<(usize, f32)> {
 /// Drops what the text says does *not* work ("Intel HD graphics are not supported"), so it is not read as what is needed.
 /// The flag tells whether something was dropped.
 pub fn without_refusals(text: &str) -> (String, bool) {
-    const NO: [&str; 18] = [
+    const NO: [&str; 24] = [
         "not support",
         "unsupported",
         "not recommended",
@@ -111,6 +117,12 @@ pub fn without_refusals(text: &str) -> (String, bool) {
         "n\u{e3}o \u{e9} compat",
         "n\u{e3}o compat",
         "non pris",
+        "不支持",
+        "不兼容",
+        "サポートされていません",
+        "サポート対象外",
+        "지원되지",
+        "지원하지",
     ];
     let mut dropped = false;
     let mut out = String::new();
@@ -118,7 +130,7 @@ pub fn without_refusals(text: &str) -> (String, bool) {
     let mut start = 0;
     for i in 0..=c.len() {
         // a point ends a clause only before a space: "2.4 GHz"
-        let cut = i == c.len() || matches!(c[i], '(' | ')' | ';' | '\n' | '!' | '*') || (c[i] == '.' && c.get(i + 1).is_none_or(|n| n.is_whitespace()));
+        let cut = i == c.len() || matches!(c[i], '(' | ')' | ';' | '\n' | '!' | '*' | '。') || (c[i] == '.' && c.get(i + 1).is_none_or(|n| n.is_whitespace()));
         if !cut {
             continue;
         }

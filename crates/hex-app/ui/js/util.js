@@ -63,8 +63,10 @@ export function fmtSize(bytes) {
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t('size.mb')}`;
 }
 
-/** For comparing what somebody typed. Turkish has a dotted and a dotless i: "İ", "I" and "ı" all count as "i". */
-export const normalize = (s) => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/ı/g, 'i').replace(/i\u0307/g, 'i');
+/** For comparing what somebody typed: lower case, е for ё, plain letters for the full-width ones an input method types, hiragana for katakana.
+ *  Turkish has a dotted and a dotless i: "İ", "I" and "ı" all count as "i". */
+export const normalize = (s) => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/ı/g, 'i').replace(/i\u0307/g, 'i')
+  .replace(/[\u3000\uff01-\uff5e\u30a1-\u30f6]/g, (c) => { const n = c.charCodeAt(0); return n === 0x3000 ? ' ' : String.fromCharCode(n - (n > 0xff00 ? 0xfee0 : 0x60)); });
 
 export function debounce(fn, ms) {
   let tm;

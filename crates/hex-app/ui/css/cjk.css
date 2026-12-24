@@ -1,0 +1,22 @@
+/* Chinese, Japanese and Korean. Hex brings no font: the system's own draw them (docs/languages.md). Latin letters and digits stay in the font of
+   the other languages, it has no Han characters. The font of the language stands before system-ui, which on a Japanese Windows is a Japanese
+   one: the same character has another shape in Chinese and in Japanese. [lang] also marks single words, such as a language's own name. */
+[lang="zh-CN"] { font-family: var(--latin), -apple-system, "SF Pro Text", Cantarell, "Noto Sans", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", system-ui, sans-serif; }
+[lang="ja"] { font-family: var(--latin), -apple-system, "SF Pro Text", Cantarell, "Noto Sans", "Yu Gothic UI", "Meiryo UI", Meiryo, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans", "IPAPGothic", system-ui, sans-serif; }
+[lang="ko"] { font-family: var(--latin), -apple-system, "SF Pro Text", Cantarell, "Noto Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Source Han Sans KR", NanumGothic, system-ui, sans-serif; }
+
+/* These fonts ask for taller lines when none is set: rows keep the height they have in Latin */
+html:is([lang="zh-CN"], [lang="ja"], [lang="ko"]) { line-height: 1.35; text-autospace: normal; }
+/* thin strokes of a dense character get lost on a picture; big titles stay light */
+html:is([lang="zh-CN"], [lang="ja"], [lang="ko"]) :is(#app, h1, h2, p, .pfull p) { font-weight: 400; }
+html:is([lang="zh-CN"], [lang="ja"], [lang="ko"]) :is(.wz-title, .upd-full h1, .yr-side h2) { font-weight: 300; }
+/* every character has its own square: closer it sticks together, wider it falls apart. Codes are Latin and stay as they are */
+html:is([lang="zh-CN"], [lang="ja"], [lang="ko"]) :not(.st-qr-code, .wz-code, [data-key="code"] .st-l) { letter-spacing: 0 !important; }
+
+/* no line starts with a closing bracket, a small kana or a full stop */
+html:is([lang="zh-CN"], [lang="ja"]) { line-break: strict; }
+/* where the browser can, a Japanese line ends between two phrases */
+html[lang="ja"] :is(h1, h2, p, button, .st-l, .st-d) { word-break: auto-phrase; }
+html[lang="ko"] { text-autospace: no-autospace; }   /* "Hex는" is one word */
+/* Korean has spaces and breaks at them; a word longer than its line still breaks */
+html[lang="ko"], html[lang="ko"] .ph { word-break: keep-all; overflow-wrap: break-word; }

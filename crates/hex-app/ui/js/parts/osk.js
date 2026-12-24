@@ -4,7 +4,7 @@ import { h, ico } from '../dom.js';
 import { t, lang, otherLang } from '../i18n.js';
 import { hintNodes } from './glyphs.js';
 import { state, subscribe } from '../state.js';
-import { capital } from '../langs.js';
+import { capital, isCjk } from '../langs.js';
 
 const ROWS = {
   ru: ['йцукенгшщзхъ', 'фывапролджэ', '^ячсмитьбю<'],
@@ -17,11 +17,12 @@ const ROWS = {
   pl: ['qwertyuiopęó', 'asdfghjklłąś', '^zxcvbnmżźćń<'],
   tr: ['qwertyuıopğü', 'asdfghjklşi', '^zxcvbnmöç<'],
   uk: ['йцукенгшщзхї', "фівапролджє'", '^ячсмитьбюґ<'],
+  // Chinese, Japanese and Korean have no row: their letters come from an input method, and that is the system's (or the phone's) work
   sym: ['1234567890', '-_.,:/@#&+', '?!%=()~*"\''],
   num: ['123', '456', '789', '.0<'],
 };
 // in a row string, ^ is shift and < is backspace
-const BOTTOM = ['mode', 'lang', 'space', 'done'];
+const BOTTOM = ['mode', 'lang', 'space', 'done'], BOTTOM_ONE = ['mode', 'space', 'done'];
 
 let el = null, open = false, target = null, onDone = null, onClose = null;
 let layout = 'en', letters = 'en', pair = ['en', 'ru'], shift = false, kind = 'text';
@@ -35,7 +36,7 @@ export const oskTarget = () => (open ? target : null);
 
 function keysOf(name) {
   const rows = ROWS[name].map((s) => [...s].map((ch) => (ch === '^' ? { id: 'shift' } : ch === '<' ? { id: 'bksp' } : { id: 'ch', ch })));
-  const bottom = kind === 'number' ? [{ id: 'done' }] : BOTTOM.map((id) => ({ id }));
+  const bottom = kind === 'number' ? [{ id: 'done' }] : (pair.length > 1 ? BOTTOM : BOTTOM_ONE).map((id) => ({ id }));
   return [...rows, bottom];
 }
 
@@ -69,7 +70,8 @@ function draw() {
     box.append(line);
   });
   const tips = [['accept', 'osk.hType'], ['menu', 'osk.hDel'], ...(kind === 'number' ? [] : [['search', 'osk.hSpace'], ['filters', 'osk.hMode']]), ['settings', 'osk.hDone'], ['back', 'osk.hClose']];
-  el.replaceChildren(box, h('div', { class: 'osk-hint' }, hintNodes(tips, 'pad', state.padKind)));
+  const how = kind === 'text' && isCjk(lang()) ? h('p', { class: 'osk-how' }, t('osk.ime')) : null;
+  el.replaceChildren(...[how, box, h('div', { class: 'osk-hint' }, hintNodes(tips, 'pad', state.padKind))].filter(Boolean));
   r = Math.min(r, grid.length - 1); c = Math.min(c, grid[r].length - 1);
   paint();
 }
@@ -89,7 +91,7 @@ function write(fn) {
   target.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function otherLetters() { letters = pair[pair[0] === letters ? 1 : 0]; layout = letters; shift = false; draw(); }
+function otherLetters() { if (pair.length < 2) return; letters = pair[pair[0] === letters ? 1 : 0]; layout = letters; shift = false; draw(); }
 
 function press(k) {
   if (k.id === 'ch') {
@@ -118,7 +120,8 @@ export function openOsk(input, opts = {}) {
     document.getElementById('app').append(el);
   }
   target = input; kind = opts.kind || 'text'; onDone = opts.ondone || null; onClose = opts.onclose || null;
-  pair = [lang(), otherLang()];
+  pair = [lang(), otherLang()].filter((l) => ROWS[l]);
+  if (!pair.length) pair = ['en'];
   letters = kind === 'url' ? 'en' : pair[0];
   layout = letters; shift = false; r = 0; c = 0;
   open = true;

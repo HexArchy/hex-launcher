@@ -139,6 +139,12 @@ fn read_game(p: &Path, ttl: i64, stale: bool) -> Option<Option<GameTrophies>> {
 #[derive(Serialize, Deserialize)]
 struct List(BTreeMap<String, u32>);
 
+/// The checksum of the game. `Err(())`: its drive is not there, which says nothing about the game; what is known of it stays.
+fn print_of(g: &EmuGame) -> Result<Option<String>, ()> {
+    let Some(f) = g.files.first().filter(|f| f.exists()) else { return Err(()) };
+    Ok(retroach::fingerprint(g.system(), f))
+}
+
 /// From the network. `Err(())`: not now (the caller shows what it has).
 fn fetch(dir: &Path, a: &Account, g: &EmuGame) -> Result<Option<GameTrophies>, ()> {
     if REFUSED.load(Ordering::SeqCst) || recently_failed(FAIL_KEY) {
@@ -152,7 +158,7 @@ fn fetch(dir: &Path, a: &Account, g: &EmuGame) -> Result<Option<GameTrophies>, (
         _ => mark_failed(FAIL_KEY),
     };
     // first the file: without one that can be recognised nobody has to be asked
-    let print = g.files.first().and_then(|f| retroach::fingerprint(g.system(), f));
+    let print = print_of(g)?;
     let mut found = None;
     if let Some(print) = print {
         let lp = dir.join(format!("ra-list-{console}.json"));
@@ -243,7 +249,7 @@ pub fn scan(app: &AppHandle) {
                 continue;
             }
             let Some(path) = game_path(&dir, &a, &g) else { continue };
-            if read_game(&path, SCAN_TTL, false).is_some() {
+            if read_game(&path, SCAN_TTL, false).is_some() || g.files.first().is_none_or(|f| !f.exists()) {
                 continue;
             }
             match fetch(&dir, &a, &g) {
@@ -355,6 +361,20 @@ mod tests {
         let mut left: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
         left.sort();
         assert_eq!(left, ["ra-list-7.json", "trophy-1.json"]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_game_on_a_drive_that_is_not_there_is_not_a_game_without_trophies() {
+        let d = std::env::temp_dir().join(format!("hex-ra-away-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("game.nes");
+        let g = EmuGame { id: "emulators:nes.a".into(), title: String::new(), hidden: false, files: vec![f.clone()] };
+        assert_eq!(print_of(&g), Err(()));
+        std::fs::write(&f, b"NES\x1a").unwrap();
+        assert_eq!(print_of(&g), Ok(None), "there, but no game: an answer to keep");
+        std::fs::write(&f, b"game").unwrap();
+        assert!(print_of(&g).unwrap().is_some());
         std::fs::remove_dir_all(&d).unwrap();
     }
 

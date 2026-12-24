@@ -824,6 +824,7 @@ export const texts = {
   'osk.shift': 'Majuscule',
   'osk.abcRu': 'АБВ',
   'osk.abcEn': 'ABC',
+  'osk.ime': 'Pour les caractères de votre langue, utilisez un clavier ou votre téléphone (Paramètres, Téléphone).',
   'osk.hType': 'Saisir',
   'osk.hDel': 'Effacer',
   'osk.hSpace': 'Espace',

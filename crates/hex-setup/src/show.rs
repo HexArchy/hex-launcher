@@ -1016,7 +1016,7 @@ impl Show {
             let k = 1.0 - smooth(span(gone, 0.0, 0.4));
             prims = prims.into_iter().map(|p| veil(p, k, 0.0)).collect();
         }
-        Scene { mark: self.mark(gone), room: self.room(gone), prims, contrast: self.look.contrast }
+        Scene { mark: self.mark(gone), room: self.room(gone), prims, contrast: self.look.contrast, locale: self.look.lang.code() }
     }
 
     fn under_status(&self) -> f32 {

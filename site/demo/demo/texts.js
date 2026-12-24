@@ -11,6 +11,9 @@ const OWN = {
   pl: ['(w tym demo 1234)', { 'fit.title': 'Czy pójdzie (przykładowy PC)', 'fit.titleMac': 'Czy pójdzie (przykładowy Mac)', 'fit.pc': 'na przykładowym PC', 'fit.pcMac': 'na przykładowym Macu', 'phone.offHint': 'W tym demo telefon jest narysowany obok ekranu: przesuwaj po nim palcem lub myszą' }],
   tr: ['(bu demoda 1234)', { 'fit.title': 'Çalışır mı (örnek bilgisayar)', 'fit.titleMac': 'Çalışır mı (örnek Mac)', 'fit.pc': 'örnek bilgisayarda', 'fit.pcMac': 'örnek Mac\'te', 'phone.offHint': 'Bu demoda telefon ekranın yanında çizili: üzerinde kaydır' }],
   uk: ['(у цьому демо 1234)', { 'fit.title': 'Чи піде (ПК для прикладу)', 'fit.titleMac': 'Чи піде (Mac для прикладу)', 'fit.pc': 'на ПК із прикладу', 'fit.pcMac': 'на Mac із прикладу', 'phone.offHint': 'У цьому демо телефон намальовано поруч з екраном: проведіть по ньому пальцем або мишею' }],
+  'zh-CN': ['（此演示中为 1234）', { 'fit.title': '能否运行（示例电脑）', 'fit.titleMac': '能否运行（示例 Mac）', 'fit.pc': '示例电脑', 'fit.pcMac': '示例 Mac', 'phone.offHint': '此演示在屏幕旁边画了一部手机：在上面滑动即可' }],
+  ja: ['（このデモでは1234）', { 'fit.title': '動作するか（例のPC）', 'fit.titleMac': '動作するか（例のMac）', 'fit.pc': '例のPC', 'fit.pcMac': '例のMac', 'phone.offHint': 'このデモでは画面の横にスマートフォンが描かれています。その上でスワイプしてください' }],
+  ko: ['(이 데모에서는 1234)', { 'fit.title': '실행 가능 여부 (예시 PC)', 'fit.titleMac': '실행 가능 여부 (예시 Mac)', 'fit.pc': '예시 PC', 'fit.pcMac': '예시 Mac', 'phone.offHint': '이 데모에서는 화면 옆에 휴대폰이 그려져 있습니다. 그 위에서 밀어 보세요' }],
 };
 /** Changes the words in `texts`, the dictionary of the language `id`. */
 export function demoTexts(texts, id) {

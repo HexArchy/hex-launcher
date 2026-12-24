@@ -42,9 +42,15 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     s
 }
 
+static LOCK: Mutex<()> = Mutex::new(());
+
+/// Is one of them at it now?
+pub fn working() -> bool {
+    matches!(LOCK.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+}
+
 /// One restore or one sync at a time.
 pub fn exclusive() -> MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 

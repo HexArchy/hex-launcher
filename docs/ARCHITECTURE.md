@@ -13,7 +13,7 @@ A game of any store or an own game stays installed (`Game.away`), keeps its plac
 
  Hex Launcher architecture and contracts
 
-Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module, German, French, Spanish, Brazilian Portuguese, Polish, Turkish and Ukrainian in files of their own ([languages.md](languages.md)).
+Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module, German, French, Spanish, Brazilian Portuguese, Polish, Turkish, Ukrainian, simplified Chinese, Japanese and Korean in files of their own ([languages.md](languages.md)).
 This document holds the contracts between the crates, the backend and the UI. Build and test commands are in `AGENTS.md`.
 
 ## Workspace
@@ -561,9 +561,10 @@ while something moves, up to 60 s when idle or while a game runs.
 | `itch_games` | ids of the itch.io games Hex installed itself; only these can be deleted from Hex |
 
 **Awake** (`hex-app/src/awake.rs`). While a download moves, the computer does not fall asleep by itself (the screen may). Not counted: paused, failed, waiting for an answer or a closed client; no new bytes for 15 min;
-a step without bytes for more than 60 min; anything after 12 h without a break. On battery nothing is held, unless "sleep when done" was chosen, and then down to 20 %. The hold belongs to the process, so a crash ends it.
+a step without bytes for more than 60 min; a line that only waits its turn for 15 min; anything after 12 h without a break (with a plan the bytes alone count). On battery nothing is held, unless "sleep when done" was chosen, and then down to 20 %. The hold belongs to the process, so a crash ends it.
 **Sleep or shut down when done**: chosen in the system menu, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
-a running game or a sleep in between cancels it; a new download only postpones it.
+a running game or a sleep in between cancels it (a gap of 20 s between two looks counts as one, so a countdown never runs out right after waking up); a new download only postpones it.
+While Hex itself writes (saves, backup, sync, a move, its own update) it waits, for 60 min at most. A shutdown is dropped, not done, when a step without bytes has shown nothing for 60 min.
 **Finished** (`hex-app/src/dldone.rs`): gathered for 15 s (3 s in front), held while a game runs, told once: a quiet line in front, else a note of kind `done` with a system notification. Updates of a store's own need `notifyUpdates`.
 
 `route` tells the UI what will be seen: `quiet`, `clientRestart` (closed by its own exit, back in the tray), `clientClosed` (the user quits

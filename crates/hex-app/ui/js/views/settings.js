@@ -386,7 +386,7 @@ export function mountSettings(root) {
     },
 
     language: () => [
-      ...['auto', ...LANGS.map((l) => l.id)].map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), on: (state.settings.language || 'auto') === l,
+      ...['auto', ...LANGS.map((l) => l.id)].map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), lang: l === 'auto' ? null : l, on: (state.settings.language || 'auto') === l,
         run: () => { if ((state.settings.language || 'auto') !== l) patchSettings({ language: l }).then(() => location.reload()); } })),
       { key: 'note', kind: 'info', quiet: true, label: t('set.lang.note') },
     ],
