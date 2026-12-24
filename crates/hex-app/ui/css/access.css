@@ -26,7 +26,7 @@ html.hc { --dim: .92; }
 @media (forced-colors: active) { html.hc { forced-color-adjust: none; } }
 
 /* focus rings: 6 instead of 4 units in the same box, so nothing that fits around them gets cut */
-html.hc .ringable::after, html.hc .round-btn::after, html.hc .tab::after, html.hc .lseg::after, html.hc .drop::after, html.hc .stab::after,
+html.hc .ringable::after, html.hc .round-btn::after, html.hc .tab::after, html.hc .lseg::after, html.hc .drop::after, html.hc .stab::after, html.hc .stt-tab[role="tab"]::after,
 html.hc .lring, html.hc .sring, html.hc .wt-ring, html.hc .wp-ring, html.hc button.clock::after { border-width: calc(6 * var(--u)); }
 html.hc .tile .ring-in { padding: calc(6 * var(--u)); background: #fff; }
 html.hc .st-row.on, html.hc .st-row.sub.on, html.hc .stt-game.on, html.hc .tro-r.on, html.hc .gtro-r.on, html.hc .fr-row.on, html.hc .fr-toggle.on, html.hc .hist-row.on, html.hc .dsk-game.on { background: rgba(255, 255, 255, .22); }
