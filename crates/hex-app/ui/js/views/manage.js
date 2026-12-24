@@ -33,6 +33,7 @@ export function mountManage(root) {
   root.append(back, title, sub, list);
   const rl = createRows(list);
 
+  let opts = false, mainFi = 0;   // the second level, "Launch options", and the row it was opened from
   let resume = null;   // the row to return to from a screen opened here
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
   let cinfo = null;                                        // custom game: its file (null until loaded)
@@ -50,7 +51,7 @@ export function mountManage(root) {
     panels = panels.map((p) => (p === entry ? next : p));
     render();
   }
-  const leave = () => set({ overlay: null });
+  const leave = () => { if (opts) { opts = false; rl.fi = mainFi; render(true); } else set({ overlay: null }); };
   const game = () => gameById(state.manageId);
 
   async function loadInfo(g) {
@@ -106,6 +107,23 @@ export function mountManage(root) {
     openMenu(rl.el('cremove'), [{ label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }, { label: t('cg.removeNo'), run: () => {} }], { title: t('cg.removeAsk', { title: short(g.title, 36) }) });
   }
 
+  /** What Hex passes to the game when it starts it. */
+  function launchRows(g) {
+    const rows = [];
+    if (info) {
+      rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
+      if (!own(g) && (feature('windowsGames') || info.exes.length)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+      // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
+      if (info.skipArg && !info.exe) {
+        rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
+          on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
+      }
+      if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
+    } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
+    else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
+    return rows;
+  }
+
   function rowsOf(g) {
     const rows = [];
     const head = (key, label) => rows.push({ key: 'h-' + key, kind: 'head', label });
@@ -119,17 +137,8 @@ export function mountManage(root) {
     if (!g.addon) rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }));
     if (g.installed && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
       head('launch', t('mg.launch'));
-      if (info) {
-        rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
-        if (!own(g) && (feature('windowsGames') || info.exes.length)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
-        // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
-        if (info.skipArg && !info.exe) {
-          rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
-            on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
-        }
-        if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
-      } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
-      else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
+      if (own(g)) rows.push(...launchRows(g));   // only its arguments: not worth a page
+      else rows.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t('mg.optsHint'), value: info && (info.args || info.exe || info.skipLauncher) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
     }
     const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
     if (g.installed && state.display) {
@@ -173,7 +182,8 @@ export function mountManage(root) {
     const g = game();
     if (!g) return;
     sub.textContent = g.title;
-    rl.render(rowsOf(g), { scope: g.id, animate });
+    title.textContent = t(opts ? 'mg.opts' : 'mg.title');
+    rl.render(opts ? launchRows(g) : rowsOf(g), { scope: g.id + (opts ? ':opts' : ''), animate });
     if (resume) rl.focusKey(resume);   // also when late rows push it down
   }
 
@@ -182,7 +192,7 @@ export function mountManage(root) {
       const on = state.overlay === 'manage';
       root.hidden = !on;
       if (on && game()) {
-        rl.fi = 0; rl.reset();
+        rl.fi = 0; rl.reset(); opts = false;
         forgetNote();
         loadInfo(game());
         loadPanels(game());
@@ -191,7 +201,7 @@ export function mountManage(root) {
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
-    } else if (state.overlay === 'manage' && !game()) leave();
+    } else if (state.overlay === 'manage' && !game()) set({ overlay: null });
     else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();
   });
 
@@ -199,7 +209,8 @@ export function mountManage(root) {
     command(cmd) {
       resume = null;
       if (rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'back') leave();
+      else if (cmd === 'settings') set({ overlay: null });
       return true;
     },
   };
