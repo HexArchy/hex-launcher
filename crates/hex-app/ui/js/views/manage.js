@@ -21,6 +21,7 @@ import { openSaves } from './saves.js';
 import { openMods, modsLine } from './mods.js';
 import { changeGameFile, removeGame } from '../custom.js';
 import { ownRows, pinRows, forgetNote } from '../usernote.js';
+import { undoLast } from '../undo.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
 const RARE = ['verify', 'folder', 'app', 'copies', 'cut', 'pinmove'];   // behind "More..."
@@ -98,13 +99,15 @@ export function mountManage(root) {
   }
   async function editArgs(g) {
     const hint = t('lo.argsHint') + (info.exe || info.argsDirect ? '' : '  ' + t('lo.argsHintUri'));
-    const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args });
-    if (v != null) saveLaunch(g, { ...info, args: v });
+    const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args, empty: true });   // emptied: no arguments
+    if (v != null && v !== info.args) saveLaunch(g, { ...info, args: v });
   }
   function pickExe(g) {
-    if (!info.exes.length) { toast(t('lo.noExes')); return; }
-    openMenu(rl.el('exe'), [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
-      ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))], { title: t('lo.exeTitle') });
+    if (!info.exes.length && !info.exe) { toast(t('lo.noExes')); return; }
+    const files = info.exe && !info.exes.includes(info.exe) ? [info.exe, ...info.exes] : info.exes;   // a chosen one that is not found stays in the list
+    const items = [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
+      ...files.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))];
+    openMenu(rl.el('exe'), items, { title: t('lo.exeTitle'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
   const own = (g) => g.source === 'custom' || g.source === 'hydra';   // started by its own file: no other exe to pick
@@ -115,7 +118,12 @@ export function mountManage(root) {
     if (p) { await changeGameFile(g.id, p); cinfo = await api.getCustomInfo(g.id); render(); }
   }
   function removeAsk(g) {
-    openMenu(rl.el('cremove'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }], { title: t('cg.removeAsk', { title: short(g.title, 36) }) });
+    openMenu(rl.el('cremove'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }], { title: t('cg.removeAsk', { title: short(g.title, 36) }), align: 'right' });
+  }
+
+  function accountMenu() {
+    const items = steamAccountItems({ play: null });
+    openMenu(rl.el('acc'), items, { title: t('sw.title'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
   async function makeShortcut(g) {
@@ -125,7 +133,10 @@ export function mountManage(root) {
   const canCut = (g) => feature('shortcuts') && isReady(g) && !g.addon && !g.hidden && /^[\w:.!+{}-]{3,160}$/.test(g.id);
   const cutRow = (g) => ({ key: 'cut', kind: 'action', label: t('cut.row'), desc: t('cut.hint'), run: () => makeShortcut(g) });
 
+  /** Another program takes its time to show; an error takes the place of the message. */
+  const opening = (app) => toast(t('mg.opening', { app }));
   async function steamProps(g) {
+    opening(sourceApp('steam'));
     try { await api.steamProperties(g.id); } catch (e) { console.error(e); toast(t('mg.steamPropsFail')); }
   }
 
@@ -134,7 +145,7 @@ export function mountManage(root) {
     const rows = [];
     if (info) {
       rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
-      if (!own(g) && (feature('windowsGames') || info.exes.length)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+      if (!own(g) && (feature('windowsGames') || info.exes.length || info.exe)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
       // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
       if (info.skipArg && !info.exe) {
         rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
@@ -144,7 +155,6 @@ export function mountManage(root) {
         run: async () => { await patchSettings({ gogGalaxy: !state.settings.gogGalaxy }); render(); } });
       rows.push(...proton.rows());
       if (/^steam:\d+$/.test(g.id)) rows.push({ key: 'sprops', kind: 'action', mark: 'steam', label: t('mg.steamProps'), desc: t('mg.steamPropsHint'), run: () => steamProps(g) });
-      if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
     } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
     else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
     return rows;
@@ -152,11 +162,13 @@ export function mountManage(root) {
 
   /** Rare things, and what is done once: behind one row, or a row of its own when there is only one. */
   function rareRows(g) {
-    const rows = [];
+    const rows = [], toCopies = (join) => () => { resume = holder('copies'); openCopies(join); };
+    // which store's version starts: first, so that "More..." names it. Joining with another game is rarer
+    if (!g.addon && g.copies) rows.push({ key: 'copies', kind: 'nav', label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g), run: toCopies(false) });
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (g.installDir && !g.away) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
-    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', mark: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-    if (!g.addon) rows.push({ key: 'copies', kind: 'nav', ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }), run: () => { resume = holder('copies'); openCopies(!g.copies); } });
+    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', mark: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => { opening(sourceApp(g.source)); openLauncher(g.source); } });
+    if (!g.addon && !g.copies) rows.push({ key: 'copies', kind: 'nav', label: t('cp.join'), desc: t('cp.joinHint'), run: toCopies(true) });
     if (own(g) && canCut(g)) rows.push(cutRow(g));   // the others have it among the launch options
     if (!g.addon) rows.push(...pinRows(g));
     // (the demo leaves rows out by their key, and knows a game with a file of its own by this one)
@@ -176,31 +188,31 @@ export function mountManage(root) {
 
     // the game on the disk: what people come for. The first row is one that changes nothing
     const disk = [];
-    if (g.source !== 'thirdparty' && !g.system) disk.push({ key: 'saves', kind: 'nav', label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
+    if (g.source !== 'thirdparty' && !g.system) disk.push({ key: 'saves', kind: 'nav', label: t('sv.title'), run: () => { resume = 'saves'; openSaves(g.id); } });
     if (mods) disk.push({ key: 'mods', kind: 'nav', label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
     const going = moveOf(g.id);
     if (going) disk.push({ key: 'move', kind: 'nav', label: t('dl.move'), desc: t('dl.moveHint'), value: shortState(going), run: () => { resume = 'move'; openDownloads(going.id); } });
     else if (canMove(g)) disk.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => { resume = 'move'; moveMenu(g.id, rl.el('move')); } });
-    group('disk', isReady(g) ? t('mg.disk') : '', disk);
+    group('disk', '', disk);   // the first rows under the title need no heading
 
     const start = [];
     if (isReady(g) && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
       const few = own(g) ? launchRows(g) : [];
       if (few.length && few.length < 3) start.push(...few);   // only its arguments: not worth a page
-      else start.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t(own(g) ? 'mg.optsOwnHint' : 'mg.optsHint'), value: proton.own || (info && (info.args || info.exe || info.skipLauncher)) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
+      else start.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), value: proton.own || (info && (info.args || info.exe || info.skipLauncher)) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
     }
     if (g.source === 'custom') start.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
-    if (screen) start.push({ key: 'disp', kind: 'nav', label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
+    if (screen) start.push({ key: 'disp', kind: 'nav', label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
     if (g.source === 'steam' && canSwitchSteam()) {
       const cur = steamActive() || steamList()[0];
-      start.push({ key: 'acc', kind: 'action', mark: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: () => openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) });
+      start.push({ key: 'acc', kind: 'action', mark: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: accountMenu });
     }
     if (!own(g) && !start.some((r) => r.key === 'opts') && canCut(g)) start.push(cutRow(g));
     group('launch', t('mg.launch'), start);
 
     if (!g.addon) {
       group('game', t('cg.sec'), [
-        { key: 'look', kind: 'nav', label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } },
+        { key: 'look', kind: 'nav', label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : '', run: () => { resume = 'look'; openArtEdit(g.id); } },
         ...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }),
       ]);
     }
@@ -255,6 +267,7 @@ export function mountManage(root) {
       resume = null;
       if (rl.command(cmd)) return true;
       if (cmd === 'back') leave();
+      else if (cmd === 'undo') { if (state.undo) undoLast(); }
       else if (cmd === 'settings') set({ overlay: null });
       return true;
     },
