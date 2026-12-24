@@ -440,6 +440,21 @@ pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
         return None;
     }
     let title = st.game(id)?.title;
+    appid_of_title(st, id, &title)
+}
+
+/// [`details_appid`] for work after a game: the view does not matter, and nobody is asked, so no title leaves this computer.
+pub(crate) fn known_appid(app: &AppHandle, id: &str) -> Option<u32> {
+    let state = app.state::<AppState>();
+    let st = state.store.lock().ok()?;
+    if let Some(n) = id.strip_prefix("steam:") {
+        return n.parse::<u32>().ok().filter(|n| *n > 0);
+    }
+    let title = st.any_game(id).filter(|_| !hex_store::group::own_tile(id))?.title;
+    appid_of_title(st, id, &title).or_else(|| if on_steam_too(id) { crate::gamelookup::steam_appid(&cache_dir(app)?, None, &title) } else { None })
+}
+
+fn appid_of_title(st: std::sync::MutexGuard<'_, hex_store::Store>, id: &str, title: &str) -> Option<u32> {
     // The title map costs O(library), so it is rebuilt only after the library changed.
     static TITLES: std::sync::Mutex<Option<(u64, std::sync::Arc<std::collections::BTreeMap<String, u32>>)>> = std::sync::Mutex::new(None);
     let rev = st.revision();
@@ -455,7 +470,7 @@ pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
         }
     };
     drop(st);
-    appid_for(id, &title, &titles)
+    appid_for(id, title, &titles)
 }
 
 pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -470,14 +485,18 @@ pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     if let Some(a) = resolve_appid(app, id) {
         return Some(a);
     }
-    // Only these stores mostly overlap with Steam. Battle.net, Riot and own launchers keep their own pages.
-    if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox")) {
+    if !on_steam_too(id) {
         return None;
     }
     let title = game_title(app, id)?;
     let dir = cache_dir(app)?;
     let gated = crate::extras::http().map(|h| crate::extras::Gated { http: h, gate: crate::extras::gate("steam") });
     crate::gamelookup::steam_appid(&dir, gated.as_ref().map(|g| g as &dyn hex_shop::net::Http), &title)
+}
+
+/// Only these stores mostly overlap with Steam. Battle.net, Riot and own launchers keep their own pages.
+fn on_steam_too(id: &str) -> bool {
+    matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox"))
 }
 
 /// Steam's own answer about an app, as the game page keeps it.

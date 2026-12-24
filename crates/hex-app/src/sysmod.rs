@@ -454,7 +454,7 @@ pub fn recover_display(app: &AppHandle) {
         let games = display_lock().games();
         let state = app.state::<AppState>();
         for id in games {
-            let Some(game) = state.store.lock().ok().and_then(|s| s.game(&id)) else { continue };
+            let Some(game) = state.store.lock().ok().and_then(|s| s.any_game(&id)) else { continue };
             let Ok(cmd) = crate::commands::plain_cmd(&state, &game) else { continue };
             if !state.launch.seen_running(&game, &cmd) {
                 continue;
@@ -520,7 +520,8 @@ pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
                 for f in files {
                     let _ = std::fs::remove_file(f);
                 }
-                crate::media::clear_thumbs(&state.store.lock().map_err(err)?.paths().root.clone());
+                let root = state.store.lock().map_err(err)?.paths().root.clone();
+                crate::media::clear_thumbs(&root); // files go without the lock, as above
                 state.art.resume();
             }
             _ => return Err("unknown cache".to_string()),
