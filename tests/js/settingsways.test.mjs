@@ -32,7 +32,7 @@ const OLD = {
   setup: 'nav-setup',
 };
 /** Rows that are gone on purpose. */
-const GONE = new Set(['launchers/hidden']);
+const GONE = new Set(['launchers/hidden', 'root/quit', 'launchers/lib-start', 'data/nav-setup', 'setup/nav-setup']);
 
 test('every old way arrives at its row', async () => {
   const lost = [];
@@ -50,14 +50,14 @@ test('an old page alone arrives as well', async () => {
     if (page === 'root') continue;
     await open(page);
     const to = arrive(page);
-    assert.equal(title(), t(to.page ? 'set.cat.' + to.page : 'top.menu'), page);
+    assert.equal(title(), to.page === 'root' ? t('set.title') : t('set.cat.' + to.page), page);
     if (to.key) assert.equal(focused(), to.key, page);
   }
 });
 
 test('the list of ways has no circle and leads to pages with a name', () => {
   const { ru, en } = i18nTables();
-  for (const [from, [page]] of Object.entries(MOVED)) assert.ok(page === 'root' || (ru['set.cat.' + page] && en['set.cat.' + page]), from);
+  for (const [from, [page]] of Object.entries(MOVED)) assert.ok(['root', 'menu'].includes(page) || (ru['set.cat.' + page] && en['set.cat.' + page]), from);
   for (const page of Object.keys(PARENT)) assert.ok(!MOVED[page], page + ' moved and is still a page');
   assert.equal(wayTo('mcplog').split(', ').at(-1), t('set.cat.mcplog'));
 });

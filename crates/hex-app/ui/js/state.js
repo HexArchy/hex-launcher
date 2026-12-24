@@ -105,7 +105,6 @@ export const state = {
   steamAcc: null,      // steam_accounts / steam-accounts-changed (accounts Steam remembers on this PC)
   steamVer: 0,         // bumped when the signed-in Steam account changed: owners on game pages are asked again
   steamBusy: false,    // a Steam switch is running
-  wizardFrom: null,    // 'settings': Back on the first step returns to the settings page it was opened from
   wizardBack: false,   // the wizard's Back does something now (the hint bar)
   wizardStart: null,   // the wizard step to open first (#wizard/friends)
   addons: [],          // addons_list (js/addons.js)

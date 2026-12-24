@@ -48,7 +48,6 @@ export function mountWizard(root) {
   let bySofa = false, sofaFull = true;           // a first start done with a gamepad ends with one switch: full screen
   let lastSig = '';
 
-  let fromSettings = false;
   let mode = 'all';                              // first | more | all, see the top of the file
   const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
   const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, ...(onlyOne() && step !== 'launchers' ? [] : ['launchers']), 'prepare'] : mode === 'more' ? ['accounts', 'friends'] : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
@@ -68,7 +67,7 @@ export function mountWizard(root) {
   };
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
   const toMenu = () => set({ overlay: 'settings', settingsPage: 'offer' });   // the focus is on its row again
-  const prev = () => { if (idx() > 0) go(order[idx() - 1]); else if (mode === 'more') toMenu(); else if (canBack()) set(fromSettings ? { overlay: 'settings', settingsPage: 'setup' } : { overlay: null }); };
+  const prev = () => { if (idx() > 0) go(order[idx() - 1]); else if (mode === 'more') toMenu(); else if (canBack()) set({ overlay: null }); };
   const canBack = () => step !== 'prepare' && (idx() > 0 || mode === 'more' || isOnboarded());   // the very first screen and the last one have nowhere to go back to
   const comp = () => state.components[AI] || null;
 
@@ -499,7 +498,6 @@ export function mountWizard(root) {
     draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.winPicked = false; draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false; hereSig = ''; bySofa = false; sofaFull = true;
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
-    fromSettings = state.wizardFrom === 'settings'; state.wizardFrom = null;
     playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0; seen.clear();
     fd.init = false; fd.seen = false; fd.off = new Set();
     const first = state.wizardStart;
@@ -541,7 +539,7 @@ export function mountWizard(root) {
       } else if (cmd === 'accept') { const el = row[fc]; if (el) el.click(); return true; }
       else if (cmd === 'back') {
         if (!canBack()) return true;
-        if (idx() > 0 || mode === 'more') prev(); else set(fromSettings ? { overlay: 'settings', settingsPage: 'setup' } : { overlay: null });
+        if (idx() > 0 || mode === 'more') prev(); else set({ overlay: null });
         return true;
       }
       paint();
