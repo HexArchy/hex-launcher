@@ -4,8 +4,8 @@ An add-on is a small package that adds one thing to Hex Launcher: a row on Home,
 games for the library, a colour theme, or a few settings. Add-ons are built to be shared: an author signs them, puts them on any web
 page, and Hex offers the next version to everybody who has them.
 
-Quiet by design: the user sees them in **Settings > Connections and add-ons > Add-ons** (Дополнения) as one row each, with its picture and a switch. The page of an
-add-on says what it does, who made it and what it may do. There is no promotion inside the launcher.
+Quiet by design: the user sees them in **Settings > Connections and add-ons > Add-ons** (Дополнения) as one row each, with its picture and whether it is on. The row opens the page of the
+add-on, which has the switch and says what it does, who made it and what it may do. There is no promotion inside the launcher.
 
 ## Contents
 
