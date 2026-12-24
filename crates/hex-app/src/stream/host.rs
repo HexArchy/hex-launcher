@@ -17,6 +17,10 @@ use tauri::{AppHandle, Manager};
 type CmdResult<T> = Result<T, String>;
 
 pub const FLAG_PLAY: &str = "--play=";
+/// A start Hex made itself, after an update. It hands on what it was started with, and a game asked for back then has been played long ago.
+pub const FLAG_AGAIN: &str = "--again";
+/// The same for a restart in place, which cannot change the arguments.
+const ENV_AGAIN: &str = "HEX_AGAIN";
 /// More would be a second library, and the list has to fit on a command line for the administrator step.
 pub const MAX_GAMES: usize = 40;
 const MAX_TITLE: usize = 80;
@@ -50,6 +54,27 @@ static PENDING: Mutex<Option<String>> = Mutex::new(None);
 /// A game waits for the page.
 pub fn waiting() -> bool {
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
+/// This process has just begun.
+pub fn ask_at_start(args: &[String]) {
+    let again = std::env::var_os(ENV_AGAIN).is_some();
+    // not for what is started from here
+    std::env::remove_var(ENV_AGAIN);
+    if let Some(id) = first_wanted(args, again) {
+        ask(&[String::new(), format!("{FLAG_PLAY}{id}")]);
+    }
+}
+
+fn first_wanted(args: &[String], again: bool) -> Option<String> {
+    wanted(args).filter(|_| !again && !vibepollo::has_flag(args, FLAG_AGAIN))
+}
+
+/// Call before `AppHandle::restart`. A game that still waits (for the PIN) goes with it.
+pub fn before_restart() {
+    if !waiting() {
+        std::env::set_var(ENV_AGAIN, "1");
+    }
 }
 
 pub fn ask(args: &[String]) {
@@ -289,6 +314,11 @@ mod tests {
         assert_eq!(a(&["hex", "--big-screen", "--play=steam:570"]).as_deref(), Some("steam:570"));
         assert_eq!(a(&["--play=steam:570"]), None, "the program's own name");
         assert_eq!(a(&["hex", "--play=../../x"]), None);
+        // the installer of an update and a restart in place hand on what the old process was started with
+        let first = |s: &[&str], again| first_wanted(&s.iter().map(|x| x.to_string()).collect::<Vec<_>>(), again);
+        assert_eq!(first(&["hex", "--play=steam:570"], false).as_deref(), Some("steam:570"));
+        assert_eq!(first(&["hex", "--play=steam:570"], true), None);
+        assert_eq!(first(&["hex", "--play=steam:570", FLAG_AGAIN], false), None);
         let want = vec![Entry { id: "steam:1".into(), title: "Ведьмак".into(), cover: Some("C:\\a.png".into()) }];
         assert_eq!(unpack(&pack(&want).unwrap()).unwrap(), want);
         assert!(unpack("%%%").is_err());

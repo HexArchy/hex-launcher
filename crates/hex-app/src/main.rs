@@ -357,7 +357,7 @@ fn main() {
     if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
         vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    stream::host::ask(&args);
+    stream::host::ask_at_start(&args);
     // diag::init() runs in `setup` because a second start is stopped by the single-instance plugin before that and must not rotate the log.
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {

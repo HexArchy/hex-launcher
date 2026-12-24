@@ -674,6 +674,7 @@ pub async fn profile_switch(app: AppHandle, id: String, pin: Option<String>) -> 
     })
     .await
     .map_err(err)??;
+    crate::stream::host::before_restart();
     app.restart();
 }
 
