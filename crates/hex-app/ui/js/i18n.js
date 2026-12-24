@@ -47,7 +47,6 @@ const ru = {
   'home.games': 'Игры', 'tile.library': 'Библиотека', 'home.libraryTitle': 'Библиотека игр', 'home.libLine': '{n} {w} · открыть библиотеку',
   'home.openApp': 'Открыть {app}', 'home.more': 'Подробнее',
   'home.empty': 'Игры пока не найдены', 'home.emptyHint': 'Игры лаунчеров этого компьютера появляются здесь сами. Если лаунчера ещё нет, Hex поможет его установить',
- 
   'play.quit': 'Выйти из игры', 'quit.ask': 'Игра не закрывается. Закрыть принудительно?', 'quit.force': 'Закрыть принудительно',
   'toast.quitNothing': 'Похоже, игра уже закрыта', 'toast.quitFail': 'Не удалось закрыть игру', 'toast.quitStill': 'Игра всё ещё работает',
   'fmt.unknown': 'Неизвестно', 'size.approx': '≈ {s}',
@@ -60,7 +59,7 @@ const ru = {
   'det.mute': 'Включить звук', 'det.unmute': 'Выключить звук', 'det.volume': 'Громкость', 'det.close': 'Закрыть', 'det.play': 'Воспроизвести', 'det.pause': 'Пауза', 'det.openInBrowser': 'Открыть в браузере', 'det.noPlay': 'Встроенный плеер не смог воспроизвести этот трейлер.',
   'det.hint': 'Вниз: подробности',
   // play
-  'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась', 
+  'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась',
   'launch.why.launcher': 'Лаунчер этой игры не установлен', 'launch.why.file': 'Файл игры не найден: диск отключён или игру удалили', 'launch.why.denied': 'Windows не разрешила запуск',
   'stage.back': 'В лаунчер', 'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
   'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam',
@@ -138,9 +137,9 @@ const ru = {
   'set.p.retry': 'Повторить',
   'set.p.removeHint': 'Нажмите, чтобы удалить с компьютера', 'set.p.net': 'Нейросеть для фонов', 'set.p.netGet': 'Скачать {mb} МБ', 'set.p.cancelHint': 'Нажмите, чтобы отменить', 'set.p.themeHint': 'Оттенок фона и окон',
   'set.lang.auto': 'Как в Windows', 'set.lang.note': 'Интерфейс перезагрузится после выбора.',
-  'set.w.fullscreen': 'Во весь экран', 'set.w.fullscreenHint': 'F11 переключает в любой момент, выбор запоминается',
-  'set.w.autostart': 'Запускать вместе с Windows', 'set.w.autostartHint': 'Hex Launcher откроется после входа в систему',
-  'set.w.motion': 'Меньше движения', 'set.w.motionHint': 'Убирает скольжение, увеличение и движение фона; остаются короткие появления',
+  'set.w.fullscreen': 'Во весь экран',
+  'set.w.autostart': 'Запускать вместе с Windows',
+  'set.w.motion': 'Меньше движения',
   'set.lib.rescan': 'Обновлять библиотеку при запуске', 'set.lib.hidden': 'Показывать скрытые игры',
   'set.lib.scanning': 'Сканирую...',
   'set.setup.run': 'Пройти настройку заново', 'set.setup.hint': 'Язык, лаунчеры, картинки и окно. Игры и данные не удаляются',
@@ -300,9 +299,9 @@ const ru = {
   'osk.title': 'Экранная клавиатура', 'osk.space': 'Пробел', 'osk.done': 'Готово', 'osk.bksp': 'Стереть', 'osk.shift': 'Заглавная', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
   'osk.ime': 'Иероглифы и хангыль: с обычной клавиатуры или с телефона («Подключения и дополнения», «Телефон»).',
   'osk.hType': 'Ввод', 'osk.hDel': 'Стереть', 'osk.hSpace': 'Пробел', 'osk.hMode': 'Знаки', 'osk.hDone': 'Готово', 'osk.hClose': 'Отмена',
-  'set.w.scale': 'Размер интерфейса', 'set.w.scaleHint': 'Крупнее или мельче все надписи и плитки', 'set.w.scaleStd': 'Обычный',
+  'set.w.scale': 'Размер интерфейса', 'set.w.scaleStd': 'Обычный',
   'set.w.text': 'Размер текста', 'set.w.textHint': 'Крупнее только надписи, плитки остаются прежними', 'set.w.text.standard': 'Обычный', 'set.w.text.large': 'Крупный', 'set.w.text.largest': 'Самый крупный',
-  'set.w.contrast': 'Более чёткий текст', 'set.w.contrastHint': 'Ярче второстепенный текст, плотнее фон под надписями, заметнее рамка выбора', 'set.w.contrast.on': 'Включён', 'set.w.contrast.off': 'Выключен',
+  'set.w.contrast': 'Более чёткий текст', 'set.w.contrast.on': 'Включён', 'set.w.contrast.off': 'Выключен',
   'store.targetCustom': 'Своя цена…', 'store.priceTitle': 'Ждать цену не выше', 'store.priceHint': 'Число в {cur}. Скажу, когда цена упадёт до неё или ниже.', 'store.priceOk': 'Поставить цель', 'store.priceBad': 'Нужна цена цифрами',
   'store.histOne': 'Hex следит за ценой с {date}: сравнивать пока не с чем', 'store.histGoal': 'Ваша цель: {price}', 'store.histSpan': 'Hex видел: {from} – {to}',
   'store.usualPrice': 'Обычная цена', 'store.left': 'осталось {n}\u00A0{u}', 'store.ownedIn': 'Уже есть в {store}', 'store.takeFree': 'Забрать бесплатно ↗',
@@ -451,13 +450,10 @@ const ru = {
   'tro.loadFail': 'Не удалось загрузить трофеи', 'toast.trophy': 'Трофей: {n}', 'toast.trophies': 'Новых трофеев: {n}. {g}', 'tro.more': 'и ещё {n}',
   'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
   // optional data settings
- 
- 
   'set.x.ach': 'Достижения и друзья Steam', 'set.x.achHint': 'Работает и с закрытым профилем, если вы вошли в Steam',
   'set.x.profile': 'Профиль Steam', 'set.x.profileHint': 'Ссылка или ID. Пусто: аккаунт Steam на этом ПК', 'set.x.profileAsk': 'Профиль Steam',
   'set.x.profileAskHint': 'Ссылка вида steamcommunity.com/id/имя или длинный ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Аккаунт Steam на ПК',
   'set.x.keyAsk': 'Ключ Steam Web API', 'set.x.keyAskHint': '32 символа, берётся на странице steamcommunity.com/dev/apikey', 'set.x.keySet': 'Задан', 'set.x.keyNone': 'Не задан',
- 
   'set.x.keyClear': 'Удалить ключ', 'set.x.keyBad': 'Это не похоже на ключ Steam Web API', 'set.x.profileClear': 'Сбросить профиль',
   'set.x.hltb': 'Время прохождения игр', 'set.x.hltbHint': 'С сайта HowLongToBeat: на этот неофициальный сайт уходят названия ваших игр',
   // friends (panel, wizard step, settings page)
@@ -655,7 +651,6 @@ const en = {
   'home.games': 'Games', 'tile.library': 'Library', 'home.libraryTitle': 'Game Library', 'home.libLine': '{n} {w} · open the library',
   'home.openApp': 'Open {app}', 'home.more': 'More',
   'home.empty': 'No games found yet', 'home.emptyHint': 'Games from the launchers on this computer show up here by themselves. If there is no launcher yet, Hex helps you install one',
- 
   'play.quit': 'Quit game', 'quit.ask': 'The game is not closing. Force close it?', 'quit.force': 'Force close',
   'toast.quitNothing': 'The game seems to be closed already', 'toast.quitFail': 'Could not close the game', 'toast.quitStill': 'The game is still running',
   'fmt.unknown': 'Unknown', 'size.approx': '≈ {s}',
@@ -667,7 +662,7 @@ const en = {
   'det.positive': '{p}% positive', 'det.total': '{n} in total', 'det.hours': '{h} h played', 'det.up': 'Recommended', 'det.down': 'Not recommended',
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.volume': 'Volume', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.',
   'det.hint': 'Down: details',
-  'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start', 
+  'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start',
   'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
   'stage.back': 'Back to launcher', 'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
   'stage.preGame': 'Press Play in the game\'s launcher', 'stage.preSteam': 'Confirm the launch in Steam\'s window',
@@ -740,9 +735,9 @@ const en = {
   'set.p.retry': 'Try again',
   'set.p.removeHint': 'Select to delete it from this computer', 'set.p.net': 'Neural network for backgrounds', 'set.p.netGet': 'Download {mb} MB', 'set.p.cancelHint': 'Select to cancel', 'set.p.themeHint': 'Shade of the background and windows',
   'set.lang.auto': 'Same as Windows', 'set.lang.note': 'The interface reloads after you choose.',
-  'set.w.fullscreen': 'Full screen', 'set.w.fullscreenHint': 'F11 switches at any time, the choice is remembered',
-  'set.w.autostart': 'Start with Windows', 'set.w.autostartHint': 'Hex Launcher opens after you sign in',
-  'set.w.motion': 'Reduce motion', 'set.w.motionHint': 'Removes sliding, scaling and background movement; only short fades stay',
+  'set.w.fullscreen': 'Full screen',
+  'set.w.autostart': 'Start with Windows',
+  'set.w.motion': 'Reduce motion',
   'set.lib.rescan': 'Rescan library on start', 'set.lib.hidden': 'Show hidden games',
   'set.lib.scanning': 'Scanning...',
   'set.setup.run': 'Run the setup again', 'set.setup.hint': 'Language, launchers, pictures and window. Games and data are kept',
@@ -899,9 +894,9 @@ const en = {
   'osk.title': 'On-screen keyboard', 'osk.space': 'Space', 'osk.done': 'Done', 'osk.bksp': 'Backspace', 'osk.shift': 'Capital', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
   'osk.ime': 'For the characters of your language use a keyboard, or your phone (Connections and add-ons, Phone).',
   'osk.hType': 'Type', 'osk.hDel': 'Delete', 'osk.hSpace': 'Space', 'osk.hMode': 'Symbols', 'osk.hDone': 'Done', 'osk.hClose': 'Cancel',
-  'set.w.scale': 'Interface size', 'set.w.scaleHint': 'Makes all text and tiles larger or smaller', 'set.w.scaleStd': 'Standard',
+  'set.w.scale': 'Interface size', 'set.w.scaleStd': 'Standard',
   'set.w.text': 'Text size', 'set.w.textHint': 'Makes only the text larger, tiles keep their size', 'set.w.text.standard': 'Standard', 'set.w.text.large': 'Large', 'set.w.text.largest': 'Largest',
-  'set.w.contrast': 'Clearer text', 'set.w.contrastHint': 'Brighter secondary text, a denser backdrop behind text, a clearer focus ring', 'set.w.contrast.on': 'On', 'set.w.contrast.off': 'Off',
+  'set.w.contrast': 'Clearer text', 'set.w.contrast.on': 'On', 'set.w.contrast.off': 'Off',
   'store.targetCustom': 'Custom price…', 'store.priceTitle': 'Wait for a price of', 'store.priceHint': 'A number in {cur}. I will tell you when the price drops to it or below.', 'store.priceOk': 'Set target', 'store.priceBad': 'Enter the price as a number',
   'store.histOne': 'Hex has watched this price since {date}: nothing to compare with yet', 'store.histGoal': 'Your target: {price}', 'store.histSpan': 'Seen by Hex: {from} – {to}',
   'store.usualPrice': 'The usual price', 'store.left': '{n} {u} left', 'store.ownedIn': 'Already on {store}', 'store.takeFree': 'Get it free ↗',
@@ -1050,13 +1045,10 @@ const en = {
   'tro.loadFail': 'Could not load the trophies', 'toast.trophy': 'Trophy: {n}', 'toast.trophies': 'New trophies: {n}. {g}', 'tro.more': 'and {n} more',
   'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
   // optional data settings
- 
- 
   'set.x.ach': 'Steam achievements and friends', 'set.x.achHint': 'Works with a closed profile too when you are signed in to Steam',
   'set.x.profile': 'Steam profile', 'set.x.profileHint': 'A link or ID. Empty: the Steam account on this PC', 'set.x.profileAsk': 'Steam profile',
   'set.x.profileAskHint': 'A link like steamcommunity.com/id/name or the long ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Steam account on this PC',
   'set.x.keyAsk': 'Steam Web API key', 'set.x.keyAskHint': '32 characters, from steamcommunity.com/dev/apikey', 'set.x.keySet': 'Set', 'set.x.keyNone': 'Not set',
- 
   'set.x.keyClear': 'Remove the key', 'set.x.keyBad': 'That does not look like a Steam Web API key', 'set.x.profileClear': 'Reset the profile',
   'set.x.hltb': 'Time to beat', 'set.x.hltbHint': 'From HowLongToBeat: the names of your games are sent to this unofficial site',
   // friends (panel, wizard step, settings page)

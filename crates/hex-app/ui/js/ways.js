@@ -9,6 +9,7 @@ export const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', si
 /** What moved: 'page' or 'page/row' -> [page, row]. The page `root` is the menu. */
 export const MOVED = {
   library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'], extras: ['accounts', 'ach'],
+  'window/scale': ['screen', 'scale'], 'window/text': ['screen', 'text'], 'window/contrast': ['screen', 'contrast'], 'window/motion': ['screen', 'motion'], 'window/read': ['screen', 'read'], 'window/edges': ['screen', 'edges'],
 };
 
 /** Where a link leads today, also one that was made for an older order: { page, key }. */

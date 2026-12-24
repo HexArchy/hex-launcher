@@ -58,12 +58,12 @@ test('names and words exist in Russian and English', () => {
 const found = (q) => findSettings(q).map((x) => x.page + '/' + x.key);
 
 test('the words people type lead to the setting', () => {
-  assert.deepEqual(found('шрифт'), ['window/text']);
-  assert.deepEqual(found('font'), ['window/text']);
+  assert.deepEqual(found('шрифт'), ['screen/text']);
+  assert.deepEqual(found('font'), ['screen/text']);
   assert.ok(found('мышь').includes('gamepad/mouse'));
-  assert.ok(found('Размер т').includes('window/text'), 'a word that is not finished');
+  assert.ok(found('Размер т').includes('screen/text'), 'a word that is not finished');
   assert.equal(found('автозапуск')[0], 'window/auto');
-  assert.equal(found('overscan')[0], 'window/edges');
+  assert.equal(found('overscan')[0], 'screen/edges');
   assert.ok(findSettings('экран').length <= 5);
 });
 
@@ -87,9 +87,9 @@ test('what this system or a child profile does not have is not found', async () 
   assert.deepEqual(found('автозапуск'), []);
   assert.deepEqual(found('цены'), []);
   assert.deepEqual(found('трофеи'), []);
-  assert.deepEqual(found('шрифт'), ['window/text']);
+  assert.deepEqual(found('шрифт'), ['screen/text']);
   const rows = (await rowsOf('window')).map((r) => r.key);
-  assert.deepEqual(rows, ['fs', 'start', 'scale', 'edges', 'text', 'contrast', 'read', 'motion']);
+  assert.deepEqual(rows, ['fs', 'start']);
   api.familyState = ask;
   state.family = family;
 });
@@ -100,8 +100,8 @@ test('links to a page that was dissolved lead to its rows', async () => {
   assert.equal(findSettings('howlongtobeat')[0].page, 'launchers');
 });
 
-test('window and start is no longer than it was', async () => {
-  assert.ok((await rowsOf('window')).length <= 11);
+test('screen and text, window and start: at most seven rows a page', async () => {
+  for (const page of ['screen', 'window']) assert.ok((await rowsOf(page)).length <= 7, page);
 });
 
 test('messages come first and are read once they are seen, but stay marked until the page is left', async () => {

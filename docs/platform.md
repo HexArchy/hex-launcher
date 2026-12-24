@@ -292,7 +292,7 @@ Nothing of this was seen on a real device. Please write down what happens at eac
 9. Leave Hex on Home, sleep for ten minutes, wake. Do the buttons work at once? Does the Store load within a minute?
 10. On Home take the memory card out: its games show "Drive offline" soon after. Put it in: they come back (perhaps after Steam has seen the card).
 11. On battery leave Hex on Home for half an hour with the performance overlay at level 2: note the watts, and those of Steam's own home for comparison.
-12. Dock it to a television: is the text too large there? Settings > Window and startup changes it.
+12. Dock it to a television: is the text too large there? Settings, "Screen and text" changes it.
 
 ## Packaging and updates
 

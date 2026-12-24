@@ -27,7 +27,7 @@ const TASKS = `
 выключить лаунчер ~> root/nav-launchers
 подключить геймпад ~> root/nav-gamepad
 ограничить ребёнка -> root/nav-profiles
-крупный текст -> window/text
+крупный текст -> screen/text
 скрытые игры -> place/hidden
 сохранения cyberpunk -> cyberpunk/saves
 обложка elden ring -> elden/look
@@ -43,18 +43,18 @@ const TASKS = `
 где скриншоты -> place/media
 `;
 const RU = `
-шрифт -> window/text
-мелкий шрифт -> window/text
-увеличить буквы -> window/text
-масштаб -> window/scale
-контраст -> window/contrast
-анимация -> window/motion
+шрифт -> screen/text
+мелкий шрифт -> screen/text
+увеличить буквы -> screen/text
+масштаб -> screen/scale
+контраст -> screen/contrast
+анимация -> screen/motion
 автозапуск -> window/auto
 трей -> window/tray
 полный экран ~> window/fs
 монитор ~> window/screen
-телевизор обрезает края -> window/edges
-экранный диктор -> window/read
+телевизор обрезает края -> screen/edges
+экранный диктор -> screen/read
 тёмная тема -> pictures/theme
 обои -> pictures/wall
 сменить фон ~> pictures/wall
@@ -128,16 +128,16 @@ cyberpunk достижения -> cyberpunk/trophies
 pder ~> gamepad/sounds
 `;
 const EN = `
-font -> window/text
-larger text -> window/text
+font -> screen/text
+larger text -> screen/text
 fullscreen -> window/fs
 picture quality ~> pictures/ai
 neural network ~> pictures/ai
 steam key ~> accounts/steam-key
 autostart -> window/auto
 start with windows ~> window/auto
-overscan -> window/edges
-narrator -> window/read
+overscan -> screen/edges
+narrator -> screen/read
 dark theme -> pictures/theme
 wallpaper -> pictures/wall
 screensaver ~> pictures/idle
@@ -251,7 +251,7 @@ test('a child finds what it may open', () => {
     assert.ok(!findSettings(q).some((r) => r.page.startsWith('game:') || (r.page === 'root' && !['nav-profiles', 'nav-window', 'quit', 'nav-notifications', 'nav-gamepad'].includes(r.key))
       || (r.page === 'place' && !['whatplay', 'stats', 'media', 'installed', 'owned', 'favorites', 'hidden', 'sleep', 'shutdown', 'restart', 'volume', 'output'].includes(r.key))), q + ': ' + ids(q));
   assert.equal(ids('статистика')[0], 'place/stats');
-  assert.equal(ids('шрифт')[0], 'window/text');
+  assert.equal(ids('шрифт')[0], 'screen/text');
   state.family = family;
 });
 

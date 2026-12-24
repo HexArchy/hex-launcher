@@ -85,7 +85,7 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
 /** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here is a row of the page "links". */
 const SECTIONS = [
   ['games', ['launchers', 'accounts', 'shop', 'friends']],
-  ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
+  ['look', ['home', 'pictures', 'screen', 'language', 'window', 'gamepad']],
   ['app', ['profiles', 'links', 'data', 'update', 'quit', 'sandbox', 'about']],
 ];
 const LISTED = new Set(SECTIONS.flatMap(([, ids]) => ids));
@@ -241,6 +241,7 @@ export function mountSettings(root) {
       { key: 'nav-home', kind: 'nav', desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
+      nav('screen', 'set.cat.screen', 'set.cat.screenHint'),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
       nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint'),
       ...(streamUsed() ? [nav('stream', 'set.cat.stream', 'set.cat.streamHint')] : []),
@@ -396,25 +397,27 @@ export function mountSettings(root) {
       { key: 'note', kind: 'info', quiet: true, label: t('set.lang.note') },
     ],
 
+    screen: () => [
+      { key: 'scale', kind: 'action', chev: true, value: (state.settings.uiScale || 100) + '%',
+        run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
+      { key: 'text', kind: 'action', chev: true, desc: t('set.w.textHint'), value: wordOf('set.w.text.', state.settings.textSize || 'auto'),
+        run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ check: (state.settings.textSize || 'auto') === x, label: wordOf('set.w.text.', x), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
+      { key: 'contrast', kind: 'action', chev: true, value: wordOf('set.w.contrast.', state.settings.contrast || 'auto'),
+        run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ check: (state.settings.contrast || 'auto') === x, label: wordOf('set.w.contrast.', x), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
+      { key: 'motion', kind: 'toggle', on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
+      { key: 'read', kind: 'toggle', desc: t('set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
+      { key: 'edges', kind: 'nav', desc: t('set.w.edgesHint'), value: edgeText(state.settings.screenEdges), run: () => openEdges({ page: 'screen', key: 'edges' }) },
+    ],
+
     window: () => [
-      { key: 'fs', kind: 'toggle', desc: t('set.w.fullscreenHint'), on: !!state.fullscreen, run: () => toggleFullscreen() },
-      { key: 'screen', kind: 'action', chev: true, desc: t('set.w.whereHint'), value: whereText(), run: whereMenu },
-      { key: 'auto', kind: 'toggle', desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
+      { key: 'fs', kind: 'toggle', on: !!state.fullscreen, run: () => toggleFullscreen() },
+      { key: 'screen', kind: 'action', chev: true, desc: state.settings.fullScreenOn ? t('set.w.whereHint') : '', value: whereText(), run: whereMenu },
+      { key: 'auto', kind: 'toggle', on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
       // the two ways to come up exclude each other, so they are one choice
       { key: 'start', kind: 'action', chev: true, desc: t('set.w.startHint'), value: t('set.w.start.' + startMode()),
         run: () => openMenu(rl.el('start'), [...['same', 'big', ...(isChild() ? [] : ['mini'])].map((x) => ({ label: t('set.w.start.' + x), check: startMode() === x, run: () => patchSettings({ bigScreen: x === 'big', ...(isChild() ? {} : { startMinimized: x === 'mini' }) }) })),
           ...(feature('padWatch') && !isChild() ? [{ label: t('set.w.bigPad'), sep: true, check: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : [])], { title: t('set.w.start') }) },
       { key: 'tray', kind: 'toggle', desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) },
-      { key: 'h-screen', kind: 'head', label: t('set.w.screen') },
-      { key: 'scale', kind: 'action', chev: true, desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
-        run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
-      { key: 'edges', kind: 'nav', desc: t('set.w.edgesHint'), value: edgeText(state.settings.screenEdges), run: () => openEdges({ page: 'window', key: 'edges' }) },
-      { key: 'text', kind: 'action', chev: true, desc: t('set.w.textHint'), value: wordOf('set.w.text.', state.settings.textSize || 'auto'),
-        run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ check: (state.settings.textSize || 'auto') === x, label: wordOf('set.w.text.', x), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
-      { key: 'contrast', kind: 'action', chev: true, desc: t('set.w.contrastHint'), value: wordOf('set.w.contrast.', state.settings.contrast || 'auto'),
-        run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ check: (state.settings.contrast || 'auto') === x, label: wordOf('set.w.contrast.', x), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
-      { key: 'read', kind: 'toggle', desc: t('set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
-      { key: 'motion', kind: 'toggle', desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
     ],
 
     gamepad: () => {

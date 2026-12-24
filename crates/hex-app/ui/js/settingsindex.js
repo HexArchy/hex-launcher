@@ -33,7 +33,8 @@ export const ROWS = {
     'nav-home': ['set.cat.home'],
     'nav-pictures': ['set.cat.pictures'],
     'nav-language': ['set.cat.language'],
-    'nav-window': ['set.cat.window'],
+    'nav-screen': ['set.cat.screen'],
+    'nav-window': ['set.cat.window', () => feature('windowed') || feature('tray')],
     'nav-gamepad': ['set.cat.gamepad'],
     'nav-profiles': ['set.cat.profiles'],
     'nav-data': ['set.cat.data'],
@@ -81,12 +82,14 @@ export const ROWS = {
     auto: ['set.w.autostart', () => feature('windowed')],
     start: ['set.w.start', () => feature('windowed')],
     tray: ['set.w.tray', () => feature('tray')],
+  },
+  screen: {
     scale: ['set.w.scale'],
-    edges: ['set.w.edges'],
     text: ['set.w.text'],
     contrast: ['set.w.contrast'],
-    read: ['set.w.read'],
     motion: ['set.w.motion'],
+    read: ['set.w.read'],
+    edges: ['set.w.edges'],
   },
   gamepad: {
     try: ['ctl.try'],
@@ -116,7 +119,7 @@ export const ROWS = {
   },
 };
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
-const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
+const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-screen', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
 const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'screen'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
 const childKeeps = (page, key) => (page === 'root' ? CHILD_KEEPS.has(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
 

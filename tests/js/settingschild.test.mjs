@@ -18,7 +18,7 @@ const SAW = {
 /** Entries of the menu that are no page of the settings. */
 const SCREENS = ['nav-whatplay', 'nav-stats', 'quit'];
 /** Pages that were cut out of one of the pages above, so their entry is new and their rows are not. */
-const CUT_OUT = [];
+const CUT_OUT = ['screen'];
 
 test('the menu of a child has the entries it had', async () => {
   await open(null);
