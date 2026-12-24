@@ -22,7 +22,6 @@ import { createDetails, storeLang } from './details.js';
 import { reveal } from '../nav.js';
 import { unitPx } from '../scale.js';
 
-const TYPE_KEY = { key: 'store.typeKey', gift: 'store.typeGift', official: 'store.typeOfficial' };
 const PROVIDER = { steam: 'Steam', gog: 'GOG', epic: 'Epic Games Store', plati: 'plati.ru' };
 
 export function mountStorePage(root) {
@@ -69,7 +68,7 @@ export function mountStorePage(root) {
   /** One offer: who sells it, one quiet line for a seller of keys, the price. */
   function offerRow(o) {
     const bits = [], region = accountRegion();
-    if (o.provider === 'plati') bits.push(PROVIDER.plati, t(TYPE_KEY[o.type] || 'store.typeKey'));
+    if (o.provider === 'plati') bits.push(PROVIDER.plati, t(o.type === 'gift' ? 'store.typeGift' : 'store.typeKey'));
     if (o.seller) bits.push(t('store.sellerGood', { p: Math.round(o.seller.goodShare * 100) }));
     // the region matters only when it is not known to fit
     if (o.provider === 'plati' && !(o.regions || []).includes(region)) bits.push((o.regions || []).length ? t('store.regionsOf', { r: o.regions.slice(0, 3).join(', ') }) : t('store.regionUnknown'));
@@ -286,7 +285,7 @@ export function mountStorePage(root) {
   let fresh = false;
   function settleFirst() {
     if (!rows.length && main.hidden && more.hidden) return;
-    const wished = !gift && page && page.inWishlist && rows.length;
+    const wished = !gift && !isOwned() && page && page.inWishlist && rows.length;
     f = !main.hidden && !wished ? -1 : rows.length ? 0 : !more.hidden ? -2 : 0;
     paintFocus(false);
   }

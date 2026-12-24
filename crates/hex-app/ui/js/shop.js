@@ -129,6 +129,7 @@ export async function openExternal(url) {
 /** Add to or remove from the wishlist. Returns the new on/off state. Removing can be undone: the game comes back with its `target` (Money),
  *  then `onback(target)` tells the screen. */
 export async function toggleWish(key, title, on, { target = null, onback = null } = {}) {
+  target = target || (((state.store && state.store.wishlist) || []).find((w) => w.key === key) || {}).target || null;   // a tile of the deals or the catalogue does not know it
   try {
     if (on) { await api.shopWishlistRemove(key); offerUndo(t('store.wishRemoved'), { run: () => wishBack(key, title, target, onback) }); }
     else { await api.shopWishlistAdd(key, title); toast(t('store.wishAdded')); }
