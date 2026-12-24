@@ -284,6 +284,10 @@ mod tests {
         "signin_share_skip",
         "get_extras_settings",
         "set_extras_settings",
+        // how games run: numbers for a grown-up
+        "frames_view",
+        "frames_set",
+        "frames_last",
         // the key of a person
         "retro_account",
         "set_retro_account",

@@ -117,6 +117,7 @@ impl LaunchSink for Sink {
             crate::sysmod::after_game(&event.id);
         }
         crate::haptics::on_game_state(&event.id, event.state);
+        crate::frames::on_game_state(&self.app, &event.id, event.state);
         crate::phone::on_game_state(&event.id, event.state);
         match event.state {
             hex_core::GameRunState::Launching => crate::family::game_begun(),

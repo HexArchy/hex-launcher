@@ -120,6 +120,7 @@ export function bindPhone() {
   });
   onPhone('step', onStep);
   onPhone('text', onText);
+  document.addEventListener('visibilitychange', report);   // a hidden page looks once a second at best
   onPhone('play', (id) => { if (gameById(id)) play(id); });
   // a phone may have come back before this page was ready
   setTimeout(() => { if (feature('phone') && !isChild()) api.phoneStatus().then((s) => setActive(s.active)).catch(() => {}); }, 3000);
