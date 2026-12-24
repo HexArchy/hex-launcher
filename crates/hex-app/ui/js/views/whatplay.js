@@ -154,7 +154,7 @@ export function mountWhatPlay(root) {
       const el = h('button', { class: 'wp-ask', type: 'button', 'aria-haspopup': 'menu', onclick: () => { zone = 'ask'; k = i; paint(); askMenu(i, el); } }, h('span', null, label), h('b', null, value), ico('chevron'));
       return el;
     };
-    askEls = data ? [mk(0, t('wp.time'), t('wp.time.' + (TIMES.includes(data.minutes) && data.minutes || 'any'))), mk(1, t('wp.mode'), t('wp.mode.' + data.mode))] : [];
+    askEls = data && data.library ? [mk(0, t('wp.time'), t('wp.time.' + (TIMES.includes(data.minutes) && data.minutes || 'any'))), mk(1, t('wp.mode'), t('wp.mode.' + data.mode))] : [];
     asks.replaceChildren(...askEls);
   }
 

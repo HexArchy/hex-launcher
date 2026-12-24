@@ -200,7 +200,8 @@ export function mountSearch(root) {
 
   input.addEventListener('input', run);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); focusResult(0); }
+    if (e.key === 'Enter' && input.value.trim() && libList.length) { e.preventDefault(); if (!e.repeat) openItem({ kind: 'lib', id: libList[0].id }); }   // the best match, without a second Enter
+    else if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); focusResult(0); }
     else if (e.key === 'Escape') { e.preventDefault(); set({ overlay: null }); }
     e.stopPropagation();
   });

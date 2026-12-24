@@ -192,6 +192,7 @@ export function mountFriends(root) {
     return out;
   }
 
+  let untouched = true;   // nobody has moved the focus since the panel was opened
   const connectedAny = () => { const c = state.friendsCfg; return !c || c.platforms.some((p) => p.connected && p.on); };
 
   function render() {
@@ -224,7 +225,7 @@ export function mountFriends(root) {
     list.replaceChildren(...kids);
     list.scrollTop = top;
     const at = keepKey ? rows.findIndex((r) => r.person && r.person.key === keepKey) : -1;
-    fi = at >= 0 ? at : Math.min(fi, rows.length - 1);
+    fi = at >= 0 ? at : untouched && rows.length > 1 ? 1 : Math.min(fi, rows.length - 1);   // "Try again" or the first friend, not the menu above
     paint();
   }
 
@@ -267,7 +268,7 @@ export function mountFriends(root) {
   function onOpen() {
     const at = takeOverlayAt();   // back from a game's page: the same friend, on the row that opened it
     stack = []; who = null; pages.forget();
-    data = null; failed = false; offOpen = false; fi = 0; sig = ''; rows = [{ el: more, run: () => moreMenu() }];
+    data = null; failed = false; offOpen = false; untouched = true; fi = 0; sig = ''; rows = [{ el: more, run: () => moreMenu() }];
     loadFriendsCfg();
     render();
     load(false).then(() => {
@@ -297,6 +298,7 @@ export function mountFriends(root) {
 
   return {
     command(cmd) {
+      untouched = false;
       if (cmd === 'up') { fi = Math.max(0, fi - 1); paint(true); }
       else if (cmd === 'down') { fi = Math.min(rows.length - 1, fi + 1); paint(true); }
       else if (cmd === 'first') { fi = 0; paint(true); }

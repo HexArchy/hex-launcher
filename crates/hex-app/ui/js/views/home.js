@@ -40,7 +40,7 @@ export function mountHome(root) {
   const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t(isChild() ? 'fam.empty' : 'home.empty')), h('span', null, t(isChild() ? 'fam.emptyHint' : 'home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', onclick: () => findGames() }, t(isChild() ? 'fam.emptyAct' : 'home.emptyAct')));
   const emptyBtn = empty.lastChild;
   let onEmpty = true;   // no games yet: the button has the focus, Up goes to the library tile
-  const findGames = () => set(isChild() ? { overlay: 'settings', settingsPage: 'profiles' } : { overlay: 'wizard', wizardStart: 'launchers' });
+  const findGames = () => set(isChild() ? { overlay: 'settings', settingsPage: 'profiles' } : { overlay: 'wizard', wizardFrom: 'home' });
   const isEmpty = () => !empty.hidden;
   function paintEmpty() { root.classList.toggle('no-games', isEmpty() && onEmpty); emptyBtn.classList.toggle('is-focus', onEmpty); }
 
