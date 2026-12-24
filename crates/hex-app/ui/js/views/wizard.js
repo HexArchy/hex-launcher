@@ -61,7 +61,7 @@ export function mountWizard(root) {
     if (to === 'prepare') startPrepare();
   };
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
-  const toMenu = () => set({ overlay: 'settings', settingsPage: null });
+  const toMenu = () => set({ overlay: 'settings', settingsPage: 'offer' });   // the focus is on its row again
   const prev = () => { if (idx() > 0) go(order[idx() - 1]); else if (mode === 'more') toMenu(); else if (canBack()) set(fromSettings ? { overlay: 'settings', settingsPage: 'setup' } : { overlay: null }); };
   const canBack = () => step !== 'prepare' && (idx() > 0 || mode === 'more' || isOnboarded());   // the very first screen and the last one have nowhere to go back to
   const comp = () => state.components[AI] || null;
