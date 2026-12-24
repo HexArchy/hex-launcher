@@ -178,7 +178,8 @@ function place() {
   }
 }
 
-function drawTags() {
+/** `from`: back from the list of all tags, onto the row that opened it. */
+function drawTags(from = false) {
   view = 'tags';
   closeOsk();
   const chips = pickList().map(chip);
@@ -189,7 +190,7 @@ function drawTags() {
   el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.tags')), h('p', { class: 'fs-hint top' }, t('sheet.tagsHint')), empty, grid, tagList().length ? more : null, done));
   tagCells = [...chips, ...(tagList().length ? [{ b: more, id: null, kind: 'all' }] : []), { b: done, id: null, kind: 'done' }];
   place();
-  tf = Math.max(0, tagCells.findIndex((c) => c.kind === 'tag' && draft.tags.includes(c.id)));
+  tf = Math.max(0, tagCells.findIndex((c) => (from ? c.kind === 'all' : c.kind === 'tag' && draft.tags.includes(c.id))));
   tcol = tagCells[tf].col;
   paintTags();
 }
@@ -200,7 +201,7 @@ function drawAllTags(press = false) {
   const find = h('input', { class: 'fs-find', type: 'text', placeholder: t('sheet.tagFind'), 'aria-label': t('sheet.tagFind'), autocomplete: 'off', spellcheck: 'false', maxlength: '40' });
   const grid = h('div', { class: 'fs-tags' });
   const none = h('p', { class: 'fs-hint', hidden: true }, t('sheet.tagNone'));
-  const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => drawTags() }, t('sheet.back'));
+  const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => drawTags(true) }, t('sheet.back'));
   const inputCell = { b: find, id: null, kind: 'input' }, doneCell = { b: done, id: null, kind: 'done' };
   const all = sortTags(tagList());
   const fill = () => {
@@ -219,7 +220,7 @@ function drawAllTags(press = false) {
   find.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); leave(); }
-    else if (e.key === 'Escape') { e.preventDefault(); if (find.value) { find.value = ''; fill(); } else drawTags(); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (find.value) { find.value = ''; fill(); } else drawTags(true); }
   });
   el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.allTagsTitle')), find, grid, none, done));
   tagCells = [inputCell, doneCell];
@@ -232,7 +233,7 @@ function drawAllTags(press = false) {
 function toggleTag() {
   const c = tagCells[tf];
   if (!c) return;
-  if (c.kind === 'done') { if (view === 'all') drawTags(); else drawMain(); return; }
+  if (c.kind === 'done') { if (view === 'all') drawTags(true); else drawMain(); return; }
   if (c.kind === 'all') { drawAllTags(true); return; }
   if (c.kind === 'input') { if (state.input === 'pad') openOsk(c.b, { press: true, ondone: () => { c.b.blur(); tf = Math.min(1, tagCells.length - 1); paintTags(); } }); else c.b.focus(); return; }
   if (!draft.tags.includes(c.id) && draft.tags.length >= MAX_TAGS) { toast(t('sheet.tagsMax')); return; }
@@ -265,7 +266,7 @@ function tagMove(cmd) {
     case 'first': tf = 0; break;
     case 'last': tf = n - 1; break;
     case 'accept': toggleTag(); return;
-    case 'back': case 'filters': if (view === 'all') drawTags(); else drawMain(); return;
+    case 'back': case 'filters': if (view === 'all') drawTags(true); else drawMain(); return;
     default: return;
   }
   paintTags();

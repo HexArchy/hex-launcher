@@ -5,7 +5,6 @@ import { state, set, isChild } from './state.js';
 import { onNetworkBack } from './offline.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
-import { play, install } from './actions.js';
 import { t } from './i18n.js';
 import { askText } from './parts/ask.js';
 import { openMenu } from './parts/menu.js';
@@ -151,13 +150,6 @@ export async function importSteamWishlist() {
   toast(msg);
   if (r.added > 0) loadStore();
   return r;
-}
-
-export function openOwned(ownership) {
-  if (ownership && ownership.gameId) play(ownership.gameId);
-}
-export function installOwned(ownership) {
-  if (ownership && ownership.gameId) install(ownership.gameId);
 }
 
 /** Steam store url for a steam:<appid> key, or null. */
