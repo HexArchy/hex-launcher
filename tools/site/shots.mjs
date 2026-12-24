@@ -21,9 +21,9 @@ const MOCK = {
 };
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hexshots-'));
-const demo = await serve(DIST, { port: 8798 });
-const mock = await serve(path.join(ROOT, 'crates', 'hex-app', 'ui'), { port: 8799 });
-const b = await launch({ port: 9353, width: 1920, height: 1080, args: ['--lang=en-US', '--accept-lang=en-US'] });
+const demo = await serve(DIST);
+const mock = await serve(path.join(ROOT, 'crates', 'hex-app', 'ui'));
+const b = await launch({ width: 1920, height: 1080, args: ['--lang=en-US', '--accept-lang=en-US'] });
 try {
   await b.send('Emulation.setLocaleOverride', { locale: 'en-US' });
   await b.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
@@ -37,8 +37,8 @@ try {
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', raw, '-vf', 'split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a', path.join(MEDIA, name + '.png')], { stdio: 'inherit' });
     console.log(name);
   };
-  for (const [name, route] of Object.entries(DEMO)) await take(name, `http://127.0.0.1:8798/hex-launcher/app/index.html#${route}&ownart&lang=en`);
-  for (const [name, route] of Object.entries(MOCK)) await take(name, `http://127.0.0.1:8799/hex-launcher/index.html#${route}&lang=en`);
+  for (const [name, route] of Object.entries(DEMO)) await take(name, `http://127.0.0.1:${demo.address().port}/hex-launcher/app/index.html#${route}&ownart&lang=en`);
+  for (const [name, route] of Object.entries(MOCK)) await take(name, `http://127.0.0.1:${mock.address().port}/hex-launcher/index.html#${route}&lang=en`);
 } finally {
   b.close();
   demo.close();

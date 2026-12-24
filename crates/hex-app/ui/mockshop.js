@@ -252,6 +252,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   const cLang = (l) => (l === 'en' ? 'en' : 'ru');
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const onDisk = new Set();
   const changed = (what) => emit('shop-changed', { what });
 
   return {
@@ -264,7 +265,17 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       if (q.length < 2) return [];
       return POOL.filter((p) => norm(p.title).includes(q)).slice(0, 12).map(storeItem);
     },
-    shop_page: async ({ key, title, lang }) => { await sleep(350); return page(key, title, cLang(lang)); },
+    // the first time a page is opened nothing of it is on disk; &slowshops: plati.ru answers after the page
+    shop_page: async ({ key, title, lang, cached }) => {
+      const on = Object.entries(active()).filter(([, v]) => v).map(([k]) => k);
+      await sleep(cached ? 15 : 350);
+      const p = page(key, title, cLang(lang)), slow = flag('slowshops') && on.includes('plati') && !onDisk.has(key + '+');
+      if (cached && !onDisk.has(key)) return { ...p, title: title || p.title, steam: null, best: null, info: null, low: null, history: [], official: [], plati: { offers: [], hiddenCount: 0, note: 'noData' }, regions: [], pending: on };
+      if (!cached) onDisk.add(key);
+      if (!slow) return { ...p, regions: cached == null ? p.regions : [], pending: [] };
+      if (!cached) setTimeout(() => { onDisk.add(key + '+'); emit('shop-changed', { what: 'page', key }); }, 1500);
+      return { ...p, best: p.steam, plati: { offers: [], hiddenCount: 0, note: 'noData' }, regions: [], pending: ['plati'] };
+    },
     shop_page_regions: async ({ key }) => { await sleep(350); return page(key, undefined, cLang()).regions; },
     shop_catalog: async ({ query }) => {
       await sleep(flag('catslow') ? 1800 : 300);

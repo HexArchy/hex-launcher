@@ -281,15 +281,15 @@ const BLANK = '*, *::before, *::after { color: transparent !important; text-shad
 async function main() {
   if (arg('list', false)) { console.log(ROUTES.join('\n')); return; }   // for tools/mac
   const langs = list('langs', arg('fit', false) === true ? 'de,ru,pt-BR' : 'ru,en'), sizes = list('sizes', '1280x800,1920x1080').map((s) => s.split('x').map(Number)), texts = list('text', arg('fit', false) === true ? 'largest' : 'large,largest');
-  const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), fit = arg('fit', false), jobs = +arg('jobs', spare(fit ? 2 : 3)), port = +arg('port', 8870);
-  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
+  const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), fit = arg('fit', false), jobs = +arg('jobs', spare(fit ? 2 : 3)), at = +arg('port', 0);
+  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at, base: '/' }), port = srv.address().port;
   const checks = fs.readFileSync(path.join(ROOT, 'crates/hex-e2e/js/checks.js'), 'utf8');
   if (shots) fs.mkdirSync(shots, { recursive: true });
   const todo = langs.flatMap((lang) => routes.map((route) => ({ lang, route })));
   const report = [], ratios = [];
   let nr = 0;
   const worker = async (n) => {
-    const b = await launch({ port: port + 1 + n, browser: 'edge', width: sizes[0][0], height: sizes[0][1] });
+    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: sizes[0][0], height: sizes[0][1] });
     try {
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: checks });
       for (let job = todo.shift(); job; job = todo.shift()) {

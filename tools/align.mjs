@@ -160,13 +160,13 @@ async function main() {
   const quick = !!arg('quick', false);
   const routes = arg('routes', null) ? String(arg('routes')).split(',') : quick ? QUICK : execFileSync(process.execPath, [path.join(ROOT, 'tools/legible.mjs'), '--list'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter((x, i, all) => all.indexOf(x) === i);
   const sizes = String(arg('sizes', quick ? '1280x720,3440x1440' : '1280x720,1920x1080,2560x1440,3440x1440,5120x1440')).split(',').map((s) => s.split('x').map(Number));
-  const port = +arg('port', 8930), lang = arg('lang', 'ru'), shots = arg('shots', null), table = arg('table', null);
+  const at = +arg('port', 0), lang = arg('lang', 'ru'), shots = arg('shots', null), table = arg('table', null);
   const jobs = +arg('jobs', Math.max(1, Math.min(2, Math.floor(os.freemem() / 2 ** 30 / 2))));
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' }), all = {}, todo = [...routes], found = new Map();
+  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at, base: '/' }), port = srv.address().port, all = {}, todo = [...routes], found = new Map();
   let nr = 0;
   await Promise.all(Array.from({ length: jobs }, async (_, n) => {
-    const b = await launch({ port: port + 1 + n, browser: 'edge', width: sizes[0][0], height: sizes[0][1] });
+    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: sizes[0][0], height: sizes[0][1] });
     try {
       for (let route = todo.shift(); route; route = todo.shift()) {
         await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}&lang=${lang}`, 1300 + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0));

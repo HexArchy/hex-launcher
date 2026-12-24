@@ -395,7 +395,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const sub = x.unlocked ? (x.at ? t('tro.at', { date: dateText(x.at) }) : '') : t('tro.locked');
     return card('pfact trophy' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), trophyIcon(x),
       h('span', { class: 'tbody' }, h('b', { class: 'pfv' }, trophyName(x)), secret ? h('span', { class: 'pfl' }, t('tro.hiddenHint')) : (x.desc ? h('span', { class: 'pfl' }, x.desc) : null),
-        h('span', { class: 'pfl trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null));
+        h('span', { class: 'pfl trar' }, x.graded ? cup(x.tier) : null, h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null));
   }
   function fillTrophies(g) {
     keepOwn('tro', g);

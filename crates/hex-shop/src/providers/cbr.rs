@@ -1,10 +1,15 @@
 //! Central Bank of Russia daily rates (cached 12 h).
 
 use super::{cached_fetch, Ctx};
-use crate::cache::{Cached, TTL_RATES};
+use crate::cache::{Cache, Cached, TTL_RATES};
 use crate::money::{parse_cbr, Rates};
 
 pub const URL: &str = "https://www.cbr.ru/scripts/XML_daily.asp";
+
+/// What is on the disk, however old.
+pub fn stored(cache: &Cache, now: i64) -> Cached<Rates> {
+    cache.get("rates", TTL_RATES, now)
+}
 
 /// Cached rates; refreshed when older than 12 h. A failed refresh returns the old value (stale).
 pub fn rates(ctx: &Ctx, network: bool) -> Cached<Rates> {

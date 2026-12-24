@@ -42,7 +42,7 @@ export function render(ctx, name, at = ctx.currentTime) {
 }
 
 /** Nobody is at Hex right now, or something else has the ear. The volume and the mute of the system hold anyway: this is ordinary sound. */
-const silent = () => document.hidden || !document.hasFocus() || isIdle() || !!state.opening || Object.keys(state.running || {}).length > 0;
+const silent = () => document.hidden || !document.hasFocus() || isIdle() || !!state.opening || Object.values(state.running || {}).some((r) => r !== 'closing');
 
 let ctx = null, rest = 0, stepAt = -1e9, launchAt = -1e9;
 

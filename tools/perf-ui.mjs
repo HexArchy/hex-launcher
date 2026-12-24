@@ -356,7 +356,7 @@ async function art(answers) {
 
 let code = 0;
 try {
-  page = await launch({ port: 9000 + Math.floor(Math.random() * 900), browser: 'edge', width, height, args: ['--hide-scrollbars'] });
+  page = await launch({ browser: 'edge', width, height, args: ['--hide-scrollbars'] });
   await page.send('Performance.enable'); await page.send('Network.enable'); await page.send('Network.setCacheDisabled', { cacheDisabled: true });
   const answers = [];
   for (let v = 0; v < uis.length; v++) {
