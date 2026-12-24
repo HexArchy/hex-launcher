@@ -103,7 +103,9 @@ const SECTIONS: &[Section] = &[
 ];
 
 /// Keys of the envelope: everything else that is no section comes from a newer version.
-const ENVELOPE: [&str; 7] = ["app", "version", "createdAt", "format", "minFormat", "profile", "auto"];
+const ENVELOPE: [&str; 8] = ["app", "version", "createdAt", "format", "minFormat", "profile", TAG, "auto"];
+/// Which profile of which PC it is from (`profiles::tag`): its PIN is asked before the file is shown.
+const TAG: &str = "profileTag";
 
 fn to_value<T: Serialize>(v: &T) -> CmdResult<Value> {
     serde_json::to_value(v).map_err(err)
@@ -337,12 +339,24 @@ fn valid_name(n: &str) -> bool {
     n.len() <= 80 && n.starts_with("hex-backup-") && n.ends_with(".json") && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
 }
 
-/// Name of the active profile; the main one has none.
-fn profile_name() -> String {
-    crate::profiles::view(&base_root()).into_iter().find(|p| p.active).map(|p| p.name).unwrap_or_default()
+/// The profile a backup is from.
+#[derive(Default)]
+struct Whose {
+    /// The main one has none.
+    name: String,
+    tag: String,
 }
 
-fn collect(d: &Data, now: i64, profile: &str, auto: bool) -> CmdResult<Vec<u8>> {
+/// The active profile.
+fn whose() -> Whose {
+    let base = base_root();
+    let Some(p) = crate::profiles::view(&base).into_iter().find(|p| p.active) else { return Whose::default() };
+    // better a backup that asks for no PIN than none
+    let tag = crate::profiles::tag(&base, &p.id).inspect_err(|e| crate::diag::step(&format!("a backup without the tag of its profile: {e}")));
+    Whose { name: p.name, tag: tag.unwrap_or_default() }
+}
+
+fn collect(d: &Data, now: i64, from: &Whose, auto: bool) -> CmdResult<Vec<u8>> {
     // an automatic one is for this PC, where the pictures are
     d.room.set(if auto { 0 } else { PICTURES_MAX });
     let mut o = Map::new();
@@ -351,7 +365,10 @@ fn collect(d: &Data, now: i64, profile: &str, auto: bool) -> CmdResult<Vec<u8>> 
     o.insert("format".into(), FORMAT.into());
     // the oldest format number a reader must know; raised only when an old reader would do harm
     o.insert("minFormat".into(), 1.into());
-    o.insert("profile".into(), profile.into());
+    o.insert("profile".into(), from.name.as_str().into());
+    if !from.tag.is_empty() {
+        o.insert(TAG.into(), from.tag.as_str().into());
+    }
     o.insert("auto".into(), auto.into());
     for s in SECTIONS {
         o.insert(s.key.into(), (s.export)(d)?);
@@ -359,8 +376,8 @@ fn collect(d: &Data, now: i64, profile: &str, auto: bool) -> CmdResult<Vec<u8>> 
     sealed::seal(o).map_err(err)
 }
 
-fn write_backup(d: &Data, dir: &Path, now: i64, profile: &str, auto: bool) -> CmdResult<PathBuf> {
-    let bytes = checked(d, now, profile, auto)?;
+fn write_backup(d: &Data, dir: &Path, now: i64, from: &Whose, auto: bool) -> CmdResult<PathBuf> {
+    let bytes = checked(d, now, from, auto)?;
     std::fs::create_dir_all(dir).map_err(err)?;
     let base = format!("{}{}", if auto { AUTO } else { "hex-backup-" }, stamp(now));
     let mut path = dir.join(format!("{base}.json"));
@@ -373,8 +390,8 @@ fn write_backup(d: &Data, dir: &Path, now: i64, profile: &str, auto: bool) -> Cm
     Ok(path)
 }
 
-fn checked(d: &Data, now: i64, profile: &str, auto: bool) -> CmdResult<Vec<u8>> {
-    let bytes = collect(d, now, profile, auto)?;
+fn checked(d: &Data, now: i64, from: &Whose, auto: bool) -> CmdResult<Vec<u8>> {
+    let bytes = collect(d, now, from, auto)?;
     // what cannot be read back is not a backup
     parse(&bytes)?;
     Ok(bytes)
@@ -400,7 +417,7 @@ fn copy_to_folder(root: &Path, file: &Path) {
 /// The weekly backup of this computer in the shared folder, with pictures, so that a new computer can start from it.
 pub fn weekly(d: &Data, folder: &Path, device: &str) -> CmdResult<()> {
     let now = hex_store::now_unix();
-    let bytes = checked(d, now, &profile_name(), false)?;
+    let bytes = checked(d, now, &whose(), false)?;
     let (folder, end) = (folder.to_path_buf(), format!("-{}.json", device.get(..8).unwrap_or(device)));
     let name = format!("{AUTO}{}{end}", stamp(now));
     within(FOLDER_WAIT, move || {
@@ -440,7 +457,7 @@ fn in_folder(root: &Path) -> Vec<PathBuf> {
 /// The backup Hex makes by itself before it changes a lot. The newest [`KEEP_AUTO`] are kept.
 pub fn safety_backup(d: &Data) -> CmdResult<String> {
     let dir = backups_dir();
-    let path = write_backup(d, &dir, hex_store::now_unix(), &profile_name(), true)?;
+    let path = write_backup(d, &dir, hex_store::now_unix(), &whose(), true)?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for old in too_old(list_in(&dir), &name) {
         let _ = std::fs::remove_file(dir.join(old));
@@ -672,7 +689,9 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + '
     tauri::async_runtime::spawn_blocking(f).await.map_err(err)?
 }
 
-fn read_named(app: &AppHandle, name: &str) -> CmdResult<Map<String, Value>> {
+/// The only way a command gets at what is in a backup. Asks for the PIN by what the file says, so its name and place change nothing,
+/// and what was checked is what is used: the file is read once.
+fn read_named(app: &AppHandle, name: &str, pin: Option<&str>) -> CmdResult<Map<String, Value>> {
     if !valid_name(name) {
         return Err("notOurs".into());
     }
@@ -682,7 +701,9 @@ fn read_named(app: &AppHandle, name: &str) -> CmdResult<Map<String, Value>> {
         path = shared.ok_or("unreadable")?;
     }
     let bytes = within(FOLDER_WAIT * 4, move || sealed::read_limited(&path)).ok_or("unreadable")?;
-    parse(&bytes.map_err(|e| e.code().to_string())?)
+    let file = parse(&bytes.map_err(|e| e.code().to_string())?)?;
+    crate::family::may_open_backup(file.get(TAG).and_then(Value::as_str), pin)?;
+    Ok(file)
 }
 
 /// Writes a backup and returns its file name.
@@ -690,7 +711,7 @@ fn read_named(app: &AppHandle, name: &str) -> CmdResult<Map<String, Value>> {
 pub async fn backup_create(app: AppHandle) -> CmdResult<String> {
     blocking(move || {
         let d = Data::of(&app)?;
-        let path = write_backup(&d, &backups_dir(), hex_store::now_unix(), &profile_name(), false)?;
+        let path = write_backup(&d, &backups_dir(), hex_store::now_unix(), &whose(), false)?;
         copy_to_folder(&d.root, &path);
         Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
     })
@@ -715,9 +736,9 @@ pub fn backup_open_folder() {
 
 /// What a backup holds and what restoring it would change. Changes nothing.
 #[tauri::command]
-pub async fn backup_preview(app: AppHandle, name: String) -> CmdResult<Preview> {
+pub async fn backup_preview(app: AppHandle, name: String, pin: Option<String>) -> CmdResult<Preview> {
     blocking(move || {
-        let file = read_named(&app, &name)?;
+        let file = read_named(&app, &name, pin.as_deref())?;
         let d = Data::of(&app)?;
         Ok(Preview { sync: crate::sync::is_on(&d.root), ..preview(&d, &file)? })
     })
@@ -734,9 +755,9 @@ pub struct Restored {
 
 /// Restores the chosen parts, after a safety backup. An error means nothing was changed.
 #[tauri::command]
-pub async fn backup_restore(app: AppHandle, name: String, parts: Vec<String>, replace: bool) -> CmdResult<Restored> {
+pub async fn backup_restore(app: AppHandle, name: String, parts: Vec<String>, replace: bool, pin: Option<String>) -> CmdResult<Restored> {
     blocking(move || {
-        let file = read_named(&app, &name)?;
+        let file = read_named(&app, &name, pin.as_deref())?;
         let d = Data::of(&app)?;
         let _one = exclusive();
         let safety = safety_backup(&d).map_err(|_| "safety".to_string())?;
@@ -847,7 +868,7 @@ mod tests {
     #[test]
     fn everything_reaches_a_new_pc_and_survives_a_reopen() {
         let a = Pc::filled("full-a");
-        let bytes = collect(&a.data(), 7, "", false).unwrap();
+        let bytes = collect(&a.data(), 7, &Whose::default(), false).unwrap();
         assert!(!String::from_utf8(bytes.clone()).unwrap().contains("hunter2"));
         let file = parse(&bytes).unwrap();
         for replace in [false, true] {
@@ -892,7 +913,7 @@ mod tests {
         let a = Pc::filled("mods-a");
         a.launch.set("steam:1", mods("-windowed", "mo2|there|Main")).unwrap();
         a.launch.set("steam:3", mods("", "redmod")).unwrap();
-        let bytes = collect(&a.data(), 7, "", false).unwrap();
+        let bytes = collect(&a.data(), 7, &Whose::default(), false).unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
         assert!(!text.contains("mo2|") && !text.contains("redmod"));
         let file = parse(&bytes).unwrap();
@@ -910,7 +931,7 @@ mod tests {
     #[test]
     fn a_failure_in_any_section_changes_nothing_at_all() {
         let a = Pc::filled("fail-a");
-        let good = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        let good = parse(&collect(&a.data(), 7, &Whose::default(), false).unwrap()).unwrap();
         // the wishlist part has the wrong shape: library and settings are applied before it
         let mut bad = good.clone();
         bad.insert("shop".into(), json!({ "items": "no" }));
@@ -972,7 +993,7 @@ mod tests {
         a.store.lock().unwrap().set_user_title("steam:1", Some("First")).unwrap();
         set(&a, "steam:1", EditField::Hero, 30);
         set(&a, "steam:1", EditField::Logo, 40);
-        let bytes = collect(&a.data(), 7, "", false).unwrap();
+        let bytes = collect(&a.data(), 7, &Whose::default(), false).unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
         assert!(!text.contains("useart") && !text.contains("hex-test-backup"), "{text}");
         let mut file = parse(&bytes).unwrap();
@@ -1005,7 +1026,7 @@ mod tests {
         let a = Pc::filled("look-auto");
         a.store.lock().unwrap().set_user_picture("steam:1", EditField::Cover, &hex_store::prepare_picture(EditField::Cover, &png(30)).unwrap()).unwrap();
         let dir = a.root.join("b");
-        let path = write_backup(&a.data(), &dir, 7, "", true).unwrap();
+        let path = write_backup(&a.data(), &dir, 7, &Whose::default(), true).unwrap();
         let auto = parse(&std::fs::read(&path).unwrap()).unwrap();
         assert!(!auto["looks"].to_string().contains("data"));
         let mut empty = auto.clone();
@@ -1028,7 +1049,7 @@ mod tests {
         let picture = hex_store::prepare_picture(EditField::Cover, &png(30)).unwrap();
         a.data().lib().unwrap().set_user_picture("steam:1", EditField::Cover, &picture).unwrap();
         let dir = a.root.join("b");
-        let auto = write_backup(&a.data(), &dir, 7, "", true).unwrap();
+        let auto = write_backup(&a.data(), &dir, 7, &Whose::default(), true).unwrap();
         let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(9 * 86_400);
         std::fs::File::options().write(true).open(&auto).unwrap().set_modified(long_ago).unwrap();
         for i in 0..LIST_MAX {
@@ -1057,7 +1078,7 @@ mod tests {
         tick();
         assert_eq!(count(), 1, "nothing counts on the first one");
         let cover = look(&a, "steam:1").cover;
-        let path = write_backup(&a.data(), &dir, 7, "", true).unwrap();
+        let path = write_backup(&a.data(), &dir, 7, &Whose::default(), true).unwrap();
         set(32).unwrap();
         tick();
         a.data().lib().unwrap().reset_user_edit("steam:1", None).unwrap();
@@ -1079,7 +1100,7 @@ mod tests {
         std::fs::create_dir_all(&games).unwrap();
         let list = json!({ "folders": [{ "path": games, "lastScan": 5, "offered": ["x"] }, { "path": a.root.join("gone"), "lastScan": 5 }] });
         std::fs::write(a.root.join("gamefolders.json"), list.to_string()).unwrap();
-        let file = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        let file = parse(&collect(&a.data(), 7, &Whose::default(), false).unwrap()).unwrap();
         assert!(!file["folders"].to_string().contains("offered"));
         let b = Pc::new("dirs-b");
         apply(&b.data(), &file, &all_parts(), false).unwrap();
@@ -1097,7 +1118,7 @@ mod tests {
         for (f, text) in live {
             std::fs::write(a.root.join(f), text).unwrap();
         }
-        let mut file = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        let mut file = parse(&collect(&a.data(), 7, &Whose::default(), false).unwrap()).unwrap();
         let text = Value::Object(file.clone()).to_string();
         assert!(!text.contains("5000") && !text.contains("steam:99"));
         // a file that claims to have them
@@ -1121,7 +1142,7 @@ mod tests {
     #[test]
     fn only_the_chosen_parts_are_touched() {
         let a = Pc::filled("parts-a");
-        let file = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        let file = parse(&collect(&a.data(), 7, &Whose::default(), false).unwrap()).unwrap();
         let b = Pc::new("parts-b");
         apply(&b.data(), &file, &["wishlist".to_string()], true).unwrap();
         assert_eq!(b.shop.export_backup().items.len(), 1);
@@ -1142,7 +1163,7 @@ mod tests {
         assert!(b.store.lock().unwrap().game("steam:1").unwrap().favorite, "no library in the file: the library stays");
 
         // a newer version: unknown parts and values are left alone
-        let mut new = parse(&collect(&b.data(), 7, "", false).unwrap()).unwrap();
+        let mut new = parse(&collect(&b.data(), 7, &Whose::default(), false).unwrap()).unwrap();
         new.insert("format".into(), 9.into());
         new.insert("dreams".into(), json!({ "x": 1 }));
         new["settings"]["sort"] = "byMood".into();
@@ -1196,7 +1217,7 @@ mod tests {
             let cfg = Settings { disabled_sources: off.clone(), launcher: Some(Source::Itch), ..s.settings() };
             s.set_settings(cfg).unwrap();
         }
-        let file = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        let file = parse(&collect(&a.data(), 7, &Whose::default(), false).unwrap()).unwrap();
         assert_eq!((&file["settings"]["disabledLaunchers"], &file["settings"]["launcher"]), (&json!(["epic"]), &Value::Null));
         apply(&b.data(), &file, &all_parts(), false).unwrap();
         let s = b.store.lock().unwrap().settings();
@@ -1206,7 +1227,7 @@ mod tests {
     #[test]
     fn damaged_and_foreign_files_are_refused() {
         let a = Pc::filled("damage");
-        let bytes = collect(&a.data(), 7, "", false).unwrap();
+        let bytes = collect(&a.data(), 7, &Whose::default(), false).unwrap();
         for n in [0, 1, bytes.len() / 2, bytes.len() - 1] {
             assert_eq!(parse(&bytes[..n]).unwrap_err(), "damaged");
         }
@@ -1217,6 +1238,16 @@ mod tests {
         for foreign in [r#"{"app":"other","settings":{}}"#, "{}", "[]", r#"{"app":"hex-launcher","kind":"hex-sync","library":{}}"#] {
             assert_eq!(parse(foreign.as_bytes()).unwrap_err(), "notOurs");
         }
+    }
+
+    #[test]
+    fn a_backup_says_whose_it_is() {
+        let a = Pc::filled("tag");
+        let from = Whose { name: "Аня".into(), tag: "ab12".into() };
+        let file = parse(&collect(&a.data(), 7, &from, false).unwrap()).unwrap();
+        assert_eq!((file[TAG].as_str(), file["profile"].as_str()), (Some("ab12"), Some("Аня")));
+        assert_eq!(preview(&a.data(), &file).unwrap().unknown, 0, "nothing a newer version wrote");
+        assert!(!parse(&collect(&a.data(), 7, &Whose::default(), false).unwrap()).unwrap().contains_key(TAG));
     }
 
     #[test]
@@ -1236,9 +1267,9 @@ mod tests {
         }
         let a = Pc::filled("list");
         let dir = a.root.join("b");
-        let one = write_backup(&a.data(), &dir, 5, "", false).unwrap();
-        let two = write_backup(&a.data(), &dir, 5, "", false).unwrap();
-        write_backup(&a.data(), &dir, 5, "", true).unwrap();
+        let one = write_backup(&a.data(), &dir, 5, &Whose::default(), false).unwrap();
+        let two = write_backup(&a.data(), &dir, 5, &Whose::default(), false).unwrap();
+        write_backup(&a.data(), &dir, 5, &Whose::default(), true).unwrap();
         assert_ne!(one, two, "a backup never overwrites another");
         std::fs::write(dir.join("notes.txt"), "x").unwrap();
         let l = list_in(&dir);

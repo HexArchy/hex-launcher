@@ -924,6 +924,11 @@ Rules that must stay true:
   ([phone.md](phone.md), "A child's question"); without such a phone the PIN is asked. An allowed game joins with every copy (`Store::whole_game`); the child is not told its title.
 * **Backup and sync.** Sync never runs in a child's profile (`sync::takes_part`), so its sessions stay in it. No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the
   restore page says that the lock has to be set anew. A restore never touches a lock that is there.
+* **A backup of a profile with a PIN.** The folder `backups` is shared by all profiles, so `backup::read_named`, the only way to what is in a file, asks `family::may_open_backup` before the
+  preview and before the restore, also in that profile itself. A backup names its profile twice: `profile` is the name, for people; `profileTag` is a random number from `profiles.json`, made with the
+  first backup, which ties it to that profile on this PC (every PC has a "default"). A child's backup opens with its own PIN or a parent's. The PIN holds for ten minutes for backups of that profile, or until Hex is locked.
+  No tag, an unknown one, a deleted profile or no PIN there (also after a reset): nobody is asked, as nobody may lose data over it. Backups made before the tag existed are therefore open.
+  It guards the screen, not the file: a backup is plain text, its checksum finds damage and proves nothing, and whoever edits the file can take the tag out.
 * **Commands**: `family_state`, `family_unlock {pin}`, `family_lock`, `family_hidden {open, pin?}`, `family_pin_set {profile, pin?, next?}`, `family_pin_asks {enter, hidden, pin?}`,
   `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, rules}`, `family_child_end {profile}`,
   `family_more {minutes, profile?, pin?}`, `family_ask {game?, lang}` (true: a phone was asked), `family_ask_end`, `family_allow {game, pin?}`; `phone_answers {id, on}` in a grown-up profile. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
@@ -1024,7 +1029,7 @@ Rules that must stay true:
 Game saves are another feature; the two are named apart in the UI.
 
 - One file, `<data>/backups/hex-backup-<UTC time>.json`; `hex-backup-auto-*` are the ones Hex makes before a restore (last 10 kept). It covers the active profile.
-- Shape: `{ app, version, createdAt, format: 2, minFormat, profile, auto, library, settings, shop, display, launch, looks, folders, sha256 }`. `sha256` is the last member and covers every byte before it.
+- Shape: `{ app, version, createdAt, format: 2, minFormat, profile, profileTag?, auto, library, settings, shop, display, launch, looks, folders, sha256 }`. `sha256` is the last member and covers every byte before it.
   Format 1 (up to 0.4.9: settings, shop, display, no checksum) is still read. A reader refuses `minFormat` above its own and ignores sections and keys it does not know.
 - **How a new area joins**, by where its data is:
   - a field of `UserState`: nothing to do, it travels and syncs by itself, unless its value is a path or its name looks like a secret. Free text of the user
@@ -1049,8 +1054,8 @@ Game saves are another feature; the two are named apart in the UI.
 |---|---|---|
 | `backup_create` | none | file name |
 | `backup_list` | none | `{name, at, size, auto, shared}[]`, newest first |
-| `backup_preview` | `name` | what is inside, `merge` and `replace` effects (`own`: the own games that are new or would start something else, each with program and arguments, shown before the restore button); rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
-| `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
+| `backup_preview` | `name, pin?` | what is inside, `merge` and `replace` effects (`own`: the own games that are new or would start something else, each with program and arguments, shown before the restore button); rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable`, `family:pin:<profile>` (give its PIN) and the other refusals of a PIN |
+| `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace, pin?` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
 | `backup_open_folder` | none | opens the folder |
 
 ### Sync between PCs
