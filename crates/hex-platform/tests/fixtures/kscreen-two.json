@@ -1,0 +1,193 @@
+{
+    "outputs": [
+        {
+            "autoRotatePolicy": 0,
+            "brightness": 1,
+            "clones": [],
+            "connected": true,
+            "enabled": true,
+            "followPreferredMode": false,
+            "icon": "",
+            "iccProfilePath": "",
+            "maxBpc": 0,
+            "overscan": 0,
+            "replicationSource": 0,
+            "rgbRange": 0,
+            "rotation": 1,
+            "vrrPolicy": 2,
+            "id": 1,
+            "name": "HDMI-A-1",
+            "type": 14,
+            "pos": {
+                "x": 0,
+                "y": 0
+            },
+            "scale": 1.5,
+            "size": {
+                "height": 2160,
+                "width": 3840
+            },
+            "sizeMM": {
+                "height": 800,
+                "width": 1420
+            },
+            "currentModeId": "1",
+            "preferredModes": [
+                "2"
+            ],
+            "priority": 2,
+            "hdr": false,
+            "wcg": false,
+            "sdr-brightness": 200,
+            "modes": [
+                {
+                    "id": "1",
+                    "name": "3840x2160@60",
+                    "refreshRate": 59.94,
+                    "size": {
+                        "height": 2160,
+                        "width": 3840
+                    }
+                },
+                {
+                    "id": "2",
+                    "name": "3840x2160@60",
+                    "refreshRate": 60,
+                    "size": {
+                        "height": 2160,
+                        "width": 3840
+                    }
+                },
+                {
+                    "id": "3",
+                    "name": "3840x2160@120",
+                    "refreshRate": 119.88,
+                    "size": {
+                        "height": 2160,
+                        "width": 3840
+                    }
+                },
+                {
+                    "id": "4",
+                    "name": "1920x1080@120",
+                    "refreshRate": 120,
+                    "size": {
+                        "height": 1080,
+                        "width": 1920
+                    }
+                }
+            ]
+        },
+        {
+            "autoRotatePolicy": 0,
+            "brightness": 1,
+            "clones": [],
+            "connected": true,
+            "enabled": true,
+            "followPreferredMode": false,
+            "icon": "",
+            "iccProfilePath": "",
+            "maxBpc": 0,
+            "overscan": 0,
+            "replicationSource": 0,
+            "rgbRange": 0,
+            "rotation": 1,
+            "vrrPolicy": 2,
+            "id": 2,
+            "name": "DP-1",
+            "type": 15,
+            "pos": {
+                "x": 2560,
+                "y": 0
+            },
+            "scale": 1,
+            "size": {
+                "height": 1440,
+                "width": 2560
+            },
+            "sizeMM": {
+                "height": 340,
+                "width": 600
+            },
+            "currentModeId": "1",
+            "preferredModes": [
+                "1"
+            ],
+            "priority": 1,
+            "modes": [
+                {
+                    "id": "1",
+                    "name": "2560x1440@165",
+                    "refreshRate": 164.958,
+                    "size": {
+                        "height": 1440,
+                        "width": 2560
+                    }
+                },
+                {
+                    "id": "2",
+                    "name": "2560x1440@60",
+                    "refreshRate": 59.951,
+                    "size": {
+                        "height": 1440,
+                        "width": 2560
+                    }
+                }
+            ]
+        },
+        {
+            "autoRotatePolicy": 0,
+            "brightness": 1,
+            "clones": [],
+            "connected": false,
+            "enabled": false,
+            "followPreferredMode": false,
+            "icon": "",
+            "iccProfilePath": "",
+            "maxBpc": 0,
+            "overscan": 0,
+            "replicationSource": 0,
+            "rgbRange": 0,
+            "rotation": 1,
+            "vrrPolicy": 2,
+            "id": 3,
+            "name": "DP-2",
+            "type": 15,
+            "pos": {
+                "x": 0,
+                "y": 0
+            },
+            "scale": 1,
+            "size": {
+                "height": 0,
+                "width": 0
+            },
+            "sizeMM": {
+                "height": 0,
+                "width": 0
+            },
+            "currentModeId": "",
+            "preferredModes": [],
+            "priority": 0,
+            "modes": []
+        }
+    ],
+    "screen": {
+        "currentSize": {
+            "height": 1440,
+            "width": 5120
+        },
+        "id": 0,
+        "maxActiveOutputsCount": 0,
+        "maxSize": {
+            "height": 64000,
+            "width": 64000
+        },
+        "minSize": {
+            "height": 0,
+            "width": 0
+        }
+    },
+    "tabletModeAvailable": false,
+    "tabletModeEngaged": false
+}
