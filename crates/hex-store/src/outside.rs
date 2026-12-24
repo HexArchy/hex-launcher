@@ -68,7 +68,11 @@ impl Index {
         }
         let Some(dir) = g.install_dir.as_deref() else { return };
         let real = hex_platform::gamefiles::process_path(dir);
-        let main = g.exe_hint.as_deref().map(|h| real.join(h.replace(['\\', '/'], std::path::MAIN_SEPARATOR_STR))).map(|p| norm_path(&p.to_string_lossy()).to_lowercase());
+        let main = g
+            .exe_hint
+            .as_deref()
+            .map(|h| real.join(h.replace(['\\', '/'], std::path::MAIN_SEPARATOR_STR)))
+            .map(|p| norm_path(&p.to_string_lossy()).to_lowercase());
         let own = store.custom_def(&g.id);
         if own.is_some_and(|d| !d.args.is_empty() || general(Path::new(&d.target))) {
             return;

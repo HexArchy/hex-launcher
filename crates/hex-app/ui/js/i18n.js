@@ -31,6 +31,7 @@ import * as next from './i18nnext.js';
 import * as pcsync from './i18nsync.js';
 import * as steamentry from './i18nsteamentry.js';
 import * as calm from './i18ncalm.js';
+import * as outside from './i18noutside.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -1288,6 +1289,7 @@ Object.assign(ru, access.ru); Object.assign(en, access.en);
 Object.assign(ru, family.ru); Object.assign(en, family.en);
 Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, calm.ru); Object.assign(en, calm.en);
+Object.assign(ru, outside.ru); Object.assign(en, outside.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
 Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);

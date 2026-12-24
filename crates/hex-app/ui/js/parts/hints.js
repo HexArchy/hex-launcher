@@ -42,7 +42,7 @@ export function currentHints() {
   if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.more']] : []), ['back', 'hint.back']];
   if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['back', 'hint.back']];
   if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [['move', 'yr.h.page'], ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
-  if (state.overlay === 'stats') return [['move', 'hint.section'], ['accept', 'hint.open'], ['back', 'hint.back']];
+  if (state.overlay === 'stats') return [...(state.undo ? [['undo', 'hint.undo']] : []), ['move', 'hint.section'], ['accept', 'hint.open'], ...(document.querySelector('#stats .hist-row.on') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
   if (state.overlay === 'whatplay') return whatPlayHints();
   if (state.overlay === 'storage') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];

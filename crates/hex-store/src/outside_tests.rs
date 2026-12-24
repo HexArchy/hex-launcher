@@ -188,7 +188,11 @@ fn a_folder_two_games_claim_belongs_to_none_and_two_copies_are_one() {
 fn shared_folders_and_general_programs_never_mean_a_game() {
     let mut pc = pc(
         "shared",
-        vec![game(Source::Steam, "1", "Loose", "D:\\Downloads", None), game(Source::Steam, "2", "Root", "D:\\", None), game(Source::Emulators, "3", "Rom", "D:\\Emu\\Roms", None)],
+        vec![
+            game(Source::Steam, "1", "Loose", "D:\\Downloads", None),
+            game(Source::Steam, "2", "Root", "D:\\", None),
+            game(Source::Emulators, "3", "Rom", "D:\\Emu\\Roms", None),
+        ],
     );
     pc.run(8, "D:\\Downloads\\loose.exe");
     pc.run(9, "D:\\Emu\\Roms\\emu.exe");

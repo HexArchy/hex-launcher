@@ -466,7 +466,11 @@ mod tests {
     fn history_groups_by_day_and_counts_the_part_after_midnight_there() {
         let g = |id: &str| crate::LogGame { id: id.into(), title: id.to_uppercase(), ..Default::default() };
         let r = |game, x: Session| crate::LogRow { game, start: x.start, secs: x.secs, copy: game, session: x.start, now: x.secs, full: x.secs + 9 };
-        let log = PlayLog { copies: vec!["a1".into(), "b1".into()], games: vec![g("a"), g("b")], rows: vec![r(0, s(100, 60)), r(1, s(DAY - 600, 1200)), r(0, s(DAY + 5000, 30))] };
+        let log = PlayLog {
+            copies: vec!["a1".into(), "b1".into()],
+            games: vec![g("a"), g("b")],
+            rows: vec![r(0, s(100, 60)), r(1, s(DAY - 600, 1200)), r(0, s(DAY + 5000, 30))],
+        };
         let utc = Zone::fixed(0);
         let h = history(&log, &utc, 10);
         assert_eq!(h.days.iter().map(|d| (d.date.as_str(), d.secs, d.items.len())).collect::<Vec<_>>(), vec![("1970-01-02", 630, 2), ("1970-01-01", 660, 2)]);

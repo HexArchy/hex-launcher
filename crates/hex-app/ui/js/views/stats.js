@@ -9,6 +9,8 @@ import { fmtDur } from '../util.js';
 import { gameIcon, heroSrc } from '../parts/art.js';
 import { reveal } from '../nav.js';
 import { historyDays } from './history.js';
+import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
+import { undoLast } from '../undo.js';
 
 let from = null;   // where the screen was opened from: 'settings' | 'notifications' | null
 export const openStats = (origin = null) => { from = origin; set({ overlay: 'stats' }); };
@@ -56,6 +58,9 @@ export function mountStats(root) {
     resume();
     render(true);
   }
+
+  /** A session was corrected: the same place, with the new numbers. */
+  const corrected = () => { if (state.overlay === 'stats') { load(); loadHistory(); } };
 
   async function loadHistory() {
     histFailed = false;
@@ -176,16 +181,23 @@ export function mountStats(root) {
       ways: now.getMonth() === 11 && (d.years || []).includes(y) ? [[t('yr.title', { y }), String(y)]] : [] });   // in December one line, the rest of the year nothing
   }
 
+  function reach(el, run, menu) {
+    const i = games.length, here = () => { fi = segs.length + i; paint(); };
+    el.addEventListener('click', (e) => { here(); if (e.target.closest('.hist-more')) menu(); else run(); });
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); here(); menu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined); });
+    el.addEventListener('pointerenter', here);
+    games.push({ el, run, menu });
+    return el;
+  }
+
   function historyView() {
     if (histFailed) return [h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => { histFailed = false; render(); loadHistory(); })];
     if (!hist) return [h('p', { class: 'stt-none big' }, t('store.loading'))];
     days = historyDays(hist, gameOf, (el, x) => {
-      const i = games.length, run = () => openGame(x);
-      el.addEventListener('click', () => { fi = segs.length + i; paint(); run(); });
-      el.addEventListener('pointerenter', () => { fi = segs.length + i; paint(); });
-      games.push({ el, run });
-      return el;
-    });
+      const s = { copy: x.copy, title: x.title, start: x.session, secs: x.now, full: x.full };
+      const run = () => openGame(x), menu = (at) => sessionMenu(el, s, { at, align: 'right', open: gameOf(x) ? run : null, done: corrected });
+      return reach(el, run, menu);
+    }, (el) => { const run = () => removedMenu(el, hist.removed, { align: 'right', done: corrected }); return reach(el, run, run); });
     while (fi >= segs.length + games.length && days.more()) { /* back from a game far down */ }
     return [days.el];
   }
@@ -218,7 +230,7 @@ export function mountStats(root) {
     body.replaceChildren();
     if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('store.loading')));
     else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
-    else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
+    else if (!data.totalSessions && !(page === 'history' && hist && hist.removed.length)) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {
       const parts = page === 'months' ? monthView(data) : page === 'history' ? historyView() : [overview(data)];
       body.append(...parts);
@@ -298,6 +310,8 @@ export function mountStats(root) {
         case 'first': fi = 0; paint(); return true;
         case 'last': fi = n - 1; paint(); return true;
         case 'accept': { const x = [...segs, ...games][fi]; x && x.run(); return true; }
+        case 'menu': { const x = [...segs, ...games][fi]; if (x && x.menu) x.menu(); return true; }
+        case 'undo': undoLast(); return true;
         case 'back': case 'settings': leave(); return true;
         default: return true;
       }

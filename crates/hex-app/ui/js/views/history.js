@@ -1,6 +1,6 @@
 // Play history: what was played, day by day. A page of the statistics screen (stats.js) and the "sessions" row of the
 // game's second screen (details.js) share the wording here.
-import { h } from '../dom.js';
+import { h, ico } from '../dom.js';
 import { t, plural, locale } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { gameIcon } from '../parts/art.js';
@@ -27,18 +27,21 @@ export const titleOf = (x) => x.title || t('hist.gone');
 
 const ROWS = 40;   // sessions put on the page at a time: 60 days can be thousands of them
 
-/** The day list, built as far as it is looked at. `add(el, item)` makes a row reachable by keyboard and pad; `more()` builds the next days and says whether there were any. */
-export function historyDays(data, gameOf, add) {
+/** The day list, built as far as it is looked at. `add(el, item)` makes a row reachable by keyboard and pad, `addRemoved(el)` the one under the last day that leads to the sessions taken out; `more()` builds the next days and says whether there were any. */
+export function historyDays(data, gameOf, add, addRemoved) {
   let next = 0;
   const el = h('div', { class: 'hist' });
   const day = (d) => h('section', { class: 'hist-day' },
     h('h2', null, dayTitle(d.date), h('span', null, fmtDur(d.secs))),
     d.items.map((x) => add(h('button', { class: 'hist-row ringable', type: 'button' },
-      gameIcon(gameOf(x)), h('span', { class: 'hist-n' }, titleOf(x)), h('span', { class: 'hist-t' }, x.continued ? t('hist.night') : time(x.start)), h('b', null, fmtDur(x.secs))), x)));
+      gameIcon(gameOf(x)), h('span', { class: 'hist-n' }, titleOf(x)), h('span', { class: 'hist-t' }, x.continued ? t('hist.night') : time(x.start)), h('b', null, fmtDur(x.secs)), h('span', { class: 'hist-more', title: t('sf.more') }, ico('dots'))), x)));
+  const removed = () => addRemoved(h('button', { class: 'hist-row out ringable', type: 'button' }, h('span', { class: 'hist-n' }, t('sf.removed')), h('b', null, String(data.removed.length))));
+  if (!data.days.length) { el.append(h('p', { class: 'stt-none big' }, t('sf.none'))); if (data.removed.length) el.append(removed()); }
   function more() {
     if (next >= data.days.length) return false;
     for (let n = 0; next < data.days.length && n < ROWS; next++) { n += data.days[next].items.length; el.append(day(data.days[next])); }
     if (next >= data.days.length && data.more) el.append(h('p', { class: 'stt-none' }, t('hist.more')));
+    if (next >= data.days.length && data.removed.length) el.append(removed());
     return true;
   }
   more();

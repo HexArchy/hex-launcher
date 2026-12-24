@@ -15,6 +15,10 @@ export function tileOfCopy(list, id) {
 /** tile id -> id of the copy that was started from it (differs from the tile's own after "Play this copy once"). */
 export const started = new Map();
 
+/** Copies that run and were started elsewhere: Hex counts their time and never closes them. */
+export const outside = new Set();
+export const isOutside = (tile) => outside.has(started.get(tile) || tile);
+
 const HELD = ['pageId', 'focusId', 'lastGameId', 'libFocusId', 'manageId', 'artPickId', 'artEditId'];
 /** What to change in the state so that open screens, the focus and running games follow their tiles into a new library. */
 export function followTiles(state, list) {

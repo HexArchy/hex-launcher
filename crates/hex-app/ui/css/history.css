@@ -2,9 +2,9 @@
 .hist { width: calc(1560 * var(--u)); max-width: 100%; display: flex; flex-direction: column; gap: calc(60 * var(--u)); }
 /* days far from the view are neither laid out nor painted */
 .hist-day { content-visibility: auto; contain-intrinsic-size: auto calc(260 * var(--u)); }
-.hist-day h2 { display: flex; align-items: baseline; gap: calc(24 * var(--u)); padding: 0 calc(30 * var(--u)); margin-bottom: calc(16 * var(--u)); font-size: calc(44 * var(--ut)); font-weight: 400; }
+.hist-day h2 { display: flex; align-items: baseline; gap: calc(24 * var(--u)); padding: 0 calc(114 * var(--u)) 0 calc(30 * var(--u)); margin-bottom: calc(16 * var(--u)); font-size: calc(44 * var(--ut)); font-weight: 400; }
 .hist-day h2 span { margin-left: auto; font-size: calc(32 * var(--ut)); font-weight: 400; color: var(--text-dim); white-space: nowrap; }
-.hist-row { display: grid; grid-template-columns: auto 1fr auto calc(190 * var(--ut)); column-gap: calc(30 * var(--u)); align-items: center; width: 100%; min-height: calc(112 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(22 * var(--u)); text-align: left;
+.hist-row { display: grid; grid-template-columns: auto 1fr auto calc(190 * var(--ut)) auto; column-gap: calc(30 * var(--u)); align-items: center; width: 100%; min-height: calc(112 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(22 * var(--u)); text-align: left;
   font-size: calc(34 * var(--ut)); font-weight: 400; transition: background-color 140ms ease; }
 /* the white ring for keyboard and gamepad, inside the edge */
 .hist-row::after { inset: 0; opacity: 0 !important; }
@@ -13,3 +13,9 @@ html.kbd .hist-row.on::after { opacity: .9 !important; }
 .hist-t { font-size: calc(30 * var(--ut)); color: rgba(255, 255, 255, max(.76, var(--dim))); white-space: nowrap; }
 .hist-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 .hist-row b { font-weight: 400; white-space: nowrap; text-align: right; }
+/* the way to correct a session: there with the focus, its place always kept */
+.hist-more { display: grid; place-items: center; width: calc(68 * var(--u)); height: calc(68 * var(--u)); margin-right: calc(-14 * var(--u)); border-radius: 50%; color: var(--text-dim); opacity: 0; transition: background-color 140ms ease; }
+.hist-more .ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+.hist-row.on .hist-more { opacity: 1; }
+.hist-more:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+.hist-row.out { grid-template-columns: 1fr auto; padding-right: calc(114 * var(--u)); color: rgba(255, 255, 255, max(.8, var(--dim))); }

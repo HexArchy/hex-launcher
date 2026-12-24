@@ -123,7 +123,12 @@ impl Store {
                     log.games.len() - 1
                 }),
                 None => {
-                    log.games.push(LogGame { id: (*id).clone(), title: self.log_title(id), done: user.status.as_deref() == Some("done"), ..Default::default() });
+                    log.games.push(LogGame {
+                        id: (*id).clone(),
+                        title: self.log_title(id),
+                        done: user.status.as_deref() == Some("done"),
+                        ..Default::default()
+                    });
                     log.games.len() - 1
                 }
             };
