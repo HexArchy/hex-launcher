@@ -1,6 +1,6 @@
 //! The gallery's side of the `heximg:` protocol: pictures, small copies, stills of clips and clips in pieces (HTTP ranges).
 
-use super::{scan, Media};
+use super::{last_look, scan, Media};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -48,6 +48,41 @@ fn read_piece(p: &Path, a: u64, b: u64) -> std::io::Result<Vec<u8>> {
     Ok(out)
 }
 
+/// How wide the picture is that stands in for an HDR one in the viewer: enough for a 4K screen.
+const HDR_WIDTH: u32 = 3840;
+
+/// An HDR screenshot as an ordinary JPEG beside the small copies; made once. None: this system cannot read it.
+pub fn hdr_copy(real: &Path, w: Option<u32>, dir: &Path) -> Option<std::path::PathBuf> {
+    let step = w.map_or(HDR_WIDTH, hex_store::images::thumb_step);
+    let file = dir.join(poster_name(real)?.replacen('v', &format!("h{step}-"), 1));
+    if file.is_file() {
+        return Some(file);
+    }
+    let hdr = crate::platform::get().hdr_pictures();
+    if !hdr.support().is_usable() {
+        return None;
+    }
+    let _slot = crate::images::Slot::take();
+    let p = hdr.read(&hex_platform::files::plain(real), step).ok()?;
+    let jpeg = hex_store::images::jpeg_of(&p.rgb, p.width as u32, p.height as u32, 90)?;
+    std::fs::create_dir_all(dir).ok()?;
+    let tmp = file.with_extension("tmp");
+    std::fs::write(&tmp, jpeg).ok()?;
+    std::fs::rename(&tmp, &file).ok()?;
+    prune_sometimes(dir);
+    Some(file)
+}
+
+/// Bytes of all small copies, and deleting them (they are made again).
+pub fn thumbs_size(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map(|rd| rd.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum()).unwrap_or(0)
+}
+pub fn clear_thumbs(dir: &Path) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let _ = std::fs::remove_file(e.path());
+    }
+}
+
 fn video_mime(p: &Path) -> &'static str {
     match p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("webm") => "video/webm",
@@ -59,7 +94,17 @@ fn video_mime(p: &Path) -> &'static str {
 /// None = not one of the gallery's files; the caller goes on with its own rules.
 pub fn serve(app: &tauri::AppHandle, path: &Path, w: Option<u32>, range: Option<&str>, origin: Option<&str>) -> Option<Response<Vec<u8>>> {
     let m = app.try_state::<Media>()?;
-    let real = m.check(path)?;
+    let look = last_look(app);
+    let name = path.file_name()?.to_str()?;
+    // a piece of a Steam recording is served when the list beside it is
+    let listed = if scan::is_piece(name) { path.with_file_name("session.mpd") } else { path.to_path_buf() };
+    let mut real = look.check(&listed).filter(|_| !crate::family::is_locked())?;
+    if listed != path {
+        real.set_file_name(name);
+        if !real.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            return None;
+        }
+    }
     let head = |code: u16, mime: &str| -> Builder {
         let b = Response::builder().status(code).header("Content-Type", mime).header("X-Content-Type-Options", "nosniff").header("Vary", "Origin");
         match origin {
@@ -68,8 +113,17 @@ pub fn serve(app: &tauri::AppHandle, path: &Path, w: Option<u32>, range: Option<
         }
     };
     let empty = |code: u16| head(code, "text/plain").body(Vec::new()).ok();
-    let name = path.file_name()?.to_str()?;
     let thumbs = m.thumbs();
+    if w.is_none() && (scan::is_recording(name) || scan::is_piece(name)) {
+        // whole: the pieces are a few seconds each
+        const MAX: u64 = 64 * 1024 * 1024;
+        let small = std::fs::metadata(&real).is_ok_and(|m| m.len() <= MAX);
+        let mime = if scan::is_recording(name) { "application/dash+xml" } else { "video/mp4" };
+        return match small.then(|| std::fs::read(&real)) {
+            Some(Ok(b)) => head(200, mime).header("Cache-Control", "no-store").body(b).ok(),
+            _ => empty(404),
+        };
+    }
     if scan::is_video(name) {
         if w.is_some() {
             // the still of a clip: 404 until the page has drawn one
@@ -93,6 +147,10 @@ pub fn serve(app: &tauri::AppHandle, path: &Path, w: Option<u32>, range: Option<
         };
     }
     let file = match w {
+        w if scan::is_hdr(name) => match hdr_copy(&real, w, &thumbs) {
+            Some(f) => f,
+            None => return empty(404),
+        },
         Some(w) => {
             let _slot = crate::images::Slot::take();
             match hex_store::images::thumbnail(&real, w, &thumbs) {
