@@ -16,8 +16,9 @@
 .page .gart { bottom: calc(740 * var(--u)); width: calc(1900 * var(--u)); }   /* nothing stands beside it: a long name has room */
 .page .gart .gtitle { max-width: calc(1840 * var(--u)); }
 .page .gactions { bottom: calc(566 * var(--u)); }
-.psec { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); bottom: calc(120 * var(--u)); }
-.psec h2 { font-size: var(--fs-row); font-weight: 400; margin-bottom: calc(26 * var(--u)); text-shadow: var(--shadow-text); }
+/* the facts start at one height for every game; under them two lines at most */
+.psec { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(100% - 500 * var(--u)); }
+.psec > .over { display: none; }
 .psec .cols { display: flex; gap: calc(90 * var(--u)); align-items: flex-start; }
 .psec .k { min-width: 0; }
 .psec .k span { display: block; font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); line-height: 1.3; text-shadow: var(--shadow-text); }

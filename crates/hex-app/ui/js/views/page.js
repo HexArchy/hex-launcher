@@ -46,7 +46,7 @@ export function mountPage(root) {
   const ownNote = h('em', { class: 'kn', hidden: true });   // the account stands with its launcher
   colFrom.append(ownNote);
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
-  const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
+  const sec = h('div', { class: 'psec', role: 'group', 'aria-label': t('info.details') },
     h('div', { class: 'cols' },
       colTime, colLast, colSize, colHltb,
       colFrom));
@@ -59,8 +59,9 @@ export function mountPage(root) {
   const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start) + ', ' + fmtDur(s.secs); }), nline = note.el;
   // only while there is no network, and only when the game is known to be played over the internet alone
   const oline = h('p', { class: 'ptro poff', hidden: true }, t('off.needs'));
-  const fillOffline = (g) => { oline.hidden = !state.offline || (state.goodFor[g.id] || {}).offline !== false; };
-  sec.append(oline, nline, tline, fline, rline);
+  const fillOffline = (g) => showLine(oline, !!state.offline && (state.goodFor[g.id] || {}).offline === false);
+  const under = [rline, oline, tline, fline, nline];   // what is graver comes first
+  sec.append(...under);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
@@ -73,14 +74,20 @@ export function mountPage(root) {
   let inDetails = false;
   let fi = 0;   // 0 play, 1 more, 2 quit or stop waiting (only while the game runs or starts)
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
-  const lines = [tline, fline, rline];   // the note is not a stop on the way down: View / F2 or a click opens it
+  const lines = [rline, tline, fline];   // the note is not a stop on the way down: View / F2 or a click opens it
   let line = null;   // the line under the facts that has the focus instead of a button
   const paintFocus = () => { btns().forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
   const setFocus = (i) => { fi = i; line = null; paintFocus(); };
   const setLine = (l) => { line = l; paintFocus(); };
   /** The line above or below; null past either end. */
-  const nextLine = (d) => { const on = lines.filter((l) => !l.hidden); return on[(line ? on.indexOf(line) : -1) + d] || null; };
-  const showLine = (l, on) => { l.hidden = !on; if (!on && l === line) setFocus(fi); };
+  const seen = (l) => !l.hidden && !l.classList.contains('over');
+  const nextLine = (d) => { const on = lines.filter(seen); return on[(line ? on.indexOf(line) : -1) + d] || null; };
+  /** Shows or hides a line. There is room for two: the others wait (`over`), and View / F2 still opens the note. */
+  function showLine(l, on) {
+    l.hidden = !on;
+    under.filter((x) => !x.hidden).forEach((x, i) => x.classList.toggle('over', i > 1));
+    if (line && !seen(line)) setFocus(fi);
+  }
   lines.forEach((l) => l.addEventListener('pointerenter', () => !inDetails && setLine(l)));
   block.buttons.forEach((b, j) => b.addEventListener('pointerenter', () => !inDetails && setFocus(j)));
   quit.addEventListener('pointerenter', () => !inDetails && setFocus(2));
