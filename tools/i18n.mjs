@@ -17,7 +17,7 @@ const at = (...p) => path.join(ROOT, 'crates', ...p);
 const read = (f) => fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n');
 const load = (f) => import(pathToFileURL(f).href);
 const SEEN = path.join(ROOT, 'tools', 'i18n-seen.txt');
-const NSIS = { de: ['German', 'GERMAN'], fr: ['French', 'FRENCH'], es: ['Spanish', 'SPANISH'], 'pt-BR': ['PortugueseBR', 'PORTUGUESEBR'] };
+const NSIS = { de: ['German', 'GERMAN'], fr: ['French', 'FRENCH'], es: ['Spanish', 'SPANISH'], 'pt-BR': ['PortugueseBR', 'PORTUGUESEBR'], pl: ['Polish', 'POLISH'], tr: ['Turkish', 'TURKISH'], uk: ['Ukrainian', 'UKRAINIAN'] };
 
 const { LANGS } = await load(at('hex-app/ui/js/langs.js'));
 export const IDS = LANGS.map((l) => l.id).filter((id) => id !== 'ru' && id !== 'en');
@@ -102,7 +102,8 @@ export function faults(id, area, key, en, text) {
   const out = [], n = text.split('|').length;
   if (!text.trim()) out.push('empty');
   if (new Set(places(text).split(' ')).symmetricDifference(new Set(places(en).split(' '))).size) out.push(`places: "${places(en)}" in English, "${places(text)}" here`);
-  if (/[Ѐ-ӿ]/.test(text) && !/[Ѐ-ӿ]/.test(en)) out.push('Cyrillic letters');
+  // Ukrainian is written in Cyrillic too, but these four letters are only Russian
+  if ((id === 'uk' ? /[ыэёъ]/i : /[Ѐ-ӿ]/).test(text) && !/[Ѐ-ӿ]/.test(en)) out.push(id === 'uk' ? 'Russian letters' : 'Cyrillic letters');
   if (/^\s|\s$/.test(text) && !/^\s|\s$/.test(en)) out.push('space at an end');
   if (area === 'ui') {
     if (isList(en) ? n !== en.split('|').length : en.includes('|') ? n < 2 || n > formsOf(id) : n > 1 && !en.includes('|')) out.push(`${n} forms`);

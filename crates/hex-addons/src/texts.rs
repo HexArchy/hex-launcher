@@ -7,7 +7,7 @@ use crate::package::Package;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const LANGS: [&str; 6] = ["en", "ru", "de", "fr", "es", "pt-BR"];
+pub const LANGS: [&str; 9] = ["en", "ru", "de", "fr", "es", "pt-BR", "pl", "tr", "uk"];
 pub(crate) const MAX_KEYS: usize = 300;
 pub(crate) const MAX_TEXT: usize = 400;
 /// Fields of the manifest that a person reads.

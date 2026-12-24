@@ -7,7 +7,7 @@
 use super::{add, by_title, env_dir, exe_inside, inside, no_link, open, read_file, read_json, run_hinted};
 use crate::reg::{self, Uninstall};
 use crate::report;
-use crate::util::{exe_from_command, win_path};
+use crate::util::{exe_from_command, is_away, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -46,6 +46,9 @@ fn program(p: &Value, dir: &Path) -> Option<PathBuf> {
         })
         .collect();
     windows.sort_by_key(|w| w.0);
+    if is_away(dir) {
+        return windows.into_iter().next().map(|w| w.1);
+    }
     let there = |r: &PathBuf| dir.join(r).is_file();
     windows.into_iter().map(|w| w.1).find(there).or_else(|| {
         let m: Value = serde_json::from_str(&read_file(&dir.join(".manifest"), ".manifest (Game Jolt)")?).ok()?;
@@ -67,14 +70,14 @@ pub fn games(games: &Value, packages: &Value) -> Vec<ScannedGame> {
         let name = |v: Option<&Value>| v.and_then(|v| v.get("title")).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         let title = name(games.get("objects").and_then(|o| o.get(&id))).or_else(|| name(Some(p))).unwrap_or_else(|| format!("Game Jolt {id}"));
         let dir = p.get("install_dir").and_then(Value::as_str).filter(|d| !d.trim().is_empty()).map(win_path);
-        let Some((dir, exe)) = dir.and_then(|d| program(p, &d).map(|x| (d, x))) else {
+        let Some((dir, exe)) = dir.map(|d| (program(p, &d), d)).filter(|(x, d)| x.is_some() || is_away(d)).map(|(x, d)| (d, x)) else {
             report::dropped(&title, "its program is missing");
             continue;
         };
         let mut g = ScannedGame::new(Source::Gamejolt, id, title, true);
-        g.exe_hint = Some(exe.to_string_lossy().into_owned());
+        g.exe_hint = exe.map(|e| e.to_string_lossy().into_owned());
         g.install_dir = Some(dir);
-        add(&mut out, g, &|p| p.exists());
+        add(&mut out, g, &kept);
     }
     by_title(out)
 }
@@ -111,6 +114,16 @@ mod tests {
     use super::super::testdir::{junk, Dir};
     use super::*;
     use hex_core::UserState;
+
+    #[test]
+    fn a_game_on_a_missing_drive_is_kept() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let v = serde_json::json!({"objects": {
+            "1": {"game_id": 1, "title": "A", "install_dir": root.join("a"), "launch_options": [{"os": "windows", "executable_path": "A.exe"}]},
+            "2": {"game_id": 2, "title": "B", "install_dir": root.join("b"), "launch_options": []}}});
+        let got: Vec<_> = games(&Value::Null, &v).into_iter().map(|g| (g.title, g.exe_hint.is_some())).collect();
+        assert_eq!(got, [("A".to_string(), true), ("B".to_string(), false)]);
+    }
 
     #[test]
     fn games_of_the_packages() {

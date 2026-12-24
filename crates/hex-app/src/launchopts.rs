@@ -388,7 +388,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
                 | Source::Lutris
                 | Source::Crossover
         );
-        let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
+        let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && !g.away && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = args_direct(&state, &g);
         let uninstall = manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some();
         let skip = g.install_dir.as_deref().filter(|_| direct && !own_file).and_then(skip_arg).map(str::to_string);
@@ -399,8 +399,8 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             exe: o.exe,
             exes,
             args_direct: direct,
-            can_verify: g.installed && manage_cmd(g.source, g.native_id(), Manage::Verify).is_some(),
-            can_uninstall: g.installed && (uninstall || crate::itch::has(&app, &id)),
+            can_verify: g.is_ready() && manage_cmd(g.source, g.native_id(), Manage::Verify).is_some(),
+            can_uninstall: g.is_ready() && (uninstall || crate::itch::has(&app, &id)),
             manage_opens_page: !asks_itself(g.source),
             own_uninstaller: uninstall && own_uninstaller(g.source),
         })
@@ -429,8 +429,8 @@ pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, 
 
 fn manage(app: &tauri::AppHandle, state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
     let g = game_of(state, id)?;
-    if !g.installed {
-        return Err("game is not installed".into());
+    if !g.is_ready() {
+        return Err("game is not installed, or its drive is not connected".into());
     }
     let cmd = manage_cmd(g.source, g.native_id(), what).ok_or("this launcher has no such link")?;
     let why = match what {

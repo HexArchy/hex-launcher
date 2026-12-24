@@ -47,6 +47,36 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 * The folder is input from outside: a value above 64 KB, more than 32 store ids of other PCs under one title, and what is over 256 MB of files in one run are left out.
 * An older Hex carries what it does not know and gives it back untouched.
 
+## The password of the folder
+
+Off by default. With it the folder is useless to whoever reads it, and nothing can be slipped into it. Store sign-ins are not touched by it: they have their own encrypted way.
+
+* Argon2id (128 MB, 4 passes) makes the key from the password and a random salt, XChaCha20-Poly1305 seals every file, HMAC-SHA256 makes the file names. The password is kept nowhere. The key is in the secret store of the system (DPAPI, Keychain, Secret Service); without one Hex keeps it in memory and asks after each start.
+* `Sync/lock-<id>.json` holds the salt and the numbers for Argon2id. Every time a password is set there is a new key with a new id, also for the same password. Each PC remembers the id it uses in its `sync.json`.
+* Files are `<32 hex digits>.hex` in `Sync`, `Pictures` and `Backups`, 192 bytes longer than the open ones. The seal covers the content, the kind of file, the key id and the name in the folder.
+* **Setting or changing it** needs one complete run first, so that this PC has everything of the others. Then: the decision is saved here, the lock is written, everything is written sealed, and only then the open files (or those of the old key) go. A break anywhere goes on at the next run.
+* **A PC that was away** finds the lock, reads and writes nothing, and asks once. What it had is on its own disk and is merged after that.
+* **Removing it** leaves `Sync/open-<id>.json`, sealed with the key, so the others can tell a removal from a theft of the lock. They still ask before they go on without a password.
+* **A lost password** cannot be brought back. A PC that still has the key can simply set a new one. Without any, a PC starts the folder anew: Hex's files in it are deleted, the backups there too, and every PC adds its own library again.
+* **An older Hex** shows "Another PC has a newer Hex". It does not know about passwords and goes on writing its own file open; the others do not read that file and say so. Update it. Hex 0.4 and before has no sync.
+
+What somebody can do who has the folder but not the password:
+
+| Attack | What happens | Test (`synclock_tests.rs`, `synckey.rs`) |
+|---|---|---|
+| Read files and names | Sees how many files there are in the three folders, how large they are, when they change, and that it is Hex. Who knows the size of a picture may recognise it. Can try passwords offline: the length of the password is what protects then | `whoever_reads_the_folder_learns_nothing...` |
+| Add an open file, or one sealed with another password | Not read. An open one is mentioned on the page | `an_open_file_put_into_a_protected_folder...` |
+| Change, cut, swap or rename files | They do not open. What is missing is written again by the PC it belongs to | `files_that_are_changed_swapped_or_cut...` |
+| Put back old files | A PC that knows newer values keeps them, and its next run writes them again. A PC that is new sees the old state until another one has run. A list of installed games or a backup may be an old one | `an_old_file_put_back...` |
+| Delete the lock, or everything | Written again. A PC that was asked and has no key yet does not take the folder for an open one: it asks. A PC that is new, or had another folder meanwhile, waits while there are sealed files without a lock (the cloud may still be bringing it), and asks after a day | `a_deleted_or_replaced_lock...`, `sealed_files_without_a_lock...` |
+| Put another lock there, or a word that the password is gone | Sync stops and asks; nothing is written. The way out is to start the folder anew; a PC that still knows its key takes the backups along and waits for those that are in the cloud | the same, `starting_anew_does_not_lose_backups...` |
+| Know an old password, and put a lock made with it there | Sync stops and asks. Who then types the **old** password joins that somebody. Only the new one is right after a change | |
+| Use an old password after a change | The old key opens nothing new and nothing sealed with it is read. What was in the folder before the change was readable, and a copy of it stays so | `a_new_password_locks_out...` |
+| Ask for much memory or fill the folder with locks | A lock may ask for 256 MB and 10 passes at most, else it is not tried. At most 12 lock files are read per run and a password is tried on 8 of them | `a_lock_file_that_asks_for_too_much...`, `a_folder_full_of_false_locks...` |
+| Slip a backup in while the password is being set | Only backups with the checksum noted at the decision are taken over | `a_backup_put_there_during_the_switch...` |
+
+Not covered: a PC that joins **for the first time** cannot know that the folder should have a password when the lock and every sealed file in `Sync` are gone. If it does not ask for one, do not go on. The cloud may keep old versions of open files in its bin for some time. Whoever deletes files can hold sync up, with or without a password.
+
 ## How long it takes
 
 Hex looks every 10 seconds, but runs at most every 30: a change is written after 10 seconds typically and 40 at most, and noticed on the other PC as fast once the cloud program has brought the file. On top comes the time of that program, mostly seconds. Nothing runs while a game does; the session goes out when it ends. While the window is hidden or minimised Hex leaves the folder alone, so no disk or network drive is kept awake: only what changed here goes out, and what the other PCs wrote is fetched as soon as the window is looked at again (or once an hour). Closing Hex sends what is left, for at most two seconds.

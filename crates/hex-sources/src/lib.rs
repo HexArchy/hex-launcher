@@ -118,8 +118,23 @@ pub fn scan_one(s: &dyn LibrarySource) -> ScanReport {
         let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
         (info, catch_unwind(AssertUnwindSafe(|| s.scan())).unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into()))))
     });
+    let result = result.map(|games| marked(games, now()));
     report::finish(source, &info, &result);
     ScanReport { source, info, result }
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+/// Marks the installed games whose drive is not connected. The adapters keep them by the store's own record.
+fn marked(mut games: Vec<ScannedGame>, now: i64) -> Vec<ScannedGame> {
+    for g in games.iter_mut().filter(|g| g.installed) {
+        g.away = g.install_dir.as_deref().is_some_and(util::is_away).then_some(now);
+    }
+    // the drive came back while the source was read
+    games.retain(|g| g.away.is_some() || !(g.native_id.is_empty() || g.title.is_empty()));
+    games
 }
 
 /// Probe and scan every source, isolating failures: an `Err` or even a panic in one adapter becomes
@@ -155,6 +170,9 @@ pub fn scan_each(sources: &[&dyn LibrarySource], on_done: impl Fn(Source) + Sync
 }
 
 #[cfg(test)]
+mod away_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use hex_core::{Game, LaunchCmd};
@@ -188,6 +206,19 @@ mod tests {
         assert_eq!(r.len(), 2);
         assert!(r[0].result.is_err());
         assert!(r[1].result.is_ok());
+    }
+
+    #[test]
+    fn a_game_on_a_missing_drive_is_marked() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let game = |id: &str, dir: &std::path::Path| {
+            let mut g = ScannedGame::new(Source::Epic, id, id, true);
+            g.install_dir = Some(dir.to_path_buf());
+            g
+        };
+        let here = std::env::temp_dir();
+        let got = marked(vec![game("away", &root.join("Games")), game("here", &here), util::unseen(Source::Epic, &root), util::unseen(Source::Epic, &here)], 7);
+        assert_eq!(got.iter().map(|g| (g.native_id.as_str(), g.away)).collect::<Vec<_>>(), [("away", Some(7)), ("here", None), ("", Some(7))]);
     }
 
     #[test]

@@ -142,7 +142,8 @@ const EPIC_QUERY: &str = "query($k:String,$c:String,$l:String){Catalog{searchSto
 /// Epic's store search (unofficial graphql, may sit behind a bot check): the short description, the seller and a wide picture.
 pub(crate) fn epic_details(http: &dyn Http, title: &str, lang: Lang) -> Option<GameDetails> {
     let vars =
-        json!({ "k": crate::wikiinfo::clean_title(title), "c": "US", "l": match lang { Lang::En => "en-US", Lang::Es => "es-ES", l => l.code() } }).to_string();
+        json!({ "k": crate::wikiinfo::clean_title(title), "c": "US", "l": match lang { Lang::En | Lang::Uk => "en-US", Lang::Es => "es-ES", l => l.code() } })
+            .to_string();
     let url = format!("https://store.epicgames.com/graphql?query={}&variables={}", enc(EPIC_QUERY), enc(&vars));
     let v: Value = serde_json::from_slice(&http.get(&url).ok()?).ok()?;
     let list = v.pointer("/data/Catalog/searchStore/elements")?.as_array()?;

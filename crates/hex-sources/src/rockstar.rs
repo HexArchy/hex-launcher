@@ -7,7 +7,7 @@
 
 use crate::reg::{self, Uninstall};
 use crate::report;
-use crate::util::{copy_of_other_store, win_path};
+use crate::util::{copy_of_other_store, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -122,7 +122,7 @@ impl LibrarySource for RockstarSource {
             return Ok(Vec::new());
         }
         // a game without a size is measured by the app when no game runs (`hex_store::diskuse`)
-        let out = games(&reg::uninstall_entries(), |p| p.exists());
+        let out = games(&reg::uninstall_entries(), kept);
         report::key("registry", "uninstall entries of Rockstar games", !out.is_empty());
         Ok(out)
     }

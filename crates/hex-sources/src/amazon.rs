@@ -5,7 +5,7 @@
 use crate::reg::{self, Uninstall};
 use crate::report;
 use crate::sqlite::Db;
-use crate::util::{exe_from_command, win_path};
+use crate::util::{exe_from_command, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -78,7 +78,7 @@ impl LibrarySource for AmazonSource {
             return Ok(Vec::new());
         }
         // a game without a size is measured by the app when no game runs (`hex_store::diskuse`)
-        games(&Db::open(&file)?, &reg::uninstall_entries(), |p| p.is_dir())
+        games(&Db::open(&file)?, &reg::uninstall_entries(), kept)
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         play_uri(game.native_id()).map(LaunchCmd::uri).ok_or_else(|| SourceError::Unsupported(format!("bad Amazon id: {}", game.id)))

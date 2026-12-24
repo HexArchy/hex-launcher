@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { api, onSigninShareChanged } from '../ipc.js';
 import { toast } from './toast.js';
 import { signinError } from './signinrows.js';
+import { askPassword } from './syncpass.js';
 import { sourceName } from '../util.js';
 
 /** `ui` = { btn, switchRow, note, backBtn, nextBtn, next, render } of the wizard; `render()` draws the wizard again if it is open. */
@@ -27,7 +28,11 @@ export function createBring(ui) {
     if (!want.lib && !want.sign) return ui.next();
     phase = 'busy'; ui.render();
     try {
-      if (want.lib) await api.syncChoose(other.folder, t('sync.pick'));
+      if (want.lib) {
+        const s = await api.syncChoose(other.folder, t('sync.pick'));
+        // left without it: Settings, Sync keeps the question
+        if (s.error === 'askPassword') await askPassword((p) => api.syncUnlock(p));
+      }
       if (want.sign) {
         await api.signinShareEnable(true);
         await api.signinShareFolder(other.folder, t('sg.pick'));

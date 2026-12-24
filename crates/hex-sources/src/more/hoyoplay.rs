@@ -9,7 +9,7 @@
 use super::{add, by_title, no_link, open, run, safe_id};
 use crate::reg::{self, Hive};
 use crate::report;
-use crate::util::win_path;
+use crate::util::{is_away, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -70,6 +70,15 @@ pub fn games(list: &[(String, String)], exists: impl Fn(&Path) -> bool) -> Vec<S
     by_title(out)
 }
 
+/// On a missing drive nothing tells an installed game from a folder that was only chosen. Without a title it stays only when the library
+/// knew it.
+fn unsure(mut games: Vec<ScannedGame>) -> Vec<ScannedGame> {
+    for g in games.iter_mut().filter(|g| g.install_dir.as_deref().is_some_and(is_away)) {
+        g.title.clear();
+    }
+    games
+}
+
 fn start(launcher: Option<PathBuf>, game: &Game) -> Result<LaunchCmd, SourceError> {
     let biz = game.native_id();
     if let (Some((_, exe)), Some(dir)) = (known(biz), &game.install_dir) {
@@ -101,7 +110,7 @@ impl LibrarySource for HoyoplaySource {
             }
         }
         report::key("registry", "games of HoYoPlay", !list.is_empty());
-        Ok(games(&list, |p| p.exists()))
+        Ok(unsure(games(&list, kept)))
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         start(exe(), game)
@@ -141,6 +150,13 @@ mod tests {
                 ("newgame_global", "New Game", None)
             ]
         );
+    }
+
+    #[test]
+    fn a_missing_drive_does_not_tell_what_was_installed() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let g = unsure(games(&[("nap_global".into(), root.join("HoYo").to_string_lossy().into_owned())], kept));
+        assert_eq!(g.iter().map(|g| (g.native_id.as_str(), g.title.as_str())).collect::<Vec<_>>(), [("nap_global", "")]);
     }
 
     #[test]

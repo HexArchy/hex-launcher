@@ -655,6 +655,57 @@ fn a_stolen_key_is_stopped_and_only_the_named_heir_goes_on() {
     assert!(std::fs::read_to_string(data_file(&e)).unwrap().contains("mine"));
 }
 
+/// The thief was faster than the list: their version is installed already, under a key the list does not know.
+#[test]
+fn a_thief_who_came_before_the_list_is_stopped_too() {
+    let (e, k, thief, next, owner, w) = (env("stopearly"), key(), key(), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    let get = |u: &str, m: u64| w.get(u, m);
+    used(&e, &k);
+    install(&e, &packed(&manifest("1.1.0", &["storage"]), Some(&thief), vec![k.hand_over(ID, &thief.public()).unwrap()]).archive, Yes::default()).unwrap();
+    // and once more, without a word of the first key
+    install(&e, &packed(&manifest("1.2.0", &["storage"]), Some(&next), vec![thief.hand_over(ID, &next.public()).unwrap()]).archive, Yes::default()).unwrap();
+    let e2 = AddonHost::open(&e.root.join("addons"));
+    e2.rescan();
+    assert!(e2.info(ID).unwrap().enabled);
+    stop(&w, &owner, 5, json!([{ "key": k.public(), "newKey": key().public(), "reason": "stolen-key" }]));
+    assert_eq!(e2.look(true, 1, Some(&src), &get).stopped, [ID]);
+    assert_eq!(e2.set_enabled(ID, true).unwrap_err(), "stopped:stolen-key");
+}
+
+/// A thief's version that did not stay says nothing about the author's own.
+#[test]
+fn what_a_thief_tried_does_not_stop_the_heir() {
+    let (k, thief, heir) = (key(), key(), key());
+    let s: crate::stops::Stop = serde_json::from_value(json!({ "key": k.public(), "newKey": heir.public(), "reason": "stolen-key" })).unwrap();
+    let seen = [k.hand_over(ID, &thief.public()).unwrap(), k.hand_over(ID, &heir.public()).unwrap()];
+    let why = |now: &AuthorKey| crate::stops::reason(std::slice::from_ref(&s), ID, "1.0.0", Some(&now.public()), &seen);
+    assert!(why(&heir).is_none() && why(&k).is_some() && why(&thief).is_some());
+}
+
+/// Two looks at once, and the slow one brings what a mirror kept from before.
+#[test]
+fn a_slow_answer_does_not_bring_an_older_list_back() {
+    let (e, k, owner, w) = (env("stoprace"), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    used(&e, &k);
+    stop(&w, &owner, 4, json!([]));
+    let first = std::cell::Cell::new(true);
+    e.host.look(true, 1, Some(&src), &|u, m| {
+        let old = w.get(u, m);
+        if u.ends_with(".sig") && first.replace(false) {
+            stop(&w, &owner, 5, json!([{ "id": ID, "reason": "harmful" }]));
+            assert_eq!(e.host.look(true, 1, Some(&src), &|u, m| w.get(u, m)).stopped, [ID]);
+        }
+        old
+    });
+    assert_eq!(e.host.info(ID).unwrap().stopped.as_deref(), Some("harmful"));
+    // and what is on the disk is the newer one, for a start without a net
+    let h = AddonHost::open(&e.root.join("addons"));
+    h.look(false, 2, Some(&src), &|_, _| Err("offline".into()));
+    assert_eq!(h.info(ID).unwrap().stopped.as_deref(), Some("harmful"));
+}
+
 #[test]
 fn the_stop_list_stays_without_a_net_and_never_goes_back() {
     let (e, k, owner, thief, w) = (env("stop2"), key(), key(), key(), Web::default());

@@ -5,7 +5,7 @@
 
 use crate::reg::{self, Hive};
 use crate::report;
-use crate::util::{entry_is_dir, entry_is_file, par_map, win_path};
+use crate::util::{entry_is_dir, entry_is_file, is_away, par_map, win_path};
 use crate::vdf::{self, AppMeta, Vdf};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -113,6 +113,20 @@ pub fn parse_library_folders(text: &str) -> Vec<PathBuf> {
         }
     }
     out
+}
+
+/// Steam's own list of what is installed in each library, `(library, [(appid, bytes)])`. Lists of older clients have none.
+pub fn parse_library_apps(text: &str) -> Vec<(PathBuf, Vec<(u32, u64)>)> {
+    let Ok(v) = vdf::parse_text(text) else { return Vec::new() };
+    let libs = v.get("libraryfolders").into_iter().flat_map(|l| l.children());
+    libs.filter_map(|(_, lib)| {
+        let apps = lib.get("apps")?.children().iter().filter_map(|(id, size)| {
+            let size = if let Vdf::Str(s) = size { s.parse().unwrap_or(0) } else { 0 };
+            Some((id.parse().ok()?, size))
+        });
+        Some((win_path(lib.get_str("path")?), apps.collect()))
+    })
+    .collect()
 }
 
 /// The library folders of the Steam in `root`, `root` first, each once and as this computer sees them.
@@ -238,6 +252,8 @@ pub struct SteamData {
     pub root: PathBuf,
     /// `(library path, manifest)`
     pub manifests: Vec<(PathBuf, Manifest)>,
+    /// Libraries on drives that are not connected, with what Steam says is installed there.
+    pub away: Vec<(PathBuf, Vec<(u32, u64)>)>,
     pub meta: HashMap<u32, AppMeta>,
     /// appid -> (playtime minutes, last played), maximum over all local Steam accounts.
     pub local: HashMap<u32, (u64, i64)>,
@@ -266,6 +282,13 @@ pub fn load(root: &Path) -> SteamData {
 
     check_library_list(root);
     for lib in libraries(root) {
+        if is_away(&lib) {
+            report::note(format!("library folder {}: its drive is not connected", lib.display()));
+            let lists = ["steamapps", "config"].iter().filter_map(|part| crate::util::read_text(&root.join(part).join("libraryfolders.vdf")).ok());
+            let apps = lists.flat_map(|t| parse_library_apps(&t)).find(|(p, apps)| out_of_flatpak(root, p.clone()) == lib && !apps.is_empty());
+            d.away.push((lib, apps.map(|a| a.1).unwrap_or_default()));
+            continue;
+        }
         let rd = match std::fs::read_dir(lib.join("steamapps")) {
             Ok(rd) => rd,
             Err(e) => {
@@ -387,6 +410,23 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
             _ => {
                 out.insert(m.appid, g);
             }
+        }
+    }
+
+    // the manifests are out of reach with the drive. An app without a name, or that is no game, is still listed: the library then
+    // knows that Steam's list is complete, and takes the name from what it knew before
+    for (lib, apps) in &d.away {
+        for (id, size) in apps {
+            if out.get(id).is_some_and(|g| g.installed) {
+                continue;
+            }
+            let meta = d.meta.get(id);
+            let playable = meta.and_then(|m| m.kind.as_deref()).is_none_or(is_playable) && !NON_GAME_IDS.contains(id);
+            let name = meta.and_then(|m| m.name.clone()).filter(|n| playable && !is_non_game_name(n)).unwrap_or_default();
+            let mut g = ScannedGame::new(Source::Steam, id.to_string(), name, true);
+            g.install_dir = Some(lib.join("steamapps").join("common"));
+            g.size_bytes = Some(*size).filter(|s| *s > 0);
+            out.insert(*id, g);
         }
     }
 

@@ -1,7 +1,7 @@
 // Logo (or big title), Play button and "..." button for one game. Used by Home and by the game page.
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
-import { state } from '../state.js';
+import { state, isAway } from '../state.js';
 import { t } from '../i18n.js';
 import { logoInfo } from './art.js';
 import { launchPhase } from '../actions.js';
@@ -19,8 +19,8 @@ export function playLabel(game) {
     return t('play.launching');
   }
   if (r === 'running') return t('play.running');
+  if (isAway(game)) return t('emu.away');
   if (game.installed) return t('play.play');
-  if (game.system) return t('emu.away');
   const d = downloadOf(game);
   return d ? downloadLabel(d) : t('play.install');
 }
