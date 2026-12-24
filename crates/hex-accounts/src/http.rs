@@ -83,12 +83,17 @@ impl UreqHttp {
         };
         let status = resp.status();
         let location = resp.header("location").map(str::to_string);
-        let mut body = String::new();
         if (300..400).contains(&status) {
             // nobody needs it, and Steam sends it compressed without being asked
-            return Ok(Resp { status, body, location });
+            return Ok(Resp { status, body: String::new(), location });
         }
-        resp.into_reader().take(32 * 1024 * 1024).read_to_string(&mut body).map_err(|e| AccError::Network(e.kind().to_string()))?;
+        let mut buf = Vec::new();
+        match resp.into_reader().take(32 * 1024 * 1024).read_to_end(&mut buf) {
+            // an empty answer that says it is packed (a sign-out has nothing to say); one that broke off carries ureq's own words in the error
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && buf.is_empty() && e.get_ref().is_none() => {}
+            r => _ = r.map_err(|e| AccError::Network(e.kind().to_string()))?,
+        }
+        let body = String::from_utf8(buf).map_err(|_| AccError::Network(std::io::ErrorKind::InvalidData.to_string()))?;
         Ok(Resp { status, body, location })
     }
 }
@@ -167,5 +172,36 @@ pub mod mock {
         fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp> {
             self.answer(url, format!("{}|{body}", pairs(headers)))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `finish` makes of an answer of a server of this test.
+    fn answer(head: &'static str, body: &'static [u8]) -> Result<Resp> {
+        use std::io::{BufRead, BufReader, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", server.local_addr().unwrap());
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = server.accept().unwrap();
+            assert!(BufReader::new(s.try_clone().unwrap()).lines().map_while(std::io::Result::ok).any(|l| l.is_empty()));
+            s.write_all(format!("HTTP/1.1 200 OK\r\nConnection: close\r\n{head}\r\n").as_bytes()).unwrap();
+            s.write_all(body).unwrap();
+        });
+        let r = UreqHttp::finish(&url, ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build().get(&url).call());
+        serve.join().unwrap();
+        r
+    }
+
+    #[test]
+    fn packed_answers_are_read_and_a_broken_one_is_an_error() {
+        const OK: &[u8] = &[31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 171, 86, 202, 207, 86, 178, 42, 41, 42, 77, 173, 5, 0, 144, 95, 212, 167, 11, 0, 0, 0];
+        assert_eq!(answer("Content-Encoding: gzip\r\n", OK).unwrap().body, r#"{"ok":true}"#);
+        assert!(answer("Content-Encoding: gzip\r\n", &OK[..OK.len() - 6]).is_err());
+        assert_eq!(answer("Content-Encoding: gzip\r\nContent-Length: 0\r\n", b"").unwrap().body, "");
+        assert!(answer("Content-Length: 9\r\n", b"").is_err());
+        assert!(answer("Content-Length: 2\r\n", b"\xc3\x28").is_err(), "not text");
     }
 }

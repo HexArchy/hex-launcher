@@ -171,7 +171,11 @@ pub fn execute(req: &crate::host::FetchRequest) -> Result<FetchResponse, String>
     };
     let status = resp.status();
     let mut buf = Vec::new();
-    resp.into_reader().take(MAX_BODY_IN as u64 + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    match resp.into_reader().take(MAX_BODY_IN as u64 + 1).read_to_end(&mut buf) {
+        // an empty answer that says it is packed; one that broke off carries ureq's own words in the error
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && buf.is_empty() && e.get_ref().is_none() => {}
+        r => _ = r.map_err(|e| e.to_string())?,
+    }
     let truncated = buf.len() > MAX_BODY_IN;
     buf.truncate(MAX_BODY_IN);
     Ok(FetchResponse { status, ok: (200..300).contains(&status), text: String::from_utf8_lossy(&buf).into_owned(), truncated })

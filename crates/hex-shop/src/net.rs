@@ -149,6 +149,7 @@ pub struct UreqHttp {
     steam_bg: RateGate,
 }
 
+/// Of an answer as it is read, unpacked: a small one cannot grow beyond it.
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 impl UreqHttp {
@@ -159,6 +160,8 @@ impl UreqHttp {
             .timeout_connect(Duration::from_secs(10))
             .timeout(Duration::from_secs(25))
             .redirects(0)
+            // a store page asks Steam for several things at once: their connections are kept for the next page
+            .max_idle_connections_per_host(4)
             // Wikimedia answers generic agents with 429: say who we are and link the public project page.
             .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION"), " (+https://github.com/HexArchy/hex-launcher)"))
             .build();
@@ -188,8 +191,12 @@ fn redirect_target(url: &str, r: &ureq::Response) -> Result<Result<Vec<u8>, Stri
 
 fn read_body(r: ureq::Response) -> Result<Vec<u8>, NetError> {
     let mut buf = Vec::new();
-    r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
-    Ok(buf)
+    match r.into_reader().take(MAX_BYTES).read_to_end(&mut buf) {
+        // an empty answer that says it is packed; one that broke off carries ureq's own words in the error
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && buf.is_empty() && e.get_ref().is_none() => Ok(buf),
+        Err(e) => Err(NetError::Net(e.to_string())),
+        Ok(_) => Ok(buf),
+    }
 }
 
 fn map_error(e: ureq::Error) -> NetError {
@@ -495,6 +502,48 @@ mod tests {
         go.send(()).unwrap();
         e.wait(Duration::from_secs(60));
         assert!(e.began().is_none() && t0.elapsed() < Duration::from_secs(30));
+    }
+
+    /// 64 KB of zeros, packed. Packed pieces may follow one another: many of them are one long answer.
+    fn packed() -> Vec<u8> {
+        let head = [31, 139, 8, 0, 0, 0, 0, 0, 2, 10, 237, 193, 1, 1, 0, 0, 0, 128, 144, 254, 175, 238, 8, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let tail = [0, 0, 0, 0, 0, 106, 235, 142, 151, 215, 0, 0, 1, 0];
+        [&head[..], &[0u8; 49], &tail].concat()
+    }
+
+    /// Asks a server of this test that answers with `head` and `body`; the request it saw comes back too.
+    fn ask(head: &str, body: Vec<u8>) -> (String, Result<Vec<u8>, NetError>) {
+        use std::io::{BufRead, BufReader, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", server.local_addr().unwrap());
+        let head = format!("HTTP/1.1 200 OK\r\n{head}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = server.accept().unwrap();
+            let seen: Vec<String> = BufReader::new(s.try_clone().unwrap()).lines().map(Result::unwrap).take_while(|l| !l.is_empty()).collect();
+            // whoever has read enough hangs up
+            let _ = s.write_all(head.as_bytes()).and_then(|()| s.write_all(&body));
+            seen.join("\n").to_lowercase()
+        });
+        let r = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build().get(&url).call().unwrap();
+        let got = read_body(r);
+        (serve.join().unwrap(), got)
+    }
+
+    #[test]
+    fn packed_answers_are_asked_for_and_cut_at_the_limit_once_unpacked() {
+        let (seen, got) = ask("Content-Encoding: gzip\r\n", packed());
+        assert!(seen.contains("accept-encoding: gzip"), "{seen}");
+        assert_eq!(got.unwrap(), vec![0u8; 64 * 1024]);
+        // 6 KB that would be 4 MB
+        let (_, got) = ask("Content-Encoding: gzip\r\n", packed().repeat(64));
+        assert_eq!(got.unwrap().len() as u64, MAX_BYTES);
+        // an answer that broke off is no answer
+        let (_, got) = ask("Content-Encoding: gzip\r\n", packed()[..60].to_vec());
+        assert!(matches!(got, Err(NetError::Net(_))), "{got:?}");
+        let (_, got) = ask("Content-Encoding: gzip\r\n", vec![]);
+        assert_eq!(got.unwrap(), b"", "nothing, said to be packed");
+        let (_, got) = ask("Content-Length: 9\r\n", vec![]);
+        assert!(matches!(got, Err(NetError::Net(_))), "{got:?}");
     }
 
     #[test]
