@@ -18,7 +18,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | `rescanOnStart`, `downloadArt`, `artByTitle` | travels | yes | a PC that joins with pictures from the net switched off keeps that, and the others follow |
 | `notifyUpdates` | travels | yes | |
 | Wishlist, target prices, "not interested", store settings | travels | yes | the region only once it was changed by hand; price history stays |
-| List of installed games | asks (Settings, Playing from another PC) | no | |
+| List of installed games | asks (Settings, Phone and other PCs, Playing from another PC) | no | |
 | Backups in the shared folder | asks | - | |
 | Store sign-ins | asks, on their own encrypted way ([SIGNIN-TRANSFER.md](SIGNIN-TRANSFER.md)) | no | never in sync or a backup |
 | Window and screen: `startFullscreen`, `startMinimized`, `bigScreen`, `fullScreenOn`, `screenEdges`, `bigScreenOnPad`, `tray`, `autostart`, `uiScale`, `textSize`, `contrast`, `readAloud`, `coverSize`, `aiUpscale`, `wallpaper` | stays | yes, but not `autostart`, `wallpaper` and `fullScreenOn` | a TV and a laptop need different ones |
