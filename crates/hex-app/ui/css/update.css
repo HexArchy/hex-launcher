@@ -1,9 +1,9 @@
 /* The program's own update (js/parts/update.js) and the opening before the very first screen (js/parts/opening.js). */
 .upd { z-index: 59; }
-.upd .ask-btns { justify-content: flex-start; margin-top: calc(18 * var(--u)); }
+.upd .ask-btns { margin-top: calc(18 * var(--u)); }
 .upd-news { max-height: calc(620 * var(--u)); overflow-y: auto; display: flex; flex-direction: column; gap: calc(22 * var(--u)); }
 .upd-news ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(16 * var(--u)); }
-.upd-news li { position: relative; padding-left: calc(38 * var(--u)); font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.35; color: rgba(255, 255, 255, max(.92, var(--dim))); }
+.upd-news li { position: relative; padding-left: calc(38 * var(--u)); font-size: var(--fs-text); font-weight: 400; line-height: 1.35; color: var(--text-soft); }
 .upd-news li::before { content: ""; position: absolute; left: calc(4 * var(--u)); top: calc(16 * var(--ut)); width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, .5); }
 .upd-news li.more { color: var(--text-dim); }
 .upd-news li.more::before { display: none; }

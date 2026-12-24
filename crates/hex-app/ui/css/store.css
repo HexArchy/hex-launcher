@@ -35,13 +35,14 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .sscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(24 * var(--u)) 0 calc(var(--hints-h) + 40 * var(--u)); scroll-padding-bottom: var(--hints-h);   /* the hint bar strip is part of the scroll area: the last row scrolls fully above the bar */
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); }
 .sscroll::-webkit-scrollbar { display: none; }
-.sbody.wishlist, .sbody.deals { display: grid; grid-template-columns: repeat(4, calc(530 * var(--u))); padding-left: calc(210 * var(--u)); }
+/* as many tiles as fit (js/views/grid.js STORE_COLS); one more fits when all give a little of their width */
+:is(.sbody.wishlist, .sbody.deals, .sbody.catalog.grid, .sgrid) { --sw: min(calc(530 * var(--u)), calc((100vw - 2 * var(--ex) - 420 * var(--u)) / var(--store-cols, 4)));
+  display: grid; grid-template-columns: repeat(var(--store-cols, 4), var(--sw)); justify-content: space-between; padding: 0 calc(210 * var(--u)); }
 
 /* ---- wide tile (Steam banner shape): art, title, price */
-.sgrid { display: grid; grid-template-columns: repeat(4, calc(530 * var(--u))); justify-content: center; }
-.scard { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: calc(8 * var(--u)); width: calc(530 * var(--u)); padding: calc(20 * var(--u)); text-align: left; content-visibility: auto;
+.scard { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: calc(8 * var(--u)); width: var(--sw, calc(530 * var(--u))); padding: calc(20 * var(--u)); text-align: left; content-visibility: auto;
   contain-intrinsic-size: calc(530 * var(--u)) calc(400 * var(--u)); }
-.sfwrap { position: relative; display: block; flex: none; width: calc(490 * var(--u)); height: calc(229 * var(--u)); margin-bottom: calc(10 * var(--u)); transition: transform var(--dur-focus) var(--ease-spring); }
+.sfwrap { position: relative; display: block; flex: none; width: 100%; aspect-ratio: 490 / 229; margin-bottom: calc(10 * var(--u)); transition: transform var(--dur-focus) var(--ease-spring); }
 .sface { position: absolute; inset: 0; display: block; border-radius: calc(22 * var(--u)); overflow: hidden; background: #1a1f28; box-shadow: 0 calc(8 * var(--u)) calc(24 * var(--u)) rgba(0, 0, 0, .34); }
 .sface > img:not(.fit-bg) { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
 .sface > img.fade-in { animation: fadein 300ms ease both; }
@@ -83,7 +84,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 /* ---- search sections */
 .s-head { font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); margin: calc(10 * var(--u)) calc(230 * var(--u)) calc(6 * var(--u)); }
 .s-note { font-size: var(--fs-ctl); color: var(--text-dim); margin: calc(10 * var(--u)) calc(230 * var(--u)); }
-.s-sgrid { margin: 0 calc(210 * var(--u)) calc(30 * var(--u)); justify-content: start; }
+.s-sgrid { margin-bottom: calc(30 * var(--u)); }
 .s-scroll .scard { margin: 0; }
 
 /* ---- store game page */
@@ -131,7 +132,6 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 
 /* ---- catalogue tab: rows on the front, filtered grid, filters button + sort, sheet */
 .sbody.catalog.front { padding: 0 0 0 calc(210 * var(--u)); }
-.sbody.catalog.grid { display: grid; grid-template-columns: repeat(4, calc(530 * var(--u))); padding-left: calc(210 * var(--u)); }
 .crow { margin-bottom: calc(18 * var(--u)); }
 .crow h3 { margin: 0 0 calc(2 * var(--u)) calc(20 * var(--u)); font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
 .crow-items { display: flex; overflow: hidden; padding: calc(10 * var(--u)) 0 calc(6 * var(--u)); }   /* reaches the screen edge: the next tile peeks in */
@@ -141,7 +141,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
   background: rgba(255, 255, 255, .1); font-size: var(--fs-row); font-weight: 600; transition: transform var(--dur-focus) var(--ease-spring), background-color 160ms ease, color 160ms ease; }
 .call-in .ico { width: calc(36 * var(--u)); height: calc(36 * var(--u)); transform: rotate(-90deg); align-self: center; }
 .scard.call.focus .call-in { background: #fff; color: #0a0a0a; transform: scale(1.05); }
-.cgenres { display: grid; grid-template-columns: repeat(6, calc(334 * var(--u))); gap: calc(18 * var(--u)); padding: calc(8 * var(--u)) calc(20 * var(--u)) 0; }
+.cgenres { display: grid; grid-template-columns: repeat(var(--genre-cols, 6), 1fr); gap: calc(18 * var(--u)); padding: calc(8 * var(--u)) var(--side) 0 calc(20 * var(--u)); }
 .cgenre { height: var(--h-btn); padding: 0 calc(24 * var(--u)); border-radius: calc(42 * var(--u)); background: rgba(255, 255, 255, .1); font-size: var(--fs-ctl); font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; transition: background-color 160ms ease, color 160ms ease, transform var(--dur-fast) var(--ease-spring); }
 .cgenre.focus { background: #fff; color: #0a0a0a; transform: scale(1.04); }
@@ -330,6 +330,7 @@ html.kbd .cbtn:focus-visible .cbtn-n { background: #0a0a0a; color: #fff; }
 span.ph.gen { background: linear-gradient(var(--ph-a, 135deg), #232a35, #151a22 70%); overflow: hidden; }
 span.ph.gen::before { content: attr(data-i); position: absolute; right: 6%; bottom: -14%; font-size: calc(190 * var(--u)); font-weight: 600; line-height: 1; color: rgba(255, 255, 255, .06); pointer-events: none; }
 .ph.gen > span { position: relative; }
+.sface .ph.gen > span { display: none; }   /* the name stands under the card */
 
 /* ---- click-and-drag carousels (js/parts/dragscroll.js) */
 .crow-items, .prow, .hr-wrap, .row { cursor: grab; }

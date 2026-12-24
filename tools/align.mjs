@@ -1,6 +1,6 @@
 // Is every screen built on the same grid? Opens the hash routes of legible.mjs in headless Edge and measures, in units of the 2560x1440 canvas,
 // where titles, rows, values, buttons, sheets and icons stand and how large they are. docs/ui-rules.md "The grid" has the table it compares with.
-//   node tools/align.mjs                               every route, four sizes; exit code 1 on something that is not in the table (about 12 minutes)
+//   node tools/align.mjs                               every route, five sizes; exit code 1 on something that is not in the table (about 15 minutes)
 //   node tools/align.mjs --quick                       the routes of QUICK, two sizes (about a minute): what to run after a change of css
 //   node tools/align.mjs --routes=home/0,stats --sizes=2560x1440 --shots=<dir>
 //   node tools/align.mjs --table=<file.json>           also writes every measured text, box and icon, for looking at the numbers by class
@@ -38,6 +38,7 @@ const GRID = [
   { sel: '.ask-box h2', fs: 48, fw: 600 },
   { sel: '#app > :not(.friends, .storepage) :not(.dsk-games) > .empty', centre: 0 },
 ];
+const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged|mock failure/;   // failures that a route asks for
 const FONTS = [28, 30, 34, 38, 48, 60, 64];   // under 70: everything above is a number or a name that is a picture
 
 // what may differ, and why. `what`: the start of a message; `route`: only there
@@ -71,10 +72,21 @@ function compare(grid, fonts) {
     for (const k in got) if (g[k] != null && !near(got[k], g[k])) say(name(el) + ' ' + k + ' ' + n1(got[k]) + ', not ' + g[k]);
     if (g.min && got.h < g.min - 1.5) say(name(el) + ' height ' + n1(got.h) + ', at least ' + g.min);
   }
-  // values of one list end at one line
+  // values of one list end at one line before the signs (arrow, bin, lock), and at the outer edge of the row where there is no sign
   for (const list of all('.st-list')) {
-    const ends = new Set([...list.querySelectorAll('.st-row:not([data-kind="tile"], .sub) > .st-v')].filter(seen).map((v) => Math.round((v.closest('.st-row').getBoundingClientRect().right - v.getBoundingClientRect().right) / U / 3)));
+    const ends = new Set();
+    for (const v of [...list.querySelectorAll('.st-row:not([data-kind="tile"], .sub) > .st-v')].filter(seen)) {
+      const row = v.closest('.st-row'), at = (row.getBoundingClientRect().right - v.getBoundingClientRect().right) / U;
+      if ([...row.querySelectorAll('.st-go, .st-ck, .sw')].some(seen)) ends.add(Math.round(at / 3));
+      else if (!near(at, 40, 2)) say('a value without a sign ends ' + n1(at) + ' from the edge of its row, not 40: ' + row.dataset.key);
+    }
     if (ends.size > 1) say('values end at ' + ends.size + ' places in one list');
+  }
+  // a grid of tiles reaches from margin to margin
+  for (const grid of all('.lib-grid, .sgrid, .sbody:is(.wishlist, .deals, .catalog.grid), .mg-row')) {
+    const r = [...grid.querySelectorAll('.lface, .sfwrap, .mcell')].filter((e) => !e.closest('.focus')).map((e) => e.getBoundingClientRect()).filter((x) => x.width);
+    const end = (innerWidth - Math.max(...r.map((x) => x.right))) / U;
+    if (r.some((x) => x.top > r[0].top + 1) && !near(end, 230, 3)) say(name(grid) + ' ends ' + n1(end) + ' from the right edge, not 230');   // a second row: the first is full
   }
   // from heading to heading every row has a picture in front, or none
   for (const list of all('.st-list')) {
@@ -146,7 +158,7 @@ async function message() {
 async function main() {
   const quick = !!arg('quick', false);
   const routes = arg('routes', null) ? String(arg('routes')).split(',') : quick ? QUICK : execFileSync(process.execPath, [path.join(ROOT, 'tools/legible.mjs'), '--list'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter((x, i, all) => all.indexOf(x) === i);
-  const sizes = String(arg('sizes', quick ? '1280x720,3440x1440' : '1280x720,1920x1080,2560x1440,3440x1440')).split(',').map((s) => s.split('x').map(Number));
+  const sizes = String(arg('sizes', quick ? '1280x720,3440x1440' : '1280x720,1920x1080,2560x1440,3440x1440,5120x1440')).split(',').map((s) => s.split('x').map(Number));
   const port = +arg('port', 8930), lang = arg('lang', 'ru'), shots = arg('shots', null), table = arg('table', null);
   const jobs = +arg('jobs', Math.max(1, Math.min(2, Math.floor(os.freemem() / 2 ** 30 / 2))));
   if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -162,6 +174,7 @@ async function main() {
           await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
           await b.sleep(260);
           if (table) (all[route] ||= {})[`${w}x${h}`] = await b.js(`(${inPage})()`);
+          for (const l of b.logs.splice(0)) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) found.set('console ' + l.slice(0, 160), [route]);   // a screen that did not open is not aligned
           for (const what of [...await b.js(`(${compare})(${JSON.stringify(GRID)}, ${JSON.stringify(FONTS)})`), ...await b.js(`(${message})()`)]) {
             if (TOLERATED.some((x) => what.startsWith(x.what) && (!x.route || x.route.test(route)))) continue;
             if (!found.has(what)) found.set(what, []);

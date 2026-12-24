@@ -265,10 +265,10 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
   const list = candidates(game, square, wide);
   const next = (i) => {
     face.classList.remove('fit');
-    for (const el of [...face.children]) if (el.matches('img, .fit-bg, .cap, .ph')) el.remove();   // the caller's ring and marks stay
+    for (const el of [...face.children]) if (el.matches('img, .fit-bg, .ph')) el.remove();   // the caller's ring and marks stay
     if (i >= list.length) { face.prepend(placeholder(game ? game.title : '', game)); return; }
     const { src, kind } = list[i];
-    const own = kind === 'square' && square;   // final as is: no crop analysis, caption or bars
+    const own = kind === 'square' && square;   // final as is: no crop analysis or bars
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
     img.addEventListener('error', () => next(i + 1), { once: true });
     img.addEventListener('load', () => {
@@ -294,7 +294,6 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
       const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
       if (isEdited(game, 'cover') && kind === 'cover') { img.classList.add('fade-in'); return; }   // the user chose it: shown as it is
       if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { next(i + 1); return; }
-      if (a && a.detail < 0.06 && !wide) face.append(h('span', { class: 'cap' }, game.title));
       img.classList.add('fade-in');
     }, { once: true });
     img.src = src;

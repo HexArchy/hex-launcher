@@ -1,31 +1,44 @@
 // Virtualised gallery grid: 16:9 tiles under section titles. Only the rows in and just around the view are in the DOM, so
 // 10,000 files cost as much as 50. (views/vgrid.js does the same for the Library's portrait tiles of one fixed row height.)
 import { h, ico } from '../dom.js';
-import { unitPx } from '../scale.js';
+import { columns, unitPx, widthU } from '../scale.js';
 import { showThumb } from '../media.js';
 import { t, locale } from '../i18n.js';
 
-export const MCOLS = 4, TILE_W = 506;
-const ROW = 310, HEAD = 104, GAP = 36, PAD = 20;   // design units; css/media.css has the same tile size
+export const TILE_W = 506;
+const TILE_H = 285, BETWEEN = 25;   // design units; the tiles of a row share the width between the margins (css/media.css)
+const HEAD = 104, GAP = 36, PAD = 20;
 const BUFFER = 500;
 
 export function createMediaGrid({ scroll, space, caption }) {
   space.setAttribute('role', 'listbox'); space.setAttribute('aria-label', t('md.title'));
+  let cols = 4, tileW = TILE_W, tileH = TILE_H, all = [];   // measured for every list and every size of the window
+  function measure() {
+    const was = cols + ' ' + tileH;
+    cols = columns(TILE_W + BETWEEN, BETWEEN, 0.1);
+    tileW = Math.min(TILE_W, (widthU() - (cols - 1) * BETWEEN) / cols);
+    tileH = tileW * TILE_H / TILE_W;
+    space.style.setProperty('--mw', String(tileW));
+    space.style.setProperty('--mg', String(cols > 1 ? (widthU() - cols * tileW) / (cols - 1) : 0));
+    return was !== cols + ' ' + tileH;
+  }
   let items = [], rows = [], heads = [], total = 0;
   let live = new Map();   // row number -> { el, cells: [{ el, img, i }] }
   let focus = -1, raf = 0, timer = 0, lastTop = 0, lastAt = 0;
 
   /** groups: [{ title, items }]; without a title the tiles start at once. `keep`: stay at the scroll position. */
   function setGroups(groups, { keep = false } = {}) {
+    all = groups; measure();
+    const row = tileH + BETWEEN;
     items = []; rows = []; heads = [];
     let y = PAD;
     for (const g of groups) {
       if (heads.length) y += GAP;
       heads.push(items.length);
       if (g.title) { rows.push({ y, h: HEAD, title: g.title, n: g.items.length }); y += HEAD; }
-      for (let i = 0; i < g.items.length; i += MCOLS) {
-        rows.push({ y, h: ROW, from: items.length + i, to: items.length + Math.min(g.items.length, i + MCOLS), head: g.title && i === 0 ? HEAD : 0 });
-        y += ROW;
+      for (let i = 0; i < g.items.length; i += cols) {
+        rows.push({ y, h: row, from: items.length + i, to: items.length + Math.min(g.items.length, i + cols), head: g.title && i === 0 ? HEAD : 0 });
+        y += row;
       }
       for (const it of g.items) items.push(it);
     }
@@ -67,7 +80,7 @@ export function createMediaGrid({ scroll, space, caption }) {
   const drop = (r) => { for (const c of r.cells) { c.img.onerror = null; if (c.img.onload) c.img.onload(); c.img.removeAttribute('src'); } r.el.remove(); };
 
   function fill() {
-    const w = Math.round(TILE_W * unitPx() * (window.devicePixelRatio || 1));
+    const w = Math.round(tileW * unitPx() * (window.devicePixelRatio || 1));
     for (const r of live.values()) for (const c of r.cells) if (!c.shown) { c.shown = true; showThumb(c.img, items[c.i].cover || items[c.i], w); }
   }
 
@@ -89,7 +102,9 @@ export function createMediaGrid({ scroll, space, caption }) {
     if (now || speed < 4) fill(); else timer = setTimeout(fill, 90);
   }
   scroll.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => render()); }, { passive: true });
-  window.addEventListener('resize', () => { if (scroll.clientHeight) render(true); });
+  window.addEventListener('resize', () => {
+    if (measure()) { setGroups(all, { keep: true }); if (focus >= 0 && scroll.clientHeight) reveal(focus); } else if (scroll.clientHeight) render(true);
+  });
 
   const rowOf = (i) => { let a = 0, b = rows.length - 1; while (a < b) { const m = (a + b + 1) >> 1; const r = rows[m]; if ((r.title != null ? firstUnder(m) : r.from) <= i) a = m; else b = m - 1; } return a; };
   const firstUnder = (m) => (rows[m + 1] ? rows[m + 1].from : items.length);

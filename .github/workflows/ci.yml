@@ -194,7 +194,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.ui == 'true'
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 17
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -211,6 +211,11 @@ jobs:
         shell: bash
         timeout-minutes: 5
         run: node tools/a11y.mjs --jobs=2 --routes='home/0,library/all,page/7&info,search/an,store/deals,settings,settings/gamepad,downloads,wizard,whatplay'
+      - name: One grid for every screen
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 5
+        run: node tools/align.mjs --quick --jobs=2
 
   ui-e2e:
     name: ui-e2e

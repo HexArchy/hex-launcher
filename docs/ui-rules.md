@@ -37,7 +37,7 @@ One place and one size for one role, in units of the 2560x1440 canvas. The varia
 | Corners | small picture 20 (`--r-pic`), row, card and field 26 (`--r-plate`), dialog and menu 36 (`--r-box`), a pill half its height |
 | Side panel | 960 wide (`--w-panel`), title on the top line |
 
-The right edge of a row says what it does (`js/parts/rows.js`), and the values before it end at one line:
+The right edge of a row says what it does (`js/parts/rows.js`), and the values before a sign end at one line; a value without a sign ends at the outer edge, under the signs and switches:
 
 | Row | Right edge | In code |
 |---|---|---|
@@ -49,13 +49,18 @@ The right edge of a row says what it does (`js/parts/rows.js`), and the values b
 | asks for the PIN first | lock | `locked: true` |
 | only tells | nothing, a lighter name | `kind: 'item'` |
 
-From heading to heading every row has a picture in front, or none. A list of games, accounts or add-ons that ends in a command gives the command an `icon`; a store or an account that belongs to a single row is its `mark`, beside the value.
+From heading to heading every row has a picture in front, or none. A list of games, accounts or add-ons that ends in a command gives the command an `icon`; a store or an account that belongs to a single row is its `mark`, beside the value or 48 before the switch.
+
+A grid of tiles reaches from margin to margin on every shape of window: a wider one gets more tiles, not larger ones (`columns()` in `js/scale.js`; 8 covers and 4 store tiles at 16:9, 11 and 6 at 21:9, 17 and 9 at 32:9). Never count on
+a number of columns: `COLS` and `STORE_COLS` (`js/views/grid.js`) change with the window, and what cut a list into rows does it again on `resize`.
+
+The name of a game stands once at its tile: under it when it has a picture (in the library while it has the focus), on it when it has none (`.ph`). Nothing is written over a cover.
 
 A message (`toast()`) stands in the strip of the hint bar, where no screen has a control, and the bar gives way meanwhile; the button in it shows the key that does the same.
 
 Dialogs have their buttons at the right, the main one first and Cancel last. A menu of ways to go on has the best way first and Cancel last; one that asks for a yes has Cancel first ("Input" below).
 
-Check: `node tools/align.mjs --quick` after a change of css, without `--quick` for every route at four sizes (`--shots=<dir>` keeps pictures). It fails on whatever is off this grid;
+Check: `node tools/align.mjs --quick` after a change of css, without `--quick` for every route at five sizes (`--shots=<dir>` keeps pictures). It fails on whatever is off this grid;
 what may differ is in `TOLERATED` with its reason. `tests/js/grid.test.mjs` (in `npm test`) looks for sizes, whites and corners of one's own in the css.
 
 ## Larger text and higher contrast

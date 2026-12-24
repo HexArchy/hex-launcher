@@ -10,7 +10,7 @@ import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
 import { toast } from '../parts/toast.js';
-import { STORE_COLS } from './grid.js';
+import { GENRE_COLS, STORE_COLS } from './grid.js';
 import { cat, loadFront, openGrid, backToFront, loadMore, setSort, resetFilters, applyQuery, filtersCount, summary, ignoreItem, loadMeta, defaultQuery, SORTS, refillCatalog } from '../catalog.js';
 import { onNetworkBack } from '../offline.js';
 import { openFilters, updateFiltersMeta } from '../parts/filtersheet.js';
@@ -178,7 +178,7 @@ export function mountStore(root) {
     if (genres.length) {
       const wrap = h('div', { class: 'cgenres' }, genres.map((g) => g.el));
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.genres')), wrap));
-      for (let i = 0; i < genres.length; i += 6) cells.push(genres.slice(i, i + 6));
+      cells.push(...chunk(genres, GENRE_COLS));
     }
   }
 
@@ -222,7 +222,7 @@ export function mountStore(root) {
         cells.push([{ el: more, activate: loadMore }]);
       }
     } else if (cat.loading || !cat.loaded) {
-      list.append(...skeletons(8));
+      list.append(...skeletons(2 * STORE_COLS));
     } else if (cat.offline) {
       const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => openGrid(cat.query) }]);
       list.append(e.el); cells.push(e.row);
@@ -391,7 +391,7 @@ export function mountStore(root) {
     if (tab !== 'catalog' && home) note.textContent = [home.offline ? t('store.offline') : home.failed && home.failed.length ? t('store.oneFailed', { store: home.failed[0] === 'epic' ? 'Epic Games' : 'Steam' }) : null, home.updatedAt ? ageText(home.updatedAt) : null].filter(Boolean).join(' · ');
     else note.textContent = t('store.offline');
     if (tab === 'free' && home && home.offline && !(home.free || []).length || tab === 'deals' && home && home.offline && !(home.deals || []).length) note.hidden = true;   // nothing saved to show: the page itself says there is no connection
-    if (!home && tab !== 'catalog') { list.append(...skeletons(8)); return; }
+    if (!home && tab !== 'catalog') { list.append(...skeletons(2 * STORE_COLS)); return; }
     if (tab === 'catalog') {
       renderCatalog();
     } else if (tab === 'wishlist') {
@@ -475,10 +475,12 @@ export function mountStore(root) {
   const viewSig = () => state.storeTab + (state.storeTab === 'catalog' ? cat.mode : '') + (cells.some((r) => r.nothing) ? ':none' : '');
 
   function render(animate = false) {
+    const at = viewSig() === shownSig ? scroll.scrollTop : 0;
     renderHero();
     renderBody();
     paint(false);
     const sig = viewSig();
+    if (at && sig === shownSig) { scroll.scrollTop = at; if (state.input !== 'mouse') paint(true); }   // the same view with more in it: the list stays where it is
     if (animate || sig !== shownSig) enter([...list.children].slice(0, 12), 0);
     shownSig = sig;
   }
@@ -521,7 +523,12 @@ export function mountStore(root) {
       paint(false);
     }
   });
-  window.addEventListener('resize', () => requestAnimationFrame(moveStabLine));
+  let drawnCols = GENRE_COLS + ' ' + STORE_COLS;
+  window.addEventListener('resize', () => {
+    requestAnimationFrame(moveStabLine);
+    if (drawnCols === (drawnCols = GENRE_COLS + ' ' + STORE_COLS)) return;
+    if (state.screen === 'store') { render(); paint(true); } else { shownSig = ''; stale = true; }
+  });
   if (!stale) render();
 
   return {

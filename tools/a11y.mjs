@@ -9,6 +9,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
+import { MORE } from './routes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return a ? a.split('=').slice(1).join('=') || true : d; };
@@ -30,7 +31,7 @@ const ROUTES = [
 /** Rows that start a game, leave Hex or repeat the same screen in another language. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в Windows|Same as Windows|As in Windows|Выключить|Shut down|Сон|Sleep|Закрыть Hex|Close Hex|Lock now|Заблокировать|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Oyna|Şimdi kilitle|Çık|Hex Launcher'dan çık|Yeniden başlat|Türkçe|Windows ile aynı|Kapat|Uyku|Jak w |Wyłącz|Uśpij|Zamknij Hex|Грати|Заблокувати|Вийти|Перезавантажити|Перезапустити|Українська|Як у |Вимкнути|Закрити Hex)/;
 const SKIP_CJK = /^(开始游戏|立即锁定|退出|重新启动|重启|关机|睡眠|关闭 Hex|与 .*相同|プレイ|今すぐロック|.*を終了$|再起動|シャットダウン|スリープ|.*と同じ|플레이|지금 잠그기|.*종료$|다시 시작|절전|.*동일|Deutsch|Français|Español|Português|简体中文|日本語|한국어)/;   // the same in Chinese, Japanese and Korean
-const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
+const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged|mock failure/;   // failures that a route asks for
 /** Rows that are gone once they were used: nothing to come back to. */
 const ONCE = /^(Закончить настройку|Finish setup|Отметить всё|Mark all)/;
 const MAX_ROWS = +arg('rows', 40);
@@ -173,6 +174,9 @@ async function listen(b, put, at, name) {
   return all;
 }
 
+/** Is this the screen or the page itself, with no menu or dialog over it? */
+const base = (s) => !s.layer || s.topName === s.place.split('>')[1];
+
 async function walk(b, open, route, lang, put) {
   const settle = async () => { let a = ''; for (let i = 0; i < 14; i++) { await b.sleep(45); const x = JSON.stringify(await b.js('__ax.look()')); if (x === a) return; a = x; } };
   const press = async (k) => { await b.keyDown(k); await b.sleep(15); await b.keyUp(k); await settle(); };
@@ -186,10 +190,11 @@ async function walk(b, open, route, lang, put) {
   if (SAY) console.log(`\n   ${route} [${lang}]\n      ${s.say}`);
   if (!s.heading && !/osk|stage|menu|mv|pview|couch/.test(s.topName)) put('no heading');
   // Tab stays in the layer
-  if (s.layer) {
+  if (s.layer && s.topName !== 'goodnight') {   // there every key means "not now"
     for (let i = 0; i < 4; i++) { await press('Tab'); const x = await b.js('__ax.look()'); if (x.top !== s.top || x.f && !x.inTop) { put(`Tab leaves ${s.topName}`); break; } }
     s = await check(b, put, 'after Tab', lang);   // Tab moved the mark
   }
+  if (s.topName === 'goodnight') { await press('Enter'); const x = await b.js('__ax.look()'); if (x.topName === 'goodnight') put('a key does not stop it'); await check(b, put, 'after it', lang); return 1; }
   const done = new Set();
   let options = 0;   // one tile of a long list stands for all; on Home it would start the game
   const tiles = /home\/\d|library|media|store\/|whatplay|search/.test(route);
@@ -202,8 +207,12 @@ async function walk(b, open, route, lang, put) {
       await listen(b, put, `Enter on ${at}`, a.name);
       if (SAY) console.log(`      [Enter] ${a.say}`);
       let r = a, n = 0;
-      while (n++ < 5 && (r.place !== from.place || r.topName !== from.topName)) { await press('Escape'); r = await b.js('__ax.look()'); if (r.place.split('>')[0] !== from.place.split('>')[0] && a.place.split('>')[0] === from.place.split('>')[0]) break; }
-      if (r.place !== from.place || r.topName !== from.topName) { await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); for (let k = 0; k <= i; k++) await press('ArrowDown'); } else if (n > 1) {
+      // a menu that did its work is gone: Escape on the screen below would open another one, not lead back
+      const gone = () => from.layer && !base(from) && base(r);
+      while (n++ < 5 && !gone() && (r.place !== from.place || r.topName !== from.topName)) { await press('Escape'); r = await b.js('__ax.look()'); if (r.place.split('>')[0] !== from.place.split('>')[0] && a.place.split('>')[0] === from.place.split('>')[0]) break; }
+      if (r.place !== from.place || r.topName !== from.topName) { await open(); await b.js('document.documentElement.classList.add("kbd"); 0');
+        if (!base(from)) for (let k = 0; k < 20 && (await b.js('__ax.look()')).topName !== from.topName; k++) await b.sleep(150);   // a question that comes by itself
+        for (let k = 0; k <= i; k++) await press('ArrowDown'); } else if (n > 1) {
         r = await check(b, put, `back on ${at}`, lang, from);
         if (!from.name.startsWith(r.name || '-') && r.f !== from.f && !ONCE.test(from.name)) put(`back from ${at} the reader is on "${r.name.slice(0, 44)}"`);
       }
@@ -219,7 +228,7 @@ async function walk(b, open, route, lang, put) {
 }
 
 async function main() {
-  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = SAY ? 1 : +arg('jobs', 2), port = +arg('port', 9050), t0 = Date.now();
+  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = SAY ? 1 : +arg('jobs', 2), port = +arg('port', 9050), t0 = Date.now();
   const srv = await serve(arg('ui', path.join(ROOT, 'crates/hex-app/ui')), { port, base: '/' });
   const todo = routes.map((route, i) => ({ route, lang: langs[i % langs.length] })), report = new Map();
   let nr = 0, steps = 0;
