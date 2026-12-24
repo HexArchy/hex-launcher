@@ -2,7 +2,7 @@
 import { LinkError, leave, pair, resume, send } from './link.js';
 import { cleanCode } from './secure.js';
 import { gifts, watchGifts } from './sent.js';
-import { lang, setLang, span, t } from './texts.js';
+import { lang, phoneLang, setLang, span, t } from './texts.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -109,14 +109,14 @@ async function watch(me) {
     if (s.rev === rev && Date.now() - asked < 1000) await new Promise((r) => setTimeout(r, 1000));
     rev = s.rev;
     if (s.child) {
-      if (setLang(s.lang)) label();
+      if (s.lang !== lang() && await setLang(s.lang)) label();
       child(s.child);
       continue;
     }
     told = asking = '';
     state = s;
     got = Date.now();
-    if (setLang(s.lang)) label();
+    if (s.lang !== lang() && await setLang(s.lang)) label();
     screen('app');
     paint();
     gifts(s.sent || []);
@@ -762,7 +762,7 @@ $('tabNext').addEventListener('click', () => {
   paint();
 });
 
-setLang((navigator.language || '').startsWith('ru') ? 'ru' : 'en');
+await setLang(phoneLang(navigator.language));
 label();
 const code = /^#k=([0-9A-Za-z-]+)$/.exec(location.hash)?.[1];
 if (location.hash) history.replaceState(null, '', location.pathname);

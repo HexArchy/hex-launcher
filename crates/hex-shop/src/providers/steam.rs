@@ -389,7 +389,8 @@ pub fn specials(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<Special>> 
 
 /// Names (and short descriptions) by appid, cached 30 days. Misses are fetched in one `GetItems` call per 100 ids.
 pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, lang: &str, network: bool) -> HashMap<u32, Meta> {
-    let (lang, api_lang) = if lang == "en" { ("en", "english") } else { ("ru", "russian") };
+    let l = hex_core::Lang::from_tag(lang).unwrap_or(hex_core::Lang::Ru);
+    let (lang, api_lang) = (l.code(), l.steam());
     let mut out = HashMap::new();
     let mut need = Vec::new();
     for &id in appids {

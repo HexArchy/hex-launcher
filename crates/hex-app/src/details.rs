@@ -185,9 +185,9 @@ pub fn clean_review(s: &str, max: usize) -> String {
 
 fn to_bytes(value: f64, unit: &str) -> Option<u64> {
     let mul = match unit {
-        "tb" | "\u{442}\u{431}" => 1024f64.powi(4),
-        "gb" | "\u{433}\u{431}" => 1024f64.powi(3),
-        "mb" | "\u{43c}\u{431}" => 1024f64.powi(2),
+        "tb" | "to" | "\u{442}\u{431}" => 1024f64.powi(4),
+        "gb" | "go" | "\u{433}\u{431}" => 1024f64.powi(3),
+        "mb" | "mo" | "\u{43c}\u{431}" => 1024f64.powi(2),
         _ => return None,
     };
     let v = value * mul;
@@ -223,7 +223,11 @@ pub(crate) fn number_with_unit(s: &str) -> Option<u64> {
 
 /// "Storage: 50 GB available space" and friends (English and Russian labels) -> bytes.
 pub fn storage_bytes(html: &str) -> Option<u64> {
-    const LABELS: [&str; 12] = [
+    const LABELS: [&str; 16] = [
+        "speicherplatz",
+        "espace disque",
+        "almacenamiento",
+        "armazenamento",
         "storage",
         "hard drive",
         "hard disk space",
@@ -391,12 +395,9 @@ pub(crate) fn write_cache(path: &Path, body: &Value) {
     }
 }
 
+/// The language of a request in Steam's words; the page sends exactly these.
 pub(crate) fn safe_lang(l: &str) -> &'static str {
-    if l == "english" {
-        "english"
-    } else {
-        "russian"
-    }
+    hex_core::Lang::from_tag(l).unwrap_or_default().steam()
 }
 
 /// One lock per cache file, so a second caller for the same file waits for the first and then reads its result.
@@ -540,7 +541,7 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     }
     // Last resort: the game's own store catalogue (Epic, GOG).
     let http = crate::extras::http().map(|h| h as &dyn hex_shop::net::Http);
-    Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, lang != "en").filter(|d| d.has_data).unwrap_or_default())
+    Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, hex_core::Lang::from_tag(lang).unwrap_or_default()).filter(|d| d.has_data).unwrap_or_default())
 }
 
 fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, String> {
@@ -730,7 +731,13 @@ static PLAT_MEMO: std::sync::Mutex<Option<PlatMemo>> = std::sync::Mutex::new(Non
 /// Platforms from an already cached `appdetails` answer (any age, any language), never from the network. Memoized like
 /// the genres.
 pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Platforms> {
-    let path = [lang, "english", "russian"].iter().map(|l| dir.join(format!("{appid}-{l}.json"))).find(|p| p.is_file())?;
+    let path = [lang]
+        .into_iter()
+        .chain(hex_core::Lang::ALL.map(|l| l.steam()))
+        .collect::<Vec<_>>()
+        .iter()
+        .map(|l| dir.join(format!("{appid}-{l}.json")))
+        .find(|p| p.is_file())?;
     let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())))?;
     if let Ok(g) = PLAT_MEMO.lock() {
         if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {

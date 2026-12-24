@@ -2,6 +2,7 @@
 import { api } from './ipc.js';
 import { t } from './i18n.js';
 import { state, set } from './state.js';
+import { percent } from './util.js';
 import { padKindOf, padName } from './padlogic.js';
 
 const NAMES = { dualsense: 'DualSense', dualshock4: 'DualShock 4', xbox: 'Xbox', switch: 'Switch' };
@@ -9,7 +10,7 @@ export const connected = () => [...(navigator.getGamepads?.() || [])].filter((p)
 
 const charge = (p) => {
   const n = p.battery ?? p.percent;
-  const text = n != null ? n + '%' : p.level ? t('ctl.level.' + p.level) : '';
+  const text = n != null ? percent(n) : p.level ? t('ctl.level.' + p.level) : '';
   return text && p.charging ? text + ' · ' + t('set.g.charging') : text;
 };
 

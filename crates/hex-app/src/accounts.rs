@@ -5,6 +5,7 @@
 //! the session cookie or authorization code the store itself produces.
 
 use crate::state::AppState;
+use crate::texts::{say, T};
 use hex_accounts::hosts;
 use hex_accounts::nav::{self, Capture, NavDecision};
 use hex_accounts::{AccError, Accounts, Credential, SyncHints, UreqHttp};
@@ -85,21 +86,11 @@ pub(crate) fn new_nonce() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-pub(crate) fn app_is_ru(app: &AppHandle) -> bool {
-    let lang = app.state::<AppState>().store.lock().map(|st| st.settings().language).unwrap_or_default();
-    lang == "ru" || (lang != "en" && crate::setup::system_language() == "ru")
-}
-
 /// A foreign page (not the store's, not one of the accounts it offers) was refused inside the sign-in window. The code could
 /// never come back from the user's own browser, so nothing is opened there and the window says so instead.
 fn show_external_hint(app: &AppHandle, label: &str, url: &str) {
     let host = nav::host_line(url).map(|(h, _)| h).unwrap_or_default();
-    let ru = app_is_ru(app);
-    let text = if ru {
-        format!("Вход через сторонний сайт ({host}) здесь недоступен. Войдите по e-mail и паролю или по QR-коду на странице магазина.")
-    } else {
-        format!("Signing in through another site ({host}) is not possible here. Use e-mail and password or the QR code on the store's page.")
-    };
+    let text = say(app, T::sign_foreign, &[("host", &host)]);
     eval_hint(app, label, &text);
 }
 
@@ -107,14 +98,7 @@ fn show_external_hint(app: &AppHandle, label: &str, url: &str) {
 /// Hex never changes the browser's user agent to get past it.
 fn show_google_hint(app: &AppHandle, label: &str, s: Source) {
     let others: Vec<&str> = hosts::social_providers(s).iter().filter(|p| **p != hosts::Provider::Google).map(|p| p.name()).collect();
-    let text = match (app_is_ru(app), others.is_empty()) {
-        (true, false) => format!("Google не пускает вход во встроенном окне. Войдите по e-mail и паролю или через {}.", others.join(", ")),
-        (true, true) => "Google не пускает вход во встроенном окне. Войдите по e-mail и паролю.".to_string(),
-        (false, false) => {
-            format!("Google does not allow signing in inside an embedded window. Sign in with e-mail and password or through {}.", others.join(", "))
-        }
-        (false, true) => "Google does not allow signing in inside an embedded window. Sign in with e-mail and password.".to_string(),
-    };
+    let text = if others.is_empty() { say(app, T::sign_google, &[]) } else { say(app, T::sign_google_or, &[("others", &others.join(", "))]) };
     eval_hint(app, label, &text);
 }
 
@@ -351,13 +335,12 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
 
 /// Title of a sign-in window: the real host of the current URL plus whether the connection is secure.
 fn window_title(app: &AppHandle, s: Source, url: &str) -> String {
-    let ru = app_is_ru(app);
     let line = match nav::host_line(url) {
-        Some((host, true)) => format!("{host}  (HTTPS, {})", if ru { "защищённое соединение" } else { "secure connection" }),
-        Some((host, false)) => format!("{host}  ({})", if ru { "НЕ защищено" } else { "NOT secure" }),
+        Some((host, true)) => say(app, T::sign_secure, &[("host", &host)]),
+        Some((host, false)) => say(app, T::sign_insecure, &[("host", &host)]),
         None => String::new(),
     };
-    format!("Hex Launcher - {} {}: {}", s.display_name(), if ru { "вход на сайте" } else { "sign in at" }, line)
+    say(app, T::sign_title, &[("store", s.display_name()), ("host", &line)])
 }
 
 fn steam_credential(win: &WebviewWindow) -> Option<Credential> {

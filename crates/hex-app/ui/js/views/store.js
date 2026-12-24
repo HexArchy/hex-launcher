@@ -3,7 +3,7 @@
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, subscribe, backToOverlay } from '../state.js';
-import { t, lang } from '../i18n.js';
+import { t, steamLang } from '../i18n.js';
 import { createStoreCard, fillStoreFace, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { soonText, releaseRank } from '../parts/release.js';
@@ -337,7 +337,7 @@ export function mountStore(root) {
     }
     if (tab === 'wishlist' && due('wont', 60)) {
       try {
-        const now = new Set(await api.shopWontRun(lang() === 'ru' ? 'russian' : 'english'));
+        const now = new Set(await api.shopWontRun(steamLang()));
         if (now.size !== wont.size || [...now].some((k) => !wont.has(k))) { wont = now; changed = true; }
       } catch (e) { console.error(e); }
     }
