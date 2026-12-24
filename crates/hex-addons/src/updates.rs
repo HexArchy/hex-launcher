@@ -415,12 +415,12 @@ impl AddonHost {
         let (file, sig_file) = (self.updates_dir().join("catalog.json"), self.updates_dir().join("catalog.json.sig"));
         let seen = self.lock().state.catalog.clone();
         let serial = if seen.key == source.key { seen.serial } else { 0 };
-        let kept = || -> Result<Catalog, String> {
+        let kept = |serial: u64| -> Result<Catalog, String> {
             let (b, s) = (std::fs::read(&file).map_err(|e| e.to_string())?, std::fs::read_to_string(&sig_file).map_err(|e| e.to_string())?);
             registry::open_catalog(&b, &s, &source.key, serial)
         };
         if !pressed && seen.key == source.key && !due(seen.at, now) {
-            if let Ok(c) = kept() {
+            if let Ok(c) = kept(serial) {
                 return Ok(c);
             }
         }
@@ -429,13 +429,21 @@ impl AddonHost {
             let bytes = get(&source.url, registry::MAX_CATALOG)?;
             let sig = String::from_utf8(get(&format!("{}.sig", source.url), 1024)?).map_err(|e| e.to_string())?;
             let c = registry::open_catalog(&bytes, &sig, &source.key, serial)?;
-            save_file(&file, &bytes)?;
-            save_file(&sig_file, sig.as_bytes())?;
-            Ok::<_, String>(c)
+            Ok::<_, String>((c, bytes, sig))
         })();
         let mut g = self.lock();
+        // another look may have brought a newer one meanwhile
+        let serial = if g.state.catalog.key == source.key { g.state.catalog.serial } else { serial };
+        let fresh = fresh.and_then(|(c, bytes, sig)| {
+            if c.serial < serial {
+                return Err(format!("an old catalogue ({}, {serial} was seen)", c.serial));
+            }
+            save_file(&file, &bytes)?;
+            save_file(&sig_file, sig.as_bytes())?;
+            Ok(c)
+        });
         g.state.catalog = CatalogSeen { key: source.key.clone(), serial: fresh.as_ref().map(|c| c.serial).unwrap_or(serial), at: now };
-        let c = fresh.or_else(|e| kept().map_err(|_| e));
+        let c = fresh.or_else(|e| kept(serial).map_err(|_| e));
         if let Ok(c) = &c {
             Self::take_stops(&mut g, &c.stopped);
         }
@@ -451,7 +459,7 @@ impl AddonHost {
             .into_iter()
             .filter_map(|a| {
                 let version = registry::latest_compatible(&a.versions)?.version.clone();
-                if crate::stops::reason(&c.stopped, &a.id, &version, Some(&a.key)).is_some() {
+                if crate::stops::reason(&c.stopped, &a.id, &version, Some(&a.key), &[]).is_some() {
                     return None;
                 }
                 Some(CatalogItem { installed: g.addons.contains_key(&a.id), id: a.id, name: a.name, author: a.author, description: a.description, version })

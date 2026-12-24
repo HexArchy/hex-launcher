@@ -114,9 +114,24 @@ pub(crate) struct Link {
 
 impl Link {
     /// Asks the folder whether it has a password, so it belongs into [`within`]. The error is one of `synclock` or `noFolder`; the next
-    /// run of the sync says it to the user.
-    pub fn key(&self) -> Result<Option<Key>, &'static str> {
-        synclock::look(&self.folder, &self.guard, &synclock::keys(), crate::platform::get().clouds()).1
+    /// run of the sync says it to the user. What was learned about the folder is for [`Link::keep`].
+    pub fn look(&self) -> (Guard, Result<Option<Key>, &'static str>) {
+        synclock::look(&self.folder, &self.guard, &synclock::keys(), crate::platform::get().clouds())
+    }
+    /// Saved beside the caller, a start does not wait for a run of the sync.
+    pub fn keep(&self, root: &Path, guard: Guard) {
+        if guard == self.guard {
+            return;
+        }
+        let (root, was) = (root.to_path_buf(), self.clone());
+        std::thread::spawn(move || {
+            let _one = backup::exclusive();
+            let mut c = load_config(&root);
+            if c.enabled && c.device == was.device && c.guard == was.guard && c.folder.as_ref() == Some(&was.folder) {
+                c.guard = guard;
+                let _ = save_config(&root, &c);
+            }
+        });
     }
     /// The user has changed nothing about the folder or its password since.
     pub fn holds(&self, root: &Path) -> bool {

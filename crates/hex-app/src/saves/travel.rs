@@ -90,7 +90,9 @@ impl Patient {
     /// "away" or "password" when the folder cannot be used now.
     fn open(root: &Path, link: Link) -> Result<Patient, &'static str> {
         let l = link.clone();
-        let key = crate::syncfolder::within(LOOK_WAIT, move || l.key()).ok_or("away")?.map_err(|e| match e {
+        let (guard, key) = crate::syncfolder::within(LOOK_WAIT, move || l.look()).ok_or("away")?;
+        link.keep(root, guard);
+        let key = key.map_err(|e| match e {
             crate::synclock::ASK | crate::synclock::CHANGED | crate::synclock::GONE => "password",
             _ => "away",
         })?;
@@ -116,7 +118,7 @@ impl Patient {
     fn may_write(&self, ask_folder: bool) -> io::Result<()> {
         let same = || {
             let l = self.link.clone();
-            crate::syncfolder::within(LOOK_WAIT, move || l.key()).is_some_and(|k| k == Ok(self.key.clone()))
+            crate::syncfolder::within(LOOK_WAIT, move || l.look().1).is_some_and(|k| k == Ok(self.key.clone()))
         };
         if self.link.holds(&self.root) && (!ask_folder || same()) {
             Ok(())

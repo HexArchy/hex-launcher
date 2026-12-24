@@ -707,6 +707,97 @@ fn a_folder_full_of_false_locks_costs_little() {
     assert_eq!(std::fs::read_dir(dir(&t, "Sync")).unwrap().count(), 2, "one lock, one PC");
 }
 
+#[test]
+fn a_flood_of_false_locks_does_not_keep_the_old_key_alive() {
+    let (t, mut a, _b) = two_locked("flood2");
+    let old = a.c.guard.id.clone().unwrap();
+    // empty files: only the names count
+    for i in 0..1100 {
+        std::fs::write(dir(&t, "Sync").join(format!("lock-{i:016x}.json")), b"").unwrap();
+    }
+    a.guard(|f, g, k, c| synclock::protect(f, g, NEW, true, k, c)).unwrap();
+    a.sync(T + 20).unwrap();
+    assert!(!dir(&t, "Sync").join(format!("lock-{old}.json")).exists(), "the lock of the old password is still there");
+}
+
+/// Somebody puts a false lock there, the user starts the folder anew, and one backup is not on this disk just now.
+#[test]
+fn starting_anew_does_not_lose_backups_that_can_still_be_read() {
+    let (t, mut a, _b) = two_locked("anewaway");
+    let two = "hex-backup-auto-2026-12-08-120000-bbbbbbbb.json";
+    place(&a).put(two, b"{\"another\":1}").unwrap();
+    let there = place(&a).list(&FixedClouds::default());
+    assert_eq!(there.len(), 2);
+    let away = &there.iter().find(|x| x.0 == two).unwrap().1;
+    let stub = away.with_file_name(format!(".{}.icloud", away.file_name().unwrap().to_string_lossy()));
+    std::fs::rename(away, &stub).unwrap();
+    let (fake, _) = crate::synckey::LockFile::make("theirs, not mine", None).unwrap();
+    std::fs::write(dir(&t, "Sync").join("lock-0000000000000000.json"), String::from_utf8(fake.bytes().unwrap()).unwrap()).unwrap();
+    assert!(a.sync(T + 20).is_err());
+    // it is asked for, and the user tries again when it has come: nothing is deleted before
+    assert_eq!(a.guard(|f, g, k, c| synclock::protect(f, g, NEW, true, k, c)), Err("notYet"));
+    std::fs::rename(&stub, away).unwrap();
+    a.guard(|f, g, k, c| synclock::protect(f, g, NEW, true, k, c)).unwrap();
+    a.sync(T + 21).unwrap();
+    let mut names: Vec<String> = place(&a).list(&FixedClouds::default()).into_iter().map(|x| x.0).collect();
+    names.sort();
+    assert_eq!(names, [BACKUP, two]);
+}
+
+/// The cloud brings files in any order, and somebody can take the lock away: sealed files without a lock are no open folder.
+#[test]
+fn sealed_files_without_a_lock_are_waited_for() {
+    let (t, mut a, _b) = two_locked("order");
+    let lock = dir(&t, "Sync").join(format!("lock-{}.json", a.c.guard.id.clone().unwrap()));
+    let kept = std::fs::read(&lock).unwrap();
+    std::fs::remove_file(&lock).unwrap();
+    let before = all(&t);
+    // a PC that is new here
+    let mut c = t.pc("c");
+    assert_eq!((c.err(T + 20), all(&t)), ("lockWait".to_string(), before.clone()));
+    // one that had another folder meanwhile, and so forgot the password of this one
+    a.c.guard = Guard::default();
+    assert_eq!((a.err(T + 21), all(&t)), ("lockWait".to_string(), before.clone()));
+    assert!(synclock::is_locked(&t.0.join("cloud"), &FixedClouds::default()));
+    // the lock arrives
+    std::fs::write(&lock, &kept).unwrap();
+    assert_eq!(c.err(T + 22), synclock::ASK);
+    c.unlock(PW).unwrap();
+    c.sync(T + 23).unwrap();
+    assert!(c.fav("steam:1"));
+    assert_closed(&t, &[&a, &c]);
+    // it never comes: after a day the user may go on without a password, and is not asked again
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTimesExt;
+        std::fs::remove_file(&lock).unwrap();
+        let old = SystemTime::now() - Duration::from_secs(3 * 86_400);
+        for e in std::fs::read_dir(dir(&t, "Sync")).unwrap().flatten() {
+            let f = std::fs::File::options().write(true).open(e.path()).unwrap();
+            f.set_times(std::fs::FileTimes::new().set_modified(old).set_created(old)).unwrap();
+        }
+        let before = all(&t);
+        let mut d = t.pc("d");
+        assert_eq!((d.err(T + 30), all(&t)), (synclock::GONE.to_string(), before));
+        d.unprotect(Some(synclock::GONE)).unwrap();
+        d.sync(T + 31).unwrap();
+        d.sync(T + 32).unwrap();
+        // the lock comes after all: asked, as always
+        std::fs::write(&lock, &kept).unwrap();
+        assert_eq!(d.err(T + 33), synclock::ASK);
+    }
+}
+
+/// A folder that is in use without a password: one odd file in it stops nobody.
+#[test]
+fn a_sealed_file_put_into_an_open_folder_stops_nobody_there() {
+    let (t, mut a, _b) = two("strayfile");
+    let (_, k) = crate::synckey::LockFile::make("somebody else", None).unwrap();
+    std::fs::write(dir(&t, "Sync").join(k.file_name(Kind::Library, "x")), k.seal(Kind::Library, "x", b"{}").unwrap()).unwrap();
+    a.set_fav("steam:2", true);
+    a.sync(T + 20).unwrap();
+}
+
 /// `cargo test --release ... -- --ignored measure`: size and time of a run with a large library, open and protected.
 #[test]
 #[ignore = "only to measure"]
