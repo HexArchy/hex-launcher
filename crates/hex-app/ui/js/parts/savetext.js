@@ -1,9 +1,9 @@
 // When and how much, for everything that shows game saves.
-import { t, plural, locale } from '../i18n.js';
+import { t, numbered, locale } from '../i18n.js';
 import { clockText, fmtSize } from '../util.js';
 
 export const saveSize = (b) => (b >= 1024 ** 2 ? fmtSize(b) : `${Math.max(1, Math.round(b / 1024))} ${t('sv.kb')}`);
-export const saveAmount = (x) => `${x.files} ${plural('u.file', x.files)} · ${saveSize(x.bytes)}`;
+export const saveAmount = (x) => `${numbered('u.file', x.files)} · ${saveSize(x.bytes)}`;
 
 export function saveWhen(at) {
   const d = new Date(at * 1000), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();

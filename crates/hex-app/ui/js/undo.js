@@ -2,7 +2,7 @@
 // After a finished game the same message names the next one of "Play next"; F2 or View goes there while it is on the screen (state.goNext).
 import { api } from './ipc.js';
 import { state, set, gameById } from './state.js';
-import { t, plural } from './i18n.js';
+import { t, numbered } from './i18n.js';
 import { toast, hideToast } from './parts/toast.js';
 
 const UNDO_MS = 12000;
@@ -44,6 +44,6 @@ export async function undoLast(late = false) {
   try {
     if (u.run) { await u.run(); return; }
     const n = await api.undoUpdateGames(u.token);
-    toast(t('sel.undone', { n: `${n} ${plural('u.game', n)}` }));
+    toast(t('sel.undone', { n: numbered('u.game', n) }));
   } catch (e) { console.error(e); toast(t('sel.undoFail')); }
 }

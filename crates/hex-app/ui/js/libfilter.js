@@ -3,7 +3,7 @@
 import { api } from './ipc.js';
 import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames, isChild, knownSystems, ruleCtx } from './state.js';
 import { sourceShort } from './util.js';
-import { steamLang as storeLang, t, plural, quoted } from './i18n.js';
+import { steamLang as storeLang, t, numbered, quoted } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openFilters, closeFilters, updateFiltersMeta, refreshSheet } from './parts/filtersheet.js';
 import { askText } from './parts/ask.js';
@@ -169,7 +169,7 @@ const spec = {
   get hint() { return t('lf.hint'); },
   hintText: ({ launcher, ...f }) => unknownText(f.goodFor ? libraryGames({ ...NO_FILTER(), ...f, goodFor: null }, launcher) : [], f.goodFor) || t('lf.hint'),
   defaults: () => ({ ...NO_FILTER(), launcher: null }),
-  showText: ({ launcher, ...f }) => { const n = libraryGames({ ...NO_FILTER(), ...f }, launcher).length; return n ? t('sheet.showN', { n: `${n} ${plural('u.gameSee', n)}` }) : t('sheet.showNone'); },
+  showText: ({ launcher, ...f }) => { const n = libraryGames({ ...NO_FILTER(), ...f }, launcher).length; return n ? t('sheet.showN', { n: numbered('u.gameSee', n) }) : t('sheet.showNone'); },
   rows: (draft, { choice }) => [...sheetRows(draft, choice, false),
     { id: 'save', label: t('sc.save'), kind: 'text', value: () => '', edit: async () => {
       const { launcher, ...f } = draft;
