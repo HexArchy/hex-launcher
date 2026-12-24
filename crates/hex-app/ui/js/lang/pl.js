@@ -2680,7 +2680,7 @@ export const texts = {
   'bk.lockPin': 'Ten profil miał PIN. W kopii go nie ma: ustaw nowy w sekcji „Profile”.',
   'bk.lockChild': 'To kopia profilu dziecka. Nie ma w niej zasad: ustaw je w sekcji „Profile”.',
   'set.w.idle': 'Obrazy w czasie bezczynności',
-  'set.w.idleHint': 'Zamiast interfejsu pokazuje obrazy z twoich gier. Dowolny przycisk go przywraca',
+  'set.w.idleHint': 'Pokazuje obrazy z twoich gier. Dowolny przycisk przywraca ekran',
   'set.w.idle.0': 'Wyłączone',
   'set.w.idle.n': 'Po {n} min',
   'set.w.idleShots': 'Także moje zrzuty ekranu',
