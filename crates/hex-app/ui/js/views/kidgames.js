@@ -18,7 +18,7 @@ export function mountKidGames(root) {
   const all = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', onclick: () => every(true), onpointerenter: () => focusHead(0) }, t('kg.all'));
   const none = h('button', { class: 'cbtn ghost', type: 'button', tabindex: '-1', onclick: () => every(false), onpointerenter: () => focusHead(1) }, t('kg.clear'));
   const head = [all, none];
-  const grid = h('div', { class: 'lib-grid' });
+  const grid = h('div', { class: 'lib-grid', role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': t('lib.title') });
   const empty = h('p', { class: 'kg-empty', hidden: true }, t('kg.empty'));
   const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
   root.append(back, title, h('div', { class: 'lib-head' }, count, h('div', { class: 'ldrops' }, head)), scroll);
@@ -30,7 +30,7 @@ export function mountKidGames(root) {
   function mark(el, g) {
     if (!el.querySelector('.lsel')) el.querySelector('.lface').append(h('span', { class: 'lsel', 'aria-hidden': 'true' }, ico('check')));
     el.classList.toggle('sel', picked.has(g.id));
-    el.setAttribute('aria-pressed', String(picked.has(g.id)));
+    el.setAttribute('aria-selected', String(picked.has(g.id)));
   }
   function paint() {
     count.textContent = picked.size ? t('kg.n', { n: picked.size }) : t('kg.none');

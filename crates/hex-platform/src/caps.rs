@@ -219,6 +219,15 @@ pub trait SystemInfo: Send + Sync {
     fn high_contrast(&self) -> bool {
         false
     }
+    /// A screen reader runs right now (Narrator, NVDA, JAWS, VoiceOver, Orca): the voice of Hex keeps quiet then. `false` where Hex cannot tell.
+    fn screen_reader(&self) -> bool {
+        false
+    }
+    /// Says `text` with a voice of the system and drops what was being said; an empty text only stops. For systems whose web view has no
+    /// voices (Linux); elsewhere the page speaks by itself. `lang`: "ru" or "en".
+    fn speak(&self, _text: &str, _lang: &str) -> Result<()> {
+        Err(crate::PlatformError::unsupported(Capability::SystemInfo, Reason::NotOnThisOs))
+    }
     /// Does a window learn where it is and may it choose its place? Not on Wayland.
     fn window_positions(&self) -> bool {
         true

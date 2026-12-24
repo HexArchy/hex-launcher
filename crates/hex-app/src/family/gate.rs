@@ -44,6 +44,9 @@ pub const LOCKED: &[&str] = &[
     "pad_is_ours",
     "stage_end",
     "ui_log",
+    // who cannot see the lock screen has to hear it
+    "screen_reader",
+    "speak_aloud",
 ];
 
 /// What a child profile may do besides [`LOCKED`].
@@ -122,6 +125,7 @@ pub const LOOKS: &[&str] = &[
     "uiScale",
     "textSize",
     "contrast",
+    "readAloud",
     "theme",
     "accent",
     "vibration",

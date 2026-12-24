@@ -26,7 +26,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   onClose = onclose || null;
   const el = root();
   el.textContent = '';
-  const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null, note ? h('div', { class: 'menu-note' }, note) : null);
+  const box = h('div', { class: 'menu-list', role: 'menu', 'aria-label': title ? [title, note].filter(Boolean).join('. ') : null }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null, note ? h('div', { class: 'menu-note' }, note) : null);
   // check marks (check: true / false) get their own column, so every label starts at the same x
   const hasCheck = list.some((it) => it.check !== undefined);
   list.forEach((it, i) => {

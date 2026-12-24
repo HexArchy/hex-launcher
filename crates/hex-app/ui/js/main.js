@@ -34,7 +34,7 @@ import { lazyView } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountUpdate, loadUpdate } from './parts/update.js';
 import { mountHints } from './parts/hints.js';
-import { mountAnnounce } from './parts/announce.js';
+import { mountA11y } from './parts/a11y.js';
 import { mountQuiet } from './parts/quiet.js';
 import { mountIdle } from './parts/idle.js';
 import { startPreload } from './preload.js';
@@ -70,7 +70,7 @@ async function boot() {
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
   if (locked) {
-    mountInput({}); mountHints($('hints')); mountWinctl($('winctl'));
+    mountInput({}); mountHints($('hints')); mountWinctl($('winctl')); mountA11y($('app'));
     bindFamily();
     await showLock();
     if (window.__hexReady) window.__hexReady();
@@ -113,8 +113,8 @@ async function boot() {
   mountCustomDrop();
   mountPathPicker();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
+  mountA11y($('app'));
   const padtest = lazyView('overlay', 'padtest', () => import('./views/padtest.js'), 'mountPadTest');
-  mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const gamehelp = lazyView('overlay', 'gamehelp', () => import('./views/gamehelp.js'), 'mountGameHelp');

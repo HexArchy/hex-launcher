@@ -160,6 +160,7 @@ function pickList() {
 function chip(tg) {
   const b = h('button', { class: 'fs-tag', type: 'button', tabindex: '-1', dataset: { id: tg.id } }, tg.name);
   b.classList.toggle('is-on', draft.tags.includes(tg.id));
+  b.setAttribute('aria-pressed', String(draft.tags.includes(tg.id)));
   const cell = { b, id: tg.id, kind: 'tag' };
   b.addEventListener('click', () => { tf = tagCells.indexOf(cell); toggleTag(); });
   b.addEventListener('pointerenter', () => { if (!hoverOk()) return; const n = tagCells.indexOf(cell); if (n !== tf) { tf = n; paintTags(); } });
@@ -234,6 +235,7 @@ function toggleTag() {
   if (!draft.tags.includes(c.id) && draft.tags.length >= MAX_TAGS) { toast(t('sheet.tagsMax')); return; }
   draft.tags = draft.tags.includes(c.id) ? draft.tags.filter((x) => x !== c.id) : [...draft.tags, c.id];
   c.b.classList.toggle('is-on', draft.tags.includes(c.id));
+  c.b.setAttribute('aria-pressed', String(draft.tags.includes(c.id)));
 }
 
 function paintTags(scroll = true) {

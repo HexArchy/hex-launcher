@@ -4,6 +4,7 @@ import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { reveal } from '../nav.js';
+import { sourceName } from '../util.js';
 
 export const COLS = 8;
 export const STORE_COLS = 4;   // store tiles: wide Steam-banner cells
@@ -15,13 +16,21 @@ export function repeated(games) {
   return new Set(games.filter((g) => n.get(key(g)) > 1).map((g) => g.id));
 }
 
+/** "3 of 214" for a screen reader: only a part of a long list is in the page, so the browser cannot count it. Written only when it changed. */
+export function placed(el, i, n) {
+  if (el._at === i && el._of === n) return;
+  el._at = i; el._of = n;
+  el.setAttribute('aria-posinset', String(i + 1)); el.setAttribute('aria-setsize', String(n));
+}
+
 export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   const face = h('span', { class: 'lface' });
   fillFace(face, game);
   face.append(h('span', { class: 'lring' }));
   if (showSource || (sourceFor && sourceFor.has(game.id))) face.append(launcherMark(game.addon ? 'addon' : game.source, 'src'));   // small source mark: Library, and search results with the same title
   if (!game.installed) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
-  return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', dataset: { id: game.id }, 'aria-label': game.title },
+  return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', role: 'option', dataset: { id: game.id }, 'aria-label': game.title,
+    'aria-description': [game.addon ? '' : sourceName(game.source), game.installed ? '' : t('a11y.notInstalled')].filter(Boolean).join(', ') || null },
     face, h('span', { class: 'lname' }, game.title));
 }
 
