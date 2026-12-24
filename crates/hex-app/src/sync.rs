@@ -128,7 +128,8 @@ impl Link {
 pub(crate) fn link(root: &Path) -> Option<Link> {
     let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).filter(|c| c.enabled)?;
     let known = c.device == load_config(root).device;
-    Some(Link { folder: c.folder?, device: c.device, guard: c.guard }).filter(|_| known)
+    let folder = c.folder?;
+    known.then_some(Link { folder, device: c.device, guard: c.guard })
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

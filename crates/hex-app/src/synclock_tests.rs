@@ -499,7 +499,7 @@ fn saves_that_do_not_belong_there_are_not_read() {
         let next = good[mine[(i + 1) % 4]].clone();
         for bad in [flipped, bytes[..bytes.len() - 1].to_vec(), bytes[..100].to_vec(), vec![], next] {
             let mut now = good.clone();
-            now.insert(n.to_string(), bad);
+            now.insert((*n).clone(), bad);
             put_all(&t, &now);
             let got = saves(&a);
             // a state of the same game put into the folder of the other PC does not count for it either

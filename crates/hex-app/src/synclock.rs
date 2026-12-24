@@ -417,7 +417,7 @@ pub fn clean(
 fn carry_saves(folder: &Path, sweep: &Sweep, old: Option<&Key>, new: Option<&Key>, clouds: &dyn CloudFolders) -> bool {
     let shelf = |k| FolderShelf { folder: folder.into(), cover: cover(k), clouds };
     // set for the first time: they lie open. Started anew over a change that was not through: open ones and sealed ones
-    let from: Vec<FolderShelf> = [Some(None).filter(|_| new.is_some()), old.map(Some)].into_iter().flatten().map(shelf).collect();
+    let from: Vec<FolderShelf> = [new.is_some().then_some(None), old.map(Some)].into_iter().flatten().map(shelf).collect();
     let (to, mut spent) = (shelf(new), Duration::ZERO);
     static NR: AtomicU64 = AtomicU64::new(0);
     let tmp = std::env::temp_dir().join(format!("hex-carry-{}-{}", std::process::id(), NR.fetch_add(1, Ordering::Relaxed)));

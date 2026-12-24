@@ -203,7 +203,7 @@ fn one(template: &str, f: &Folders) -> Result<Vec<Spot>, NoFit> {
         return Err(NoFit::Loose); // right in Documents or AppData
     }
     let mut out = Vec::new();
-    let ids: Vec<Option<&String>> = if segs.iter().any(|s| account(&s)) { f.user_ids.iter().map(Some).collect() } else { vec![None] };
+    let ids: Vec<Option<&String>> = if segs.iter().any(&account) { f.user_ids.iter().map(Some).collect() } else { vec![None] };
     if ids.is_empty() {
         return Err(NoFit::Unclear); // nobody is signed in to Steam here
     }

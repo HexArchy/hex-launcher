@@ -589,7 +589,8 @@ fn a_hostile_state_writes_nothing() {
         assert_eq!(b.with(|k, r| k.take(r)), Ok(false), "{p:?}");
     }
     let twice = |s: &mut State, p: &str| s.files.push(FileRec { path: p.into(), ..s.files[0].clone() });
-    let changes: Vec<(&str, Box<dyn Fn(&mut State, &Path)>)> = vec![
+    type Change = Box<dyn Fn(&mut State, &Path)>;
+    let changes: Vec<(&str, Change)> = vec![
         ("two names that differ in case", Box::new(move |s, _| twice(s, "A.SAV"))),
         ("a file that is also a folder", Box::new(move |s, _| twice(s, "a.sav/x"))),
         ("too many files", Box::new(|s, _| (0..=MAX_FILES).for_each(|i| s.files.push(FileRec { path: format!("f{i}"), ..s.files[0].clone() })))),
