@@ -320,7 +320,6 @@ const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, library: () => everything(), onFamily: (f) => { family = f; }, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...makeExtraCommands({ games, find, NOW, emit }),
-  ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...extra,
   ...makePlayCommands({ games, find, NOW }),
   ...year.commands,

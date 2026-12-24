@@ -21,7 +21,7 @@ const REPORT = ['Hex Launcher diagnostics', 'version: 0.4.9', 'created: 20261212
   'accounts (state only):', '  steam: SignedIn', '  epic: Expired', '', 'log (last 300 lines; titles, folders, names and keys are replaced):',
   ...Array.from({ length: 12 }, (_, i) => `[${String(1200 + i * 340).padStart(6)} ms] play steam:#${i + 1}: starting <game> -> ${i % 3 ? 'started' : 'failed: <path> (os error 5)'}`)].join('\n');
 
-export function makeSysCommands({ emit, NOW, getSettings, setSettings, library = () => ({ games: [] }), onFamily = () => {} }) {
+export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, onFamily }) {
   const H1 = 3600, D = 86400;
   let nextId = 10;
   let notes = flag('nonotes') ? [] : [
