@@ -25,7 +25,7 @@ export const nameOf = (r) => (r.page.startsWith('game:') ? state.games.find((g) 
 /** [[wish, [places], English]] */
 export const list = (name) => readFileSync(new URL(`../wishes/${name}.txt`, import.meta.url), 'utf8').split(/\r?\n/).filter((l) => l && l[0] !== '#')
   .map((l) => { const [q, to] = l.split(' -> '); return [q, (to || '').split(' | '), !/[а-яё]/i.test(q)]; });
-const fits = (got, want) => want.some((w) => w === got || (w.startsWith('*/') && got.endsWith(w.slice(1)) && !/^(?:root|place|data|devices)\//.test(got)) || (w.endsWith('/*') && got.startsWith(w.slice(0, -1))));
+const fits = (got, want) => want.some((w) => w === got || (w.startsWith('*/') && got.endsWith(w.slice(1)) && !/^(?:root|place|system|backups|devices)\//.test(got)) || (w.endsWith('/*') && got.startsWith(w.slice(0, -1))));
 
 /** How a list does: { first, five, all, misses: [text] }. English wishes are asked of an English Hex; the wrong layout stays in Russian. */
 export function measure(name) {

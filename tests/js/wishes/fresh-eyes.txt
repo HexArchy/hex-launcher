@@ -1,21 +1,21 @@
 # The ninety wishes of a tester who had not seen Hex, written before the first menu (24 December 2026). "?" : Hex has nothing of the kind, so
 # no row can be right. Before the rules of js/searchfind.js: 43 in the first place, 53 in the first five.
-размер шрифта -> screen/text
-крупные буквы -> screen/text
-буквы мелкие не вижу -> screen/text
+размер шрифта -> screen/size
+крупные буквы -> screen/size
+буквы мелкие не вижу -> screen/size
 удалить игру -> place/storage | */uninstall
 освободить место -> place/storage
 мало места на диске -> place/storage
-где мои сохранения -> */saves | data/saves
-облачные сейвы -> devices/nav-sync | */saves | data/saves
+где мои сохранения -> */saves | backups/saves
+облачные сейвы -> devices/nav-sync | */saves | backups/saves
 родительский контроль -> root/nav-profiles | profiles/addchild
 ограничить время ребенку -> root/nav-profiles | profiles/addchild
 пароль на вход -> root/nav-profiles
 трофеи -> place/trophies
 ачивки -> place/trophies
 платина -> place/trophies
-друзья онлайн -> place/friends | root/nav-friends
-пригласить друга -> place/friends | root/nav-friends | friends/social
+друзья онлайн -> place/friends | net/master
+пригласить друга -> place/friends | net/master | net/social
 голосовой чат -> ?
 геймпад не работает -> root/nav-gamepad | gamepad/try | gamepad/pair
 джойстик -> root/nav-gamepad | gamepad/pair
@@ -32,40 +32,40 @@
 скриншоты -> place/media
 записать видео -> ?
 галерея -> place/media
-играть на телевизоре -> devices/nav-stream | root/nav-devices | window/screen | screen/edges
+играть на телевизоре -> devices/nav-stream | root/nav-devices | screen/fs | screen/edges
 играть на другом компе -> devices/nav-stream | root/nav-devices
-перенести на новый компьютер -> devices/nav-sync | devices/nav-signins | data/bk-make | data/bk-restore
-русский язык -> root/nav-language
-язык -> root/nav-language
-звук тише -> place/volume | gamepad/sounds
-отключить музыку в меню -> gamepad/sounds | place/volume
-не беспокоить -> root/nav-notifications | notifications/toast | place/notifications
+перенести на новый компьютер -> devices/nav-sync | devices/nav-signins | backups/bk-make | backups/folder
+русский язык -> region/lang
+язык -> region/lang
+звук тише -> place/volume | pictures/sounds
+отключить музыку в меню -> pictures/sounds | place/volume
+не беспокоить -> menu/nav-notifications | start/notices
 сменить фон -> pictures/wall
 темная тема -> pictures/theme
 добавить свою игру -> place/add
-эмулятор -> place/folder | place/add | root/nav-launchers
+эмулятор -> place/folder | place/add | stores/nav-launchers | root/nav-stores
 бесплатные игры -> place/free
 скидки -> place/deals
 список желаний -> place/wishlist
-стим -> root/nav-launchers | root/nav-accounts
-эпик геймс -> root/nav-launchers | root/nav-accounts
-игра не запускается -> data/bug | */verify | */opts
+стим -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
+эпик геймс -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
+игра не запускается -> system/bug | */verify | */opts
 проверить файлы -> */verify
 сколько часов наиграл -> place/stats
 моды -> */mods
-обновить игры -> place/downloads | notifications/updates | launchers/lib-now
-запускать вместе с виндой -> window/auto
+обновить игры -> place/downloads | start/notices | launchers/lib-now
+запускать вместе с виндой -> start/auto
 cemejhf -> root/nav-profiles
-yfcnhjqrb -> root/* | data/*
-полноэкранный режим -> window/fs
+yfcnhjqrb -> root/* | system/*
+полноэкранный режим -> screen/fs
 чёрный экран hdr -> */screen
 убрать анимации -> screen/motion
-text size -> screen/text
-bigger font -> screen/text
+text size -> screen/size
+bigger font -> screen/size
 parental controls -> root/nav-profiles | profiles/addchild
 remote play -> devices/nav-stream | root/nav-devices
-big picture -> window/fs | window/auto
-cloud saves -> devices/nav-sync | */saves | data/saves
+big picture -> screen/fs | start/auto
+cloud saves -> devices/nav-sync | */saves | backups/saves
 delete game -> place/storage | */uninstall
 free up space -> place/storage
 trophys -> place/trophies
@@ -76,17 +76,17 @@ rest mode -> place/sleep
 capture gallery -> place/media
 share play -> ?
 console storage -> place/storage
-invite freind -> place/friends | root/nav-friends | friends/social
+invite freind -> place/friends | net/master | net/social
 download speed -> ?
-startup -> window/auto | window/start
-languge -> root/nav-language
+startup -> start/auto | start/start
+languge -> region/lang
 hidden games -> place/hidden
 family sharing -> root/nav-profiles
 controler -> root/nav-gamepad | gamepad/pair
 refund -> ?
-save backup -> */saves | data/saves | data/bk-make
+save backup -> */saves | backups/saves | backups/bk-make
 wallpaper -> pictures/wall
 mute -> place/volume
-new pc -> devices/nav-sync | devices/nav-signins | data/bk-make | data/bk-restore
+new pc -> devices/nav-sync | devices/nav-signins | backups/bk-make | backups/folder
 turn off pc -> place/shutdown
-update -> root/update
+update -> system/update

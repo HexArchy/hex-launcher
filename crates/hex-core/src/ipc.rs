@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 
 /// Tauri event names.
 pub const EVENT_LIBRARY_CHANGED: &str = "library-changed";
+/// Newer details of a game are on disk: `{id, kind}`, `kind` is `details` or `reviews`.
+pub const EVENT_DETAILS_UPDATED: &str = "details-updated";
 pub const EVENT_GAME_STATE: &str = "game-state";
 pub const EVENT_COMPONENT_PROGRESS: &str = "component-progress";
 pub const EVENT_ACCOUNT_CHANGED: &str = "account-changed";

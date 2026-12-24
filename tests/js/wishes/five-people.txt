@@ -13,14 +13,14 @@
 темная темка -> pictures/theme
 поставить свой фон -> pictures/wall
 врубить вибрацию -> gamepad/vib
-друзья из стима -> place/friends | root/nav-friends | root/nav-accounts
-игра вылетает -> data/bug | */verify | */opts
+друзья из стима -> place/friends | net/master | stores/nav-accounts | root/nav-stores
+игра вылетает -> system/bug | */verify | */opts
 поменять обложку киберпанка -> cyberpunk/look
 моды на элден ринг -> elden/mods
-lhepmz -> place/friends | root/nav-friends
-обнова хекса -> root/update
-запуск в окне -> window/fs
-нет звука -> place/output | place/volume | gamepad/sounds
+lhepmz -> place/friends | net/master
+обнова хекса -> system/update
+запуск в окне -> screen/fs
+нет звука -> place/output | place/volume | pictures/sounds
 # a parent
 сын играет слишком много -> root/nav-profiles | profiles/addchild
 ограничение времени для дочки -> root/nav-profiles | profiles/addchild
@@ -33,33 +33,33 @@ lhepmz -> place/friends | root/nav-friends
 выключи комп сам после закачки -> place/shutdown | place/sleep
 закончилось место -> place/storage
 где посмотреть что качается -> place/downloads
-перенести всё на новый компьютер -> devices/nav-sync | devices/nav-signins | data/bk-make | data/bk-restore
-сохранить настройки на флешку -> data/bk-make
-выйти из программы -> root/quit
-отключить уведомления -> root/nav-notifications | notifications/toast | place/notifications
-сменить язык на русский -> root/nav-language
+перенести всё на новый компьютер -> devices/nav-sync | devices/nav-signins | backups/bk-make | backups/folder
+сохранить настройки на флешку -> backups/bk-make
+выйти из программы -> place/quit
+отключить уведомления -> menu/nav-notifications | start/notices
+сменить язык на русский -> region/lang
 ввести код с карточки -> place/redeem
-цены в рублях -> shop/currency | shop/region
+цены в рублях -> region/currency | region/region
 подарочный код -> place/redeem
 какую игру выбрать на вечер -> place/whatplay
 # an older beginner
-очень мелко ничего не видно -> screen/text | screen/scale
-сделайте буквы побольше -> screen/text
+очень мелко ничего не видно -> screen/size
+сделайте буквы побольше -> screen/size
 как выключить компьютер отсюда -> place/shutdown
-как мне закрыть эту программу -> root/quit
+как мне закрыть эту программу -> place/quit
 где мои игры -> place/installed | place/owned
-не могу войти в свой аккаунт -> root/nav-accounts | devices/nav-signins
-забыл пароль от стима -> root/nav-accounts
+не могу войти в свой аккаунт -> stores/nav-accounts | root/nav-stores | devices/nav-signins
+забыл пароль от стима -> stores/nav-accounts | root/nav-stores
 подключить джостик -> root/nav-gamepad | gamepad/pair
-пусть сам включается вместе с компьютером -> window/auto
-всё пропало верните как было -> data/bk-restore
+пусть сам включается вместе с компьютером -> start/auto
+всё пропало верните как было -> backups/folder
 куда деваются фотографии из игры -> place/media
 читать вслух что написано -> screen/read
 телевизор не показывает края -> screen/edges
-на каком мониторе открывать -> window/screen
+на каком мониторе открывать -> screen/fs
 убрать мельтешение -> screen/motion
-проверить обновления программы -> root/update
-написать разработчикам -> data/bug
+проверить обновления программы -> system/update
+написать разработчикам -> system/bug
 звук слишком тихий -> place/volume
 как скачать игру заново -> place/owned | place/downloads
 купить новую игру -> place/catalog | place/deals
@@ -71,37 +71,37 @@ lhepmz -> place/friends | root/nav-friends
 dualsence -> root/nav-gamepad | gamepad/pair
 геймпад от плойки -> root/nav-gamepad | gamepad/pair
 иксбокс геймпад -> root/nav-gamepad | gamepad/pair
-стики дрифтят -> gamepad/dead
+стики дрифтят -> gamepad/try
 поменять x и o местами -> gamepad/confirm
 стримить с компа на телек -> devices/nav-stream | root/nav-devices
 играть с телефона -> devices/nav-phone | devices/nav-stream | root/nav-devices
-позвать друга в игру -> friends/social | place/friends | root/nav-friends
+позвать друга в игру -> net/social | place/friends | net/master
 кто в сети -> place/friends
 хранилище -> place/storage
-сохранения в облаке -> devices/nav-sync | data/saves | */saves
-epic games store -> root/nav-launchers | root/nav-accounts | shop/epic | place/free
-батлнет -> root/nav-launchers | root/nav-accounts
-юбисофт коннект -> root/nav-launchers | root/nav-accounts
+сохранения в облаке -> devices/nav-sync | backups/saves | */saves
+epic games store -> stores/nav-launchers | root/nav-stores | stores/nav-accounts | region/epic | place/free
+батлнет -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
+юбисофт коннект -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
 акцентный цвет -> pictures/accent
 подсветка геймпада -> gamepad/light | root/nav-gamepad
 # somebody who writes English, fast
 turn my pc off when the download is done -> place/shutdown
 screenshoots -> place/media
-setings backup -> data/bk-make
+setings backup -> backups/bk-make
 how do i get rid of a game -> place/storage
-make text biger -> screen/text
+make text biger -> screen/size
 my controller wont connect -> gamepad/pair | root/nav-gamepad | gamepad/try
-sticks are drifting -> gamepad/dead
+sticks are drifting -> gamepad/try
 free stuff -> place/free
 whats on sale -> place/deals
-game keeps crashing -> data/bug | */verify | */opts
-where are my saves -> data/saves | */saves
-change the launguage -> root/nav-language
+game keeps crashing -> system/bug | */verify | */opts
+where are my saves -> backups/saves | */saves
+change the launguage -> region/lang
 kid account -> root/nav-profiles | profiles/addchild
 how much have i played -> place/stats
 wich game should i play -> place/whatplay
-log out of steam -> root/nav-accounts
+log out of steam -> stores/nav-accounts | root/nav-stores
 show my wishlst -> place/wishlist
 move game to ssd -> place/storage | */move
-no sound -> place/output | place/volume | gamepad/sounds
-quit hex -> root/quit
+no sound -> place/output | place/volume | pictures/sounds
+quit hex -> place/quit

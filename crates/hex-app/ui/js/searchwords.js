@@ -1,5 +1,6 @@
 // What people type when they do not know what Hex calls a thing: name of the text of its row or screen -> their words for it, Russian then
-// English, separated by spaces. The one table for the search (settingsindex.js): to teach it a word, add the word here. The order does not
+// English, separated by spaces. The one table for the search (searchfind.js): to teach it a word, add the word here. "_" joins an expression ("не_запускается"), and
+// what means the same everywhere stands in searchlang/ru.js and en.js. The order does not
 // matter, endings do not either ("обложку", "covers"), and what the row says itself need not be repeated. Loaded with the search, not at start.
 import { normalize } from './util.js';
 
@@ -8,8 +9,11 @@ export const WORDS = {
   // pages of the settings
   'set.cat.launchers': 'магазины лаунчер выключить отключить включить убрать_лаунчер убрать_магазин спрятать_лаунчер не видит =steam =epic =gog игры launcher stores turn off disable remove_store remove_launcher games',
   'set.cat.accounts': 'вход логин войти залогиниться авторизация учётная запись пароль выйти =steam =epic =gog ubisoft battle_net epic_games xbox itch amazon подключить login log in sign account out connect link password',
-  'set.cat.friends': 'онлайн друг показывать online friend show',
-  'set.cat.shop': 'скидки цены настройки магазина deals prices settings',
+  'set.cat.region': '=магазин =store скидки цены настройки магазина deals prices settings',
+  'set.w.size': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger шрифт буквы крупный мелкий большой плохо видно font letters small интерфейса текста interface text',
+  'wz.p.title': 'playnite перенести импорт import',
+  'set.cat.stores': 'магазины лаунчер stores launcher',
+  'set.cat.system': 'настройки система system settings',
   'set.cat.devices': 'подключения устройства connections devices',
   'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',
   'set.cat.mcp': 'claude chatgpt нейросеть ии ассистент помощник ai assistant',
@@ -18,10 +22,11 @@ export const WORDS = {
   'set.cat.pictures': 'внешний вид оформление дизайн appearance design look',
   'set.cat.language': 'english русский перевод сменить поменять английский translation change russian',
   'set.cat.screen': 'экран дисплей display screen',
-  'set.cat.window': 'оконный windowed',
   'set.cat.gamepad': 'контроллер джойстик пад подключить настроить кнопки gamepad joystick pad xbox dualsense dualshock playstation buttons connect',
   'set.cat.profiles': 'запретить_покупки ограничить_время_игры играет_много limit_time block_purchases =профиль =profile семья ребёнок ребёнка дети детский родители родительский контроль ограничить ограничение возраст пользователь пин family child kids children parents parental control controls limit user pin',
-  'set.cat.data': 'бэкап настройки перенести',
+  'set.cat.start': 'окно запуск window startup',
+  'set.cat.backups': 'данные бэкап настройки перенести data backup',
+  'set.cat.net': 'конфиденциальность слежка слежение данные интернет сеть отправляет телеметрия сбор privacy tracking data internet network sends telemetry',
   'set.cat.quit': 'закрыть программу лаунчер close quit app',
   'set.cat.stream': 'стрим стриминг moonlight sunshine удалённо другой компьютер телевизор стрима streaming stream remote_play другого_пк на_другом',
   // reached from another page
@@ -30,60 +35,50 @@ export const WORDS = {
   'fam.add.kid': 'родительский контроль ребёнок ребёнка дети ограничения parental controls child kids limits',
   // launchers and library
   'set.lib.now': 'сканировать обновить поиск найти игры не видит не нашёл нет_игр мало_игр не_все_игры новые rescan refresh scan find missing games new',
-  'set.lib.rescan': 'сканировать refresh scan',
   'set.d.outside': 'замечать слежение notice outside track count time',
-  'set.l.report': 'не найдена missing',
   // friends
-  'wz.f.master': 'список list',
-  'soc.set': 'share позвать пригласить invite',
-  'soc.setCard': 'карточка card',
+  'wz.f.master': 'список онлайн друг list online friend',
+  'soc.set': 'share позвать пригласить карточка присоединиться invite card join',
   'wz.f.key': 'ключ api',
   // look
   'set.p.theme': 'тёмная чёрная светлая цвет цвета dark light black colour color mode',
   'set.p.accent': 'акцент accent colour color highlight',
   'set.p.wall': 'фон картинка background picture',
   'set.w.idle': 'скринсейвер бездействие простой простоя картинки screensaver idle pictures',
-  'set.p.steam': 'картинки арт art images',
-  'set.p.title': 'обложки арт скачать covers art download',
-  'set.p.ai': 'качество картинки картинок quality pictures picture images upscale ai',
-  'set.p.net': 'скачать download upscale ai',
+  'sys.art': 'скачивать обложки фоны картинки арт скачать искать по названию download covers backgrounds art images pictures title',
+  'set.p.ai': 'качество картинки картинок quality pictures picture images upscale ai скачать download нейросеть нейросетью фонов neural network',
   // store
   'set.shop.region': 'страна country',
   'set.shop.currency': 'валюта рубли доллары тенге курс currency rubles dollars euro',
-  'set.shop.risky': 'plati ключи keys',
-  'set.shop.gog': 'каталог catalog', 'set.shop.epic': 'каталог catalog',
+  'sys.plati': 'сомнительные продавцы ключи ключ подарки скрывать doubtful sellers keys gifts hide',
+  'sys.gog': 'каталог источник цены catalog source', 'sys.epic': 'каталог источник цены catalog source',
   // window, screen, motion
-  'set.w.fullscreen': 'полный полноэкранный оконный окно режим f11 fullscreen window windowed mode',
-  'set.w.where': 'монитор телевизор дисплей второй monitor tv display second',
+  'set.w.fullscreen': 'полный полноэкранный оконный окно режим f11 fullscreen window windowed mode монитор телевизор дисплей второй monitor tv display second экран screen',
   'set.w.autostart': 'автозапуск автозагрузка вместе с windows включать при включении autostart startup boot launch',
   'set.w.start': 'запуск свёрнутым геймпад startup minimized controller',
   'set.w.tray': 'трей tray закрыть свернуть сворачивать значок фон фоне часы close background minimize',
-  'set.w.scale': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger',
   'set.w.edges': 'телевизор обрезает рамка отступ не помещается overscan tv crop margin border cut',
-  'set.w.text': 'шрифт буквы крупнее крупный мелкий большой больше увеличить плохо видно font letters larger bigger small',
   'set.w.contrast': 'контраст контрастность contrast зрение яркость чёткость доступность слабовидящий accessibility brightness vision clear',
   'set.w.read': 'экранный голос диктор речь озвучка доступность voice narrator speech screen reader accessibility',
   'set.w.motion': 'анимация анимации эффекты плавность убрать укачивает animation animations effects accessibility',
   // controller
-  'ctl.try': 'тест кнопки проверка test buttons check',
+  'ctl.try': 'тест кнопки проверка test buttons check дрейф уводит мёртвая зона чувствительность dead zone drift sensitivity deadzone стики сдвиги',
   'pp.row': 'bluetooth блютус блютуз беспроводной джойстик подключить_геймпад не_видит_геймпад pair_controller dualsense pair wireless',
   'ctl.confirm': 'крестик кружок поменять местами swap cross circle nintendo',
-  'ctl.dead': 'дрейф уводит мёртвая зона чувствительность dead zone drift sensitivity deadzone',
   'ctl.mouse': 'мышь мышка курсор указатель cursor pointer',
   'set.g.vib': 'отдача вибрирует haptics rumble',
-  'snd.row': 'громкость щелчки кнопок sound audio volume clicks',
+  'snd.row': 'громкость щелчки кнопок sound audio volume clicks интерфейса interface',
   'set.g.light': 'подсветка цвет led lightbar',
   // notifications
-  'set.n.toast': 'всплывающие сообщения отключить popup messages disable turn off',
   'set.n.updates': 'патчи patches',
+  'set.n.toast': 'всплывающие сообщения сообщать обновления игр патчи отключить popup messages game updates patches disable turn off',
   // data
   'bk.make': 'резервная бэкап сохранить сделать настройки backup save settings',
-  'set.cat.restore': 'вернуть бэкап настройки восстановление backup recover settings',
+  'bk.folder': 'восстановить из копии restore вернуть бэкап настройки восстановление backup recover settings',
   'set.cat.sync': 'облако синхронизировать два компьютера второй несколько ноутбук cloud onedrive icloud dropbox two computers second laptop',
   'set.d.saves': 'сейвы бэкап автоматически backup saves automatic',
-  'set.setup.run': 'мастер сначала первая повторить сбросить wizard first again reset playnite',
   'set.d.clear': 'кэш кеш очистить cache clear место память временные удалить почистить space temporary files delete',
-  'bug.report': 'баг поддержка отчёт проблема не_работает жалоба support issue problem broken not_working help feedback',
+  'bug.report': 'отчёт о поиске игр не найдена missing report баг поддержка отчёт проблема не_работает жалоба support issue problem broken not_working help feedback',
   // achievements
   'set.x.ach': 'трофеи ачивки trophies',
   'set.x.profile': '',
@@ -91,7 +86,7 @@ export const WORDS = {
 
   // screens of the menu
   'wp.title': 'посоветуй совет выбрать случайная рандом скучно random suggest pick recommend bored',
-  'fr.title': 'друг онлайн кто играет список friend online who playing list',
+  'fr.title': 'пригласить invite друг онлайн кто играет список friend online who playing list',
   'set.cat.stats': 'время часы сколько наиграл играл история итоги год time hours played playtime history year',
   'set.cat.trophies': 'ачивки достижения платина achievements platinum',
   'pl.shots': 'скрины снимки фото клипы видео записи галерея captures clips videos recordings gallery photos pictures',

@@ -13,9 +13,9 @@ import { translit, within } from './fuzzy.js';
 import { stemOf } from './searchstem.js';
 import { WORDS, FILLER, VERBS } from './searchwords.js';
 import { PLACES, ACTIONS } from './searchplaces.js';
-import { ROWS, has } from './settingsindex.js';
+import { ROWS, has, moved } from './settingsindex.js';
 import { leftRows } from './parts/rows.js';
-import { wayTo } from './ways.js';
+import { wayTo, parentOf, TOPS } from './ways.js';
 import ru from './searchlang/ru.js';
 import en from './searchlang/en.js';
 
@@ -71,7 +71,7 @@ function book() {
     tell(i, also.replace(/=\S+/g, ''), 0.85);
     tell(i, (also.match(/=\S+/g) || []).join(' ').replace(/=/g, ''), 1);
   };
-  for (const [page, rows] of Object.entries(ROWS)) for (const { key } of leftRows(Object.keys(rows).map((k) => ({ key: k })))) add('row', page + '/' + key, rows[key][0], { page, row: key, words: typeof rows[key][1] === 'string' ? rows[key][1] : '' });
+  for (const [page, rows] of Object.entries(ROWS)) for (const { key } of leftRows(Object.keys(rows).filter((k) => rows[k][1] !== moved).map((k) => ({ key: k })))) add('row', page + '/' + key, rows[key][0], { page, row: key, words: typeof rows[key][1] === 'string' ? rows[key][1] : '' });
   for (const [id, p] of Object.entries(PLACES)) add('place', id, p[0], { p });
   for (const [id, a] of Object.entries(ACTIONS)) add('act', id, a[0], { a });
   // what means the same: a line that knows one word of a group is found by the others
@@ -167,11 +167,15 @@ const ENOUGH = 0.36;   // of what was said, by weight or by the number of words,
 
 /** A row this system does not have, or not yet, leads to the page it would be on: "пригласить" to Friends while they are off. */
 const instead = (b, l) => {
-  if (l.kind !== 'row') return null;
-  const up = l.page !== 'root' && has('root', 'nav-' + l.page) ? 'nav-' + l.page : ['devices', 'addons'].find((p) => ROWS[p] && l.page === p) || null;
-  return up ? b.lines.find((x) => x.page === 'root' && x.row === up) || null : null;
+  for (let p = l.kind === 'row' ? l.page : null; p && !TOPS.includes(p); p = parentOf(p)) {
+    const up = b.lines.find((x) => x.page === parentOf(p) && x.row === 'nav-' + p);
+    if (up && there(up)) return up;
+  }
+  return null;
 };
-const there = (l) => (l.kind === 'row' ? has(l.page, l.row) && (l.page === 'root' || has('root', 'nav-' + l.page)) : l.kind === 'place' ? !l.p[2] || !!l.p[2]() : true);
+/** Whether one can get to a page: its row is on the page above it, and so on. */
+const open = (page) => TOPS.includes(page) || (has(parentOf(page), 'nav-' + page) && open(parentOf(page)));
+const there = (l) => (l.kind === 'row' ? has(l.page, l.row) && open(l.page) : l.kind === 'place' ? !l.p[2] || !!l.p[2]() : true);
 /** The game the search was opened over: its page, or the one in focus. */
 const currentGame = () => gameById(state.screen === 'page' ? state.pageId : state.screen === 'library' ? state.libFocusId : state.focusId);
 const result = (l, g, named = false) => {
@@ -219,7 +223,7 @@ function search(query, max) {
   const sum = known.reduce((a, x) => a + x.weight, 0) || 1;
   // words nobody here knows: the name of a game, unless the sentence is clear without them
   const clear = !strange.length || !known.every((x) => VERBS.has(x.w)) && trusted(known, strange, spoken, said.some((w) => b.talk.has(w)));
-  const g = currentGame(), hits = [], named = new Map();
+  const g = currentGame(), far = [], hits = [], named = new Map();
   const gamesOf = (text) => { if (!named.has(text)) named.set(text, text.length < 2 ? [] : searchGames(text).slice(0, 2)); return named.get(text); };
   const last = q[q.length - 1], lone = q.length === 1;
   b.lines.forEach((l, i) => {
@@ -233,7 +237,7 @@ function search(query, max) {
     const starts = second || (q.length <= l.own.length && q.every((x, k) => names(l.own[k], x)));
     const rank = (starts ? (l.kind === 'place' ? 0.33 : 0.3) : 0) + (all ? 0.2 : 0) + (phrase ? 0.15 + 0.05 * spokenOf.get(i) : 0) + (!plain && known.some((x, k) => x.weak && fit[k]) ? 0.15 : 0)
       + 0.3 * (second ? 1 : l.core.reduce((a, w) => a + (q.some((x) => names(w, x)) ? 1 : 0), 0) / (l.core.length || 1));
-    if (l.kind !== 'act') { const at = there(l) ? l : instead(b, l); if (clear && at && Math.max(covered, share) > ENOUGH) hits.push({ score: covered + rank + (at !== l ? -0.1 : l.kind === 'place' || l.page === 'root' ? 0.03 : 0), make: () => result(at) }); return; }
+    if (l.kind !== 'act') { if (!clear || Math.max(covered, share) <= ENOUGH) return; const at = there(l) ? l : isChild() ? null : instead(b, l); if (at) (at === l ? hits : far).push({ score: covered + rank + (l.kind === 'place' || l.row?.startsWith('nav-') ? 0.03 : 0), make: () => result(at) }); return; }
     if (isChild() && !l.a) return;
     const rest = q.filter((x) => !x.weak && !x.m.lines.get(i) && !(phrase && understood.has(x.i)));
     if (!rest.length || (clear && covered > 0.6)) { if (g && l.a[2](g)) hits.push({ act: true, score: covered + rank - 0.12, make: () => result(l, g) }); }
@@ -241,6 +245,7 @@ function search(query, max) {
     // the name of a game is worth more than any setting that knows only the other word
     for (const x of gamesOf(rest.map((y) => y.w).join(' '))) if (l.a[2](x)) hits.push({ act: true, named: true, score: 10 * (covered + 0.1 * n), make: () => result(l, x, true) });
   });
+  if (!hits.length) hits.push(...far);   // only the page it would be on
   if (!hits.length) return [];
   hits.sort((x, y) => y.score - x.score);
   const seen = new Set();

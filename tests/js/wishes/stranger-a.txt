@@ -1,27 +1,27 @@
-стим -> root/nav-launchers
-эпик гейс убрать -> root/nav-launchers | root/nav-accounts
-как зайти в свой акк батлнет -> root/nav-accounts | root/nav-launchers
+стим -> stores/nav-launchers | root/nav-stores
+эпик гейс убрать -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
+как зайти в свой акк батлнет -> stores/nav-accounts | root/nav-stores | stores/nav-launchers
 онлайн -> place/friends
 можно чтоб на двух компах было всё одинаковое? -> devices/nav-sync | root/nav-devices
 нейронка -> addons/nav-mcp | root/nav-addons
-плитки -> root/nav-home
+плитки -> pictures/nav-home
 геймпат -> root/nav-gamepad | gamepad/pair
 как подключить джойстик без провода -> gamepad/pair | root/nav-gamepad
-стик сам ползет -> gamepad/dead | root/nav-gamepad | gamepad/try
+стик сам ползет -> gamepad/try | root/nav-gamepad
 вибрацыя -> gamepad/vib
 ребенок -> profiles/addchild | root/nav-profiles
 пинкод -> root/nav-profiles
-обнова лаунчера -> root/update
-всплывашки в углу -> notifications/toast | root/nav-notifications
-сколько часов проходить -> launchers/hltb | */help
+обнова лаунчера -> system/update
+всплывашки в углу -> start/notices | menu/nav-notifications
+сколько часов проходить -> net/hltb | */help
 сменить цвет подсветки -> pictures/accent
 заставка -> pictures/idle
-ценны в тенге -> shop/currency | shop/region
-кидает не на тот монитор -> window/screen
-мелко всё, ничего не вижу -> screen/text | screen/scale | screen/contrast
+ценны в тенге -> region/currency | region/region
+кидает не на тот монитор -> screen/fs
+мелко всё, ничего не вижу -> screen/size | screen/contrast
 читай вслух -> screen/read
-откатить -> data/bk-restore | data/nav-setup
-очистить кэш -> data/cache | place/storage
+откатить -> backups/folder | place/playnite
+очистить кэш -> place/temp | place/storage
 во што поиграть -> place/whatplay
 ачивки -> place/trophies
 где качается игра -> place/downloads
@@ -33,22 +33,22 @@
 наушники -> place/output | place/volume
 моды -> */mods
 dsrk.xbnm rjvg -> place/shutdown
-accounts -> root/nav-accounts | root/nav-launchers
-hide gog games, turn that store off -> root/nav-launchers
+accounts -> stores/nav-accounts | root/nav-stores | stores/nav-launchers
+hide gog games, turn that store off -> stores/nav-launchers | root/nav-stores
 phone remote -> devices/nav-phone | root/nav-devices
 chatgpt -> addons/nav-mcp | root/nav-addons
 controller not working -> root/nav-gamepad | gamepad/try | gamepad/pair
-stick drift -> gamepad/dead
+stick drift -> gamepad/try
 rumble off -> gamepad/vib
 Can I set up a separate login for my daughter with a time limit? -> profiles/addchild | root/nav-profiles
-chek for updates -> root/update
+chek for updates -> system/update
 i just installed a game and it isnt showing up -> launchers/lib-now | place/add | place/installed
 light mode -> pictures/theme
-box art missing -> pictures/steam | */look
-windowed -> window/fs
-autostart -> window/auto
+box art missing -> net/art | */look
+windowed -> screen/fs
+autostart -> start/auto
 the animations are making me dizzy -> screen/motion
-onboarding -> data/nav-setup
+onboarding -> place/playnite
 im bored, pick something for me -> place/whatplay
 platinum trophies -> place/trophies
 dowloads -> place/downloads
