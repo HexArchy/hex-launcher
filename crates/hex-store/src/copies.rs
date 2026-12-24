@@ -32,6 +32,8 @@ pub struct CopyInfo {
     pub source: Source,
     pub title: String,
     pub installed: bool,
+    /// Installed on a drive that is not connected now.
+    pub away: bool,
     pub install_dir: Option<std::path::PathBuf>,
     pub size_bytes: Option<u64>,
     pub playtime_secs: u64,
@@ -122,13 +124,15 @@ impl CopyRules {
         out
     }
 
-    /// Moves the copy that starts to the front of a sorted tile. A copy that is not installed never hides an installed one.
+    /// Moves the copy that starts to the front of a sorted tile. A copy that is not installed, or whose drive is not connected, never
+    /// hides one that can be played.
     pub(super) fn put_front(&self, g: &mut [Game]) {
         if g.len() < 2 || self.is_empty() {
             return;
         }
-        let any = g.iter().any(|c| c.installed);
-        let pool = || g.iter().enumerate().filter(|(_, c)| c.installed || !any);
+        let ready = |c: &Game| (c.installed && !c.away, c.installed);
+        let best = g.iter().map(ready).max();
+        let pool = || g.iter().enumerate().filter(|(_, c)| Some(ready(c)) == best);
         let chosen = pool().filter_map(|(i, c)| Some((*self.preferred.get(&c.id)?, i))).max().map(|x| x.1);
         // without a choice, a join keeps showing the game it was started from
         let main = || {
@@ -251,6 +255,7 @@ impl Store {
                 source: g.source,
                 title: g.title,
                 installed: g.installed,
+                away: g.away,
                 install_dir: g.install_dir,
                 size_bytes: g.size_bytes,
                 playtime_secs: g.playtime_secs,

@@ -50,6 +50,7 @@ export default {
   play: 'PC에서 플레이',
   started: 'PC에서 시작하는 중',
   notInstalled: 'PC에 설치되지 않음',
+  driveOff: '이 게임이 있는 드라이브가 연결되어 있지 않습니다',
   played: '플레이 시간: {t}',
   never: '아직 플레이하지 않음',
   close: '닫기',

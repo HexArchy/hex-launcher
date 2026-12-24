@@ -744,7 +744,7 @@ fn forget(id: &str, number: u64) {
 pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static str> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let game = state.store.lock().map_err(|e| e.to_string())?.game(&id).filter(|g| g.installed).ok_or("game is not installed")?;
+        let game = state.store.lock().map_err(|e| e.to_string())?.game(&id).filter(|g| g.is_ready()).ok_or("game is not installed")?;
         if state.launch.is_active(&id) {
             return Err("the game is running".into());
         }

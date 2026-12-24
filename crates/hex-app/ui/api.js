@@ -195,6 +195,10 @@ export const api = {
   syncEnable: (on) => call('sync_enable', { on }),
   syncNow: () => call('sync_now'),
   syncBackups: (on) => call('sync_backups', { on }),
+  // a Mac may type an accented letter as two characters: the same password has to be the same on all PCs
+  syncProtect: (password) => call('sync_protect', { password: password.normalize('NFKC') }),
+  syncUnlock: (password) => call('sync_unlock', { password: password.normalize('NFKC') }),
+  syncUnprotect: () => call('sync_unprotect'),
   signinShareStatus: () => call('signin_share_status'),
   signinShareEnable: (on) => call('signin_share_enable', { on }),
   signinShareFolder: (path, title) => call('signin_share_folder', { path, title }),

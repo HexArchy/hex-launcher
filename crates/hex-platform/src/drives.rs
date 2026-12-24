@@ -81,6 +81,86 @@ pub(crate) fn spaces(paths: &[PathBuf], ask: fn(&Path) -> Option<(u64, u64)>) ->
     out
 }
 
+/// What is known about the root of a drive: the answer of `ask`, or since when it is being asked.
+struct Asked {
+    at: std::time::Instant,
+    answer: Option<bool>,
+}
+
+/// An answer serves everybody for this long: the sources of one scan ask for the same few drives at the same time.
+const ANSWER_KEEPS: Duration = Duration::from_secs(5);
+
+/// `ask(root)` within `wait`, on a thread of its own; no answer in time means no. While a call hangs, everybody after it gets that
+/// "no" at once, and the late answer counts as soon as it is there.
+fn root_answers(root: PathBuf, wait: Duration, ask: fn(&Path) -> bool) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
+    use std::time::Instant;
+    static ASKED: OnceLock<Mutex<HashMap<PathBuf, Asked>>> = OnceLock::new();
+    static ANSWERED: Condvar = Condvar::new();
+    let asked = ASKED.get_or_init(Default::default);
+    let mut map = asked.lock().unwrap_or_else(PoisonError::into_inner);
+    if map.get(&root).is_none_or(|a| a.answer.is_some() && a.at.elapsed() >= ANSWER_KEEPS) {
+        map.insert(root.clone(), Asked { at: Instant::now(), answer: None });
+        let r = root.clone();
+        let started = std::thread::Builder::new().name("hex-drive-ask".into()).spawn(move || {
+            let yes = ask(&r);
+            let mut map = asked.lock().unwrap_or_else(PoisonError::into_inner);
+            map.insert(r, Asked { at: Instant::now(), answer: Some(yes) });
+            ANSWERED.notify_all();
+        });
+        if started.is_err() {
+            map.remove(&root);
+            drop(map);
+            return ask(&root);
+        }
+    }
+    loop {
+        let Some(a) = map.get(&root) else { return false };
+        if let Some(yes) = a.answer {
+            return yes;
+        }
+        let left = wait.saturating_sub(a.at.elapsed());
+        if left.is_zero() {
+            return false;
+        }
+        map = ANSWERED.wait_timeout(map, left).unwrap_or_else(PoisonError::into_inner).0;
+    }
+}
+
+/// Is this place on a drive that is not connected, or on a share that does not answer? An ordinary folder of the system disk never is.
+/// Bounded in time also for a dead server; ask this before touching a folder that may be on one.
+pub fn is_away(p: &Path) -> bool {
+    let Some(root) = detached_root(Os::current(), p) else { return false };
+    #[cfg(windows)]
+    let Some(wait) = win::patience(&root) else {
+        return true;
+    };
+    // the mount point of a sleeping disk is in memory
+    #[cfg(not(windows))]
+    let wait = Duration::from_secs(5);
+    !root_answers(root, wait, connected)
+}
+
+/// `p.exists()` that never waits for a drive that is away.
+pub fn there(p: &Path) -> bool {
+    !is_away(p) && p.exists()
+}
+
+#[cfg(windows)]
+fn connected(root: &Path) -> bool {
+    win::connected(root)
+}
+
+/// The folder of a mount in `/etc/fstab` stays, empty, when its disk is not there.
+#[cfg(unix)]
+fn connected(root: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(m) = std::fs::metadata(root) else { return false };
+    let mounted = root.parent().and_then(|p| std::fs::metadata(p).ok()).is_some_and(|p| p.dev() != m.dev());
+    m.is_dir() && (mounted || std::fs::read_dir(root).is_ok_and(|mut d| d.next().is_some()))
+}
+
 /// Lower-case on systems whose file names ignore case, `/` separators, no trailing separator: two spellings of one folder are equal.
 pub fn path_key(os: Os, p: &Path) -> String {
     let s = p.to_string_lossy();
@@ -147,6 +227,16 @@ pub fn detached_root(os: Os, p: &Path) -> Option<PathBuf> {
         let n = if parts.first().is_some_and(|f| f.starts_with("mmcblk") || f.starts_with("sd")) { 1 } else { *depth };
         (parts.len() >= n).then(|| PathBuf::from(format!("{place}{}", parts[..n].join("/"))))
     })
+}
+
+/// The root of a drive this PC does not have now. For tests.
+#[doc(hidden)]
+pub fn unused_root() -> Option<PathBuf> {
+    match Os::current() {
+        Os::Windows => (b'G'..=b'Z').rev().map(|c| PathBuf::from(format!("{}:\\", c as char))).find(|r| is_away(r)),
+        Os::Macos => Some("/Volumes/hex-test-no-such-disk".into()),
+        Os::Linux => Some("/media/hex-test/no-such-disk".into()),
+    }
 }
 
 /// Short name of a mount point.
@@ -419,6 +509,26 @@ pub(crate) mod win {
         p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
     }
 
+    /// How long the root of a drive or share may take to answer; `None`: there is no such drive now. A disk may have to spin up.
+    pub fn patience(root: &Path) -> Option<Duration> {
+        let w = wide(root);
+        if root.to_string_lossy().starts_with(r"\\") {
+            return Some(ANSWER_TIMEOUT);
+        }
+        // SAFETY: `w` is NUL-terminated. The answer comes from the drive table, the drive itself is not asked.
+        match unsafe { GetDriveTypeW(w.as_ptr()) } {
+            1 => None,
+            4 => Some(ANSWER_TIMEOUT),
+            _ => Some(Duration::from_secs(12)),
+        }
+    }
+
+    pub fn connected(root: &Path) -> bool {
+        // SAFETY: no memory; per thread, and it keeps an empty card reader from opening the "insert a disk" box.
+        unsafe { SetThreadErrorMode(SEM_FAILCRITICALERRORS, std::ptr::null_mut()) };
+        root.is_dir()
+    }
+
     fn space(p: &Path) -> Option<(u64, u64)> {
         let w = wide(p);
         let (mut free, mut total) = (0u64, 0u64);
@@ -559,6 +669,44 @@ mod tests {
         let other = std::thread::spawn(ask);
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!((ask(), other.join().unwrap()), (vec![Some((10, 5))], vec![Some((10, 5))]));
+    }
+
+    #[test]
+    fn a_dead_share_holds_a_scan_once_and_only_for_a_moment() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        static BACK: AtomicBool = AtomicBool::new(false);
+        fn dead(_: &Path) -> bool {
+            CALLS.fetch_add(1, Ordering::SeqCst);
+            while !BACK.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            true
+        }
+        let ask = || root_answers("/hex-test-dead-share".into(), Duration::from_millis(300), dead);
+        let start = std::time::Instant::now();
+        let all: Vec<bool> = std::thread::scope(|s| (0..8).map(|_| s.spawn(ask)).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
+        assert!(!all.contains(&true));
+        assert!(!(0..1000).any(|_| ask()), "known to hang: no further wait");
+        assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+        assert_eq!(CALLS.load(Ordering::SeqCst), 1, "one thread for one dead share");
+        BACK.store(true, Ordering::SeqCst);
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        while !ask() {
+            assert!(std::time::Instant::now() < end, "the late answer counts");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn only_a_missing_drive_is_away() {
+        let here = std::env::temp_dir();
+        assert!(!is_away(&here) && there(&here));
+        let gone = here.join("hex-no-such-folder");
+        assert!(!is_away(&gone) && !there(&gone), "its drive is there: the folder is gone");
+        if let Some(root) = unused_root() {
+            assert!(is_away(&root.join("Games")) && !there(&root));
+        }
     }
 
     #[test]

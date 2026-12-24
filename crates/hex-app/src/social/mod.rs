@@ -303,7 +303,7 @@ pub fn social_check(app: AppHandle, key: String, id: String) -> CmdResult<Check>
         title,
         copy: g.id.clone(),
         mine: g.source.as_str().to_string(),
-        installed: g.installed,
+        installed: g.is_ready(),
         better: p.copy != 0 && p.verdict.kind == Kind::Together,
         has: has(p.copy, p.account),
         link: appid_of(p.copy).map(|n| format!("https://store.steampowered.com/app/{n}")),
@@ -336,7 +336,7 @@ pub fn social_join(app: AppHandle, key: String) -> CmdResult<()> {
     let link = friend.join_link().ok_or("gone")?;
     let appid = friend.game.as_ref().and_then(|g| g.appid).ok_or("gone")?;
     let game = steam_copy(&app, appid).ok_or("no copy")?;
-    if !game.installed {
+    if !game.is_ready() {
         return Err("not installed".into());
     }
     crate::family::may_start(&game.id)?;

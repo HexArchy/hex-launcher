@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 
 const STUBS = {
   './ipc.js': 'export const api = {}; export const onSyncChanged = () => {};',
-  './state.js': 'export const state = globalThis.hexStream = { streaming: null }; export const set = () => {}; export const subscribe = () => {};',
+  './state.js': 'export const state = globalThis.hexStream = { streaming: null }; export const set = () => {}; export const subscribe = () => {}; export const isReady = (g) => !!g.installed && !g.away;',
   './i18n.js': 'export const t = (k, p) => k + ":" + (p ? p.pc : "");',
 };
 registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && ctx.parentURL.endsWith('/js/stream.js') ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
@@ -27,6 +27,7 @@ test('no row where it would be a guess', () => {
   assert.equal(routeOf(pc(), away), null, 'the PC says it does not have it');
   assert.equal(routeOf(pc({ known: false }), here), null, 'nobody knows, and the game is here');
   assert.equal(routeOf(pc({ known: false }), away), 'hex');
+  assert.equal(routeOf(pc({ known: false }), { ...here, away: true }), 'hex', 'its drive is not connected here');
   assert.equal(routeOf(pc({ paired: false, games: ['steam:1'] }), here), null, 'not paired');
 });
 test('one PC is a row, several are a list, none is nothing', () => {

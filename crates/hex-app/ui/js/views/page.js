@@ -17,7 +17,7 @@ import { openGameTrophies, openStorage } from '../open.js';
 import { ownedGameFor } from '../friends.js';
 import { createNoteLine } from '../parts/noteline.js';
 import { checkRoom, shortageText } from '../room.js';
-import { ownerOf, forgetOwners, steamList, loadSteamAccounts } from '../steam.js';
+import { ownerOf, forgetOwners, steamList, loadSteamAccounts, canSwitchSteam } from '../steam.js';
 
 export function mountPage(root) {
   const app = document.getElementById('app');
@@ -209,8 +209,10 @@ export function mountPage(root) {
       colOwner.hidden = !acc;
       if (!acc) return;
       ownName.replaceChildren(...(acc.avatar ? [ownAvatar(acc.avatar)] : []), acc.name);
-      ownNote.textContent = acc.active ? '' : t('sw.ownerAway');
-      ownNote.hidden = acc.active;
+      // where Steam cannot be restarted there is no question either (steamPlayGate)
+      const asks = !acc.active && canSwitchSteam();
+      ownNote.textContent = asks ? t('sw.ownerAway') : '';
+      ownNote.hidden = !asks;
     });
   }
 

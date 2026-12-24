@@ -50,6 +50,7 @@ export default {
   play: 'PCでプレイ',
   started: 'PCで起動しています',
   notInstalled: 'PCに未インストール',
+  driveOff: 'このゲームがあるドライブが接続されていません',
   played: 'プレイ時間：{t}',
   never: 'まだプレイしていません',
   close: '閉じる',

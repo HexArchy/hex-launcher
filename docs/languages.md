@@ -1,6 +1,6 @@
 # Languages
 
-Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, simplified Chinese, Japanese and Korean. Settings, Language: "same as the system" first, then every
+Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, Polish, Turkish, Ukrainian, simplified Chinese, Japanese and Korean. Settings, Language: "same as the system" first, then every
 language by its own name. The first start takes the language of the system; a system language Hex does not speak gives English.
 
 ## Where the texts are
@@ -29,6 +29,9 @@ Release notes ("In short") are written in Russian and English; the other languag
 * Dates, numbers and money: `Intl` with `locale()`. For German, French and Spanish that is the country of the system when it speaks the language.
 * Wording per system: what `i18nmac.js` / `i18nlinux.js` say otherwise has a twin in `mac` / `linux` of the language file. If it is missing the
   English one for that system is shown, never the Windows text. `macFix` turns "this PC" into "this Mac" in all other texts.
+* Upper and lower case: words of the interface through `cap()` or `midSentence()` in `i18n.js`, keys of the on-screen keyboard through `capital()` in
+  `langs.js`, so that Turkish gets İ from i. Names of games and people keep the plain `toUpperCase()`: they are mostly English. What somebody typed is
+  compared through `normalize()` in `util.js` (`plain` in `phone.rs`), where all four Turkish letters are one. CSS `text-transform` follows `<html lang>`.
 * The keys `sheet.ru*` and `sp.ru*` are about the language whose support the store filters and shows: Russian in Russian and English, the
   player's own in every newer language (`wanted_language` in `hex-shop`).
 * Names of games and facts from Steam, Epic, Riot, Wikipedia are asked for in the language of the interface.
@@ -44,7 +47,8 @@ node tools/i18n.mjs --accept de           the English changed, the translation s
 node tools/i18n.mjs --format              every file in the order of the English one, without texts that are gone
 ```
 
-It refuses a text that lost a `{place}`, has the wrong number of forms, Cyrillic letters or spaces at its ends. `tools/i18n-seen.txt` remembers from
+It refuses a text that lost a `{place}`, has the wrong number of forms, spaces at its ends or Cyrillic letters
+(in Ukrainian: ы э ё ъ, which only Russian has). `tools/i18n-seen.txt` remembers from
 which English a text was made, so a later change of the English shows up as open. On a merge conflict in it take either side and run `--format`.
 
 ## Tone
@@ -55,6 +59,9 @@ which English a text was made, so a later change of the English shows up as open
 | French | vous | bibliothèque, boutique, liste de souhaits, trophées, manette, extension, sauvegardes |
 | Spanish | tú | biblioteca, tienda, deseados, trofeos, mando, complemento, partidas guardadas |
 | Portuguese (Brazil) | você | biblioteca, loja, lista de desejos, troféus, controle, complemento, saves |
+| Polish | ty, small letters; no form that tells man from woman ("nie udało się", "zapisano") | biblioteka, sklep, lista życzeń, trofea (Steam: osiągnięcia), kontroler, dodatek, zapisy, launcher, zwiastun, kafelek; "Hex" and names of stores do not decline |
+| Turkish | sen; "you" is mostly in the ending of the verb; no suffix on a `{place}`, a noun after it takes the ending ("{app} uygulamasını"); `%{p}` before the number | kütüphane, mağaza, istek listesi, kupalar (Steam: başarımlar), oyun kolu, eklenti, kayıtlar, başlatıcı, fragman, kutucuk; "PC" is "bilgisayar" |
+| Ukrainian | ви, small letters; what happened is said without a person ("не вдалося", "збережено"); its own words, not Russian ones respelled | бібліотека, крамниця, список бажаного, трофеї (Steam: досягнення), контролер, доповнення, збереження, лаунчер, обліковий запис, знімок / скріншот, кліп, сеанс, сповіщення, перенесення; straight apostrophe (комп'ютер), quotes «» |
 | Chinese (simplified) | 你, never 您 | 游戏库, 商店, 愿望单, 奖杯, 手柄, 插件, 存档 |
 | Japanese | です / ます, buttons as nouns | ライブラリー, ストア, ウィッシュリスト, トロフィー, コントローラー, アドオン, セーブデータ |
 | Korean | 합니다 / 하세요, buttons as nouns | 라이브러리, 스토어, 찜 목록, 트로피, 컨트롤러, 애드온, 저장 데이터 |
@@ -75,11 +82,6 @@ buttons in two lines, rows that break. Shorten the wording before you touch the 
 6. `npm test`, `node tools/legible.mjs --fit --langs=<id> --text=largest`, and look at the screens.
 
 What the next ones need beyond that:
-
-* **Polish, Ukrainian**: nothing but the texts and a keyboard row for ą ć ę ł ń ó ś ź ż, or і ї є ґ. Four plural forms (one, few, many, other). The fonts have
-  the letters. A Ukrainian or Belarusian system gets Russian today (`langOfTag`); that line goes when Ukrainian comes.
-* **Turkish**: `toUpperCase()` makes I from i; every place that changes case has to use `toLocaleUpperCase(locale())`, CSS `text-transform` follows
-  `<html lang>`. Keyboard with ı ğ ş ç ö ü.
 
 Chinese, Japanese and Korean needed more than texts. What they stand on:
 

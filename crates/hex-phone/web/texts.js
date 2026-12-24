@@ -52,6 +52,7 @@ const TEXTS = {
     play: 'Играть на ПК',
     started: 'Запускается на ПК',
     notInstalled: 'Не установлена на ПК',
+    driveOff: 'Диск с этой игрой не подключён',
     played: 'Сыграно: {t}',
     never: 'Ещё не запускали',
     close: 'Закрыть',
@@ -166,6 +167,7 @@ const TEXTS = {
     play: 'Play on the PC',
     started: 'Starting on the PC',
     notInstalled: 'Not installed on the PC',
+    driveOff: 'The drive with this game is not connected',
     played: 'Played: {t}',
     never: 'Not played yet',
     close: 'Close',
@@ -234,7 +236,7 @@ const TEXTS = {
 let now = 'en';
 export const ALL = TEXTS;
 export const lang = () => now;
-const MORE = ['de', 'fr', 'es', 'pt-BR', 'zh-CN', 'ja', 'ko'];
+const MORE = ['de', 'fr', 'es', 'pt-BR', 'pl', 'tr', 'uk', 'zh-CN', 'ja', 'ko'];
 /** True when the words are other ones now. A language that does not load leaves English. */
 export async function setLang(l) {
   let next = MORE.includes(l) || l === 'ru' ? l : 'en';

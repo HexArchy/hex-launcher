@@ -50,6 +50,7 @@ export default {
   play: '在电脑上开始游戏',
   started: '正在电脑上启动',
   notInstalled: '电脑上未安装',
+  driveOff: '存放此游戏的磁盘未连接',
   played: '已玩：{t}',
   never: '还没有玩过',
   close: '关闭',

@@ -63,6 +63,8 @@ mod stream;
 mod suggest;
 mod sync;
 mod syncfolder;
+mod synckey;
+mod synclock;
 mod syncrest;
 mod sysmod;
 mod texts;
@@ -653,6 +655,9 @@ fn main() {
             sync::sync_enable,
             sync::sync_now,
             sync::sync_backups,
+            sync::sync_protect,
+            sync::sync_unlock,
+            sync::sync_unprotect,
             sync::stream_tell,
             stream::stream_view,
             stream::stream_start,

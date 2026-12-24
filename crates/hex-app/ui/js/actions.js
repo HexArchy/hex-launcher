@@ -1,9 +1,9 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
-import { api, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
+import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
-import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild } from './state.js';
+import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { nextGames } from './nextlist.js';
@@ -58,6 +58,7 @@ function launchReason(e) {
   const s = String(e && e.message || e || '').toLowerCase();
   if (NO_MODS.test(s)) return t('launch.why.mods');
   if (NO_LAUNCHER.test(s)) return t('launch.why.launcher');
+  if (/drive .*not connected/.test(s)) return t('emu.away');
   if (/os error [23]\b|cannot find|not found|no such file|has no file/.test(s)) return t('launch.why.file');
   if (/os error (5|740|1223)\b|access is denied|elevation|cancell?ed by the user/.test(s)) return t('launch.why.denied');
   return '';
@@ -150,14 +151,15 @@ function settled(id) {
 /** "Play this copy once": starts one copy of a tile, whichever is the tile's own. */
 export function playCopy(id, copy) {
   const g = gameById(id);
-  if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
+  if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, away: !!copy.away, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
-/** An emulated game whose drive was not connected at the last look: it may be by now. */
-async function playAway(g) {
+/** A game whose drive was not connected at the last look: it may be by now. */
+async function playAway(g, copy) {
   if (!isChild()) { toast(t('emu.looking')); await refresh({ silent: true }); }   // a look at the whole library takes a moment
-  const now = gameById(g.id);
-  if (now && now.installed) return play(now.id);
+  const now = gameById(g.id), one = now && copy && (now.copies || []).find((c) => c.id === copy.id);
+  if (one && isReady(one)) return playCopy(now.id, { ...copy, installed: true, away: false });
+  if (now && !copy && isReady(now)) return play(now.id);
   toast(t('emu.awayHint', { t: g.title }), 5000);
 }
 
@@ -169,7 +171,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   id = tile.id;
   const asks = promptOfGame(id);
   if (asks) return showPrompt(asks);   // the button says "needs your answer"
-  if (g.system && !g.installed) return playAway(tile);
+  if (isAway(g)) return playAway(tile, copy);
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
@@ -297,6 +299,7 @@ export async function removeComponent(id) {
 export function bindBackendEvents() {
   onLibraryChanged((p) => { setLibrary(p); loadHexItch(); });
   onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
+  onBackendEvent('sync-password', () => toast(t('sync.askToast'), 9000));
   bindStage();
   onPrepareProgress((p) => set({ prepare: p }));
   onAccountChanged((a) => putAccount(a));
@@ -468,10 +471,10 @@ export async function removeCollection(name) {
 // ---- launch options, verify files, uninstall (through the game's launcher)
 
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
-export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
+export const canManage = (g) => isReady(g) && MANAGED.includes(g.source);
 const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'];   // the client asks at once and removes the game
 /** Xbox / Store games are removed on their page in Windows settings. */
-export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
+export const canUninstall = (g) => canManage(g) || (isReady(g) && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
 /** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */
 export const isHexItch = (g) => state.hexItch.includes(g.id);
 

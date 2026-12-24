@@ -13,13 +13,16 @@ pub enum Lang {
     Fr,
     Es,
     PtBr,
+    Pl,
+    Tr,
+    Uk,
     ZhCn,
     Ja,
     Ko,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 9] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr, Lang::ZhCn, Lang::Ja, Lang::Ko];
+    pub const ALL: [Lang; 12] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr, Lang::Pl, Lang::Tr, Lang::Uk, Lang::ZhCn, Lang::Ja, Lang::Ko];
 
     /// The value of `settings.language` and `<html lang>`.
     pub fn code(self) -> &'static str {
@@ -30,6 +33,9 @@ impl Lang {
             Lang::Fr => "fr",
             Lang::Es => "es",
             Lang::PtBr => "pt-BR",
+            Lang::Pl => "pl",
+            Lang::Tr => "tr",
+            Lang::Uk => "uk",
             Lang::ZhCn => "zh-CN",
             Lang::Ja => "ja",
             Lang::Ko => "ko",
@@ -50,6 +56,9 @@ impl Lang {
             Lang::Fr => "french",
             Lang::Es => "spanish",
             Lang::PtBr => "brazilian",
+            Lang::Pl => "polish",
+            Lang::Tr => "turkish",
+            Lang::Uk => "ukrainian",
             Lang::ZhCn => "schinese",
             Lang::Ja => "japanese",
             Lang::Ko => "koreana",
@@ -81,6 +90,9 @@ impl Lang {
             0x0c => Lang::Fr,
             0x0a => Lang::Es,
             0x16 => Lang::PtBr,
+            0x15 => Lang::Pl,
+            0x1f => Lang::Tr,
+            0x22 => Lang::Uk,
             0x04 => Lang::ZhCn,
             0x11 => Lang::Ja,
             0x12 => Lang::Ko,
@@ -157,6 +169,9 @@ macro_rules! lang_texts {
             static FR: Words = Words::new(include_str!("../lang/fr.txt"));
             static ES: Words = Words::new(include_str!("../lang/es.txt"));
             static PT_BR: Words = Words::new(include_str!("../lang/pt-BR.txt"));
+            static PL: Words = Words::new(include_str!("../lang/pl.txt"));
+            static TR: Words = Words::new(include_str!("../lang/tr.txt"));
+            static UK: Words = Words::new(include_str!("../lang/uk.txt"));
             static ZH_CN: Words = Words::new(include_str!("../lang/zh-CN.txt"));
             static JA: Words = Words::new(include_str!("../lang/ja.txt"));
             static KO: Words = Words::new(include_str!("../lang/ko.txt"));
@@ -166,6 +181,9 @@ macro_rules! lang_texts {
                 Lang::Fr => FR.get(key.key()),
                 Lang::Es => ES.get(key.key()),
                 Lang::PtBr => PT_BR.get(key.key()),
+                Lang::Pl => PL.get(key.key()),
+                Lang::Tr => TR.get(key.key()),
+                Lang::Uk => UK.get(key.key()),
                 Lang::ZhCn => ZH_CN.get(key.key()),
                 Lang::Ja => JA.get(key.key()),
                 Lang::Ko => KO.get(key.key()),
@@ -188,6 +206,8 @@ mod tests {
             ("fr:en", Some(Lang::Fr)),
             ("brazilian", Some(Lang::PtBr)),
             ("ES", Some(Lang::Es)),
+            ("tr_TR.UTF-8", Some(Lang::Tr)),
+            ("uk_UA.UTF-8", Some(Lang::Uk)),
             ("est", None),
             ("zh-Hant-TW", Some(Lang::ZhCn)),
             ("zh_CN.UTF-8", Some(Lang::ZhCn)),

@@ -11,7 +11,7 @@ import { lostRows } from '../parts/lost.js';
 import { createRows } from '../parts/rows.js';
 import { saveShopSettings, loadRates, shopSources } from '../shop.js';
 import { REGION_CURRENCY } from '../regions.js';
-import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, NOT_A_STORE, byLauncherOrder, gamesCountText } from '../util.js';
+import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, NOT_A_STORE, byLauncherOrder, gamesCountText, normalize } from '../util.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
@@ -26,7 +26,7 @@ import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, 
 import { setSocial } from '../social.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
-import { t, plural, lang } from '../i18n.js';
+import { t, plural, lang, cap } from '../i18n.js';
 import { LANGS, langInfo } from '../langs.js';
 import { loadSteamAccounts } from '../steam.js';
 import { createSteamRow } from '../parts/steamrow.js';
@@ -52,7 +52,7 @@ const ALL_REGIONS = Object.keys(REGION_CURRENCY);
 const CURRENCIES = ['RUB', 'USD', 'EUR', 'KZT', 'UZS', 'BYN', 'UAH', 'TRY'];   // first in the menu; the rest come from the CBR list
 const uiLang = lang;
 const regionName = (r) => { try { return new Intl.DisplayNames([uiLang()], { type: 'region' }).of(r); } catch { return r; } };
-const currencyName = (c) => { let n = c; try { n = new Intl.DisplayNames([uiLang()], { type: 'currency' }).of(c); } catch { /* the code */ } return n === c ? c : `${n[0].toUpperCase()}${n.slice(1)} (${c})`; };
+const currencyName = (c) => { let n = c; try { n = new Intl.DisplayNames([uiLang()], { type: 'currency' }).of(c); } catch { /* the code */ } return n === c ? c : `${cap(n)} (${c})`; };
 const byName = (name) => (a, b) => name(a).localeCompare(name(b), uiLang());
 const langName = (l) => (l === 'auto' ? t('set.lang.auto') : langInfo(l)?.name || l);
 
@@ -66,8 +66,8 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
   const find = async () => {
     const q = await askText({ title, placeholder: t('set.shop.findHint') });
     if (!q) return;
-    const n = q.toLocaleLowerCase();
-    const hits = [...first, ...rest].filter((v) => v && (name(v).toLocaleLowerCase().includes(n) || v.toLowerCase() === n));
+    const n = normalize(q);
+    const hits = [...first, ...rest].filter((v) => v && (normalize(name(v)).includes(n) || normalize(v) === n));
     openMenu(anchor, hits.length ? hits.map(item) : [{ label: t('set.shop.findNone'), run: find }], { title: q, align: 'right' });
   };
   openMenu(anchor, [{ label: t('set.shop.find') + '…', run: find }, ...first.map((v, i) => ({ ...item(v), sep: i === 0 })), ...rest.map((v, i) => ({ ...item(v), sep: i === 0 }))], { title, align: 'right' });

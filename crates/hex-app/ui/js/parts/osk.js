@@ -2,9 +2,9 @@
 // needs no special code. Gamepad: d-pad moves, A types, X backspace, Y space, View letters / symbols, LB/RB language, Start done, B closes.
 import { h, ico } from '../dom.js';
 import { t, lang, otherLang } from '../i18n.js';
-import { isCjk } from '../langs.js';
 import { hintNodes } from './glyphs.js';
 import { state, subscribe } from '../state.js';
+import { capital, isCjk } from '../langs.js';
 
 const ROWS = {
   ru: ['йцукенгшщзхъ', 'фывапролджэ', '^ячсмитьбю<'],
@@ -14,13 +14,15 @@ const ROWS = {
   fr: ['azertyuiopéèëï', 'qsdfghjklmùàç\'', '^wxcvbnêâîôû<'],
   es: ['qwertyuiopáéí', 'asdfghjklñóúü', '^zxcvbnm¿¡<'],
   'pt-BR': ['qwertyuiopáâãà', 'asdfghjklçéêí', '^zxcvbnmóôõú<'],
+  pl: ['qwertyuiopęó', 'asdfghjklłąś', '^zxcvbnmżźćń<'],
+  tr: ['qwertyuıopğü', 'asdfghjklşi', '^zxcvbnmöç<'],
+  uk: ['йцукенгшщзхї', "фівапролджє'", '^ячсмитьбюґ<'],
   // Chinese, Japanese and Korean have no row: their letters come from an input method, and that is the system's (or the phone's) work
   sym: ['1234567890', '-_.,:/@#&+', '?!%=()~*"\''],
   num: ['123', '456', '789', '.0<'],
 };
 // in a row string, ^ is shift and < is backspace
 const BOTTOM = ['mode', 'lang', 'space', 'done'], BOTTOM_ONE = ['mode', 'space', 'done'];
-const upper = (ch) => (ch === 'ß' ? 'ẞ' : ch.toUpperCase());
 
 let el = null, open = false, target = null, onDone = null, onClose = null;
 let layout = 'en', letters = 'en', pair = ['en', 'ru'], shift = false, kind = 'text';
@@ -40,10 +42,10 @@ function keysOf(name) {
 
 function labelOf(k) {
   switch (k.id) {
-    case 'ch': return shift ? upper(k.ch) : k.ch;
+    case 'ch': return shift ? capital(k.ch, letters) : k.ch;
     case 'shift': return ico('shiftkey');
     case 'bksp': return ico('backspace');
-    case 'mode': return layout === 'sym' ? t(letters === 'ru' ? 'osk.abcRu' : 'osk.abcEn') : '123';
+    case 'mode': return layout === 'sym' ? t(letters === 'ru' || letters === 'uk' ? 'osk.abcRu' : 'osk.abcEn') : '123';
     case 'lang': return letters.slice(0, 2).toUpperCase();
     case 'space': return t('osk.space');
     case 'done': return t('osk.done');
@@ -93,7 +95,7 @@ function otherLetters() { if (pair.length < 2) return; letters = pair[pair[0] ==
 
 function press(k) {
   if (k.id === 'ch') {
-    const ch = shift ? upper(k.ch) : k.ch;
+    const ch = shift ? capital(k.ch, letters) : k.ch;
     write((v) => (target.maxLength > 0 && v.length >= target.maxLength ? v : v + ch));
     if (shift) { shift = false; draw(); }
   } else if (k.id === 'shift') { shift = !shift; draw(); }
