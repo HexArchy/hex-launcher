@@ -51,6 +51,8 @@ pub fn parts() -> Parts {
         clouds: Arc::new(LinuxClouds),
         dialogs: Arc::new(LinuxDialogs),
         clipboard: Arc::new(LinuxClipboard),
+        trash: Arc::new(GioTrash),
+        hdr_pictures: Arc::new(Unsupported(Reason::NotOnThisOs)),
         windows: Arc::new(crate::clientwin_linux::X11Windows),
         pads: Arc::new(crate::padread_linux::JoystickPads),
         pointer: Arc::new(crate::pointer_linux::XtestPointer),
@@ -103,6 +105,10 @@ impl UserFolders for LinuxFolders {
         let config = env("XDG_CONFIG_HOME").or_else(|| Some(home.as_ref()?.join(".config")));
         let text = config.and_then(|c| std::fs::read_to_string(c.join("user-dirs.dirs")).ok()).unwrap_or_default();
         folders::linux(home, &env, &text)
+    }
+    /// GNOME and KDE both use `Screenshots` in the pictures folder.
+    fn captures(&self) -> folders::CaptureFolders {
+        folders::CaptureFolders { screenshots: self.known().pictures.map(|p| p.join("Screenshots")), ..Default::default() }
     }
 }
 
@@ -393,6 +399,26 @@ impl Clipboard for LinuxClipboard {
             None => ("text/uri-list", format!("{}\r\n", file_uri(path)).into_bytes()),
         };
         unix::feed(program, &[args, &[kind]].concat(), &data, Duration::from_secs(10))
+    }
+}
+
+/// The bin of the desktop through `gio` (GLib, on every desktop and on SteamOS). It refuses where a drive has no bin.
+pub struct GioTrash;
+
+impl crate::pictures::Trash for GioTrash {
+    fn support(&self) -> Support {
+        if which("gio").is_some() {
+            Support::Full
+        } else {
+            Support::Unsupported(Reason::MissingDependency)
+        }
+    }
+    fn put(&self, file: &Path) -> Result<()> {
+        if !file.is_absolute() || !file.is_file() {
+            return Err(PlatformError::NotFound(file.display().to_string()));
+        }
+        let st = crate::host::host_command("gio").args([OsStr::new("trash"), OsStr::new("--"), file.as_os_str()]).status()?;
+        (st.success() && !file.exists()).then_some(()).ok_or_else(|| PlatformError::Other("the bin did not take the file".into()))
     }
 }
 

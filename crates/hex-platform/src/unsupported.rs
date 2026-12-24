@@ -5,6 +5,7 @@ use crate::clouds::{CloudFolder, CloudFolders};
 use crate::desk::{Clipboard, Dialogs, Files, Picture, Window};
 use crate::error::{Capability, PlatformError, Reason, Result};
 use crate::folders::{KnownFolders, UserFolders};
+use crate::pictures::{HdrPictures, Trash};
 use crate::streaming::StreamingHostInfo;
 use std::path::{Path, PathBuf};
 
@@ -128,6 +129,24 @@ impl Clipboard for Unsupported {
     }
     fn copy_file(&self, _: &Window, _: &Path, _: &dyn Fn() -> Option<Picture>) -> Result<()> {
         self.err(Capability::Clipboard)
+    }
+}
+
+impl Trash for Unsupported {
+    fn support(&self) -> Support {
+        Support::Unsupported(self.0)
+    }
+    fn put(&self, _: &Path) -> Result<()> {
+        self.err(Capability::Trash)
+    }
+}
+
+impl HdrPictures for Unsupported {
+    fn support(&self) -> Support {
+        Support::Unsupported(self.0)
+    }
+    fn read(&self, _: &Path, _: u32) -> Result<Picture> {
+        self.err(Capability::HdrPictures)
     }
 }
 
