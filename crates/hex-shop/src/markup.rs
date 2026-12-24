@@ -755,4 +755,62 @@ mod tests {
             assert_eq!(serde_json::from_str::<Text>(&serde_json::to_string(&t).unwrap()).unwrap(), t);
         }
     }
+
+    /// Longer by hand: `HEX_FUZZ_SECS=300`.
+    #[test]
+    fn fuzz_posts() {
+        use std::time::{Duration, Instant};
+        let time = std::env::var("HEX_FUZZ_SECS").ok().and_then(|s| s.parse().ok()).map_or(Duration::from_millis(300), Duration::from_secs);
+        let mut x = 0x2545_f491_4f6c_dd1du64;
+        let mut roll = |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n as u64) as usize
+        };
+        const BITS: &str = "[p]|[/p]|[b]|[/b]|[list]|[olist]|[*]|[/*]|[/list]|[table]|[tr]|[td]|[th]|[/td]|[/table]|[h1]|[/h1]|[quote]|[/quote]|[img]|[/img]|[img src=\"|{STEAM_CLAN_IMAGE}/1/a.png|https://x.steamstatic.com/|\"]|[previewyoutube=|[/previewyoutube]|<script>|</script>|<img src='|'>|<!--|-->|&#x202e;|&amp;|&#|;|\\[|\\|\n|\u{202e}|\u{444}|\u{1f600}\u{200d}| a. |@evil.example/|..|?";
+        let bits: Vec<&str> = BITS.split('|').collect();
+        let (end, mut n) = (Instant::now() + time, 0u64);
+        while Instant::now() < end {
+            let mut s = String::new();
+            for _ in 0..roll(60) {
+                let b = bits[roll(bits.len())];
+                // also half a tag
+                let to = if roll(6) == 0 { floor(b, roll(b.len() + 1)) } else { b.len() };
+                s.push_str(&b[..to]);
+            }
+            let t = parse(&s);
+            n += 1;
+            let (mut pictures, mut texts) = (0, Vec::new());
+            for b in &t.blocks {
+                match b {
+                    Block::H { t, .. } | Block::P { t } | Block::Q { t } | Block::Li { t, .. } => texts.push(t),
+                    Block::Table { rows, .. } => texts.extend(rows.iter().flatten()),
+                    Block::Img { src } => {
+                        pictures += 1;
+                        let u = src.strip_prefix("https://").and_then(|r| r.split_once('/')).unwrap();
+                        assert!(u.0.ends_with(".steamstatic.com") && !src.contains(['"', '\'', '?', '#', '@', '<', ' ']), "{src} of {s:?}");
+                    }
+                }
+            }
+            assert!(pictures <= MAX_PICTURES && t.blocks.len() <= MAX_BLOCKS);
+            assert!(texts.iter().all(|t| !t.chars().any(unwanted) && t.chars().count() <= MAX_PIECE), "{s:?}");
+        }
+        println!("{n} posts");
+    }
+
+    /// Texts made to be slow, as long as a post may be.
+    #[test]
+    fn no_post_takes_long() {
+        let bits =
+            "[img]|[video]|[|<|<a |[b |<a [b |[table]|[tr]|[td]|[table][tr][td]a\n|[list]|[*]|[quote]|\\[|&|&#1;|<!-|<video>|[/img]| |a\n|[img src=|<img src";
+        for bit in bits.split('|') {
+            let s = bit.repeat(MAX_INPUT / bit.len());
+            let at = std::time::Instant::now();
+            parse(&s);
+            let ms = at.elapsed().as_millis();
+            println!("{ms:6} ms  {bit:?}");
+            assert!(ms < 20_000, "{bit:?}: {ms} ms"); // a debug build on a busy machine
+        }
+    }
 }

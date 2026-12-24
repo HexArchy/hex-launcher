@@ -4,6 +4,7 @@
 //   node tools/legible.mjs                                 all routes, ru + en, 1280x800 + 1920x1080, all sizes
 //   node tools/legible.mjs --routes=home/0,settings/window --langs=ru --sizes=1280x800 --shots=<dir> [--text=largest] [--jobs=3]
 //   node tools/legible.mjs --contrast                      also measures every text against its real background, over a white picture
+//   node tools/legible.mjs --list                          only prints the routes
 // Node 22+. The browser profile goes to TEMP. The box checks are those of hex-e2e (crates/hex-e2e/js/checks.js).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +27,7 @@ const ROUTES = [
   'stats', 'stats&yrart', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=1&yrlong', 'stats&year=2026&yp=2', 'stats&year=2026&yp=4&yrcover', 'stats&year=2026&yp=7', 'stats&year=2026&yp=8', 'stats/settings', 'stats&keys=ArrowRight', 'trophies&tmock', 'friends&fmock', 'friends/off&fmock',
   'friends&fmock&social&keys=ArrowDown.Enter', 'friends&fmock&keys=Enter.Enter', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter', 'friends&fmock&social&nowait&verdict=limited&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'home/0&fmock&social&joincard&kbd',
   'library/all/28&keys=Enter.Enter', 'downloads', 'downloads&keys=ArrowDown.Enter', 'downloads&dlnone', 'home/0&manage&room', 'page/0&room', 'storage', 'storage&dskpaused', 'storage&dskfail', 'storage&dskempty', 'home/0&saves', 'home/0&saves&savesnone', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=mo2&keys=ArrowDown.Enter', 'home/0&mods=warn', 'home/0&mods=older', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&manage&hasmods', 'home/0&copies', 'home/8&copies', 'home/0&copies=join',
-  'media', 'media&kbd&keys=ArrowRight', 'media&medianone', 'media&mediafail', 'media&keys=Enter', 'media/0', 'whatplay', 'whatplay/60/new', 'whatplay&wpnone', 'whatplay&wpfew', 'stats&histp', 'home/0&system', 'home/0&gamerun&system', 'home/0&system=output', 'home/0&system=restart',
+  'media', 'media&kbd&keys=ArrowRight', 'media&medianone', 'media&mediafail', 'media&keys=Enter', 'media/0', 'whatplay', 'whatplay&next', 'whatplay&next=9&kbd&keys=ContextMenu.ArrowRight', 'page/0&away', 'page/0&away&tmock', 'whatplay/60/new', 'whatplay&wpnone', 'whatplay&wpfew', 'stats&histp', 'home/0&system', 'home/0&gamerun&system', 'home/0&system=output', 'home/0&system=restart',
   'home/0&system=shutdown', 'library/all&colls&lfsmart=0', 'library/all&colls&lfg=3&lfs=open', 'library/all&colls&sheet', 'library/all&pick=3', 'home/0&rows&colls&keys=ArrowDown', 'arrange&colls&pins', 'padtest', 'padtest&fakepad=ps', 'padtest&fakepad=xbox', 'home/0&prompt=agreement&pad',
   'settings', 'settings&offer', 'wizard&more', 'page/0&manage&keys=ArrowDown.ArrowDown.Enter', ...['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'phone', 'phone&phon', 'phone&phpublic'].map((p) => 'settings/' + p),
   'settings/addons&aupd&acat', 'settings/restore', 'settings/restore&keys=Enter', 'settings/restore&badbackup&keys=Enter', 'settings/sync', 'settings/sync&syncon', 'settings/stream&sm&vpgames&syncon', 'settings/stream&smnone&vpown', 'settings/streamgames&vpgames', 'home/8&sm&keys=ContextMenu', 'home/14&smsleep&smrun', 'settings/window&keys=ArrowDown.ArrowDown.ArrowDown.Enter', 'wizard', ...['launchers', 'accounts', 'friends', 'playnite', 'quality', 'window', 'prepare'].map((p) => 'wizard/' + p),
@@ -180,6 +181,7 @@ const WHITE = '.bg-layer { background: #fff !important; } .bg-layer img, .wp-bg 
 const BLANK = '*, *::before, *::after { color: transparent !important; text-shadow: none !important; }';
 
 async function main() {
+  if (arg('list', false)) { console.log(ROUTES.join('\n')); return; }   // for tools/mac
   const langs = list('langs', 'ru,en'), sizes = list('sizes', '1280x800,1920x1080').map((s) => s.split('x').map(Number)), texts = list('text', 'large,largest');
   const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), jobs = +arg('jobs', spare(3)), port = +arg('port', 8870);
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });

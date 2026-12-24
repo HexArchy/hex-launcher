@@ -737,5 +737,5 @@ export async function setSetting(id, key, value) {
 export function bootAddons() {
   loadAddonTheme();
   const go = async () => { await bootDev(); loadAddons(); bindAddonEvents(); bootUpdates(); };
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 800);
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 250);   // WebKit has no idle callback
 }

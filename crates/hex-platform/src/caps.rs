@@ -236,6 +236,10 @@ pub trait SystemInfo: Send + Sync {
     fn os_line(&self) -> String;
     fn free_bytes(&self, path: &Path) -> Result<u64>;
     fn total_ram_bytes(&self) -> Result<u64>;
+    /// Processor, graphics cards and system version. Cards come and go (an external one), so the answer is not kept for ever.
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        Err(crate::PlatformError::unsupported(Capability::SystemInfo, Reason::NotImplemented))
+    }
     /// Every disk and network share with its space. Bounded: one that does not answer in a few seconds comes back as not ready.
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
         Err(crate::PlatformError::unsupported(Capability::SystemInfo, Reason::NotImplemented))

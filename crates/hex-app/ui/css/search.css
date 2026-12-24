@@ -10,7 +10,7 @@
 .s-scroll { top: calc(210 * var(--u)); }
 .s-scroll .lname { opacity: 1; }
 /* under an overlay the screens fade out, leaving only the dimmed art */
-[data-overlay] .screen.active, [data-overlay] .topbar { opacity: 0; }
+[data-overlay] .screen.active, [data-overlay] .topbar { opacity: 0; transition: opacity 120ms ease-out; }
 .s-hint { margin: calc(40 * var(--u)) calc(230 * var(--u)) calc(10 * var(--u)); font-size: calc(34 * var(--ut)); font-weight: 400; color: var(--text-dim); }
 .s-hint[hidden] { display: none; }
 /* recent queries: one row of quiet pills under the hint */

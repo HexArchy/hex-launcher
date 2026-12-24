@@ -1,5 +1,6 @@
 // Mock of the play log and "What to play" (crates/hex-app/src/{stats,suggest}.rs, crates/hex-store/src/{playlog,suggest}.rs).
 // Design-time: #stats&histp (the history page), #...&nostats (empty play log), #whatplay[/<minutes>[/continue|new]],
+// #whatplay&next[=<n>] (n games in "Play next"), #page/<n>&away (last played two months earlier),
 // #whatplay&wpnone (nothing fits), &wpempty (empty library), &wpfew (two games only).
 import { playLog } from './mockextras.js';
 
@@ -7,10 +8,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pad2 = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
+/** "Play next" (hex-store/src/playnext.rs): `id` before the game `before`, or last; a new one is refused when the list is full. */
+export function placeNext(games, id, on, before = null) {
+  const g = games.find((x) => x.id === id);
+  if (!g) throw 'unknown game';
+  if (!on) { g.playNext = null; return; }
+  const list = games.filter((x) => x.playNext != null && !x.hidden && x !== g).sort((a, b) => a.playNext - b.playNext);
+  if (g.playNext == null && list.length >= 10) throw 'full';
+  const at = list.findIndex((x) => x.id === before);
+  list.splice(at < 0 ? list.length : at, 0, g);
+  list.forEach((x, i) => { x.playNext = (i + 1) * 1000; });
+}
+
 export function makePlayCommands({ games }) {
   const flag = (f) => location.hash.includes(f);
+  const next = /&next(?:=(\d+))?(?=&|$)/.exec(location.hash);
+  if (next) games.filter((g) => !g.hidden && !['done', 'dropped'].includes(g.status)).filter((g, i) => i % 3 !== 1).slice(0, +next[1] || 6).forEach((g) => placeNext(games, g.id, true));
+  if (flag('&away')) for (const g of games) if (g.lastPlayed) g.lastPlayed -= 60 * 86400;
   let minutes = null, mode = 'any';
   const refused = new Set();
+  let learned = flag('wplearned');
   const started = (g) => g.playtimeSecs > 0 || !!g.lastPlayed;
   // a rough stand-in for hex-store/src/suggest.rs: the same reasons, a simpler order
   function reasonOf(g, i) {
@@ -21,6 +38,7 @@ export function makePlayCommands({ games }) {
       return g.lastPlayed ? { kind: 'lastPlayed', at: g.lastPlayed } : { kind: 'played', secs: g.playtimeSecs, viaHex: !full };
     }
     if (g.status === 'planned') return { kind: 'planned' };
+    if (i % 4 === 3) return { kind: 'added' };
     if (i % 4 === 1) return { kind: 'story', hours: 8 };
     if (i % 4 === 2) return { kind: 'likeGame', genre: document.documentElement.lang === 'ru' ? 'Ролевые игры' : 'RPG', title: 'Baldur\'s Gate 3' };
     return { kind: 'neverStarted', sure: full };
@@ -30,14 +48,14 @@ export function makePlayCommands({ games }) {
       await sleep(120);
       if (a.mode) { mode = a.mode; minutes = a.minutes ?? null; }
       const lib = flag('wpempty') ? [] : games.filter((g) => !g.hidden);
-      const fit = flag('wpnone') ? [] : lib.filter((g) => !['done', 'dropped'].includes(g.status) && (mode === 'any' || (mode === 'continue') === started(g)));
+      const fit = flag('wpnone') ? [] : lib.filter((g) => !['done', 'dropped'].includes(g.status) && g.playNext == null && (mode === 'any' || (mode === 'continue') === started(g)));
       const old = fit.filter(started).sort((x, y) => (y.lastPlayed || 0) - (x.lastPlayed || 0)), fresh = fit.filter((g) => !started(g));
       const mixed = []; for (let i = 0; i < Math.max(old.length, fresh.length); i++) mixed.push(...[old[i], fresh[i]].filter(Boolean));
       const ok = mixed.filter((g) => !refused.has(g.id)).slice(0, flag('wpfew') ? 2 : 8).sort((x, y) => y.installed - x.installed);
-      return { picks: ok.map((g) => ({ id: g.id, installed: g.installed, reason: reasonOf(g, games.indexOf(g)) })), minutes, mode, refused: fit.filter((g) => refused.has(g.id)).length, library: lib.length };
+      return { picks: ok.map((g) => ({ id: g.id, installed: g.installed, reason: reasonOf(g, games.indexOf(g)) })), minutes, mode, refused: fit.filter((g) => refused.has(g.id)).length, library: lib.length, learned: learned || refused.size > 0 };
     },
-    suggest_refuse: async ({ id }) => { refused.add(id); },
-    suggest_reset: async () => { refused.clear(); },
+    suggest_refuse: async ({ id }) => { refused.add(id); learned = true; },
+    suggest_reset: async () => { refused.clear(); learned = false; },
     play_history: async () => {
       await sleep(150);
       const by = new Map();
@@ -51,6 +69,7 @@ export function makePlayCommands({ games }) {
     },
     game_sessions: async ({ id }) => {
       await sleep(200);
+      if (flag('&away')) { const g = games.find((x) => x.id === id), start = g && g.lastPlayed; return { count: 1, secs: 4800, sessions: start ? [{ start, secs: 4800 }] : [] }; }
       const mine = playLog().filter((r) => r.id === id).sort((a, b) => b.start - a.start);
       return { count: mine.length, secs: mine.reduce((a, r) => a + r.secs, 0), sessions: mine.slice(0, 20).map(({ start, secs }) => ({ start, secs })) };
     },

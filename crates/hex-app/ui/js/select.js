@@ -1,13 +1,12 @@
 // Choosing several games in the library and changing them in one go. state.sel is null (off) or the Set of chosen ids (replaced on
-// every change); state.undo holds the last change for a few seconds.
+// every change); the last change can be undone (undo.js).
 import { api } from './ipc.js';
 import { state, set, gameById, STATUSES } from './state.js';
 import { t, plural } from './i18n.js';
-import { toast, hideToast } from './parts/toast.js';
+import { toast } from './parts/toast.js';
+import { offerUndo } from './undo.js';
 import { openMenu, openSub } from './parts/menu.js';
 import { askText } from './parts/ask.js';
-
-const UNDO_MS = 12000;
 
 export const selecting = () => !!state.sel;
 /** Tiles of addons have no user state behind them. */
@@ -37,34 +36,16 @@ export function setSelection(ids) { set({ sel: new Set(ids) }); }
 
 export const countText = (n) => `${n} ${plural('u.game', n)}`;
 
-let timer = 0, busy = false;
+let busy = false;
 async function run(change, text) {
   if (busy) return;
   busy = true;
   try {
     const r = await api.updateGames([...state.sel], change);
     stopSelect();
-    clearTimeout(timer);
-    set({ undo: last = { token: r.token } });
-    timer = setTimeout(() => set({ undo: null }), UNDO_MS);
-    toast(text(countText(r.count)), UNDO_MS, { action: { label: t('sel.undo'), run: undoSelect } });
+    offerUndo(text(countText(r.count)), { token: r.token });
   } catch (e) { console.error(e); toast(t(/name taken/.test(String(e)) ? 'sc.taken' : /too many coll/.test(String(e)) ? 'sc.tooMany' : 'toast.collFail')); }
   finally { busy = false; }
-}
-
-let last = null;
-/** The last change can be taken back until the next one, also after its message is gone: a row of the library's "…" menu. */
-export const canUndo = () => !!last;
-/** Takes the last change back (Ctrl+Z, the left stick button, the button in the message, the menu). */
-export async function undoSelect() {
-  const u = last;
-  last = null;
-  if (!u) return;
-  clearTimeout(timer);
-  set({ undo: null });
-  hideToast();
-  try { toast(t('sel.undone', { n: countText(await api.undoUpdateGames(u.token)) })); }
-  catch (e) { console.error(e); toast(t('sel.undoFail')); }
 }
 
 /** The actions for the chosen games. `o`: the menu's position options, `anchor`: what it hangs on. */

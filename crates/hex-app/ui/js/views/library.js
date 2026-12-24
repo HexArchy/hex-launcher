@@ -10,7 +10,8 @@ import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
 import { openFolderScan } from './folderscan.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
-import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, undoSelect, canUndo, countText } from '../select.js';
+import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, countText } from '../select.js';
+import { undoLast, canUndo } from '../undo.js';
 import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
@@ -90,7 +91,7 @@ export function mountLibrary(root) {
   function openMore(anchor) {
     const s = smartById(state.libFilter.smart), own = filterCount() - (s ? 1 : 0);
     openMenu(anchor, [
-      ...(canUndo() ? [{ label: t('a11y.undo'), run: () => undoSelect() }] : []),
+      ...(canUndo() ? [{ label: t('a11y.undo'), run: () => undoLast(true) }] : []),
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
@@ -226,7 +227,7 @@ export function mountLibrary(root) {
     prepare: catchUp,
     command(cmd) {
       const i = idx();
-      if (cmd === 'undo') { if (state.undo) undoSelect(); return true; }   // a key does it only while the message says so
+      if (cmd === 'undo') { undoLast(); return true; }
       if (selecting()) {
         if (cmd === 'accept' || cmd === 'mark') { if (list[i]) mark(list[i].id); return true; }
         if (cmd === 'menu') { selectMenu(grid.querySelector('.lcell.focus') || selAct); return true; }
