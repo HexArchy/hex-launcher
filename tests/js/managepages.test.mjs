@@ -51,3 +51,10 @@ test('a menu that shows a choice starts on it: a second press changes nothing', 
   assert.equal(item().getAttribute('aria-checked'), 'true');
   closeMenu();
 });
+
+test('the warning about mods does not open on the row that removes it for good', async () => {
+  const mods = await page('mods', 'mountMods');
+  await mods.open(steam.id, 700);
+  assert.equal(mods.focused(), 'play');
+  assert.equal(mods.keys().at(-1), 'seen');
+});

@@ -11,7 +11,7 @@ export const ru = {
   'mods.openWorkshop': 'Открыть Мастерскую', 'mods.toSteam': 'Открываю в Steam: {name}', 'mods.openFolder': 'Открыть папку с модами',
   'mods.item': 'Предмет {n}', 'mods.itemGone': 'Удалён из Мастерской или скрыт автором', 'mods.off': 'выключен', 'mods.more': 'И ещё {n}',
   'mods.w.anticheat': 'В папке игры есть и античит {a}, и загрузчик модов {l}. В сетевой игре за моды могут заблокировать аккаунт',
-  'mods.w.older': 'Игра обновилась {g}, а {l} не менялся с {o}. Если она не запускается, обновите {l}', 'mods.seen': 'Больше не показывать',
+  'mods.w.older': 'Игра обновилась {g}, а {l} не менялся с {o}. Если она не запускается, обновите {l}', 'mods.seen': 'Больше не показывать предупреждение',
   'launch.why.mods': 'Выбранных модов нет на месте', 'mods.sizeIn': 'из них моды: {s}',
 };
 export const en = {
@@ -26,6 +26,6 @@ export const en = {
   'mods.openWorkshop': 'Open the Workshop', 'mods.toSteam': 'Opening in Steam: {name}', 'mods.openFolder': 'Open the mods folder',
   'mods.item': 'Item {n}', 'mods.itemGone': 'Removed from the Workshop or hidden by its author', 'mods.off': 'off', 'mods.more': 'And {n} more',
   'mods.w.anticheat': '{a} and the mod loader {l} are both in the game\'s folder. Playing online with mods can get an account banned',
-  'mods.w.older': 'The game was updated on {g}, {l} has not changed since {o}. If the game does not start, update {l}', 'mods.seen': 'Do not show again',
+  'mods.w.older': 'The game was updated on {g}, {l} has not changed since {o}. If the game does not start, update {l}', 'mods.seen': 'Do not show the warning again',
   'launch.why.mods': 'The mods you chose are not there', 'mods.sizeIn': 'mods: {s} of it',
 };
