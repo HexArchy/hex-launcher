@@ -530,10 +530,53 @@ pub fn media_set_backdrop(app: AppHandle, id: String, path: String) -> CmdResult
     crate::artedit::use_file(&app, &id, hex_store::EditField::Hero, &picture_file(&app, &real)?)
 }
 
+/// The one screenshot in the wallpapers folder; the page knows it by this name.
+const WALL: &str = "hex-shot-";
+
+/// Use this capture as the wallpaper: a copy in this profile's wallpapers folder, in place of the one chosen before. Returns its path.
+#[tauri::command(async)]
+pub fn media_set_wallpaper(app: AppHandle, state: tauri::State<'_, AppState>, path: String) -> CmdResult<String> {
+    let real = known(&app, &path)?;
+    if !scan::is_image(&path) {
+        return Err("not-image".into());
+    }
+    let dir = state.store.lock().map_err(err)?.paths().wallpapers();
+    keep_wallpaper(&picture_file(&app, &real)?, &dir).map(|p| p.display().to_string()).map_err(err)
+}
+
+fn keep_wallpaper(from: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let to = dir.join(format!("{WALL}{}", from.file_name().unwrap_or_default().to_string_lossy()));
+    std::fs::copy(from, &to)?;
+    for old in std::fs::read_dir(dir)?.flatten().filter(|e| e.path() != to && e.file_name().to_string_lossy().starts_with(WALL)) {
+        let _ = std::fs::remove_file(old.path());
+    }
+    Ok(to)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use scan::Kind;
+
+    #[test]
+    fn one_screenshot_is_the_wallpaper_and_other_pictures_stay() {
+        let d = std::env::temp_dir().join(format!("hex-media-wall-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let walls = d.join("wallpapers");
+        std::fs::create_dir_all(&walls).unwrap();
+        for f in ["a.png", "b.jpg", "wallpapers/own.png"] {
+            std::fs::write(d.join(f), f).unwrap();
+        }
+        keep_wallpaper(&d.join("a.png"), &walls).unwrap();
+        let now = keep_wallpaper(&d.join("b.jpg"), &walls).unwrap();
+        assert_eq!(keep_wallpaper(&d.join("b.jpg"), &walls).unwrap(), now);
+        let mut names: Vec<_> = std::fs::read_dir(&walls).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        names.sort();
+        assert_eq!(names, ["hex-shot-b.jpg", "own.png"]);
+        assert!(d.join("a.png").is_file());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     /// Everything of the index with a library that knows nothing.
     fn see(m: &Media, strict: bool) -> Look {

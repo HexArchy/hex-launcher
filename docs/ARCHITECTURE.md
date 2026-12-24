@@ -612,7 +612,7 @@ while something moves, up to 60 s when idle or while a game runs.
 |---|---|
 | `downloads_view` | `DownloadsView {active, recent, speedBps}`; also the payload of the event `downloads-changed` |
 | `downloads_stores` | `BackendInfo[]`: level, actions with their route, drive choice |
-| `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the first drive to offer, a target has `fits` |
+| `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the drive to offer first, the one with the most room; a target has `fits` |
 | `downloads_request {id, action, target, size, variant}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
 | `downloads_clear` | forgets the finished ones |
 | `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads; `null` ends the sleep timer too |
@@ -1030,7 +1030,7 @@ Off from the start; refused in a child's profile; Windows only (`FrameSource`, [
 * **Unknown** (`why`): under 5 counted minutes or 1,000 frames (`short`), mostly not in front (`away`), `noFrames`, `generated` (a program says so, or more than half of the frames come in pairs of a short and a long one), `lost` events, `noRight`, `guarded`, `failed`. Then no number is given.
   Frames that DLSS or FSR draw inside the game look like its own; the page says that they may be part of the number.
 * **Kept:** the last time of each game in `<profile>/frames.json`, at most 5000; switching off deletes them. Not in backups or the sync: the numbers belong to this PC.
-* **UI:** `parts/framesline.js` (line on the game's page, cards of the second screen), `parts/framesrow.js` (the switch, Settings > System > Privacy).
+* **UI:** `parts/framesline.js` (line on the game's page, cards of the second screen), `parts/framesrow.js` (the switch, Settings > Screen and text).
 * **By hand:** `hex-play` has an ignored test `a_real_game` that listens to the real system; its comment says how.
 
 ## Steam's overlay for one game
@@ -1136,7 +1136,7 @@ Rules that must stay true:
   No tag, an unknown one, a deleted profile or no PIN there (also after a reset): nobody is asked, as nobody may lose data over it. Backups made before the tag existed are therefore open.
   It guards the screen, not the file: a backup is plain text, its checksum finds damage and proves nothing, and whoever edits the file can take the tag out.
 * **Commands**: `family_state`, `family_unlock {pin}`, `family_lock`, `family_hidden {open, pin?}`, `family_pin_set {profile, pin?, next?}`, `family_pin_asks {enter, hidden, pin?}`,
-  `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, rules}`, `family_child_end {profile}`,
+  `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, rules}`, `family_child_end {profile}`, `family_week {profile, tzOffsetMin}` (minutes of seven days, from the sessions of the child's own library),
   `family_more {minutes, profile?, pin?}`, `family_ask {game?, lang}` (true: a phone was asked), `family_ask_end`, `family_allow {game, pin?}`, `family_ages {ids, lang, fetch}` -> `{board, steps, ages: {id: {age, by?} or null}}` (null: no rating; no entry: not known yet; `fetch`: Steam is asked about the first id); `phone_answers {id, on}` in a grown-up profile. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
   `family-changed`, `family-answer {a}` (`15`, `30`, `game`, `no`, null = nobody).
 

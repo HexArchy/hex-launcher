@@ -67,13 +67,13 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
       if (ITCH && id.startsWith('itch:')) {
         const variants = [{ id: '11', name: 'Paper Harbor 1.4 (Windows)', sizeBytes: 640 * 1024 ** 2 }, { id: '12', name: 'Paper Harbor demo', sizeBytes: 90 * 1024 ** 2 }];
         const targets = [['C:', 'C:\\Users\\Player\\Games\\itch.io', 41], ['D:', 'D:\\Games\\itch.io', 812]].map(([drive, path, gb], i) => ({ path, drive, freeBytes: gb * GB, isDefault: !i, fits: true }));
-        return { id, action, route: 'quiet', targets, preferred: 0, sizeBytes: (variants.find((v) => v.id === variant) || variants[0]).sizeBytes, variants };
+        return { id, action, route: 'quiet', targets, preferred: 1, sizeBytes: (variants.find((v) => v.id === variant) || variants[0]).sizeBytes, variants };
       }
       if (action === 'install' && !steam(id)) return { id, action, route: 'clientWindow', targets: [], preferred: 0, sizeBytes: null };
       const targets = [{ path: 'C:\\Program Files (x86)\\Steam', drive: 'C:', freeBytes: 41 * GB, isDefault: true }, { path: 'E:\\SteamLibrary', drive: 'E:', freeBytes: (H.includes('dlfull') ? 20 : 812) * GB, isDefault: false }];
       const need = (g && g.sizeBytes) || size || null;
       for (const x of targets) x.fits = need ? x.freeBytes >= need : null;
-      const preferred = targets[0].fits !== false ? 0 : Math.max(0, targets.findIndex((x) => x.fits));
+      const preferred = targets.reduce((a, x, i) => (x.freeBytes > targets[a].freeBytes ? i : a), 0);
       return { id, action, route: H.includes('dlclosed') || !steam(id) ? 'clientClosed' : 'clientRestart', targets, preferred, sizeBytes: need };
     },
     downloads_request: async ({ id, action, target }) => {

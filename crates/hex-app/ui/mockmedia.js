@@ -51,6 +51,7 @@ export function makeMediaCommands({ games, NOW, mockShot, setHero, child = () =>
       return { name, at: of[2], size: 1e6 };
     },
     media_reveal: async () => {}, media_copy: async () => { await sleep(150); }, media_poster: async () => {},
+    media_set_wallpaper: async ({ path: p }) => p,
     media_set_backdrop: async ({ id, path: p }) => setHero(id, p),
   };
 }

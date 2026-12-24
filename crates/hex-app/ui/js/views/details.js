@@ -74,8 +74,8 @@ const SETTLE_MS = 400;
 const idle = window.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 300 }) : (fn) => setTimeout(fn, 30);
 
 const ORDER = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'ran', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'];
-/** Who has the game installed knows what it is: what is new and what is one's own comes before the words and pictures of the store. */
-const OWN = ['news', 'sess', 'ran', 'mine', 'tro'];
+/** Who has the game installed knows what it is: what is one's own and what is new comes before the words and pictures of the store. */
+const OWN = ['sess', 'ran', 'mine', 'tro', 'news'];
 export const sectionOrder = (installed) => (installed ? ORDER.flatMap((k) => (k === 'about' ? [...OWN, k] : OWN.includes(k) ? [] : [k])) : ORDER);
 
 export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
@@ -439,7 +439,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (!g || !g.total) return;
     const bar = h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(g.unlocked ? 3 : 0, g.percent)}%` }));
     const sum = card('pfact tsum' + (g.platinum ? ' plat' : ''), g.platinum ? platinumBadge() : h('span', { class: 'tsum-top' }, cup('common', 'big'), h('b', { class: 'pfv' }, lineText(g))),
-      h('span', { class: 'pfl' }, t('tro.summary', { u: g.unlocked, n: g.total })), bar);
+      g.platinum ? h('span', { class: 'pfl' }, t('tro.summary', { u: g.unlocked, n: g.total })) : null, bar);   // the line on top has the numbers already
     const row = prow();
     const gid = cur && cur.id;
     row.append(register(s, sum, () => openGameTrophies(gid)));

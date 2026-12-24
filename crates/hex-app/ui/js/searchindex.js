@@ -20,7 +20,7 @@ const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'in', 'to', 'for']);
 const ALIAS = {
   ведьмак: 'witcher', дота: 'dota', контра: 'counter strike', кс: 'counter strike', ксго: 'counter strike', cs: 'counter strike', csgo: 'counter strike', 'контр страйк': 'counter strike',
   гта: 'grand theft auto', рдр: 'red dead redemption', вов: 'world of warcraft', лол: 'league of legends', 'лига легенд': 'league of legends', пубг: 'pubg', пабг: 'pubg',
-  дум: 'doom', скайрим: 'skyrim', фоллаут: 'fallout', фолаут: 'fallout', фоллач: 'fallout', халфа: 'half life', 'халф лайф': 'half life', кибер: 'cyberpunk', киберпанк: 'cyberpunk',
+  дум: 'doom', аид: 'hades', скайрим: 'skyrim', фоллаут: 'fallout', фолаут: 'fallout', фоллач: 'fallout', халфа: 'half life', 'халф лайф': 'half life', кибер: 'cyberpunk', киберпанк: 'cyberpunk',
   'одни из нас': 'last of us', 'бог войны': 'god of war', 'мир танков': 'world of tanks', танки: 'world of tanks', 'мир кораблей': 'world of warships', 'герои меча и магии': 'heroes of might and magic', герои: 'heroes',
   цивилизация: 'civilization', цива: 'civilization', 'обитель зла': 'resident evil', резидент: 'resident evil', 'ассасин': 'assassins creed', асасин: 'assassins creed', 'кредо ассасина': 'assassins creed',
   батла: 'battlefield', батлфилд: 'battlefield', колда: 'call of duty', 'кол оф дьюти': 'call of duty', 'смертельная битва': 'mortal kombat', мортал: 'mortal kombat', мк: 'mortal kombat',

@@ -10,10 +10,11 @@ import { lostRows } from '../parts/lost.js';
 import { awayRows, createRows } from '../parts/rows.js';
 import { plainError } from '../util.js';
 import { toast } from '../parts/toast.js';
+import { framesRow } from '../parts/framesrow.js';
 import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
 import { placeTiles, offerRows, offerSeen } from '../parts/places.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
-import { loadMedia } from '../media.js';
+import { loadMedia, openMedia } from '../media.js';
 import { openPadTest } from '../open.js';
 import { openEdges, edgeText } from './edges.js';
 import { readPads, askPadMouse, anyPad } from '../pads.js';
@@ -93,7 +94,7 @@ export function mountSettings(root) {
     },
     stream: () => away.load(),
     devices: async () => { if (!isChild()) await Promise.all([sync.load(), signins.load()]); },
-    screen: async () => { await askDisplays(); render(); },
+    screen: async () => { await Promise.all([askDisplays(), ...(feature('frames') && !isChild() ? [part('frames', frames.load)] : [])]); render(); },
     shots: async () => { try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     profiles: () => fp.load(),
     notifications: () => loadNotes(),
@@ -168,6 +169,7 @@ export function mountSettings(root) {
 
   /** What the pages in files of their own work with: parts/storepages.js says what it is. */
   const shared = { rl, nav, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
+  const frames = framesRow(shared.rerender);
   const modules = [createStorePages(shared), createSystemPages(shared)];
   for (const m of modules) { Object.assign(load, m.load); Object.assign(blank, m.blank); }
 
@@ -198,7 +200,7 @@ export function mountSettings(root) {
       const mb = c && c.sizeBytes ? Math.round(c.sizeBytes / 1048576) : 45;
       const aiOn = !!(s.aiUpscale && ready) || !!busy;
       const noVulkan = !!(state.env && state.env.vulkan === false);
-      const wp = s.wallpaper ? (data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
+      const wp = s.wallpaper ? (isShot(s.wallpaper) ? { name: t('set.p.wallShot') } : data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
       const rows = [
         { key: 'nav-home', kind: 'nav', desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
         { key: 'theme', kind: 'action', chev: true, value: data.activeTheme ? loc(data.activeTheme.name) : t('theme.' + (s.theme || 'dark')),
@@ -238,6 +240,7 @@ export function mountSettings(root) {
       { key: 'motion', kind: 'toggle', on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
       { key: 'read', kind: 'toggle', desc: t('set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
       { key: 'edges', kind: 'nav', desc: t('set.w.edgesHint'), value: edgeText(state.settings.screenEdges), run: () => openEdges({ page: 'screen', key: 'edges' }) },
+      ...frames.rows(), ...partRow('screen', 'frames', t('ran.row')),
     ],
 
     gamepad: () => {
@@ -391,10 +394,16 @@ export function mountSettings(root) {
   }
   const sizeWord = () => (sizeNow() ? sizeName(sizeNow()) : t('set.w.size.smaller') + '  ·  ' + sizeName(state.settings.textSize));
   const idleText = (n) => (n ? t('set.w.idle.n', { n }) : t('set.w.idle.0'));
+  const isShot = (path) => /[\\/]hex-shot-[^\\/]*$/.test(path);   // WALL in src/media/mod.rs
+  /** A picture taken in a game: the gallery, which here only chooses. */
+  const wallFromShots = () => openMedia({ back: { page: 'pictures', key: 'wall' }, pick: async (it) => {
+    try { await patchSettings({ wallpaper: await api.mediaSetWallpaper(it.path) }); return true; } catch (e) { console.error(e); toast(t('toast.saveFail')); return false; }
+  } });
   function wallpaperMenu() {
     const cur = state.settings.wallpaper;
     const items = [{ check: !cur, label: t('set.p.wallNone'), run: () => patchSettings({ wallpaper: null }) },
-      ...data.walls.map((w) => ({ check: cur === w.path, label: w.name, run: () => patchSettings({ wallpaper: w.path }) })),
+      ...(data.hasShots ? [{ label: t('set.p.wallShots'), run: wallFromShots }] : []),
+      ...data.walls.map((w) => ({ check: cur === w.path, label: isShot(w.path) ? t('set.p.wallShot') : w.name, run: () => patchSettings({ wallpaper: w.path }) })),
       // wallpapers of add-ons: the image is copied into the wallpapers folder, then it is a wallpaper like any other
       ...addonWallpapers().map((w, i) => ({ label: loc(w.addonName) + '  ·  ' + w.name, sep: i === 0, run: async () => { try { await patchSettings({ wallpaper: await applyAddonWallpaper(w.addon, w.id) }); data.walls = await api.listWallpapers(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } })),
       { label: t('set.p.wallFolder'), run: () => { api.openWallpapersFolder().catch(() => {}); toast(t('set.p.wallFolderHint')); } }];

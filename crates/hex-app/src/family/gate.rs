@@ -206,6 +206,7 @@ mod tests {
         "family_child_set",
         "family_child_end",
         "family_ages",
+        "family_week",
         // the store
         "shop_home",
         "shop_search",
@@ -497,6 +498,7 @@ mod tests {
         "media_trim_info",
         "media_trim",
         "media_set_backdrop",
+        "media_set_wallpaper",
         "trophies_overview",
         "year_trophies",
         "year_picture_save",

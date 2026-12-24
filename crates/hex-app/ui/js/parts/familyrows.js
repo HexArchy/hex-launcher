@@ -1,7 +1,7 @@
 // Settings > Profiles: the list, and one calm page for each profile (its PIN; for a child's: games, time, more time today).
 import { t, locale, midSentence } from '../i18n.js';
 import { api } from '../ipc.js';
-import { state, set, isChild, feature } from '../state.js';
+import { state, set, isChild } from '../state.js';
 import { clockText, fmtDur } from '../util.js';
 import { openMenu } from './menu.js';
 import { awayRows } from './rows.js';
@@ -25,7 +25,7 @@ const failed = (e) => { console.error(e); toast(/family:last/.test(String(e)) ? 
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `rerender()` redraws the open one; `confirm` = the yes / no menu of Settings. */
 export function createFamilyPages({ rl, show, back, rerender, confirm }) {
-  let list = [], cur = null;
+  let list = [], cur = null, week = null;   // `week`: { id, min } of the child whose page is open
 
   async function load() {
     const [ps] = await Promise.all([api.profilesList(), loadFamily()]).catch((e) => { console.error(e); return [null]; });
@@ -40,7 +40,13 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
   const act = async (run, said = '') => {
     try { const f = await run(); if (!f) return false; set({ family: f }); if (said) toast(said); rerender(); return true; } catch (e) { failed(e); return false; }
   };
-  const openPage = (id) => { cur = id; show('profile'); };
+  const openPage = (id) => { cur = id; week = null; show('profile'); };
+  /** Asked once for each visit of a child's page, as soon as the parent is known. */
+  function askWeek(id) {
+    if (week && week.id === id) return;
+    const mine = week = { id, min: null };
+    api.familyWeek(id).then((n) => { mine.min = n; if (week === mine) rerender(); }, (e) => { console.error(e); });
+  }
 
   // ---- the PIN of this profile, or of a child's
 
@@ -120,19 +126,22 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const f = fam(), k = f.children[p.id], r = k && k.rules, now = Date.now() / 1000;
     if (!k) return [{ key: 'rules', kind: 'action', locked: true, label: t('fam.rules'), desc: t('fam.rulesHint'), run: async () => { try { if (await becomeParent()) { rerender(); rl.focusKey('games'); } } catch (e) { failed(e); } } }, switchRow(p), { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') }];
     const n = gamesCount(r);
+    askWeek(p.id);
+    // what happened with the clock or without Hex: the latest of it, one line, while it is news
+    const fresh = (at) => (at && now - at < RECENT ? at : 0);
+    const news = k.ahead ? t('fam.ahead', { d: day(k.ahead) }) : ([[fresh(k.backAt), 'fam.back'], [fresh(k.cutAt), 'fam.cut'], [fresh(k.lateAt), 'fam.late'], [fresh(k.zoneAt), 'fam.zone']]
+      .filter(([at]) => at).sort((a, b) => b[0] - a[0]).map(([at, key]) => t(key, { d: day(at), n: k.late }))[0] || '');
+    const played = [k.left == null && k.used ? usedText(k) : '', week.min == null ? '' : week.min ? t('fam.week', { w: mins(week.min) }) : t('fam.weekNone')].filter(Boolean).join('  ·  ');
     return [
       { key: 'games', kind: 'nav', label: t('fam.games'), value: n ? String(n) : t('fam.gamesNone'), run: () => openKidGames({ profile: p.id, name: profileName(p), rules: r }) },
       limitRow(p, 'minutes'),
       limitRow(p, 'until'),
-      ...(k.left != null || k.used ? [{ key: k.left == null ? 'played' : 'today', kind: k.left == null ? 'info' : 'action', chev: true, quiet: true, label: k.left == null ? usedText(k) : t('fam.today'), desc: usedText(k), run: () => moreTime(rl.el('today'), rerender, p.id) }] : []),
-      ...(k.ahead ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.ahead', { d: day(k.ahead) }) }]
-        : k.backAt && now - k.backAt < RECENT ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.back', { d: day(k.backAt) }) }] : []),
-      ...(k.cutAt && now - k.cutAt < RECENT ? [{ key: 'cut', kind: 'info', quiet: true, label: t('fam.cut', { d: day(k.cutAt) }) }] : []),
-      ...(k.lateAt && now - k.lateAt < RECENT ? [{ key: 'late', kind: 'info', quiet: true, label: t('fam.late', { d: day(k.lateAt), n: k.late }) }] : []),
-      ...(k.zoneAt && now - k.zoneAt < RECENT ? [{ key: 'zone', kind: 'info', quiet: true, label: t('fam.zone', { d: day(k.zoneAt) }) }] : []),
+      ...(k.left != null ? [{ key: 'today', kind: 'action', chev: true, label: t('fam.today'), desc: usedText(k), run: () => moreTime(rl.el('today'), rerender, p.id) }] : []),
       pinRow(p, t('fam.childPin'), t('fam.childPinHint')),
       switchRow(p),
-      { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') + (feature('phone') ? ' ' + t('fam.byPhone') : '') },
+      ...(played || news ? [{ key: 'h-report', kind: 'head', label: t('fam.report') }] : []),
+      ...(played ? [{ key: 'week', kind: 'info', label: played }] : []),
+      ...(news ? [{ key: 'news', kind: 'info', quiet: true, label: news }] : []),
       ...awayRows([{ key: 'end', label: t('fam.endIt', { name: profileName(p) }), desc: t('fam.endHint'), run: () => confirm(rl.el('end'), t('fam.endAsk', { name: profileName(p) }), t('fam.endDo'), async () => { if (await act(() => asParent(() => api.familyChildEnd(p.id)), t('fam.ended'))) rl.focusKey('switch'); }) },   // the page is an ordinary profile's now, and its last row deletes
         deleteRow(p)]),
     ];

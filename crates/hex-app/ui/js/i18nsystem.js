@@ -12,7 +12,7 @@ export const ru = {
   'sys.art.title': 'По номеру и названию', 'sys.art.number': 'Только по номеру', 'sys.art.off': 'Не брать',
   'sys.art.titleHint': 'Названия уходят в поиск Steam, Microsoft Store и PlayStation Store', 'sys.art.numberHint': 'Steam узнаёт номер игры, itch.io адрес картинки',
   'sys.hltbHint': 'Названия игр уходят на неофициальный сайт HowLongToBeat',
-  'sys.netNote': 'Hex не следит за вами и не показывает рекламу. Список друзей сможет прочесть только ИИ-ассистент, если вы его включите. Страница игры запрашивается у магазинов по номеру или названию. Для скидок Steam получает регион и номера игр: желаемых и тех, в которые вы играете чаще.',
+  'sys.netNote': 'Hex не следит за вами и не показывает рекламу.',
   'sys.reportHint': 'Названия игр и папки, без имён аккаунтов', 'dsk.temp': 'Временные файлы', 'soc.mutedMenu': 'Снова показывать карточки обо всех ({n})',
 };
 export const en = {
@@ -28,6 +28,6 @@ export const en = {
   'sys.art.title': 'By number and title', 'sys.art.number': 'Only by number', 'sys.art.off': 'None',
   'sys.art.titleHint': 'Titles go to the search of Steam, the Microsoft Store and the PlayStation Store', 'sys.art.numberHint': 'Steam gets the number of the game, itch.io the address of the picture',
   'sys.hltbHint': 'The titles of your games go to HowLongToBeat, an unofficial site',
-  'sys.netNote': 'Hex does not track you and shows no ads. Only an AI assistant can read the list of friends, if you turn one on. The page of a game is asked for at the stores by number or title. For deals Steam gets your region and the numbers of games: the wished ones and those you play most.',
+  'sys.netNote': 'Hex does not track you and shows no ads.',
   'sys.reportHint': 'Game titles and folders, no account names', 'dsk.temp': 'Temporary files', 'soc.mutedMenu': 'Show cards about everybody again ({n})',
 };

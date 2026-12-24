@@ -206,9 +206,10 @@ export function mountFriends(root) {
     if (!toggle) return h('section', { class: 'fr-sec' }, h('h2', { class: 'fr-h' }, text), children());
     const idx = rows.length;
     const hd = h('button', { class: 'fr-h fr-toggle ringable' + (offOpen ? ' open' : ''), type: 'button', 'aria-expanded': String(offOpen),
-      onclick: () => { offOpen = !offOpen; fi = idx; render(); } }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
+      onclick: () => flip() }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
+    const flip = () => { offOpen = !offOpen; fi = idx; render(); paint(true); };
     hd.addEventListener('pointerenter', () => { fi = idx; paint(); });
-    rows.push({ el: hd, key: 'off', run: () => { offOpen = !offOpen; fi = idx; render(); } });
+    rows.push({ el: hd, key: 'off', run: flip });
     return h('section', { class: 'fr-sec' }, hd, offOpen ? children() : null);   // the rows of a folded list are not built: Down must not walk into hidden rows
   }
 

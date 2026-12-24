@@ -34,7 +34,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .lface > img, .lface > .ph { border-radius: inherit; }
 .lface > img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
 .lface > img.fade-in { animation: fadein 300ms ease backwards; }   /* not "both": a finished animation would hold the opacity */
-.lface .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(20 * var(--u)); text-align: center; font-size: var(--fs-text); font-weight: 600;
+.lface .ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: calc(20 * var(--u)); text-align: center; font-size: var(--fs-text); font-weight: 600;
   line-height: 1.22; overflow: hidden; word-break: break-word; }
 .lface .ph span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .lring { position: absolute; inset: calc(-8 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92); border-radius: calc(32 * var(--u)); opacity: 0; transition: opacity 160ms ease; pointer-events: none; }

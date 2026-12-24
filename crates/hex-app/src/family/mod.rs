@@ -670,6 +670,15 @@ impl Family {
         Ok(())
     }
 
+    fn week(&self, id: &str, now: i64, zone: &hex_store::zone::Zone, clock: Instant) -> CmdResult<u64> {
+        self.is_parent(clock)?;
+        if !lock(&self.inner).is_child(id) {
+            return Err(gate::NO_CHILD.into());
+        }
+        let theirs = hex_store::Store::open(hex_store::Paths::new(profiles::root_of(&self.base, id))).map_err(|e| e.to_string())?;
+        Ok(crate::stats::build(&theirs.play_log(), now, zone, None).week.secs / 60)
+    }
+
     fn parents_pin(&self, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
         let of = self.adults();
         // reset PINs: a child must not be its own parent
@@ -1067,6 +1076,12 @@ pub fn family_child_set(app: AppHandle, state: State<'_, AppState>, profile: Str
 pub fn family_child_end(app: AppHandle, profile: String) -> CmdResult<StateView> {
     get()?.end_child(&profile, Instant::now())?;
     state_of(&app)
+}
+
+/// Minutes a child played in the last seven days, from the sessions in the child's own library. For its page, so only after the parent's PIN.
+#[tauri::command(async)]
+pub fn family_week(profile: String, tz_offset_min: i32) -> CmdResult<u64> {
+    get()?.week(&profile, hex_store::now_unix(), &hex_store::zone::Zone::new(Vec::new(), tz_offset_min), Instant::now())
 }
 
 /// 15 or 30 more minutes: in the child's profile with a parent's PIN, or on its page.

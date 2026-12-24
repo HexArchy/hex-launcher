@@ -34,6 +34,7 @@ import * as pcsync from './i18nsync.js';
 import * as pcsaves from './i18nsaves.js';
 import * as steamentry from './i18nsteamentry.js';
 import * as calm from './i18ncalm.js';
+import * as fresh from './i18nfresh.js';
 import * as system from './i18nsystem.js';
 import * as goodfor from './i18ngoodfor.js';
 import * as offline from './i18noffline.js';
@@ -192,7 +193,7 @@ const ru = {
   'sw.title': 'Аккаунт Steam', 'sw.row': 'Аккаунт Steam', 'sw.rowHint': 'Переключение без пароля: Steam перезапустится с другим аккаунтом',
   'sw.only': 'Другие аккаунты появятся здесь, когда вы войдёте в них в клиенте Steam', 'sw.needsPw': 'Steam спросит пароль', 'sw.already': 'Уже выбран аккаунт {name}',
   'sw.switching': 'Переключаю Steam на {name}...', 'sw.done': 'Steam: аккаунт {name}', 'sw.donePlay': 'Steam: аккаунт {name}, запускаю игру', 'sw.login': 'Steam ждёт вход для {name}: введите пароль в его окне',
-  'sw.ask': 'Игра на аккаунте {name}. Переключиться и запустить?', 'sw.askDo': 'Переключиться и запустить', 'sw.askHere': 'Запустить на этом аккаунте',
+  'sw.ask': 'Игра на аккаунте {name}. Переключиться и запустить?', 'sw.askHere': 'Запустить на этом аккаунте',
   'sw.err.timeout': 'Steam не закрылся вовремя. Закройте его вручную и повторите', 'sw.err.game': 'Сначала закройте игру: Steam нельзя перезапустить под ней', 'sw.err.busy': 'Переключение уже идёт',
   'sw.err.nosteam': 'Steam не найден', 'sw.err.start': 'Steam закрыт, но не запустился: запустите его сами', 'sw.err.other': 'Не удалось переключить аккаунт Steam',
   'acc.signIn': 'Войти', 'acc.signInAgain': 'Войти снова', 'acc.signOut': 'Выйти', 'acc.cancel': 'Отмена', 'acc.refresh': 'Обновить список',
@@ -273,7 +274,7 @@ const ru = {
   'sale.steamNextFest': 'Steam Next Fest', 'sale.steamSpring': 'Весенняя распродажа Steam', 'sale.epicMega': 'Мегараспродажа Epic', 'sale.steamSummer': 'Летняя распродажа Steam',
   'sale.steamAutumn': 'Осенняя распродажа Steam', 'sale.steamWinter27': 'Зимняя распродажа Steam',
   // shell and input (0.3): hint bar, exit dialog, on-screen keyboard, interface size
-  'exit.title': 'Что сделать?', 'exit.minimize': 'Свернуть', 'exit.close': 'Закрыть',
+  'exit.title': 'Выйти из Hex?', 'exit.minimize': 'Свернуть', 'exit.close': 'Закрыть',
   'hint.select': 'Выбрать', 'hint.open': 'Открыть', 'hint.menu': 'Меню', 'hint.tabs': 'Разделы', 'hint.back': 'Назад',
   'hint.filters': 'Фильтры', 'hint.close': 'Закрыть', 'hint.cancel': 'Отмена', 'hint.change': 'Изменить', 'hint.apply': 'Применить',
   'osk.title': 'Экранная клавиатура', 'osk.space': 'Пробел', 'osk.done': 'Готово', 'osk.bksp': 'Стереть', 'osk.shift': 'Заглавная', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
@@ -768,7 +769,7 @@ const en = {
   'sw.title': 'Steam account', 'sw.row': 'Steam account', 'sw.rowHint': 'Switch without a password: Steam restarts with another account',
   'sw.only': 'Other accounts show up here once you have signed in to them in the Steam client', 'sw.needsPw': 'Steam will ask for the password', 'sw.already': 'Account {name} is already selected',
   'sw.switching': 'Switching Steam to {name}...', 'sw.done': 'Steam: account {name}', 'sw.donePlay': 'Steam: account {name}, starting the game', 'sw.login': 'Steam is waiting for {name} to sign in: enter the password in its own window',
-  'sw.ask': 'This game is on account {name}. Switch and play?', 'sw.askDo': 'Switch and play', 'sw.askHere': 'Play on this account',
+  'sw.ask': 'This game is on account {name}. Switch and play?', 'sw.askHere': 'Play on this account',
   'sw.err.timeout': 'Steam did not close in time. Close it yourself and try again', 'sw.err.game': 'Close the game first: Steam cannot be restarted under it', 'sw.err.busy': 'A switch is already running',
   'sw.err.nosteam': 'Steam was not found', 'sw.err.start': 'Steam closed but did not start: start it yourself', 'sw.err.other': 'Could not switch the Steam account',
   'acc.signIn': 'Sign in', 'acc.signInAgain': 'Sign in again', 'acc.signOut': 'Sign out', 'acc.cancel': 'Cancel', 'acc.refresh': 'Refresh the list',
@@ -849,7 +850,7 @@ const en = {
   'sale.steamNextFest': 'Steam Next Fest', 'sale.steamSpring': 'Steam Spring Sale', 'sale.epicMega': 'Epic Mega Sale', 'sale.steamSummer': 'Steam Summer Sale',
   'sale.steamAutumn': 'Steam Autumn Sale', 'sale.steamWinter27': 'Steam Winter Sale',
   // shell and input (0.3): hint bar, exit dialog, on-screen keyboard, interface size
-  'exit.title': 'What now?', 'exit.minimize': 'Minimise', 'exit.close': 'Close',
+  'exit.title': 'Leave Hex?', 'exit.minimize': 'Minimise', 'exit.close': 'Close',
   'hint.select': 'Select', 'hint.open': 'Open', 'hint.menu': 'Menu', 'hint.tabs': 'Tabs', 'hint.back': 'Back',
   'hint.filters': 'Filters', 'hint.close': 'Close', 'hint.cancel': 'Cancel', 'hint.change': 'Change', 'hint.apply': 'Apply',
   'osk.title': 'On-screen keyboard', 'osk.space': 'Space', 'osk.done': 'Done', 'osk.bksp': 'Backspace', 'osk.shift': 'Capital', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
@@ -1240,7 +1241,7 @@ Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 Object.assign(ru, access.ru); Object.assign(en, access.en);
 Object.assign(ru, family.ru); Object.assign(en, family.en);
-Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
+Object.assign(ru, ambient.ru); Object.assign(en, ambient.en); Object.assign(ru, fresh.ru); Object.assign(en, fresh.en);
 Object.assign(ru, calm.ru); Object.assign(en, calm.en);
 Object.assign(ru, system.ru); Object.assign(en, system.en);
 Object.assign(ru, outside.ru); Object.assign(en, outside.en);

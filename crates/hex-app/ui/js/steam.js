@@ -119,11 +119,12 @@ export async function steamPlayGate(g, still = () => true) {
   const acc = steamList().find((a) => a.steamId === o.steamId);
   if (!acc) return true;
   if (!still()) return false;   // given up meanwhile
+  const me = steamActive();
   const choice = await new Promise((resolve) => {
     openMenu(focusedButton(), [
       { label: t('ask.cancel'), run: () => resolve('cancel') },
-      { label: t('sw.askDo'), run: () => resolve('switch') },
-      { label: t('sw.askHere'), run: () => resolve('here') },
+      { label: t('sw.as', { name: o.name }), run: () => resolve('switch') },
+      { label: me ? t('sw.as', { name: me.name }) : t('sw.askHere'), run: () => resolve('here') },
     ], { title: t('sw.ask', { name: o.name }), index: 1, pressedAt, onclose: () => setTimeout(() => resolve('cancel'), 0) });
   });
   if (choice === 'here') return true;
