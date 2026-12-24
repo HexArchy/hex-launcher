@@ -34,7 +34,7 @@ export function createRows(list) {
   function build() {
     const el = h('button', { class: 'st-row ringable', type: 'button' },
       h('span', { class: 'st-lead' }), h('span', { class: 'st-tx' }, h('span', { class: 'st-l' }), h('span', { class: 'st-d' })),
-      h('span', { class: 'st-mk', 'aria-hidden': 'true' }), h('span', { class: 'st-v' }), h('span', { class: 'st-more', 'aria-hidden': 'true' }, ico('dots')), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }),
+      h('span', { class: 'st-more', 'aria-hidden': 'true' }, ico('dots')), h('span', { class: 'st-mk', 'aria-hidden': 'true' }), h('span', { class: 'st-v' }), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }),
       h('span', { class: 'st-bar' }, h('i')));
     el.addEventListener('click', () => { const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.run && rr.run(); });
     el.querySelector('.st-more').addEventListener('click', (e) => { e.stopPropagation(); const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.more && rr.more(); });
