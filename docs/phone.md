@@ -69,7 +69,7 @@ No key, code, or typed text is ever logged.
 
 | Command | Allowed when |
 |---|---|
-| `wait` state of Hex, held open up to 25 s until something changes | always |
+| `wait` state of Hex, held open up to 25 s until something changes; with the link the user sent from "Guides and maps", if any | always; the link only shows (a tap opens it), is `https://` or left out, goes after 3 hours, and is gone at once if its game becomes hidden |
 | `games`, `game`, `cover` | always; hidden games and switched-off stores do not exist here |
 | `nav` up, down, left, right, ok, back | Hex is in front, no game runs, the screen is on the list of open screens; elsewhere only `back` |
 | `text` into the focused field | Hex is in front, no game runs, the field is still the same one |

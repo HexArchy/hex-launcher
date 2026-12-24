@@ -572,7 +572,7 @@ impl Inner {
         let (ui, game) = (b.ui(), b.game_active());
         Ok(Out::Json(json!({
             "rev": at, "lang": b.lang(), "zone": policy::zone(&ui, game), "field": policy::shown_field(&ui, game),
-            "now": b.playing(), "volume": b.volume(), "power": b.power(),
+            "now": b.playing(), "link": b.link().filter(|l| l.url.starts_with("https://")), "volume": b.volume(), "power": b.power(),
         })))
     }
 }
