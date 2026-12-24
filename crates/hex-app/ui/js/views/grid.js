@@ -14,9 +14,10 @@ export let COLS = 8;
 export let STORE_COLS = 4;   // store tiles: wide Steam-banner cells
 export let GENRE_COLS = 6;   // the genre buttons of the catalogue
 function count() {
+  const was = [COLS, STORE_COLS].join();
   COLS = columns(265, 24); STORE_COLS = columns(530, 40, 0.1); GENRE_COLS = Math.max(1, Math.floor(COLS * 0.75));
   const s = document.documentElement.style;
-  for (const [k, n] of [['--lib-cols', COLS], ['--store-cols', STORE_COLS], ['--genre-cols', GENRE_COLS]]) if (s.getPropertyValue(k) !== String(n)) s.setProperty(k, String(n));
+  if (was !== [COLS, STORE_COLS].join()) for (const [k, n] of [['--lib-cols', COLS], ['--store-cols', STORE_COLS], ['--genre-cols', GENRE_COLS]]) s.setProperty(k, String(n));   // the css starts from 8, 4 and 6 as well
 }
 window.addEventListener('resize', count);
 count();

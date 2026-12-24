@@ -104,12 +104,10 @@ export function createVGrid({ scroll, grid, showSource = true, focusId = () => n
     count: () => list.length,
   };
   window.addEventListener('resize', () => {
-    const same = cols === COLS;
+    const id = focusId(), near = nodes.has(id);
     cols = COLS;
     render(true);
-    if (same || !scroll.clientHeight) return;
-    const i = list.findIndex((g) => g.id === focusId());   // the tiles moved to other rows: the marked one stays in view
-    if (i >= 0) api.reveal(i);
+    if (near && scroll.clientHeight) api.reveal(list.findIndex((g) => g.id === id));   // rows are of another height and length: the marked tile stays in view
   });
   return api;
 }

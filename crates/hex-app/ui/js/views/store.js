@@ -475,10 +475,12 @@ export function mountStore(root) {
   const viewSig = () => state.storeTab + (state.storeTab === 'catalog' ? cat.mode : '') + (cells.some((r) => r.nothing) ? ':none' : '');
 
   function render(animate = false) {
+    const at = viewSig() === shownSig ? scroll.scrollTop : 0;
     renderHero();
     renderBody();
     paint(false);
     const sig = viewSig();
+    if (at && sig === shownSig) { scroll.scrollTop = at; if (state.input !== 'mouse') paint(true); }   // the same view with more in it: the list stays where it is
     if (animate || sig !== shownSig) enter([...list.children].slice(0, 12), 0);
     shownSig = sig;
   }
