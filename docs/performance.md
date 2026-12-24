@@ -233,11 +233,11 @@ Headless Edge, mock backend with pictures, 1280x800, software drawing, no pad, 4
 
 | standing still on | GPU process, % of a core | page, ms per second |
 |---|---|---|
-| Home, a game with several pictures | 34.7 / 26.5 -> 12.8 / 11.5 | 2.2 / 1.7 -> 1.5 / 1.3 |
-| Library | 39.1 / 31.9 -> 13.1 / 12.1 | 2.1 / 1.9 -> 1.2 / 1.1 |
-| Game page | 27.7 / 23.6 -> 7.6 / 8.4 | 1.9 / 1.6 -> 0.8 / 0.8 |
+| Home, a game with several pictures | 18.8 / 20.6 -> 10.7 / 9.7 | 1.8 / 1.9 -> 1.5 / 1.5 |
+| Library | 23.0 / 21.7 -> 9.6 / 9.4 | 1.9 / 1.8 -> 1.1 / 1.4 |
+| Game page | 16.5 / 16.1 -> 6.6 / 6.1 | 1.4 / 1.4 -> 0.9 / 0.8 |
 
-* The backdrop moves in 10 steps a second instead of 30 (each step at most a third of a pixel on a 4K screen) and changes every 30 s instead of 15 s.
+* The backdrop moves in 5 steps a second instead of 10 (each under half a pixel up to 2560 px width; not on macOS, where WebKit draws steps itself) and changes every 30 s instead of 15 s.
 * A pad nobody has touched for 30 s is read 20 times a second, not 40. The first press brings the full rate back.
 * On mains as well: the watcher of a running game looked for the end of the program every 20 ms, 50 wake-ups a second for as long as the game ran; now 5 (counted in
   the code, not measured).
