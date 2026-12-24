@@ -2,8 +2,10 @@
 // platform does not allow is said, not hidden. views/friends.js owns the panel, the focus and the rows; a page only lists its content.
 import { h } from '../dom.js';
 import { api } from '../ipc.js';
+import { openMenu } from './menu.js';
+import { translit, within } from '../fuzzy.js';
 import { set, gameById, pageFromOverlay } from '../state.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { normalize } from '../util.js';
 import { toast } from './toast.js';
 import { askText } from './ask.js';
@@ -13,7 +15,17 @@ import { setSocial, joinFriend, inviteText, copyText, storeName } from '../socia
 
 const LIMIT = 60;
 
-/** `ui`: { row, note, head, sec, empty, go, back, redraw, reload, open, social, muted }. Every page answers { title, sub, kids, start }: the key of the row the focus starts on, when it is not the first. */
+/** The other friends, most like `p` first: the same name, a similar one ("Артём" and "artem_92"), then all by the alphabet. */
+export function likeliest(people, p) {
+  const flat = (s) => { const all = translit(normalize(s)).replace(/[^\p{L}\p{N}]+/gu, ''), bare = all.replace(/\d+/g, ''); return bare.length > 2 ? bare : all; };
+  const names = (x) => [...new Set([x.name, ...x.accounts.map((a) => a.name)].map(flat).filter(Boolean))], mine = names(p);
+  const like = (a, b) => (a === b ? 0 : Math.min(a.length, b.length) > 2 && (a.includes(b) || b.includes(a) || within(a, b, Math.min(a.length, b.length) > 6 ? 2 : 1)) ? 1 : 2);
+  const rank = (x) => Math.min(2, ...names(x).flatMap((a) => mine.map((b) => like(a, b))));
+  return people.filter((x) => x.key !== p.key).map((x) => ({ x, r: rank(x) }))
+    .sort((a, b) => a.r - b.r || a.x.name.localeCompare(b.x.name, locale(), { sensitivity: 'base' })).map((o) => o.x);
+}
+
+/** `ui`: { row, note, head, sec, empty, go, back, redraw, reload, open, friend, people, social, muted }. Every page answers { title, sub, kids, start }: the key of the row the focus starts on, when it is not the first. */
 export function makeFriendPages(ui) {
   let games = null, gamesFor = null, gamesFail = false, query = '';
   let check0 = null;   // the row being checked
@@ -43,9 +55,26 @@ export function makeFriendPages(ui) {
       const off = ui.muted().includes(p.key);
       out.push({ label: t('soc.mute'), check: off, run: async () => { try { await api.socialMute(p.key, !off); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } });
     }
-    out.push({ label: t('fr.same'), sep: out.length > 0, run: () => ui.same(p) });
-    if (p.accounts.length > 1) out.push({ label: t('fr.apart'), run: async () => { try { await api.friendsUnlink(p.key); ui.back(); toast(t('gs.saved')); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } });
+    if (ui.people().length > 1) out.push({ label: t('fr.same'), sep: out.length > 0, run: () => ui.go('same') });
+    if (p.accounts.length > 1) out.push({ label: t('fr.apart'), run: () => apart(p) });
     return out;
+  }
+
+  // ---- one person or two
+  const change = async (what, said) => { try { await what(); toast(said); } catch (e) { console.error(e); toast(t('toast.saveFail')); return false; } await ui.reload(); return true; };
+  /** A wrong merge cannot be undone cleanly (the accounts are kept apart for good then), so both ways ask first. */
+  function apart(p) {
+    openMenu(document.querySelector('#friends .fr-menu'), [
+      { label: t('ask.cancel'), run: () => {} },
+      { label: t('fr.apartDo'), run: () => change(() => api.friendsUnlink(p.key), t('fr.parted', { n: p.name })) },
+    ], { title: t('fr.apartAsk', { n: p.name }) });
+  }
+  function same(p) {
+    const merge = (x, el) => openMenu(el, [
+      { label: t('ask.cancel'), run: () => {} },
+      { label: t('fr.sameDo'), run: async () => { if (await change(() => api.friendsLink(p.key, x.key), t('fr.linked', { a: p.name, b: x.name }))) ui.back('same'); } },
+    ], { title: t('fr.sameAsk', { a: p.name, b: x.name }) });
+    return { title: t('fr.same.title', { name: p.name }), sub: t('soc.for', { n: p.name }), kids: likeliest(ui.people(), p).map((x) => ui.friend(x, (el) => merge(x, el))) };
   }
 
   function invite(p) {
@@ -151,7 +180,7 @@ export function makeFriendPages(ui) {
 
   return {
     menu: personMenu,
-    render: (kind, p) => ({ person, ask, games: gamesPage, invite: invitePage })[kind](p),
+    render: (kind, p) => ({ person, ask, same, games: gamesPage, invite: invitePage })[kind](p),
     forget: () => { ticket++; games = null; gamesFor = null; check = null; query = ''; },
   };
 }

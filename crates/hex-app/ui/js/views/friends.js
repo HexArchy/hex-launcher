@@ -4,11 +4,11 @@
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
 import { state, set, settingsFrom, subscribe, takeOverlayAt } from '../state.js';
-import { t, midSentence, locale } from '../i18n.js';
+import { t, midSentence } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
 import { emptyState } from '../parts/empty.js';
-import { openMenu, openSub } from '../parts/menu.js';
+import { openMenu } from '../parts/menu.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { makeFriendPages } from '../parts/friendpages.js';
 import { gameArtSources, platformName, loadFriendsCfg, setFriendsCfg } from '../friends.js';
@@ -39,7 +39,7 @@ export function mountFriends(root) {
   let stack = [], who = null;   // the open pages of one friend: [{ kind, at, fi, top }], and the friend's key
   const pages = makeFriendPages({
     row: pageRow, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), empty, head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
-    sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, same: sameMenu,
+    sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, friend, people: () => (data ? data.people : []),
     social: () => !!(data && data.social), muted: () => (data && data.muted) || [],
   });
   function go(kind) {
@@ -49,8 +49,10 @@ export function mountFriends(root) {
     stack.push({ kind }); fi = -1; fresh = true;
     render();
   }
-  function back() {
-    if (!stack.length) return close();
+  /** One step back. `from`: only when that page is still open (something was waited for). */
+  function back(from = null) {
+    if (from && !(stack.length && stack[stack.length - 1].kind === from)) return;
+    if (!stack.length) { close(); return; }
     stack.pop();
     const to = stack.length ? stack[stack.length - 1] : listAt;
     if (!stack.length) { who = null; pages.forget(); }
@@ -61,7 +63,7 @@ export function mountFriends(root) {
   let listAt = {}, fresh = false;
   /** Where the focus starts: on the first row that is not the menu above. */
   const first = () => (rows.length > 1 && rows[0].el === more ? 1 : rows.length ? 0 : -1);
-  const person = () => (data ? data.people.find((x) => x.key === who) : null);
+  const person = () => (data ? data.people.find((x) => x.key === who) || data.people.find((x) => x.accounts.some((a) => a.platform + ':' + a.id === who)) : null);   // `who` is the key of one account: after a merge the person may have another
   function openPerson(p) { who = p.key; go('person'); }
 
   const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list', overlayAt: state.friendsAt } : { overlay: null, overlayAt: null }); };
@@ -154,19 +156,21 @@ export function mountFriends(root) {
     paint();
   }
 
-  function personRow(p, inGame) {
+  /** A friend as a row: the face, the name with the platforms, `line` under it. */
+  function friend(p, run, line = '', art = null) {
     const idx = rows.length;
-    const el = h('button', { class: 'fr-row ringable' + (inGame ? ' ing' : ''), type: 'button', role: 'listitem', dataset: { key: p.key } },
+    const el = h('button', { class: 'fr-row ringable' + (art ? ' ing' : ''), type: 'button', role: 'listitem', dataset: { key: p.key } },
       avatar(p),
       h('span', { class: 'fr-tx' },
         h('span', { class: 'fr-n' }, h('span', { class: 'fr-nm' }, p.name), marks(p)),
-        h('span', { class: 'fr-s' + (inGame ? ' game' : '') }, p.join ? t('soc.can', { g: p.game.title }) : inGame ? p.game.title : stateText(p))),
-      inGame ? artTile(p) : null);
-    el.addEventListener('click', () => { fi = idx; paint(); openPerson(p); });
+        line ? h('span', { class: 'fr-s' + (art ? ' game' : '') }, line) : null),
+      art);
+    el.addEventListener('click', () => { fi = idx; paint(); run(el); });
     el.addEventListener('pointerenter', () => { fi = idx; paint(); });
-    rows.push({ el, run: () => openPerson(p), key: 'f-' + p.key, person: p });
+    rows.push({ el, run: () => run(el), key: 'f-' + p.key });
     return el;
   }
+  const personRow = (p, inGame) => friend(p, () => openPerson(p), p.join ? t('soc.can', { g: p.game.title }) : inGame ? p.game.title : stateText(p), inGame ? artTile(p) : null);
 
   function section(label, n, children, { toggle = false } = {}) {
     const text = `${label} · ${n}`;
@@ -266,18 +270,6 @@ export function mountFriends(root) {
   async function open(a, action) {
     try { await api.friendsOpen(a.platform, a.id, action); }
     catch (e) { console.error(e); toast(t('toast.launcherFail', { app: platformName(a.platform) })); }
-  }
-
-  function sameMenu(p) {
-    const others = (data ? data.people : []).filter((x) => x.key !== p.key).sort((a, b) => a.name.localeCompare(b.name, locale(), { sensitivity: 'base' }));
-    if (!others.length) { toast(t('fr.noOthers')); return; }
-    openSub(others.map((x) => ({
-      label: x.name + '  ·  ' + x.accounts.map((a) => platformName(a.platform)).join(', '),
-      run: async () => {
-        try { await api.friendsLink(p.key, x.key); toast(t('fr.linked', { a: p.name, b: x.name })); await load(false); }
-        catch (e) { console.error(e); toast(t('toast.saveFail')); }
-      },
-    })), t('fr.same.title', { name: p.name }));
   }
 
   // ---- life cycle
