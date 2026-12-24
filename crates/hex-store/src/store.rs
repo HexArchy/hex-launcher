@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+#[path = "captures.rs"]
+pub mod captures;
 /// A child module: it works on the store's private library file.
 #[path = "copies.rs"]
 pub mod copies;
@@ -521,6 +523,11 @@ impl Store {
         self.known(id) && !self.in_view(id)
     }
 
+    /// The view leaves games out: a list made now is no reason to forget what is not on it.
+    pub fn is_narrowed(&self) -> bool {
+        self.all_ids().into_iter().any(|id| !self.in_view(id))
+    }
+
     /// The user hid games (whether the view shows them or not).
     pub fn has_hidden(&self) -> bool {
         self.lib.user.iter().any(|(id, u)| u.hidden && self.known(id))
@@ -996,9 +1003,12 @@ impl Store {
 
     /// One specific copy by its own id (what `play`/`install` act on), with only its own playtime.
     pub fn game(&self, id: &str) -> Option<Game> {
-        if !self.in_view(id) {
-            return None;
-        }
+        self.any_game(id).filter(|_| self.in_view(id))
+    }
+
+    /// [`Store::game`] whatever the view says: for what goes on after a game (its save backup, its screen), which must not depend on
+    /// Hex being locked meanwhile. Never for an answer to the UI.
+    pub fn any_game(&self, id: &str) -> Option<Game> {
         let mut g = self.merged(id)?;
         if let Some(t) = self.lookup_title(&g) {
             g.title = t;

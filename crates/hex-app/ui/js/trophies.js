@@ -4,13 +4,13 @@
 import { h, ico } from './dom.js';
 import { api, onTrophiesChanged } from './ipc.js';
 import { state, set } from './state.js';
-import { t, lang, locale } from './i18n.js';
+import { t, steamLang, locale } from './i18n.js';
 import { buzz } from './haptics.js';
 import { toast } from './parts/toast.js';
 
 export const TIERS = ['ultraRare', 'veryRare', 'rare', 'common'];
 export const tierName = (tier) => t('tro.tier.' + tier);
-export const tlang = () => (lang() === 'ru' ? 'russian' : 'english');
+export const tlang = steamLang;
 
 /** The cup in the colour of a tier (a platinum badge uses the same cup, larger). */
 export const cup = (tier, cls = '') => { const e = ico('trophy', 'tcup tier-' + tier + (cls ? ' ' + cls : '')); return e; };

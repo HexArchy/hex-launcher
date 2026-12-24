@@ -1,4 +1,4 @@
-// Strings of games run by console emulators (Settings > Launchers, the game page, the library filter); i18n.js adds them to its two dictionaries.
+// Strings of games run by console emulators (Settings > Launchers and library, the game page, the library filter); i18n.js adds them to its two dictionaries.
 export const ru = {
   'src.emulators': 'Эмуляторы', 'emu.waiting': 'Ещё {n} {w}: сначала выберите для их списка ядро в RetroArch',
   'emu.system': 'Платформа', 'u.gameWait': 'игра ждёт|игры ждут|игр ждут',

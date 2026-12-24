@@ -284,11 +284,7 @@ fn auth_param(a: Auth) -> Option<String> {
 }
 
 fn lang_ok(l: &str) -> &str {
-    if l == "english" {
-        "english"
-    } else {
-        "russian"
-    }
+    hex_core::Lang::from_tag(l).unwrap_or(hex_core::Lang::Ru).steam()
 }
 
 /// Rarity of one game (public, no key). Failure = no rarity, never an error for the caller.

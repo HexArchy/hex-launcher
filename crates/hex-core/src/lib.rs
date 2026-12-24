@@ -6,6 +6,7 @@ mod art;
 mod downloads;
 mod game;
 mod ipc;
+pub mod lang;
 mod launch;
 mod settings;
 mod source;
@@ -24,6 +25,7 @@ pub use ipc::{
     PreparePhase, PrepareState, SmartCollection, EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED,
     EVENT_PREPARE_PROGRESS,
 };
+pub use lang::Lang;
 pub use launch::LaunchCmd;
 pub use settings::{Segment, Settings, SortKey, View};
 pub use source::{LauncherInfo, LibrarySource, Source, SourceError};

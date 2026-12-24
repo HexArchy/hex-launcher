@@ -6,6 +6,7 @@ import { api } from '../ipc.js';
 import { fmtSize, fmtPlaytime, gamesCountText } from '../util.js';
 import { openMenu } from './menu.js';
 import { toast } from './toast.js';
+import { withBackupPin } from '../family.js';
 
 const PARTS = ['library', 'settings', 'wishlist', 'options'];
 const ERRORS = ['tooBig', 'damaged', 'notOurs', 'newer', 'unreadable', 'safety', 'failed'];
@@ -17,7 +18,7 @@ export const backupError = (e) => { const k = String((e && e.message) || e); ret
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createBackupPages({ rl, show, isPage, rerender }) {
   let listFailed = false;
-  let list = [], busy = '', cur = null, info = null, error = '', replace = false;
+  let list = [], busy = '', cur = null, info = null, error = '', shut = false, replace = false;
   const chosen = new Set();
 
   async function load() {
@@ -38,13 +39,13 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     await preview(b);
   }
   async function preview(b) {
-    cur = b; info = null; error = ''; replace = false; chosen.clear();
+    cur = b; info = null; error = ''; shut = false; replace = false; chosen.clear();
     if (isPage('restoreone')) rerender();
     try {
-      const p = await api.backupPreview(b.name);
+      const p = await withBackupPin((pin) => api.backupPreview(b.name, pin));
       if (cur !== b) return;
-      info = p;
-      p.parts.forEach((x) => chosen.add(x));
+      info = p; shut = !p;
+      if (p) p.parts.forEach((x) => chosen.add(x));
     } catch (e) { console.error(e); if (cur !== b) return; error = backupError(e); }
     if (isPage('restoreone')) { rl.reset(); rerender(); }
   }
@@ -53,7 +54,8 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     if (busy || !cur) return;
     busy = 'restore'; rerender();
     try {
-      const r = await api.backupRestore(cur.name, [...chosen], replace);
+      const r = await withBackupPin((pin) => api.backupRestore(cur.name, [...chosen], replace, pin));
+      if (!r) { busy = ''; rerender(); return; }
       busy = 'done'; rerender();   // still busy: the page starts again in a moment
       toast(t('bk.done'), 4000);
       set({ settings: { ...r.settings } });
@@ -113,6 +115,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
       ],
       restoreone: () => {
         if (error) return [{ key: 'err', kind: 'info', label: error }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => preview(cur) }, { key: 'folder', kind: 'action', label: t('bk.folder'), run: () => api.backupOpenFolder().catch(() => {}) }];
+        if (shut) return [{ key: 'shut', kind: 'info', label: t('bk.pinNeed') }, { key: 'pin', kind: 'action', label: t('bk.pinGive'), run: () => preview(cur) }];
         if (!info) return [{ key: 'wait', kind: 'info', label: t('bk.reading') }];
         const parts = PARTS.filter((p) => info.parts.includes(p));
         const rows = [{ key: 'from', kind: 'info', quiet: true, label: [info.version && t('bk.from', { v: info.version }), info.profile && t('bk.profile', { n: info.profile })].filter(Boolean).join(' · ') || t('bk.oldFile') }];

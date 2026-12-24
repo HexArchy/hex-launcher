@@ -2,7 +2,6 @@
 // an example and says so; the addresses, the requirements and the names of the mods are real ones.
 import { makeModsCommands } from '../mockmods.js';
 import { makeScreenCommands } from '../mockscreen.js';
-import { i18nTables } from '../js/i18n.js';
 import { OS } from './os.js';
 import { say } from './say.js';
 
@@ -11,10 +10,6 @@ const WIKI = { 413150: 'https://stardewvalleywiki.com/', 1086940: 'https://bg3.w
 const OWN = { freedoom: { kind: 'wiki', url: 'https://doomwiki.org/wiki/Freedoom' }, adarkroom: { kind: 'wiki', url: 'https://adarkroom.fandom.com/' } };
 
 export function makeExtras({ find, NOW, ru, onPhone }) {
-  const tables = i18nTables();
-  Object.assign(tables.en, { 'fit.title': 'Will it run here (an example computer)', 'fit.pc': 'the example computer', 'fit.pcMac': 'the example Mac' });
-  Object.assign(tables.ru, { 'fit.title': 'Пойдёт ли здесь (компьютер для примера)', 'fit.pc': 'на компьютере из примера', 'fit.pcMac': 'на Mac из примера' });
-
   // ---- guides and maps
   function places(id, lang) {
     const g = find(id), at = (kind, url, more) => ({ kind, url, host: new URL(url).host.replace(/^www\./, ''), count: null, ru: false, ...more });

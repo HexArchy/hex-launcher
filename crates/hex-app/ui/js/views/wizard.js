@@ -5,7 +5,7 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts, copyDetectionReport } from '../actions.js';
-import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey, openSteamKeyHelp } from '../friends.js';
+import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts, usesStore } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
@@ -15,11 +15,11 @@ import { createBring } from '../parts/wizbring.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { sourceName, plainError, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, byLauncherOrder, gamesCountText } from '../util.js';
-import { t, setLang, lang } from '../i18n.js';
+import { t, loadLang, lang } from '../i18n.js';
+import { LANGS } from '../langs.js';
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
-const LANG_OPTS = [['ru', 'Русский'], ['en', 'English']];   // endonyms, never translated
 const NS = 'http://www.w3.org/2000/svg';
 
 function svg(inner, view = '0 0 100 100', cls = '') {
@@ -91,9 +91,9 @@ export function mountWizard(root) {
       return {
         mark: true, title: t('wz.w.title'), text: t(mode === 'first' ? 'wz.w.short' : 'wz.w.text'),
         body: [h('div', { class: 'wz-sub' }, t('wz.w.lang')),
-          h('div', { class: 'wz-langs', role: 'radiogroup' }, LANG_OPTS.map(([k, name]) => h('button', {
-            class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang', 'data-k': 'lang-' + k,
-            onclick: () => { draft.language = k; setLang(k); render(false); },
+          h('div', { class: 'wz-langs', role: 'radiogroup' }, LANGS.map(({ id: k, name }, i) => h('button', {
+            class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang' + (i < 3 ? '' : 2), 'data-k': 'lang-' + k,
+            onclick: () => { draft.language = k; loadLang(k).then(() => { if (draft.language === k && state.overlay === 'wizard') render(false); }); },
           }, h('span', null, name), cur === k ? ico('check') : null)))],
         foot: [mode === 'first' ? null : btn(t('wz.skipAll'), { on: () => go('prepare'), cls: 'quiet', k: 'skipall' }), nextBtn()],
       };
@@ -184,7 +184,8 @@ export function mountWizard(root) {
             if (now && now.connected && !was) { fd.enabled = true; render(false); }   // signed in here: the friends are wanted
           } }))),
       ];
-      // the optional Steam Web API key: friends of hidden profiles without a Steam sign-in (the key stays on this PC)
+      // the optional Steam Web API key is for those who did not sign in to Steam; how to get one is said in Settings > Friends
+      const needsKey = !plats.some((p) => p.platform === 'steam' && p.connected) || state.steamKeySet;
       const keyRow = goRow({ k: 'f-key', r: 'fkey', label: t('wz.f.key'), hintText: state.steamKeySet ? t('wz.f.keySet') : t('wz.f.keyHint'), lead: launcherMark('steam'), action: state.steamKeySet ? t('wz.f.keyChange') : t('wz.f.keyEnter'), on: async () => {
         await askSteamKey();
         if (state.steamKeySet) fd.enabled = true;   // a key was saved here: the friends are wanted
@@ -193,8 +194,7 @@ export function mountWizard(root) {
       return {
         title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
         body: [
-          h('div', { class: 'wz-rows fr' }, [...rows, keyRow]),
-          h('div', { class: 'wz-keyhow' }, btn(t('wz.f.keyHow'), { on: openSteamKeyHelp, k: 'keyhow', cls: 'quiet' })),
+          h('div', { class: 'wz-rows fr' }, [...rows, ...(needsKey ? [keyRow] : [])]),
           note(t('wz.f.local'))],
         foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
@@ -394,8 +394,7 @@ export function mountWizard(root) {
     paint();
   }
   function paint() {
-    const on = document.documentElement.classList.contains('kbd');
-    nav.forEach((row, r) => row.forEach((el, c) => el.classList.toggle('is-focus', on && r === fr && c === fc)));
+    nav.forEach((row, r) => row.forEach((el, c) => el.classList.toggle('is-focus', r === fr && c === fc)));
   }
 
   /** What changes the structure of the current step; progress ticks only patch bars in place. */

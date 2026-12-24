@@ -1,7 +1,6 @@
 // Child profiles in the demo: the rules are the launcher's own mock (mockfamily.js), with one child to look at and a PIN that every question
 // for it names. Kept for this browser tab only: Hex restarts between profiles, and a forgotten PIN is gone with the tab.
 import { makeFamilyCommands } from '../mockfamily.js';
-import { i18nTables } from '../js/i18n.js';
 
 const KEY = 'hexdemo.family.v1', PIN = '1234';
 // kept as { profiles, pins, kids, enter, hidden, used }; tools/site/media.mjs starts in the child's profile with it
@@ -28,9 +27,6 @@ export function makeFamily({ emit, NOW, ru, games, library }) {
     f.kids.set('kid', { games: ['hextris', '2048', 'hexgl', 'mah', 'spacehuggers', 'onoff'].map((k) => 'custom:' + k).filter((id) => games.some((g) => g.id === id)), minutes: 60, until: null, freeMinutes: 120, freeUntil: null, freeDays: 96 });
   }
   const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ profiles, pins: [...f.pins], kids: [...f.kids], enter: f.enter, hidden: f.hidden, used: f.used })); } catch { /* private mode: until the next reload */ } };
-  // whoever tries it has to know the PIN
-  const tables = i18nTables();
-  for (const [t, say] of [[tables.en, ' (1234 in this demo)'], [tables.ru, ' (в этом демо 1234)']]) for (const k of ['pin.parent', 'pin.enter', 'pin.old']) t[k] += say;
 
   const commands = {
     ...fam.commands,

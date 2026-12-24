@@ -64,6 +64,7 @@ mod sync;
 mod syncfolder;
 mod syncrest;
 mod sysmod;
+mod texts;
 mod trophies;
 mod updater;
 mod vibepollo;
@@ -425,6 +426,7 @@ fn main() {
             }
             // a screen or sound change left behind by a crash is given back before anything else
             sysmod::recover_display(app.handle());
+            app.state::<AppState>().shop.set_ui_lang(texts::lang(app.handle()));
             background::start(app.handle());
             let mut start_hidden = false;
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
@@ -749,6 +751,10 @@ fn main() {
             media::media_game,
             media::media_reveal,
             media::media_copy,
+            media::media_seen,
+            media::media_favourite,
+            media::media_delete,
+            media::media_send,
             media::media_poster,
             media::media_set_backdrop,
             extras::get_hltb,
@@ -828,6 +834,7 @@ fn main() {
             phone::phone_status,
             phone::phone_set_enabled,
             phone::phone_code,
+            phone::phone_here,
             phone::phone_remove,
             phone::phone_answers,
             phone::phone_report,

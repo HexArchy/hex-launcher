@@ -1,11 +1,12 @@
 //! Things the first-run wizard and the settings need from the OS: environment facts, the autostart entry, Playnite detection.
 //! Nothing here depends on one machine; everything is derived from the running PC.
 
+use crate::texts::{say_early, T};
 use hex_core::Environment;
 use hex_platform::desk::Tone;
 use std::path::{Path, PathBuf};
 
-/// `ru` when the system UI language is Russian, else `en` (Windows UI language, `LANG` / `LC_ALL` on Linux and macOS).
+/// The language of the system when Hex speaks it (a code of `hex_core::Lang`), else `en`.
 pub fn system_language() -> &'static str {
     crate::platform::get().system().language()
 }
@@ -13,13 +14,7 @@ pub fn system_language() -> &'static str {
 /// A start-up failure the user must hear about: the release build has no console, so without this the process would just vanish.
 /// Shows a native message box (text in the system language) and returns; the caller exits.
 pub fn fatal_error(detail: &str, data_dir: &Path) {
-    let ru = system_language() == "ru";
-    let body = if ru {
-        format!("Hex Launcher не удалось запуститься.\n\n{detail}\n\nПапка данных: {}\nФайлы в ней не изменены. Если данные записаны более новой версией, установите её; иначе сообщите об ошибке вместе с этим текстом.", data_dir.display())
-    } else {
-        format!("Hex Launcher could not start.\n\n{detail}\n\nData folder: {}\nNothing in it was changed. If the data was written by a newer version, install that version; otherwise report the problem together with this text.", data_dir.display())
-    };
-    show_error(&body);
+    show_error(&say_early(T::fatal, &[("why", detail), ("dir", &data_dir.display().to_string())]));
 }
 
 /// Microsoft's page with the WebView2 Runtime installer (Evergreen bootstrapper).
@@ -45,61 +40,23 @@ pub fn show_error(body: &str) {
 
 /// WebView2 refused every profile folder: explain and offer Microsoft's WebView2 page.
 pub fn webview_error(detail: &str) {
-    let ru = system_language() == "ru";
-    if crate::platform::get().os() == hex_platform::Os::Linux {
-        let log = crate::diag::log_dir().join("startup.log");
-        show_error(&if ru {
-            format!("Hex Launcher не смог открыть окно: не запустился компонент WebKitGTK.\n\n{detail}\n\nЧто помогает:\n1. Установить обновления системы (пакет webkit2gtk-4.1).\n2. Запустить с переменной WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nЖурнал: {}", log.display())
-        } else {
-            format!("Hex Launcher could not open its window: the WebKitGTK component did not start.\n\n{detail}\n\nWhat helps:\n1. Install the system updates (package webkit2gtk-4.1).\n2. Start it with the variable WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nLog: {}", log.display())
-        });
-        return;
+    let log = crate::diag::log_dir().join("startup.log").display().to_string();
+    match crate::platform::get().os() {
+        hex_platform::Os::Linux => return show_error(&say_early(T::web_linux, &[("why", detail), ("log", &log)])),
+        hex_platform::Os::Macos => return show_error(&say_early(T::web_mac, &[("why", detail), ("log", &log)])),
+        hex_platform::Os::Windows => {}
     }
-    if crate::platform::get().os() == hex_platform::Os::Macos {
-        let log = crate::diag::log_dir().join("startup.log");
-        show_error(&if ru {
-            format!("Hex Launcher не смог открыть окно.\n\n{detail}\n\nПерезагрузите Mac и установите обновления macOS.\n\nЖурнал: {}", log.display())
-        } else {
-            format!("Hex Launcher could not open its window.\n\n{detail}\n\nRestart the Mac and install the macOS updates.\n\nLog: {}", log.display())
-        });
-        return;
-    }
-    let log = crate::diag::log_dir().join("startup.log");
     let av = crate::diag::third_party_antivirus();
     if !av.is_empty() {
         // Every way failed with 0x80080005 on a PC with Kaspersky: the antivirus does not let an unsigned program start
         // WebView2. Only the user can allow it.
         let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
-        let kasp = av.to_lowercase().contains("kaspersky");
-        let body = if ru {
-            format!(
-                "Hex Launcher не смог открыть окно: антивирус «{av}» не даёт ему запустить компонент Windows WebView2 (Hex Launcher пока без цифровой подписи, поэтому антивирус ограничивает его).\n\nКак разрешить:\n{}\n\nПрограмма: {exe}\n\nПодробности: {detail}\n\nЖурнал: {}",
-                if kasp {
-                    "1. Откройте Kaspersky → Настройки → Безопасность (или «Параметры безопасности»).\n2. «Исключения и действия при обнаружении объектов» → «Указать доверенные программы» → «Добавить».\n3. Выберите файл программы (путь ниже) и отметьте «Не ограничивать активность программы» и «Не проверять открываемые файлы».\n4. Сохраните и запустите Hex Launcher снова."
-                } else {
-                    "Добавьте файл программы (путь ниже) в доверенные программы / исключения антивируса, разрешите ему запускать другие программы, затем запустите Hex Launcher снова."
-                },
-                log.display()
-            )
-        } else {
-            format!(
-                "Hex Launcher could not open its window: the antivirus \"{av}\" does not let it start the Windows component WebView2 (Hex Launcher has no digital signature yet, so the antivirus restricts it).\n\nHow to allow it:\n{}\n\nProgram: {exe}\n\nDetails: {detail}\n\nLog: {}",
-                if kasp {
-                    "1. Open Kaspersky → Settings → Security settings.\n2. \"Exclusions and actions on object detection\" → \"Specify trusted applications\" → \"Add\".\n3. Choose the program file (path below), tick \"Do not restrict application activity\" and \"Do not scan opened files\".\n4. Save and start Hex Launcher again."
-                } else {
-                    "Add the program file (path below) to the antivirus' trusted applications / exclusions, allow it to start other programs, then start Hex Launcher again."
-                },
-                log.display()
-            )
-        };
+        let how = say_early(if av.to_lowercase().contains("kaspersky") { T::web_kaspersky } else { T::web_trust }, &[]);
+        let body = say_early(T::web_antivirus, &[("av", &av), ("how", &how), ("exe", &exe), ("why", detail), ("log", &log)]);
         message(Tone::Warning, false, &body);
         return;
     }
-    let body = if ru {
-        format!("Hex Launcher не смог открыть окно: компонент Windows «Microsoft Edge WebView2» не запустился.\n\n{detail}\n\nЧто помогает:\n1. Перезагрузить ПК (часто WebView2 как раз обновлялся).\n2. Переустановить WebView2 Runtime с сайта Microsoft (кнопка «Да»).\n3. Не запускать Hex Launcher от имени администратора.\n4. Если стоит антивирус, разрешить msedgewebview2.exe.\n\nЖурнал: {}\n\nОткрыть страницу WebView2 у Microsoft?", log.display())
-    } else {
-        format!("Hex Launcher could not open its window: the Windows component \"Microsoft Edge WebView2\" did not start.\n\n{detail}\n\nWhat helps:\n1. Restart the PC (WebView2 is often in the middle of an update).\n2. Reinstall the WebView2 Runtime from Microsoft (button \"Yes\").\n3. Do not run Hex Launcher as administrator.\n4. If an antivirus is installed, allow msedgewebview2.exe.\n\nLog: {}\n\nOpen Microsoft's WebView2 page?", log.display())
-    };
+    let body = say_early(T::web_windows, &[("why", detail), ("log", &log)]);
     if message(Tone::Error, true, &body) {
         let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(WEBVIEW2_URL).spawn();
     }
@@ -209,8 +166,8 @@ mod tests {
     }
 
     #[test]
-    fn language_is_ru_or_en() {
-        assert!(matches!(system_language(), "ru" | "en"));
+    fn the_system_language_is_one_hex_speaks() {
+        assert!(hex_core::Lang::ALL.iter().any(|l| l.code() == system_language()));
     }
 }
 

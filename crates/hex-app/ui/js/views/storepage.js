@@ -3,7 +3,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, leavePage, subscribe } from '../state.js';
-import { t, plural, lang } from '../i18n.js';
+import { t, plural, lang, locale } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace, ownedText } from '../parts/storecard.js';
 import { priceHistory } from '../parts/pricehistory.js';
@@ -13,7 +13,7 @@ import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, s
 import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
 import { toast } from '../parts/toast.js';
-import { fitText, fitDetails } from '../parts/willrun.js';
+import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { createDetails, storeLang } from './details.js';
 import { reveal } from '../nav.js';
 import { unitPx } from '../scale.js';
@@ -135,7 +135,7 @@ export function mountStorePage(root) {
     const row = full
       ? rowBtn('sreq', [h('span', { class: 'srow-l' }, text), h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' + (hwOpen ? ' open' : '') }, ico('chevron')))], () => { hwOpen = !hwOpen; build(f); if (hwOpen) showSection(); })
       : h('p', { class: 'sinfo' }, text);
-    return section(t('fit.title'), row, hwOpen ? full : null);
+    return section(fitTitle(), row, hwOpen ? full : null);
   }
 
   // the opened text is read without a step: its section goes to the top of the column
@@ -187,7 +187,7 @@ export function mountStorePage(root) {
     return section(null, ...kids);
   }
 
-  const regionName = (code) => { try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(code) + ' (' + code + ')'; } catch { return code; } };
+  const regionName = (code) => { try { return new Intl.DisplayNames([lang()], { type: 'region' }).of(code) + ' (' + code + ')'; } catch { return code; } };
 
   const anyApprox = () => [page.best, page.steam, ...((page.plati && page.plati.offers) || []), ...(page.official || []).map((x) => x.offer)].some((o) => o && o.price && o.price.approx);
 
@@ -246,7 +246,7 @@ export function mountStorePage(root) {
       : i.releaseAt && !future ? (i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.soon'))
       : words ? t('sp.soonOn', { date: words })
       : i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.noDate');
-    const nf = new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US');
+    const nf = new Intl.NumberFormat(locale());
     const score = i.score != null ? t('sp.score', { label: i.scoreLabel || t('det.reviews'), p: i.score, n: nf.format(i.scoreCount) }) : i.comingSoon ? null : t('sp.noScore');
     const ru = i.ru.interface || i.ru.voice || i.ru.subtitles
       ? t('sp.ru') + ': ' + [i.ru.interface && t('sp.ruI'), i.ru.voice && t('sp.ruV'), i.ru.subtitles && t('sp.ruS')].filter(Boolean).join(', ') : t('sp.ruNone');

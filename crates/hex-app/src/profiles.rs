@@ -20,6 +20,15 @@ pub struct Profile {
     /// A child's profile (see `family`). The rules are elsewhere; this mark alone already means "nothing but the allowed games".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub child: bool,
+    /// Random, made with the first backup and written into every one: ties a backup to this profile on this PC (see [`tag`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag: String,
+}
+
+impl Profile {
+    fn new(id: &str, name: String) -> Profile {
+        Profile { id: id.into(), name, child: false, tag: String::new() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +40,7 @@ pub struct ProfilesFile {
 
 impl Default for ProfilesFile {
     fn default() -> Self {
-        ProfilesFile { active: DEFAULT_ID.into(), list: vec![Profile { id: DEFAULT_ID.into(), name: String::new(), child: false }] }
+        ProfilesFile { active: DEFAULT_ID.into(), list: vec![Profile::new(DEFAULT_ID, String::new())] }
     }
 }
 
@@ -63,7 +72,7 @@ impl ProfilesFile {
             }
         });
         if !self.list.iter().any(|p| p.id == DEFAULT_ID) {
-            self.list.insert(0, Profile { id: DEFAULT_ID.into(), name: String::new(), child: false });
+            self.list.insert(0, Profile::new(DEFAULT_ID, String::new()));
         }
         self.list.truncate(MAX_PROFILES);
         if !self.list.iter().any(|p| p.id == self.active) {
@@ -119,6 +128,26 @@ pub fn set_child(base: &Path, id: &str, child: bool) -> Result<(), String> {
     save(base, &f)
 }
 
+/// What a backup of this profile carries to be known again. The id would not do: every PC has a "default".
+pub fn tag(base: &Path, id: &str) -> Result<String, String> {
+    let mut f = load_to_change(base)?;
+    let p = f.list.iter_mut().find(|p| p.id == id).ok_or("unknown profile")?;
+    if p.tag.is_empty() {
+        let mut b = [0u8; 16];
+        getrandom::fill(&mut b).map_err(|e| e.to_string())?;
+        p.tag = b.iter().map(|x| format!("{x:02x}")).collect();
+        let tag = p.tag.clone();
+        save(base, &f)?;
+        return Ok(tag);
+    }
+    Ok(p.tag.clone())
+}
+
+/// The profile of this PC with that tag.
+pub fn by_tag(base: &Path, tag: &str) -> Option<String> {
+    load(base).list.into_iter().find(|p| !tag.is_empty() && p.tag == tag).map(|p| p.id)
+}
+
 fn clean_name(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(MAX_NAME).collect()
 }
@@ -142,7 +171,7 @@ pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
         n += 1;
         id = format!("p{now:x}{n}");
     }
-    f.list.push(Profile { id: id.clone(), name, child: false });
+    f.list.push(Profile::new(&id, name));
     save(base, &f)?;
     Ok(id)
 }

@@ -17,9 +17,11 @@ import { makeFamily } from './demo/family.js';
 import { makeExtras } from './demo/extras.js';
 import { makePhone } from './demo/phone.js';
 import { RETRO } from './demo/retro.js';
+import { demoTexts } from './demo/texts.js';
 import { onlyShown, say } from './demo/say.js';
 import { toast } from './js/parts/toast.js';
 import { filterRows } from './js/parts/rows.js';
+import { i18nTables } from './js/i18n.js';
 import { sourceName, LAUNCHER_ORDER } from './js/util.js';
 import { makeExtraCommands, playLog } from './mockextras.js';
 import { makePlayCommands } from './mockplay.js';
@@ -38,8 +40,8 @@ const SKEY = 'hexdemo.settings.v1';
 
 // the language before the interface has set it: names of the example collections, labels of the made-up disks
 const ru = () => {
-  const forced = (/[&#]lang=(en|ru)/.exec(location.hash) || [])[1] || read(SKEY).language;
-  return (forced === 'ru' || forced === 'en' ? forced : (navigator.languages && navigator.languages[0]) || navigator.language || 'en').startsWith('ru');
+  const forced = (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || read(SKEY).language;
+  return (forced && forced !== 'auto' ? forced : (navigator.languages && navigator.languages[0]) || navigator.language || 'en').startsWith('ru');
 };
 const isRu = (lang) => lang === 'russian' || lang === 'ru';
 
@@ -56,6 +58,7 @@ const seedName = (n) => SEEDS[n] || n;
 let collections = Array.isArray(saved.collections) ? saved.collections.map(seedName) : [PLAYABLE, COOP];
 
 const pub = (g) => { const { meta, facts, wantBytes, disk, appid, ...rest } = g; return structuredClone(rest); };   // eslint-disable-line no-unused-vars
+{ const tables = i18nTables(); for (const id of ['en', 'ru']) demoTexts(tables[id], id); }
 let seedSmart = null, family = null;
 let ready = false;   // the examples below are put together without keeping or announcing anything
 let off = [];   // stores switched off in Settings
@@ -367,6 +370,8 @@ export const HIDDEN = [
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
   'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
+  // the pictures of the demo stay where they are, and there is no phone
+  'media_delete', 'media_send',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
   'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',

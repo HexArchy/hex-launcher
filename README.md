@@ -249,7 +249,7 @@ Since addons can change almost everything, you do not need to fork the launcher.
 
 ## 🤖 Use with an AI assistant (MCP)
 
-Windows only for now. Settings > AI assistants (MCP) has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start the launcher with `--mcp` and ask about your library and stats.
+Windows only for now. Settings > Connections and add-ons > AI assistants (MCP) has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start the launcher with `--mcp` and ask about your library and stats.
 It is read-mostly, rate limited and audited; it never runs arbitrary code, and starting a game always needs your confirmation inside the launcher. Details: [`docs/mcp.md`](docs/mcp.md).
 Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets coding agents build, drive and screenshot the app.
 

@@ -2,7 +2,7 @@
 // It steers this demo the way a paired phone steers Hex: the same commands, the same places where a phone has no say (hex-phone/src/policy.rs).
 import { h, ico } from '../js/dom.js';
 import { state as ui, set } from '../js/state.js';
-import { lang, i18nTables } from '../js/i18n.js';
+import { lang } from '../js/i18n.js';
 import { say } from './say.js';
 
 const TEXT = { en: { title: 'A phone with Hex open (demo)', close: 'Put the phone away', name: 'Phone in this demo' }, ru: { title: 'Телефон с открытым Hex (демо)', close: 'Убрать телефон', name: 'Телефон из этого демо' } };
@@ -11,9 +11,6 @@ const SCREENS = ['home', 'library', 'page', 'store', 'storepage'], OVERLAYS = ['
 const NOTHING = { front: false, screen: '', overlay: '', layer: '', hidden: false };
 
 export function makePhone({ games, find, emit, commands, running, note }) {
-  const tables = i18nTables();
-  tables.en['phone.offHint'] = 'In this demo a phone is drawn next to the screen: swipe on it';
-  tables.ru['phone.offHint'] = 'В этом демо телефон нарисован рядом с экраном: водите по нему пальцем или мышью';
   let box = null, look = NOTHING, rev = 0, waiting = [], link = null, linkNo = 0, sent = '', timer = 0;
   const zone = () => {
     if (running()) return 'game';

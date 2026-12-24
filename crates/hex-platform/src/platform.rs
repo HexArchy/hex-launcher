@@ -8,6 +8,7 @@ use crate::desk::{Clipboard, Dialogs};
 use crate::error::Capability;
 use crate::folders::UserFolders;
 use crate::padread::PadReader;
+use crate::pictures::{HdrPictures, Trash};
 use crate::pointer::PointerControl;
 use serde::Serialize;
 use std::sync::Arc;
@@ -63,6 +64,8 @@ pub struct Parts {
     pub clouds: Arc<dyn CloudFolders>,
     pub dialogs: Arc<dyn Dialogs>,
     pub clipboard: Arc<dyn Clipboard>,
+    pub trash: Arc<dyn Trash>,
+    pub hdr_pictures: Arc<dyn HdrPictures>,
     pub steam: Arc<dyn crate::steam::SteamClient>,
     pub windows: Arc<dyn ClientWindows>,
     pub pads: Arc<dyn PadReader>,
@@ -167,6 +170,14 @@ impl Platform {
     pub fn clipboard(&self) -> &dyn Clipboard {
         &*self.p.clipboard
     }
+    /// The recycle bin.
+    pub fn trash(&self) -> &dyn Trash {
+        &*self.p.trash
+    }
+    /// Decoder of HDR screenshots.
+    pub fn hdr_pictures(&self) -> &dyn HdrPictures {
+        &*self.p.hdr_pictures
+    }
     /// The Steam client as a program: running, what it runs, close, start.
     pub fn steam(&self) -> &dyn crate::steam::SteamClient {
         &*self.p.steam
@@ -254,6 +265,8 @@ impl Platform {
                     Capability::CloudFolders => self.p.clouds.support(),
                     Capability::Dialogs => self.p.dialogs.support(),
                     Capability::Clipboard => self.p.clipboard.support(),
+                    Capability::Trash => self.p.trash.support(),
+                    Capability::HdrPictures => self.p.hdr_pictures.support(),
                     Capability::ClientWindows => self.p.windows.support(),
                     Capability::PadReader => self.p.pads.support(),
                     Capability::Pointer => self.p.pointer.support(),
@@ -373,6 +386,8 @@ mod tests {
             clouds: Arc::new(crate::clouds::FixedClouds::default()),
             dialogs: Arc::new(crate::desk::FixedAnswer(Some("/games".into()))),
             clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
+            trash: Arc::new(crate::pictures::FolderTrash("/bin".into())),
+            hdr_pictures: Arc::new(Unsupported(Reason::NotOnThisOs)),
             steam: Arc::new(crate::steam::FakeSteam::default()),
             windows: Arc::new(crate::clientwin::FakeWindows::default()),
             pads: Arc::new(Unsupported(Reason::NotImplemented)),

@@ -49,6 +49,8 @@ pub fn parts() -> Parts {
         clouds: Arc::new(MacClouds),
         dialogs: Arc::new(MacDialogs),
         clipboard: Arc::new(MacClipboard),
+        trash: Arc::new(MacTrash),
+        hdr_pictures: Arc::new(Unsupported(Reason::NotImplemented)),
         windows: Arc::new(crate::clientwin_macos::MacWindows),
         pads: Arc::new(crate::padread_macos::GcPads),
         pointer: Arc::new(crate::pointer_macos::MacPointer),
@@ -84,6 +86,11 @@ pub struct MacFolders;
 impl UserFolders for MacFolders {
     fn known(&self) -> KnownFolders {
         folders::macos(folders::process_env("HOME"))
+    }
+    fn captures(&self) -> folders::CaptureFolders {
+        let out = std::process::Command::new("/usr/bin/defaults").args(["read", "com.apple.screencapture", "location"]).output();
+        let screenshots = out.ok().filter(|o| o.status.success()).and_then(|o| folders::macos_screenshots(&String::from_utf8_lossy(&o.stdout), &self.known()));
+        folders::CaptureFolders { screenshots, ..Default::default() }
     }
 }
 
@@ -122,11 +129,14 @@ impl Dialogs for MacDialogs {
         Support::Full
     }
     fn message(&self, tone: Tone, ask: bool, text: &str) -> Option<bool> {
-        let ru = MacSystem.language() == "ru";
-        let buttons = match (ask, ru) {
+        let buttons = match (ask, MacSystem.language()) {
             (false, _) => ("OK", None),
-            (true, true) => ("Да", Some("Нет")),
-            (true, false) => ("Yes", Some("No")),
+            (true, "ru") => ("Да", Some("Нет")),
+            (true, "de") => ("Ja", Some("Nein")),
+            (true, "fr") => ("Oui", Some("Non")),
+            (true, "es") => ("Sí", Some("No")),
+            (true, "pt-BR") => ("Sim", Some("Não")),
+            (true, _) => ("Yes", Some("No")),
         };
         crate::macos_desk::message(tone, text, buttons)
     }
@@ -150,6 +160,20 @@ impl Clipboard for MacClipboard {
     }
     fn copy_file(&self, _: &Window, path: &Path, _: &dyn Fn() -> Option<Picture>) -> Result<()> {
         crate::macos_desk::copy_file(path).map_err(PlatformError::Other)
+    }
+}
+
+pub struct MacTrash;
+
+impl crate::pictures::Trash for MacTrash {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn put(&self, file: &Path) -> Result<()> {
+        if !file.is_absolute() || !file.is_file() {
+            return Err(PlatformError::NotFound(file.display().to_string()));
+        }
+        crate::macos_desk::trash(file).map_err(PlatformError::Other)
     }
 }
 
@@ -287,8 +311,7 @@ impl SystemInfo for MacSystem {
     fn language(&self) -> &'static str {
         let first = unix::run_capture("/usr/bin/defaults", &["read", "-g", "AppleLanguages"], Duration::from_secs(3)).and_then(|t| parse_apple_languages(&t));
         match first {
-            Some(l) if l.to_ascii_lowercase().starts_with("ru") => "ru",
-            Some(_) => "en",
+            Some(l) => hex_core::Lang::from_tag(&l).unwrap_or_default().code(),
             None => unix::language_from_env(|k| std::env::var(k).ok()),
         }
     }

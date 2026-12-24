@@ -51,6 +51,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 ## Input
 
 - Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game".
+- The first page of Settings is for what a player changes; connections, add-ons and tools go below "Connections and add-ons". Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
 - LB/RB switch the top tabs, LT/RT page, Select/View opens filters, the right stick scrolls and its click (R3, F10, the clock) opens the system menu over any screen. The hint bar at the bottom follows the last input device.
 
@@ -66,7 +67,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 ## Text and data
 
-- Every string in Russian and English in `ui/js/i18n.js`; `i18nGaps()` must be empty.
+- Every string in Russian and English in `ui/js/i18n.js` or `i18n<area>.js`; `i18nGaps()` must be empty. Other languages are translated from these ([languages.md](languages.md)): leave room, German is about a third longer.
 - Every backend command has an answer with realistic data in `ui/mock*.js`.
 - Nothing shipped by default needs an API key or a login. Anything that does (the Steam Web API key) is optional, off by default and typed by the user in Settings.
 - Public no-key endpoints only; cache on disk, rate limit, back off, work offline from the cache.

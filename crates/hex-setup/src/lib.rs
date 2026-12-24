@@ -5,6 +5,9 @@ pub mod anim;
 pub mod cli;
 pub mod follow;
 pub mod host;
+/// The same file as in `hex-core`, which this small program does not link.
+#[path = "../../hex-core/src/lang.rs"]
+pub mod lang;
 pub mod mesh;
 pub mod payload;
 pub mod preview;

@@ -3,26 +3,28 @@
 // Navigation is row based: up/down between rows, left/right inside a row.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { t, lang, locale } from '../i18n.js';
+import { t, lang, steamLang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 import { state, subscribe, gameById, isChild } from '../state.js';
 import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
-import { openMedia, mediaCard } from '../media.js';
+import { openMedia, mediaCard, onMediaGone } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
-import { fitText, fitDetails } from '../parts/willrun.js';
+import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
 
-export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
+export const storeLang = steamLang;
+/** An English text on a page in another language: Russian shows it by the letters, the others by the small words. */
+const isForeign = (s) => (lang() === 'ru' ? !/[Ѐ-ӿ]/.test(s) : lang() !== 'en' && (s.match(/\b(the|and|of|with|your|you|is)\b/gi) || []).length > Math.max(2, s.split(' ').length / 20));
 
 const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
@@ -124,7 +126,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const parts = [heading(t('det.about'))];
     if (short) parts.push(h('p', { class: 'pshort' }, short));
     // Steam answers l=russian in English for some games: say so instead of mixing languages silently
-    if (short && lang() === 'ru' && !/[Ѐ-ӿ]/.test(short + d.about.join(''))) parts.push(h('p', { class: 'pdim' }, t(d.source === 'wikipedia' ? 'det.enOnlyWiki' : d.source === 'epic' || d.source === 'gog' ? 'det.enOnlyStore' : 'det.enOnly')));
+    if (short && isForeign(short + ' ' + d.about.join(' '))) parts.push(h('p', { class: 'pdim' }, t(d.source === 'wikipedia' ? 'det.enOnlyWiki' : d.source === 'epic' || d.source === 'gog' ? 'det.enOnlyStore' : 'det.enOnly')));
     const rest = d.about.filter((p) => p !== short);
     const hasMore = rest.join('').length > 60;
     if (hasMore) {
@@ -159,7 +161,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const show = (on) => { full.hidden = !on; chev.classList.toggle('open', on); };
     if (full) { show(false); folds.fit = () => show(false); }
     register(s, row, () => { if (full) { show(full.hidden); requestAnimationFrame(() => pos && focusAt(pos.key, pos.c)); } });
-    s.el.append(heading(t('fit.title')), row, ...(full ? [full] : []));
+    s.el.append(heading(fitTitle()), row, ...(full ? [full] : []));
   }
 
   const thumb = (src) => (src ? h('img', { alt: '', draggable: 'false', decoding: 'async', src }) : h('i', { class: 'pnoimg' }));
@@ -276,6 +278,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (r.total > 3) row.append(register(s, card('pshot pall', t('md.allN', { n: r.total })), () => openMedia({ game })));
     s.el.append(heading(t('det.myShots')), row);
   }
+
+  onMediaGone(() => {
+    for (const k of [...memo.keys()]) if (k.startsWith('mine|')) memo.delete(k);
+    if (!cur) return;
+    const my = token;
+    api.mediaGame(cur.id).then((r) => { if (my === token) { fillMine(r); refocus(); } }).catch(() => {});
+  });
 
   // a summary card (the cup, or the platinum badge at 100 %), then the earned trophies latest first, then the locked ones;
   // a hidden one that is still locked is blurred
@@ -415,12 +424,12 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const child = isChild();   // only what belongs to the game and this player: no reviews, forums, screenshots of the computer or friends
     if (!child && (game.source === 'steam' || /^steam:/.test(game.id))) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my);
+    run('mine', api.mediaGame, fillMine);
     if (!child) {
       if (gameById(game.id) && !gameById(game.id).installed) run('fit', askFit, fillFit);
       if (gameById(game.id)) run('news', api.getGameNews, (posts) => fillNews(posts, game.id));
       run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
       run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
-      run('mine', api.mediaGame, fillMine);
     }
     trophiesOf(game.id).then((r) => { if (my !== token) return; fillTrophies(r); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
     if (!child) run('friends', api.getFriends, fillFriends);

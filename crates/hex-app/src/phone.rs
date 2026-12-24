@@ -585,7 +585,7 @@ pub async fn phone_answers(id: String, on: bool) -> CmdResult<Status> {
 #[tauri::command]
 pub fn phone_report(report: Ui, lang: String) -> CmdResult<()> {
     let s = shared()?;
-    *lock(&s.lang) = if lang == "ru" { "ru".into() } else { "en".into() };
+    *lock(&s.lang) = hex_core::Lang::from_tag(&lang).unwrap_or_default().code().into();
     let mut now = lock(&s.ui);
     if *now != report {
         *now = report;
@@ -595,6 +595,33 @@ pub fn phone_report(report: Ui, lang: String) -> CmdResult<()> {
         }
     }
     Ok(())
+}
+
+/// A phone with its page open, to choose where a picture goes.
+#[derive(Serialize)]
+pub struct Here {
+    id: String,
+    name: String,
+}
+
+#[tauri::command(async)]
+pub fn phone_here() -> Vec<Here> {
+    let Some(s) = SHARED.get().filter(|_| !crate::family::is_shut()) else { return Vec::new() };
+    let on = lock(&s.cfg).enabled;
+    let view = s.server.get().filter(|_| on).map(Phone::view);
+    view.map(|v| v.devices.into_iter().filter(|d| d.here).map(|d| Here { id: d.id, name: d.name }).collect()).unwrap_or_default()
+}
+
+/// Puts a picture or a clip of the gallery on the page of one phone.
+pub fn send(device: &str, title: &str, name: &str, kind: &'static str, data: hex_phone::sent::Data) -> bool {
+    SHARED.get().and_then(|s| s.server.get()).is_some_and(|p| p.send(device, title, name, kind, data))
+}
+
+/// What was sent and not fetched yet is taken back.
+pub fn unsend() {
+    if let Some(p) = SHARED.get().and_then(|s| s.server.get()) {
+        p.unsend();
+    }
 }
 
 /// The page of Windows where a network is made private. Hex changes nothing there.
