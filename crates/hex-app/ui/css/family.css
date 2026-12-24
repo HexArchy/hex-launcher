@@ -18,5 +18,6 @@
 #app.shut > * { visibility: hidden; }
 
 .kidgames .lib-scroll { bottom: calc(80 * var(--u)); }
+html.kbd:not(.osk-open) .kidgames .lib-scroll { --strip: calc(var(--hints-h) - 80 * var(--u)); }
 .kg-empty { text-align: center; padding-top: calc(200 * var(--u)); font-size: calc(36 * var(--ut)); color: var(--text-dim); }
 .kg-empty[hidden] { display: none; }
