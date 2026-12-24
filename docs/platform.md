@@ -135,7 +135,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Message box before the window exists (start-up failure, update question) | ✓ | ✓ zenity / kdialog, else a notification (text only) | ◐ texts only: a gamepad cannot answer the box, so the update question waits for Desktop Mode | ✓ system alert |
 | Folder and file dialogs | ✓ | ✓ portal, else a list in the page | ✓ list in the page (Game Mode) | ✓ |
 | Start with the system | ✓ Run key | ✓ `~/.config/autostart/hex-launcher.desktop` | ◐ Desktop Mode | ✓ LaunchAgent `local.hex.launcher` |
-| Playing from another PC (Moonlight) | ✓ registry | ✓ `Moonlight.conf`, also Flatpak and Snap | ✓ preferences file | ✓ Flatpak |
+| Playing from another PC (Moonlight) | ✓ registry | ✓ `Moonlight.conf`, also Flatpak and Snap | ✓ Flatpak | ✓ preferences file |
 | Moonlight host entry (`apps.json`) | ✓ Vibepollo / Apollo / Sunshine | ✓ Sunshine (native / AppImage / Flatpak) | ◐ Sunshine if installed | ✓ Sunshine |
 | System menu: volume, output | ✓ Core Audio (output switch: the undocumented `IPolicyConfig`) | ✓ `pactl` | ◐ same, untested | ◐ volume `osascript`, output Core Audio (compiled only) |
 | System menu: sleep, restart, shut down | ✓ (Modern Standby PCs: screen off) | ✓ logind, only what needs no password | ◐ same, untested | ◐ `pmset`, System Events (asks for Automation) |
@@ -166,7 +166,7 @@ scan of Steam and CrossOver, Home, a clean exit. Nothing in the third column has
 | Questions of store clients | the window list was read on that Mac without any permission; which windows count, a window the client closes but keeps, and the password prompt are tested (`clientwin_macos.rs`, `prompts/watch.rs`) | bringing a client forward, also out of a full-screen Hex; the password prompt with a real one |
 | "Open folder" | tested: only a plain folder is opened, an app, a package or a script is shown in the Finder and never started | the Finder window itself |
 | Hex's own folders closed to other users | tested on that Mac in a test folder | |
-| Gallery | Steam's folders only; files iCloud took off the disk are skipped | copying through the clipboard, video in WKWebView (mp4 and mov play; webm depends on the macOS version) |
+| Gallery | Steam, emulators and the folder set for screenshots; files iCloud took off the disk are skipped | copying through the clipboard, video in WKWebView (mp4 and mov play; webm depends on the macOS version) |
 | Folder of games | `.app` bundles, ticked only when the app calls itself a game | |
 | Open and folder panels | compiles (`macos_desk.rs`: `NSOpenPanel` in Hex's own process) | the panel itself |
 | "Will it run here" | parser of `system_profiler` (sample texts) | the call itself, an external card (compiled for macOS from Windows only) |
@@ -194,7 +194,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | "Will it run here" | parsers of `/proc/cpuinfo`, `/sys/class/drm` and `pci.ids` (sample trees) | names of real cards, two cards in a laptop |
 | Drives | `mountinfo` parser: network, rclone, read-only and image mounts | names on the screen |
 | Save copies | folder rules, prefix of Steam, Heroic (a game's own setting) and Lutris, home of a sandboxed Steam | a copy and a restore with a real game |
-| Gallery | Steam's folders | GStreamer codecs |
+| Gallery | Steam, emulators, `Pictures/Screenshots` | GStreamer codecs |
 | Text size, contrast, folder dialog | compiles (desktop portal over D-Bus) | all of it; whether WebKitGTK already applies GNOME's text size |
 | Read the screen aloud | compiles (`org.a11y.Status` for Orca, `spd-say` as the voice where WebKitGTK has none) | all of it |
 | No dialog on this system | list of folders in the page, tried with keys against the mock at 1280x800 | with the Deck's own controls |
@@ -256,7 +256,7 @@ up to a minute for the network, then lets the background loops check whether the
 the tracker's (`hex-store/src/launch.rs`). A store client reconnects by itself; Hex does not touch it.
 
 **Memory cards.** The supervisor compares the mounted places (`SystemInfo::drives_key`). When they changed and stayed so for three looks, the libraries are
-read again (`drives-changed`); while a game is in front or Hex is hidden, that waits. A Steam game on a card that was taken out stays in the library, not installed.
+read again (`drives-changed`); while a game is in front or Hex is hidden, that waits. A Steam game on a card that was taken out stays in the library, marked "Drive offline".
 
 **SteamOS: the AppImage is the right package.** The system is read-only, so deb and rpm do not apply and would be lost with the next system update. A Flatpak would
 stand between Hex and what it needs: `/proc` of other programs, `hidraw`, Steam and Heroic as programs to start.
@@ -281,14 +281,14 @@ Nothing of this was seen on a real device. Please write down what happens at eac
 1. Desktop Mode: copy the AppImage to `~/Applications`, make it executable, start it. Is the first screen there within ten seconds?
 2. A white or black window: start it in Konsole and keep the text (`EGL_BAD_PARAMETER`?). Then try `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Hex*.AppImage`.
 3. Is the text easy to read at arm's length? Settings should say "Largest" for the text size. Is anything cut off?
-4. Add it to Steam (Settings > Window, in Desktop Mode). Does Steam come back by itself, are your other added programs still there, and does Hex have all its pictures? Go to
+4. Add it to Steam (Settings > Connections and add-ons, in Desktop Mode). Does Steam come back by itself, are your other added programs still there, and does Hex have all its pictures? Go to
    Game Mode, start it. Does it fill the screen, 1280x800, without a border? Do the sticks and buttons work?
 5. Touch: tap a game; hold a finger on it (its menu opens); swipe the Library; swipe from the left edge (back); swipe up on Home. Touch the search field: does a keyboard come?
 6. Start a Steam game from Hex, play a minute, quit it. Does Steam ask something first? Is Hex in front again, and do the buttons work at once?
 7. During a game press the Steam button: Steam's menu must come, not something of Hex.
 8. Start a game, put the Deck to sleep for ten minutes, wake it, play five minutes, quit. The play time must have grown by about the minutes played, not by the sleep.
 9. Leave Hex on Home, sleep for ten minutes, wake. Do the buttons work at once? Does the Store load within a minute?
-10. On Home take the memory card out: within ten seconds its games are no longer "installed". Put it in: they come back (perhaps after Steam has seen the card).
+10. On Home take the memory card out: its games show "Drive offline" soon after. Put it in: they come back (perhaps after Steam has seen the card).
 11. On battery leave Hex on Home for half an hour with the performance overlay at level 2: note the watts, and those of Steam's own home for comparison.
 12. Dock it to a television: is the text too large there? Settings > Window and startup changes it.
 
