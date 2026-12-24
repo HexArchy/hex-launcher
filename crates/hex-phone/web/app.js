@@ -630,7 +630,7 @@ async function openGame(g) {
   note.hidden = true;
   const parts = [cross(), pic, el('h1', '', g.title), el('p', '', g.minutes ? t('played', { t: span(g.minutes * 60) }) : t('never')), note];
   const queued = state.next.includes(g.id);
-  if (!g.installed) parts.push(el('p', '', t('notInstalled')));
+  if (!g.installed) parts.push(el('p', '', t(g.away ? 'driveOff' : 'notInstalled')));
   else if (state.zone === 'game') parts.push(el('p', '', t('no.game')));
   else {
     const play = el('button', 'main', t('play'));

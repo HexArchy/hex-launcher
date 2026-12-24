@@ -9,7 +9,7 @@ const PAD_U = 34;      // .lib-scroll top padding
 const BUFFER = 2;      // extra rows above and below the viewport
 
 // Everything a tile shows must be in the signature: add status / favourite here if tiles ever show them, or reused tiles go stale.
-const sig = (g) => [g.title, g.installed, g.cover, g.source].join('|');
+const sig = (g) => [g.title, g.installed, g.away, g.cover, g.source].join('|');
 
 /** `offset`: px from the start of the scroll content to the grid, when something sits above it (Search); the Library's is its padding. */
 export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null, offset = null, decorate = null }) {

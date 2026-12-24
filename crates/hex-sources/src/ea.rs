@@ -10,7 +10,7 @@
 
 use crate::reg::{self, Hive, Uninstall};
 use crate::report;
-use crate::util::{exe_from_command, program_data, read_tail_lossy, read_text, slugify, win_path};
+use crate::util::{exe_from_command, is_away, kept, program_data, read_tail_lossy, read_text, slugify, there, unseen, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -273,13 +273,13 @@ pub fn accept_candidates(cands: Vec<Candidate>) -> Vec<Candidate> {
         if !seen.insert(key.clone()) {
             continue;
         }
-        if !c.dir.is_dir() {
+        if !kept(&c.dir) {
             if c.title.is_some() {
                 report::dropped(&label, "install folder missing");
             }
             continue;
         }
-        if let Some(store) = crate::util::copy_of_other_store(&c.dir, Path::exists) {
+        if let Some(store) = crate::util::copy_of_other_store(&c.dir, kept) {
             report::dropped(&label, &format!("the {store} copy: listed there"));
             continue;
         }
@@ -287,7 +287,7 @@ pub fn accept_candidates(cands: Vec<Candidate>) -> Vec<Candidate> {
     }
     let before = out.len();
     out.retain(|c| {
-        let ok = c.strong || c.dir.join("__Installer").join("installerdata.xml").is_file();
+        let ok = c.strong || is_away(&c.dir) || c.dir.join("__Installer").join("installerdata.xml").is_file();
         if !ok && c.title.is_some() {
             report::dropped(c.title.as_deref().unwrap_or_default(), "no __Installer\\installerdata.xml");
         }
@@ -385,6 +385,8 @@ impl EaSource {
                 if let Some(rd) = entries(&r, "install folder of EA games") {
                     cands.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).map(|dir| Candidate { dir, title: None, strong: false }));
                 }
+            } else if is_away(&r) {
+                cands.push(Candidate { dir: r, title: None, strong: false });
             }
         }
         // vendor keys: HKLM\SOFTWARE\(WOW6432Node\)Electronic Arts\<game> and ...\EA Games\<game> with an install folder value
@@ -431,6 +433,11 @@ impl EaSource {
         }
         for c in cands {
             let dir = c.dir;
+            // what tells which game it is lies on the drive that is not connected
+            if is_away(&dir) && !c.strong {
+                out.push(Found { game: unseen(Source::Ea, &dir), launcher_exe: None, content_ids: Vec::new() });
+                continue;
+            }
             let xml = read_text(&dir.join("__Installer").join("installerdata.xml"));
             let data = parse_installerdata(xml.as_deref().unwrap_or_default());
             if xml.is_ok() && data.title.is_none() && data.content_id.is_none() {
@@ -449,7 +456,7 @@ impl EaSource {
             g.size_bytes = size;
             g.exe_hint = data.main_exe;
             let launcher_exe =
-                data.launcher_path.as_deref().map(|p| win_path(&reg::resolve_reference(p).unwrap_or_else(|| p.to_string()))).filter(|p| p.is_file());
+                data.launcher_path.as_deref().map(|p| win_path(&reg::resolve_reference(p).unwrap_or_else(|| p.to_string()))).filter(|p| there(p));
             out.push(Found { game: g, launcher_exe, content_ids: data.content_ids });
         }
         out

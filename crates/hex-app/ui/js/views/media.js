@@ -4,7 +4,7 @@ import { h, ico } from '../dom.js';
 import { api, onMediaChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { toast } from '../parts/toast.js';
-import { t, locale } from '../i18n.js';
+import { t, locale, cap } from '../i18n.js';
 import { setMediaHints, loadMedia, mediaMenu, onMediaGone, pieceOf, canShow, whenText, gameTitle } from '../media.js';
 import { createMediaGrid } from '../parts/mediagrid.js';
 import { createMediaViewer } from '../parts/mediaviewer.js';
@@ -93,7 +93,7 @@ export function mountMedia(root) {
       let g = by.get(k);
       if (!g) {
         const name = month.format(d).replace(/\s*г\.$/, '');
-        by.set(k, g = { title: name[0].toUpperCase() + name.slice(1), items: [] });
+        by.set(k, g = { title: cap(name), items: [] });
       }
       g.items.push(it);
     }

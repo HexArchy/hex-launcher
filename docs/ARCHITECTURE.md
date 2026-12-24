@@ -1,6 +1,19 @@
-# Hex Launcher architecture and contracts
+### Games on a drive that is not connected
 
-Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module, German, French, Spanish and Brazilian Portuguese in files of their own ([languages.md](languages.md)).
+A game of any store or an own game stays installed (`Game.away`), keeps its place, time and collections, and offers neither "Install" nor "Uninstall".
+
+* **Is the drive there:** `hex-platform/src/drives.rs` (`is_away`, `there`). The root is asked once per scan on its own thread, with a limit (3 s for a share, 12 s for a
+  disk that has to spin up); nothing below a root without an answer is touched. A folder that is missing on a drive that is there means what it always did: not installed.
+* **Adapters** report what the store's record names with `ScannedGame.away` instead of dropping it (`util::kept`). Where only the folder is known (Steam's library list, EA,
+  Wargaming, Prism) they report `util::unseen`: a placeholder for every game the library knew there.
+* **Away or removed** (`hex-store/src/away.rs`): the store's record no longer names the game: it is gone. The record is on the missing drive too: the last known state holds, for
+  180 days from the first day the drive was missed; then the game counts as not installed. The user's data stays in both cases. Nothing is written to a store's files.
+* **Back again:** a new drive is seen by `wake.rs` as before; a share is no new drive to the system, so `wake.rs` asks for it every 30 s while games wait for one.
+* **UI:** `isAway` / `isReady` in `state.js`. Play looks again first, then says which game needs its drive. `play_impl` refuses too (phone, assistants). Mock: `&drvaway`.
+
+ Hex Launcher architecture and contracts
+
+Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module, German, French, Spanish, Brazilian Portuguese, Polish, Turkish and Ukrainian in files of their own ([languages.md](languages.md)).
 This document holds the contracts between the crates, the backend and the UI. Build and test commands are in `AGENTS.md`.
 
 ## Workspace
@@ -1210,6 +1223,7 @@ ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Ever
   the folder, not the emulator: the next look offers it again.
 * **A drive that is away:** `ScannedGame.files` and `.runner` say what a game needs. `Store::apply_scan` keeps a game that left the scan as not installed while the drive of one of them
   is not connected; with the drive present it is gone. The play button says so, looks again when pressed and then starts the game.
+  Every other store: next section.
 * **Size:** `diskuse::measure_files` sums the files, what a `.cue`, `.gdi` or `.m3u` names in its own folder, or the game's folder. The quiet worker keeps them in `disk-sizes.json`
   (`emulated`, by id). In Storage games of 100 MB and more get rows (300 at most), the others one line. Hex deletes none: disc files can be shared by several lists.
 * **Pictures:** the emulator's own covers first, then RetroArch's of the same game under another name (`retroarch::covers`); a later release on Steam counts as the same game (`pick_console`); the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.

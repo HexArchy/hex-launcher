@@ -2,7 +2,7 @@
 // Opened from "Управление игрой". A game with one copy opens straight on the "join with" list.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, gameById, searchGames } from '../state.js';
+import { state, set, subscribe, gameById, searchGames, isReady } from '../state.js';
 import { t } from '../i18n.js';
 import { sourceName, sourceShort, fmtSize, fmtPlaytime, normalize } from '../util.js';
 import { createRows } from '../parts/rows.js';
@@ -68,7 +68,7 @@ export function mountCopies(root) {
     finally { busy = false; }
   }
 
-  const prefer = (c) => change(() => api.setPreferredCopy(c.id, true), t(c.installed || !copies.some((x) => x.installed) ? 'cp.set' : 'cp.setLater', { store: sourceName(c.source) }));
+  const prefer = (c) => change(() => api.setPreferredCopy(c.id, true), t(isReady(c) || !copies.some(isReady) ? 'cp.set' : 'cp.setLater', { store: sourceName(c.source) }));
 
   function more(c) {
     const items = [c.installed ? { label: t('cp.once'), run: () => { const id = state.manageId; set({ overlay: null }); playCopy(id, c); } } : { label: t('cp.install'), run: () => install(c.id) },
@@ -79,7 +79,7 @@ export function mountCopies(root) {
 
   function copyRow(c, g) {
     const chosen = copies.some((x) => x.preferred), front = copies.find((x) => x.front);
-    const facts = [c.installed ? t('cp.installed') : t('cp.notInstalled'), c.installed ? fmtSize(c.sizeBytes) : '', c.playtimeSecs >= 60 ? (c.playtimeFrom === 'hex' ? t('cp.viaHex', { t: fmtPlaytime(c.playtimeSecs) }) : fmtPlaytime(c.playtimeSecs)) : ''];
+    const facts = [t(c.away ? 'emu.away' : c.installed ? 'cp.installed' : 'cp.notInstalled'), c.installed ? fmtSize(c.sizeBytes) : '', c.playtimeSecs >= 60 ? (c.playtimeFrom === 'hex' ? t('cp.viaHex', { t: fmtPlaytime(c.playtimeSecs) }) : fmtPlaytime(c.playtimeSecs)) : ''];
     if (c.title !== g.title) facts.unshift(short(c.title, 44));
     if (c.preferred && !c.front && front) facts.push(t('cp.instead', { store: sourceName(front.source) }));
     return { key: 'c-' + c.id, kind: 'radio', lead: c.source, label: sourceName(c.source), desc: facts.filter(Boolean).join('  ·  '), on: chosen ? c.preferred : c.front, run: () => prefer(c), more: () => more(c) };

@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Перезавантаження й вимкнення із системного меню виконуються через macOS System Events.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher читає лише папку, яку ви вибрали: ігри, збереження чи резервні копії в ній.";
+"NSDocumentsFolderUsageDescription" = "Багато ігор зберігають свої дані в папці «Документи». Hex Launcher показує збереження ваших ігор і робить їхні копії.";
+"NSDownloadsFolderUsageDescription" = "Hex Launcher читає лише папку, яку ви вибрали: ігри, збереження чи резервні копії в ній.";
+"NSRemovableVolumesUsageDescription" = "Ігри з цього диска з'являться в Hex Launcher.";
+"NSNetworkVolumesUsageDescription" = "На цьому мережевому диску Hex Launcher читає лише папку, яку ви вибрали.";
+"NSFileProviderDomainUsageDescription" = "Hex Launcher синхронізує вашу бібліотеку через папку у хмарі, яку ви вибрали.";

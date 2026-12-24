@@ -37,7 +37,7 @@ pub async fn get_game_news(app: AppHandle, id: String) -> CmdResult<Vec<Post>> {
 
 /// Steam's manifest of an installed game: `<library>/steamapps/appmanifest_<id>.acf`, two folders above the game's own.
 fn manifest_of(g: &Game) -> Option<PathBuf> {
-    let dir = g.install_dir.as_deref().filter(|d| g.source == Source::Steam && g.installed && !hex_store::is_unc(d))?;
+    let dir = g.install_dir.as_deref().filter(|d| g.source == Source::Steam && g.is_ready() && !hex_store::is_unc(d))?;
     Some(dir.parent()?.parent()?.join(format!("appmanifest_{}.acf", g.native_id())))
 }
 

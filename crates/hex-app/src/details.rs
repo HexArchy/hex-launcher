@@ -223,7 +223,10 @@ pub(crate) fn number_with_unit(s: &str) -> Option<u64> {
 
 /// "Storage: 50 GB available space" and friends (English and Russian labels) -> bytes.
 pub fn storage_bytes(html: &str) -> Option<u64> {
-    const LABELS: [&str; 16] = [
+    const LABELS: [&str; 19] = [
+        "miejsce na dysku",
+        "depolama",
+        "\u{43c}\u{456}\u{441}\u{446}\u{435} \u{43d}\u{430} \u{434}\u{438}\u{441}\u{43a}\u{443}", // місце на диску
         "speicherplatz",
         "espace disque",
         "almacenamiento",
@@ -1007,6 +1010,9 @@ mod tests {
         assert_eq!(storage_bytes("Hard Disk Space: 700 MB"), Some(700 << 20));
         assert_eq!(storage_bytes("Disk Space: 1.5 TB free"), Some((1.5 * 1024f64.powi(4)) as u64));
         assert_eq!(storage_bytes("<li>Место на диске: 60 ГБ</li>"), Some(60 << 30));
+        assert_eq!(storage_bytes("<li>Miejsce na dysku: 60 GB dostępnej przestrzeni</li>"), Some(60 << 30));
+        assert_eq!(storage_bytes("<li>Depolama: 60 GB kullanılabilir alan</li>"), Some(60 << 30));
+        assert_eq!(storage_bytes("<li>Місце на диску: 60 ГБ доступного місця</li>"), Some(60 << 30));
         assert_eq!(storage_bytes("<li>Место на диске: 12,5 Гб свободного места</li>"), Some((12.5 * 1024f64.powi(3)) as u64));
         assert_eq!(storage_bytes("<li>Memory: 8 GB RAM</li><li>Graphics: GTX</li>"), None);
         assert_eq!(storage_bytes("Storage: lots"), None);

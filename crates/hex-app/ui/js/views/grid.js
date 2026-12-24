@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { reveal } from '../nav.js';
 import { sourceName } from '../util.js';
+import { isAway, isReady } from '../state.js';
 
 export const COLS = 8;
 export const STORE_COLS = 4;   // store tiles: wide Steam-banner cells
@@ -29,8 +30,8 @@ export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   face.append(h('span', { class: 'lring' }));
   if (showSource || (sourceFor && sourceFor.has(game.id))) face.append(launcherMark(game.addon ? 'addon' : game.source, 'src'));   // small source mark: Library, and search results with the same title
   if (!game.installed && !game.system) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
-  return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', role: 'option', dataset: { id: game.id }, 'aria-label': game.title,
-    'aria-description': [game.addon ? '' : sourceName(game.source), game.installed ? '' : t(game.system ? 'emu.away' : 'a11y.notInstalled')].filter(Boolean).join(', ') || null },
+  return h('button', { class: 'lcell' + (isReady(game) ? '' : ' ni'), type: 'button', tabindex: '-1', role: 'option', dataset: { id: game.id }, 'aria-label': game.title,
+    'aria-description': [game.addon ? '' : sourceName(game.source), isAway(game) ? t('emu.away') : game.installed ? '' : t('a11y.notInstalled')].filter(Boolean).join(', ') || null },
     face, h('span', { class: 'lname' }, game.title));
 }
 
