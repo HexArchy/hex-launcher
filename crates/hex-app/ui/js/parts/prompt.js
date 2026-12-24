@@ -12,6 +12,7 @@ import { isStageOpen } from './stage.js';
 
 let root = null, now = null, f = 0;   // now: { kind: 'prompt' | 'licence', key, btns, text?, back }
 let done = null;                      // resolves the licence
+let wait = 0;                         // timer, only while a question cannot be shown yet
 const hidden = new Set();             // questions the user has put away
 
 export const isPromptOpen = () => !!now;
@@ -52,6 +53,8 @@ function sync() {
   const busy = isStageOpen() || (!now && (isMenuOpen() || isSheetOpen() || isAskOpen()));
   const p = busy ? null : state.prompts.find((x) => !hidden.has(keyOf(x)));
   const key = p ? keyOf(p) + state.input + state.padMouse + state.padKind + state.padSwap : null;
+  // the menu or dialog in the way has no event of its own when it closes
+  if (busy && !now && !wait && state.prompts.length) wait = setTimeout(() => { wait = 0; if (!now) sync(); }, 700);
   if (!p) { if (now) close(); return; }
   if (now && now.key === key) return;
   if (!now) f = 0;
@@ -107,6 +110,4 @@ export function promptScroll(px) { if (now && now.text) now.text.scrollTop += px
 
 export function mountPrompts() {
   subscribe((keys) => { if (keys.has('prompts') || keys.has('stage') || ['input', 'padMouse', 'padKind', 'padSwap'].some((k) => keys.has(k)) || (keys.has('overlay') && state.prompts.length)) sync(); });
-  // a menu that was open when the question came has no event of its own
-  setInterval(() => { if (state.prompts.length && !now) sync(); }, 700);
 }

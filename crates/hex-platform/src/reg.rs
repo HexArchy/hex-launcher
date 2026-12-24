@@ -1,5 +1,8 @@
 //! Read-only registry access (HKLM / HKCU / HKCR). On non-Windows everything returns "nothing".
 
+use std::cell::RefCell;
+use std::sync::{Arc, OnceLock};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hive {
     Lm,
@@ -34,10 +37,14 @@ mod imp {
         root.open_subkey_with_flags(path, KEY_READ).ok()
     }
 
-    pub fn string(hive: Hive, path: &str, name: &str) -> Option<String> {
-        let v: String = open(hive, path)?.get_value(name).ok()?;
+    fn text(key: &RegKey, name: &str) -> Option<String> {
+        let v: String = key.get_value(name).ok()?;
         let v = v.trim_end_matches('\0');
         (!v.is_empty()).then(|| v.to_string())
+    }
+
+    pub fn string(hive: Hive, path: &str, name: &str) -> Option<String> {
+        text(&open(hive, path)?, name)
     }
 
     pub fn dword(hive: Hive, path: &str, name: &str) -> Option<u32> {
@@ -61,19 +68,20 @@ mod imp {
         let mut out: Vec<Uninstall> = Vec::new();
         for (hive, base) in PATHS {
             for key in subkeys(hive, base) {
-                let p = format!(r"{base}\{key}");
-                let Some(name) = string(hive, &p, "DisplayName") else { continue };
+                // opened once: opening costs more than reading, and there are hundreds of these keys
+                let Some(k) = open(hive, &format!(r"{base}\{key}")) else { continue };
+                let Some(name) = text(&k, "DisplayName") else { continue };
                 if out.iter().any(|u| u.key == key && u.name == name) {
                     continue;
                 }
                 out.push(Uninstall {
                     key,
                     name,
-                    location: string(hive, &p, "InstallLocation"),
-                    publisher: string(hive, &p, "Publisher"),
-                    uninstall: string(hive, &p, "UninstallString"),
-                    size_kb: dword(hive, &p, "EstimatedSize").map(u64::from),
-                    icon: string(hive, &p, "DisplayIcon"),
+                    location: text(&k, "InstallLocation"),
+                    publisher: text(&k, "Publisher"),
+                    uninstall: text(&k, "UninstallString"),
+                    size_kb: k.get_value::<u32, _>("EstimatedSize").ok().map(u64::from),
+                    icon: text(&k, "DisplayIcon"),
                 });
             }
         }
@@ -101,7 +109,42 @@ mod imp {
     }
 }
 
-pub use imp::{dword, string, subkeys, uninstall_entries, value_names};
+pub use imp::{dword, string, subkeys, value_names};
+
+/// The uninstall list as one scan sees it: read by whoever asks first, then the same for every thread that shares it.
+#[derive(Clone, Default)]
+pub struct UninstallList(Arc<OnceLock<Vec<Uninstall>>>);
+
+thread_local! {
+    static SHARED: RefCell<Option<UninstallList>> = const { RefCell::new(None) };
+}
+
+impl UninstallList {
+    /// The list this thread already shares, or a new one.
+    pub fn current() -> Self {
+        SHARED.with(|s| s.borrow().clone()).unwrap_or_default()
+    }
+
+    /// Runs `f` with [`uninstall_entries`] of this thread answered from this list.
+    pub fn share<R>(&self, f: impl FnOnce() -> R) -> R {
+        struct Restore(Option<UninstallList>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                SHARED.with(|s| *s.borrow_mut() = self.0.take());
+            }
+        }
+        let _restore = Restore(SHARED.with(|s| s.borrow_mut().replace(self.clone())));
+        f()
+    }
+}
+
+/// The installed programs Windows lists. Read anew on each call, except inside [`UninstallList::share`].
+pub fn uninstall_entries() -> Vec<Uninstall> {
+    match SHARED.with(|s| s.borrow().clone()) {
+        Some(list) => list.0.get_or_init(imp::uninstall_entries).clone(),
+        None => imp::uninstall_entries(),
+    }
+}
 
 /// Default value of `HKCR\<scheme>\shell\open\command` (protocol handler command line).
 pub fn protocol_command(scheme: &str) -> Option<String> {
@@ -127,4 +170,27 @@ pub fn resolve_reference(s: &str) -> Option<String> {
         string(hive, &alt, value)
     })?;
     Some(format!("{base}{tail}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shared_uninstall_list_is_read_once_and_only_inside_the_scan() {
+        let made_up = vec![Uninstall { key: "made up".into(), name: "Not on any computer".into(), ..Default::default() }];
+        let list = UninstallList::default();
+        list.0.set(made_up.clone()).unwrap();
+        list.share(|| {
+            assert_eq!(uninstall_entries(), made_up);
+            let inner = UninstallList::current();
+            std::thread::scope(|s| {
+                s.spawn(|| inner.share(|| assert_eq!(uninstall_entries(), made_up)));
+                s.spawn(|| assert_ne!(uninstall_entries(), made_up, "a thread that does not share reads for itself"));
+            });
+        });
+        assert_ne!(uninstall_entries(), made_up, "the next scan is fresh");
+        let _ = std::panic::catch_unwind(|| list.share(|| panic!("a source failed")));
+        assert_ne!(uninstall_entries(), made_up, "a panic ends the sharing too");
+    }
 }
