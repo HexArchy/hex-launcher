@@ -2,7 +2,7 @@
 export const ru = {
   'stats.dayPlayed': '{d}: {t}', 'stats.dayNone': '{d}: не играли', 'stats.h.day': 'День',
   'stats.idle': 'За последние 30 дней вы не играли', 'stats.idleLast': 'Последний раз: {g}, {d}', 'stats.toHistory': 'Открыть историю',
-  'hist.earlier': 'Более ранние дни', 'hist.first': 'Это самый ранний день, который помнит Hex. Он считает игры, запущенные через него',
+  'hist.earlier': 'Более ранние дни', 'hist.first': 'С этого дня Hex считает время. В магазине часов может быть больше',
   'stats.last30': 'За 30 дней', 'stats.lineToday': 'Сегодня {a}', 'stats.lineWeek': 'за 7 дней {b}', 'stats.often': 'Чаще всего',
   'stats.daysPlayed': '{n} {w} с играми', 'stats.gamesPlayed': '{n} {w}', 'hist.gone': 'Игра, которой больше нет в библиотеке',
   'yr.title': 'Ваш {y} год в играх', 'yr.titleM': '{m} в играх', 'yr.seeMonth': 'Весь месяц по страницам', 'yr.seeYear': 'Весь {y} год',
@@ -24,7 +24,7 @@ export const ru = {
 export const en = {
   'stats.dayPlayed': '{d}: {t}', 'stats.dayNone': '{d}: not played', 'stats.h.day': 'Day',
   'stats.idle': 'You have not played in the last 30 days', 'stats.idleLast': 'Last time: {g}, {d}', 'stats.toHistory': 'Open the history',
-  'hist.earlier': 'Earlier days', 'hist.first': 'This is the earliest day Hex remembers. It counts games started through it',
+  'hist.earlier': 'Earlier days', 'hist.first': 'Hex has counted since this day. The store may show more hours',
   'stats.last30': 'Last 30 days', 'stats.lineToday': 'Today {a}', 'stats.lineWeek': 'last 7 days {b}', 'stats.often': 'Most played',
   'stats.daysPlayed': '{n} {w} with games', 'stats.gamesPlayed': '{n} {w}', 'hist.gone': 'A game that is no longer in the library',
   'yr.title': 'Your {y} in games', 'yr.titleM': '{m} in games', 'yr.seeMonth': 'The month, page by page', 'yr.seeYear': 'The whole of {y}',

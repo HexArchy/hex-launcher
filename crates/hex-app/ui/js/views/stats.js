@@ -176,8 +176,8 @@ export function mountStats(root) {
     });
     const past = days.filter((d) => d.date <= today);   // the rest of this month has not happened yet
     const run = () => { const d = past.find((x) => x.date === day); if (d && d.secs) openDay(d.date); };
-    const cells = days.map((d) => h('div', { class: 'stt-day' + (d.secs ? '' : ' none'), role: 'option', tabindex: '-1', 'aria-label': dayLine(d), 'aria-hidden': d.date > today ? 'true' : null, onclick: () => { day = d.date; fi = segs.length; paint(); run(); } }));   // only a screen reader can press it: the mouse goes through
-    const box = h('div', { class: 'stt-chart' }, s, h('div', { class: 'stt-days', role: 'listbox', 'aria-label': label }, cells),
+    const cells = days.map((d) => h('div', { class: 'stt-day' + (d.secs ? '' : ' none'), role: 'button', tabindex: '-1', 'aria-label': dayLine(d), 'aria-disabled': d.secs ? null : 'true', 'aria-hidden': d.date > today ? 'true' : null, onclick: () => { day = d.date; fi = segs.length; paint(); run(); } }));   // only a screen reader can press it: the mouse goes through
+    const box = h('div', { class: 'stt-chart' }, s, h('div', { class: 'stt-days', role: 'group', 'aria-label': label }, cells),
       h('div', { class: 'stt-axis' }, h('span', null, dayText(days[0].date)), h('span', null, dayText(days[Math.floor(n / 2)].date)), h('span', null, dayText(days[n - 1].date))));
     chart = { days: past, cells, bars, box, line, idle: line.textContent, run };
     if (day === 'first') day = past[0].date;
@@ -326,8 +326,18 @@ export function mountStats(root) {
     const landed = days && at;   // not before the days are really there
     if (landed) at = null;
     paint();
-    if (landed && games.length) { const top = days.el.firstElementChild; scroller.scrollTop += top.getBoundingClientRect().top - scroller.getBoundingClientRect().top - parseFloat(getComputedStyle(scroller).paddingTop); newer(); paint(); }
+    if (landed && games.length) { const top = days.el.firstElementChild; toTop(top); newer(); paint(); settle(() => toTop(top)); }
+    else if (days && fi >= segs.length) settle(() => reveal(lit));
     if (animate) enter([...body.querySelectorAll('.stt-col, .hist')], 0);
+  }
+
+  const toTop = (el) => { scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - parseFloat(getComputedStyle(scroller).paddingTop); };
+  /** Days get their real height only when they come into view: after a long jump the place is taken once more. */
+  function settle(place) {
+    const stood = lit;
+    let n = 3;
+    const again = () => { if (lit !== stood) return; place(); if (--n) requestAnimationFrame(again); };
+    requestAnimationFrame(again);
   }
 
   function paint() {
@@ -393,7 +403,7 @@ export function mountStats(root) {
   return {
     command(cmd) {
       if (story) return story.command(cmd);
-      const n = segs.length + games.length, here = games[fi - segs.length];
+      const here = games[fi - segs.length];
       const dim = (i) => segs[i] && segs[i].el.classList.contains('dim');
       switch (cmd) {
         case 'left':
@@ -418,7 +428,7 @@ export function mountStats(root) {
         case 'up': down(-1); return true;
         case 'down': down(1); return true;
         case 'first': fi = 0; if (start) { start = null; render(); } else paint(); return true;
-        case 'last': fi = n - 1; paint(); return true;
+        case 'last': while (days && days.more()); fi = segs.length + games.length - 1; paint(); if (days) settle(() => { scroller.scrollTop = scroller.scrollHeight; }); return true;
         case 'accept': { const x = [...segs, ...games][fi]; if (segs[fi] && segs[fi].el.classList.contains('active')) down(1); else if (x) x.run(); return true; }   // the open section: into it
         case 'menu': { const x = [...segs, ...games][fi]; if (x && x.menu) x.menu(); return true; }
         case 'undo': undoLast(); return true;

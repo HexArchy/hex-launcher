@@ -1,6 +1,6 @@
 // Mock of the play log and "What to play" (crates/hex-app/src/{stats,suggest}.rs, crates/hex-store/src/{playlog,suggest}.rs).
 // Design-time: #stats&histp (the history page), #...&nostats (empty play log), #whatplay[/<minutes>[/continue|new]],
-// #stats&idle=<days> (nothing played for that long),
+// #stats&lastplay=<days> (nothing played for that long),
 // #whatplay&next[=<n>] (n games in "Play next"), #page/<n>&away (last played two months earlier),
 // #whatplay&wpalone (no games for several), #whatplay&wpnone (nothing fits), &wpempty (empty library), &wpfew (two games only).
 import { playLog } from './mockextras.js';
