@@ -112,6 +112,8 @@ export const state = {
   addonUpdates: { on: true, catalog: false, ready: [], trials: [] },   // addons_updates (js/addonupdates.js)
   addonDev: false,     // developer mode for addons (js/addondev.js)
   hexItch: [],         // ids of the itch.io games Hex installed itself (it can uninstall them)
+  launcherSetup: null, // launcher_setup_view: the setup of a missing launcher on its way (js/getlauncher.js)
+  launcherOffers: {},  // source -> launcher_setup_info, for the stores whose launcher is missing
   addonDownloads: [],  // downloads of addon stores, shaped like DownloadItem (js/addonstores.js)
   addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
   baseGames: [],       // the library as the backend sent it (built-in integrations)

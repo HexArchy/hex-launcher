@@ -274,9 +274,9 @@ pub(crate) fn play_impl(app: &AppHandle, id: &str) -> CmdResult<()> {
     out
 }
 
-/// A link to a client that was removed while its games stayed: Windows would only offer to look for an app in its Store.
+/// A link to a client that is not there while its games are: the system would only offer to look for an app in its own store.
 pub(crate) fn client_missing(state: &AppState, s: Source, cmd: &hex_core::LaunchCmd) -> bool {
-    matches!(s, Source::Ea | Source::Ubisoft)
+    matches!(s, Source::Ea | Source::Ubisoft | Source::Steam | Source::Epic)
         && matches!(cmd, hex_core::LaunchCmd::Uri { .. })
         && !crate::devenv::is_set("HEX_DRY_RUN")
         && source_of(state, s).is_ok_and(|x| !x.detect().installed)

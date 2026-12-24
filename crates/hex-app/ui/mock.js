@@ -24,6 +24,7 @@ import { makeFolderCommands } from './mockfolders.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
 import { makeDownloadCommands } from './mockdownloads.js';
+import { makeGetLauncherCommands, MISSING, noLauncher } from './mockgetlauncher.js';
 import { makePromptCommands } from './mockprompts.js';
 import { makeUpdateCommands } from './mockupdate.js';
 import { makeStorageCommands } from './mockstorage.js';
@@ -110,6 +111,8 @@ if (typeof location !== 'undefined' && /[&#]macos(?=&|$)/.test(location.hash)) {
   RAW.push(['crossover', 'crossover:Games/ProgramData/Microsoft/Windows/Start Menu/Programs/Genshin Impact/Genshin Impact.lnk', 'Genshin Impact', true, 0, 9, 12, false, false, false]);
   LAUNCHER_INSTALLED.crossover = true;
 }
+
+for (const s of MISSING) LAUNCHER_INSTALLED[s] = false;
 
 // design-time &morestores: a PC with the launchers of hex-sources::more
 if (typeof location !== 'undefined' && location.hash.includes('&morestores')) {
@@ -347,6 +350,7 @@ const commands = {
   ...makeAddonCommands(),
   ...makeFriendsCommands({ emit, games: () => library().games }),
   ...makeDownloadCommands({ find, emit, NOW, library: () => library() }),
+  ...makeGetLauncherCommands({ emit, NOW, came: (s) => { LAUNCHER_INSTALLED[s] = true; setAcc(s, { launcherInstalled: true }); emit('library-changed', library()); } }),
   ...makePromptCommands({ find, emit }),
   ...makeUpdateCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
@@ -380,6 +384,7 @@ const commands = {
     if (!g || !g.installed) throw 'game is not installed';
     // design-time: &playfail = the start fails, &nostart = the game never shows up
     if (location.hash.includes('playfail')) { await sleep(600); throw 'launcher not installed'; }
+    noLauncher(g);
     emit('game-state', { id, state: 'launching' });
     if (location.hash.includes('nostart')) return;
     // design-time: &goglate = GOG Galaxy was asked and starts nothing, the user is asked after 3 s

@@ -62,6 +62,8 @@ pub fn parts() -> Parts {
         moonlight: Arc::new(LinuxMoonlight { home: home.clone(), xdg_config: xdg_config.clone() }),
         cloud_play: Arc::new(LinuxCloudPlay(home.clone())),
         bluetooth: Arc::new(LinuxBluetooth),
+        // programs come from the distribution or Flathub: Hex opens the page
+        setups: Arc::new(Unsupported(Reason::NotOnThisOs)),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)
             .iter()

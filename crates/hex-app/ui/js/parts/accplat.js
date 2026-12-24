@@ -9,6 +9,7 @@ import { steamList, switchSteam, forgetSteam } from '../steam.js';
 import { accountSignIn, accountCancel, accountSync, accountSignOut, openLauncher, openDownload } from '../actions.js';
 import { xboxSignIn, xboxCancel, xboxSignOut } from '../friends.js';
 import { accountModel, accountError } from './accounts.js';
+import { lacksLauncher, lacksRow } from '../getlauncher.js';
 import { openMenu } from './menu.js';
 
 /** The platforms of the page, in the one launcher order. */
@@ -143,7 +144,7 @@ export function accountRows(open, ctl) {
     const isOpen = open === p;
     const a = state.accounts.find((x) => x.source === p);
     rows.push({ key: 'plat-' + p, kind: 'nav', lead: p, open: isOpen, label: sourceName(p) + (a && a.beta ? ' (' + t('acc.beta') + ')' : ''),
-      desc: platformDesc(p, list), run: () => ctl.toggle(p) });
+      desc: platformDesc(p, list) + (lacksLauncher(p) ? '  ·  ' + t('gl.missing') : ''), run: () => ctl.toggle(p) });
     if (!isOpen) continue;
     for (const acc of list) {
       rows.push({ key: 'acc-' + p + '-' + acc.id, kind: 'account', sub: true, menu: true, lead: acc.avatar ? null : p, avatar: acc.avatar || null,
@@ -155,6 +156,7 @@ export function accountRows(open, ctl) {
       if (a.error && !busy(p)) rows.push({ key: 'err-itch', kind: 'info', sub: true, quiet: true, label: accountError(a.error) });
     }
     if (supported(p)) {
+      rows.push(...lacksRow(p));
       rows.push({ key: 'add-' + p, kind: 'action', sub: true, label: busy(p) ? t('acc.cancel') : t('acc.add'), desc: busy(p) ? waitText(p) : '', run: () => addAccount(p, ctl.anchor('add-' + p)) });
     } else {
       // Ubisoft / Battle.net / Riot: the backend cannot read their libraries by sign-in; their installed games come with the launcher

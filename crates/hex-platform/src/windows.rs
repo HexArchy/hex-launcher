@@ -29,6 +29,7 @@ pub mod power;
 pub mod procs;
 pub mod quiet;
 pub mod quit;
+mod setups;
 mod shortcut;
 mod steam;
 pub mod streaming;
@@ -64,6 +65,7 @@ pub fn parts() -> Parts {
         moonlight: Arc::new(moonlight::WinMoonlight),
         cloud_play: Arc::new(WinCloudPlay),
         bluetooth: Arc::new(WinBluetooth),
+        setups: Arc::new(setups::WinSetups),
         audio: Arc::new(audio::WinAudio),
         power: Arc::new(power::WinPower),
         status: Arc::new(power::WinStatus),

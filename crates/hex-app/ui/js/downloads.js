@@ -13,9 +13,12 @@ const BUSY = ['preparing', 'downloading', 'verifying', 'installing'];
 const OVER = ['done', 'failed'];
 /** Whose download it is: the store's program, or the name of an addon's store. */
 const appOf = (d) => d.store || sourceApp(d.source);
-/** The backend's list and the downloads of addon stores (js/addonstores.js) as one. */
+/** The setup of a launcher that is on its way as a row, or null. Set by getlauncher.js once it is loaded. */
+let setupRow = () => null;
+export const setSetupRow = (fn) => { setupRow = fn; };
+/** The backend's list, the setup of a launcher (js/getlauncher.js) and the downloads of addon stores (js/addonstores.js) as one. */
 export function allDownloads() {
-  const { active, recent } = state.downloads, mine = state.addonDownloads;
+  const { active, recent } = state.downloads, setup = setupRow(), mine = setup ? [...state.addonDownloads, setup] : state.addonDownloads;
   if (!mine.length) return { active, recent };
   return { active: [...active, ...mine.filter((d) => !OVER.includes(d.state))], recent: [...recent, ...mine.filter((d) => OVER.includes(d.state))].sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0)) };
 }
@@ -62,6 +65,7 @@ export async function bindDownloads() {
   readDownloads();
   reloadStores();
   loadHexItch();
+  import('./getlauncher.js').then((m) => m.bindLauncherSetup());
 }
 let news = 0;   // lists the backend sent by itself: newer than a read that began before
 /** Reads the list; when that fails the last known one stays. */
@@ -91,7 +95,7 @@ export const canMove = (g) => isReady(g) && !!storeInfo(g.source)?.actions.some(
 
 /** What the top bar shows: Hex's own queue and running work. Updates a store has merely planned stay quiet. */
 export function topDownloads() {
-  const list = allDownloads().active.filter((d) => isBusy(d) || (d.state === 'queued' && d.wait !== 'storeQueue'));
+  const list = allDownloads().active.filter((d) => isBusy(d) || (d.own && d.state === 'paused') || (d.state === 'queued' && d.wait !== 'storeQueue'));
   const sized = list.filter((d) => isBusy(d) && d.bytesTotal);
   const total = sized.reduce((n, d) => n + d.bytesTotal, 0), done = sized.reduce((n, d) => n + (d.bytesDone || 0), 0);
   return { n: list.length, part: total ? done / total : null };
@@ -110,6 +114,7 @@ function stateText(d) {
 
 /** The second line of a row. Unknown numbers are left out, estimated ones say so. */
 export function describe(d) {
+  if (d.own) return d.own.text;
   if (d.state === 'failed') return d.error || t('dl.issue.' + (d.issue || 'storeError'), { app: appOf(d) });
   if (d.state === 'done') return [t('dl.done.' + d.kind), d.drive, fmtSize(d.bytesTotal)].filter(Boolean).join('  ·  ');
   const size = d.bytesTotal ? (d.bytesDone != null && d.state !== 'queued' ? t(d.estimated ? 'dl.ofAbout' : 'dl.of', { a: fmtSize(d.bytesDone), b: fmtSize(d.bytesTotal) }) : fmtSize(d.bytesTotal)) : null;
@@ -144,6 +149,7 @@ const label = (d, a) => {
 
 /** What the main button of a failed row does: the same again, or the store's window when Hex cannot help. */
 export function retryAction(d) {
+  if (d.own) return { label: t('err.retry'), run: d.own.menu };
   const again = { install: 'install', update: 'update', move: 'move' }[d.kind];
   if (d.issue === 'noSpace') {   // the same again fails until something is gone
     const room = () => import('./views/storage.js').then((m) => m.openStorage('downloads'));
@@ -156,6 +162,7 @@ export function retryAction(d) {
 }
 
 export function downloadMenu(d, el) {
+  if (d.own) return d.own.menu(el);
   // cancelling is never the first thing under the focus when there is anything else
   const order = [...d.actions].sort((a, b) => (a.action === 'cancel') - (b.action === 'cancel'));
   const list = order.map((a) => ({ label: label(d, a), run: () => send(d, a.action) }));

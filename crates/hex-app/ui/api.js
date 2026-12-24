@@ -149,6 +149,11 @@ export const api = {
   signOut: (source) => call('sign_out', { source }),
   syncAccount: (source) => call('sync_account', { source }),
   openStoreDownload: (source) => call('open_store_download', { source }),
+  launcherSetupInfo: (source) => call('launcher_setup_info', { source }),
+  launcherSetupView: () => call('launcher_setup_view'),
+  launcherSetupStart: (source) => call('launcher_setup_start', { source }),
+  launcherSetupOpen: () => call('launcher_setup_open'),
+  launcherSetupCancel: () => call('launcher_setup_cancel'),
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
   getGameNews: (id) => call('get_game_news', { id }),
@@ -587,6 +592,11 @@ export async function onPromptsChanged(fn) {
 /** Subscribe to `downloads-changed` (payload: the same object as `downloads_view`). */
 export async function onDownloadsChanged(fn) {
   return (await getBackend()).listen('downloads-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `launcher-setup-changed` (payload: the same object as `launcher_setup_view`, or null). */
+export async function onLauncherSetupChanged(fn) {
+  return (await getBackend()).listen('launcher-setup-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `big-screen` (payload: { launch, play }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */

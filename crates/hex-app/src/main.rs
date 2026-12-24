@@ -30,6 +30,7 @@ mod fullscreen;
 mod gamehelp;
 mod gamelookup;
 mod gamereturn;
+mod getlauncher;
 mod gogstart;
 mod goodfor;
 mod haptics;
@@ -636,6 +637,11 @@ fn main() {
             accounts::sign_out,
             accounts::sync_account,
             accounts::open_store_download,
+            getlauncher::launcher_setup_info,
+            getlauncher::launcher_setup_view,
+            getlauncher::launcher_setup_start,
+            getlauncher::launcher_setup_open,
+            getlauncher::launcher_setup_cancel,
             shop::shop_home,
             shop::shop_search,
             shop::shop_title_art,

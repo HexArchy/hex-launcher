@@ -50,6 +50,8 @@ pub mod host;
 pub mod kscreen;
 pub mod lan;
 pub mod lnk;
+#[cfg(target_os = "macos")]
+mod macos_setups;
 pub mod modtools;
 pub mod moonlight;
 pub mod mutter;
@@ -71,6 +73,7 @@ pub mod qini;
 pub mod reg;
 pub mod screens;
 pub mod secret;
+pub mod setups;
 pub mod shortcut;
 pub mod steam;
 #[cfg(target_os = "linux")]
