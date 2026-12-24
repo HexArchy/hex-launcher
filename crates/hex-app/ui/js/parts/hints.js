@@ -69,7 +69,7 @@ export function currentHints() {
       if (state.homeMove) return [['move', 'set.h.move'], ['accept', 'hint.done']];
       // five at most: the menu holds every other screen, so its button is the one to know
       return [['accept', 'hint.select'], ['menu', 'hint.actions'], ...(state.homeRows ? [['filters', 'hint.games']] : [...(state.games.length ? [['filters', 'wp.title']] : []), ['settings', 'hint.menu']]), ['system', 'hint.system'], ...(state.homeRows ? [['back', 'hint.back']] : [])];
-    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', document.querySelector('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ['menu', 'hint.actions'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', document.querySelector('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ['menu', 'hint.actions'], ...(state.games.length ? [['filters', 'hint.filters'], ['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
     case 'store': return [['accept', 'hint.open'], ['menu', 'hint.actions'], ...(state.storeTab === 'catalog' && cat.mode === 'grid' ? [['filters', 'hint.filters']] : []), ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'page': return [['accept', 'hint.select'], ['menu', 'hint.actions'], ...(document.querySelector('.page:not(.det) .pnl:not([hidden])') ? [['filters', 'my.note']] : []), ['back', 'hint.back']];
     case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];
