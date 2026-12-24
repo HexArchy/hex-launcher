@@ -26,12 +26,14 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
     if (!played.length) return [];
     let seed = 7;
     const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const idle = +(/[&#]idle=(\d+)/.exec(location.hash) || [])[1] || 0;   // #stats&idle=95: back after three months
     for (let d = 0; d < 430; d++) {
       if (rnd() < 0.42 && d > 1) continue;
       const n = 1 + (rnd() < 0.3 ? 1 : 0);
       for (let k = 0; k < n; k++) {
         const g = played[Math.floor(rnd() * rnd() * played.length)];
         const secs = Math.round((20 + rnd() * (rnd() < 0.15 ? 260 : 110)) * 60);
+        if (d < idle) continue;
         out.push({ id: g.id, title: g.title, start: NOW - d * DAY - Math.round(rnd() * 14 * 3600) - 1800, secs });
       }
     }

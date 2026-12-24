@@ -243,13 +243,15 @@ pub struct PlayHistory {
     pub removed: Vec<Played>,
 }
 
-/// The latest `max_days` days on which something was played.
-pub fn history(log: &PlayLog, zone: &Zone, max_days: usize) -> PlayHistory {
+/// The latest `max_days` days on which something was played. With `to` (a day of the log) every day down to that one, and `max_days` before it.
+pub fn history(log: &PlayLog, zone: &Zone, max_days: usize, to: Option<i64>) -> PlayHistory {
+    let to = to.unwrap_or(i64::MAX);
     let mut by: BTreeMap<i64, Vec<HistoryItem>> = BTreeMap::new();
     for r in log.rows.iter().rev() {
         let parts = split_days(Session { start: r.start, secs: r.secs }, zone);
         // newest first: once enough days are there, only a session that ran for days could still reach into them
-        if by.len() > max_days && by.keys().nth(by.len() - max_days).is_some_and(|oldest| zone.day(r.start) < oldest - 31) {
+        let before = by.range(..to).count();
+        if before > max_days && by.keys().nth(before - max_days).is_some_and(|oldest| zone.day(r.start) < oldest - 31) {
             break;
         }
         let g = &log.games[r.game];
@@ -267,11 +269,12 @@ pub fn history(log: &PlayLog, zone: &Zone, max_days: usize) -> PlayHistory {
             });
         }
     }
-    let more = by.len() > max_days;
+    let before = by.range(..to).count();
+    let (more, shown) = (before > max_days, by.len() - before.saturating_sub(max_days));
     let days = by
         .into_iter()
         .rev()
-        .take(max_days)
+        .take(shown)
         .map(|(day, mut items)| {
             items.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| a.title.cmp(&b.title)));
             HistoryDay { date: date_text(day), secs: items.iter().map(|i| i.secs).sum(), items }
@@ -463,6 +466,23 @@ mod tests {
     }
 
     #[test]
+    fn history_reaches_down_to_the_day_asked_for() {
+        let log = PlayLog {
+            games: vec![crate::LogGame { id: "a".into(), title: "A".into(), ..Default::default() }],
+            rows: (0..200).map(|d| crate::LogRow { start: d * DAY + 3600, secs: 60, ..Default::default() }).collect(),
+            ..Default::default()
+        };
+        let dates = |to| {
+            let h = history(&log, &Zone::fixed(0), 5, to);
+            (h.days.len(), h.days.last().unwrap().date.clone(), h.more)
+        };
+        assert_eq!(dates(None), (5, date_text(195), true));
+        assert_eq!(dates(Some(100)), (105, date_text(95), true), "every day down to it, and five before");
+        assert_eq!(dates(Some(3)), (200, date_text(0), false));
+        assert_eq!(dates(Some(900)), (5, date_text(195), true), "a day after the last one changes nothing");
+    }
+
+    #[test]
     fn history_groups_by_day_and_counts_the_part_after_midnight_there() {
         let g = |id: &str| crate::LogGame { id: id.into(), title: id.to_uppercase(), ..Default::default() };
         let r = |game, x: Session| crate::LogRow { game, start: x.start, secs: x.secs, copy: game, session: x.start, now: x.secs, full: x.secs + 9 };
@@ -472,10 +492,10 @@ mod tests {
             rows: vec![r(0, s(100, 60)), r(1, s(DAY - 600, 1200)), r(0, s(DAY + 5000, 30))],
         };
         let utc = Zone::fixed(0);
-        let h = history(&log, &utc, 10);
+        let h = history(&log, &utc, 10, None);
         assert_eq!(h.days.iter().map(|d| (d.date.as_str(), d.secs, d.items.len())).collect::<Vec<_>>(), vec![("1970-01-02", 630, 2), ("1970-01-01", 660, 2)]);
         assert!(h.days[0].items[1].continued && !h.days[1].items[0].continued && !h.more);
-        assert!(history(&log, &utc, 1).more);
+        assert!(history(&log, &utc, 1, None).more);
         // both halves of a night say which session they are
         for i in [&h.days[0].items[1], &h.days[1].items[0]] {
             assert_eq!((i.id.as_str(), i.copy.as_str(), i.session, i.now, i.full), ("b", "b1", DAY - 600, 1200, 1209));

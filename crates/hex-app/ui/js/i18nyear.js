@@ -1,5 +1,8 @@
 // Strings of "Your year in games" (js/views/yearreview.js) and of the calmer statistics pages; i18n.js adds them to its two dictionaries.
 export const ru = {
+  'stats.dayPlayed': '{d}: {t}', 'stats.dayNone': '{d}: не играли', 'stats.h.day': 'День',
+  'stats.idle': 'За последние 30 дней вы не играли', 'stats.idleLast': 'Последний раз: {g}, {d}', 'stats.toHistory': 'Открыть историю',
+  'hist.earlier': 'Более ранние дни', 'hist.first': 'Это самый ранний день, который помнит Hex. Он считает игры, запущенные через него',
   'stats.last30': 'За 30 дней', 'stats.lineToday': 'Сегодня {a}', 'stats.lineWeek': 'за 7 дней {b}', 'stats.often': 'Чаще всего',
   'stats.daysPlayed': '{n} {w} с играми', 'stats.gamesPlayed': '{n} {w}', 'hist.gone': 'Игра, которой больше нет в библиотеке',
   'yr.title': 'Ваш {y} год в играх', 'yr.titleM': '{m} в играх', 'yr.seeMonth': 'Весь месяц по страницам', 'yr.seeYear': 'Весь {y} год',
@@ -19,6 +22,9 @@ export const ru = {
   'yr.c.year': 'Мой год в играх', 'yr.c.month': 'Мой месяц в играх', 'yr.c.trophies': '{n} {w}', 'yr.c.since': 'считает с {d}', 'u.trophy': 'трофей|трофея|трофеев',
 };
 export const en = {
+  'stats.dayPlayed': '{d}: {t}', 'stats.dayNone': '{d}: not played', 'stats.h.day': 'Day',
+  'stats.idle': 'You have not played in the last 30 days', 'stats.idleLast': 'Last time: {g}, {d}', 'stats.toHistory': 'Open the history',
+  'hist.earlier': 'Earlier days', 'hist.first': 'This is the earliest day Hex remembers. It counts games started through it',
   'stats.last30': 'Last 30 days', 'stats.lineToday': 'Today {a}', 'stats.lineWeek': 'last 7 days {b}', 'stats.often': 'Most played',
   'stats.daysPlayed': '{n} {w} with games', 'stats.gamesPlayed': '{n} {w}', 'hist.gone': 'A game that is no longer in the library',
   'yr.title': 'Your {y} in games', 'yr.titleM': '{m} in games', 'yr.seeMonth': 'The month, page by page', 'yr.seeYear': 'The whole of {y}',
