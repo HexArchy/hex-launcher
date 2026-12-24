@@ -33,14 +33,14 @@ async function rowsOf(page) {
 /** Rows that are no setting with a name of its own: what a PC happens to have, or a step that only makes sense on the page. */
 const ELSEWHERE = {
   system: /^(about|sandbox)$/,
-  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|retro)$/, shop: /^src-/, profiles: /./,
+  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|retro)$/, profiles: /./, backups: /^(b-.*|playnite|again|none|note)$/, net: /^note$/,
   addons: /^(ad-.*|bad-.*|int-.*|upd|cat|install|steamentry|dev|none)$/,
 };
 
 test('every row of a page is known to the search, under the same name, and nothing else is', async () => {
   for (const page of Object.keys(ROWS)) {
     const rows = await rowsOf(page), known = ROWS[page];
-    assert.ok(rows.length, page + ' is empty');
+    assert.ok(rows.length || !Object.keys(known).some((k) => has(page, k)), page + ' is empty');
     for (const r of rows) {
       assert.ok(r.label, `${page}/${r.key} has no name`);
       if (known[r.key]) assert.equal(r.label, t(known[r.key][0]), `${page}/${r.key}`);
@@ -62,7 +62,7 @@ test('the words people type lead to the setting', () => {
   assert.deepEqual(found('font'), ['screen/text']);
   assert.ok(found('мышь').includes('gamepad/mouse'));
   assert.ok(found('Размер т').includes('screen/text'), 'a word that is not finished');
-  assert.equal(found('автозапуск')[0], 'window/auto');
+  assert.equal(found('автозапуск')[0], 'start/auto');
   assert.equal(found('overscan')[0], 'screen/edges');
   assert.ok(findSettings('экран').length <= 5);
 });
@@ -85,11 +85,12 @@ test('what this system or a child profile does not have is not found', async () 
   state.family = { ...(family || {}), child: true };
   api.familyState = async () => state.family;
   assert.deepEqual(found('автозапуск'), []);
-  assert.deepEqual(found('цены'), []);
+  assert.deepEqual(found('валюта'), []);
   assert.deepEqual(found('трофеи'), []);
   assert.deepEqual(found('шрифт'), ['screen/text']);
-  const rows = (await rowsOf('window')).map((r) => r.key);
-  assert.deepEqual(rows, ['fs', 'start']);
+  assert.deepEqual((await rowsOf('window')).map((r) => r.key), ['fs']);
+  assert.deepEqual((await rowsOf('start')).map((r) => r.key), ['start']);
+  assert.deepEqual((await rowsOf('region')).map((r) => r.key), ['lang']);
   api.familyState = ask;
   state.family = family;
 });
@@ -97,11 +98,11 @@ test('what this system or a child profile does not have is not found', async () 
 test('links to a page that was dissolved lead to its rows', async () => {
   const rows = await rowsOf('extras');
   assert.ok(rows.some((r) => r.key === 'plat-steam') && rows.some((r) => r.key === 'ach'));
-  assert.equal(findSettings('howlongtobeat')[0].page, 'launchers');
+  assert.equal(findSettings('howlongtobeat')[0].page, 'net');
 });
 
-test('screen and text, window and start: at most seven rows a page', async () => {
-  for (const page of ['screen', 'window']) assert.ok((await rowsOf(page)).length <= 7, page);
+test('at most seven rows a page', async () => {
+  for (const page of ['screen', 'window', 'system', 'region', 'start', 'net']) assert.ok((await rowsOf(page)).length <= 7, page);
 });
 
 test('messages come first and are read once they are seen, but stay marked until the page is left', async () => {
@@ -110,7 +111,7 @@ test('messages come first and are read once they are seen, but stay marked until
   api.notesRead = async (id) => { asked.push(id); items.forEach((n) => { n.read = true; }); };
   api.notesList = async () => ({ items: items.map((n) => ({ ...n })), unread: items.filter((n) => !n.read).length });
   const rows = await rowsOf('notifications');
-  assert.deepEqual(rows.map((r) => r.key), ['note-2', 'note-1', 'toast', 'updates', 'clear']);
+  assert.deepEqual(rows.map((r) => r.key), ['note-2', 'note-1', 'clear']);
   assert.deepEqual(asked, [null], 'once');
   assert.equal(state.notes.unread, 0);
   const mark = () => root.querySelectorAll('.st-row')[0].querySelector('.st-v').textContent;

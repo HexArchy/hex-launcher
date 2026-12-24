@@ -3,7 +3,7 @@
 // Names are the names of the places (i18n), the words people use for them are in searchwords.js.
 import { state, set, isChild, isReady, hiddenCount, persistView, pageFromOverlay } from './state.js';
 import { hiddenWaiting, openHidden } from './family.js';
-import { openWhatPlay, openStats, openTrophies, openStorage, openManage, openGameHelp, openGameTrophies } from './open.js';
+import { openWhatPlay, openStats, openTrophies, openStorage, openTemp, openManage, openGameHelp, openGameTrophies } from './open.js';
 import { openFriends } from './friends.js';
 import { openMedia } from './media.js';
 import { openDownloads, canMove } from './downloads.js';
@@ -30,6 +30,7 @@ export const PLACES = {
   media: ['pl.shots', () => openMedia({ from: null })],
   downloads: ['dl.title', () => openDownloads(), adult],
   storage: ['dsk.title', () => openStorage(), adult],
+  temp: ['set.d.clear', () => openTemp(), adult, 'dsk.title'],
   notifications: ['set.cat.notifications', { page: 'menu', key: 'nav-notifications' }, null, 'hint.menu'],
   installed: ['lib.installed', tab('installed'), null, 'lib.title'],
   owned: ['lib.all', tab('all'), () => state.games.some((g) => !g.installed), 'lib.title'],

@@ -18,9 +18,9 @@ const SAW = {
 /** The other screens in the menu. */
 const SCREENS = ['nav-whatplay', 'nav-stats', 'nav-media', 'nav-notifications'];
 /** Pages that were cut out of the pages above or hold them, so their entry is new and the rows are not. */
-const NEW = ['screen', 'system'];
+const NEW = ['screen', 'system', 'region', 'start', 'backups', 'net'];
 /** The row that leads to a page is no new thing either. */
-const WAYS = ['nav-home', 'nav-language', 'nav-window', 'about'];
+const WAYS = ['nav-home', 'nav-region', 'nav-start', 'about'];
 
 test('the menu and the settings of a child have the entries they had', async () => {
   await open(null);
@@ -38,7 +38,7 @@ test('every page of a child has its rows and no other', async () => {
   for (const page of [...Object.keys(SAW), ...NEW]) {
     if (SAW[page] === null) continue;
     await open(page);
-    const k = keys().filter((x) => !x.startsWith('note-') && !WAYS.includes(x));
+    const k = keys().filter((x) => !x.startsWith('note-') && !WAYS.includes(x) && !(page === 'region' && x === 'lang'));   // the list of the languages, now one row
     if (k.length) have[page] = k.sort();
   }
   for (const k in want) want[k].sort();

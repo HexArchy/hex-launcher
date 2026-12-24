@@ -11,7 +11,7 @@ location.hash = '#home&screens&nonotes';
 const { api } = await import(ui + 'ipc.js');
 const { state } = await import(ui + 'state.js');
 const { setLang, i18nTables } = await import(ui + 'i18n.js');
-const { findSettings, learn, ROWS } = await import(ui + 'settingsindex.js');
+const { findSettings, learn, ROWS, moved } = await import(ui + 'settingsindex.js');
 const { WORDS, nameIn } = await import(ui + 'searchwords.js');
 const { PLACES, ACTIONS } = await import(ui + 'searchplaces.js');
 
@@ -49,8 +49,8 @@ const RU = `
 масштаб -> screen/scale
 контраст -> screen/contrast
 анимация -> screen/motion
-автозапуск -> window/auto
-трей -> window/tray
+автозапуск -> start/auto
+трей -> start/tray
 полный экран ~> window/fs
 монитор ~> window/screen
 телевизор обрезает края -> screen/edges
@@ -59,8 +59,8 @@ const RU = `
 обои -> pictures/wall
 сменить фон ~> pictures/wall
 заставка ~> pictures/idle
-язык -> system/nav-language
-английский язык -> system/nav-language
+язык -> region/lang
+английский язык -> region/lang
 джойстик ~> root/nav-gamepad
 блютуз -> gamepad/pair
 bluetooth -> gamepad/pair
@@ -73,12 +73,12 @@ bluetooth -> gamepad/pair
 родительский контроль -> root/nav-profiles
 дети -> root/nav-profiles
 профиль -> root/nav-profiles
-бэкап ~> data/bk-make
-резервная копия ~> data/bk-make
+бэкап ~> backups/bk-make
+резервная копия ~> backups/bk-make
 синхронизация -> devices/nav-sync
 облако -> devices/nav-sync
-очистить кэш -> data/cache
-сообщить об ошибке -> data/bug
+очистить кэш -> place/temp
+сообщить об ошибке -> system/bug
 сон -> place/sleep
 уснуть -> place/sleep
 спящий режим -> place/sleep
@@ -105,10 +105,9 @@ bluetooth -> gamepad/pair
 папка с играми -> place/folder
 качество картинок ~> pictures/ai
 нейросеть ~> pictures/ai
-скачивать обложки -> pictures/steam
+скачивать обложки -> net/art
 во весь экран ~> window/fs
 ключ steam ~> accounts/steam-key
-playnite -> data/nav-setup
 скидки -> place/deals
 бесплатные игры ~> place/free
 желаемое -> place/wishlist
@@ -116,7 +115,7 @@ playnite -> data/nav-setup
 телефон -> devices/nav-phone
 аккаунты -> stores/nav-accounts
 войти в steam -> stores/nav-accounts
-валюта -> shop/currency
+валюта -> region/currency
 удалить hades -> hades/uninstall
 удали elden ring -> elden/uninstall
 переместить cyberpunk -> cyberpunk/move
@@ -134,23 +133,23 @@ fullscreen -> window/fs
 picture quality ~> pictures/ai
 neural network ~> pictures/ai
 steam key ~> accounts/steam-key
-autostart -> window/auto
-start with windows ~> window/auto
+autostart -> start/auto
+start with windows ~> start/auto
 overscan -> screen/edges
 narrator -> screen/read
 dark theme -> pictures/theme
 wallpaper -> pictures/wall
 screensaver ~> pictures/idle
-language -> system/nav-language
+language -> region/lang
 controller -> root/nav-gamepad
 pair controller -> gamepad/pair
 rumble -> gamepad/vib
 parental controls -> root/nav-profiles
 kids -> root/nav-profiles
-backup ~> data/bk-make
+backup ~> backups/bk-make
 cloud sync -> devices/nav-sync
-clear cache -> data/cache
-report a bug -> data/bug
+clear cache -> place/temp
+report a bug -> system/bug
 sleep -> place/sleep
 shut down -> place/shutdown
 reboot -> place/restart
@@ -171,7 +170,7 @@ add a game -> place/add
 sign in to epic -> stores/nav-accounts
 turn off steam ~> stores/nav-launchers
 headphones -> place/output
-currency -> shop/currency
+currency -> region/currency
 uninstall hades -> hades/uninstall
 install control -> control/install
 move elden ring to another drive -> elden/move
@@ -199,7 +198,7 @@ test('Russian words', () => assert.deepEqual(check('ru', parse(RU)), []));
 test('English words', () => assert.deepEqual(check('en', parse(EN)), []));
 
 test('every line has its words, and the table has no line of its own', () => {
-  const labels = new Set([...Object.values(ROWS).flatMap((rows) => Object.values(rows).map((r) => r[0])), ...Object.values(PLACES).map((p) => p[0]), ...Object.values(ACTIONS).map((a) => a[0])]);
+  const labels = new Set([...Object.values(ROWS).flatMap((rows) => Object.values(rows).filter((r) => r[1] !== moved).map((r) => r[0])), ...Object.values(PLACES).map((p) => p[0]), ...Object.values(ACTIONS).map((a) => a[0])]);
   assert.deepEqual(Object.keys(WORDS).filter((k) => !labels.has(k)), []);
   assert.deepEqual([...labels].filter((k) => !(k in WORDS) && !Object.values(ROWS).some((rows) => Object.values(rows).some((r) => r[0] === k && typeof r[1] === 'string'))), []);
   const { ru, en } = i18nTables();
