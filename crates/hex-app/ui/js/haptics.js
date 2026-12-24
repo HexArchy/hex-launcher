@@ -44,7 +44,7 @@ export function buzz(name, force = false) {
   if (voice) { if (name === 'launch' || name === 'error') eventAt = performance.now(); voice(name); }
   if (level() === 'off' || document.hidden) return;
   if (!force && state.input !== 'pad') return;
-  if (Object.keys(state.running || {}).length) return;
+  if (Object.values(state.running || {}).some((r) => r !== 'closing')) return;   // back from a game the pad is Hex's again
   const now = performance.now();
   if (GAP[name] && now - (lastAt[name] || 0) < GAP[name]) return;
   lastAt[name] = now;

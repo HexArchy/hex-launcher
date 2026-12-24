@@ -2,9 +2,8 @@
 // name in a corner that changes with every picture, so nothing stays on one spot of the panel. The first one is the art behind the current
 // screen: the interface seems to dissolve and leave it. Once the pictures cover the window, the interface under them is not drawn.
 import { h } from '../dom.js';
-import { imgUrl } from '../ipc.js';
 import { state, gameById, launcherOn, isChild } from '../state.js';
-import { pickHero, loadImg, analyze, focusPos, devW } from './art.js';
+import { pickHero, loadImg, analyze, fullSrc, framing, heroEntry } from './art.js';
 import { goodBackdrop } from '../views/background.js';
 import { isEdited } from '../edits.js';
 import { loadMedia, canShow } from '../media.js';
@@ -27,11 +26,11 @@ const current = () => gameById(state.screen === 'page' ? state.pageId : state.sc
  *  `only`: the shots and nothing else, as long as there is one. */
 export function pictures(games, cur, shots = [], only = false) {
   const seen = shots.filter((s) => visible(s.game));
-  if (only && seen.length) return shuffle(seen).map((s) => ({ id: s.game.id, src: imgUrl(s.path, devW()), shot: true }));
+  if (only && seen.length) return shuffle(seen).map((s) => ({ id: s.game.id, src: fullSrc(s.path), shot: true }));
   const art = games.filter((g) => visible(g) && pickHero(g));
   const own = art.filter((g) => g.installed || g.lastPlayed);
-  const list = shuffle(own.length > 5 ? own : art).map((g) => ({ id: g.id, src: imgUrl(pickHero(g), devW()), shot: false }));
-  const mine = shuffle(seen).slice(0, SHOTS).map((s) => ({ id: s.game.id, src: imgUrl(s.path, devW()), shot: true }));
+  const list = shuffle(own.length > 5 ? own : art).map((g) => ({ id: g.id, src: fullSrc(pickHero(g)), shot: false }));
+  const mine = shuffle(seen).slice(0, SHOTS).map((s) => ({ id: s.game.id, src: fullSrc(s.path), shot: true }));
   const out = [];
   while (list.length || mine.length) { out.push(...list.splice(0, 2), ...mine.splice(0, 1)); }   // two of the games, one of the user's own
   const i = visible(cur) ? out.findIndex((x) => x.id === cur.id && !x.shot) : -1;
@@ -56,9 +55,9 @@ export async function createIdleScreen({ shots, favs = false, still }) {
       if (visible(g)) { try { img = await loadImg(it.src); } catch { /* skipped below */ } }
       const a = img && goodBackdrop(img) ? analyze(img, 'h:' + it.src) : null;
       if (!img || !goodBackdrop(img) || (a && a.logo && !it.shot && !isEdited(g, 'hero'))) { deck = deck.filter((x) => x !== it); n--; continue; }
-      const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight;
       img.alt = ''; img.draggable = false;
-      img.style.objectPosition = `${ia > va && a ? focusPos(a.p[0], va / ia, 50, 35, 65) : 50}% ${ia < va && a ? focusPos(a.p[1], ia / va, 30, 0, 22) : 40}%`;   // as background.js crops it
+      const f = framing(img, a, heroEntry(g, it.src));
+      img.style.objectPosition = `${f.x}% ${f.y}%`;
       await img.decode?.().catch(() => {});
       return { title: g.title, img };
     }
