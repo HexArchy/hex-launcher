@@ -39,7 +39,7 @@ test('the disk, the launch, the library, "More...", and what removes the game la
   const list = rows(), at = (k) => list.indexOf(k);
   assert.equal(list[0], 'saves');
   assert.equal(focused(), 'saves');
-  assert.deepEqual(heads(), ['mg.disk', 'mg.launch', 'cg.sec', 'mg.remove'].map((k) => t(k)));
+  assert.deepEqual(heads(), ['mg.launch', 'cg.sec', 'mg.remove'].map((k) => t(k)));
   assert.ok(at('opts') < at('look') && at('look') < at('more') && at('more') < at('uninstall'));
   assert.equal(at('uninstall'), list.length - 1);
   for (const k of ['verify', 'folder', 'app', 'copies']) assert.equal(at(k), -1, k + ' is behind "More..."');

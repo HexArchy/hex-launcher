@@ -706,12 +706,15 @@ pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> 
         games.sort_by_key(|g| !g.installed);
         let Some(dir) = cache_dir(&app) else { return Ok(out) };
         let mut missing = Vec::new();
+        // one look at the folder: most games of a large library have no file
+        let kept: std::collections::HashSet<_> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.file_name()).collect();
         for g in games {
             let (id, title) = (g.id, g.title.trim().to_string());
             if title.is_empty() || title.len() > 120 {
                 continue;
             }
-            match read_cache(&hltb_file(&dir, &title), HLTB_TTL, true) {
+            let file = hltb_file(&dir, &title);
+            match file.file_name().filter(|n| kept.contains(*n)).and_then(|_| read_cache(&file, HLTB_TTL, true)) {
                 Some(v) => {
                     if let Some(h) = serde_json::from_value::<Option<Hltb>>(v).ok().flatten().and_then(|h| h.main.or(h.plus)) {
                         out.hours.insert(id, h);

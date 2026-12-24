@@ -12,6 +12,7 @@ import { openMenu } from '../parts/menu.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { playCopy, install } from '../actions.js';
+import { offerUndo, undoLast } from '../undo.js';
 
 let start = 'list';   // 'list' | 'join': what the screen opens on
 export const openCopies = (join = false) => { start = join ? 'join' : 'list'; set({ overlay: 'copies' }); };
@@ -61,20 +62,27 @@ export function mountCopies(root) {
     render();
   }
 
-  /** One change at a time: a second press while the first is being saved would act on a list that is out of date. */
+  /** One change at a time: a second press while the first is being saved would act on a list that is out of date. `done`: the message, or what gives it. */
   async function change(fn, done) {
     if (busy) return false;
     busy = true;
-    try { await fn(); toast(done); return true; }
+    try { await fn(); if (typeof done === 'function') done(); else toast(done); return true; }
     catch (e) { console.error(e); toast(t('toast.saveFail')); return false; }
     finally { busy = false; }
   }
 
   const prefer = (c) => change(() => api.setPreferredCopy(c.id, true), t(isReady(c) || !copies.some(isReady) ? 'cp.set' : 'cp.setLater', { store: sourceName(c.source) }));
 
+  /** At once, with the way back in the message. The choice of the version that starts is kept by the backend; without one a joined tile goes by its first game. */
+  function separate(c) {
+    const rest = copies.find((x) => x !== c && x.front) || copies.find((x) => x !== c);
+    const [first, second] = c.front ? [c, rest] : [rest, c];
+    return change(() => api.separateCopy(c.id), () => offerUndo(t('cp.separated', { t: short(c.title) }), { run: async () => { await api.joinGames(first.id, second.id); toast(t('cp.joined')); } }));
+  }
+
   function more(c) {
     const items = [c.installed ? { label: t('cp.once'), run: () => { const id = state.manageId; set({ overlay: null }); playCopy(id, c); } } : { label: t('cp.install'), run: () => install(c.id) },
-      { label: t('cp.separate'), run: () => change(() => api.separateCopy(c.id), t('cp.separated', { t: short(c.title) })) }];
+      { label: t('cp.separate'), run: () => separate(c) }];
     if (copies.some((x) => x.preferred)) items.push({ label: t('cp.auto'), run: () => change(() => api.setPreferredCopy(c.id, false), t('cp.autoSet')) });
     openMenu(rl.el('c-' + c.id), items, { title: sourceName(c.source), align: 'right' });
   }
@@ -105,9 +113,10 @@ export function mountCopies(root) {
     } }], { title: t('cp.joinAsk', { a: name(g), b: name(x) }), align: 'right' });
   }
 
-  function joinRows(g) {
-    const found = query ? searchGames(query).filter((x) => x.id !== g.id && !x.addon).slice(0, 30) : similar(g);
-    return [{ key: 'intro', kind: 'info', label: found.length ? t('cp.joinIntro') : query ? t('cp.none', { q: query }) : t('cp.noSimilar') },
+  const joinable = (g) => (query ? searchGames(query).filter((x) => x.id !== g.id && !x.addon).slice(0, 30) : similar(g));
+
+  function joinRows(g, found) {
+    return [{ key: 'intro', kind: 'info', label: t('cp.joinIntro') },
       ...found.map((x) => ({ key: 'j-' + x.id, kind: 'action', lead: x.source, label: short(x.title, 60), desc: [copyNames(x), x.installed ? t('cp.installed') : t('cp.notInstalled')].join('  ·  '), run: () => joinAsk(g, x) })),
       { key: 'find', kind: 'action', chev: true, label: t('cp.findRow'), value: query ? short(query, 24) : '', run: find }];
   }
@@ -121,10 +130,11 @@ export function mountCopies(root) {
     const had = listed && mode === 'list' && rl.current();
     if (!had && mode === 'list') rl.fi = 0;
     listed = mode === 'list' && !!copies;
-    const none = mode === 'join' ? null : failed ? { title: t('cp.loadFail'), acts: [{ label: t('cat.retry'), run: load }] } : copies ? null : { title: t('store.loading'), wait: true };
+    const found = mode === 'join' ? joinable(g) : null;
+    const none = found ? (found.length ? null : { title: query ? t('cp.none', { q: short(query, 40) }) : t('cp.noSimilar'), acts: [{ label: t('cp.findRow'), run: find }] }) : failed ? { title: t('cp.loadFail'), acts: [{ label: t('cat.retry'), run: load }] } : copies ? null : { title: t('store.loading'), wait: true };
     empty.show(none);
     if (none) return;
-    rl.render(mode === 'join' ? joinRows(g) : listRows(g), { scope: mode, animate });
+    rl.render(found ? joinRows(g, found) : listRows(g), { scope: mode, animate });
     if (had) rl.focusKey(had.key);
   }
 
@@ -149,7 +159,7 @@ export function mountCopies(root) {
   return {
     command(cmd) {
       if (empty.command(cmd) || rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'undo') { if (state.undo) undoLast(); } else if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },
   };

@@ -105,7 +105,7 @@ export function applyHash() {
   else if (view === 'whatplay') { if (a) import('./ipc.js').then((m) => m.api.suggestGames({ minutes: +a || null, mode: b || 'any' }, 'english')).then(openWhatPlay); else openWhatPlay(); }   // #whatplay[/<minutes>[/continue|new]]
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
   else if (view === 'downloads') set({ overlay: 'downloads' });   // #downloads (flags: dlnone, dlquiet, dlclosed)
-  else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null });   // #media[/<index of a game>] (flags: media10k, medianone, mediafail, mediascan)
+  else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null, pick: flag('pick') != null });   // #media[/<index of a game>[&pick]] (flags: media10k, medianone, mediafail, mediascan)
   else if (view === 'kidgames') import('./views/kidgames.js').then((m) => m.openKidGames({ profile: 'p2', name: 'Маша', rules: state.family.children.p2.rules }));   // #kidgames&kidparent
   else if (view === 'profile') setTimeout(() => { set({ overlay: 'settings', settingsPage: 'profiles' }); setTimeout(() => { const b = document.querySelector(`#settings .st-row[data-key="pf-${a || 'default'}"]`); b && b.click(); }, 500); }, 300);   // #profile/p2&kidparent: the page of one profile
   else if (view === 'storage') openStorage();   // #storage (mock flags: dskempty, dskfail, dskpaused; &room on game pages)

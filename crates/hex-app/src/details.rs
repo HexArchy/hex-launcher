@@ -4,7 +4,7 @@
 //! (24 h, reviews 6 h). HTML from Steam never reaches the UI: descriptions are reduced to plain-text paragraphs.
 
 use crate::state::AppState;
-use hex_store::steamart::{appid_for, steam_titles, Fetcher, HttpFetcher};
+use hex_store::steamart::{appid_for, steam_titles, FetchError, Fetcher, HttpFetcher};
 use hex_store::suggest::With;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,6 +13,10 @@ use tauri::{AppHandle, Emitter, Manager};
 
 pub(crate) const DETAILS_TTL: i64 = 24 * 3600;
 const REVIEWS_TTL: i64 = 6 * 3600;
+/// Up to this age a kept answer is shown at once, and the newer one follows behind it.
+const SHOW_MAX: i64 = 30 * 24 * 3600;
+/// After a failed look behind a kept answer the store is left alone for so long.
+const RETRY_SECS: i64 = 5 * 60;
 
 // ------------------------------------------------------------------ output types
 
@@ -417,7 +421,24 @@ fn in_flight(path: &Path) -> std::sync::Arc<std::sync::Mutex<()>> {
     m.entry(path.to_path_buf()).or_default().clone()
 }
 
+/// One connection for all of these small answers: a new one costs a handshake each time.
+fn get_url(url: &str) -> Result<Vec<u8>, FetchError> {
+    static HTTP: std::sync::OnceLock<HttpFetcher> = std::sync::OnceLock::new();
+    let http = match HTTP.get() {
+        Some(h) => h,
+        None => {
+            let h = HttpFetcher::new().map_err(FetchError::Net)?;
+            HTTP.get_or_init(|| h)
+        }
+    };
+    http.get_url(url)
+}
+
 pub(crate) fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, String> {
+    cached_with(path, ttl, || get_url(url).map_err(|e| format!("{e:?}")))
+}
+
+fn cached_with(path: PathBuf, ttl: i64, get: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<Value, String> {
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
     }
@@ -427,13 +448,91 @@ pub(crate) fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, S
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
     }
-    let fetched = HttpFetcher::new().and_then(|f| f.get_url(url).map_err(|e| format!("{e:?}")));
-    match fetched.and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string())) {
+    match get().and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string())) {
         Ok(v) => {
             write_cache(&path, &v);
             Ok(v)
         }
         Err(e) => read_cache(&path, ttl, true).ok_or(e),
+    }
+}
+
+/// The page of a kept answer at once, up to `SHOW_MAX` old. An old one is asked for again behind it, once however many ask, and
+/// `changed` runs when the new answer reads differently. Without a kept answer this waits for the store.
+/// `read` answers `None` when a body says nothing; such an answer never takes the place of one that does.
+fn shown_json<T: PartialEq + Send + 'static>(
+    path: PathBuf,
+    ttl: i64,
+    get: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+    read: impl Fn(&Value) -> Option<T> + Send + 'static,
+    changed: impl FnOnce() + Send + 'static,
+) -> Result<Option<T>, String> {
+    if let Some(v) = read_cache(&path, ttl, false) {
+        return Ok(read(&v));
+    }
+    let Some((old, shown)) = read_cache(&path, SHOW_MAX, false).and_then(|v| read(&v).map(|t| (v, t))) else {
+        return cached_with(path, ttl, get).map(|v| read(&v));
+    };
+    if let Some(turn) = Behind::take(&path) {
+        let before = read(&old);
+        std::thread::spawn(move || {
+            let mut turn = turn;
+            let slot = in_flight(&path);
+            let _one = slot.lock().unwrap_or_else(|e| e.into_inner());
+            // somebody who needs the real answer may have fetched it meanwhile
+            let new = match read_cache(&path, ttl, false) {
+                Some(v) => v,
+                None => match get().and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string())) {
+                    Ok(v) if read(&v).is_some() => {
+                        write_cache(&path, &v);
+                        v
+                    }
+                    // the store has taken the page down, or says nothing just now
+                    Ok(_) => return write_cache(&path, &old),
+                    Err(_) => return turn.failed = true,
+                },
+            };
+            if read(&new) != before {
+                changed();
+            }
+        });
+    }
+    Ok(Some(shown))
+}
+
+/// The look behind one kept answer: one at a time, and none for a while after it failed.
+struct Behind {
+    path: PathBuf,
+    failed: bool,
+}
+
+impl Behind {
+    /// Path -> when it may be asked for again; `i64::MAX` while somebody does.
+    fn map() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<PathBuf, i64>> {
+        static MAP: std::sync::Mutex<std::collections::BTreeMap<PathBuf, i64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+        MAP.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn take(path: &Path) -> Option<Self> {
+        let mut m = Self::map();
+        let now = now();
+        m.retain(|_, t| *t > now);
+        if m.contains_key(path) {
+            return None;
+        }
+        m.insert(path.to_path_buf(), i64::MAX);
+        Some(Self { path: path.to_path_buf(), failed: false })
+    }
+}
+
+impl Drop for Behind {
+    fn drop(&mut self) {
+        let mut m = Self::map();
+        if self.failed {
+            m.insert(self.path.clone(), now() + RETRY_SECS);
+        } else {
+            m.remove(&self.path);
+        }
     }
 }
 
@@ -507,11 +606,24 @@ fn on_steam_too(id: &str) -> bool {
     matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox"))
 }
 
+/// Where Steam's answer about an app is kept, and its address.
+fn page_of(dir: &Path, appid: u32, lang: &str) -> (PathBuf, String) {
+    let sl = safe_lang(lang);
+    (dir.join(format!("{appid}-{sl}.json")), format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={sl}"))
+}
+
 /// Steam's own answer about an app, as the game page keeps it.
 pub(crate) fn steam_page(app: &AppHandle, appid: u32, lang: &str) -> Result<Value, String> {
-    let sl = safe_lang(lang);
-    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={sl}");
-    cached_json(cache_dir(app).ok_or("store unavailable")?.join(format!("{appid}-{sl}.json")), DETAILS_TTL, &url)
+    let (path, url) = page_of(&cache_dir(app).ok_or("store unavailable")?, appid, lang);
+    cached_json(path, DETAILS_TTL, &url)
+}
+
+/// Tells the open page that a newer answer than the one it shows is on disk.
+fn tell_updated(app: &AppHandle, id: &str, kind: &'static str) -> impl FnOnce() + Send + 'static {
+    let (app, id) = (app.clone(), id.to_string());
+    move || {
+        let _ = app.emit("details-updated", serde_json::json!({ "id": id, "kind": kind }));
+    }
 }
 
 fn game_title(app: &AppHandle, id: &str) -> Option<String> {
@@ -531,9 +643,9 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     }
     let dir = cache_dir(app).ok_or("store unavailable")?;
     if let Some(appid) = details_appid(app, id) {
-        let body = steam_page(app, appid, lang)?;
-        let d = parse_details(appid, &body);
-        if d.has_data {
+        let (path, url) = page_of(&dir, appid, lang);
+        let read = move |b: &Value| Some(parse_details(appid, b)).filter(|d| d.has_data);
+        if let Some(d) = shown_json(path, DETAILS_TTL, move || get_url(&url).map_err(|e| format!("{e:?}")), read, tell_updated(app, id, "details"))? {
             return Ok(d);
         }
     }
@@ -556,8 +668,9 @@ fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, St
     let dir = cache_dir(app).ok_or("store unavailable")?;
     let lang = safe_lang(lang);
     let url = format!("https://store.steampowered.com/appreviews/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary");
-    let body = cached_json(dir.join(format!("{appid}-reviews-{lang}.json")), REVIEWS_TTL, &url)?;
-    Ok(parse_reviews(&body))
+    let path = dir.join(format!("{appid}-reviews-{lang}.json"));
+    let read = |b: &Value| Some(parse_reviews(b)).filter(|r| r.has_data);
+    Ok(shown_json(path, REVIEWS_TTL, move || get_url(&url).map_err(|e| format!("{e:?}")), read, tell_updated(app, id, "reviews"))?.unwrap_or_default())
 }
 
 // ------------------------------------------------------------------ library genres (cached appdetails only)
@@ -600,6 +713,7 @@ struct Facts {
     online: bool,
     with: Option<With>,
     good: crate::goodfor::GoodFor,
+    platforms: Option<Platforms>,
 }
 
 type GenreMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Facts>)>;
@@ -653,7 +767,7 @@ fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     } else {
         has(&[1, 20, 36, 47, 49]).then_some(With::Online)
     };
-    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]), with, good: crate::goodfor::read(data, lang) })
+    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]), with, good: crate::goodfor::read(data, lang), platforms: parse_platforms(data) })
 }
 
 /// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
@@ -726,13 +840,13 @@ pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<Strin
         return None;
     }
     let url = format!("https://www.protondb.com/api/v1/reports/summaries/{appid}.json");
-    match HttpFetcher::new().map_err(hex_store::steamart::FetchError::Net).and_then(|f| f.get_url(&url)) {
+    match get_url(&url) {
         Ok(b) => {
             let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
             write_cache(&path, &v);
             parse_tier(&v)
         }
-        Err(hex_store::steamart::FetchError::NotFound) => {
+        Err(FetchError::NotFound) => {
             write_cache(&path, &serde_json::json!({}));
             None
         }
@@ -740,14 +854,11 @@ pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<Strin
     }
 }
 
-fn parse_platforms(body: &Value, appid: u32) -> Option<Platforms> {
-    let p = body.get(appid.to_string())?.get("data")?.get("platforms")?;
+fn parse_platforms(data: &Value) -> Option<Platforms> {
+    let p = data.get("platforms")?;
     let b = |k: &str| p.get(k).and_then(Value::as_bool).unwrap_or(false);
     Some(Platforms { windows: b("windows"), mac: b("mac"), linux: b("linux"), wine: None })
 }
-
-type PlatMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Platforms>)>;
-static PLAT_MEMO: std::sync::Mutex<Option<PlatMemo>> = std::sync::Mutex::new(None);
 
 /// Steam's kept answer about an app in any language and of any age, for what does not depend on the language.
 pub(crate) fn any_page(dir: &Path, appid: u32, lang: &str) -> Option<Value> {
@@ -759,29 +870,12 @@ pub(crate) fn warming() -> bool {
     WARMING.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-/// Platforms from an already cached `appdetails` answer (any age, any language), never from the network. Memoized like
-/// the genres.
+/// Platforms from an already cached `appdetails` answer (any age, any language), never from the network: from the
+/// same reading as the genres.
 pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Platforms> {
-    let path = [lang]
-        .into_iter()
-        .chain(hex_core::Lang::ALL.map(|l| l.steam()))
-        .collect::<Vec<_>>()
-        .iter()
-        .map(|l| dir.join(format!("{appid}-{l}.json")))
-        .find(|p| p.is_file())?;
-    let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())))?;
-    if let Ok(g) = PLAT_MEMO.lock() {
-        if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {
-            if *k == key {
-                return v.clone();
-            }
-        }
-    }
-    let v = read_cache(&path, 0, true).and_then(|b| parse_platforms(&b, appid));
-    if let Ok(mut g) = PLAT_MEMO.lock() {
-        g.get_or_insert_with(Default::default).insert(path, (key, v.clone()));
-    }
-    v
+    let kept = |l: &&str| dir.join(format!("{appid}-{l}.json")).is_file();
+    let lang = std::iter::once(lang).chain(hex_core::Lang::ALL.map(|l| l.steam())).find(kept)?;
+    cached_facts(dir, appid, lang)?.platforms
 }
 
 /// Platforms per game id, from the disk cache only. Games without a cache entry are absent.
@@ -809,6 +903,14 @@ static WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// Pause between two Steam requests while warming, and the most games one run fetches.
 const WARM_GAP: std::time::Duration = std::time::Duration::from_millis(1500);
 const WARM_MAX: usize = 200;
+/// Steam counts over five minutes; after so many rests it is left alone until the next start.
+const WARM_REST: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+const WARM_RESTS: u32 = 3;
+
+/// Steam says "too many requests".
+fn enough(e: &str) -> bool {
+    e.contains("http 429")
+}
 /// Cache files not touched for this long are deleted.
 const CACHE_KEEP_SECS: i64 = 60 * 24 * 3600;
 
@@ -835,7 +937,8 @@ fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
 }
 
 /// Fetches store data for library games that have none cached yet, in the background and slowly (Steam allows about
-/// 200 requests per 5 minutes). Stops at the first failure (offline) and emits `genres-updated` when new data is on disk.
+/// 200 requests per 5 minutes). Waits while a game runs, and for minutes when Steam has had enough; stops when that does not help
+/// (offline) and emits `genres-updated` when new data is on disk.
 /// Returns at once.
 #[tauri::command]
 pub fn warm_genres(app: AppHandle, lang: String) -> bool {
@@ -867,14 +970,27 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
         }
         todo.sort_by_key(|t| !t.1); // installed games first
         let mut got = 0;
-        for (appid, _, id) in todo.into_iter().take(WARM_MAX) {
+        let mut rests = WARM_RESTS;
+        'all: for (appid, _, id) in todo.into_iter().take(WARM_MAX) {
             if hidden_now(&id) {
                 continue;
             }
             let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}");
-            match cached_json(dir.join(format!("{appid}-{lang}.json")), DETAILS_TTL, &url) {
-                Ok(_) => got += 1,
-                Err(_) => break,
+            loop {
+                while app.state::<AppState>().launch.any_active() {
+                    std::thread::sleep(std::time::Duration::from_secs(15)); // none of them next to a running game
+                }
+                match cached_json(dir.join(format!("{appid}-{lang}.json")), DETAILS_TTL, &url) {
+                    Ok(_) => {
+                        got += 1;
+                        break;
+                    }
+                    Err(e) if rests > 0 && enough(&e) => {
+                        rests -= 1;
+                        std::thread::sleep(WARM_REST);
+                    }
+                    Err(_) => break 'all,
+                }
             }
             if got > 0 && got % 10 == 0 {
                 let _ = app.emit("genres-updated", got);
@@ -976,6 +1092,77 @@ mod tests {
         prune_cache(&d, &lib, now() + CACHE_KEEP_SECS + 3600);
         let left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(left, vec!["10-english.json".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A kept answer of yesterday is there at once; the newer one comes behind it, asked for once, and is told only when it reads differently.
+    #[test]
+    fn an_old_answer_is_shown_while_the_newer_one_is_on_its_way() {
+        use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+        use std::sync::{mpsc, Arc};
+        use std::time::{Duration, Instant};
+        let d = std::env::temp_dir().join(format!("hex-shown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let keep = |p: &Path, age: i64, text: &str| std::fs::write(p, json!({"fetchedAt": now() - age, "body": {"t": text}}).to_string()).unwrap();
+        let read = |b: &Value| b.get("t").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+        let settled = |p: &Path| {
+            let end = Instant::now() + Duration::from_secs(5);
+            while Behind::map().get(p) == Some(&i64::MAX) {
+                assert!(Instant::now() < end);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        let (asked, told) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
+        // the store answers when the sender says so
+        let ask = |p: &Path| {
+            let (tx, rx) = mpsc::channel::<Result<Vec<u8>, String>>();
+            let (a, t) = (asked.clone(), told.clone());
+            let get = move || {
+                a.fetch_add(1, SeqCst);
+                rx.recv().unwrap()
+            };
+            (tx, shown_json(p.to_path_buf(), 3600, get, read, move || _ = t.fetch_add(1, SeqCst)))
+        };
+        let body = |t: &str| Ok(json!({ "t": t }).to_string().into_bytes());
+
+        let p = d.join("1.json");
+        keep(&p, 25 * 3600, "old");
+        let t0 = Instant::now();
+        let ((tx, one), (_tx2, two)) = (ask(&p), ask(&p));
+        assert!(t0.elapsed() < Duration::from_millis(500));
+        assert_eq!((one.unwrap().as_deref(), two.unwrap().as_deref()), (Some("old"), Some("old")));
+        tx.send(body("new")).unwrap();
+        settled(&p);
+        assert_eq!((asked.load(SeqCst), told.load(SeqCst)), (1, 1), "one look for both");
+        assert_eq!(ask(&p).1.unwrap().as_deref(), Some("new"));
+        assert_eq!(asked.load(SeqCst), 1, "fresh by now");
+
+        // the same words, then nothing to say: nobody is told, and what was known stays
+        for text in ["old", ""] {
+            keep(&p, 25 * 3600, "old");
+            let (tx, r) = ask(&p);
+            assert_eq!(r.unwrap().as_deref(), Some("old"));
+            tx.send(body(text)).unwrap();
+            settled(&p);
+            assert_eq!(told.load(SeqCst), 1);
+            assert_eq!(read_cache(&p, 3600, false).and_then(|b| read(&b)).as_deref(), Some("old"));
+        }
+
+        // no answer: the store has its peace for a while
+        keep(&p, 25 * 3600, "old");
+        let n = asked.load(SeqCst);
+        let (tx, _) = ask(&p);
+        tx.send(Err("http 429".into())).unwrap();
+        settled(&p);
+        assert_eq!(ask(&p).1.unwrap().as_deref(), Some("old"));
+        assert_eq!(asked.load(SeqCst), n + 1);
+
+        // older than a month: the real one is waited for
+        let q = d.join("2.json");
+        keep(&q, 31 * 24 * 3600, "ancient");
+        let r = shown_json(q, 3600, move || Ok(json!({"t": "new"}).to_string().into_bytes()), read, || panic!("nobody shows the old one"));
+        assert_eq!(r.unwrap().as_deref(), Some("new"));
         let _ = std::fs::remove_dir_all(&d);
     }
 

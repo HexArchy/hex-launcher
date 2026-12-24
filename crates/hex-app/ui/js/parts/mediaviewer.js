@@ -1,15 +1,16 @@
 // Full-screen viewer of the gallery: pictures with zoom and pan, clips with play / pause and seeking.
 // (parts/viewer.js stays the player of store trailers: DASH, YouTube, volume.)
-// Left / Right always turn to the next file; Down goes to the controls, where the progress line seeks. A clip's decoder and
-// buffer are given back as soon as it is left.
+// Left / Right always turn to the next file, Back always leaves; Down goes to the buttons, and above them the progress line seeks. With keys the
+// buttons that only repeat a key are not there (css/media.css). A clip's decoder and buffer are given back as soon as it is left.
 import { isFinger } from '../touch.js';
 import { h, ico } from '../dom.js';
 import { imgUrl } from '../ipc.js';
 import { t } from '../i18n.js';
 import { unitPx } from '../scale.js';
-import { mediaMenu, whenText, gameTitle, setFav, startClip, canShow } from '../media.js';
+import { mediaMenu, madeText, gameTitle, setFav, reveal, startClip, canShow } from '../media.js';
 import { isChild } from '../state.js';
 import { isQuiet } from './quiet.js';
+import { isMenuOpen } from './menu.js';
 import { lightOf, brightness, CORS } from './art.js';
 import { TILE_W } from './mediagrid.js';
 
@@ -20,15 +21,15 @@ const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor
 let muted = false;
 
 /** `onClose(it)`: closed at this file (null: none is left); `onEdit()`: a favourite was changed; `onAdd(new, of)`: a piece of `of` was saved;
- *  `onHints()`: another page is on top, or gone again. */
+ *  `onHints()`: the keys do something else now. */
 export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   const stage = h('div', { class: 'mv-stage' });
   const title = h('b'), sub = h('span'), count = h('span', { class: 'mv-n' });
   const btn = (icon, key, run, cls = '') => h('button', { class: 'vbtn ringable ' + cls, type: 'button', tabindex: '-1', 'aria-label': t(key), onclick: run }, ico(icon));
-  const bPrev = btn('back', 'md.prev', () => step(-1)), bNext = btn('back', 'md.next', () => step(1), 'next');
+  const bPrev = btn('back', 'md.prev', () => step(-1), 'mouse'), bNext = btn('back', 'md.next', () => step(1), 'next mouse');
   const bPlay = btn('pause', 'det.pause', () => toggle()), bMute = btn('volume', 'det.unmute', () => { muted = !muted; if (video) video.muted = muted; paint(); });
   const bFav = btn('heart', 'md.fav', () => favour());
-  const bMore = btn('dots', 'hint.actions', () => more()), bClose = btn('close', 'det.close', () => close());
+  const bMore = btn('dots', 'hint.actions', () => more()), bClose = btn('close', 'det.close', () => close(), 'mouse');
   const fill = h('i', { class: 'vfill' }), time = h('span', { class: 'vtime' });
   const bSeek = h('button', { class: 'mv-seek ringable', type: 'button', tabindex: '-1', role: 'slider', 'aria-label': t('md.seek'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vtrack' }, fill));
   const all = [bSeek, bPrev, bPlay, bMute, bNext, bFav, bMore, bClose];
@@ -36,21 +37,21 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   const chrome = h('div', { class: 'mv-chrome' }, h('div', { class: 'mv-top' }, h('div', { class: 'mv-tx' }, title, sub), count), h('div', { class: 'mv-bottom' }, prog, h('div', { class: 'vbar' }, all.slice(1))));
   const el = h('div', { class: 'mv', hidden: true, role: 'dialog', 'aria-label': t('md.title') }, stage, chrome);
 
-  let list = [], idx = 0, dir = 1, video = null, playing = null, img = null, cur = null, idle = 0, ahead = null;   // cur: the focused control, null = the picture
+  let list = [], idx = 0, dir = 1, video = null, playing = null, img = null, cur = null, idle = 0, ahead = null, bShow = null;   // cur: the focused control, null = the picture; bShow: the one button of a file that cannot be shown
   let z = 1, x = 0, y = 0;
   let light = null, size = null;   // how light the picture is (parts/art.js lightOf) and its [width, height]
-  let trim = null, trimming = 0;   // the page that cuts a clip (parts/cliptrim.js); trimming: counts its openings
+  let trim = null, trimming = 0, only = false;   // the page that cuts a clip (parts/cliptrim.js); trimming: counts its openings; only: opened for it, from the menu of a tile
 
-  const buttons = () => all.filter((b) => !b.disabled && !b.hidden && (video || ![bSeek, bPlay, bMute].includes(b)));
-  const last = () => (bMore.hidden ? bFav : bMore);
-  function focus(b) { cur = b && buttons().includes(b) ? b : null; for (const n of all) n.classList.toggle('is-focus', n === cur); }
+  const buttons = () => all.filter((b) => !b.disabled && !b.hidden && !(b.classList.contains('mouse') && document.documentElement.classList.contains('kbd')) && (video || ![bSeek, bPlay, bMute].includes(b)));
+  const first = () => (video ? bPlay : bFav);
+  function focus(b) { cur = b && buttons().includes(b) ? b : null; for (const n of all) n.classList.toggle('is-focus', n === cur); if (bShow) bShow.classList.toggle('is-focus', !cur); onHints(); }
 
-  /** The controls fade away while nothing happens; not while one of them is focused or a clip is paused. */
+  /** The controls fade away while nothing happens; not while one of them is focused, a menu is open, a clip is paused or a file cannot be shown. */
   function wake() {
     if (el.classList.contains('idle')) { el.classList.remove('idle'); frame(); }
     clearTimeout(idle);
     if (trim) return;
-    idle = setTimeout(() => { if (!cur && !(video && video.paused)) el.classList.add('idle'); }, IDLE_MS);
+    idle = setTimeout(() => { if (isMenuOpen()) wake(); else if (!cur && !bShow && !(video && video.paused)) el.classList.add('idle'); }, IDLE_MS);
   }
 
   /** The edge under the texts is darkened only where the picture, as it lies in the window now, is bright. */
@@ -100,7 +101,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
 
   function free() {
     if (video) { const v = video; video = null; v.pause(); if (playing) playing.destroy(); playing = null; }
-    img = null; ahead = null; light = null;
+    img = null; ahead = null; light = null; bShow = null;
     stage.textContent = '';
   }
 
@@ -108,8 +109,11 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     free();
     edge();
     prog.hidden = bPlay.hidden = bMute.hidden = true;
-    stage.append(h('p', { class: 'mv-fail' }, t(key)));
-    if (cur) focus(last());
+    const it = list[idx];
+    if (!isChild()) bShow = h('button', { class: 'play empty-btn ringable', type: 'button', tabindex: '-1', onclick: () => reveal(it), onpointerdown: (e) => e.stopPropagation() }, t('md.reveal'));   // the stage would take the press for itself
+    stage.append(h('div', { class: 'mv-fail' }, h('p', null, t(key)), bShow));
+    focus(cur && first());
+    wake();
   }
 
   function show() {
@@ -119,7 +123,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     el.classList.remove('zoomed');
     const it = list[idx];
     title.textContent = gameTitle(it) || t('md.other');
-    sub.textContent = whenText(it.at);
+    sub.textContent = madeText(it);
     count.textContent = `${idx + 1} / ${list.length}`;
     bPrev.disabled = idx === 0; bNext.disabled = idx === list.length - 1;
     prog.hidden = bPlay.hidden = bMute.hidden = !it.clip;
@@ -129,11 +133,11 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
       v.muted = muted;
       const mine = (fn) => () => { if (video === v) fn(); };
       v.addEventListener('error', mine(() => broken('md.brokenVideo')));
-      for (const ev of ['play', 'pause', 'ended']) v.addEventListener(ev, mine(() => { paint(); wake(); }));
+      for (const ev of ['play', 'pause', 'ended']) v.addEventListener(ev, mine(() => { paint(); wake(); onHints(); }));
       for (const ev of ['timeupdate', 'loadedmetadata']) v.addEventListener(ev, mine(paintTime));
       for (const ev of ['loadeddata', 'timeupdate', 'seeked']) v.addEventListener(ev, mine(frame));
       stage.append(v);
-      startClip(v, it).then((p) => { if (video !== v) { p.destroy(); return; } playing = p; if (!isQuiet()) v.play().catch(() => {}); }, mine(() => broken('md.brokenVideo')));
+      startClip(v, it).then((p) => { if (video !== v) { p.destroy(); return; } playing = p; if (!isQuiet() && !only) v.play().catch(() => {}); }, mine(() => broken('md.brokenVideo')));
     } else if (!canShow(it)) broken('md.brokenHdr');
     else {
       // the small copy of the grid is there at once, the full picture takes its place when it is decoded
@@ -155,7 +159,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     bMore.hidden = isChild();   // nothing in it is a child's
     paint();
     paintFav();
-    if (was) focus(buttons().includes(was) ? was : last());
+    if (was) focus(buttons().includes(was) ? was : first());
     wake();
   }
 
@@ -168,7 +172,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     const mx = Math.max(0, (img.naturalWidth * k * z - innerWidth) / 2), my = Math.max(0, (img.naturalHeight * k * z - innerHeight) / 2);
     x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y));
     for (const m of stage.children) { m.classList.toggle('drag', !smooth); m.style.transform = zoomed() ? `translate(${x}px, ${y}px) scale(${z})` : ''; }
-    el.classList.toggle('zoomed', zoomed());
+    if (el.classList.contains('zoomed') !== zoomed()) { el.classList.toggle('zoomed', zoomed()); onHints(); }
     edge();
   }
   function zoomTo(n, cx = innerWidth / 2, cy = innerHeight / 2, smooth = true) {
@@ -184,20 +188,22 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   function toggle() { if (video) (video.paused ? video.play().catch(() => {}) : video.pause()); }
   function seekTo(s) { if (video && video.duration) { video.currentTime = Math.max(0, Math.min(video.duration - 0.05, s)); paintTime(); wake(); } }
   const seek = (d) => { if (video) seekTo(video.currentTime + d); };
-  function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; idx = n; dir = d; show(); }
+  function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; only = false; idx = n; dir = d; show(); }
   const step = (d) => go(idx + d, d);
-  function more() { if (bMore.hidden) return; if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true, trim: video ? cut : null }); }
+  function more() { if (bMore.hidden) return; if (video) video.pause(); const it = list[idx]; mediaMenu(bMore, it, { viewer: true, trim: video ? cut : null, still: () => !el.hidden && !trim && list[idx] === it }); }
 
   // ---- "Trim": a page of its own over the picture
   async function cut(info) {
     const it = list[idx], my = ++trimming;
     let m;
-    try { m = await import('./cliptrim.js'); } catch (e) { console.error(e); return; }
+    try { m = await import('./cliptrim.js'); } catch (e) { console.error(e); only = false; return; }
     if (my !== trimming || el.hidden || list[idx] !== it) return;
     free();   // one decoder for the clip, not two
     stage.inert = chrome.inert = true;
     trim = m.openTrim(el, it, info, { muted, onHints, onClose: (made) => {
       uncut();
+      if (only && !made) { close(); return; }   // back to the tile
+      only = false;
       if (made) {
         const at = list.indexOf(it), n = onAdd(made, it);
         if (list[at] === it) list = [...list.slice(0, at), n, ...list.slice(at)];   // shown at once, before the one it came from
@@ -256,6 +262,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   function command(cmd) {
     if (trim) { trim.command(cmd); return true; }
     wake();
+    if (cur && !buttons().includes(cur)) focus(null);   // a button of the mouse, gone with the first key
     const d = cmd === 'left' || cmd === 'up' ? -1 : 1;
     switch (cmd) {
       case 'left': case 'right': {
@@ -267,17 +274,17 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
         return true;
       }
       case 'up': case 'down':
-        // picture, then the progress line of a clip, then the buttons
+        // from the picture straight to the buttons; the progress line of a clip is above them
         if (zoomed()) { y -= d * innerHeight * 0.18; apply(); return true; }
-        if (d > 0) { if (!cur) focus(video ? bSeek : last()); else if (cur === bSeek) focus(bPlay); } else focus(cur && cur !== bSeek && video ? bSeek : null);
+        if (d > 0) { if (!cur || cur === bSeek) focus(first()); } else focus(cur && cur !== bSeek && video ? bSeek : null);
         return true;
       case 'pageLeft': if (video) seek(-SEEK * 2); else zoomTo(z / STEP_ZOOM); return true;
       case 'pageRight': if (video) seek(SEEK * 2); else zoomTo(z * STEP_ZOOM); return true;
       case 'first': go(0, 1); return true;
       case 'last': go(list.length - 1, -1); return true;
-      case 'accept': if (cur && cur !== bSeek) cur.click(); else if (video) toggle(); else zoomTo(zoomed() ? 1 : 2.5); return true;
+      case 'accept': if (cur && cur !== bSeek) cur.click(); else if (video) toggle(); else if (bShow) bShow.click(); else zoomTo(zoomed() ? 1 : 2.5); return true;
       case 'menu': more(); return true;
-      case 'back': if (zoomed()) zoomTo(1); else if (cur) focus(null); else close(); return true;
+      case 'back': if (zoomed()) zoomTo(1); else close(); return true;
       default: return true;
     }
   }
@@ -295,9 +302,16 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   return {
     el, command, close: () => close(), removed,
     isOpen: () => !el.hidden,
-    /** What confirm does with the picture itself: 'playPause', 'zoom' or nothing; and whether there is a menu. */
-    hints: () => (trim ? trim.hints() : null),
-    accepts: () => (video ? 'playPause' : img ? 'zoom' : null), hasMenu: () => !bMore.hidden,
-    open(items, i) { list = items; idx = Math.max(0, Math.min(items.length - 1, i)); dir = 1; el.hidden = false; focus(null); show(); },
+    /** What the keys do with what is marked now. */
+    hints() {
+      if (trim) return trim.hints();
+      const back = ['back', 'hint.back'], play = ['accept', video && video.paused ? 'tr.h.play' : 'hint.playPause'];
+      if (cur === bSeek) return [['sides', 'md.seek'], play, back];
+      if (cur) return [['accept', 'hint.select'], back];
+      if (zoomed()) return [['move', 'tr.h.move'], ['accept', 'hint.zoom'], back];
+      const accept = video ? play : img ? ['accept', 'hint.zoom'] : bShow ? ['accept', 'hint.select'] : null;
+      return [...(list.length > 1 ? [['sides', 'hint.flip']] : []), ...(accept ? [accept] : []), ...(bMore.hidden ? [] : [['menu', 'hint.actions']]), back];
+    },
+    open(items, i, info = null) { only = !!info; list = items; idx = Math.max(0, Math.min(items.length - 1, i)); dir = 1; el.hidden = false; focus(null); show(); if (info) cut(info); },
   };
 }
