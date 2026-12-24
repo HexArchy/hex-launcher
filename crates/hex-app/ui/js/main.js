@@ -141,7 +141,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('settings') || keys.has('offline')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('launcherSetup') || keys.has('settings') || keys.has('offline')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); setScreenEdges(state.settings.screenEdges); }
     if (keys.has('maximized')) renderWin();
   });

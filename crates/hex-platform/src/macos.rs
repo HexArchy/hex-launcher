@@ -61,6 +61,7 @@ pub fn parts() -> Parts {
         moonlight: Arc::new(MacMoonlight { home: home.clone() }),
         cloud_play: Arc::new(MacCloudPlay(home.clone())),
         bluetooth: Arc::new(MacBluetooth),
+        setups: Arc::new(crate::macos_setups::MacSetups),
         steam: Arc::new(crate::steam_macos::MacSteam),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
         tray: Support::Full,

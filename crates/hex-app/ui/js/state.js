@@ -20,7 +20,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
-    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, fullScreenOn: null, screenEdges: 0, idleShots: false, idleFavs: false, noticeOutside: true, notifyUpdates: false,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, fullScreenOn: null, screenEdges: 0, idleShots: false, idleFavs: false, noticeOutside: true, notifyUpdates: false, gogGalaxy: false,
     homeRows: [], homePins: [],
   },
   components: {},      // id -> ComponentInfo
@@ -113,6 +113,8 @@ export const state = {
   addonUpdates: { on: true, catalog: false, ready: [], trials: [] },   // addons_updates (js/addonupdates.js)
   addonDev: false,     // developer mode for addons (js/addondev.js)
   hexItch: [],         // ids of the itch.io games Hex installed itself (it can uninstall them)
+  launcherSetup: null, // launcher_setup_view: the setup of a missing launcher on its way (js/getlauncher.js)
+  launcherOffers: {},  // source -> launcher_setup_info, for the stores whose launcher is missing
   addonDownloads: [],  // downloads of addon stores, shaped like DownloadItem (js/addonstores.js)
   addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
   baseGames: [],       // the library as the backend sent it (built-in integrations)

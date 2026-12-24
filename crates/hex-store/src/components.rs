@@ -88,32 +88,83 @@ impl Downloader for HttpDownloader {
             .user_agent("HexLauncher/0.1 (component manager)")
             .build();
         let resp = agent.get(url).call().map_err(|e| e.to_string())?;
-        let total = resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok());
-        if total.is_some_and(|t| t > max) {
-            return Err("download is larger than allowed".into());
-        }
-        let mut r = resp.into_reader();
-        let mut f = std::fs::File::create(dest).map_err(|e| e.to_string())?;
-        let mut buf = vec![0u8; 64 * 1024];
-        let mut got = 0u64;
-        loop {
-            let n = r.read(&mut buf).map_err(|e| e.to_string())?;
-            if n == 0 {
-                break;
+        save(resp, dest, max, progress)
+    }
+}
+
+/// The same for a file whose content is not known in advance (its signature is checked afterwards): the address and every redirect
+/// must be https on one of these hosts.
+pub struct PinnedDownloader(pub &'static [&'static str]);
+
+impl Downloader for PinnedDownloader {
+    fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
+        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+        let agent = ureq::AgentBuilder::new()
+            .tls_connector(Arc::new(tls))
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(30))
+            .redirects(0)
+            .https_only(true)
+            .build();
+        let mut at = pinned(url, self.0)?;
+        for _ in 0..8 {
+            let resp = agent.get(&at).call().map_err(|e| e.to_string())?;
+            if !(300..400).contains(&resp.status()) {
+                return save(resp, dest, max, progress);
             }
-            got += n as u64;
-            if got > max {
-                return Err("download is larger than allowed".into());
-            }
-            f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-            if !progress(got, total) {
-                drop(f);
-                let _ = std::fs::remove_file(dest);
+            at = next_hop(&at, resp.header("Location").unwrap_or_default(), self.0)?;
+            if !progress(0, None) {
                 return Err(CANCELLED.into());
             }
         }
-        f.sync_all().map_err(|e| e.to_string())
+        Err("too many redirects".into())
     }
+}
+
+/// The address when it is https, without a user name or a port, on one of these hosts.
+fn pinned(url: &str, hosts: &[&str]) -> Result<String, String> {
+    let host = url.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or_default();
+    if hosts.iter().any(|h| host.eq_ignore_ascii_case(h)) {
+        Ok(url.to_string())
+    } else {
+        Err(format!("the download left its hosts ({host})"))
+    }
+}
+
+fn next_hop(from: &str, to: &str, hosts: &[&str]) -> Result<String, String> {
+    if to.starts_with('/') && !to.starts_with("//") {
+        let origin = from.split('/').take(3).collect::<Vec<_>>().join("/");
+        return pinned(&(origin + to), hosts);
+    }
+    pinned(to, hosts)
+}
+
+fn save(resp: ureq::Response, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
+    let total = resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok());
+    if total.is_some_and(|t| t > max) {
+        return Err("download is larger than allowed".into());
+    }
+    let mut r = resp.into_reader();
+    let mut f = std::fs::File::create(dest).map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut got = 0u64;
+    loop {
+        let n = r.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        got += n as u64;
+        if got > max {
+            return Err("download is larger than allowed".into());
+        }
+        f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+        if !progress(got, total) {
+            drop(f);
+            let _ = std::fs::remove_file(dest);
+            return Err(CANCELLED.into());
+        }
+    }
+    f.sync_all().map_err(|e| e.to_string())
 }
 
 #[derive(Default)]
@@ -412,6 +463,30 @@ pub fn safe_unzip(zip_path: &Path, out: &Path, max_total: u64, progress: &mut dy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pinned_download_never_leaves_its_hosts() {
+        let hosts = &["a.example", "cdn.example"];
+        assert!(pinned("https://a.example/x.exe", hosts).is_ok() && pinned("https://CDN.example?x", hosts).is_ok());
+        for bad in [
+            "http://a.example/x",
+            "https://a.example.evil/x",
+            "https://a.example@evil/x",
+            "https://evil/a.example",
+            "https://a.example:8443/x",
+            "https://a.example\\@evil/x",
+            "ftp://a.example/x",
+            "",
+        ] {
+            assert!(pinned(bad, hosts).is_err(), "{bad}");
+        }
+        let from = "https://a.example/get?x=/y";
+        assert_eq!(next_hop(from, "/files/1.exe", hosts).unwrap(), "https://a.example/files/1.exe");
+        assert_eq!(next_hop(from, "https://cdn.example/1.exe", hosts).unwrap(), "https://cdn.example/1.exe");
+        for bad in ["//evil/1.exe", "http://cdn.example/1.exe", "https://evil/1.exe", "1.exe", ""] {
+            assert!(next_hop(from, bad, hosts).is_err(), "{bad}");
+        }
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-test-comp-{}-{}", name, std::process::id()));

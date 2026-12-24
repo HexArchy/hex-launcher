@@ -104,6 +104,33 @@ fn store_windows(w: &dyn ClientWindows, s: Source, procs: &[ClientProc]) -> (Vec
     (w.windows(&pids).into_iter().filter_map(|x| Some((x, *roles.get(&x.pid)?))).collect(), up)
 }
 
+/// The store's windows the user can see now.
+pub(crate) fn open_windows(s: Source) -> Vec<u64> {
+    if off() {
+        return Vec::new();
+    }
+    store_windows(windows(), s, &windows().procs()).0.iter().filter(|(w, _)| !w.minimised).map(|(w, _)| w.id).collect()
+}
+
+/// Hex can see the stores' windows here.
+pub(crate) fn sees_windows() -> bool {
+    !off()
+}
+
+/// The user looks at a window of this store.
+pub(crate) fn in_front(s: Source) -> bool {
+    if off() {
+        return false;
+    }
+    let w = windows();
+    w.foreground().is_some_and(|f| f.id != 0 && who::roles(s, &w.procs()).contains_key(&f.pid))
+}
+
+/// The store downloads this game now.
+pub(crate) fn is_working(id: &str) -> bool {
+    with(|d| d.working.iter().any(|w| w == id))
+}
+
 /// Hex is about to ask this store for something. Call it before the command goes out: the windows open now are not questions.
 pub fn expect(app: &AppHandle, source: Source, game: Option<&str>, why: Why) {
     if off() {

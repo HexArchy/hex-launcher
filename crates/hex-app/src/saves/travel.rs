@@ -179,7 +179,8 @@ fn places(c: &Ctx, g: &GameCfg, wiki: Option<&crate::extras::Pcgw>, synced: &[Pa
     if !store_fits(&c.game.id) {
         return Err("store");
     }
-    match cloud(c, wiki) {
+    // Galaxy's cloud counts even when Hex starts GOG games directly: the user can still play from Galaxy, and two clouds undo each other
+    match cloud(c, wiki, true) {
         Some(v) if v.sure => return Err("cloud"),
         Some(_) => return Err("unknown"),
         None => {}
@@ -361,7 +362,7 @@ pub fn play_asked(app: &AppHandle, id: &str) -> CmdResult<()> {
         });
         return Err("Hex has a question about the saves of this game on its screen".into());
     }
-    crate::commands::play_impl(&app.state::<AppState>(), id)
+    crate::commands::play_impl(app, id)
 }
 
 #[tauri::command]
