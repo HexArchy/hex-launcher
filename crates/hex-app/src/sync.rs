@@ -88,6 +88,14 @@ fn load_config(root: &Path) -> Config {
     c
 }
 
+/// The key of the shared folder leaves the secret store of this PC (another folder is chosen, or the profile goes).
+pub(crate) fn forget_key(root: &Path) {
+    let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v);
+    if let Some(id) = c.and_then(|c| c.guard.id) {
+        synclock::keys().forget(&id);
+    }
+}
+
 fn save_config(root: &Path, c: &Config) -> CmdResult<()> {
     persist::write_json_atomic(&root.join(CONFIG), c).map_err(|e| e.to_string())
 }
@@ -403,7 +411,18 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
     devices.iter_mut().for_each(|x| x.at = x.at.min(now_ms / 1000));
     devices.sort_by_key(|x| (!x.here, -x.at));
     let others = others.into_values().map(|(_, o)| o).collect();
-    Ok(Report { changed, devices, waiting: files.waiting, away: files.away, newer: files.newer, fresh: files.fresh, open: files.open, others, rest, pictures_left })
+    Ok(Report {
+        changed,
+        devices,
+        waiting: files.waiting,
+        away: files.away,
+        newer: files.newer,
+        fresh: files.fresh,
+        open: files.open,
+        others,
+        rest,
+        pictures_left,
+    })
 }
 
 /// Whether the user would see a difference (the run counter alone is none).
@@ -662,9 +681,9 @@ fn look_and_read(folder: &Path, mine: &str, guard: &Guard, keys: &Keys, clouds: 
 fn weekly_backup(d: &Data) {
     let mut c = load_config(&d.root);
     let now = now_unix();
-    let Some(folder) = c.folder.clone().filter(|_| c.backups && (c.weekly_at + 7 * DAY <= now || c.weekly_at > now + DAY)) else { return };
-    let key = synclock::look(&folder, &c.guard, &synclock::keys(), crate::platform::get().clouds()).1;
-    let done = key.map_err(String::from).and_then(|key| backup::weekly(d, Place { folder, key }, &c.device));
+    let Some(place) = backup_place(&d.root).filter(|_| c.weekly_at + 7 * DAY <= now || c.weekly_at > now + DAY) else { return };
+    let place = within(READ_WAIT, place).and_then(Result::ok).ok_or_else(|| "noFolder".to_string());
+    let done = place.and_then(|p| backup::weekly(d, p, &c.device));
     if let Err(e) = &done {
         crate::diag::step(&format!("weekly backup: {e}"));
     }
@@ -825,6 +844,7 @@ fn turn_on(app: &AppHandle, folder: PathBuf) -> CmdResult<()> {
         backup::safety_backup(&Data::of(app)?).map_err(|_| "safety")?;
         let mut c = load_config(&root);
         if c.folder.as_ref() != Some(&folder) {
+            forget_key(&root);
             c.guard = Guard::default(); // the password belongs to the folder
         }
         (c.enabled, c.folder, c.safety_at) = (true, Some(folder), now_unix());
@@ -874,25 +894,29 @@ pub async fn sync_backups(app: AppHandle, on: bool) -> CmdResult<Status> {
     .await
 }
 
+/// Runs until everything of the other PCs is here: before the folder changes its state their files in it go.
+fn take_all_in(app: &AppHandle) -> CmdResult<()> {
+    for _ in 0..30 {
+        run(app)?;
+        if !MORE.load(Ordering::SeqCst) {
+            break;
+        }
+    }
+    let l = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+    if l.away + l.newer + l.fresh + l.pictures_left > 0 {
+        return Err("notYet".into());
+    }
+    Ok(())
+}
+
 /// Sets or changes the password of the folder. Where the old one is lost, the folder starts anew from what is on this PC.
 #[tauri::command]
 pub async fn sync_protect(app: AppHandle, password: String) -> CmdResult<Status> {
     blocking(move || {
-        // everything of the other PCs is taken in first: their open files go
-        let mut anew = false;
-        for _ in 0..30 {
-            match run(&app) {
-                Err(e) if [synclock::ASK, synclock::CHANGED].contains(&e.as_str()) => anew = true,
-                r => r?,
-            }
-            if anew || !MORE.load(Ordering::SeqCst) {
-                break;
-            }
-        }
-        let l = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
-        if !anew && l.away + l.newer + l.fresh + l.pictures_left > 0 {
-            return Err("notYet".into());
-        }
+        let anew = match take_all_in(&app) {
+            Err(e) if [synclock::ASK, synclock::CHANGED].contains(&e.as_str()) => true,
+            r => r.map(|()| false)?,
+        };
         change_guard(&app, move |folder, g, keys, clouds| synclock::protect(folder, g, &password, anew, keys, clouds))
     })
     .await
@@ -908,7 +932,7 @@ pub async fn sync_unlock(app: AppHandle, password: String) -> CmdResult<Status> 
 #[tauri::command]
 pub async fn sync_unprotect(app: AppHandle) -> CmdResult<Status> {
     blocking(move || {
-        let state = run(&app).err();
+        let state = take_all_in(&app).err();
         if state.as_deref().is_some_and(|e| e != synclock::GONE) {
             return Err(state.unwrap_or_default());
         }
@@ -1062,7 +1086,9 @@ mod tests {
             let key = files.key.clone();
             let r = run_once(&d, &mut self.c, files, now, &FixedClouds::default(), &|| Ok(()))?;
             let folder = self.c.folder.clone().unwrap();
-            if let Some((g, old_keys)) = synclock::clean(&folder, &self.c.guard, key.as_ref(), &self.c.device, r.pictures_left == 0, &self.keys(), &FixedClouds::default()) {
+            if let Some((g, old_keys)) =
+                synclock::clean(&folder, &self.c.guard, key.as_ref(), &self.c.device, r.pictures_left == 0, &self.keys(), &FixedClouds::default())
+            {
                 self.c.guard = g;
                 old_keys.iter().for_each(|id| self.keys().forget(id));
             }

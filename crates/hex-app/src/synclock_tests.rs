@@ -529,6 +529,11 @@ fn a_folder_full_of_false_locks_costs_little() {
 #[test]
 #[ignore = "only to measure"]
 fn measure() {
+    // what a password entry costs outside of the tests, see COST in synckey.rs
+    let (from, mut out) = (Instant::now(), [0u8; 64]);
+    let params = argon2::Params::new(128 * 1024, 4, 1, Some(64)).unwrap();
+    argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params).hash_password_into(b"x", &[1; 16], &mut out).unwrap();
+    println!("password: {:?}", from.elapsed());
     let t = Tmp::new("measure");
     let mut a = t.pc("a");
     let games = (0..3000).map(|i| hex_core::ScannedGame::new(hex_core::Source::Steam, i.to_string(), format!("Game number {i}"), true)).collect();

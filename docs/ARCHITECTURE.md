@@ -1082,6 +1082,7 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 
 - The folders on offer come from `platform::get().clouds()`, the cloud of the system first (iCloud Drive on a Mac, OneDrive on Windows; Linux has none of its own). Hex signs in nowhere: the cloud's own program moves the files.
 - What travels and what stays, for every kind of data: [SYNC.md](SYNC.md). A new one gets its line there.
+- With a password all files are sealed: `synckey.rs` has the key, the file format and the lock file, `synclock.rs` the states and the switch, [SYNC.md](SYNC.md#the-password-of-the-folder) the attack table. The paths below are the ones without a password.
 - `<chosen folder>/Hex Launcher/Sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
   are left out until the next run; conflicted copies merge without effect,
   also those in a doubled folder (`Hex Launcher 2`). A file that is still in the cloud (cloud-only on Windows, dataless or an `.icloud` stub on a Mac) is requested, counted as `away` and never read as empty. `syncfolder.rs` reads on a
@@ -1107,8 +1108,11 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 | `sync_enable` | `on` | the status |
 | `sync_now` | none | the status |
 | `sync_backups` | `on` | the status; keeps backups in the folder too |
+| `sync_protect` | `password` | the status; sets or changes the password of the folder. After `askPassword` / `passwordChanged` it starts the folder anew |
+| `sync_unlock` | `password` | the status; rejects with `wrongPassword` |
+| `sync_unprotect` | none | the status; takes the password off, after `passwordGone` it goes along with the PC that did |
 
-Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `full` (the disk of this PC), `failed`. Events: `sync-changed` (no payload): a run started or ended; `settings-changed` (`Settings`): a run brought settings of another PC.
+Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `full` (the disk of this PC), `failed`; about the password `askPassword`, `passwordChanged`, `passwordGone`, `lockWait`, `wrongPassword`, `weakPassword`, `notYet`. Events: `sync-changed` (no payload): a run started or ended; `sync-password` (once per start): the password is needed; `settings-changed` (`Settings`): a run brought settings of another PC.
 
 ## Playing from another PC
 

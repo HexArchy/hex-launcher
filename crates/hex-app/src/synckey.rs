@@ -26,8 +26,8 @@ pub const HEAD: usize = MAGIC.len() + 8 + NONCE + META + TAG;
 /// What sealing adds to a file.
 pub const EXTRA: usize = HEAD + NONCE + TAG;
 
-/// Argon2id: memory in KiB and passes. About a quarter of a second, once per password entry.
-const COST: (u32, u32) = if cfg!(test) { (64, 1) } else { (64 * 1024, 3) };
+/// Argon2id: memory in KiB and passes. About a fifth of a second on a desktop PC, once per password entry.
+const COST: (u32, u32) = if cfg!(test) { (64, 1) } else { (128 * 1024, 4) };
 /// What a lock file may ask for. Less than the lower end would make guessing cheap, more would eat the memory of this computer.
 const MEM: (u32, u32) = (if cfg!(test) { 64 } else { 19 * 1024 }, 256 * 1024);
 const PASSES: (u32, u32) = (1, 10);
@@ -275,7 +275,9 @@ impl LockFile {
         let mut o = Map::new();
         // an older Hex shows "a newer Hex" for a lock, and passes over the word that a lock is gone
         let kind = if self.open { "hex-sync-open" } else { "hex-sync" };
-        for (k, v) in [("kind", json!(kind)), ("version", json!(env!("CARGO_PKG_VERSION"))), ("format", json!(2)), ("minFormat", json!(2)), ("lock", json!(self))] {
+        for (k, v) in
+            [("kind", json!(kind)), ("version", json!(env!("CARGO_PKG_VERSION"))), ("format", json!(2)), ("minFormat", json!(2)), ("lock", json!(self))]
+        {
             o.insert(k.into(), v);
         }
         sealed::seal(o).ok()

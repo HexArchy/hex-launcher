@@ -314,6 +314,9 @@ pub fn unprotect(folder: &Path, g: &Guard, state: Option<&str>, keys: &Keys, clo
         id.iter().for_each(|i| keys.forget(i));
         return Ok(g);
     }
+    if g.sweep.is_some() {
+        return Err("notYet"); // setting it is not through
+    }
     let key = id.and_then(|i| keys.get(&i)).ok_or(ASK)?;
     g.sweep = Some(Sweep { from: file, backups: backups_now(folder, Some(&key), clouds)?, anew: false });
     Ok(g)
@@ -325,7 +328,15 @@ fn starts_with_id(n: &str) -> bool {
 
 /// After a run that wrote everything of this computer: what may not stay in the folder goes. `pictures` = all pictures are written.
 /// When all is done the new guard comes back, to be saved, and then the keys to [`Keys::forget`].
-pub fn clean(folder: &Path, g: &Guard, key: Option<&Key>, device: &str, pictures: bool, keys: &Keys, clouds: &dyn CloudFolders) -> Option<(Guard, Vec<String>)> {
+pub fn clean(
+    folder: &Path,
+    g: &Guard,
+    key: Option<&Key>,
+    device: &str,
+    pictures: bool,
+    keys: &Keys,
+    clouds: &dyn CloudFolders,
+) -> Option<(Guard, Vec<String>)> {
     let id_of = |e: &Entry| (!e.away).then(|| read_head(&e.path, 16)).flatten().and_then(|b| synckey::key_id(&b));
     let retired = |e: &Entry| synckey::is_sealed_name(&e.name) && id_of(e).is_some_and(|i| g.is_retired(&i));
     let from = g.sweep.as_ref().and_then(|s| s.from.as_ref()).and_then(|f| Some((f, keys.get(&f.id)?)));

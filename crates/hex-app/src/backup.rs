@@ -518,7 +518,8 @@ fn entry(name: String, path: &Path, shared: bool) -> Option<BackupEntry> {
 
 /// All of them, newest first.
 fn list_in(dir: &Path) -> Vec<BackupEntry> {
-    let mut v: Vec<BackupEntry> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| entry(e.file_name().to_string_lossy().into_owned(), &e.path(), false)).collect();
+    let mut v: Vec<BackupEntry> =
+        std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| entry(e.file_name().to_string_lossy().into_owned(), &e.path(), false)).collect();
     newest(&mut v);
     v
 }
