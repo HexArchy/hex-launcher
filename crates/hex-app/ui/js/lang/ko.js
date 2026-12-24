@@ -2644,6 +2644,7 @@ export const texts = {
   'mg.optsHint': '인수, 게임 파일, 바로 가기',
   'mg.optsOwn': '직접 설정함',
   'lf.more': '필터 더 보기',
+  'sv.all': '모든 백업',
   'set.d.clear': '캐시 지우기',
   'set.d.clearHint': '나중에 다시 받습니다. 찜 목록과 직접 추가한 이미지는 유지됩니다',
   'set.d.cStore': '스토어',

@@ -2641,6 +2641,7 @@ ui:mg.opts 5dfe53
 ui:mg.optsHint 43b8b2 pl=d79f00 tr=d79f00 uk=d79f00
 ui:mg.optsOwn 982fd5
 ui:lf.more b1ab49
+ui:sv.all 0c025c
 ui:set.d.clear 883bc1
 ui:set.d.clearHint f38e4d
 ui:set.d.cStore ee7da9

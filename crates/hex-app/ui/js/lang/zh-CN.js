@@ -2644,6 +2644,7 @@ export const texts = {
   'mg.optsHint': '参数、游戏文件、快捷方式',
   'mg.optsOwn': '自定',
   'lf.more': '更多筛选',
+  'sv.all': '所有备份',
   'set.d.clear': '清除缓存',
   'set.d.clearHint': '之后会重新获取。愿望单和你自己的图片会保留',
   'set.d.cStore': '商店',

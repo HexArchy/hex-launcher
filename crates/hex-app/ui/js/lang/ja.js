@@ -2644,6 +2644,7 @@ export const texts = {
   'mg.optsHint': '引数、ゲームのファイル、ショートカット',
   'mg.optsOwn': 'カスタム',
   'lf.more': 'その他のフィルター',
+  'sv.all': 'すべてのバックアップ',
   'set.d.clear': 'キャッシュを消去',
   'set.d.clearHint': 'あとで再取得します。ウィッシュリストと自分の画像は残ります',
   'set.d.cStore': 'ストア',
