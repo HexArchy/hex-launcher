@@ -10,7 +10,7 @@ import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
-import { askFit, updateFact } from '../downloads.js';
+import { askFit, updateFact, failedInstall, describe, openDownloads } from '../downloads.js';
 import { dateText } from '../parts/priceline.js';
 import { trophiesOf, pinsOf, pinnedOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
@@ -52,8 +52,11 @@ export function mountPage(root) {
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
   const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
-  // too little room for the install: says so before the button is pressed
-  const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => openStorage() });
+  // an install that went wrong, until it is tried again; or too little room for one: says so before the button is pressed
+  const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => {
+    const g = gameById(state.pageId), d = g && failedInstall(g);
+    if (d && d.issue !== 'noSpace') openDownloads(d.id); else openStorage(null, null, { drive: d && d.drive });
+  } });
   const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start) + ', ' + fmtDur(s.secs); }), nline = note.el;
   // only while there is no network, and only when the game is known to be played over the internet alone
   const oline = h('p', { class: 'ptro poff', hidden: true }, t('off.needs'));
@@ -105,15 +108,17 @@ export function mountPage(root) {
 
   // a game that is not installed shows the store's size from its system requirements, marked approximate
   const storeSize = new Map();   // id -> bytes | null
-  let roomFor = null;
+  let roomFor = null, lack = null;
+  function showRoom(g) {
+    const bad = failedInstall(g), text = bad ? describe(bad) : lack ? shortageText(lack) : '';
+    showLine(rline, !!text);
+    if (text && rline.textContent !== text) rline.replaceChildren(h('b', null, text));
+  }
   function fillRoom(g) {
-    if (roomFor !== g.id) showLine(rline, false);
+    if (roomFor !== g.id) lack = null;
     roomFor = g.id;
-    checkRoom(g, storeSize.get(g.id)).then((lack) => {
-      if (roomFor !== g.id) return;
-      showLine(rline, !!lack);
-      if (lack) rline.replaceChildren(h('b', null, shortageText(lack)));
-    });
+    showRoom(g);
+    checkRoom(g, storeSize.get(g.id)).then((r) => { if (roomFor === g.id) { lack = r; showRoom(g); } });
   }
   function fillSize(g) {
     fillRoom(g);
@@ -260,7 +265,7 @@ export function mountPage(root) {
   subscribe((keys) => {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
-    if ((keys.has('downloads') || keys.has('addonDownloads') || keys.has('launcherSetup')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); if (cg.installed) fillSize(cg); } }
+    if ((keys.has('downloads') || keys.has('addonDownloads') || keys.has('launcherSetup')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); if (cg.installed) fillSize(cg); else showRoom(cg); } }
     if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { note.fill(cg); fillUpdated(cg); } }   // back from "Manage game", where the note can change, or from its pictures
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('offline') || keys.has('goodFor')) { const cg = gameById(state.pageId); if (cg) fillOffline(cg); }
