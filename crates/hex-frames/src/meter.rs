@@ -1,6 +1,6 @@
 //! The numbers out of a stream of frames of one game, without keeping the frames.
 
-use crate::{BACK, GAP, LONGER, MS, ONE, SEC, WARM};
+use crate::{word, Live, BACK, ENOUGH_SECS, GAP, LONGER, MS, ONE, SEC, SHARE_AFTER, WARM};
 use std::collections::VecDeque;
 
 /// Fewer frames than this in the last second have no usual length.
@@ -86,6 +86,11 @@ impl Recent {
     }
     fn median(&self) -> Option<u64> {
         (self.sorted.len() >= USUAL).then(|| self.sorted[self.sorted.len() / 2])
+    }
+    /// Frames a second, over what is kept.
+    fn pace(&self) -> Option<f64> {
+        let ((first, dt), (last, _)) = (*self.order.front()?, *self.order.back()?);
+        (self.order.len() >= USUAL).then(|| self.order.len() as f64 * SEC as f64 / (last + dt - first) as f64)
     }
     fn clear(&mut self) {
         self.order.clear();
@@ -208,6 +213,18 @@ impl Meter {
         }
         self.n.stutters += c.stutters;
         self.n.lost += sum;
+    }
+
+    /// None: no frames right now, or half of them are drawn in between by the graphics card.
+    pub fn live(&self) -> Option<Live> {
+        let (n, fps) = (&self.n, self.recent.pace().filter(|_| self.last.is_some())?);
+        if n.paired * 2 > n.frames.max(1) {
+            return None;
+        }
+        // stutters that may still turn out to be a new scene are not told yet
+        let lost = (n.counted >= SHARE_AFTER).then(|| (n.lost as f64 / n.counted as f64).min(1.0));
+        let all = n.frames as f64 * SEC as f64 / n.counted.max(1) as f64;
+        Some(Live { fps, lost, word: lost.filter(|_| n.counted >= ENOUGH_SECS * SEC).map(|l| word(all, l)) })
     }
 
     pub fn finish(mut self) -> Numbers {

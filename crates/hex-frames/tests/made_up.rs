@@ -53,6 +53,29 @@ fn a_steady_game_is_smooth_at_any_pace() {
 }
 
 #[test]
+fn while_it_runs_the_numbers_come_one_after_the_other() {
+    let mut g = Game::new();
+    assert_eq!(g.m.live(), None);
+    g.play(10.0, 20);
+    let l = g.m.live().unwrap();
+    assert!(near(l.fps, 100.0, 1.0) && l.lost.is_none() && l.word.is_none(), "{l:?}");
+    g.play(10.0, 60);
+    let l = g.m.live().unwrap();
+    assert!(near(l.lost.unwrap(), 0.0, 1e-9) && l.word.is_none(), "{l:?}");
+    g.play(20.0, 600);
+    let l = g.m.live().unwrap();
+    assert!(near(l.fps, 50.0, 1.0), "of the last second, not of all: {l:?}");
+    assert_eq!(l.word, Some(Word::Smooth));
+    for _ in 0..60 {
+        g.play(10.0, 5);
+        g.frame(400.0);
+    }
+    let l = g.m.live().unwrap();
+    let end = Summary::of(&g.m.finish());
+    assert_eq!((l.word, near(l.lost.unwrap() * 100.0, end.lost * 100.0, 0.6)), (end.word, true), "{l:?} {end:?}");
+}
+
+#[test]
 fn stutters_are_counted_and_their_time_is_summed() {
     let mut g = Game::new();
     g.play(10.0, 40);

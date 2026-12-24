@@ -74,6 +74,29 @@ pub enum Why {
     Failed,
 }
 
+/// While the game still runs, for a counter beside it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Live {
+    /// Of the last second that is known.
+    pub fps: f64,
+    /// Share of the counted time that went into stutters; not before there is [`SHARE_AFTER`] of it.
+    pub lost: Option<f64>,
+    /// Not before there is as much as a [`Summary`] asks for.
+    pub word: Option<Word>,
+}
+
+/// The first stutter after a second of play is no "8 %".
+const SHARE_AFTER: u64 = 30 * SEC;
+
+fn word(fps: f64, lost: f64) -> Word {
+    match lost {
+        l if l > SOMETIMES => Word::Often,
+        l if l >= SMOOTH => Word::Sometimes,
+        _ if fps < SLOW_FPS => Word::Slow,
+        _ => Word::Smooth,
+    }
+}
+
 /// One time of playing, in a few numbers.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -107,12 +130,6 @@ impl Summary {
         }
         let (counted, frames) = (n.counted as f64, n.frames as f64);
         let (fps, lost) = (frames * SEC as f64 / counted, (n.lost as f64 / counted).min(1.0));
-        let word = match lost {
-            l if l > SOMETIMES => Word::Often,
-            l if l >= SMOOTH => Word::Sometimes,
-            _ if fps < SLOW_FPS => Word::Slow,
-            _ => Word::Smooth,
-        };
-        Summary { secs, word: Some(word), why: None, fps: Some(fps), low: Some(SEC as f64 / n.slowest.max(1) as f64), stutters: n.stutters, lost }
+        Summary { secs, word: Some(word(fps, lost)), why: None, fps: Some(fps), low: Some(SEC as f64 / n.slowest.max(1) as f64), stutters: n.stutters, lost }
     }
 }
