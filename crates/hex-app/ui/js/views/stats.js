@@ -157,9 +157,9 @@ export function mountStats(root) {
   function openGame(row) {
     const g = gameOf(row);
     if (!g) { toast(t('hist.gone')); return; }
-    const cur = games[fi - segs.length];
-    pageFromOverlay(g.id, { page, month, fi, day, jump, row: cur && cur.row });
+    pageFromOverlay(g.id, here());
   }
+  const here = () => { const cur = games[fi - segs.length]; return { page, month, fi, day, jump, row: cur && cur.row }; };
 
   // ---- pieces
   const stand = (el) => { fi = segs.length + games.findIndex((x) => x.el === el); paint(); };
@@ -399,7 +399,7 @@ export function mountStats(root) {
     root.hidden = !on;
     if (on) {
       const was = takeOverlayAt();   // back from a game: the same section, month and row
-      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = keptOf(month || thisMonth()).take(); hist = keptHist.take(); histOld = !!hist; far = false; histFailed = false; moved = false;
+      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = keptOf(month || thisMonth()).take(); hist = keptHist.take(); histOld = !!hist; far = false; histFailed = false; moved = !!was;
       day = was ? was.day : null; jump = was ? was.jump : null; at = was && page === 'history' ? was.row || null : null; start = null; stepped = !!was;
       if (page === 'history') {
         fi = 1;
@@ -430,6 +430,7 @@ export function mountStats(root) {
 
   const isPick = (i) => segs[i] && segs[i].el.classList.contains('stt-pick');
   return {
+    here: () => !story && here(),
     command(cmd) {
       if (story) return story.command(cmd);
       into = false;
@@ -465,7 +466,7 @@ export function mountStats(root) {
         case 'accept': { const x = [...segs, ...games][fi]; if (segs[fi] && segs[fi].el.classList.contains('active')) down(1); else if (x) x.run(); return true; }   // the open section: into it
         case 'menu': { const x = [...segs, ...games][fi]; if (x && x.menu) x.menu(); return true; }
         case 'undo': undoLast(); return true;
-        case 'back': case 'settings': leave(); return true;
+        case 'back': leave(); return true;
         default: return true;
       }
     },

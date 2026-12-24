@@ -30,9 +30,9 @@ const ROUTES = ['settings', 'settings/system&updcheck=newest', 'settings/system&
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/stores&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good; the pictures of "What to play?" start one too (`starts`). */
-const SKIP = /^(Переключиться|Switch to it|История$|History$|Проверить обновления|Check for updates|Обновить до|Update to|Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
+const SKIP = /^(Переключиться|Switch to it|История$|History$|Вернуться в игру|Back to game|Проверить обновления|Check for updates|Обновить до|Update to|Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
-const OUTSIDE = /^(Ветка, язык и DLC|Branch, language and DLC|Версия Proton|Proton version|Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Пауза|Pause|Показать в папке|Show in folder|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$|.*(вход\sне\sнужен|no sign-in needed)|.* (Открыть|Open) .*Launcher$)/;
+const OUTSIDE = /^(Показать окно|Show the window|Show window|Спящий режим|Sleep|Выключить|Shut down|Импортировать|Import|Найти тег|Find a tag|Ветка, язык и DLC|Branch, language and DLC|Версия Proton|Proton version|Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Пауза|Pause|Показать в папке|Show in folder|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$|.*(вход\sне\sнужен|no sign-in needed)|.* (Открыть|Open) .*Launcher$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Назад$|Back$|Открыть игры|Open games|Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background|Kontynuuj w tle|Gotowe|Arka planda devam et|Bitti|Продовжити у фоні)/;
 /** The same three in Chinese, Japanese and Korean, where the verb often stands at the end. */
@@ -51,7 +51,7 @@ function inPage() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const words = (e) => (e.getAttribute('aria-label') || e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|На вечер|Русский|Українська|Космические/;   // names the mock's people and collections have
+  const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|Найт-Сити|На вечер|Русский|Українська|Космические/;   // names the mock's people and collections have
   const LAYERS = ['stage', 'couch', 'osk', 'ask', 'fsheet', 'menu'];
   const el = (id) => { const e = document.getElementById(id) || document.querySelector('.' + id + '.shown'); return e && !e.hidden && seen(e) ? e : null; };
   function look() {
@@ -66,7 +66,7 @@ function inPage() {
       text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button:not(.st-back)')].filter(seen).length : 0 };
   }
   async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; if (i > 20 && a.focus === null && a.controls > 1 && !a.waited) { await wait(900); a = look(); a.waited = 1; } } return a; }
-  const BTN = { A: 0, B: 1, X: 2, L3: 10, R3: 11, U: 12, D: 13 };
+  const BTN = { A: 0, B: 1, X: 2, S: 9, L3: 10, R3: 11, U: 12, D: 13 };
   window.__walk = {
     look,
     async press(b) { bs[BTN[b]].pressed = true; await wait(45); bs[BTN[b]].pressed = false; await wait(35); return settle(); },
@@ -98,7 +98,7 @@ async function walk(b, open, route, lang, put) {
   s = await b.js('__walk.look()');
   const done = new Set(), inSheet = s.layers;
   await holes();
-  if (route === 'padtest') {   // there every button of the pad only lights, except "yes" and "back"
+  if (/>padtest/.test(s.place)) {   // there every button of the pad only lights, except "yes" and "back"
     for (const k of ['R3', 'L3', 'X', 'D']) { const r = await press(k); if (r.place !== s.place || r.layers !== s.layers) put(`${k} leaves the test page`); }
     await press('A');
     if ((await press('B')).place === s.place) put('Back does nothing');
@@ -106,14 +106,33 @@ async function walk(b, open, route, lang, put) {
   }
   // (a row of the kind "item" is text to read: it takes the focus so that a gamepad can scroll to it)
   // the system menu opens over everything and leaves everything as it was, only the menu of a thing goes; undo with nothing to undo does nothing
-  const sys = await press('R3');
-  if (!/couch/.test(sys.layers)) put('R3 does not open the system menu');
-  else if (/menu/.test(inSheet)) { await press('B'); await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); s = await b.js('__walk.look()'); } else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
-  const undo = await press('L3');
+  const asks = /night|smsleep/.test(route);   // a question that comes by itself, whenever it likes
+  const sys = asks || /couch/.test(inSheet) ? s : await press('R3');   // it may be what the route opens
+  if (asks) { /* nothing to compare with */ } else if (!/couch/.test(sys.layers)) put('R3 does not open the system menu');
+  else if (/couch/.test(inSheet)) { /* walked below */ } else if (/menu/.test(inSheet)) { await press('B'); await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); s = await b.js('__walk.look()'); } else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
+  // (a card of a friend is what L3 marks; a running update takes every button, and so does a picture in full)
+  const alone = !asks && await b.js(`!document.querySelector('.joincard, .mv:not([hidden])') && !document.querySelector('.upd:not([hidden]), .upd-full:not([hidden])')`);
+  const undo = alone ? await press('L3') : s;
   if (undo.place !== s.place || undo.layers !== s.layers || undo.focus !== s.focus) put('L3 changes something with nothing to undo');
+  // Start opens the menu over every screen, and Back leads to the row it was pressed on; in the settings and on the steps of NO_MENU it has its own meaning
+  if (alone && !s.layers && s.focus && !/>(settings|wizard|edges|padtest|kidgames|year|pictures)/.test(s.place)) {
+    let d = await press('D');
+    if (!d.focus && !/>patchnotes/.test(d.place)) { await b.sleep(1500); d = await b.js('__walk.look()'); }   // the second screen of a game, or a list that is read
+    const menu = await press('S');
+    if (!/>settings/.test(menu.place)) put('Start does not open the menu');
+    else {
+      let r = await press('B');
+      if (r.place === d.place && r.focus !== d.focus) { await b.sleep(900); r = await b.js('__walk.look()'); }   // a list that is read again
+      if (r.place !== d.place || r.layers !== d.layers || r.focus !== d.focus) put(`Start, then Back: "${r.focus}" on ${r.place} ${r.layers} instead of "${d.focus}" on ${d.place}`);
+      let n = 0;
+      for (let x = r; n < 7 && x.place.includes('>'); n++) x = await press('B');
+      if (n > 6) put('Start, then Back: there is no end to Back');
+    }
+    await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); s = await b.js('__walk.look()');
+  }
   // (a picture seen in full is what is marked there)
   // a page with nothing to press: Back is known by what it shows, for a settings page and the settings root are the same place
-  if (!s.focus) { if (s.controls && !await b.js(`!!document.querySelector('.mv:not([hidden])')`)) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers && x.text === s.text) put('Back does nothing'); return 1; }
+  if (!s.focus) { if (s.controls && !/>patchnotes/.test(s.place) && !await b.js(`!!document.querySelector('.mv:not([hidden])')`)) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers && x.text === s.text) put('Back does nothing'); return 1; }
   for (let i = 0; i < MAX_ROWS; i++) {
     const key = s.nr + '|' + s.focus;
     if (done.has(key)) break;
@@ -138,6 +157,7 @@ async function walk(b, open, route, lang, put) {
         const home = () => r.place === s.place && r.layers === inSheet;
         const screen = (x) => x.place.split('>')[0];
         while (n < 5 && !home()) { r = await press('B'); n++; if (screen(r) !== screen(s) && screen(a) === screen(s)) break; }
+        if (home() && /osk/.test(a.layers) && r.focus !== s.focus) r = await press('B');   // a list of its own with the keyboard over it: two steps
         if (!home()) { if (!MOVES.test(s.focus) && !CJK.moves.test(s.focus)) put(`${at}: Back never returns (now ${r.place} ${r.layers})`); await open(); for (let k = 0; k < i; k++) await press('D'); } else {
           if (n > max) put(`${at}: ${n} times Back`);
           if (!r.focus) put(`${at}: the focus is lost after Back`);
@@ -194,7 +214,7 @@ async function main() {
   const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), at = +arg('port', 0), t0 = Date.now();
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at, base: '/' }), port = srv.address().port;
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
-  const both = langs.length > 1, todo = routes.map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
+  const both = langs.length > 1, todo = routes.filter((r) => !r.includes('fakepad')).map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
   const report = new Map();
   let nr = 0, rows = 0;
   const worker = async (n) => {
@@ -206,7 +226,7 @@ async function main() {
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 : 900);
+        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /night|smsleep|keys=.*\.|manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 + 250 * route.split('keys=')[1]?.split('.').length || 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }

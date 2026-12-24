@@ -863,11 +863,11 @@ pub async fn sync_status(app: AppHandle) -> CmdResult<Status> {
 
 /// Chooses the folder: one of the suggestions, or (without `path`) the system dialog with `title`. Turns sync on and runs it.
 #[tauri::command]
-pub async fn sync_choose(app: AppHandle, path: Option<String>, title: String) -> CmdResult<Status> {
+pub async fn sync_choose(app: AppHandle, path: Option<String>, title: String, own: bool) -> CmdResult<Status> {
     blocking(move || {
         let folder = match path {
             Some(p) => crate::platform::get().clouds().find().into_iter().map(|c| c.path).find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,
-            None => match crate::dialogs::pick_folder(&app, &title) {
+            None => match crate::dialogs::pick_folder(&app, &title, own) {
                 Some(p) => p,
                 None => return status(&app),
             },

@@ -28,24 +28,20 @@ fn has_dialog() -> bool {
     platform::get().dialogs().support().is_usable()
 }
 
-/// `None`: cancelled. Without a dialog of the system the page asks.
-pub fn pick_folder(app: &AppHandle, title: &str) -> Option<PathBuf> {
-    if !has_dialog() {
+/// `None`: cancelled. Without a dialog of the system the page asks, and so it does for a choice made with a controller (`own`), which
+/// cannot work the system's.
+pub fn pick_folder(app: &AppHandle, title: &str, own: bool) -> Option<PathBuf> {
+    if own || !has_dialog() {
         return ask_page(app, title, None);
     }
     with_window(app, |w| answer(platform::get().dialogs().pick_folder(w, title)))
 }
 
-pub fn pick_file(app: &AppHandle, title: &str, filter: &str, files: Files) -> Option<PathBuf> {
-    if !has_dialog() {
+pub fn pick_file(app: &AppHandle, title: &str, filter: &str, files: Files, own: bool) -> Option<PathBuf> {
+    if own || !has_dialog() {
         return ask_page(app, title, Some(files));
     }
     with_window(app, |w| answer(platform::get().dialogs().pick_file(w, title, filter, files)))
-}
-
-/// Hex's own list although the system may have a dialog: whoever holds a controller cannot work the system's. `files`: `None` for a folder.
-pub fn pick_with_pad(app: &AppHandle, title: &str, files: Option<Files>) -> Option<PathBuf> {
-    ask_page(app, title, files)
 }
 
 pub fn can_copy() -> bool {
@@ -59,7 +55,7 @@ pub fn copy_file(app: &AppHandle, path: &Path, picture: &dyn Fn() -> Option<Pict
 // ---- a choice in the page -------------------------------------------------------------------------------------------------------------
 //
 // Where the system has no dialog (Steam Deck's Game Mode, a desktop without portals), the page shows a list of folders that works with a
-// controller alone, and so it does for a choice made with a controller (`pick_with_pad`). The callers above do not notice: they wait for
+// controller alone, and so it does for a choice made with a controller (`own`). The callers above do not notice: they wait for
 // the answer as they wait for a dialog. The page may look at folders only while such a question is open.
 
 const EVENT_PICK: &str = "pick-path";

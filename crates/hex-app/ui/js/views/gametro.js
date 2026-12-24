@@ -2,9 +2,9 @@
 // Opened from the game page and from the trophies overview. LB / RB switch the category. Every row shows all there is to know; only one that
 // is still to earn opens something, its menu (pin, search for help).
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, isChild } from '../state.js';
+import { state, set, subscribe, isChild, backFromMenu } from '../state.js';
 import { t, locale } from '../i18n.js';
-import { TIERS, pinsOf, pinnedOf, togglePinned, cup, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf, forgetTrophies, dayOf } from '../trophies.js';
+import { TIERS, pinsOf, pinnedOf, togglePinned, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf, forgetTrophies, dayOf } from '../trophies.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
 import { openTrophyHelp } from '../gamehelp.js';
@@ -122,7 +122,7 @@ export function mountGameTrophies(root) {
     const b = h('button', { class: 'gtro-r ringable' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), type: 'button', 'data-kind': opens ? null : 'item', 'aria-description': x.unlocked ? null : t('tro.locked') },
       trophyIcon(x),
       h('span', { class: 'gtro-rb' }, h('b', null, trophyName(x)), desc ? h('span', { class: 'gtro-d' }, desc) : null,
-        h('span', { class: 'gtro-m' }, h('span', { class: 'trar' }, x.graded ? cup(x.tier) : null, h('em', null, rarityText(x))), sub ? h('span', { class: 'gtro-at' }, sub) : null)));
+        h('span', { class: 'gtro-m' }, h('span', { class: 'trar' }, h('em', null, rarityText(x))), sub ? h('span', { class: 'gtro-at' }, sub) : null)));
     if (!opens) return rowReg(b, null);
     const pin = { label: t(pinned ? 'tro.unpin' : 'tro.pin'), run: () => togglePin(x) };
     const run = () => openTrophyHelp(ctx.id, x, b, { pin, web: known && !isChild() });   // a child has no way to the open web
@@ -170,7 +170,8 @@ export function mountGameTrophies(root) {
   subscribe((keys) => {
     if (keys.has('overlay')) {
       const on = state.overlay === 'gametro';
-      if (on && prev !== 'gametro') {
+      if (on && data && backFromMenu()) { root.hidden = false; render(); requestAnimationFrame(() => root.classList.add('shown')); }   // the same place
+      else if (on && prev !== 'gametro') {
         root.hidden = false;
         cat = 'all'; sort = 'default'; zone = 'list'; ti = 0; ri = 0; places = {}; scroller.scrollTop = 0;
         load();
@@ -224,7 +225,7 @@ export function mountGameTrophies(root) {
           if (x && x.run) x.run();
           return true;
         }
-        case 'back': case 'settings': leave(); return true;
+        case 'back': leave(); return true;
         default: return true;
       }
     },

@@ -5,13 +5,13 @@ import { h, ico, enter } from '../dom.js';
 import { api, onDetailsUpdated } from '../ipc.js';
 import { t, lang, steamLang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
-import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
+import { priceLine, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 import { state, subscribe, gameById, isChild, feature } from '../state.js';
 import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
 import { openMedia, mediaCard, isClip, onMediaGone } from '../media.js';
-import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
+import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, dayOf, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
@@ -345,7 +345,9 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   function fillRan(r) {
     const s = by.ran;
     clearSec(s);
-    if (r) rowOf(s, cardsOf(r).map(([label, value, wide]) => fact(label, value, wide ? 'wide' : '')), t('ran.title'));
+    if (!r) return;
+    rowOf(s, cardsOf(r).map(([label, value, wide]) => fact(label, value, wide ? 'wide' : '')), t('ran.title'));
+    if (r.word) s.el.append(h('p', { class: 'ranhow' }, t('ran.howText')));
   }
   /** Opened from a line on the page ("how it ran", "will it run"): its cards are there at once and keep the focus while the rest comes in above them. */
   function show(key, r) {
@@ -429,10 +431,10 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   // a hidden one that is still locked is blurred
   function trophyCard(x) {
     const secret = x.hidden && !x.unlocked;
-    const sub = x.unlocked ? (x.at ? t('tro.at', { date: dateText(x.at) }) : '') : t('tro.locked');
+    const sub = x.unlocked ? (x.at ? t('tro.at', { date: dayOf(x.at) }) : '') : t('tro.locked');
     return card('pfact trophy' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), trophyIcon(x),
       h('span', { class: 'tbody' }, h('b', { class: 'pfv' }, trophyName(x)), secret ? h('span', { class: 'pfl' }, t('tro.hiddenHint')) : (x.desc ? h('span', { class: 'pfl' }, x.desc) : null),
-        h('span', { class: 'pfl trar' }, x.graded ? cup(x.tier) : null, h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null));
+        h('span', { class: 'pfl trar' }, h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null));
   }
   function fillTrophies(g) {
     keepOwn('tro', g);
@@ -440,7 +442,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     clearSec(s);
     if (!g || !g.total) return;
     const bar = h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(g.unlocked ? 3 : 0, g.percent)}%` }));
-    const sum = card('pfact tsum' + (g.platinum ? ' plat' : ''), g.platinum ? platinumBadge() : h('span', { class: 'tsum-top' }, cup('common', 'big'), h('b', { class: 'pfv' }, lineText(g))),
+    const sum = card('pfact tsum' + (g.platinum ? ' plat' : ''), g.platinum ? platinumBadge() : h('b', { class: 'pfv' }, lineText(g)),
       g.platinum ? h('span', { class: 'pfl' }, t('tro.summary', { u: g.unlocked, n: g.total })) : null, bar);   // the line on top has the numbers already
     const row = prow();
     const gid = cur && cur.id;

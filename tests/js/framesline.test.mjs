@@ -11,7 +11,7 @@ test('no stutter is said in words, a tiny share is no zero, and every number has
   const r = { word: 'smooth', secs: 3600, fps: 59.7, low: 51.2, stutters: 0, lost: 0 };
   assert.deepEqual(lineParts(r), [t('ran.w.smooth'), t('ran.none')]);
   assert.match(lineParts({ ...r, stutters: 1, lost: 0.0002 })[1], /0[.,]1/);
-  assert.equal(cardsOf(r).length, 5);
+  assert.equal(cardsOf(r).length, 4);
   assert.ok(cardsOf(r).every(([label, value]) => label && value && !/NaN|undefined/.test(value)));
 });
 

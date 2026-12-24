@@ -182,6 +182,7 @@ export function mountArrange(root) {
   });
 
   return {
+    here: () => !moving && {},
     command(cmd) {
       if (moving) {
         const step = { up: (i) => i - 1, down: (i) => i + 1, first: () => 0, last: () => 1e3, pageLeft: (i) => i - 5, pageRight: (i) => i + 5 }[cmd];
@@ -192,7 +193,7 @@ export function mountArrange(root) {
       follow = null;
       if (cmd === 'menu') { startMove((rl.current() || {}).key); return true; }
       if (rl.current() && rl.command(cmd)) { paintPreview(); return true; }   // with no pins and no rows there is nothing to focus
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'back') leave();
       return true;
     },
   };

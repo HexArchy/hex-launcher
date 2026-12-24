@@ -278,7 +278,8 @@ export function mountSearch(root) {
     if (back && back.gone && !state.overlay && state.screen === back.screen && state.pageId === back.pageId) { set({ overlay: 'search', overlayAt: back.at }); return; }
     root.hidden = !on;
     const at = on && takeOverlayAt();
-    if (at && at.paste) { requestAnimationFrame(() => root.classList.add('shown')); pasteKey(); }   // "Redeem a game key" of a store page
+    if (at && at.keep && !at.id) { requestAnimationFrame(() => root.classList.add('shown')); input.value = at.q; run(); input.focus(); }   // back in the field
+    else if (at && at.paste) { requestAnimationFrame(() => root.classList.add('shown')); pasteKey(); }   // "Redeem a game key" of a store page
     else if (at) {   // back from a found game: the same results, the focus on that game
       requestAnimationFrame(() => root.classList.add('shown'));
       input.value = at.q; run();
@@ -293,6 +294,7 @@ export function mountSearch(root) {
   });
 
   return {
+    here: () => ({ q: input.value, id: document.activeElement === input ? null : (flat()[fi] || {}).id }),
     /** Open with an initial character (typing anywhere). Open already: more keys came while this file was loading. */
     open(text = '') { if (state.overlay === 'search') text = input.value + text; set({ overlay: 'search' }); if (text) { input.value = text; run(); } },
     command(cmd) {

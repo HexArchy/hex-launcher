@@ -28,7 +28,7 @@ export function lazyView(key, name, load, mount, { early = false } = {}) {
   };
   // about the wheel and swipes: a page that is still loading has nothing to move
   const now = (method) => (...args) => !!view && view[method](...args);
-  return { cycle: later('cycle'), wheel: now('wheel'), atTop: now('atTop'), atBottom: now('atBottom'), inDetails: now('inDetails'), leaveInfo: now('leaveInfo'), prepare: now('prepare'), open: (...args) => get().then(() => view && view.open(...args)), command: later('command'), cycleSub: later('cycleSub'), ready: () => (view || !open() ? null : get()) };
+  return { cycle: later('cycle'), wheel: now('wheel'), atTop: now('atTop'), atBottom: now('atBottom'), inDetails: now('inDetails'), leaveInfo: now('leaveInfo'), here: () => !!view && (view.here ? view.here() : {}), prepare: now('prepare'), open: (...args) => get().then(() => view && view.open(...args)), command: later('command'), cycleSub: later('cycleSub'), ready: () => (view || !open() ? null : get()) };
 }
 
 /** Runs `fn` once the first picture is on the screen. A hidden window draws no frames, hence the timer. */

@@ -2,7 +2,7 @@
 import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
-import { state, set, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
+import { state, set, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, blurMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
@@ -26,6 +26,8 @@ import { goToNext, canGoNext } from './undo.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
+/** Steps of their own, which Start does not leave for the menu. */
+const NO_MENU = ['settings', 'wizard', 'edges', 'padtest', 'kidgames'];
 /** Something lies over the screen or the overlay and has the keys. */
 const layerOpen = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isPinOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen();
 
@@ -149,6 +151,10 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isPromptOpen()) return promptCommand(cmd);
     if (cmd === 'filters' && canGoNext()) return goToNext();
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
+    if (cmd === 'settings' && state.overlay && !NO_MENU.includes(state.overlay)) {   // the menu, and Back from it is here again
+      const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
+      if (at) { settingsFrom('menu', null, { ...at, keep: true, line: row && row.dataset.key }); return true; }   // false: a picture is open, something is being moved
+    }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
     if (state.overlay === 'stats') return v.stats.command(cmd);
@@ -462,7 +468,7 @@ function mountGamepad(dispatch, root, stick) {
   // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
   function fire(cmd) {
     lastPadAt = performance.now();
-    if (idleInput(cmd === 'accept')) return false;
+    if (idleInput()) return false;
     if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
     try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }

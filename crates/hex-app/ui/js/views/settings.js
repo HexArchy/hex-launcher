@@ -136,13 +136,18 @@ export function mountSettings(root) {
     if (topKey[top]) rl.focusKey(topKey[top]);
   }
   const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
+  const outAgain = () => {
+    const { overlay, at } = cameFrom;
+    set({ overlay, overlayAt: at });
+    if (at && at.keep) setTimeout(() => { if (state.overlayAt === at) state.overlayAt = null; }, 0);   // a screen that needs none of it
+  };
   const goBack = () => {
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
       const { below, before } = cameFrom;
       cameFrom = before; page = below.page; rl.fi = 0; render(true); rl.focusKey(below.key);
       return;
     }
-    if (cameFrom && page === cameFrom.page) { set({ overlay: cameFrom.overlay, overlayAt: cameFrom.at }); return; }
+    if (cameFrom && (page ? page === cameFrom.page : TOPS.includes(cameFrom.page))) { outAgain(); return; }
     if (!page) { set({ overlay: null }); return; }
     if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); return; }
     if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); return; }
@@ -429,15 +434,17 @@ export function mountSettings(root) {
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
   }
 
+  let before = null;   // the overlay that was open last
   subscribe((keys) => {
     if (keys.has('overlay')) {
-      const on = state.overlay === 'settings';
+      const on = state.overlay === 'settings', last = before;
+      before = state.overlay;
       root.hidden = !on;
       if (on) {
         const at = takeOverlayAt();   // back from the screen a row opened: the same page and row
         const { page: want, key: row } = at ? arrive(at.page, at.key) : arrive(state.settingsPage); state.settingsPage = null;
         fresh.clear();
-        cameFrom = !at ? null : at.out ? { page: want, ...at.out } : at.from ? { page: want, overlay: 'search', at: at.from } : cameFrom;   // `at` without them: back from a screen of this page
+        cameFrom = !at ? null : at.out ? { page: want, ...at.out } : at.from ? { page: want, overlay: 'search', at: at.from } : cameFrom && cameFrom.overlay === last ? null : cameFrom;   // `at` without them: back from a screen of this page. Left by its own Back it is no way to go again: the two would lead to each other for ever
         rl.reset(); lost.clear(); parts.clear(); if (!isChild()) loadAccounts(); read('profiles');
         const known = !!pages[split(want)[0]], way = known ? [want] : ['menu'];   // every page on the way there: Back walks the same way out
         while (parentOf(way[0])) way.unshift(parentOf(way[0]));
@@ -457,7 +464,7 @@ export function mountSettings(root) {
       if (rl.command(cmd)) return true;
       if ((cmd === 'prevTab' || cmd === 'nextTab') && !page) { const to = beside(TOPS, top, cmd === 'nextTab' ? 1 : -1); if (to) showTop(to); return true; }
       if (cmd === 'back') goBack();
-      else if (cmd === 'settings') set({ overlay: null });
+      else if (cmd === 'settings') { if (!page && cameFrom) outAgain(); else set({ overlay: null }); }   // Start again: where it was pressed first
       return true;
     },
   };

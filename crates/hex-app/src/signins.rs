@@ -309,13 +309,13 @@ pub async fn signin_share_enable(app: AppHandle, on: bool) -> CmdResult<Status> 
 
 /// Chooses the folder: a suggestion, or (without `path`) the system dialog with `title`.
 #[tauri::command]
-pub async fn signin_share_folder(app: AppHandle, path: Option<String>, title: String) -> CmdResult<Status> {
+pub async fn signin_share_folder(app: AppHandle, path: Option<String>, title: String, own: bool) -> CmdResult<Status> {
     sync::blocking(move || {
         let root = sync::root_of(&app)?;
         let known = || sync::offers(crate::platform::get().clouds()).into_iter().map(|o| o.folder.path).chain(sync::folder_of(&root));
         let dir = match path {
             Some(p) => known().find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,
-            None => match pick_folder(&app, &title) {
+            None => match pick_folder(&app, &title, own) {
                 Some(p) => crate::syncfolder::base_of(&p),
                 None => return status(&app),
             },

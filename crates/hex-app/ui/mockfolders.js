@@ -61,7 +61,7 @@ export function makeFolderCommands({ games, emit, library, NOW }) {
     addons_pick: async ({ folder, title, own }) => (own || H.includes('deck') ? ask(title, folder) : folder ? 'D:\\Tools' : 'C:\\Users\\User\\Downloads\\quotes.hexaddon'),
     folder_list: async () => structuredClone(folders),
     folder_forget: async ({ path }) => { folders = folders.filter((f) => f.path !== path); },
-    folder_pick: async ({ title }) => (H.includes('deck') ? ask(title, true) : 'D:\\Games'),
+    folder_pick: async ({ title, own }) => (own || H.includes('deck') ? ask(title, true) : 'D:\\Games'),
     folder_scan_start: async ({ path }) => {
       if (folders.some((f) => f.path === path && f.missing)) throw 'missing';
       job = { ...idle(), phase: 'scan', root: path };

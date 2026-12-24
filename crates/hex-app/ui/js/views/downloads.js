@@ -95,7 +95,7 @@ export function mountDownloads(root) {
 
   return {
     command(cmd) {
-      if (cmd === 'back' || cmd === 'settings' || (cmd === 'accept' && !rl.current() && !empty.btn)) { leave(); return true; }
+      if (cmd === 'back' || (cmd === 'accept' && !rl.current() && !empty.btn)) { leave(); return true; }
       if (empty.command(cmd)) return true;
       const r = rl.current();
       if (!rl.command(cmd) && cmd === 'menu' && r && r.opens) r.run();

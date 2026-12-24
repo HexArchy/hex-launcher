@@ -150,13 +150,11 @@ export function mountGameScreen(root) {
   function render(animate = false) {
     const g = gameById(state.manageId);
     if (!g) return;
-    const cur = rl.current();
     sub.textContent = g.title;
     const none = nothing();
     empty.show(none);
     if (none) return;
     rl.render(rows(), { scope: g.id, animate });
-    if (cur && rl.fi) rl.focusKey(cur.key);
   }
 
   subscribe((keys) => {
@@ -173,7 +171,7 @@ export function mountGameScreen(root) {
   return {
     command(cmd) {
       if (empty.command(cmd) || rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'back') leave();
       return true;
     },
   };

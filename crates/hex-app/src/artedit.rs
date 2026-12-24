@@ -41,8 +41,8 @@ pub fn set_user_title(app: AppHandle, id: String, title: Option<String>) -> CmdR
 
 /// Opens the system dialog and uses the picked picture; false when the user cancels.
 #[tauri::command]
-pub async fn pick_user_art(app: AppHandle, id: String, kind: EditField, title: String, filter: String) -> CmdResult<bool> {
-    let Some(file) = pick_file(&app, title, filter, Files::Pictures).await? else { return Ok(false) };
+pub async fn pick_user_art(app: AppHandle, id: String, kind: EditField, title: String, filter: String, own: bool) -> CmdResult<bool> {
+    let Some(file) = pick_file(&app, title, filter, Files::Pictures, own).await? else { return Ok(false) };
     blocking(move || use_file(&app, &id, kind, Path::new(&file))).await?;
     Ok(true)
 }

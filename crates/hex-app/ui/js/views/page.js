@@ -211,7 +211,7 @@ export function mountPage(root) {
       tline.replaceChildren();
       showLine(tline, !!r && !!r.total);
       if (tline.hidden) return;
-      tline.append(cup(r.platinum ? 'platinum' : 'common', 'big'), h('b', null, lineText(r)),
+      tline.append(cup(r.platinum ? 'platinum' : 'none', 'big'), h('b', null, lineText(r)),
         h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(r.unlocked ? 3 : 0, r.percent)}%` })), ...(r.platinum ? [h('em', null, t('tro.platinum'))] : []));
       const next = pinnedOf(r, pins).find((x) => x.name);   // a secret one is not named
       if (next) tline.append(h('span', { class: 'ptro-next' }, t('tro.next', { n: next.name })));

@@ -159,7 +159,7 @@ export function mountCopies(root) {
   return {
     command(cmd) {
       if (empty.command(cmd) || rl.command(cmd)) return true;
-      if (cmd === 'undo') { if (state.undo) undoLast(); } else if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'undo') { if (state.undo) undoLast(); } else if (cmd === 'back') leave();
       return true;
     },
   };

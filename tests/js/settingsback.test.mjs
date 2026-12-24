@@ -67,3 +67,31 @@ test('the same page opened from the menu goes back to the menu, also after the b
   await back();
   assert.ok(isMenu());
 });
+
+test('Start over a screen: the menu, and Back or Start again is that screen as it was left', async () => {
+  const at = { keep: true, line: 'x' };
+  for (const [way, leave] of [['back', 'back'], ['start', 'settings']]) {
+    set({ overlay: 'manage' }); await wait(5);
+    settingsFrom('menu', null, at); await wait(120);
+    assert.ok(isMenu(), way);
+    let got = null;
+    const stop = (await import(ui + 'js/state.js')).subscribe((k) => { if (k.has('overlay') && state.overlay === 'manage') got = state.overlayAt; });
+    view.command(leave); await wait(20);
+    stop();
+    assert.equal(state.overlay, 'manage', way);
+    assert.equal(got, at);
+    assert.equal(state.overlayAt, null, 'nothing is left for the next screen');
+  }
+});
+
+test('Start over a screen: from the other tab Back leads there too, and two screens never lead to each other for ever', async () => {
+  set({ overlay: 'downloads' }); await wait(5);
+  settingsFrom('menu', null, {}); await wait(120);
+  view.command('nextTab'); await wait(20);
+  await back();
+  assert.equal(state.overlay, 'downloads');
+  // its own Back leads to the settings: from there Back does not lead to it again
+  set({ overlay: 'settings', overlayAt: { page: 'menu', key: null } }); await wait(120);
+  await back();
+  assert.equal(state.overlay, null);
+});
