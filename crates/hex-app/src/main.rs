@@ -53,6 +53,7 @@ mod profiles;
 mod prompts;
 mod proton;
 mod pulse;
+mod redeem;
 mod riotinfo;
 mod saves;
 mod scrub;
@@ -643,6 +644,7 @@ fn main() {
             shop::shop_get_settings,
             shop::shop_set_settings,
             shop::shop_open_external,
+            redeem::redeem_open,
             shop::shop_mark_seen,
             shop::shop_catalog,
             shop::shop_catalog_meta,
