@@ -4,6 +4,7 @@ use image::{imageops::FilterType, ImageReader};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -165,17 +166,26 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
     drop(img);
     let alpha = small.color().has_alpha();
     let dest = dir.join(format!("{key}.{}", if alpha { "png" } else { "jpg" }));
-    let tmp = dir.join(format!("{key}.tmp"));
-    {
-        let f = io::BufWriter::new(fs::File::create(&tmp)?);
+    // a name of its own: two makers of one copy must not write into each other's file
+    static MAKERS: AtomicU64 = AtomicU64::new(0);
+    let tmp = dir.join(format!("{key}.{}-{}.tmp", std::process::id(), MAKERS.fetch_add(1, Ordering::Relaxed)));
+    let written = (|| {
+        let mut f = io::BufWriter::new(fs::File::create(&tmp)?);
+        let bad = |e: image::ImageError| io::Error::other(e.to_string());
         if alpha {
-            small.write_to(&mut { f }, image::ImageFormat::Png).map_err(|e| io::Error::other(e.to_string()))?;
+            small.write_to(&mut f, image::ImageFormat::Png).map_err(bad)?;
         } else {
-            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, 88);
-            enc.encode_image(&small.to_rgb8()).map_err(|e| io::Error::other(e.to_string()))?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, 88).encode_image(&small.to_rgb8()).map_err(bad)?;
         }
+        io::Write::flush(&mut f)?;
+        drop(f);
+        fs::rename(&tmp, &dest)
+    })();
+    if let Err(e) = written {
+        let _ = fs::remove_file(&tmp);
+        // the other maker was first and its copy is being read
+        return if dest.is_file() { Ok(Some(dest)) } else { Err(e) };
     }
-    fs::rename(&tmp, &dest)?;
     Ok(Some(dest))
 }
 
@@ -477,6 +487,28 @@ mod tests {
         assert!(thumbnail(&d.join("x.jpg"), 256, &out).unwrap().is_none());
         prune_thumbs(&out, 1);
         assert!(fs::read_dir(&out).unwrap().count() <= 1);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_makers_of_one_copy_leave_one_whole_file() {
+        let d = tmp("twice");
+        let (src, out) = (d.join("a.jpg"), d.join("thumbs"));
+        image::RgbImage::from_fn(900, 1350, |x, y| image::Rgb([(x % 251) as u8, (y % 241) as u8, 90])).save(&src).unwrap();
+        for _ in 0..4 {
+            let _ = fs::remove_dir_all(&out);
+            let gate = std::sync::Barrier::new(4);
+            std::thread::scope(|s| {
+                for _ in 0..4 {
+                    s.spawn(|| {
+                        gate.wait();
+                        let p = thumbnail(&src, 256, &out).unwrap().expect("a copy");
+                        assert_eq!(decode(&p).expect("whole").width(), 256);
+                    });
+                }
+            });
+            assert_eq!(fs::read_dir(&out).unwrap().count(), 1, "nothing half made is left");
+        }
         let _ = fs::remove_dir_all(&d);
     }
 }
