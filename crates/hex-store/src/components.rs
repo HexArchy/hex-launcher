@@ -123,7 +123,7 @@ impl Downloader for PinnedDownloader {
 
 /// The address when it is https, without a user name or a port, on one of these hosts.
 fn pinned(url: &str, hosts: &[&str]) -> Result<String, String> {
-    let host = url.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#', '\\']).next()).unwrap_or_default();
+    let host = url.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or_default();
     if hosts.iter().any(|h| host.eq_ignore_ascii_case(h)) {
         Ok(url.to_string())
     } else {

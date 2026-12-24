@@ -194,6 +194,10 @@ impl DownloadService {
         let mut g = self.wake.1.wait_timeout_while(g, d, |woken| !*woken).unwrap_or_else(PoisonError::into_inner).0;
         *g = false;
     }
+    /// Ends the pause before the next look at the stores.
+    pub fn look_soon(&self) {
+        self.wake();
+    }
     fn wake(&self) {
         *self.wake.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
         self.wake.1.notify_all();

@@ -348,6 +348,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     },
     shop_get_settings: async () => shown(),
     shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase(), sources: { ...(s.sources || settings.sources) } }); delete settings.active; changed('home'); return shown(); },
+    redeem_open: async ({ source }) => { console.info('[mock] a place for keys', source); },
     shop_open_external: async ({ url }) => { console.info('[mock] open external', url); },
     shop_mark_seen: async () => { badge = false; },
   };

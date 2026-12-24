@@ -215,6 +215,7 @@ mod tests {
         "shop_get_settings",
         "shop_set_settings",
         "shop_open_external",
+        "redeem_open",
         "shop_mark_seen",
         "shop_catalog",
         "shop_catalog_meta",

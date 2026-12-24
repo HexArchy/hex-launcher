@@ -187,6 +187,7 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 
 | command | args | returns |
 |---|---|---|
+| `redeem_open` (`src/redeem.rs`) | `{source}` | opens the place where this store takes a game key. The key is never an argument: `ui/js/redeem.js` puts it in the clipboard |
 | `shop_front` | `{lang}` | `{topSellers, newReleases, comingSoon, genres, updatedAt, offline}` |
 | `shop_catalog` | `{query: CatalogQuery}` | `{items, nextStart, hasMore, total, offline, stale}` |
 | `shop_catalog_meta` | `{lang}` | `{genres, tags, currency, priceSteps, offline}` |
@@ -515,6 +516,12 @@ Pre-launchers (`Pre`): a game's own launcher window with a Play button (known ex
 ### Questions of the stores (`hex-app/src/prompts/`, `ui/js/prompts.js`, `ui/js/parts/prompt.js`)
 
 A store's agreement, install dialog, sign-in or component installer opens in a window of the store, which could stay behind the full-screen window. `prompts::expect(app, source, game, why)` is called right before Hex asks a store for something: windows open at that moment are not questions. A thread then looks every 0.3 s (2 s while a download only runs, 10 s while a game runs). A new window of the client or of an installer it started (path and parent process, `who.rs`; never a title) is raised once, or the client's main window when no new one comes in 2.5 s; when it closes Hex waits 0.7 s for a second question and returns to the front. Nothing is raised while a game runs or the user is in another program: then a notification, the tray and the download list say it. `watch.rs` is the pure decision logic. Kinds: `agreement install uninstall signIn cloud launchChoice arguments installer admin window silent`; `canShow` is false for a permission prompt that is already on top. On the launch screen `LaunchEyes` reads Steam's `logs/console_log.txt` ("waiting for user response to ShowEula") and lifts that window. While the system's permission prompt is up nothing is raised and our window is not topmost.
+
+**Coming back by itself.** After "install" and "verify" Hex returns as soon as the store was seen to begin: the game turns busy in `downloads_view` (Steam's check from `content_log.txt`) and was not busy when the question was asked. Until then the downloads are looked at every 2 s. A store that shows nothing of it (EA, Ubisoft, GOG) keeps its window until the user leaves it.
+
+**The first start of the day** (`src/wakeup.rs`). When Steam or the Riot Client is not running, `play` starts it in its own tray mode (`-silent`, `--launch-background-mode`) and sends the start when it is up and signed in, or after 20 s in any case. `stage{wake, reason: <store>}` puts "Waking up Steam" on the launch screen; leaving that screen meanwhile ends the launch (`play` answers `cancelled`). Not for a Steam without a remembered account, nor in Game Mode. Epic is not woken: its program ends the hidden start for a link.
+
+**After a game** (`Why::After`, `prompts/after.rs`, called by `stage.rs` after `back (exit)`). For ten seconds, when the main window of the game's own store takes the front and that window was known while the game ran, Hex comes forward once. Not after any key, mouse or pad input since the game closed (or where the system cannot tell), not while another game runs or starts, not during a permission prompt, not while the desktop is streamed, not over a window that is new: that one may ask about cloud saves and is treated as a question. The activation is of Hex's own window (`set_focus`): it shares no input queue and waits for no other program. The client is never closed, minimised or moved.
 
 An open question blocks Pause of that store, because pausing closes the client. The user answers, never Hex: no window is read, typed into, moved or closed, and clicked only by the pad in the user's hand (next paragraph). The one question shown inside Hex is the licence of an itch.io game, because butler hands over its whole text and takes the answer. The windows come from `hex_platform::ClientWindows`; `Support::Partial` means "minimised" is not exact, so only windows with a new id count there; unsupported (Wayland, Game Mode) follows nothing.
 

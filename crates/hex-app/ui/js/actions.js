@@ -205,6 +205,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
     if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id); leaveStage('cancel'); return; }
     untrackLaunch(id);
     const r = { ...state.running }; delete r[id]; set({ running: r });
+    if (e === 'cancelled') return;   // the launch screen was left while the store's client was still starting (wakeup.rs)
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     if (e && e.said) { toast(e.said, 6000); return; }
