@@ -287,7 +287,7 @@ is absent only means fewer sources. The text of the interface lives in `ui/js/` 
 | field | default | meaning |
 |---|---|---|
 | `setupDone` | false | the first-run wizard was completed or skipped. THE flag the brief calls "onboarded" (JSON key `onboarded` is also accepted on read, written as `setupDone`). Migration: an existing library without the key is treated as done, `downloadArt` = true |
-| `setupOffer` | "" | steps the first start left out: `new` (not shown yet), `seen` (its row is in the menu), "" (nothing to offer). Not taken from a backup |
+| `setupOffer` | "" | steps the first start left out: `new` (not shown yet), `seen` (its row is in the menu), "" (nothing to offer: the last of their pages was seen, or it was turned down). Not taken from a backup |
 | `autostart` | false | start with the system (`"<exe>" --autostart`): `HKCU\...\Run` value `Hex Launcher`, an XDG autostart file or a LaunchAgent. `set_settings` applies it; the returned `Settings.autostart` is the REAL state (false if the write failed) |
 | `disabledLaunchers` | [] | launchers the user switched off in the wizard / settings. Their games disappear from `Game` list and counts, they are not scanned; the launcher stays in `launchers[]` with `installed` as detected and `gameCount` 0 |
 | `language`, `downloadArt` | auto, true | language of the UI; fetch pictures from the stores |
@@ -666,8 +666,8 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 - UI is plain ES modules in `crates/hex-app/ui`. `api.js` is the only Tauri touchpoint (falls back to `mock.js` in a plain browser).
 - All strings go through `js/i18n.js` (`settings.language` = auto or a language of `js/langs.js`, change reloads the page). Other languages than ru and en are loaded when used: [languages.md](languages.md).
 - The background art pass starts only when `downloadArt && setupDone`.
-- First run (`!setupDone`) shows three steps of the setup wizard (`views/wizard.js`): welcome, launchers, preparing. The others wait behind one row of the menu ("Finish setup",
-  `parts/places.js`, `setupOffer`). "Run the setup again" (Settings > Data and backup) runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
+- First run (`!setupDone`) shows three steps of the setup wizard (`views/wizard.js`): welcome, launchers, preparing. With exactly one launcher that has games the launchers step is left out. Done with a gamepad in a window, the last step has one switch, "Full screen", already on. Two more pages, accounts (with the
+  Playnite import when it was found) and friends (one switch), wait behind one row of the menu ("Finish setup", `parts/places.js`, `setupOffer`) and end on Home. "Run the setup again" (Settings > Data and backup) runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
   launchers (`detect_launchers`, toggles write `disabledSources`), accounts, friends, Playnite import (only when `detect_playnite.found`), picture quality (Steam art, opt-in Real-ESRGAN,
   Vulkan warning from `Environment.vulkan`), window (fullscreen, autostart), preparing (`start_preparation`, progress from `prepare-progress`; can be left running).
   The choices are committed in one `set_settings` when the last step starts.

@@ -37,12 +37,15 @@ export function mountHome(root) {
   const card = createInfoCard();
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const more = h('button', { class: 'hr-open ringable', type: 'button', hidden: true, onclick: () => openRows() }, ico('chevron'), h('span', null, t('hint.rows')));
-  const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t(isChild() ? 'fam.empty' : 'home.empty')), h('span', null, t(isChild() ? 'fam.emptyHint' : 'home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', 'aria-description': t(isChild() ? 'fam.empty' : 'home.empty'), onclick: () => findGames() }, t(isChild() ? 'fam.emptyAct' : 'home.emptyAct')));
-  const emptyBtn = empty.lastChild;
-  let onEmpty = true;   // no games yet: the button has the focus, Up goes to the library tile
-  const findGames = () => (isChild() ? settingsFrom('profiles') : set({ overlay: 'wizard', wizardFrom: 'home' }));
+  const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t(isChild() ? 'fam.empty' : 'home.empty')), h('span', null, t(isChild() ? 'fam.emptyHint' : 'home.emptyHint')));
+  // no games yet: what to do about it. The buttons have the focus (Left, Right), Up goes to the library tile
+  const ways = isChild() ? [['fam.emptyAct', () => settingsFrom('profiles')]] : [['nl.install', () => noLauncher('installLauncher')], ['cg.add', () => noLauncher('addGame')]];
+  const emptyBtns = ways.map(([label, run], i) => h('button', { class: 'play sempty-btn ringable' + (i ? ' alt' : ''), type: 'button', 'aria-description': t(isChild() ? 'fam.empty' : 'home.empty'), onclick: run }, t(label)));
+  empty.append(h('div', { class: 'sempty-act' }, emptyBtns));
+  let onEmpty = true, emptyAt = 0;
+  const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
   const isEmpty = () => !empty.hidden;
-  function paintEmpty() { root.classList.toggle('no-games', isEmpty() && onEmpty); emptyBtn.classList.toggle('is-focus', onEmpty); }
+  function paintEmpty() { root.classList.toggle('no-games', isEmpty() && onEmpty); emptyBtns.forEach((b, i) => b.classList.toggle('is-focus', onEmpty && i === emptyAt)); }
 
   let heroId = null;   // the hero's focus while the rows are open
   const rows = createHomeRows({
@@ -198,7 +201,8 @@ export function mountHome(root) {
     command(cmd) {
       if (state.homeRows) return cmd === 'filters' ? (showHero(), true) : rows.command(cmd);
       if (isEmpty()) {
-        if (cmd === 'accept' && onEmpty) { findGames(); return true; }
+        if (cmd === 'accept' && onEmpty) { emptyBtns[emptyAt].click(); return true; }
+        if (onEmpty && (cmd === 'left' || cmd === 'right')) { emptyAt = Math.max(0, Math.min(emptyBtns.length - 1, emptyAt + (cmd === 'left' ? -1 : 1))); paintEmpty(); return true; }
         if ((cmd === 'up' && onEmpty) || (cmd === 'down' && !onEmpty)) { onEmpty = !onEmpty; paintEmpty(); return true; }
         if (cmd === 'down') return true;
       }

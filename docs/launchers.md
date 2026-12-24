@@ -1,7 +1,10 @@
 # Installing the launcher of a store
 
 When a game needs a launcher that is not on this computer, Hex offers to install it: on Play or Install of that game, in Settings > Launchers and
-library and Settings > Accounts under a store whose games are in the library, and in the setup wizard. Nowhere else, and never unasked.
+library and Settings > Accounts under a store whose games are in the library, and in the setup wizard. A computer without any launcher
+or game gets the same offer as a list ("Install a launcher", `ui/js/parts/nolauncher.js`), beside "Add a game": in the setup, on the empty Home and in the
+empty Library. It names what the table below has for this system and what is not here yet. When the launcher is there, the library is read again and the setup looks again
+by itself. Nowhere else, and never unasked.
 
 1. Hex downloads the company's own setup. The address and every redirect must be https on the hosts below; at most 700 MB, at most eight answers.
    The Play button of that game shows how far it is and leads to the row in Downloads. Without a network Hex says so instead of asking.
