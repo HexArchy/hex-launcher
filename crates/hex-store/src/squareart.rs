@@ -14,7 +14,7 @@
 //! request. The store lock is only held to read the plan and to write the result.
 
 use crate::images::{dir_name, Limited};
-use crate::steamart::{art_dir, http_agent, pct, FetchError};
+use crate::steamart::{art_dir, http_agent, pct, FetchError, Manners, News};
 use crate::store::SharedStore;
 use image::{imageops::FilterType, DynamicImage, GrayImage, RgbImage, RgbaImage};
 use std::collections::BTreeMap;
@@ -654,11 +654,12 @@ pub struct Options {
     pub heroes: bool,
     /// Only the background lookup, and only for installed or ever-played games (the early pass beside the Steam art pass).
     pub heroes_only: bool,
+    pub manners: Manners,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { delay: Duration::from_millis(350), network: true, refresh: false, heroes: true, heroes_only: false }
+        Options { delay: Duration::from_millis(350), network: true, refresh: false, heroes: true, heroes_only: false, manners: Manners::default() }
     }
 }
 
@@ -883,13 +884,6 @@ fn apply_heroes(store: &SharedStore, job: &Job) -> bool {
     changed
 }
 
-fn flush(store: &SharedStore, on_change: &(dyn Fn() + Sync)) {
-    if let Ok(st) = store.lock() {
-        let _ = st.save();
-    }
-    on_change();
-}
-
 fn has_store_hero(dir: &Path) -> bool {
     crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| dir.join(format!("{s}.{e}")).is_file()))
 }
@@ -947,8 +941,8 @@ fn compose_local(j: &Job, rep: &mut Report) {
     }
 }
 
-/// Phase A: the squares that need no network, a few games at a time. What is ready is shown about every two seconds.
-fn local_phase(store: &SharedStore, jobs: &[Job], rep: &mut Report, on_change: &(dyn Fn() + Sync)) {
+/// Phase A: the squares that need no network, a few games at a time.
+fn local_phase(store: &SharedStore, jobs: &[Job], manners: &Manners, rep: &mut Report, news: &News) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Mutex, PoisonError};
     // most games are ready after the first start: not worth a thread, and shown first
@@ -961,7 +955,8 @@ fn local_phase(store: &SharedStore, jobs: &[Job], rep: &mut Report, on_change: &
         }
     }
     if changed {
-        flush(store, on_change);
+        news.art();
+        news.tell();
     }
     if todo.is_empty() {
         return;
@@ -969,57 +964,67 @@ fn local_phase(store: &SharedStore, jobs: &[Job], rep: &mut Report, on_change: &
     // a decoded hero is tens of megabytes and the user is looking at the home screen: a quarter of the cores, four at most
     let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 4)).min(todo.len());
     let next = AtomicUsize::new(0);
-    let shared = Mutex::new((std::mem::take(rep), false, std::time::Instant::now()));
+    let shared = Mutex::new(std::mem::take(rep));
     std::thread::scope(|sc| {
         for _ in 0..threads {
             sc.spawn(|| {
                 while let Some(j) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    manners.wait(|| news.all());
                     let mut mine = Report::default();
-                    compose_local(j, &mut mine);
-                    let changed = apply(store, j) | (has_store_hero(&j.dir) && apply_heroes(store, j));
-                    let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    s.0.composed += mine.composed;
-                    s.0.fitted += mine.fitted;
-                    s.1 |= changed;
-                    if s.1 && s.2.elapsed() >= Duration::from_secs(2) {
-                        flush(store, on_change);
-                        (s.1, s.2) = (false, std::time::Instant::now());
+                    manners.calm(|| compose_local(j, &mut mine));
+                    if apply(store, j) | (has_store_hero(&j.dir) && apply_heroes(store, j)) {
+                        news.art();
                     }
+                    news.tell();
+                    let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    s.composed += mine.composed;
+                    s.fitted += mine.fitted;
                 }
             });
         }
     });
-    let (r, dirty, _) = shared.into_inner().unwrap_or_else(PoisonError::into_inner);
-    *rep = r;
-    if dirty {
-        flush(store, on_change);
-    }
+    *rep = shared.into_inner().unwrap_or_else(PoisonError::into_inner);
 }
 
-/// One pass over the library. Blocks; the app uses [`spawn_pass`]. `on_change` is called, once the store is saved, while the
-/// composed squares arrive, after every 10 store squares and at the end; never when nothing changed.
+/// One pass over the library. Blocks; the app uses [`spawn_pass`]. `on_change` is called for the first new picture, then
+/// every few seconds while more arrive, and at the end; never when nothing changed.
 pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
     let mut jobs = plan(store);
     let mut rep = Report { games: jobs.len() as u32, ..Default::default() };
+    let news = News::new(store, on_change);
     let ours = |j: &Job| !j.emulated;
     if opts.heroes_only {
         jobs.retain(ours);
-        if net.filter(|_| opts.network).is_some_and(|net| hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change)) {
-            flush(store, on_change);
+        if let Some(net) = net.filter(|_| opts.network) {
+            hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, &news);
         }
+        news.all();
         return rep;
     }
-    local_phase(store, &jobs, &mut rep, on_change);
+    local_phase(store, &jobs, &opts.manners, &mut rep, &news);
     // today's stores sell remakes under the names of console games: their art would be the wrong one
     jobs.retain(ours);
-    // phase B: genuinely square store art, Xbox first and the PlayStation Store second
-    let Some(net) = net.filter(|_| opts.network) else { return rep };
-    itch_phase(store, net.as_ref(), &jobs, opts, on_change);
-    let (mut consecutive_net, mut pending) = (0u32, 0u32);
-    // misses to remember, not saved yet
-    let mut unsaved = false;
-    'jobs: for j in &jobs {
-        if j.composed_only || !may_ask(store, j) {
+    if let Some(net) = net.filter(|_| opts.network) {
+        itch_phase(store, net.as_ref(), &jobs, opts, &news);
+        square_phase(store, net.as_ref(), &jobs, opts, &mut rep, &news);
+        if opts.heroes {
+            hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, &news);
+        }
+    }
+    news.all();
+    rep
+}
+
+/// Phase B: genuinely square store art, Xbox first and the PlayStation Store second.
+fn square_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, rep: &mut Report, news: &News) {
+    let mut consecutive_net = 0u32;
+    'jobs: for j in jobs {
+        news.tell();
+        if j.composed_only {
+            continue;
+        }
+        opts.manners.wait(|| news.all());
+        if !may_ask(store, j) {
             continue;
         }
         for (file, prefix) in [(XBOX, "sqx"), (PSN, "sqp")] {
@@ -1032,14 +1037,16 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                 continue;
             }
             let q = store_query(&j.title);
-            let found = if file == XBOX { lookup_xbox(net.as_ref(), &q, j.family, opts.delay) } else { lookup_psn(net.as_ref(), &q, opts.delay) };
+            let found = if file == XBOX { lookup_xbox(net, &q, j.family, opts.delay) } else { lookup_psn(net, &q, opts.delay) };
             match found {
                 Ok(bytes) => {
                     consecutive_net = 0;
-                    let ok = crate::images::decode_bytes(&bytes)
-                        .ok()
-                        .map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8())
-                        .is_some_and(|img| save_jpeg(&img, &j.dir.join(file)).is_ok());
+                    let ok = opts.manners.calm(|| {
+                        crate::images::decode_bytes(&bytes)
+                            .ok()
+                            .map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8())
+                            .is_some_and(|img| save_jpeg(&img, &j.dir.join(file)).is_ok())
+                    });
                     if ok {
                         if file == XBOX {
                             rep.xbox += 1;
@@ -1047,7 +1054,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                             rep.psn += 1;
                         }
                         if apply(store, j) {
-                            pending += 1;
+                            news.art();
                         }
                         continue 'jobs;
                     }
@@ -1057,7 +1064,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                     if file == XBOX {
                         rep.xbox_misses += 1;
                     }
-                    unsaved = true;
+                    news.note();
                     if let Ok(mut st) = store.lock() {
                         st.mark_art_failed(&fkey);
                     }
@@ -1071,22 +1078,11 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                 }
             }
         }
-        if pending >= 10 {
-            pending = 0;
-            flush(store, on_change);
-        }
     }
-    if opts.heroes {
-        unsaved |= hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change);
-    }
-    if unsaved || pending > 0 {
-        flush(store, on_change);
-    }
-    rep
 }
 
 /// Covers of itch.io games (installed, or owned by the account signed in to Hex) that have none from another store (see `itchart`).
-fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, on_change: &(dyn Fn() + Sync)) {
+fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, news: &News) {
     let due: Vec<(&Job, &str)> =
         jobs.iter().filter(|j| j.cover.is_none()).filter_map(|j| Some((j, j.ids.iter().find_map(|i| i.strip_prefix("itch:"))?))).collect();
     if due.is_empty() {
@@ -1096,8 +1092,9 @@ fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
     if let Some(root) = store.lock().ok().map(|s| s.paths().root.clone()) {
         urls.extend(hex_sources::itch::HexLibrary::read(&root.join("itch").join("library.json")).covers());
     }
-    let mut changed = false;
     for (j, native) in due {
+        news.tell();
+        opts.manners.wait(|| news.all());
         let Some(url) = urls.get(native).filter(|_| store.lock().is_ok_and(|st| st.may_fetch_art(&j.ids))) else { continue };
         // the picture's address is part of the key: a new cover is tried at once
         let fkey = format!("itch:{url}");
@@ -1115,30 +1112,32 @@ fn itch_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
                     st.set_art(&id, a);
                 }
                 apply(store, j);
-                changed = true;
+                news.art();
             }
             Err(true) => {
                 if let Ok(mut st) = store.lock() {
                     st.mark_art_failed(&fkey);
-                    st.mark_dirty(); // written by the next flush, whatever the later phases find
                 }
+                news.note();
             }
             Err(false) => break,
         }
     }
-    if changed {
-        flush(store, on_change);
-    }
 }
 
 /// Phase C: a wide background from the Xbox / PlayStation store for games that have none (Riot, EA, GOG, ... have no art API).
-/// With `heroes_only` limited to installed or ever-played games (the early pass). Returns whether misses are left to save.
-fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, rep: &mut Report, on_change: &(dyn Fn() + Sync)) -> bool {
-    let (mut consecutive_net, mut unsaved) = (0u32, false);
+/// With `heroes_only` limited to installed or ever-played games (the early pass).
+fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, rep: &mut Report, news: &News) {
+    let mut consecutive_net = 0u32;
     'hero: for j in jobs.iter().filter(|j| {
         j.needs_hero && !j.composed_only && (!opts.heroes_only || ((j.installed || j.recent > 0) && !j.ids.iter().any(|i| i.starts_with("steam:"))))
     }) {
-        if has_store_hero(&j.dir) || !may_ask(store, j) {
+        news.tell();
+        if has_store_hero(&j.dir) {
+            continue;
+        }
+        opts.manners.wait(|| news.all());
+        if !may_ask(store, j) {
             continue;
         }
         let q = store_query(&j.title);
@@ -1147,21 +1146,22 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
             if asked(store, j, &fkey, opts) {
                 continue;
             }
-            let found = if prefix == "hx" { lookup_xbox_hero(net, &q, j.family, opts.delay) } else { lookup_psn_hero(net, &q, opts.delay) };
+            let found =
+                opts.manners.calm(|| if prefix == "hx" { lookup_xbox_hero(net, &q, j.family, opts.delay) } else { lookup_psn_hero(net, &q, opts.delay) });
             match found {
                 Ok(img) => {
                     consecutive_net = 0;
                     if save_jpeg(&img, &j.dir.join(format!("{stem}.jpg"))).is_ok() {
                         rep.heroes += 1;
-                        apply_heroes(store, j);
-                        // shown at once: a hero is rare and wanted now
-                        flush(store, on_change);
+                        if apply_heroes(store, j) {
+                            news.art();
+                        }
                         continue 'hero;
                     }
                 }
                 Err(Stop::Miss) => {
                     consecutive_net = 0;
-                    unsaved = true;
+                    news.note();
                     if let Ok(mut st) = store.lock() {
                         st.mark_art_failed(&fkey);
                     }
@@ -1176,7 +1176,6 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
             }
         }
     }
-    unsaved
 }
 
 fn http_net() -> Option<Arc<dyn Net>> {
@@ -1190,23 +1189,29 @@ fn run_guarded(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, o
 
 /// [`run_pass`] on a background thread. `network` false: only the local composition.
 pub fn spawn_pass(store: SharedStore, network: bool, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
-    spawn_pass_with(store, network, true, on_change)
+    spawn_pass_with(store, network, true, Manners::default(), on_change)
 }
 
 /// [`spawn_pass`]; `heroes` false skips the wide-background lookup (the early pass beside the Steam art pass: Steam games need none).
-pub fn spawn_pass_with(store: SharedStore, network: bool, heroes: bool, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
+pub fn spawn_pass_with(
+    store: SharedStore,
+    network: bool,
+    heroes: bool,
+    manners: Manners,
+    on_change: impl Fn() + Send + Sync + 'static,
+) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let net = if network { http_net() } else { None };
-        let opts = Options { network: network && net.is_some(), heroes, ..Options::default() };
+        let opts = Options { network: network && net.is_some(), heroes, manners, ..Options::default() };
         run_guarded(&store, net, &opts, &on_change)
     })
 }
 
 /// Early pass beside the Steam art pass: only the wide store background of installed and ever-played games that have none.
-pub fn spawn_hero_pass(store: SharedStore, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
+pub fn spawn_hero_pass(store: SharedStore, manners: Manners, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let net = http_net();
-        let opts = Options { network: net.is_some(), heroes: true, heroes_only: true, ..Options::default() };
+        let opts = Options { network: net.is_some(), heroes: true, heroes_only: true, manners, ..Options::default() };
         run_guarded(&store, net, &opts, &on_change)
     })
 }
@@ -1517,7 +1522,7 @@ mod tests {
         answers.insert("bigIds=GOOD".to_string(), br#"{"Products":[{"ProductType":"Game","LocalizedProperties":[{"ProductTitle":"Hades","Images":[{"ImagePurpose":"BoxArt","Width":1080,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/sq"}]}]}]}"#.to_vec());
         answers.insert("/image/sq".to_string(), jpeg(800, 800));
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down: false });
-        let opts = Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false };
+        let opts = Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false, manners: Manners::default() };
 
         // local only: Hades (hero + logo) is composed, the nameless one has no art and gets nothing
         let rep = run_pass(&store, None, &opts, &|| {});
@@ -1548,10 +1553,30 @@ mod tests {
     }
 
     #[test]
+    fn squares_wait_for_the_end_of_a_game() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let (d, store) = setup("still");
+        let playing = Arc::new(AtomicBool::new(true));
+        let (p2, s2) = (playing.clone(), store.clone());
+        let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: false });
+        let n2 = net.clone();
+        let pass = std::thread::spawn(move || {
+            let manners = Manners::quick(move || p2.load(Ordering::SeqCst), Duration::from_secs(600));
+            run_pass(&s2, Some(n2), &Options { delay: Duration::ZERO, manners, ..Options::default() }, &|| {})
+        });
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(store.lock().unwrap().game("steam:10").unwrap().square.is_none() && net.calls.lock().unwrap().is_empty());
+        playing.store(false, Ordering::SeqCst);
+        assert_eq!(pass.join().unwrap().composed, 1);
+        assert!(!net.calls.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn hidden_games_and_switched_off_titles_are_composed_here_and_asked_nowhere() {
         let (d, store) = setup("hidden");
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: false });
-        let opts = Options { delay: Duration::ZERO, network: true, refresh: false, heroes: true, heroes_only: false };
+        let opts = Options { delay: Duration::ZERO, network: true, refresh: false, heroes: true, heroes_only: false, manners: Manners::default() };
         let asked = || std::mem::take(&mut *net.calls.lock().unwrap());
         store.lock().unwrap().set_hidden("steam:10", true).unwrap();
         run_pass(&store, Some(net.clone()), &opts, &|| {});
@@ -1596,7 +1621,7 @@ mod tests {
         set.square = Some(dir.join(XBOX));
         st.set_art("steam:1304930", set);
         let store: SharedStore = Arc::new(Mutex::new(st));
-        let opts = Options { delay: Duration::ZERO, network: false, refresh: false, heroes: false, heroes_only: false };
+        let opts = Options { delay: Duration::ZERO, network: false, refresh: false, heroes: false, heroes_only: false, manners: Manners::default() };
         run_pass(&store, None, &opts, &|| {});
         let sq = store.lock().unwrap().game("steam:1304930").unwrap().square.unwrap();
         assert!(sq.ends_with(COMPOSED), "composed square, not {sq:?}");
@@ -1614,8 +1639,12 @@ mod tests {
     fn offline_stops_quietly_and_remembers_nothing() {
         let (d, store) = setup("offline");
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: true });
-        let rep =
-            run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false }, &|| {});
+        let rep = run_pass(
+            &store,
+            Some(net.clone()),
+            &Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false, manners: Manners::default() },
+            &|| {},
+        );
         assert!(rep.aborted_offline || rep.xbox_misses == 0);
         assert_eq!(rep.xbox_misses, 0);
         assert!(store.lock().unwrap().art_failed_at("sqx:hades").is_none());

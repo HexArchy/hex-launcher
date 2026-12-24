@@ -552,15 +552,6 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-stores"
-route = "settings/stores"
-wait_for = "#settings"
-variants = ["&kbd", "&pad"]
-visual = false
-skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
-settle_ms = 1200
-
-[[screen]]
 name = "reach-settings-system"
 route = "settings/system"
 wait_for = "#settings"
@@ -617,15 +608,6 @@ settle_ms = 1200
 [[screen]]
 name = "reach-settings-backups"
 route = "settings/backups"
-wait_for = "#settings"
-variants = ["&kbd", "&pad"]
-visual = false
-skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
-settle_ms = 1200
-
-[[screen]]
-name = "reach-settings-system"
-route = "settings/system"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
