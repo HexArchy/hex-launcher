@@ -22,7 +22,7 @@ const REFERENCE_REGIONS: [&str; 5] = ["US", "KZ", "PL", "EU", "UA"];
 struct NoNet;
 impl Http for NoNet {
     fn get(&self, _: &str) -> Result<Vec<u8>, NetError> {
-        Err(NetError::Net("no TLS stack".into()))
+        Err(NetError::Net("no network for the store in this run".into()))
     }
 }
 
@@ -62,6 +62,11 @@ impl ShopService {
             Err(_) => Arc::new(NoNet),
         };
         Self::with_http(paths, http)
+    }
+
+    /// Never asks a store: only what is already on the disk.
+    pub fn offline(paths: &Paths) -> ShopService {
+        Self::with_http(paths, Arc::new(NoNet))
     }
 
     pub fn with_http(paths: &Paths, http: Arc<dyn Http>) -> ShopService {
