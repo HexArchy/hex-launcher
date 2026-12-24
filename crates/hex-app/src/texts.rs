@@ -22,8 +22,8 @@ hex_core::lang_texts! {
     note_done: "Загрузка завершена", "Download finished";
     note_done_one: "Можно играть", "A game is ready to play";
     note_done_many: "Несколько игр готовы к запуску", "Several games are ready to play";
-    later_sleep: "Загрузки завершены. Через минуту компьютер уснёт", "Downloads are done. The computer sleeps in a minute";
-    later_shutdown: "Загрузки завершены. Через минуту компьютер выключится", "Downloads are done. The computer shuts down in a minute";
+    later_sleep: "Больше ничего не загружается. Через минуту компьютер уснёт", "Nothing is downloading any more. The computer sleeps in a minute";
+    later_shutdown: "Больше ничего не загружается. Через минуту компьютер выключится", "Nothing is downloading any more. The computer shuts down in a minute";
     later_stop: "Чтобы этого не случилось, нажмите любую клавишу", "Press any key to stop it";
     later_open: "Чтобы этого не случилось, откройте Hex Launcher", "Open Hex Launcher to stop it";
     note_answer: "{store} ждёт вашего ответа", "{store} needs your answer";

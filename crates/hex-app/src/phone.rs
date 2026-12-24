@@ -6,7 +6,7 @@
 use crate::state::AppState;
 use hex_core::{Game, GameRunState};
 use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Refusal, Step, Ui, Volume};
-use hex_platform::couch::PowerAction;
+use hex_platform::couch::{NetworkKind, PowerAction};
 use hex_platform::lan::{LanKind, LanNet};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -668,7 +668,17 @@ pub fn phone_network_settings() -> CmdResult<()> {
     if hex_platform::Platform::shared().os() != hex_platform::Os::Windows || dry() {
         return Ok(());
     }
-    hex_platform::Platform::shared().launcher().open_uri("ms-settings:network-status").map_err(|e| e.to_string())
+    let p = hex_platform::Platform::shared();
+    let page = network_page(p.status().network().map(|n| n.kind));
+    p.launcher().open_uri(page).map_err(|e| e.to_string())
+}
+
+/// With a cable the switch "private" is on the page of the cable itself, one step nearer.
+fn network_page(kind: Option<NetworkKind>) -> &'static str {
+    match kind {
+        Some(NetworkKind::Wired) => "ms-settings:network-ethernet",
+        Some(NetworkKind::Wifi | NetworkKind::Other | NetworkKind::Offline) | None => "ms-settings:network-status",
+    }
 }
 
 #[cfg(test)]

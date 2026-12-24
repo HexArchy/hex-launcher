@@ -226,7 +226,7 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || 'auto', downloadArt: true, artByTitle: true, autostart: false, readAloud: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash),
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), notifyUpdates: false, idleFavs: /[&#]idlefavs/.test(location.hash),
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
 {
@@ -349,7 +349,7 @@ const commands = {
   ...makeUpdateCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
   ...makePhoneCommands({ emit, NOW, notes }),
-  ...makeCouchCommands(),
+  ...makeCouchCommands({ emit }),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero, child: () => { const l = library().games; return l.length < everything().games.length ? l.map((g) => g.id) : null; } }),
   ...edits.commands,

@@ -1,5 +1,5 @@
 "NSAppleEventsUsageDescription" = "Redémarrer et Éteindre, dans le menu système, passent par « System Events » de macOS.";
-"NSDesktopFolderUsageDescription" = "Hex Launcher ne lit que le dossier que vous choisissez : jeux, sauvegardes ou copies.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher ne lit que le dossier que vous choisissez : jeux, sauvegardes ou copies. Les raccourcis que vous demandez sont placés ici.";
 "NSDocumentsFolderUsageDescription" = "Beaucoup de jeux gardent leurs sauvegardes dans Documents. Hex Launcher affiche et copie les sauvegardes de vos jeux.";
 "NSDownloadsFolderUsageDescription" = "Hex Launcher ne lit que le dossier que vous choisissez : jeux, sauvegardes ou copies.";
 "NSRemovableVolumesUsageDescription" = "Vos jeux présents sur ce disque s’affichent dans Hex Launcher.";

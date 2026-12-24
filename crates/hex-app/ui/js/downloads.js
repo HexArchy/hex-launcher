@@ -36,11 +36,11 @@ export function downloadLabel(d) {
   return t('dl.s.' + d.state);
 }
 
-/** Says when something the user asked Hex for has ended; what the stores do on their own stays quiet. */
+/** Says when something the user asked Hex for has failed. What is done is told by the backend, several at once as one (system.js). */
 function tellEnded(before, now) {
   const ended = now.recent.filter((d) => !d.external && before.active.some((x) => x.id === d.id && x.kind === d.kind) && !now.active.some((x) => x.id === d.id));
-  const d = ended[0];
-  if (d) toast(d.state === 'failed' ? `${d.title}: ${describe(d)}` : t('dl.t.' + d.kind, { t: d.title }), 5000);
+  const d = ended.find((x) => x.state === 'failed');
+  if (d) toast(`${d.title}: ${describe(d)}`, 5000);
 }
 
 export async function bindDownloads() {
