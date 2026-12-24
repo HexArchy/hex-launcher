@@ -6,6 +6,7 @@ import { unitPx, textScale } from '../scale.js';
 /** Pitch of one tile row in design units: the cell (425 + 75 for its two title lines, which follow the text size) - 2 * 12 (negative margins), see css/library.css. */
 export const tileRowU = () => 401 + 75 * textScale();
 const PAD_U = 34;      // .lib-scroll top padding
+const HINTS_U = 112;   // --hints-h, the strip of the hint bar
 const BUFFER = 2;      // extra rows above and below the viewport
 
 // Everything a tile shows must be in the signature: add status / favourite here if tiles ever show them, or reused tiles go stale.
@@ -16,18 +17,22 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
   let list = [];
   let marked = null;           // ids that show the launcher mark although the grid does not (same title twice)
   let nodes = new Map();       // id -> { el, sig }
-  let lo = -1, hi = -1, raf = 0;
+  let lo = -1, hi = -1, raf = 0, own = false;   // own: the scroll event on its way comes from reveal, which has drawn already
   const rowPx = () => tileRowU() * unitPx();
   const padPx = () => (offset ? offset() : PAD_U * unitPx());
 
-  function render(force = false) {
-    raf = 0;
+  /** `top`, `height`: the scroll position and the height of the view when the caller knows them; asking again after a change makes the browser lay everything out at once. */
+  function render(force = false, top = scroll.scrollTop, height = scroll.clientHeight) {
     const rp = rowPx(), pad = padPx();
     const total = Math.ceil(list.length / cols);
     // the list may have become shorter than the scroll position: the browser moves that back after this layout
-    const first = Math.max(0, Math.min(total - 1, Math.floor((scroll.scrollTop - pad) / rp)) - BUFFER);
-    const last = Math.min(total - 1, Math.max(first, Math.ceil((scroll.scrollTop + scroll.clientHeight - pad) / rp)) + BUFFER);
+    const see = Math.max(0, Math.min(total - 1, Math.floor((top - pad) / rp))), end = Math.max(see, Math.min(total - 1, Math.floor((top + height - pad) / rp)));
+    // a jump, or a new list: what is in view comes with this frame, the rows around it with the next
+    const far = !!list.length && (lo < 0 || see * cols >= hi || (end + 1) * cols <= lo || (force && !nodes.has(list[see * cols].id)));
+    const first = Math.max(0, see - (far ? 0 : BUFFER)), last = Math.min(total - 1, end + (far ? 0 : BUFFER));
     const a = first * cols, b = Math.min(list.length, (last + 1) * cols);
+    cancelAnimationFrame(raf); raf = 0;
+    if (far) raf = requestAnimationFrame(() => render());
     if (!force && a === lo && b === hi) return;
     lo = a; hi = b;
     grid.style.paddingTop = first > 0 ? first * rp + 'px' : '';
@@ -60,7 +65,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     trimEditionCut(grid);
   }
 
-  const onScroll = () => { if (!raf) raf = requestAnimationFrame(() => render()); };
+  const onScroll = () => { if (own) own = false; else if (!raf) raf = requestAnimationFrame(() => render()); };
   scroll.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', () => render(true));
 
@@ -76,15 +81,18 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
       if (scroll.scrollTop > max) scroll.scrollTop = max;
       render(true);
     },
-    /** Scroll so the tile at `index` is fully visible (with room for its focus ring), then draw. */
-    reveal(index) {
+    /** Scroll so the tile at `index` is fully visible, with room for its focus ring and above the hint bar, then draw. `atTop`: a row that has to be scrolled to comes first. */
+    reveal(index, atTop = false) {
       if (index < 0 || index >= list.length) return;
       const rp = rowPx(), pad = padPx(), room = 24 * unitPx();
       const row = Math.floor(index / cols);
       const top = pad + row * rp - room, bottom = pad + (row + 1) * rp + room;
-      if (top < scroll.scrollTop) scroll.scrollTop = Math.max(0, top);
-      else if (bottom > scroll.scrollTop + scroll.clientHeight) scroll.scrollTop = bottom - scroll.clientHeight;
-      render();
+      const from = scroll.scrollTop, height = scroll.clientHeight, end = bottom + HINTS_U * unitPx() - height;
+      if (top < from) scroll.scrollTop = Math.max(0, top);
+      else if (end > from) scroll.scrollTop = atTop ? top : end;
+      const now = scroll.scrollTop;
+      if (now !== from) own = true;
+      render(false, now, height);
     },
     /** Move the focus ring to `id` (a tile that is not drawn simply gets it when it scrolls in). */
     paintFocus(id) {

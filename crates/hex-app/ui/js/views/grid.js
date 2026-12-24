@@ -26,7 +26,7 @@ export function placed(el, i, n) {
 
 export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   const face = h('span', { class: 'lface' });
-  fillFace(face, game);
+  fillFace(face, game, { ratio: 241 / 362 });   // .lface in css/library.css
   face.append(h('span', { class: 'lring' }));
   if (showSource || (sourceFor && sourceFor.has(game.id))) face.append(launcherMark(game.addon ? 'addon' : game.source, 'src'));   // small source mark: Library, and search results with the same title
   if (!game.installed && !game.system) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));

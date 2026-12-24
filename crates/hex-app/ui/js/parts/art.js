@@ -260,7 +260,7 @@ function candidates(game, square, wide) {
 }
 
 /** Fills `face` with the square art (`square`), the wide art (`wide`) or the cover of `game`, or the placeholder. The crop keeps the most detailed part of a tall cover in view. */
-export function fillFace(face, game, { lazy = true, square = false, wide = false } = {}) {
+export function fillFace(face, game, { lazy = true, square = false, wide = false, ratio = 0 } = {}) {
   face.textContent = '';
   const list = candidates(game, square, wide);
   const next = (i) => {
@@ -274,8 +274,8 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
     img.addEventListener('load', () => {
       if (own) { img.classList.add('fade-in'); return; }
       const ar = img.naturalWidth / img.naturalHeight;
-      const box = face.getBoundingClientRect();
-      const boxAr = box.height > 0 ? box.width / box.height : 1;
+      const box = ratio ? null : face.getBoundingClientRect();   // measuring makes the browser lay the page out once per picture
+      const boxAr = ratio || (box.height > 0 ? box.width / box.height : 1);
       const crop = kind !== 'cover' || ar < 0.95 || boxAr < 0.9;
       if (kind === 'cover' && boxAr < 0.9 && ar > boxAr * 1.6) {
         // only a wide Steam header in a portrait tile is shown whole over its blurred copy; blurred side bars
