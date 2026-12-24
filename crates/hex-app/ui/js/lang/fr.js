@@ -435,7 +435,7 @@ export const texts = {
   'err.disk': 'Espace disque insuffisant ou dossier inaccessible.',
   'err.other': 'Un problème est survenu. Réessayez.',
   'wz.a.title': 'Comptes',
-  'wz.a.text': 'Connectez-vous à vos boutiques pour voir aussi les jeux achetés mais non installés. Tout est facultatif.',
+  'wz.a.text': 'Connectez-vous pour voir aussi les jeux achetés mais non installés. Tout est facultatif.',
   'acc.privacy': 'La connexion se fait sur le site de la boutique. Hex Launcher ne voit jamais votre mot de passe et ne garde sur ce PC qu’une clé d’accès, chiffrée par Windows.',
   'acc.none': 'La liste des comptes n’est pas disponible pour le moment.',
   'acc.beta': 'bêta',

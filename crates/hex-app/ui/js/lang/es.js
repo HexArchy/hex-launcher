@@ -435,7 +435,7 @@ export const texts = {
   'err.disk': 'No hay espacio suficiente en el disco o no se puede acceder a la carpeta.',
   'err.other': 'Algo ha fallado. Inténtalo de nuevo.',
   'wz.a.title': 'Cuentas',
-  'wz.a.text': 'Inicia sesión en tus tiendas para ver también los juegos comprados que no has instalado. Es opcional.',
+  'wz.a.text': 'Inicia sesión para ver también los juegos comprados que no has instalado. Es opcional.',
   'acc.privacy': 'Inicias sesión en el sitio web de la tienda. Hex Launcher nunca ve tu contraseña y solo guarda en este PC una clave de acceso, cifrada por Windows.',
   'acc.none': 'La lista de cuentas no está disponible ahora mismo.',
   'acc.beta': 'beta',
