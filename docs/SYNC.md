@@ -144,6 +144,10 @@ A failure or a crash is undone. The copy is in the list of backups ("Before the 
 **Ask**: the chosen side gets a new id whose past is both sides, so the question is answered for every PC. The other side is kept as a backup of its own kind ("Not chosen", the last ten, not pushed out by anything else), here and on the PC it came from.
 Two PCs that answer differently at the same moment make two new lines, and are asked again.
 
+**What is kept**: before anything is replaced its files are compared by content with the newest copy of that kind, not by size and time. When a kind has too many copies, those go first whose files another backup that stays holds too, then the oldest, never the one just made.
+
+**A PC's own name in the folder**: a PC writes over its own state only when it knows that state. One it does not know (its disk was put back from an old image, a cloned PC, its deleted game) may be the only copy: nothing is sent until Play has taken it or asked.
+
 **Start anyway**: that head is not mentioned again until it has arrived. Playing on makes a second line, and then the question comes. A PC whose saves do not fit here at all is mentioned once, not after every evening.
 
 **A start from elsewhere** (the phone while Hex sits in the tray, an assistant, after a switch of the Steam account): what is safe is taken; for a question Hex comes to the front and presses Play itself.
@@ -160,7 +164,7 @@ Profiles: each has its own switch and its own line, the files on the PC are the 
 | a copy cut off, half a file, a `state.json` before its content | not there yet: one line, start anyway possible |
 | conflict copies, doubled folders | read as heads, see above |
 | an older backup restored on one PC | a new state that follows the present one: the other PC takes it and keeps its own as a copy |
-| Hex's own data put back or a PC cloned | the old line is missing newer ids: ask at worst |
+| Hex's own data put back or a PC cloned | the old line is missing newer ids: take or ask, and nothing is sent before that |
 | wrong clocks | only the time on the card is wrong; one in the future is not shown |
 | power off while taking | undone at the next start, or finished if everything was in place |
 | the folder gone or not answering | Hex waits four seconds, starts the game, says so in one line, and sends later |

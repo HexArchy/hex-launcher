@@ -57,7 +57,7 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens.
 
 Add-ons can reach only the hosts their manifest names, and only after you allow it ([addons.md](addons.md)). An add-on's update address is read by Hex, not by the add-on.
-Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it. With one, Hex would read that one file at most once a day while an add-on is on: it also says which add-ons must be stopped. The same plain request from everybody; which add-ons you have is compared on your computer. The switch of the line above turns it off.
+Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it. With one, Hex would read that one file once a day while an add-on is on (when it cannot be had, again after an hour, then with longer and longer pauses): it also says which add-ons must be stopped. The same plain request from everybody; which add-ons you have is compared on your computer. The switch of the line above turns it off.
 The AI assistant server (MCP, Windows, off by default) opens no network port ([mcp.md](mcp.md)); what the assistant does with the answers is up to the assistant.
 Hex on the phone (off by default) opens a page for your home network and nothing beyond it: no cloud, no account, no other server. A paired phone gets titles, covers,
 play time, your notes, "Play next" and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).

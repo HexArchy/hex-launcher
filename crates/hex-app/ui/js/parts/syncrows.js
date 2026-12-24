@@ -83,7 +83,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
     const row = (label, desc, run = again) => ({ key: 'now', kind: 'action', label, desc, value: s.lastOk ? fmtLastPlayed(s.lastOk) : '', run });
     if (busy || (s.running && !lost)) return { ...row(t('sync.st.run'), ''), value: '' };
     const bad = (e, desc, run) => ({ ...row(errorText(e), desc, run), value: s.lastOk ? t('sync.st.last', { d: midSentence(fmtLastPlayed(s.lastOk)) }) : '' });
-    if (ASKS.includes(s.error)) return bad(s.error, t('sync.act.enter'), enter);
+    if (ASKS.includes(s.error)) return bad(s.error, t(s.error === 'passwordChanged' ? 'sync.act.enterNew' : 'sync.act.enter'), enter);   // an old one would open what somebody put back
     if (s.error === 'passwordGone') return bad(s.error, t('sync.act.gone'), () => openUp('now', t('sync.e.passwordGone'), t('sync.p.goneNote'), t('sync.p.goneGo')));
     if (s.error === 'lockWait') return row(t('sync.st.wait'), t('sync.act.wait'));
     if (s.error) return ['noFolder', 'inHex', 'otherProfile'].includes(s.error) ? bad(s.error, t('sync.act.folder'), () => chooseMenu('now')) : bad(s.error, t('sync.act.again'));

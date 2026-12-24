@@ -90,6 +90,8 @@ struct Blocked {
 struct Seen {
     scan: Scan,
     heads: Vec<Head>,
+    /// This PC's own state is in the folder, but only the cloud has its content yet.
+    away: bool,
     look: Look,
     decision: Decision,
 }
@@ -181,7 +183,7 @@ impl Kit<'_> {
                 if size != f.size {
                     return Err(SaveError::Changed(p));
                 }
-                if state::is_program(&super::first_bytes(&p)?) {
+                if state::is_program(&p).map_err(|e| SaveError::io(&p, &e))? {
                     return Err(SaveError::Unfit("program"));
                 }
                 files.push(FileRec { loc: i, path: f.path.clone(), size, mtime_ms: f.mtime_ms, sha256 });
@@ -214,9 +216,12 @@ impl Kit<'_> {
         Ok(())
     }
 
-    fn read_heads(&self) -> Result<(Vec<Head>, Vec<Blocked>)> {
+    /// The states, what cannot be read, and whether one of this PC itself is still on its way.
+    fn read_heads(&self) -> Result<(Vec<Head>, Vec<Blocked>, bool)> {
         let (mut heads, mut blocked): (Vec<Head>, Vec<Blocked>) = (Vec::new(), Vec::new());
+        let mut away = false;
         for r in self.shelf.heads(&self.key()).map_err(io)? {
+            away |= r.device == self.device && matches!(r.bytes, Err(Absent::Away));
             let stop = |why| Blocked { label: String::new(), why, mark: format!("{}:{why}:{}", r.device, r.mark) };
             match &r.bytes {
                 Ok(b) => match state::read(self.game_id, &r.device, b) {
@@ -233,7 +238,7 @@ impl Kit<'_> {
         blocked.retain(|b| !b.mark.starts_with(self.device));
         // the names on the cards in an order that does not change; the last one that saved first
         heads.sort_by(|a, b| b.state.at.cmp(&a.state.at).then_with(|| a.state.line.uid.cmp(&b.state.line.uid)));
-        Ok((heads, blocked))
+        Ok((heads, blocked, away))
     }
 
     /// Where the files of a state go here. Every place it has files in has to be one of ours, and it has to know about ours.
@@ -303,7 +308,7 @@ impl Kit<'_> {
         self.store.recover(self.game_id, self.guard, self.env)?;
         let scan = self.scan()?;
         let before = rec.clone();
-        let (mut heads, mut blocked) = match self.read_heads() {
+        let (mut heads, mut blocked, away) = match self.read_heads() {
             Ok(x) => x,
             Err(e) => {
                 self.begin_anew(rec, &scan);
@@ -370,7 +375,7 @@ impl Kit<'_> {
         if *rec != before {
             (self.save)(rec)?;
         }
-        Ok(Seen { scan, heads, look, decision })
+        Ok(Seen { scan, heads, away, look, decision })
     }
 
     /// The saves are gone and nobody here has them: what is played from now on does not follow them, so no PC takes it unasked.
@@ -412,7 +417,7 @@ impl Kit<'_> {
     /// Start without what cannot be had now. It is not mentioned again until it has changed or arrived.
     pub fn waive(&self, rec: &mut Rec) -> Result<()> {
         let scan = self.scan()?;
-        let (heads, blocked) = self.read_heads()?;
+        let (heads, blocked, _) = self.read_heads()?;
         let stops = heads.iter().filter_map(|h| self.stops(h, &scan));
         let marks: Vec<String> = blocked.into_iter().chain(stops).map(|b| b.mark).filter(|m| !rec.waived.contains(m)).collect();
         rec.waived.extend(marks);
@@ -518,6 +523,11 @@ impl Kit<'_> {
         let Some(line) = rec.line.clone().filter(|l| rec.owed && scan.hash.as_deref() == Some(l.hash.as_str())) else {
             return Ok(false);
         };
+        // Something this PC does not remember lies there under its own name: its disk was put back from an old image, or a copy of it
+        // runs elsewhere. That may be the only copy, so it is taken or asked about before anything is written over it
+        if seen.away || seen.heads.iter().any(|h| h.device == self.device && h.state.line.hash != line.hash && !line.knows(&h.state.line.uid)) {
+            return Ok(false);
+        }
         let key = self.key();
         let mut done = HashSet::new();
         for f in &scan.files {

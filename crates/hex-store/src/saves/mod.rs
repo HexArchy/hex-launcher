@@ -482,10 +482,22 @@ impl SaveStore {
     }
 
     fn prune(&self, game_id: &str, kind: Kind, keep: usize, spare: Option<&str>) {
-        for m in self.backups(game_id).iter().filter(|m| m.kind == kind).skip(keep.max(1)) {
-            if spare != Some(m.id.as_str()) {
-                let _ = self.delete(game_id, &m.id);
+        let mut all = self.backups(game_id);
+        for _ in keep.max(1)..all.iter().filter(|m| m.kind == kind).count() {
+            // what was replaced may live on in this copy alone, so one whose files another backup has too goes before the oldest
+            let twice = |m: &Manifest| {
+                // the automatic ones go by themselves soon, so what lost against another PC does not lean on them
+                let stays = |k: Kind| k == kind || k == Kind::Manual || kind == Kind::Safety && k != Kind::Incoming;
+                let other = |o: &&Manifest| o.id != m.id && stays(o.kind) && o.locations == m.locations && equal(&o.files, &m.files);
+                kind.is_rescue() && all.iter().filter(other).any(|o| self.verify(game_id, &o.id))
+            };
+            // never the newest: it was made a moment ago for what happens next
+            let old: Vec<&Manifest> = all.iter().filter(|m| m.kind == kind).skip(1).collect();
+            let Some(id) = old.iter().rfind(|m| twice(m)).or(old.last()).map(|m| m.id.clone()) else { return };
+            if spare != Some(id.as_str()) {
+                let _ = self.delete(game_id, &id);
             }
+            all.retain(|m| m.id != id);
         }
     }
 
@@ -520,15 +532,16 @@ impl SaveStore {
         if files > MAX_FILES || bytes > MAX_BYTES {
             return Err(SaveError::TooBig);
         }
-        // the same saves are kept already: a restore that is tried again and again must not push the older safety copies out
+        // the same saves are kept already: a restore that is tried again and again needs no further copy. Only the newest counts, an
+        // older one would soon be pushed out with what was replaced last
         if req.kind.is_rescue() {
-            let kept = |m: &Manifest| m.kind == req.kind && self.same(m, &locs, &found) && self.verify(req.game_id, &m.id);
-            if let Some(m) = self.backups(req.game_id).into_iter().find(kept) {
+            let last = self.backups(req.game_id).into_iter().find(|m| m.kind == req.kind);
+            if let Some(m) = last.filter(|m| self.same(m, &locs, &found) && self.verify(req.game_id, &m.id)) {
                 return Ok(Outcome::Done(m));
             }
         } else {
-            if let Some(m) = self.backups(req.game_id).into_iter().find(|m| matches!(m.kind, Kind::Manual | Kind::Auto)).filter(|m| self.same(m, &locs, &found))
-            {
+            let last = self.backups(req.game_id).into_iter().find(|m| matches!(m.kind, Kind::Manual | Kind::Auto));
+            if let Some(m) = last.filter(|m| self.same(m, &locs, &found)) {
                 return Ok(Outcome::Unchanged(m.id));
             }
         }
@@ -620,7 +633,7 @@ impl SaveStore {
         files: &[FileRec],
         env: &Env,
         fetch: &dyn Fn(&FileRec, &Path) -> Result<()>,
-        refuse: &dyn Fn(&[u8]) -> bool,
+        refuse: &dyn Fn(&Path) -> io::Result<bool>,
     ) -> Result<Manifest> {
         self.sweep(req.game_id);
         let bytes = files.iter().map(|f| f.size).sum();
@@ -638,7 +651,7 @@ impl SaveStore {
                 if hash_file(&dst).at(&dst)? != (f.sha256.clone(), f.size) {
                     return Err(SaveError::Unfit("notYet"));
                 }
-                if refuse(&first_bytes(&dst)?) {
+                if refuse(&dst).at(&dst)? {
                     return Err(SaveError::Unfit("program"));
                 }
             }
@@ -657,7 +670,8 @@ impl SaveStore {
         })
     }
 
-    /// Same files with the same size and time as in the backup, and the backup's own files are still there.
+    /// Same files with the same size, time and content as in the backup, and the backup's own files are still there. Size and time alone
+    /// say too little: some games and tools put the old time back.
     fn same(&self, m: &Manifest, locs: &[Loc], found: &[Vec<Found>]) -> bool {
         m.locations == locs
             && m.files.len() == found.iter().map(Vec::len).sum::<usize>()
@@ -668,6 +682,7 @@ impl SaveStore {
                     && r.mtime_ms == f.mtime_ms
                     && fs::metadata(self.data_path(m, r)).is_ok_and(|d| d.len() == r.size)
             })
+            && m.files.iter().all(|r| hash_file(&join(&locs[r.loc].dir, &r.path)).is_ok_and(|h| h == (r.sha256.clone(), r.size)))
     }
 
     /// Puts a backup back. Returns the id of the safety copy of what was there (None: nothing was there).
@@ -882,11 +897,10 @@ impl Work {
     }
 }
 
-/// Enough to recognise a program.
-fn first_bytes(p: &Path) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    fs::File::open(p).at(p)?.take(4096).read_to_end(&mut out).at(p)?;
-    Ok(out)
+/// The same names with the same contents. Times do not count.
+fn equal(a: &[FileRec], b: &[FileRec]) -> bool {
+    let rows = |l: &[FileRec]| l.iter().map(|f| (f.loc, f.path.clone(), f.sha256.clone())).collect::<HashSet<_>>();
+    a.len() == b.len() && rows(a) == rows(b)
 }
 
 fn store_err(e: crate::StoreError) -> SaveError {

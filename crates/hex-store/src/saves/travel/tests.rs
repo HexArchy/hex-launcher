@@ -5,6 +5,7 @@ use super::shelf::{FolderShelf, Open, RawHead};
 use super::spots::{spots, Family, NoFit};
 use super::*;
 use crate::saves::paths::Folders;
+use crate::saves::tests::link;
 use crate::saves::{no_fault, Manifest, Outcome, Step as At};
 use hex_platform::clouds::FixedClouds;
 use std::cell::{Cell, RefCell};
@@ -368,7 +369,14 @@ fn a_new_beginning_after_a_deletion_is_not_taken_unasked() {
     fs::rename(&a.folder, &away).unwrap();
     assert!(a.with(|k, r| k.look(r)).is_err());
     fs::rename(&away, &a.folder).unwrap();
-    a.play("new", 1);
+    a.write("a.sav", "new");
+    a.rec.borrow_mut().owed = true;
+    assert!(!a.send(), "the hundred hours of this PC still lie there, perhaps nowhere else");
+    a.to(&b);
+    assert_eq!((b.look(), b.a()), (Look::Go, "a hundred hours".into()));
+    a.choose(false);
+    assert_eq!((a.a(), a.copies(Kind::Choice)[0]["a.sav"].as_str()), ("new".into(), "a hundred hours"));
+    assert!(a.send());
     a.to(&b);
     b.ask();
     assert_eq!(b.a(), "a hundred hours");
@@ -507,6 +515,64 @@ fn hex_put_back_from_an_old_copy_asks_at_worst() {
     a.take();
 }
 
+/// The disk of a PC was put back from an old image: what it sent since is in the folder alone, and must not be written over by the old state.
+#[test]
+fn an_old_image_of_this_pc_does_not_replace_what_it_sent_since() {
+    for played in [false, true] {
+        let w = world();
+        let a = w.pc(1);
+        a.play("one", 1);
+        let old = a.rec.borrow().clone();
+        a.play("two", 1);
+        *a.rec.borrow_mut() = old;
+        a.write("a.sav", if played { "three" } else { "one" });
+        // what the round in the background does
+        assert!(a.with(|k, r| k.fetch_ahead(r)).unwrap());
+        for _ in 0..2 {
+            let sent = a.with(|k, r| {
+                r.owed = true;
+                k.send(r)
+            });
+            assert_eq!(sent, Ok(false));
+        }
+        if played {
+            a.choose(false);
+            assert_eq!((a.a(), a.copies(Kind::Choice)[0]["a.sav"].as_str()), ("three".into(), "two"));
+        } else {
+            a.take();
+            assert_eq!(a.a(), "two");
+        }
+        a.with(|k, r| {
+            r.owed = true;
+            k.send(r)
+        })
+        .unwrap();
+        assert!(!a.with(|k, r| k.fetch_ahead(r)).unwrap() && a.look() == Look::Go);
+    }
+}
+
+/// The same while the cloud program has only the name of the newer file yet.
+#[test]
+fn nothing_is_sent_over_a_file_of_this_pc_that_is_on_its_way() {
+    let w = world();
+    let a = w.pc(1);
+    a.play("one", 1);
+    // what macOS puts in place of a file that only the cloud has
+    let (head, stub) = (a.own().join("state.json"), a.own().join(".state.json.icloud"));
+    fs::rename(&head, &stub).unwrap();
+    a.write("a.sav", "two");
+    let send = || {
+        a.with(|k, r| {
+            r.owed = true;
+            k.send(r)
+        })
+    };
+    assert_eq!(send(), Ok(false));
+    assert!(a.rec.borrow().owed);
+    fs::rename(&stub, &head).unwrap();
+    assert_eq!(send(), Ok(true));
+}
+
 #[test]
 fn nothing_happens_while_the_game_runs() {
     let w = world();
@@ -582,6 +648,9 @@ fn a_hostile_state_writes_nothing() {
         "desktop.ini",
         "tool.app/x",
         "x.ps1",
+        "x.msc",
+        "x.library-ms",
+        "x.terminal",
     ];
     for p in paths {
         forge(&b, |s, _| s.files[0].path = p.into());
@@ -624,7 +693,13 @@ fn a_hostile_state_writes_nothing() {
     exe[..2].copy_from_slice(b"MZ");
     exe[0x3c] = 0x80;
     exe[0x80..0x84].copy_from_slice(b"PE\0\0");
-    for bytes in [exe, b"\x7fELF and more".to_vec(), b"#!/bin/sh\n".to_vec()] {
+    // its second part may begin anywhere
+    let mut far = vec![0u8; 9000];
+    far[..2].copy_from_slice(b"MZ");
+    far[0x3c..0x3e].copy_from_slice(&8000u16.to_le_bytes());
+    far[8000..8004].copy_from_slice(b"PE\0\0");
+    let fat = b"\xbe\xba\xfe\xca and more".to_vec();
+    for bytes in [exe, far, fat, b"\x7fELF and more".to_vec(), b"#!/bin/sh\n".to_vec(), b"#! /bin/sh\n".to_vec()] {
         forge(&b, |s, d| {
             s.files[0].sha256 = state::hex(&<sha2::Sha256 as sha2::Digest>::digest(&bytes));
             s.files[0].size = bytes.len() as u64;
@@ -653,33 +728,69 @@ fn a_hostile_state_writes_nothing() {
     assert!(began.elapsed().as_secs() < 60, "{:?}", began.elapsed());
 }
 
+/// A link to a file needs rights on Windows, so this one part runs elsewhere only.
 #[cfg(unix)]
 #[test]
-fn links_are_not_followed() {
-    use std::os::unix::fs::symlink;
+fn a_link_in_place_of_a_content_is_not_read() {
     let w = world();
     let b = w.pc(2);
     let secret = w.top.join("secret");
     fs::write(&secret, "evil").unwrap();
     forge(&b, |s, d| {
         fs::remove_file(d.join(&s.files[0].sha256)).unwrap();
-        symlink(&secret, d.join(&s.files[0].sha256)).unwrap();
+        std::os::unix::fs::symlink(&secret, d.join(&s.files[0].sha256)).unwrap();
     });
     assert!(matches!(b.look(), Look::Wait { why: "notYet", .. }));
-    // the save folder itself became a link after it was found
-    forge(&b, |_, _| {});
+    assert_eq!((b.with(|k, r| k.take(r)), b.tree().len()), (Ok(false), 0));
+}
+
+/// Links to folders, on Windows as junctions: this runs everywhere.
+#[test]
+fn links_are_not_followed() {
+    let w = world();
+    let b = w.pc(2);
     let other = w.top.join("elsewhere");
     fs::create_dir_all(&other).unwrap();
-    symlink(&other, &b.dir).unwrap();
-    let _ = b.with(|k, r| k.take(r));
-    assert!(b.tree().is_empty() || other.read_dir().unwrap().next().is_none(), "nothing is written through it");
-    // own files are never written through a link in the shared folder
+    let untouched = || other.read_dir().unwrap().next().is_none();
+    // a folder in the save folder is one: it does not travel, and nothing is written through it
     let a = w.pc(1);
-    a.write("a.sav", "mine");
-    fs::create_dir_all(a.own().parent().unwrap()).unwrap();
-    symlink(&other, a.own()).unwrap();
-    assert!(a.with(|k, r| k.send(r)).is_err());
-    assert!(!other.join("state.json").exists());
+    let c = w.pc(3);
+    c.write("a.sav", "mine");
+    c.write("sub/x.sav", "deep");
+    assert!(c.send());
+    c.to(&a);
+    fs::create_dir_all(&a.dir).unwrap();
+    assert!(link(&other, &a.dir.join("sub")));
+    assert!(matches!(a.with(|k, r| k.take(r)), Err(SaveError::Link(_))));
+    assert!(untouched() && fs::read_dir(&a.dir).unwrap().count() == 1 && !a.store.interrupted(GAME));
+    // own files are never written through a link in the shared folder
+    let d = w.pc(4);
+    d.write("a.sav", "mine");
+    fs::create_dir_all(d.own().parent().unwrap()).unwrap();
+    assert!(link(&other, &d.own()));
+    assert!(d.with(|k, r| k.send(r)).is_err() && untouched());
+    // nor through one in place of all of them, and what lies behind it is not read
+    let e = w.pc(5);
+    e.write("a.sav", "mine");
+    let theirs = c.folder.join("Hex Launcher").join("Saves");
+    fs::create_dir_all(e.folder.join("Hex Launcher")).unwrap();
+    assert!(link(&theirs, &e.folder.join("Hex Launcher").join("Saves")));
+    let there = tree(&theirs);
+    assert_eq!(e.look(), Look::Go);
+    assert!(e.with(|k, r| k.send(r)).is_err());
+    assert_eq!(tree(&theirs), there);
+
+    // saves that the user moved to another disk with a link: the real folder counts, and it has to pass the same checks
+    forge(&b, |_, _| {});
+    assert!(link(&other, &b.dir));
+    b.take();
+    assert_eq!(tree(&other), Tree::from([("a.sav".into(), "evil".into())]));
+    let f = w.pc(6);
+    forge(&f, |_, _| {});
+    assert!(link(&f.home, &f.dir));
+    let before = tree(&f.home.join("AppData"));
+    assert!(!matches!(f.with(|k, r| k.take(r)), Ok(true)));
+    assert!(!f.home.join("a.sav").exists() && tree(&f.home.join("AppData")) == before);
 }
 
 /// The folder was emptied, another one was chosen, a password was set while this PC was away, or somebody put an old file back.
@@ -925,6 +1036,51 @@ fn a_folder_that_goes_away_in_the_middle() {
         assert!(b.with_shelf(&weak(&b, n), |k, r| k.choose(r, &token, true)).is_err());
         assert_eq!((b.tree(), b.store.backups(GAME).len()), (before, copies));
     }
+}
+
+/// Every attempt brings a copy of the other side first: those must not push the older ones out.
+#[test]
+fn an_answer_that_fails_again_and_again_keeps_the_older_choices() {
+    let w = world();
+    let (a, b, c) = (w.pc(1), w.pc(2), w.pc(3));
+    a.play("a1", 1);
+    a.to(&b);
+    b.take();
+    b.play("old branch", 1);
+    a.play("a2", 1);
+    a.to(&b);
+    b.choose(true);
+    assert_eq!(b.copies(Kind::Choice)[0]["a.sav"], "old branch");
+    b.send();
+    b.to(&a);
+    b.to(&c);
+    a.look();
+    c.take();
+    a.play("a3", 1);
+    c.play("c3", 1);
+    a.to(&b);
+    c.to(&b);
+    // two states of others, and the files here cannot be moved
+    let (_, token) = b.ask();
+    let clouds = FixedClouds::default();
+    let shelf = FolderShelf { cover: &Open, folder: b.folder.clone(), clouds: &clouds };
+    for _ in 0..KEEP_CHOICE + 2 {
+        let r = b.with_shelf(&shelf, |k, r| {
+            let fault = |s: At, p: &Path| {
+                if s == At::Move && !p.to_string_lossy().contains("save-backups") {
+                    Err(io::ErrorKind::PermissionDenied.into())
+                } else {
+                    Ok(())
+                }
+            };
+            let env = Env { free: &|_| Some(u64::MAX), may_write: &|| true, fault: &fault };
+            Kit { env: &env, ..*k }.choose(r, &token, true)
+        });
+        assert!(r.is_err());
+    }
+    assert_eq!(b.a(), "a2");
+    let kept = b.copies(Kind::Choice);
+    assert!(kept.len() <= KEEP_CHOICE && kept.iter().any(|t| t["a.sav"] == "old branch"), "{kept:?}");
 }
 
 // ---- random lives of three PCs
