@@ -52,7 +52,7 @@ export function currentHints() {
   if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'mods' || state.overlay === 'gamescreen' || state.overlay === 'gamehelp' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
   if (state.overlay === 'edges') return [['move', 'ed.move'], ['accept', 'hint.done']];
-  if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['back', 'hint.back']];
+  if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['menu', 'ctl.deadShort'], ['back', 'hint.back']];
   if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [['move', 'yr.h.page'], ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
   if (state.overlay === 'stats') return statsHints();
   if (state.overlay === 'whatplay') return whatPlayHints();

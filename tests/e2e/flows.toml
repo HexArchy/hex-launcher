@@ -100,6 +100,14 @@ langs = ["ru", "en"]
 
 
 [[screen]]
+name = "settings-root"
+route = "settings/root"
+wait_for = "#settings"
+back = "home"
+langs = ["ru", "en"]
+
+
+[[screen]]
 name = "settings-notifications"
 route = "settings/notifications"
 variants = ["&kbd"]
@@ -544,6 +552,15 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
+name = "reach-settings-stores"
+route = "settings/stores"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
 name = "reach-settings-window"
 route = "settings/window"
 wait_for = "#settings"
@@ -607,8 +624,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-setup"
-route = "settings/setup"
+name = "reach-settings-system"
+route = "settings/system"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
