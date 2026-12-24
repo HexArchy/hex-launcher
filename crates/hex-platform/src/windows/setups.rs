@@ -43,8 +43,28 @@ impl VendorSetups for WinSetups {
     }
 }
 
+/// Only the setup itself may lie in its folder: a program loads some libraries from its own folder first, and this one asks for
+/// administrator rights. What an earlier opening left there goes too.
+fn alone(file: &Path) -> Result<()> {
+    let Some(dir) = file.parent() else { return Err(PlatformError::Invalid("no folder".into())) };
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        if Some(e.file_name().as_os_str()) == file.file_name() {
+            continue;
+        }
+        // of a link only the link goes
+        if e.file_type()?.is_dir() {
+            std::fs::remove_dir_all(e.path())?;
+        } else {
+            std::fs::remove_file(e.path()).or_else(|_| std::fs::remove_dir(e.path()))?;
+        }
+    }
+    Ok(())
+}
+
 impl Setup for WinSetup {
     fn open(&mut self) -> Result<()> {
+        alone(&self.file)?;
         // Windows Installer by its own path: what opens an .msi can be changed by any program of the user
         let msi = self.file.extension().is_some_and(|e| e.eq_ignore_ascii_case("msi"));
         let (exe, args) = if msi { (sysdir::sys32("msiexec.exe"), format!("/i \"{}\"", self.file.display())) } else { (self.file.clone(), String::new()) };
@@ -64,6 +84,29 @@ impl Setup for WinSetup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_lies_beside_a_setup_that_is_opened() {
+        let dir = std::env::temp_dir().join(format!("hex-alone-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Setup.exe.local")).unwrap();
+        let f = dir.join("Setup.exe");
+        for n in ["Setup.exe", "version.dll", "Setup.exe.local/comctl32.dll"] {
+            std::fs::write(dir.join(n), b"x").unwrap();
+        }
+        // held as after the check
+        let _lock = std::fs::OpenOptions::new().read(true).share_mode(1).open(&f).unwrap();
+        alone(&f).unwrap();
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, ["Setup.exe"]);
+        // one that cannot go: the setup is not opened
+        std::fs::write(dir.join("version.dll"), b"x").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(dir.join("version.dll")).unwrap();
+        assert!(alone(&f).is_err());
+        let mut s = WinSetup { file: f.clone(), _lock: std::fs::File::open(&f).unwrap(), process: None };
+        assert!(s.open().is_err(), "not even tried");
+        drop((held, _lock, s));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn a_signed_file_passes_and_cannot_be_swapped() {
