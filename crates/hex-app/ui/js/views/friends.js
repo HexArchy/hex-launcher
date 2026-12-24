@@ -30,7 +30,7 @@ export function mountFriends(root) {
   root.append(scrim, panel);
 
   let data = null, loading = false, failed = false, offOpen = false, fi = 0, timer = 0, ticket = 0;
-  let rows = [];   // focusable: [{ el, run, menu, person }]; rows[0] is the "…" button
+  let rows = [];   // focusable: [{ el, run, person }]; rows[0] is the "…" button
 
   let stack = [], who = null;   // the open pages of one friend: [{ kind, fi, top }], and the friend's key
   const pages = makeFriendPages({
@@ -155,7 +155,7 @@ export function mountFriends(root) {
       inGame ? artTile(p) : null);
     el.addEventListener('click', () => { fi = idx; paint(); openPerson(p); });
     el.addEventListener('pointerenter', () => { fi = idx; paint(); });
-    rows.push({ el, run: () => openPerson(p), menu: () => openPerson(p), person: p });
+    rows.push({ el, run: () => openPerson(p), person: p });
     return el;
   }
 
@@ -314,7 +314,7 @@ export function mountFriends(root) {
       else if (cmd === 'pageLeft') { fi = Math.max(0, fi - 5); paint(true); }
       else if (cmd === 'pageRight') { fi = Math.min(rows.length - 1, fi + 5); paint(true); }
       else if (cmd === 'accept') { const r = rows[fi]; r && r.run && r.run(); }
-      else if (cmd === 'menu') { const r = rows[fi]; if (r && r.menu) r.menu(); else if (!stack.length) moreMenu(); }
+      else if (cmd === 'menu') { if (!stack.length) moreMenu(); }
       else if (cmd === 'back') back();
       else if (cmd === 'settings') close();
       return true;
