@@ -99,24 +99,21 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
       const bad = lost ? lostRows(t('sync.lost'), load, reading) : [];
       if (!s) return lost ? bad : [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       const rows = [
-        { key: 'intro', kind: 'info', label: t('sync.intro') },
+        ...(s.enabled ? [] : [{ key: 'intro', kind: 'info', label: t('sync.intro') }]),
         ...bad,
-        { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t(s.enabled && (ASKS.includes(s.error) || (s.protected && s.error !== 'passwordGone')) ? 'sync.switchLocked' : 'sync.switchHint'), on: s.enabled, run: flip },
+        { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t(s.enabled && (ASKS.includes(s.error) || (s.protected && s.error !== 'passwordGone')) ? 'sync.switchLocked' : s.enabled ? 'sync.switchOn' : 'sync.switchHint'), on: s.enabled, run: flip },
         ...(s.enabled ? [stateRow()] : []),
       ];
       if (!s.folder && adviceText()) rows.push({ key: 'advice', kind: 'info', quiet: true, label: adviceText() });
       if (s.folder) rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sync.folder'), desc: folderName(offers(), s.folder), run: () => chooseMenu('folder') });
       const lock = s.enabled && lockRow();
       if (lock) rows.push(lock);
-      if (s.enabled) {
-        if (s.devices.length) {
-          rows.push({ key: 'h-pcs', kind: 'head', label: t('sync.pcs') });
-          s.devices.forEach((d, i) => rows.push({ key: 'pc-' + i, kind: 'status', label: d.label || 'PC', desc: d.here ? t('sync.here') : t('sync.seen', { d: dateText(d.at) }) }));
-          if (s.devices.length < 2) rows.push({ key: 'alone', kind: 'info', quiet: true, label: t('sync.alone') });
-        }
-      }
       if (s.enabled && saves != null) rows.push({ key: 'saves', kind: 'toggle', label: t('svt.all'), desc: t('svt.allHint'), on: saves, run: flipSaves });
       if (s.enabled) rows.push({ key: 'backups', kind: 'toggle', label: t('sync.backups'), desc: t('sync.backupsHint'), on: s.backups, run: () => act(() => api.syncBackups(!s.backups)) });
+      if (s.enabled && s.devices.length) {   // one line for all of them: there is nothing to press
+        rows.push({ key: 'pcs', kind: 'status', label: t('sync.pcs'), desc: s.devices.map((d) => (d.label || 'PC') + ': ' + (d.here ? midSentence(t('sync.here')) : dateText(d.at))).join(' · ') });
+        if (s.devices.length < 2) rows.push({ key: 'alone', kind: 'info', quiet: true, label: t('sync.alone') });
+      }
       rows.push({ key: 'note', kind: 'info', quiet: true, label: t('sync.note') });
       return rows;
     },

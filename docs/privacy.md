@@ -73,7 +73,7 @@ and the name of the trophy. "Open on the phone" shows the link on the paired pho
 
 ## Which games run
 
-Hex looks at the list of running programs to see whether a game it started still runs. With "Notice games started outside Hex" (Settings > Data, on by default) it also looks from time to time, while it is open or in the tray, whether a game of
+Hex looks at the list of running programs to see whether a game it started still runs. With "Notice games started outside Hex" (Settings > Launchers and library, on by default) it also looks from time to time, while it is open or in the tray, whether a game of
 your library was started elsewhere, and counts its time. It compares names and folders of programs with the folders of your installed games. About any other program nothing is shown, stored or logged. No program is opened, read or changed.
 The result is a line in your play history. It stays on this PC; it leaves it only the ways the history always could and only if you turned them on: sync through your own folder, your paired phone. Hidden games are counted for you and named nowhere. Switched off, Hex counts only what it starts.
 It is on by default because the history and the year would otherwise be silently wrong, and because nothing is read that Hex does not read anyway.
@@ -136,7 +136,7 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
 | Shortcut on the desktop (Manage game) | one file on your desktop per game you choose; its picture in Hex's own folder |
-| Show Hex in your Steam library (Settings, Window) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
+| Show Hex in your Steam library (Settings, Connections and add-ons) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
 | Press Play on a game whose saves go on from another PC (off by default) | the save files; the current ones are backed up first |
 | Show Hex, or single games, on other screens (Settings, Connections and add-ons, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
