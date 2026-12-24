@@ -1,6 +1,6 @@
 // The program's own update (src/updater.rs): the question and the news as a card in the frame of parts/ask.js, the download and
 // "Updating Hex" as one calm full-window picture. The Windows installer goes on with the same picture (crates/hex-setup), so the two meet
-// without a jump. Nothing here waits for an animation, and Back always leaves: an update that runs goes on without its picture.
+// without a jump. Nothing here waits for an animation, and Back always leaves: an update goes on without its picture until the installer starts.
 import { h } from '../dom.js';
 import { api, onBackendEvent } from '../ipc.js';
 import { state, set, subscribe, gameById, isChild } from '../state.js';
@@ -20,12 +20,14 @@ import { toast } from './toast.js';
 let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
 let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
 let quiet = calm(false), asked = false, field = null;   // asked: a press opens the card right now.   // field: what was typed into before the card came
-let full = null, bar = null, line = null, pieces = [], away = false, retry = 0;
+let full = null, bar = null, line = null, pieces = [], away = false, retry = 0, fresh = calm(false);
 /** "Try again" is a yes to the next question, but not to one that comes hours later because this check found no network. */
 const AGAIN = 120000;
 
 export const isUpdateOpen = () => !!card || !!(full && !full.hidden && !away);
-export const updateHints = () => (card ? [['accept', 'hint.select'], ['back', 'hint.close']] : [['back', 'hint.close']]);
+/** The picture can be put away while there is still something to wait for; once the installer runs Hex is about to close. */
+const canHide = () => !!upd && (upd.phase === 'download' || upd.phase === 'wait');
+export const updateHints = () => (card ? [['accept', 'hint.select'], ['back', 'hint.close']] : canHide() ? [['back', 'upd.hide']] : []);
 
 const answer = (a, place) => api.updateAnswer(a, place).catch(() => false);
 /** Where the user is, to come back to after the restart. */
@@ -79,14 +81,16 @@ const changes = (list) => (list ? [list, []] : [h('p', null, t('upd.elsewhere'))
 function askCard() {
   const [body, link] = changes(newsList(upd.notes));
   const later = () => { answer('no'); upd = null; sync(); toast(t('upd.later')); };
-  openCard('upd-ask', t('upd.title', { v: upd.version }), [h('p', null, t('upd.sub', { v: upd.current })), body],
+  // the installer is for the whole computer, so Windows asks: known before the yes
+  const asks = state.platform && state.platform.os === 'windows' ? ' ' + t('upd.admin') : '';
+  openCard('upd-ask', t('upd.title', { v: upd.version }), [h('p', null, t('upd.sub', { v: upd.current }) + asks), body],
     [button(t('upd.yes'), () => { away = false; answer('yes', place()); }), button(t('upd.no'), later, 'ghost'), ...link], later);
 }
 function badCard() {
   const close = () => { answer('seen'); upd = null; sync(); };
   const refused = upd.phase === 'refused';
   openCard('upd-' + upd.phase, t(refused ? 'upd.refused' : 'upd.failed'),
-    [h('p', null, t(refused ? 'upd.refusedText' : 'upd.failedText', { v: upd.version, c: upd.current })), !refused && upd.error ? h('p', { class: 'upd-why' }, t('upd.why', { e: upd.error })) : null],
+    [h('p', null, t(refused ? 'upd.refusedText' : 'upd.failedText', { v: upd.version, c: upd.current }))],   // the reason is English and stands in the log
     [button(t('upd.again'), () => { close(); retry = Date.now() + AGAIN; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
 }
 function newsCard() {
@@ -108,24 +112,33 @@ function picture() {
     bar = h('i');
     line = h('p', { class: 'upd-line', role: 'status' });
     pieces = Array.from({ length: LIT + 1 }, (_, i) => h('img', { src: `media/update-${i}.webp`, alt: '', draggable: 'false' }));
-    full = h('div', { class: 'upd-full', role: 'dialog', 'aria-label': t('upd.now'), hidden: true }, h('div', { class: 'upd-room', 'aria-hidden': 'true' }, pieces), h('h1', null, t('upd.now')), line, h('div', { class: 'upd-bar', 'aria-hidden': 'true' }, bar), h('p', { class: 'upd-admin' }));
+    full = h('div', { class: 'upd-full', role: 'dialog', 'aria-label': t('upd.now'), hidden: true }, h('div', { class: 'upd-room', 'aria-hidden': 'true' }, pieces), h('h1', null, t('upd.now')), line, h('div', { class: 'upd-bar', 'aria-hidden': 'true' }, bar));
+    full.addEventListener('click', () => { if (!fresh()) hide(); });   // not the second click of a double click on "Update"
     document.getElementById('app').append(full);
   }
   const { phase, version: v, progress } = upd;
   full.querySelector('h1').textContent = t('upd.now');
   const text = t({ download: 'upd.download', wait: 'upd.wait', install: 'upd.install' }[phase], { v });
   if (line.textContent !== text) line.textContent = text;   // a screen reader hears it once, not with every step of the bar
-  full.querySelector('.upd-admin').textContent = state.platform && state.platform.os === 'windows' ? t('upd.admin') : '';
   const got = phase === 'download' ? progress : 1;
   bar.parentElement.classList.toggle('off', got == null);
   bar.style.transform = `scaleX(${(got ?? 0) * SHARE})`;
   pieces.forEach((p, i) => { if (i) p.style.opacity = Math.min(1, Math.max(0, (got ?? 0) * LIT - i + 1)); });
+  full.classList.toggle('last', phase === 'install');
   if (phase === 'install') away = false;   // the program is about to close: say why
   if (away || full.classList.contains('shown')) return;
   full.hidden = false;
+  fresh = calm();
   void full.offsetWidth;
   full.classList.add('shown');
   set({ card: 'upd-run' });
+}
+/** Back, a click or a tap: the update goes on without its picture. */
+function hide() {
+  if (!canHide()) return;
+  away = true;
+  closePicture();
+  toast(t(upd.phase === 'wait' ? 'upd.wait' : 'upd.away', { v: upd.version }));
 }
 function closePicture() {
   if (!full || full.hidden) return;
@@ -153,7 +166,7 @@ function sync() {
 
 export function updateCommand(cmd) {
   if (!card) {
-    if (cmd === 'back') { away = true; closePicture(); toast(t('upd.away')); }
+    if (cmd === 'back') hide();
     return true;
   }
   if (cmd === 'back') { card.back(); return true; }

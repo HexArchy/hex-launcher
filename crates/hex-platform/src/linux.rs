@@ -191,6 +191,7 @@ impl Dialogs for LinuxDialogs {
         let kinds = match files {
             Files::Games => "*",
             Files::Pictures => "*.png *.jpg *.jpeg *.ico *.icns *.PNG *.JPG *.JPEG",
+            Files::Addons => "*.hexaddon",
         };
         let mut c = if which("zenity").is_some() {
             let mut c = crate::host::host_command("zenity");

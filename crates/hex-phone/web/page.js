@@ -28,12 +28,14 @@ export function icon(what, name, run) {
   return b;
 }
 
+/** As long as it takes to read, 3 to 7 s: the same as on the PC (crates/hex-app/ui/js/parts/toast.js). */
+export const readMs = (s) => Math.min(7000, Math.max(3000, 1500 + 55 * s.length + 90 * (s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g) || []).length));
 let toastTimer = 0;
 export function toast(text) {
   $('toast').textContent = text;
   $('toast').classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2200);
+  toastTimer = setTimeout(() => $('toast').classList.remove('on'), readMs(text));
 }
 
 /** A picture that is there once it is loaded, and never as a broken one. */

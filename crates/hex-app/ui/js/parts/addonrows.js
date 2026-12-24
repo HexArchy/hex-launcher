@@ -1,6 +1,6 @@
 // Settings > Дополнения: the addon list (A opens an addon, the word at the right says whether it is on, "…" is its menu),
 // the page of one addon and its details, updates, and the catalogue when there is one (js/addonupdates.js).
-// Quiet by design: no promo, no store; install is from a file or folder.
+// Quiet by design: no promo, no store; install is from a file, a folder is run by "For developers" (addondevpages.js).
 import { t } from '../i18n.js';
 import { state, gameById } from '../state.js';
 import { downloadText, storeMenuItems } from '../addonstores.js';
@@ -11,8 +11,8 @@ import { awayRows } from './rows.js';
 import { askText } from './ask.js';
 import { toast } from './toast.js';
 import { lostRows } from './lost.js';
-import { readyFor, watched, lookNow, setLooks, update, updateAll, withYes } from '../addonupdates.js';
-import { loc, addonById, stopText, artUrl, installFrom, installed, setEnabled, setPermission, grantAndEnable, removeAddon, setSetting, setOverride, clearOverride, runCommand, loadAddons } from '../addons.js';
+import { readyFor, lookNow, setLooks, update, updateAll, withYes } from '../addonupdates.js';
+import { loc, addonById, stopText, artUrl, installFrom, installed, setEnabled, setPermission, grantAndEnable, removeAddon, setSetting, replaceWith, giveBack, runCommand, loadAddons } from '../addons.js';
 
 const provName = (id) => (state.providers.find((p) => p.id === id) || { name: id }).name;
 const permLabel = (p) => (p.key === 'net' ? t('addon.perm.net', { host: p.host }) : p.key === 'override' ? t('addon.perm.override', { host: provName(p.host) }) : t('addon.perm.' + p.key));
@@ -24,6 +24,9 @@ const face = (name, picture) => ({ shape: 'addon', ...(picture ? { thumb: pictur
 const faceOf = (a) => face(a.name, a.icon ? artUrl(a.id, a.icon) : null);
 const card = (a, picture) => ({ key: 'card', kind: 'card', ...(picture === undefined ? faceOf(a) : face(a.name, picture)), label: loc(a.description), desc: t('adu.by', { a: a.author, v: a.version }) });
 const permText = (p, i) => ({ key: 'perm-' + i, kind: 'item', label: permLabel(p), desc: permHint(p), value: p.risk === 'high' ? t('addon.risk.high') : '' });
+const replaces = (a) => (a.overrides || []).filter((o) => state.providers.some((p) => p.id === o));
+/** The first row under "Permissions". */
+const permKey = (a) => (replaces(a).length ? 'ovr-' + replaces(a)[0] : a.permissions.length ? 'perm-0' : null);
 const needsGrant = (a) => a.permissions.some((p) => !p.granted && !explicitOnly(p));
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `back()` leaves the current one; `rerender()` redraws it. */
@@ -68,15 +71,15 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
 
   function rowMenu(a) {
     openMenu(rl.el('ad-' + a.id), [
-      ...(a.stopped ? [] : [{ label: t(a.enabled ? 'addon.menu.off' : 'addon.menu.on'), run: () => toggle(a) }, { label: t('addon.menu.perms'), run: () => openDetail(a.id, a.permissions.length ? 'perm-0' : null) }]),
+      ...(a.stopped ? [] : [{ label: t(a.enabled ? 'addon.menu.off' : 'addon.menu.on'), run: () => toggle(a) }, { label: t('addon.menu.perms'), run: () => openDetail(a.id, permKey(a)) }]),
       { label: t('addon.menu.remove'), run: () => confirmRemove(a) },
     ], { title: loc(a.name) });
   }
 
   async function install() {
-    const path = await askText({ title: t('addon.askTitle'), hint: t('addon.askHint'), placeholder: t('addon.askPh'), okLabel: t('addon.askOk'), maxLength: 400 });
-    if (!path) return;
     try {
+      const path = await api.addonsPick(false, t('addon.askTitle'), t('addon.installHint'), state.input === 'pad');
+      if (!path) return;
       const r = await withYes((older, other) => installFrom(path, older, other));
       if (!r) return;
       toast(r.replaced ? t('addon.updated', { n: loc(r.name), v: r.version }) : t('addon.installed', { n: loc(r.name) }), 5000);
@@ -127,35 +130,19 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
     } catch (e) { console.error(e); installFail(e); }
   }
 
-  // ---- replacing an integration: the warning is shown every time, and nothing changes without a yes
+  // ---- replacing an integration: one switch for the permission and the replacement, and nothing changes without a yes
   function useAddon(p, a, anchor) {
-    const ok = a.enabled && a.permissions.some((x) => x.name === 'override:' + p.id && x.granted);
-    if (!ok) return toast(t('addon.prov.needOn'), 5000);
+    if (needsGrant(a)) return toast(t('addon.prov.needOn'), 5000);
     openMenu(anchor, [
       { label: t('ask.cancel'), run: () => {} },
-      { label: t('addon.prov.yes'), run: () => setOverride(p.id, a.id).catch(fail) },
+      { label: t('addon.prov.yes'), run: () => replaceWith(p.id, a).catch(fail) },
     ], { title: t('addon.prov.ask', { p: p.name, n: loc(a.name) }) });
-  }
-
-  function providerRows() {
-    const rows = [];
-    const list = state.providers.filter((p) => p.candidates.length || p.active);
-    if (!list.length) return rows;
-    rows.push({ key: 'h-int', kind: 'head', label: t('addon.h.integrations') });
-    for (const p of list) {
-      const key = 'int-' + p.id;
-      rows.push({ key, kind: 'action', chev: true, label: p.name, desc: p.fallback || t('addon.integrations.hint'), value: p.active ? loc(p.active.addonName) : t('addon.prov.builtin'),
-        run: () => openMenu(rl.el(key), [
-          { label: t('addon.prov.builtin'), check: !p.active, run: () => clearOverride(p.id).catch(fail) },
-          ...p.candidates.map((c) => ({ label: t('addon.prov.by', { n: loc(c.addonName) }), check: !!p.active && p.active.addon === c.addon, run: () => { const a = addonById(c.addon); if (a) useAddon(p, a, rl.el(key)); } })),
-        ], { title: t('addon.prov.pick', { p: p.name }) }) });
-    }
-    return rows;
   }
 
   // ---- program folders (launch.exe works only inside the folders the user picked)
   async function addRoot(a) {
-    const path = await askText({ title: t('addon.exe.addTitle'), hint: t('addon.exe.addHint'), placeholder: t('addon.exe.addPh'), okLabel: t('lo.save'), maxLength: 240 });
+    let path;
+    try { path = await api.addonsPick(true, t('addon.exe.addTitle'), '', state.input === 'pad'); } catch (e) { return fail(e); }
     if (!path) return;
     try { await api.addonsAddExeRoot(a.id, path); await loadAddons(a.id); } catch (e) { console.error(e); toast(t('addon.exe.bad'), 7000); }
   }
@@ -185,21 +172,29 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
     } };
   }
 
+  /** What the add-on does for its user: its settings, and its commands while it runs. */
+  function useRows(a) {
+    const rows = [];
+    if (a.contributes.settings.length) rows.push({ key: 'h-set', kind: 'head', label: t('addon.h.settings') }, ...a.contributes.settings.map((f) => settingRow(a, f)));
+    const cmds = a.enabled && a.hasEntry && a.permissions.some((p) => p.name === 'commands' && p.granted) ? a.contributes.commands || [] : [];
+    if (cmds.length) rows.push({ key: 'h-cmd', kind: 'head', label: t('addon.h.commands') }, ...cmds.map((c) => ({ key: 'cmd-' + c.id, kind: 'action', label: loc(c.title), run: () => runCommand(a, c) })));
+    return rows;
+  }
+
   return {
     /** `more`: rows of the settings that stand on this page too; `lost`: what stands for the add-ons when they could not be read. */
     list(more, lost) {
       const rows = [...(lost || [])];
-      if (!lost && !state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') + ' ' + t('addon.noneHint') });
+      if (!lost && !state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') });
       for (const a of state.addons) {
         rows.push({ key: 'ad-' + a.id, kind: 'nav', ...faceOf(a), label: loc(a.name), desc: stateText(a), value: a.stopped ? '' : t(a.enabled ? 'addon.state.on' : 'addon.state.off'), run: () => openDetail(a.id), more: () => rowMenu(a) });
       }
-      if (watched().length) rows.push({ key: 'upd', kind: 'nav', icon: 'download', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
-      if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', icon: 'bag', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
+      if (!lost) rows.push({ key: 'install', kind: 'action', icon: 'plus', label: t('addon.install'), desc: t('addon.installHint'), run: install });
+      if (!lost && state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', icon: 'bag', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
+      if (!lost) rows.push({ key: 'upd', kind: 'nav', icon: 'download', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
       if (state.addonBroken.length) rows.push({ key: 'h-broken', kind: 'head', label: t('addon.h.broken') });
       for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
-      rows.push(...providerRows());
-      rows.push({ key: 'h-more', kind: 'head', label: t('addon.h.more') });
-      rows.push({ key: 'install', kind: 'action', label: t('addon.install'), desc: t('addon.installHint'), run: install }, ...more, devEntry());
+      rows.push({ key: 'h-more', kind: 'head', label: t('addon.h.more') }, ...more, devEntry());
       return rows;
     },
 
@@ -215,7 +210,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
         rows.splice(1, 0, { key: 'stop', kind: 'info', label: stopText(a.stopped) + '. ' + t('adu.stopHint') });
         return [...rows.filter((r) => r.key !== 'bare'), ...aboutRows(a, up)];
       }
-      if (a.enabled || !needs) rows.push({ key: 'on', kind: 'toggle', label: t('addon.enable'), desc: a.error ? t('addon.state.err', { e: a.error }) : t('addon.enableHint'), on: a.enabled, run: () => setEnabled(a.id, !a.enabled).catch(fail) });
+      if (a.enabled || !needs) rows.push({ key: 'on', kind: 'toggle', label: t('addon.enable'), desc: a.error ? t('addon.state.err', { e: a.error }) : '', on: a.enabled, run: () => setEnabled(a.id, !a.enabled).catch(fail) });
       else rows.push({ key: 'allow', kind: 'action', label: t('addon.allow'), desc: t('addon.allowHint'), run: () => grantAndEnable(a.id).catch(fail) });
       const loads = state.addonDownloads.filter((x) => x.id.startsWith('addon:' + a.id + ':store:'));
       if (loads.length) rows.push({ key: 'h-dl', kind: 'head', label: t('addon.store.h') });
@@ -224,28 +219,22 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
         rows.push({ key: 'dl-' + x.id, kind: 'action', chev: x.actions.length > 0, label: x.title, desc: downloadText(x) + (x.error ? ' · ' + x.error : ''), bar: x.bytesTotal && x.bytesDone != null && !x.finishedAt ? x.bytesDone / x.bytesTotal : null,
           run: () => g && x.actions.length && openMenu(rl.el('dl-' + x.id), storeMenuItems(g), { title: x.title }) });
       }
+      if (a.enabled) rows.push(...useRows(a));   // what one comes back for stands before what was settled once
       rows.push({ key: 'h-perms', kind: 'head', label: t('addon.h.perms') });
-      for (const o of a.overrides || []) {
-        const p = state.providers.find((x) => x.id === o);
-        if (p) rows.push({ key: 'ovr-' + o, kind: 'toggle', label: t('addon.prov.use', { p: p.name }), desc: t('addon.prov.useHint', { p: p.name }), on: !!p.active && p.active.addon === a.id,
-          run: () => (p.active && p.active.addon === a.id ? clearOverride(o).catch(fail) : useAddon(p, a, rl.el('ovr-' + o))) });
+      const replaced = replaces(a);   // the switch of a replacement is its permission too
+      for (const o of replaced) {
+        const p = state.providers.find((x) => x.id === o), on = !!p.active && p.active.addon === a.id;
+        rows.push({ key: 'ovr-' + o, kind: 'toggle', label: t('addon.prov.use', { p: p.name }), desc: p.fallback ? t('addon.prov.fellBack', { n: p.name }) : t('addon.prov.useHint', { p: p.name }), value: t('addon.risk.high'), on,
+          run: () => (on ? giveBack(o, a.id).catch(fail) : useAddon(p, a, rl.el('ovr-' + o))) });
       }
       if (!a.permissions.length) rows.push({ key: 'noperms', kind: 'info', quiet: true, label: t('addon.noPerms') });
-      a.permissions.forEach((p, i) => rows.push({ key: 'perm-' + i, kind: 'toggle', label: permLabel(p), desc: permHint(p), value: p.risk === 'high' ? t('addon.risk.high') : '', on: p.granted, run: () => setPermission(a.id, p.name, !p.granted).catch(fail) }));
+      a.permissions.forEach((p, i) => (p.key === 'override' && replaced.includes(p.host)) || rows.push({ key: 'perm-' + i, kind: 'toggle', label: permLabel(p), desc: permHint(p), value: p.risk === 'high' ? t('addon.risk.high') : '', on: p.granted, run: () => setPermission(a.id, p.name, !p.granted).catch(fail) }));
       if (a.enabled && a.permissions.some((p) => p.name === 'launch.exe' && p.granted)) {
         rows.push({ key: 'h-exe', kind: 'head', label: t('addon.exe.head') });
         for (const r of a.exeRoots || []) rows.push({ key: 'root-' + r, kind: 'action', label: r, desc: t('addon.exe.rootHint'), run: () => api.addonsRemoveExeRoot(a.id, r).then(() => loadAddons(a.id)).catch(fail) });
         rows.push({ key: 'root-add', kind: 'action', label: t('addon.exe.add'), desc: (a.exeRoots || []).length ? '' : t('addon.exe.none'), run: () => addRoot(a) });
       }
-      const cmds = a.enabled && a.hasEntry && a.permissions.some((p) => p.name === 'commands' && p.granted) ? a.contributes.commands || [] : [];
-      if (cmds.length) {
-        rows.push({ key: 'h-cmd', kind: 'head', label: t('addon.h.commands') });
-        for (const c of cmds) rows.push({ key: 'cmd-' + c.id, kind: 'action', label: loc(c.title), run: () => runCommand(a, c) });
-      }
-      if (a.contributes.settings.length) {
-        rows.push({ key: 'h-set', kind: 'head', label: t('addon.h.settings') });
-        for (const f of a.contributes.settings) rows.push(settingRow(a, f));
-      }
+      if (!a.enabled) rows.push(...useRows(a));
       return [...rows, ...aboutRows(a, up)];
     },
 
@@ -302,7 +291,10 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
     openDetail,
     title(page) {
       if (page === 'addonnew') return one ? loc(one.name) : t('set.cat.addoncat');
-      if (page === 'addonupd' || page === 'addoncat') return t('set.cat.' + page); const a = addonById(cur); return a ? loc(a.name) : t('set.cat.addons'); },
+      if (page === 'addonupd' || page === 'addoncat' || page === 'addonmore') return t('set.cat.' + page);
+      const a = addonById(cur);
+      return a ? loc(a.name) : t('set.cat.addons');
+    },
     /** The addon page is gone (removed): nothing to show. */
     isGone() { return !addonById(cur); },
     rerender,

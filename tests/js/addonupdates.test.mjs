@@ -30,12 +30,30 @@ const STUBS = {
   './addondev.js': none('bootDev'),
 };
 registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && /\/js\/addon(s|updates)\.js$/.test(ctx.parentURL || '') ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
-const { firstStart, loadAddons, stopText } = await import('../../crates/hex-app/ui/js/addons.js');
+const { firstStart, loadAddons, stopText, replaceWith, giveBack } = await import('../../crates/hex-app/ui/js/addons.js');
 const { lookNow, update, updateAll, withYes } = await import('../../crates/hex-app/ui/js/addonupdates.js');
 const tick = () => new Promise((r) => setTimeout(r, 5));
 const say = (m) => onMessage({ source: x.frames.at(-1).contentWindow, data: m });
 const results = () => x.calls.filter((c) => c[0] === 'addonsUpdateResult').map((c) => c.slice(1));
 test.beforeEach(() => { x.calls = []; x.toasts = []; x.frames = []; x.answers = {}; x.menu = null; x.state.addonUpdates.ready = []; x.state.addonUpdates.trials = []; });
+
+test('one yes to replacing an integration allows it, turns the add-on on and chooses it; what fails leaves nothing behind', async () => {
+  const perm = (granted) => ({ name: 'override:ea', key: 'override', host: 'ea', granted }), a = (more) => (x.list = [addon('dev.t.ea', { overrides: ['ea'], hasEntry: false, ...more })])[0];
+  const done = () => x.calls.filter((c) => /Permission|Enabled|Override/.test(c[0]));
+  await replaceWith('ea', a({ enabled: false, permissions: [perm(false)] }));
+  assert.deepEqual(done(), [['addonsSetPermission', 'dev.t.ea', 'override:ea', true], ['addonsSetEnabled', 'dev.t.ea', true], ['addonsSetOverride', 'ea', 'dev.t.ea', true]]);
+  x.calls = [];
+  await giveBack('ea', 'dev.t.ea');
+  assert.deepEqual(done(), [['addonsClearOverride', 'ea'], ['addonsSetPermission', 'dev.t.ea', 'override:ea', false]]);
+  x.calls = []; x.answers.addonsSetOverride = () => { throw 'no'; };
+  await assert.rejects(replaceWith('ea', a({ enabled: true, permissions: [perm(false)] })));
+  assert.deepEqual(done().at(-1), ['addonsSetPermission', 'dev.t.ea', 'override:ea', false]);
+  assert.ok(!done().some((c) => c[0] === 'addonsSetEnabled'), 'it was on before and stays on');
+  x.calls = [];
+  await assert.rejects(replaceWith('ea', a({ enabled: false, permissions: [perm(true)] })));
+  assert.deepEqual(done().slice(-1), [['addonsSetEnabled', 'dev.t.ea', false]]);
+  assert.ok(!done().some((c) => c[0] === 'addonsSetPermission'), 'allowed before and stays allowed');
+});
 
 test('a new version that starts stays', async () => {
   x.list = [addon('dev.t.a')];

@@ -20,6 +20,8 @@ pub enum Files {
     /// A program, shortcut or link: whatever starts a game on this OS.
     Games,
     Pictures,
+    /// A packed add-on, `.hexaddon`.
+    Addons,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

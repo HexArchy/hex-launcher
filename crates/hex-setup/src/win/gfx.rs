@@ -814,3 +814,51 @@ pub fn client(hwnd: HWND) -> (u32, u32) {
     }
     ((r.right - r.left).max(0) as u32, (r.bottom - r.top).max(0) as u32)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::Why;
+    use crate::preview::Pretend;
+    use crate::show::{Look, Screen, Show};
+    use crate::text::Lang;
+
+    /// Measured with the real fonts: a title that wraps loses its last words, a line that wraps runs into the buttons.
+    #[test]
+    fn every_title_and_line_of_every_language_fits_beside_the_mark() {
+        const SCREENS: [Screen; 8] =
+            [Screen::Ready, Screen::Running, Screen::Leave, Screen::Denied, Screen::NoSpace, Screen::NoNetwork, Screen::Damaged, Screen::Failed];
+        let mut texts = Text::new().unwrap();
+        let mut bad = vec![];
+        for lang in Lang::ALL {
+            texts.speak(lang.code());
+            for installed in [None, Some("0.4.10"), Some("0.5.0"), Some("0.16.10")] {
+                for (screen, why) in SCREENS.into_iter().flat_map(|s| [Why::Code(1603), Why::Locked, Why::Full, Why::WebView].map(|w| (s, w))) {
+                    let host = Pretend { installed: installed.map(Into::into), ..Default::default() };
+                    let mut s = Show::new(Box::new(host), "0.5.0", Look { lang, calm: true, contrast: false, preview: false });
+                    s.jump(screen, Some(why));
+                    for _ in 0..8 {
+                        s.step(0.25);
+                    }
+                    for p in s.scene().prims {
+                        let Prim::Text { at, size, weight, text, align: Align::Left, .. } = p else { continue };
+                        let f = texts.format(size, weight, false, false).unwrap();
+                        let w: Vec<u16> = text.encode_utf16().collect();
+                        // SAFETY: the layout, the metrics and the text are live locals.
+                        let lines = unsafe {
+                            let l = texts.factory.CreateTextLayout(&w, &f, at.w, at.h).unwrap();
+                            let mut m = DWRITE_TEXT_METRICS::default();
+                            l.GetMetrics(&mut m).unwrap();
+                            m.lineCount as usize
+                        };
+                        if lines != text.split('\n').count() {
+                            bad.push(format!("{lang:?} {screen:?} {size}: {text}"));
+                        }
+                    }
+                }
+            }
+        }
+        bad.dedup();
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+}

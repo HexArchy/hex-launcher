@@ -46,17 +46,19 @@ export function makeFolderCommands({ games, emit, library, NOW }) {
   }
 
   // the page's own list of folders, for places without a system dialog (#linux&deck)
+  const TREE_FILES = { '/home/deck/Downloads': ['quotes.hexaddon'] };
   const TREE = { '/home/deck': ['Desktop', 'Documents', 'Downloads', 'Games', 'Nextcloud'], '/home/deck/Games': ['Celeste', 'Hollow Knight'], '/run/media/deck/SD': ['Emulation', 'Games', 'steamapps'] };
-  let answer = null;
-  const ask = (title, folder) => new Promise((r) => { if (answer) answer(null); answer = r; emit('pick-path', { title, folder }); });
+  let answer = null, wantsFile = false;
+  const ask = (title, folder) => new Promise((r) => { if (answer) answer(null); answer = r; wantsFile = !folder; emit('pick-path', { title, folder }); });
 
   return {
     path_list: async ({ dir }) => {
       const at = (p) => ({ name: p.split('/').pop() || p, path: p });
       if (!dir) return { path: null, parent: null, folders: [at('/home/deck'), at('/run/media/deck/SD'), at('/')], files: [] };
-      return { path: dir, parent: dir.replace(/\/[^/]*$/, '') || null, folders: (TREE[dir] || []).map((n) => at(dir + '/' + n)), files: [] };
+      return { path: dir, parent: dir.replace(/\/[^/]*$/, '') || null, folders: (TREE[dir] || []).map((n) => at(dir + '/' + n)), files: ((wantsFile && TREE_FILES[dir]) || []).map((n) => at(dir + '/' + n)) };
     },
     path_picked: async ({ path }) => { if (answer) answer(path); answer = null; },
+    addons_pick: async ({ folder, title, own }) => (own || H.includes('deck') ? ask(title, folder) : folder ? 'D:\\Tools' : 'C:\\Users\\User\\Downloads\\quotes.hexaddon'),
     folder_list: async () => structuredClone(folders),
     folder_forget: async ({ path }) => { folders = folders.filter((f) => f.path !== path); },
     folder_pick: async ({ title }) => (H.includes('deck') ? ask(title, true) : 'D:\\Games'),

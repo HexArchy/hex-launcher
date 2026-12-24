@@ -548,6 +548,7 @@ fn main() {
             itch::itch_games,
             addons::addons_list,
             addons::addons_install,
+            addons::addons_pick,
             addons::addons_remove,
             addons::addons_set_enabled,
             addons::addons_set_permission,

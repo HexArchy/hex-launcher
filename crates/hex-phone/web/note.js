@@ -72,7 +72,8 @@ export function editNote(game, note, done) {
 
 /** The line that shows a note and opens it. */
 export function paintNote(b, note) {
-  b.textContent = note || t('addNote');
+  if (note) b.replaceChildren(el('small', '', t('note')), note);
+  else b.textContent = t('addNote');
   b.classList.toggle('none', !note);
   b.setAttribute('aria-label', note ? t('note') + ': ' + note : t('addNote'));
 }

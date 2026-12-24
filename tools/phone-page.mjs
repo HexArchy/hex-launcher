@@ -1,7 +1,7 @@
 // The phone page in a headless browser of phone size against the real server with made-up games (crates/hex-phone/examples/demo.rs, 127.0.0.1
 // only): pairs with the code of the link, swipes, taps, types, starts a game, writes its note, orders "Play next", loses the PC and
 // comes back, asks before sleep, is removed. Fails on a wrong step or a console error.
-//   node tools/phone-page.mjs [--shots=<folder>] [--size=390x844] [--lang=ru]
+//   node tools/phone-page.mjs [--shots=<folder>] [--size=390x844] [--lang=ru]      844x390 is a phone held sideways
 // Node 22+. Needs `cargo build -p hex-phone --example demo` first (or lets cargo do it).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,7 +43,7 @@ const seen = (id) => b.js(`(() => { const e = document.getElementById('${id}'); 
 const text = (id) => b.js(`document.getElementById('${id}').textContent.trim()`);
 const box = (sel) => b.js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 const touch = (type, x, y) => b.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-const tap = async (sel) => { const p = await box(sel); await touch('touchStart', p.x, p.y); await b.sleep(40); await touch('touchEnd'); await b.sleep(250); };
+const tap = async (sel) => { await b.js(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'nearest' })`); const p = await box(sel); await touch('touchStart', p.x, p.y); await b.sleep(40); await touch('touchEnd'); await b.sleep(250); };
 const swipe = async (dx, dy) => { const p = await box('#pad'); await touch('touchStart', p.x, p.y); for (let i = 1; i <= 6; i++) { await touch('touchMove', p.x + (dx * i) / 6, p.y + (dy * i) / 6); await b.sleep(12); } await touch('touchEnd'); };
 const shot = async (name) => { if (!SHOTS) return; await b.sleep(700); fs.mkdirSync(SHOTS, { recursive: true }); await b.shot(path.join(SHOTS, `${name}-${W}x${H}.png`)); };
 const fits = async (name) => check(name + ': nothing wider than the screen, controls at least 40 px', await b.js(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('button, input, textarea')].filter((e) => e.checkVisibility() && !e.closest('.unseen')).every((e) => e.getBoundingClientRect().height >= 40)`)
@@ -73,6 +73,8 @@ try {
   await swipe(0, -80); check('swipe up', await said('step Up'));
   await swipe(0, 170); check('a long swipe is several steps', (await said('step Down')) && (await said('step Down')));
   await tap('#pad'); check('tap is confirm', await said('step Ok'));
+  { const p = await box('#pad'); await touch('touchStart', p.x, p.y); await b.sleep(700); await touch('touchEnd'); }
+  check('a slow press too', await said('step Ok'));
   await tap('#back'); check('back', await said('step Back'));
   await b.js(`const l = document.getElementById('level'); l.value = 20; l.dispatchEvent(new Event('input'))`); check('volume', await said('volume 20'));
   await tap('#mute'); check('mute', (await said('mute true')) && (await until(() => b.js(`document.getElementById('volume').classList.contains('off')`))));
@@ -85,6 +87,13 @@ try {
   await shot('typing');
   await b.key('Enter', 100);
   check('Enter confirms', await said('text 6 "Привет, Hades" true'));
+  show('home'); await until(async () => !(await seen('field')));
+  await tap('#tabGames'); show('ask');
+  check('a field opened on the TV brings the text line back', await until(async () => (await seen('field')) && (await seen('remote'))));
+  show('home'); await until(async () => !(await seen('field')));
+  await tap('#tabGames'); await b.js(`document.getElementById('query').focus()`); show('ask'); await b.sleep(500);
+  check('but not while somebody searches here', (await seen('games')) && !(await seen('field')));
+  await b.js(`document.getElementById('query').blur()`); await tap('#tabRemote');
   show('settings');
   await until(async () => (await text('fieldLabel')) === 'Ключ Steam');
   check('a field in settings does not show what is in it', (await b.js(`document.getElementById('fieldText').value`)) === '');
@@ -135,11 +144,11 @@ try {
   }
   await b.js(`(() => { const q = document.getElementById('query'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
   check('one line above the games leads to it', await until(() => seen('nextLine')));
-  await b.sleep(2300); await fits('games with Play next'); await shot('gamesnext');
+  await b.sleep(3300); await fits('games with Play next'); await shot('gamesnext');
   await tap('#nextLine');
   const order = () => b.js(`[...document.querySelectorAll('#queue li .open')].map((e) => e.textContent).join('|')`);
   check('it has its own page, in order', await until(async () => (await order()) === "Hades II|Baldur's Gate 3|Balatro"), await order());
-  await b.sleep(2300); await fits('play next'); await shot('next');
+  await b.sleep(3300); await fits('play next'); await shot('next');
   // the phone's own Back: the sheet, then the list, then no longer this page
   const past = async () => (await b.send('Page.getNavigationHistory')).result;
   const goBack = async () => { const h = await past(); await b.send('Page.navigateToHistoryEntry', { entryId: h.entries[h.currentIndex - 1].id }); await b.sleep(300); };
@@ -193,6 +202,10 @@ try {
   await fits('playing');
   await tap('#playNote'); check('the note of the running game opens too', await b.js(`document.querySelector('#sheetBody textarea')?.value === 'моё'`)); await tap('#sheetBody .top .icon');
   await b.sleep(500); await shot('playing');
+  await tap('#tabGames'); await until(() => b.js(`document.querySelectorAll('.game').length > 1`));
+  await tap('.game:nth-child(2)');
+  check('another game says what to close first', await b.js(`!document.querySelector('#sheetBody .main') && document.querySelectorAll('#sheetBody p').length === 2`));
+  await shot('other'); await tap('#sheetBody .icon'); await tap('#tabRemote');
 
   // a picture that comes while a note is written waits for the end of it
   await tap('#playNote'); await b.js(`document.querySelector('#sheetBody textarea').value = 'half a'`); show('send');
@@ -219,6 +232,12 @@ try {
   await shot('sleep');
   check('nothing yet', !lines.some((l) => l.startsWith('power')));
   await tap('#sheetBody .main'); check('yes', await said('power Sleep true'));
+  check('and the page says that the PC goes to sleep, with nothing to press', (await until(() => seen('off'))) && !(await seen('retry')) && !(await seen('offText')));
+  const bye = await text('offTitle'); await shot('goodnight');
+  show('down'); await b.sleep(6000);
+  check('its silence is no fault', (await seen('off')) && (await text('offTitle')) === bye && !(await seen('retry')));
+  show('up');
+  check('and the page is back with the PC', await until(() => seen('remote'), 20000));
   show('stop');
 
   // a picture and a clip from the gallery of the PC
