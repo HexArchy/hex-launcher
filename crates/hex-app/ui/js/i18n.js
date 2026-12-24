@@ -332,7 +332,7 @@ const ru = {
   'set.g.v.off': 'Выкл', 'set.g.v.soft': 'Мягкая', 'set.g.v.normal': 'Обычная', 'set.g.v.strong': 'Сильная',
   'set.g.light': 'Подсветка геймпада', 'set.g.lightHint': 'DualSense и DualShock 4: световая панель и индикатор игрока',
   'set.g.l.keep': 'Не менять', 'set.g.l.dim': 'Тусклый белый', 'set.g.l.off': 'Выключена',
-  'set.g.none': 'Геймпад не найден', 'set.g.charging': 'заряжается',
+  'set.g.none': 'Геймпад не подключён', 'set.g.charging': 'заряжается',
   'set.vp.declined': 'Нужно разрешение администратора, запрос отклонён', 'set.vp.fail': 'Не удалось записать список приложений', 'exit.leaveMode': 'Выйти из режима',
   'set.d.empty': 'Пусто', 'set.d.cleared': 'Кэш очищен',
   'set.d.working': 'Работаю…',
@@ -409,7 +409,7 @@ const ru = {
   'cg.dropRejected': 'Перетащите .exe, ярлык или ссылку на игру', 'cg.artOffline': 'Нет сети: картинки подберём позже',
   'cg.artNone': 'Картинки не нашлись. Их можно выбрать в «Управление игрой»', 'cg.saved': 'Сохранено', 'cg.removed': '«{title}» убрана из библиотеки', 'cg.running': 'Игра запущена',
   'cg.sec': 'Игра в библиотеке', 'cg.file': 'Файл запуска',
-  'cg.remove': 'Убрать из библиотеки', 'cg.removeHint': 'Файл игры не удаляется', 'cg.removeAsk': 'Убрать «{title}» из библиотеки?', 'cg.removeYes': 'Убрать', 'cg.removeNo': 'Оставить',
+  'cg.remove': 'Убрать из библиотеки', 'cg.removeHint': 'Файл игры не удаляется', 'cg.removeAsk': 'Убрать «{title}» из библиотеки?', 'cg.removeYes': 'Убрать',
   // папка с играми
   'fs.menu': 'Добавить папку с играми…', 'fs.title': 'Папка с играми', 'fs.u.games': 'игру|игры|игр',
   'fs.intro': 'Выберите папку, где лежат игры без лаунчеров или эмуляторы. Hex найдёт их и покажет список, добавятся только отмеченные', 'fs.pick': 'Выбрать папку…', 'fs.pickTitle': 'Выберите папку с играми',
@@ -1010,7 +1010,7 @@ const en = {
   'cg.dropRejected': 'Drop an .exe, a shortcut or a game link', 'cg.artOffline': 'No network: pictures will be found later',
   'cg.artNone': 'No pictures found. Pick them in "Manage game"', 'cg.saved': 'Saved', 'cg.removed': '"{title}" removed from the library', 'cg.running': 'The game is running',
   'cg.sec': 'Game in the library', 'cg.file': 'Launch file',
-  'cg.remove': 'Remove from library', 'cg.removeHint': 'The game file is not deleted', 'cg.removeAsk': 'Remove "{title}" from the library?', 'cg.removeYes': 'Remove', 'cg.removeNo': 'Keep',
+  'cg.remove': 'Remove from library', 'cg.removeHint': 'The game file is not deleted', 'cg.removeAsk': 'Remove "{title}" from the library?', 'cg.removeYes': 'Remove',
   // folder of games
   'fs.menu': 'Add a folder of games…', 'fs.title': 'Folder of games', 'fs.u.games': 'game|games',
   'fs.intro': 'Choose a folder with games that need no launcher, or with emulators. Hex finds them and shows a list; only the ticked ones are added', 'fs.pick': 'Choose a folder…', 'fs.pickTitle': 'Choose the folder with your games',

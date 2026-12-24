@@ -263,6 +263,13 @@ pub async fn stream_open(app: AppHandle) -> CmdResult<()> {
     .await
 }
 
+/// The page of Moonlight in the browser: for a PC that does not have the program yet.
+#[tauri::command]
+pub async fn stream_site(app: AppHandle) -> CmdResult<()> {
+    crate::sync::blocking(move || app.state::<AppState>().launch.run_untracked(&LaunchCmd::uri("https://moonlight-stream.org/")).map_err(|e| e.to_string()))
+        .await
+}
+
 /// Keeps the network card address the user typed for a PC; an empty one forgets it. `badMac` when it is none.
 #[tauri::command]
 pub async fn stream_set_mac(app: AppHandle, pc: String, mac: String) -> CmdResult<View> {
