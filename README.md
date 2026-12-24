@@ -135,7 +135,7 @@ What Hex can do besides finding and starting a game differs by store:
 - **macOS:** it passes its automatic tests and was opened on a real Mac with Apple Silicon, where its screens were looked at. A controller, sound, full screen and Intel Macs were not tried.
 - **Linux:** it has never run on a real Linux computer or a Steam Deck.
 
-- **On all of them** emulators, mods, playing from another PC, the phone page and sync between two real computers were tested only with stand-ins.
+- **On all of them** emulators, mods, the screen and sound of a game, playing from another PC, GeForce NOW, the phone page, and sync and game saves between two real computers were tested only with stand-ins.
 
 If something looks off, please [open an issue](https://github.com/HexArchy/hex-launcher/issues).
 
