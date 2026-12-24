@@ -193,8 +193,8 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
         const row = { key: 'ad-' + a.id, ...faceOf(a), label: loc(a.name), desc: stateText(a), more: () => rowMenu(a) };
         rows.push(a.stopped ? { ...row, kind: 'nav', run: () => openDetail(a.id) } : { ...row, kind: 'toggle', on: a.enabled, run: () => toggle(a) });
       }
-      if (watched().length) rows.push({ key: 'upd', kind: 'nav', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
-      if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
+      if (watched().length) rows.push({ key: 'upd', kind: 'nav', icon: 'download', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
+      if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', icon: 'bag', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
       if (state.addonBroken.length) rows.push({ key: 'h-broken', kind: 'head', label: t('addon.h.broken') });
       for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push(...providerRows());

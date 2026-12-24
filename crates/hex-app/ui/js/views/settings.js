@@ -310,10 +310,10 @@ export function mountSettings(root) {
       }
       for (const m of friendPlatforms(c)) {
         // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
-        if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', lead: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.act });
-        else rows.push({ key: 'p-' + m.platform, kind: 'toggle', lead: m.platform, label: m.name, desc: m.status, on: m.on, run: () => setFriendsCfg({ platform: m.platform, on: !m.on }) });
+        if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', mark: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.act });
+        else rows.push({ key: 'p-' + m.platform, kind: 'toggle', mark: m.platform, label: m.name, desc: m.status, on: m.on, run: () => setFriendsCfg({ platform: m.platform, on: !m.on }) });
       }
-      rows.push({ key: 'steam-key', kind: 'action', chev: true, lead: 'steam', desc: state.steamKeySet ? t('wz.f.keySet') : t('wz.f.keyHint'), value: state.steamKeySet ? t('set.x.keySet') : t('set.x.keyNone'),
+      rows.push({ key: 'steam-key', kind: 'action', chev: true, mark: 'steam', desc: state.steamKeySet ? t('wz.f.keySet') : t('wz.f.keyHint'), value: state.steamKeySet ? t('set.x.keySet') : t('set.x.keyNone'),
         run: () => (state.steamKeySet ? openMenu(rl.el('steam-key'), [{ label: t('wz.f.keyChange'), run: askSteamKey }, { label: t('set.x.keyClear'), run: clearSteamKey }, { label: t('wz.f.keyHow'), run: openSteamKeyHelp }], { title: t('wz.f.key') }) : askSteamKey()) });
       if (!state.steamKeySet) rows.push({ key: 'steam-key-how', kind: 'action', label: t('wz.f.keyHow'), run: openSteamKeyHelp });
       if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', danger: true, label: t('set.f.xboxOut'), run: () => confirm(rl.el('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });

@@ -30,7 +30,7 @@ export function createRows(list) {
   function build() {
     const el = h('button', { class: 'st-row ringable', type: 'button' },
       h('span', { class: 'st-lead' }), h('span', { class: 'st-tx' }, h('span', { class: 'st-l' }), h('span', { class: 'st-d' })),
-      h('span', { class: 'st-v' }), h('span', { class: 'st-more', 'aria-hidden': 'true' }, ico('dots')), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }),
+      h('span', { class: 'st-mk', 'aria-hidden': 'true' }), h('span', { class: 'st-v' }), h('span', { class: 'st-more', 'aria-hidden': 'true' }, ico('dots')), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }),
       h('span', { class: 'st-bar' }, h('i')));
     el.addEventListener('click', () => { const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.run && rr.run(); });
     el.querySelector('.st-more').addEventListener('click', (e) => { e.stopPropagation(); const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.more && rr.more(); });
@@ -54,6 +54,9 @@ export function createRows(list) {
     const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.icon ? 'ic:' + r.icon : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
     if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : h('img', { class: 'st-thumb', src: r.thumb, alt: '', dataset: { shape: r.shape || '' } }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true', dataset: { shape: r.shape || '' } }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
+    const mk = el.querySelector('.st-mk'), mkKey = r.mark ? r.mark.steamId || r.mark : '';   // whose value it is: a launcher id or an account
+    if (mkKey !== (mk.dataset.src || '')) { mk.dataset.src = mkKey; mk.replaceChildren(...(mkKey ? [r.mark.steamId ? avatarEl(r.mark) : launcherMark(r.mark)] : [])); }
+    mk.hidden = !mkKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
     el.querySelector('.st-more').hidden = !r.more;   // a "…" at the right edge: the row's own menu (also X / the menu key)
     el.querySelector('.sw').hidden = r.kind !== 'toggle';

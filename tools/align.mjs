@@ -43,6 +43,7 @@ const FONTS = [28, 30, 34, 38, 48, 60, 64];   // under 70: everything above is a
 const TOLERATED = [
   { what: 'text .gl', why: 'a letter drawn on a key: 26' },
   { what: 'text .text', route: /^padtest/, why: 'letters inside the drawing of a gamepad grow with the drawing' },
+  { what: 'a message lies over .pcard', why: 'the details of a game move under it as a whole' },
   { what: 'text .lmark', why: 'a letter inside a mark' },
   { what: 'text .tab', why: 'the two words at the top of Home: 44' },
   { what: 'text .clock', why: 'the clock beside them: 44' },
@@ -73,6 +74,16 @@ function compare(grid, fonts) {
   for (const list of all('.st-list')) {
     const ends = new Set([...list.querySelectorAll('.st-row:not([data-kind="tile"], .sub) > .st-v')].filter(seen).map((v) => Math.round((v.closest('.st-row').getBoundingClientRect().right - v.getBoundingClientRect().right) / U / 3)));
     if (ends.size > 1) say('values end at ' + ends.size + ' places in one list');
+  }
+  // from heading to heading every row has a picture in front, or none
+  for (const list of all('.st-list')) {
+    let has = [], no = [];
+    const end = () => { if (has.length && no.length) say('rows with and without a picture under one heading: ' + [...has.slice(0, 2), '|', ...no.slice(0, 2)].join(' ')); has = []; no = []; };
+    for (const el of list.children) {
+      if (el.matches('.st-head')) end();
+      else if (el.matches('.st-row:not([data-kind="tile"], [data-kind="card"], [data-kind="status"], .sub)')) (el.querySelector('.st-lead:not([hidden])') ? has : no).push(el.dataset.key);
+    }
+    end();
   }
   // the right edge of a row says what it does, once
   for (const row of all('.st-row[data-kind="nav"]')) if (!['page', 'lock', 'bin'].includes(row.dataset.end)) say('a row that opens a page without the arrow: ' + row.dataset.key);
@@ -115,6 +126,20 @@ function inPage() {
   }
   return out;
 }
+/** A message must not lie over anything that can be pressed (what scrolls under it is not meant). */
+async function message() {
+  const { toast, hideToast } = await import('/js/parts/toast.js'), el = document.getElementById('toast'), over = [];
+  toast('A message of the usual length, with a button at its end', 60000, { action: { label: 'Undo', key: 'undo', run() {} } });
+  await new Promise((r) => setTimeout(r, 60));
+  const t = el.getBoundingClientRect(), rolls = (e) => { for (let x = e.parentElement; x; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowY)) return true; return false; };
+  for (const b of document.querySelectorAll('#app :is(button, input)')) {
+    const r = b.getBoundingClientRect();
+    if (el.contains(b) || b.closest('[inert],[hidden]') || !r.width || !b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || rolls(b)) continue;
+    if (Math.min(r.right, t.right) - Math.max(r.left, t.left) > 2 && Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top) > 2) over.push('a message lies over .' + [...b.classList].join('.'));
+  }
+  hideToast();
+  return [...new Set(over)];
+}
 /* eslint-enable no-undef */
 
 async function main() {
@@ -136,7 +161,7 @@ async function main() {
           await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
           await b.sleep(260);
           if (table) (all[route] ||= {})[`${w}x${h}`] = await b.js(`(${inPage})()`);
-          for (const what of await b.js(`(${compare})(${JSON.stringify(GRID)}, ${JSON.stringify(FONTS)})`)) {
+          for (const what of [...await b.js(`(${compare})(${JSON.stringify(GRID)}, ${JSON.stringify(FONTS)})`), ...await b.js(`(${message})()`)]) {
             if (TOLERATED.some((x) => what.startsWith(x.what) && (!x.route || x.route.test(route)))) continue;
             if (!found.has(what)) found.set(what, []);
             found.get(what).push(`${route} ${w}x${h}`);

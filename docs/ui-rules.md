@@ -49,6 +49,10 @@ The right edge of a row says what it does (`js/parts/rows.js`), and the values b
 | asks for the PIN first | lock | `locked: true` |
 | only tells | nothing, a lighter name | `kind: 'item'` |
 
+From heading to heading every row has a picture in front, or none. A list of games, accounts or add-ons that ends in a command gives the command an `icon`; a store or an account that belongs to a single row is its `mark`, beside the value.
+
+A message (`toast()`) stands in the strip of the hint bar, where no screen has a control, and the bar gives way meanwhile; the button in it shows the key that does the same.
+
 Dialogs have their buttons at the right, the main one first and Cancel last. A question in a menu has Cancel first; the focus is on the harmless answer.
 
 Check: `node tools/align.mjs --quick` after a change of css, without `--quick` for every route at four sizes (`--shots=<dir>` keeps pictures). It fails on whatever is off this grid;

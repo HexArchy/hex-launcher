@@ -40,7 +40,7 @@ export function retroRow(rl, rerender) {
 
   return {
     load: async () => { try { s = await api.retroAccount(); } catch (e) { console.error(e); } rerender(); },
-    rows: () => (s && s.possible ? [{ key: 'retro', kind: 'action', chev: true, label: t('ra.key'), run,
+    rows: () => (s && s.possible ? [{ key: 'retro', kind: 'action', lead: 'emulators', chev: true, label: t('ra.key'), run,
       desc: busy ? t('ra.wait') : s.refused ? t('ra.bad') : s.user ? t('ra.on', { u: s.user }) : t('ra.keyHint'), value: t(s.user ? 'set.x.keySet' : 'set.x.keyNone') }] : []),
   };
 }

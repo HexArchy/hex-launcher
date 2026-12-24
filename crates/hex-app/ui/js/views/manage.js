@@ -161,7 +161,7 @@ export function mountManage(root) {
     if (g.source === 'steam' && steamList().length) {
       launchHead();
       const cur = steamActive() || steamList()[0], many = canSwitchSteam();
-      rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
+      rows.push({ key: 'acc', kind: 'action', mark: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
     }
     if (!rows.some((r) => r.key === 'opts') && canCut(g)) { launchHead(); rows.push(cutRow(g)); }
@@ -180,7 +180,7 @@ export function mountManage(root) {
     if (mods) rows.push({ key: 'mods', kind: 'nav', label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
-    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', mark: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (info ? info.canUninstall || isHexItch(g) : canUninstall(g)) {
       const setup = !!info && !!info.ownUninstaller;
       head('remove', t('mg.remove'));

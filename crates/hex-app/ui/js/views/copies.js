@@ -87,7 +87,7 @@ export function mountCopies(root) {
 
   function listRows(g) {
     if (failed) return [{ key: 'fail', kind: 'info', quiet: true, label: t('cp.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: load }];
-    const join = { key: 'join', kind: 'nav', label: t('cp.join'), desc: t('cp.joinHint'), run: () => show('join') };
+    const join = { key: 'join', kind: 'nav', icon: 'grid', label: t('cp.join'), desc: t('cp.joinHint'), run: () => show('join') };
     if (!copies) return [{ key: 'intro', kind: 'info', label: t('store.loading') }, join];
     return [{ key: 'intro', kind: 'info', label: t('cp.intro') }, ...copies.map((c) => copyRow(c, g)), join];
   }

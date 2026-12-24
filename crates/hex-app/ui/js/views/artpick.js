@@ -77,8 +77,8 @@ export function mountArtPick(root) {
       if (field) { rows.push({ key: 'c-' + c.appid, kind: 'action', thumb: c.image ? imgUrl(c.image) : null, label: c.name, desc: 'Steam · ' + c.appid, value: taking === c.appid ? t('ed.working') : '', run: () => take(c.appid) }); continue; }
       rows.push({ key: 'c-' + c.appid, kind: 'radio', thumb: c.image ? imgUrl(c.image) : null, label: c.name, desc: 'Steam · ' + c.appid, on: choice.current === c.appid, run: () => pick(c.appid, c.name) });
     }
-    rows.push({ key: 'other', kind: 'action', chev: true, label: t('ap.other'), value: busy ? t('ap.searching') : '', run: other });
-    if (choice.current && !field) rows.push({ key: 'clear', kind: 'action', label: t('ap.clear'), run: () => pick(null, '') });
+    rows.push({ key: 'other', kind: 'action', chev: true, icon: 'search', label: t('ap.other'), value: busy ? t('ap.searching') : '', run: other });
+    if (choice.current && !field) rows.push({ key: 'clear', kind: 'action', icon: 'close', label: t('ap.clear'), run: () => pick(null, '') });
     return rows;
   }
 
