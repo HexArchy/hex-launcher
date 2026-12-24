@@ -13,7 +13,7 @@
 
 use crate::reg::{self, Uninstall};
 use crate::report;
-use crate::util::{exe_from_command, win_path};
+use crate::util::{exe_from_command, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -224,11 +224,11 @@ impl LibrarySource for BattleNetSource {
         LauncherInfo { installed: exe.is_some() || crate::util::client_app(hex_platform::StoreId::BattleNet).is_some(), exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        let mut games = games_from_uninstall(&reg::uninstall_entries(), |p| p.is_dir());
+        let mut games = games_from_uninstall(&reg::uninstall_entries(), |p| kept(p));
         if let Some(db) = product_db().filter(|p| report::path("Battle.net product list", p)) {
             match std::fs::read(&db).map(|b| parse_product_db(&b)) {
                 // the client itself is always in it
-                Ok(Some(products)) if !products.is_empty() => add_from_product_db(&mut games, &products, |p| p.is_dir()),
+                Ok(Some(products)) if !products.is_empty() => add_from_product_db(&mut games, &products, |p| kept(p)),
                 Ok(_) => report::problem("product.db", "unknown format"),
                 Err(e) => report::unreadable("product.db", &e),
             }

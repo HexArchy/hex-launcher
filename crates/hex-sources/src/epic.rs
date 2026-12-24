@@ -7,7 +7,7 @@
 
 use crate::reg;
 use crate::report;
-use crate::util::{exe_from_command, program_data, read_text, win_path};
+use crate::util::{exe_from_command, in_reach, is_away, program_data, read_text, win_path};
 use base64::Engine;
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use serde_json::Value;
@@ -130,7 +130,12 @@ fn not_a_game(v: &Value, app: &str) -> Option<&'static str> {
 
 /// The folder is there with something in it. An uninstall that stopped half way leaves an empty folder, or only Epic's own `.egstore`.
 fn holds_game(dir: &Path) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|mut d| d.any(|e| e.map_or(true, |e| !e.file_name().eq_ignore_ascii_case(".egstore"))))
+    !is_away(dir) && std::fs::read_dir(dir).is_ok_and(|mut d| d.any(|e| e.map_or(true, |e| !e.file_name().eq_ignore_ascii_case(".egstore"))))
+}
+
+/// What Epic's record says holds as long as nobody can look.
+fn installed_in(dir: &Path) -> bool {
+    is_away(dir) || holds_game(dir)
 }
 
 /// One `.item` manifest -> a game, or why it is not one (DLC, engine, malformed file). A manifest whose folder is missing or
@@ -153,7 +158,7 @@ pub fn classify_item(text: &str) -> Result<ScannedGame, String> {
         .unwrap_or_else(|| app.clone());
     let mut g = ScannedGame::new(Source::Epic, app, title, false);
     let incomplete = v.get("bIsIncompleteInstall").and_then(Value::as_bool).unwrap_or(false);
-    if let Some(loc) = loc.filter(|l| holds_game(l) && !incomplete) {
+    if let Some(loc) = loc.filter(|l| installed_in(l) && !incomplete) {
         g.installed = true;
         g.install_dir = Some(loc);
         g.size_bytes = v.get("InstallSize").and_then(Value::as_u64).filter(|&n| n > 0);
@@ -319,7 +324,7 @@ pub fn scan_user_data(root: &Path) -> Vec<ScannedGame> {
         let m = meta.remove(&i.app);
         let title = m.as_ref().map(|g| g.title.clone()).unwrap_or_else(|| i.app.clone());
         let mut g = ScannedGame::new(Source::Epic, i.app.clone(), title, false);
-        if holds_game(&dir) {
+        if installed_in(&dir) {
             g.installed = true;
             g.install_dir = Some(dir);
             g.size_bytes = m.as_ref().and_then(|g| g.size_bytes);
@@ -441,7 +446,9 @@ pub fn merge_launcher_installed(out: &mut Vec<ScannedGame>, list: &[DatInstall],
     for i in known {
         let dir = win_path(&i.dir);
         if let Some(g) = out.iter_mut().find(|g| g.native_id == i.app) {
-            if !g.installed && holds_game(&dir) {
+            // a game that was moved: the record of the missing drive is the old one
+            let better = if g.installed { !in_reach(g) && holds_game(&dir) } else { installed_in(&dir) };
+            if better {
                 report::game_note(format!("installed by LauncherInstalled.dat: {}", g.title));
                 g.installed = true;
                 g.install_dir = Some(dir);
@@ -458,7 +465,7 @@ pub fn merge_launcher_installed(out: &mut Vec<ScannedGame>, list: &[DatInstall],
             report::dropped(&i.app, "not a game by its manifest (LauncherInstalled.dat)");
             continue;
         }
-        if !holds_game(&dir) {
+        if !installed_in(&dir) {
             report::dropped(&i.app, "folder from LauncherInstalled.dat missing");
             continue;
         }
@@ -524,7 +531,7 @@ impl LibrarySource for EpicSource {
         if let Some(u) = user {
             for g in scan_user_data(&u) {
                 match out.iter_mut().find(|o| o.native_id == g.native_id) {
-                    Some(o) if g.installed || !o.installed => {
+                    Some(o) if (g.installed || !o.installed) && (in_reach(&g) || !in_reach(o)) => {
                         let title = if g.title == g.native_id { o.title.clone() } else { g.title.clone() };
                         *o = ScannedGame { title, size_bytes: g.size_bytes.or(o.size_bytes), ..g };
                     }
@@ -597,7 +604,7 @@ mod tests {
         assert!(classify_item(r#"{"AppName":"UE_5.3","DisplayName":"Unreal Engine","AppCategories":["engines"]}"#).is_err());
         assert!(classify_item("not json").is_err());
         // location missing -> known but not installed
-        let g = classify_item(r#"{"AppName":"a","DisplayName":"A","InstallLocation":"Z:\\nope"}"#).unwrap();
+        let g = classify_item(&format!(r#"{{"AppName":"a","DisplayName":"A","InstallLocation":{:?}}}"#, dir.join("nope").to_string_lossy())).unwrap();
         assert!(!g.installed && g.install_dir.is_none());
         // incomplete install is not installed
         let inc = format!(r#"{{"AppName":"a","DisplayName":"A","InstallLocation":{:?},"bIsIncompleteInstall":true}}"#, dir.to_string_lossy());
@@ -658,7 +665,7 @@ mod tests {
             line("A", "Fortnite", true, &dir),
             line("B", "Gone", true, &dir),
             line("B", "Gone", false, &dir),
-            line("C", "NoMeta", true, r#""Z:\\nope""#),
+            line("C", "NoMeta", true, &serde_json::to_string(&root.join("nope")).unwrap()),
             "garbage".into(),
         ]
         .join("\n");
@@ -708,7 +715,11 @@ mod tests {
         std::fs::write(data.join("Manifests").join("B.item"), launchable).unwrap();
         std::fs::write(data.join("Manifests").join("C.item"), r#"{"AppName":"dlc1","DisplayName":"Pack","AppCategories":["addons"]}"#).unwrap();
         // the manifest's folder is gone, LauncherInstalled.dat knows where the game is now
-        std::fs::write(data.join("Manifests").join("D.item"), r#"{"AppName":"gamma","DisplayName":"Gamma","InstallLocation":"Z:\\gone"}"#).unwrap();
+        std::fs::write(
+            data.join("Manifests").join("D.item"),
+            format!(r#"{{"AppName":"gamma","DisplayName":"Gamma","InstallLocation":{}}}"#, js(&root.join("gone"))),
+        )
+        .unwrap();
         std::fs::write(data.join("Manifests").join("E.item"), "").unwrap();
         let plugin_dir = root.join("UE_5.4").join("Plugins").join("Foo");
         std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -720,7 +731,7 @@ mod tests {
             {"InstallLocation": c.to_string_lossy(), "AppName": "gamma", "NamespaceId": "n", "ItemId": "i"},
             {"InstallLocation": d.to_string_lossy(), "AppName": "delta"},
             {"InstallLocation": a.to_string_lossy(), "AppName": "alpha-dlc"},
-            {"InstallLocation": "Z:\\nope", "AppName": "gone"},
+            {"InstallLocation": root.join("nope"), "AppName": "gone"},
             {"InstallLocation": "C:\\UE", "AppName": "UE_5.4"}
         ]});
         std::fs::write(data.join("LauncherInstalled.dat"), dat.to_string()).unwrap();

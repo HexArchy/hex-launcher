@@ -6,7 +6,7 @@
 use super::{add, by_title, exe_inside, no_link, open, run, run_hinted, safe_id};
 use crate::reg::{self, Hive};
 use crate::report;
-use crate::util::{exe_from_command, win_path};
+use crate::util::{exe_from_command, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -54,7 +54,7 @@ fn installed() -> Vec<ScannedGame> {
         let v = |n: &str| reg::string(Hive::Cu, &format!(r"{KEY}\{k}"), n).unwrap_or_default();
         Entry { uuid: v("InstallerUUID"), name: v("ProductName"), dir: v("InstDir"), exe: v("GameExe") }
     };
-    games(&keys.iter().map(entry).collect::<Vec<_>>(), |p| p.exists())
+    games(&keys.iter().map(entry).collect::<Vec<_>>(), kept)
 }
 
 /// The game's own uninstaller.

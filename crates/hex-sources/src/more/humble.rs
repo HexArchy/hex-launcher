@@ -7,7 +7,7 @@
 use super::{add, by_title, env_dir, exe_inside, handler_exe, open, read_json, safe_id};
 use crate::reg::{self, Hive};
 use crate::report;
-use crate::util::win_path;
+use crate::util::{kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -41,14 +41,14 @@ pub fn games(config: &Value) -> Vec<ScannedGame> {
         };
         // installs of older versions of the app have the folder and the id apart
         let dir = text("filePath").map(win_path).or_else(|| text("downloadFilePath").map(|d| win_path(d).join(id)));
-        let exe = dir.zip(text("executablePath").and_then(exe_inside)).map(|(d, x)| d.join(x)).filter(|p| p.is_file());
+        let exe = dir.zip(text("executablePath").and_then(exe_inside)).map(|(d, x)| d.join(x)).filter(|p| kept(p));
         let Some(dir) = exe.as_deref().and_then(|p| p.parent()) else {
             report::dropped(title, "its program is missing");
             continue;
         };
         let mut g = ScannedGame::new(Source::Humble, id, title, true);
         g.install_dir = Some(dir.to_path_buf());
-        add(&mut out, g, &|p| p.exists());
+        add(&mut out, g, &kept);
     }
     by_title(out)
 }
@@ -122,6 +122,13 @@ mod tests {
                 assert!(games(&v).is_empty());
             }
         }
+    }
+
+    #[test]
+    fn a_game_on_a_missing_drive_is_kept() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let v = serde_json::json!({"game-collection-4": [{"status": "installed", "gameName": "Forager", "machineName": "f", "filePath": root.join("Forager"), "executablePath": "F.exe"}]});
+        assert_eq!(games(&v).iter().map(|g| g.install_dir.clone()).collect::<Vec<_>>(), [Some(root.join("Forager"))]);
     }
 
     #[test]
