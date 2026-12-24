@@ -42,12 +42,12 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
     throw 'family:wrong:' + secs;
   };
   const adults = () => [...f.pins.keys()].filter((id) => !f.kids.has(id));
-  const asks = (id) => (f.kids.has(id) ? me() !== 'default' && f.pins.has(id) : f.pins.has(id) ? f.enter || f.kids.has(me()) : f.kids.has(me()));
+  const asks = (id) => (flag('pinbroken') ? !f.kids.has(id) : f.kids.has(id) ? me() !== 'default' && f.pins.has(id) : f.pins.has(id) ? f.enter || f.kids.has(me()) : f.kids.has(me()));
   const left = (r) => (r.minutes ? Math.max(0, r.minutes - f.used) : flag('childeve') ? 0 : null);
   const state = () => {
     const id = me(), kid = f.kids.has(id);
     return {
-      mode: f.locked ? 'locked' : kid ? 'child' : 'open', child: kid, profile: id, pins: [...f.pins.keys()], asks: profiles.list().map((p) => p.id).filter((x) => x !== id && asks(x)),
+      mode: f.locked ? 'locked' : kid ? 'child' : 'open', child: kid, profile: id, pins: flag('pinbroken') ? [] : [...f.pins.keys()], asks: profiles.list().map((p) => p.id).filter((x) => x !== id && asks(x)),
       enter: f.pins.has(id) && f.enter, hidden: f.pins.has(id) && f.hidden, hiddenLocked: f.pins.has(id) && f.hidden && !kid && !f.hiddenOpen, hasHidden: !f.locked && library().games.some((g) => g.hidden),
       canLock: f.pins.has(id) && f.enter, parent: f.parent && !kid, broken: flag('pinbroken'), resetAt: flag('pinreset') ? NOW - 7200 : null, wait: 0, folder: 'C:\\Users\\you\\.hex-launcher',
       children: Object.fromEntries([...f.kids].map(([k, r]) => [k, f.parent || k === id ? { rules: { ...r }, used: f.used, left: left(r), why: left(r) == null ? null : flag('childeve') ? 'evening' : 'day', backAt: flag('kidparent') ? NOW - 86400 : null, zoneAt: null, ahead: flag('clockahead') ? NOW + 3 * 86400 : null, cutAt: flag('playcut') ? NOW - 86400 : null, lateAt: flag('playlate') && f.parent ? NOW - 86400 : null, late: flag('playlate') && f.parent ? 40 : 0 } : null])),

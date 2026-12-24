@@ -2,6 +2,7 @@
 // `run(pin)` asks the backend; its refusals ("family:wrong:30", "family:wait:12", ...) are said here and the pad stays open.
 import { h, ico } from '../dom.js';
 import { t } from '../i18n.js';
+import { state } from '../state.js';
 import { toast } from './toast.js';
 import { isMenuOpen } from './menu.js';
 import { isUpdateOpen } from './update.js';
@@ -15,7 +16,12 @@ let el = null, open = false, job = null, value = '', at = 4, buttons = [], links
 let dots = null, say = null;
 
 export const isPinOpen = () => open;
-export const pinHints = () => (info ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.select'], ...(value.length >= MIN ? [['menu', 'pin.ok']] : []), ...(value ? [['back', 'pin.erase']] : job.back === false ? [] : [['back', 'hint.cancel']])]);
+/** On a keyboard Enter after the digits is "done"; a pad has Start for it, as on the on-screen keyboard. */
+export function pinHints() {
+  if (info) return [...(buttons.length ? [['accept', 'hint.select']] : []), ['back', job.info ? 'hint.close' : 'hint.back']];
+  const full = value.length >= MIN, pad = state.input === 'pad';
+  return [['accept', full && typing && !pad ? 'pin.ok' : 'hint.select'], ...(full && pad ? [['settings', 'pin.ok']] : []), ...(value ? [['back', 'pin.erase']] : job.back === false ? [] : [['back', 'hint.cancel']])];
+}
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -103,18 +109,21 @@ function drawPad() {
   paint();
 }
 
-/** A text in the place of the keys; Back returns to them. */
-export function pinInfo(title, parts) {
+/** A text in the place of the keys. `btn`: { label, run }, null for none; without it a button that returns to the keys, as Back does. */
+export function pinInfo(title, text, btn) {
   if (!open) return;
   info = true; at = 0; dots = null;
-  const b = h('button', { class: 'cbtn ask-ok', type: 'button', tabindex: '-1', onclick: () => { at = 4; drawPad(); } }, t('hint.back'));
-  buttons = [b];
-  el.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), parts.map((p) => h('p', null, p)), h('div', { class: 'ask-btns' }, b)));
+  const b = btn === undefined ? { label: t('hint.back'), run: () => { at = 4; drawPad(); } } : btn;
+  buttons = b ? [h('button', { class: 'cbtn ask-ok', type: 'button', tabindex: '-1', onclick: b.run }, b.label)] : [];
+  el.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), h('p', { class: 'pin-info' }, text), buttons.length ? h('div', { class: 'ask-btns' }, buttons) : null));
   paint();
 }
 
-/** Resolves with what `run` answered, or null when the user left. `lock`: it covers everything and Back does not close it (`back`: what Back does instead). */
-export function askPin({ title, hint = '', note = '', run, wait: secs = 0, lock = false, back = null, links: more = [] }) {
+/** A menu is open over the lock screen: the keys give way to it. */
+export const pinBehind = (on) => { if (el) el.classList.toggle('behind', on); };
+
+/** Resolves with what `run` answered, or null when the user left. `lock`: it covers everything and Back does not close it (`back`: what Back does instead). `info` ({ text, btn }): no PIN can be right, a text stands in place of the keys. */
+export function askPin({ title, hint = '', note = '', run, wait: secs = 0, lock = false, back = null, links: more = [], info: only = null }) {
   if (open) finish(null);
   if (!el) {
     el = h('div', { class: 'ask pin', hidden: true, role: 'dialog' });
@@ -123,11 +132,12 @@ export function askPin({ title, hint = '', note = '', run, wait: secs = 0, lock 
   }
   open = true; value = ''; at = 4; busy = false; typing = false; say = null; links = more;
   el.classList.toggle('lock', lock);
+  pinBehind(false);
   el.setAttribute('aria-label', title);
   return new Promise((done) => {
-    job = { title, hint, note, run, done, back: lock ? false : null, onback: back };
-    drawPad();
-    wait(secs, note);
+    job = { title, hint, note, run, done, back: lock ? false : null, onback: back, info: only };
+    if (only) pinInfo(title, only.text, only.btn || null);
+    else { drawPad(); wait(secs, note); }
     el.hidden = false;
     document.documentElement.classList.add('ask-open');
     requestAnimationFrame(() => el.classList.add('shown'));
@@ -150,7 +160,7 @@ export function pinCommand(cmd) {
   const n = KEYS.length;
   typing = false;
   if (cmd === 'back') {
-    if (info) { at = 4; drawPad(); }
+    if (info && !job.info) { at = 4; drawPad(); }
     else if (value) key('erase');
     else if (job.back === false) job.onback && job.onback();
     else finish(null);
@@ -158,7 +168,8 @@ export function pinCommand(cmd) {
   }
   if (cmd === 'accept') { buttons[at] && buttons[at].click(); return true; }
   if (info) return true;
-  if (cmd === 'menu') { submit(); return true; }
+  if (cmd === 'settings') { submit(); return true; }   // the same two buttons as in parts/osk.js
+  if (cmd === 'menu') { key('erase'); return true; }
   if (at >= n) {
     if (cmd === 'up') at = n - 2;
     else if (cmd === 'left') at = Math.max(n, at - 1);
@@ -166,7 +177,7 @@ export function pinCommand(cmd) {
   } else if (cmd === 'left') at -= at % 3 ? 1 : 0;
   else if (cmd === 'right') at += at % 3 < 2 ? 1 : 0;
   else if (cmd === 'up') at -= at > 2 ? 3 : 0;
-  else if (cmd === 'down') at = at < n - 3 ? at + 3 : buttons.length > n ? n + Math.min(at % 3, buttons.length - n - 1) : at;
+  else if (cmd === 'down') at = at < n - 3 ? at + 3 : buttons.length > n ? n : at;
   paint();
   return true;
 }
