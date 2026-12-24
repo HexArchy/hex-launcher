@@ -8,6 +8,7 @@
 //!
 //! Files, all in the base data folder and in no backup: `pins.json` (salted hashes), `family.json` (rules), `family-time.json` (time used).
 
+pub mod ages;
 pub mod ask;
 mod clock;
 mod gate;
@@ -496,6 +497,12 @@ impl Family {
         }
         i.parent_until = Some(clock + PARENT_FOR);
         Ok(i)
+    }
+
+    /// The same for looking something up on that page: it does not keep the page open.
+    fn is_parent(&self, clock: Instant) -> CmdResult<()> {
+        let i = lock(&self.inner);
+        (!i.locked && !i.is_child(&self.me) && i.parent(clock)).then_some(()).ok_or_else(|| "family:pin".into())
     }
 
     fn set_pin(&self, profile: &str, pin: Option<&str>, next: Option<&str>, clock: Instant) -> CmdResult<()> {
