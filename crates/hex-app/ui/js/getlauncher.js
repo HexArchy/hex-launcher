@@ -94,7 +94,7 @@ function trouble(v, el = null) {
 function changed(v) {
   const was = state.launcherSetup;
   set({ launcherSetup: v });
-  if (!v || (was && was.phase === v.phase && was.issue === v.issue)) return;
+  if (!v || isChild() || (was && was.phase === v.phase && was.issue === v.issue)) return;
   if (v.phase === 'failed' || (v.phase === 'ready' && v.issue)) trouble(v);
   // straight on when the person is looking; otherwise a window of the system must not jump into a game or another program
   else if (v.phase === 'ready') { if (document.hasFocus() && !playing()) openSetup(); else toast(progress(v), 5000); }
