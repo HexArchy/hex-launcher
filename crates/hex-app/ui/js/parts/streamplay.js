@@ -4,6 +4,8 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { api } from '../ipc.js';
 import { play } from '../actions.js';
+import { state } from '../state.js';
+import { loadStream } from '../stream.js';
 import { holdCard } from './prompt.js';
 import { toast } from './toast.js';
 
@@ -63,6 +65,21 @@ export async function playFrom(g, pc, how) {
     try { await api.streamStart(pc.id, how, g.id); }
     catch (e) { throw /already/i.test(String(e)) ? e : Object.assign(new Error(String(e)), { said: streamError(e, pc.name) }); }
   }, pc.name);
+}
+
+/** GeForce NOW: at the game through the user's own shortcut, else the app only. Hex cannot follow such a game, so there is no launch screen. */
+export async function playCloud(g) {
+  const c = state.streaming.view.cloud;
+  try {
+    const there = await api.cloudStart(g.id);
+    toast(t(there ? 'gfn.starting' : c && c.shortcuts ? 'gfn.openedTip' : 'gfn.opened'), there ? 4000 : 8000);
+    if (there !== c.games.includes(g.id)) loadStream();   // a shortcut was made or removed since
+  } catch (e) {
+    console.error(e);
+    const gone = String((e && e.message) || e) === 'noCloud';
+    toast(t(gone ? 'gfn.gone' : 'gfn.fail'), 6000);
+    if (gone) loadStream();
+  }
 }
 
 /** From Settings: Hex or the desktop of a PC, without a game. */

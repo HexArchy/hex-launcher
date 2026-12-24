@@ -57,6 +57,8 @@ pub struct Parts {
     pub system: Arc<dyn SystemInfo>,
     pub streaming: Arc<dyn StreamingHost>,
     pub moonlight: Arc<dyn crate::StreamClient>,
+    pub cloud_play: Arc<dyn crate::CloudPlay>,
+    pub bluetooth: Arc<dyn crate::BluetoothPage>,
     pub audio: Arc<dyn AudioControl>,
     pub power: Arc<dyn PowerControl>,
     pub status: Arc<dyn SystemStatus>,
@@ -148,6 +150,14 @@ impl Platform {
     /// Moonlight: plays a game from another PC.
     pub fn moonlight(&self) -> &dyn crate::StreamClient {
         &*self.p.moonlight
+    }
+    /// The GeForce NOW app.
+    pub fn cloud_play(&self) -> &dyn crate::CloudPlay {
+        &*self.p.cloud_play
+    }
+    /// The system's page where a game pad is paired.
+    pub fn bluetooth(&self) -> &dyn crate::BluetoothPage {
+        &*self.p.bluetooth
     }
     pub fn audio(&self) -> &dyn AudioControl {
         &*self.p.audio
@@ -281,6 +291,7 @@ impl Platform {
                     Capability::PadReader => self.p.pads.support(),
                     Capability::Pointer => self.p.pointer.support(),
                     Capability::Lan => self.p.lan.support(),
+                    Capability::BluetoothPage => self.p.bluetooth.support(),
                     Capability::KeepAwake => self.p.awake.support(),
                     Capability::Shortcuts => self.p.shortcuts.support(),
                 },
@@ -391,6 +402,8 @@ mod tests {
             system: Arc::new(FakeSystem),
             streaming: Arc::new(Unsupported(Reason::NotImplemented)),
             moonlight: Arc::new(crate::moonlight::FakeClient::default()),
+            cloud_play: Arc::new(crate::geforcenow::FakeCloud::default()),
+            bluetooth: Arc::new(Unsupported(Reason::NotImplemented)),
             audio: Arc::new(crate::couch::DryRun::default()),
             power: Arc::new(Unsupported(Reason::NotImplemented)),
             status: Arc::new(NoStatus),

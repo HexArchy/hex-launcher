@@ -2,7 +2,8 @@
 import { api, onNotesChanged, onBigScreen, onLibrarySave, onBackendEvent } from './ipc.js';
 import { isStageOpen } from './parts/stage.js';
 import { closeMenu } from './parts/menu.js';
-import { state, set, screenFromOverlay, gameById, isChild } from './state.js';
+import { sound, syncSounds } from './haptics.js';
+import { state, set, subscribe, screenFromOverlay, gameById, isChild } from './state.js';
 import { toast } from './parts/toast.js';
 import { openStorePage } from './shop.js';
 import { fmtLastPlayed } from './util.js';
@@ -41,8 +42,10 @@ export function bindSystemEvents() {
     await loadNotes();
     const fresh = state.notes.items.find((n) => !n.read);
     // a quiet in-app message for something new while the window is open
-    if (unread > before && fresh && state.overlay !== 'wizard') toast(noteText(fresh));
+    if (unread > before && fresh && state.overlay !== 'wizard') { sound('note'); toast(noteText(fresh)); }
   });
+  syncSounds();
+  subscribe((keys) => { if (keys.has('settings')) syncSounds(); });
   onBackendEvent('download-done', (m) => toast(m.more || !m.title ? doneText(m.title, m.more) : t('dl.t.' + m.kind, { t: m.title }), 5000));
   onBackendEvent('couch-later', (p) => import('./parts/goodnight.js').then((m) => m.showNight(p)));
   // macOS: the green button and the Window menu change full screen without asking the page

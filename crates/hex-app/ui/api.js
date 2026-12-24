@@ -272,6 +272,8 @@ export const api = {
   // playing from another PC (src/stream): the PCs, starting there, waking one; and single games on the list of the host program here
   streamView: () => call('stream_view'),
   streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
+  cloudStart: (id) => call('cloud_start', { id }),
+  bluetoothOpen: () => call('bluetooth_open'),
   streamOpen: () => call('stream_open'),
   streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),
   streamReach: (pc) => call('stream_reach', { pc }),

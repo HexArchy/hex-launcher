@@ -671,6 +671,8 @@ fn main() {
             sync::stream_tell,
             stream::stream_view,
             stream::stream_start,
+            stream::cloud::cloud_start,
+            couch::bluetooth_open,
             stream::stream_open,
             stream::stream_set_mac,
             stream::stream_reach,
