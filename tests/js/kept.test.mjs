@@ -4,6 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { app } from './helpers/dom.mjs';
 
+// a module of the app that polls must not keep this file running
+const { setInterval: every } = globalThis;
+globalThis.setInterval = (...a) => every(...a).unref();
+
 const UI = '../../crates/hex-app/ui/js/';
 const { api } = await import(UI + 'ipc.js');
 const { state, set } = await import(UI + 'state.js');
