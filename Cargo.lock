@@ -1920,6 +1920,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hex-frames"
+version = "0.4.9"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hex-mcp"
 version = "0.4.9"
 dependencies = [
