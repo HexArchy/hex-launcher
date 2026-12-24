@@ -113,7 +113,14 @@ export function mountGameTrophies(root) {
     }
     const s = h('button', { class: 'stt-tab gtro-sort', type: 'button', onclick: (e) => openSort(e.currentTarget) }, t('gtro.sort.' + sort), ico('chevron', 'down'));
     tools.append(tool(s, () => openSort(s)));
+    fitTools.disconnect();
+    fitTools.observe(s);   // also when the text size changes
   }
+  /** One line is too short for all of them: the cups and the order go under the categories. */
+  const fitTools = new ResizeObserver(() => {
+    root.classList.remove('two');
+    root.classList.toggle('two', tools.scrollWidth > tools.clientWidth + 1);
+  });
 
   function trophyRow(x) {
     const secret = x.hidden && !x.unlocked;

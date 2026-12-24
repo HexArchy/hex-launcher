@@ -236,10 +236,8 @@ export function mountStorePage(root) {
     facts.hidden = chips.hidden = !i;
     desc.classList.toggle('short', !!i);
     if (!i) return;
-    // non-breaking spaces keep each fact whole, so a line only wraps between facts
-    const nb = (x) => String(x).replace(/(?<!,) /g, "\u00a0");
     const line = (...bits) => {
-      return bits.filter(Boolean).map((x) => h('p', { class: 'spfact' }, h('span', { class: 'nb' }, nb(x))));
+      return bits.filter(Boolean).map((x) => h('p', { class: 'spfact' }, String(x)));
     };
     // always show a release line: the date, the studio's own wording ("Q4 2026"), or "not announced"
     const words = releaseWords(i), future = !!words;

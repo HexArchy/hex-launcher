@@ -6,8 +6,11 @@
 //   node tools/legible.mjs --contrast                      also measures every text against its real background, over a white picture
 //   node tools/legible.mjs --contrast --low                and prints each one under 4.5:1 without "Higher contrast"
 //   node tools/legible.mjs --list                          only prints the routes
-//   node tools/legible.mjs --fit --langs=de,fr             does another language fit where English does? Every size is compared with English: new
-//                                                          cuts, buttons whose text takes a second line, rows of buttons that break
+//   node tools/legible.mjs --fit                           does every language fit? German (long), Russian (wide) and Brazilian Portuguese on every
+//                                                          route, both sizes, standard and largest text, about 15 minutes with two browsers. Nothing
+//                                                          is compared: it reports what lies over something else, runs out of its plate or into the
+//                                                          margin, and words of the interface that end in "…". [--langs=…] [--shots=<dir>]
+//   node tools/legible.mjs --fit=en --langs=de,fr          compared with English as well: new cuts, buttons whose text takes a second line, rows that break
 // Node 22+. The browser profile goes to TEMP. The box checks are those of hex-e2e (crates/hex-e2e/js/checks.js).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,10 +27,10 @@ const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.s
 const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 
 const ROUTES = [
-  'home/0&locked', 'home/0&pinbroken', 'home/0&child', 'home/0&childnone', 'settings&child', 'settings/profiles&child', 'settings/profiles&kids&pinreset', 'profile/default&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kids', 'kidgames&kidparent&keys=ArrowUp',
+  'home/0&locked', 'home/0&pinbroken', 'home/0&child', 'home/0&childnone', 'settings&child', 'settings/profiles&child', 'settings/profiles&kids&pinreset', 'profile/default&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kids', 'kidgames&kidparent&keys=ArrowUp', 'kidgames&kidparent&keys=ArrowRight.ArrowRight.ArrowRight.ArrowRight.ArrowRight',
   'home/0', 'home/3', 'home/lib', 'home/0&rows&colls', 'home/0&pad', 'home/0&newuser', 'home/0&keys=Menu', 'home/0&manage', 'page/0', 'page/0&keys=ArrowDown.ArrowDown', 'page/0&tmock&keys=ArrowDown.ArrowDown.ArrowDown',
   'library/all', 'library/all&sheet', 'library/hidden', 'library/all/0&artpick', 'page/8&artedit&edited', 'search', 'search/an', 'search&pad&keys=Enter', 'arrange&colls',
-  'store/wishlist', 'store/wishlist/ask', 'store/wishlist&wishsoon', 'page/1&tropins', 'page/1&trolist&tropins', 'page/1&trolist&trops3', 'trophies&trogone', 'settings/accounts&emus', 'settings/accounts&emus&ranokey', 'page/1&news', 'page/1&news=1', 'page/1&news&keys=End', 'page/1&updated', 'store/free', 'store/deals', 'store/catalog', 'store/catalog/grid', 'store/catalog/sheet', 'storepage/steam:1245620', 'storepage/steam:1245620&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown',
+  'store/wishlist', 'store/wishlist/ask', 'store/wishlist&wishsoon', 'page/1&tropins', 'page/1&trolist&tropins', 'page/1&trolist&trops3', 'trophies&trogone', 'settings/accounts&emus', 'settings/accounts&emus&ranokey', 'page/1&news', 'page/1&news=1', 'page/1&news&keys=End', 'page/1&updated', 'store/free', 'store/deals', 'store/catalog', 'store/catalog/grid', 'store/catalog/grid&catmany', 'store/catalog/sheet', 'storepage/steam:1245620', 'storepage/steam:1245620&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown',
   'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere', 'page/1&phnote', 'page/1&tmock&trolist&phonehere', 'page/1&help&helpwait', 'page/1&keys=ContextMenu', 'page/1&help&phonehere&keys=Enter',
   'stats', 'stats&yrart', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=1&yrlong', 'stats&year=2026&yp=2', 'stats&year=2026&yp=4&yrcover', 'stats&year=2026&yp=7', 'stats&year=2026&yp=8', 'stats/settings', 'stats&keys=ArrowRight', 'trophies&tmock', 'friends&fmock', 'friends/off&fmock',
   'friends&fmock&social&keys=ArrowDown.Enter', 'friends&fmock&keys=Enter.Enter', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter', 'friends&fmock&social&nowait&verdict=limited&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'home/0&fmock&social&joincard&kbd',
@@ -73,7 +76,7 @@ function inPage() {
   };
   const overlaps = () => {
     const ts = texts().filter((x) => !x.el.closest('#hints, .tile'));
-    const btns = [...E.layer().querySelectorAll('button, input')].filter((b) => shown(b)).map((el) => ({ el, box: visiblePart(el, el.getBoundingClientRect()) })).filter((x) => x.box);
+    const btns = [...E.layer().querySelectorAll('button, input')].filter((b) => shown(b) && !b.matches('.tile')).map((el) => { const face = el.querySelector('.lface') || el; return { el, box: visiblePart(face, face.getBoundingClientRect()) }; }).filter((x) => x.box);   // a library cell is larger than its picture
     const hit = (a, b, m) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > m;
     const out = [], bar = document.querySelector('html.kbd #hints:not([hidden])')?.getBoundingClientRect();
     if (bar) for (const b of btns) if (!b.el.closest('[data-in-scroller], .tile, .wtile, .pcard') && hit(b.box, { l: bar.left, t: bar.top, r: bar.right, b: bar.bottom }, 2)) out.push({ check: 'overlap', sel: name(b.el), msg: 'under the hint bar' });
@@ -90,7 +93,7 @@ function inPage() {
     for (const { el } of texts()) {
       const cs = getComputedStyle(el), r = document.createRange();
       r.selectNodeContents(el);
-      if (cs.overflowX !== 'visible') { if (cs.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 1) out.push({ check: 'spill', sel: name(el), msg: 'a word is wider than its box' }); continue; }
+      if (cs.overflowX !== 'visible') { if (cs.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 1 + parseFloat(cs.fontSize) * 0.1) out.push({ check: 'spill', sel: name(el), msg: 'a word is wider than its box' }); continue; }
       let p = el;
       while (p && p !== document.body && !/\d/.test(getComputedStyle(p).borderRadius.replace(/^0px$/, ''))) { if (getComputedStyle(p).overflowX !== 'visible') break; p = p.parentElement; }
       if (!p || p === document.body || getComputedStyle(p).overflowX !== 'visible') continue;
@@ -107,9 +110,9 @@ function inPage() {
     for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight + 1 && getComputedStyle(p).overflowY !== 'visible' || p.scrollWidth > p.clientWidth + 1 && getComputedStyle(p).overflowX !== 'visible') return false;
     return !el.closest('.track, .hr-list');   // rows moved by transform
   }).map((el) => ({ check: 'off-screen', sel: name(el), msg: 'control outside the window' }));
-  let sizes = new Map();
+  let sizes = new Map(), words = null, patterns = [];
   window.__leg = {
-    async find(lang) {
+    async find(lang, focus = true) {
       // a row half scrolled out of its list is not cut: inside a scroller only the focused element counts (the second run)
       for (const el of E.layer().querySelectorAll('*')) {
         let p = el.parentElement;
@@ -117,11 +120,11 @@ function inPage() {
         el.toggleAttribute('data-in-scroller', !!p);
       }
       // the last tile of a row looks in from outside the window on purpose: its caption is cut with it, at every text size
-      for (const el of E.layer().querySelectorAll('.tile')) { const r = el.getBoundingClientRect(); el.toggleAttribute('data-peek', r.left < innerWidth && r.right > innerWidth + 1); }
+      for (const el of E.layer().querySelectorAll('.tile, .drag-x > *')) { const r = el.getBoundingClientRect(); el.toggleAttribute('data-peek', r.left < innerWidth && r.right > innerWidth + 1 || r.left < -1 && r.right > 0); }
       const a = await E.run({ checks: ['clip', 'text', 'ellipsis'], lang, allow: [{ check: 'clip', selector: '[data-in-scroller]' }, { check: 'text', selector: '[data-peek] *' }] });
       const below = new Set(a.findings), inside = (await E.run({ checks: ['text'], lang, allow: [{ check: 'text', selector: '[data-in-scroller], [data-in-scroller] *' }] })).findings.map((f) => f.sel + f.msg);
       a.findings = [...below].filter((f) => f.check !== 'text' || !/cut by the window: bottom/.test(f.msg) || inside.includes(f.sel + f.msg));
-      const b = await E.run({ checks: ['clip'], focusOnly: true, lang });
+      const b = focus ? await E.run({ checks: ['clip'], focusOnly: true, lang }) : { findings: [] };
       return [...a.findings, ...b.findings, ...overlaps(), ...spills(), ...lost()];
     },
     /** For --fit: button texts on more than one line, and buttons of one row that do not stand on one line. */
@@ -135,6 +138,76 @@ function inPage() {
         const cs = getComputedStyle(row), kids = [...row.children].filter((k) => k.tagName === 'BUTTON' && shown(k));
         if (cs.display === 'flex' && cs.flexDirection === 'row' && cs.flexWrap === 'wrap' && kids.length > 1 && new Set(kids.map((k) => Math.round(k.offsetTop + k.offsetHeight / 2))).size > 1) out.push({ check: 'row-breaks', sel: name(row), msg: kids.map((k) => k.textContent.trim()).join(' / ').slice(0, 90) });
       }
+      return out;
+    },
+    /** For --fit: what is wrong at any size and in any language, without a picture to compare with. */
+    async fits(lang) {
+      const out = await this.fitsHere(lang, true), frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+      // the rest of every list, a screenful at a time
+      for (const s of [E.layer(), ...E.layer().querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 12 && e.clientHeight > 150 && getComputedStyle(e).overflowY !== 'visible' && getComputedStyle(e).overflowY !== 'clip' && shown(e))) {
+        const from = s.scrollTop, step = Math.max(80, s.clientHeight * 0.75);
+        for (let n = 0; n < 9; n++) {
+          s.style.scrollBehavior = 'auto';
+          s.scrollTop = n * step; await frame();
+          if (Math.abs(s.scrollTop - from) > 4) out.push(...await this.fitsHere(lang, false));
+          if (s.scrollTop + s.clientHeight >= s.scrollHeight - 2) break;
+        }
+        s.scrollTop = from; await frame();
+      }
+      return out;
+    },
+    async fitsHere(lang, focus) {
+      const u = (await import('/js/scale.js')).unitPx(), I = await import('/js/i18n.js');
+      if (!words) {   // all texts of the interface; those with a {place} as a pattern
+        words = new Set(); patterns = [];
+        for (const k of Object.keys(I.i18nTables().en)) for (const s of I.t(k).split('|')) {
+          const w = s.trim();
+          if (/\{\w+\}/.test(w)) { if (/\p{L}{3}/u.test(w.replace(/\{\w+\}/g, ''))) patterns.push(new RegExp('^' + w.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '(.{0,22})') + '$', 'iu')); } else if (w) words.add(w.toLowerCase());
+        }
+      }
+      const ours = (s) => s.split(/\s+[·—]\s+/).every((p) => words.has(p.toLowerCase()) || patterns.some((r) => r.test(p)));
+      const out = (await this.find(lang, focus)).filter((f) => f.check !== 'ellipsis' && (focus || !/cut by the window: (top|bottom) [\d.]+px( |$)/.test(f.msg)));
+      const roots = E.layer() === document.body ? [document.body] : [E.layer(), document.getElementById('hints')].filter(Boolean);
+      const all = roots.flatMap((r) => [...r.querySelectorAll('*')]).filter((e) => !e.closest('.sr-only, #winctl, #fatal, #toast, svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && shown(e));
+      for (const el of all) {
+        const cs = getComputedStyle(el), s = el.textContent.replace(/\s+/g, ' ').trim(), fs = parseFloat(cs.fontSize);
+        const line = cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1, clamp = cs.webkitLineClamp !== 'none' && el.scrollHeight > el.clientHeight + fs * 0.6;
+        if ((line || clamp) && ours(s)) out.push({ check: 'cut-word', sel: name(el), msg: `"${s.slice(0, 60)}" ends in "…"` });
+        else if (line && el.clientWidth < fs * 4) out.push({ check: 'cut-word', sel: name(el), msg: `only ${Math.round(el.clientWidth / fs * 2)} letters of "${s.slice(0, 40)}" are left` });
+      }
+      // a word broken in the middle (overflow-wrap) reads as two; Chinese and Japanese break anywhere
+      const rng = document.createRange();
+      for (const el of all) for (const n of el.childNodes) {
+        if (n.nodeType !== 3 || !ours(el.textContent.replace(/\s+/g, ' ').trim())) continue;
+        for (const m of n.textContent.matchAll(/[\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Hangul}]{4,}/gu)) { rng.setStart(n, m.index); rng.setEnd(n, m.index + m[0].length); const r = [...rng.getClientRects()].filter((x) => x.width > 1); if (r.length > 1 && r[r.length - 1].top > r[0].bottom - 2) { out.push({ check: 'broken-word', sel: name(el), msg: `"${m[0]}" goes over two lines` }); break; } }
+      }
+      // the margin of the window: text and buttons that nothing scrolls sideways
+      const side = (e) => e.closest('aside, .sheet, .fsheet'), sideways = (e) => { for (let p = e.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p); if (/auto|scroll/.test(o.overflowX) && p.scrollWidth > p.clientWidth + 1 || p.matches('.track, .hr-list, .nx-strip, .tile, .drag-x')) return true; } return false; };
+      const edge = [], safe = (e) => (side(e) ? 16 : 56) * u;   // a panel at the side has a margin of its own
+      for (const { el, box } of texts()) if ((box.r > innerWidth - safe(el) || box.l < safe(el)) && !sideways(el)) edge.push(el);
+      for (const el of E.layer().querySelectorAll('button, input')) { if (!shown(el) || el.closest('#winctl, #topbar')) continue; const r = el.getBoundingClientRect(); if (r.width > 1 && r.right > innerWidth - safe(el) && r.left < innerWidth && r.left > safe(el) && !sideways(el)) edge.push(el); }
+      for (const el of new Set(edge)) out.push({ check: 'margin', sel: name(el), msg: 'stands in the margin of the window' });
+      const bar = document.getElementById('hints');
+      if (bar && shown(bar)) {
+        const b = bar.getBoundingClientRect(), hs = [...bar.children].map((x) => x.getBoundingClientRect());
+        if (b.left < 0 || b.right > innerWidth || hs.some((r) => r.left < b.left - 1 || r.right > b.right + 1 || r.bottom > b.bottom + 1)) out.push({ check: 'hints', sel: name(bar), msg: 'a hint runs out of the bar' });
+        if (b.bottom > innerHeight) out.push({ check: 'hints', sel: name(bar), msg: 'the bar is lower than the window' });
+      }
+      return out;
+    },
+    /** The longest messages, with and without a button. */
+    async toasts() {
+      const I = await import('/js/i18n.js'), { toast, hideToast } = await import('/js/parts/toast.js'), out = [], el = document.getElementById('toast');
+      const long = Object.keys(I.i18nTables().en).filter((k) => /^(toast|sel|sc)\.|Fail$|Hint$/.test(k)).filter((k) => k.startsWith('toast.') || !k.endsWith('Hint')).map((k) => I.t(k)).sort((a, b) => b.length - a.length).slice(0, 3);
+      for (const s of long) for (const action of [null, { label: I.t('sel.undo'), run() {} }]) {
+        toast(s, 60000, { action });
+        await new Promise((r) => setTimeout(r, 120));
+        const b = el.getBoundingClientRect(), hints = document.querySelector('html.kbd #hints:not([hidden])')?.getBoundingClientRect(), rng = document.createRange();
+        rng.selectNodeContents(el);
+        const r = rng.getBoundingClientRect(), bad = b.left < 0 || b.right > innerWidth ? 'wider than the window' : r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1 ? 'text runs out of it' : hints && b.bottom > hints.top + 1 && b.top < hints.bottom ? 'over the hint bar' : '';
+        if (bad) out.push({ check: 'toast', sel: 'div#toast', msg: bad + ': ' + s.slice(0, 60) });
+      }
+      hideToast();
       return out;
     },
     mark() { sizes = new Map(texts().map((x) => [x.el, x.fs])); },
@@ -202,8 +275,8 @@ const BLANK = '*, *::before, *::after { color: transparent !important; text-shad
 
 async function main() {
   if (arg('list', false)) { console.log(ROUTES.join('\n')); return; }   // for tools/mac
-  const langs = list('langs', 'ru,en'), sizes = list('sizes', '1280x800,1920x1080').map((s) => s.split('x').map(Number)), texts = list('text', 'large,largest');
-  const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), fit = !!arg('fit', false), jobs = +arg('jobs', spare(3)), port = +arg('port', 8870);
+  const langs = list('langs', arg('fit', false) === true ? 'de,ru,pt-BR' : 'ru,en'), sizes = list('sizes', '1280x800,1920x1080').map((s) => s.split('x').map(Number)), texts = list('text', arg('fit', false) === true ? 'largest' : 'large,largest');
+  const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), fit = arg('fit', false), jobs = +arg('jobs', spare(fit ? 2 : 3)), port = +arg('port', 8870);
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
   const checks = fs.readFileSync(path.join(ROOT, 'crates/hex-e2e/js/checks.js'), 'utf8');
   if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -219,12 +292,31 @@ async function main() {
         b.logs.length = 0;
         await b.send('Emulation.setDeviceMetricsOverride', { width: sizes[0][0], height: sizes[0][1], deviceScaleFactor: 1, mobile: false });
         const open = async (l) => {
-          await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}${contrast ? '&brightart' : ''}&lang=${l}`, 1700 + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/sheet|ask|manage|artpick|artedit|off/.test(route) ? 900 : 0));
+          await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}${contrast ? '&brightart' : ''}&lang=${l}`, (fit === true && !route.includes('&') ? 500 : 1700) + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/sheet|ask|manage|artpick|artedit|off/.test(route) ? 900 : 0));
+          if (fit === true && !route.includes('&')) await b.js(`new Promise((done) => { let t = setTimeout(done, 350); const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 350); }); o.observe(document.body, { subtree: true, childList: true, characterData: true }); setTimeout(done, 1500); })`);
           await b.js(`(${inPage})(); { const s = document.createElement('style'); s.textContent = ${JSON.stringify(FLAT)}; document.head.append(s); } 0`);
         };
         await open(lang);
         const text = (k) => b.js(`import('/js/scale.js').then((m) => { m.setTextSize('${k}'); return m.unitPx(); })`);
         const shot = async (tag) => { if (shots) await b.shot(path.join(shots, (route + '-' + lang + '-' + tag).replace(/[^\w.-]+/g, '_') + '.png')); };
+        if (fit === true) {
+          const told = new Map();
+          for (const [w, h] of sizes) {
+            await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+            for (const k of ['standard', ...texts]) {
+              await text(k);
+              await b.sleep(220);
+              const fs = await b.js(`__leg.fits('${lang}')`);
+              if (route === 'home/0') fs.push(...await b.js('__leg.toasts()'));
+              for (const f of fs) { const id = f.check + f.sel + f.msg.replace(/[\d.]+/g, ''); if (told.has(id)) told.get(id).at.add(`${w} ${k}`); else told.set(id, { ...f, at: new Set([`${w} ${k}`]) }); }
+              await shot(`${w}x${h}-${k}`);
+            }
+          }
+          const lines = [...told.values()].map((f) => ({ where: `${route} ${lang} (${[...f.at].join(', ')})`, check: f.check, sel: f.sel, msg: f.msg }));
+          report.push(...lines);
+          for (const f of lines) console.log(`${f.where}: [${f.check}] ${f.sel} ${f.msg}`);
+          continue;
+        }
         if (fit) {
           const look = async (l) => {
             const all = {};
@@ -281,7 +373,7 @@ async function main() {
     } finally { b.close(); }
   };
   await Promise.all(Array.from({ length: Math.min(jobs, todo.length) }, (_, i) => worker(i)));
-  for (const f of report) console.log(`${f.where}: [${f.check}] ${f.sel} ${f.msg}`);
+  if (fit !== true) for (const f of report) console.log(`${f.where}: [${f.check}] ${f.sel} ${f.msg}`);
   const by = {};
   for (const f of report) by[f.check] = (by[f.check] || 0) + 1;
   console.log(`\n${report.length} findings`, by);

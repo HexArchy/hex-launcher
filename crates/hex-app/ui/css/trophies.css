@@ -62,6 +62,10 @@ html.kbd .tro-r.on::after { opacity: .9 !important; }
 .gametro .stt-tabs { right: calc(200 * var(--u)); align-items: center; }
 .gtro-n { font-style: normal; margin-left: calc(14 * var(--u)); opacity: .66; }
 .gtro-gap { flex: 1 1 auto; }
+/* one line is too short (large text, long words): the cups and the order on a line of their own */
+.gametro.two .stt-tabs { flex-wrap: wrap; }
+.gametro.two .gtro-gap { flex: 0 0 100%; margin-bottom: calc(-20 * var(--u)); }
+.gametro.two .gtro-scroll { top: calc(404 * var(--u)); }
 .stt-tab.gtro-tier { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); padding: 0 calc(30 * var(--u)); }
 .stt-tab.gtro-tier.on .tcup, .stt-tab.gtro-tier:hover .tcup { filter: brightness(.6); }
 .gtro-sum { display: flex; flex-direction: column; gap: calc(12 * var(--u)); max-width: calc(760 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); }

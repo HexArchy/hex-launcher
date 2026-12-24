@@ -205,6 +205,9 @@ export function mountStore(root) {
     tool.append(sortBtn);
     toolRow.push({ el: sortBtn, activate: () => sortMenu(sortBtn) });
     list.append(tool);
+    // the row wraps; a chip still longer than a whole line names fewer filters
+    const said = tool.querySelector('.cchip-t');
+    for (let most = 2; said && sum && most && said.scrollWidth > said.clientWidth + 1; most--) said.textContent = summary(undefined, undefined, most);
     cells.push(toolRow);
     if (cat.items.length) {
       const cs = cat.items.map(catCell);

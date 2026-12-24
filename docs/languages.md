@@ -67,8 +67,8 @@ which English a text was made, so a later change of the English shows up as open
 | Korean | 합니다 / 하세요, buttons as nouns | 라이브러리, 스토어, 찜 목록, 트로피, 컨트롤러, 애드온, 저장 데이터 |
 
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
-`node tools/legible.mjs --fit --langs=de --text=largest`. `--fit` compares every screen with the English one and names only what is new: cut texts,
-buttons in two lines, rows that break. Shorten the wording before you touch the layout.
+`node tools/legible.mjs --fit=en --langs=de --text=largest`. `--fit=en` compares every screen with the English one and names only what is new: cut texts,
+buttons in two lines, rows that break. A plain wording first; what is still too long is a matter for the layout ([ui-rules.md](ui-rules.md)): no word is cut to fit a box.
 
 ## Adding a language
 
@@ -79,7 +79,7 @@ buttons in two lines, rows that break. Shorten the wording before you touch the 
 4. `tauri.conf.json` (`languages`, `customLanguageFiles`), `crates/hex-phone/src/files.rs` and `MORE` in `web/texts.js`, `macos/<id>.lproj` with its line in
    `tauri.macos.conf.json`, `linux/`, the Yes / No of `macos.rs`, the few words in `guard.js`.
 5. `parts/osk.js`: the letters of its keyboard. `hex-shop/src/fit/req.rs` and `details.rs`: how Steam names memory, processor, graphics, storage in it.
-6. `npm test`, `node tools/legible.mjs --fit --langs=<id> --text=largest`, and look at the screens.
+6. `npm test`, `node tools/legible.mjs --fit --langs=<id>` (nothing may be reported), and look at the screens.
 
 Chinese, Japanese and Korean needed more than texts. What they stand on:
 
