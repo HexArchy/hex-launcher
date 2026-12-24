@@ -245,15 +245,155 @@ fn without_a_way_back_on_disk_nothing_changes() {
 }
 
 #[test]
-fn two_games_share_the_first_ones_settings() {
+fn two_games_at_once() {
     let mut r = rig("two");
     r.c.begin("a", &all_on_tv());
     r.log();
-    assert!(r.c.begin("b", &Pref { sound: named("phones"), ..Default::default() }).is_empty());
+    assert!(r.c.begin("b", &Pref { plan: named("performance"), hdr: true, ..Default::default() }).is_empty());
+    assert!(r.log().is_empty(), "the first one's stay while it runs");
     r.c.release("a");
-    assert!(r.log().is_empty(), "b still runs");
+    let its_own = ["hdr desk true", "plan performance"];
+    assert_eq!(r.log(), [&BACK[..], &its_own[..]].concat(), "b runs on with its own");
+    assert_eq!(r.c.games(), ["b"]);
+    r.c.release("b");
+    assert_eq!(r.log(), ["hdr desk false", "plan balanced"]);
+    assert!(!r.record());
+}
+
+#[test]
+fn a_second_game_that_wants_the_same_sees_no_change() {
+    let mut r = rig("same");
+    r.c.begin("a", &all_on_tv());
+    r.c.begin("b", &all_on_tv());
+    r.c.begin("c", &Pref { hdr: true, ..Default::default() });
+    r.log();
+    // the one that joined ends first: nothing of it was set
+    r.c.release("c");
+    r.c.release("a");
+    assert!(r.log().is_empty());
+    // Hex dies here: the game to look for is the one that still runs
+    assert_eq!(r.c.games(), ["b"]);
     r.c.release("b");
     assert_eq!(r.log(), BACK);
+}
+
+#[test]
+fn the_next_game_wants_nothing_that_is_not_so_already() {
+    let mut r = rig("plain");
+    r.c.begin("a", &all_on_tv());
+    r.c.begin("b", &Pref { sound: named("phones"), ..Default::default() });
+    r.log();
+    r.c.release("a");
+    assert_eq!(r.log(), BACK);
+    assert!(!r.record());
+    assert!(r.c.release("b").is_empty());
+}
+
+#[test]
+fn one_game_right_after_the_other() {
+    let mut r = rig("after");
+    r.c.begin("a", &all_on_tv());
+    assert!(r.c.others("b").is_empty(), "a game that still loads has not ended");
+    r.c.runs("a");
+    assert_eq!(r.c.others("b"), ["a"]);
+    assert!(r.c.others("a").is_empty());
+    r.log();
+    // its processes are gone, the word about its end comes later
+    r.c.gone("a");
+    assert_eq!(r.log(), BACK);
+    r.c.begin("b", &all_on_tv());
+    assert_eq!(r.log(), SET);
+    r.c.release("a");
+    assert!(r.log().is_empty(), "the late word changes nothing for b");
+    r.c.release("b");
+    assert_eq!(r.log(), BACK);
+    // the first one is started again before that word
+    r.c.begin("a", &all_on_tv());
+    r.c.runs("a");
+    r.c.gone("a");
+    r.c.begin("a", &all_on_tv());
+    r.log();
+    r.c.release("a");
+    assert!(r.log().is_empty() && !r.c.owes(), "it was about the run before");
+    r.c.release("a");
+    assert_eq!(r.log(), BACK);
+}
+
+#[test]
+fn a_shutdown_that_did_not_happen() {
+    let mut r = rig("stays");
+    r.c.begin("a", &all_on_tv());
+    r.log();
+    r.c.release_all();
+    assert_eq!(r.log(), BACK);
+    // the game runs on and gets its screen again, and its end is still its end
+    r.c.begin("a", &all_on_tv());
+    r.log();
+    r.c.release("a");
+    assert_eq!(r.log(), BACK);
+}
+
+#[test]
+fn a_headset_unplugged_while_playing() {
+    let mut r = rig("phones");
+    let p = Pref { sound: named("tv"), ..Default::default() };
+    // the one to go back to is away when the game ends
+    r.c.begin("a", &p);
+    let phones = r.pc.state().outputs.remove(0);
+    r.log();
+    assert!(r.c.release("a").is_empty());
+    assert!(r.c.owes());
+    r.pc.state().outputs.push(hex_platform::couch::AudioOutput { current: false, ..phones });
+    r.c.settle();
+    assert_eq!(r.log(), ["sound phones"]);
+    assert!(!r.record());
+    // the one the game used is away: the system took any other, and would return to it later
+    r.c.begin("a", &p);
+    {
+        let mut s = r.pc.state();
+        s.outputs.retain(|o| o.id != "tv");
+        s.outputs[0].current = true;
+        s.log.clear();
+    }
+    r.c.release("a");
+    assert_eq!(r.log(), ["sound phones"]);
+}
+
+#[test]
+fn a_system_that_saves_everything_gets_it_back_when_the_display_is_there_again() {
+    let mut r = rig("lasting");
+    r.pc.state().lasting = true;
+    r.pc.state().modes.push(mode(3840, 2160, 59));
+    r.pc.state().screens[1].mode = mode(3840, 2160, 59);
+    r.c.begin("a", &all_on_tv());
+    assert_eq!(r.log(), SET);
+    // the TV is pulled out during the game: Plasma goes on with the desk, and has our settings again when the TV returns
+    let tv = r.pc.state().screens.pop().unwrap();
+    r.pc.state().screens[0].main = true;
+    r.c.release("a");
+    assert_eq!(r.log(), ["sound phones", "plan balanced"]);
+    r.again();
+    r.c.settle();
+    assert!(r.log().is_empty() && r.c.owes());
+    r.pc.state().screens[0].main = false;
+    r.pc.state().screens.push(tv);
+    r.c.settle();
+    assert_eq!(r.log(), ["hdr tv false", "mode tv 3840x2160@59", "main desk"]);
+    assert!(!r.record());
+}
+
+#[test]
+fn a_snapshot_nobody_can_read_falls_back_to_the_plain_mode() {
+    let mut r = rig("snap");
+    r.pc.state().lasting = true;
+    r.c.begin("a", &Pref { hdr: false, ..all_on_tv() });
+    r.log();
+    let f = r.dir.join("display-restore.json");
+    let t = std::fs::read_to_string(&f).unwrap();
+    assert!(t.contains("tv 3840 2160 60"));
+    std::fs::write(&f, t.replace("tv 3840 2160 60", "tv x")).unwrap();
+    r.c.release("a");
+    assert_eq!(r.log()[0], "mode tv 3840x2160@60");
 }
 
 #[test]
@@ -290,14 +430,14 @@ fn hands_off_while_streaming() {
 fn a_new_mode_is_tried_first_and_goes_back_by_itself() {
     let mut r = rig("try");
     let want = Pref { mode: Some(UHD120), screen: named("tv"), ..Default::default() };
-    assert_eq!(r.c.checked(want.clone(), None), None, "never seen");
+    assert_eq!(r.c.checked(want.clone(), []), None, "never seen");
     r.c.try_mode("tv", UHD120).unwrap();
     assert_eq!(r.log(), ["mode tv 3840x2160@120"]);
     assert!(r.c.trial_left().unwrap() <= TRY_FOR && r.record());
     // nobody answered
     assert!(!r.c.end_trial(false));
     assert_eq!(r.log(), ["mode tv 3840x2160@60"]);
-    assert_eq!(r.c.checked(want.clone(), None), None);
+    assert_eq!(r.c.checked(want.clone(), []), None);
     // an answer after the time is none
     r.c.try_mode("tv", UHD120).unwrap();
     r.c.trial.as_mut().unwrap().0 = Instant::now() - Duration::from_secs(1);
@@ -305,15 +445,29 @@ fn a_new_mode_is_tried_first_and_goes_back_by_itself() {
     r.c.try_mode("tv", UHD120).unwrap();
     assert!(r.c.end_trial(true));
     assert!(!r.record());
-    let ok = r.c.checked(want.clone(), None).unwrap();
+    let ok = r.c.checked(want.clone(), []).unwrap();
     assert_eq!(ok.mode_on.as_deref(), Some("tv"));
     // the main display is another one
-    assert_eq!(r.c.checked(Pref { screen: None, ..want.clone() }, None), None);
+    assert_eq!(r.c.checked(Pref { screen: None, ..want.clone() }, []), None);
     // saved before: may be saved again, also while the display is away
     r.again();
     r.pc.state().screens.pop();
-    assert_eq!(r.c.checked(Pref { hdr: true, ..ok.clone() }, Some(&ok)).unwrap().mode_on.as_deref(), Some("tv"));
+    assert_eq!(r.c.checked(Pref { hdr: true, ..ok.clone() }, [&ok]).unwrap().mode_on.as_deref(), Some("tv"));
     assert_eq!(r.c.try_mode("tv", UHD120), Err("gone"));
+}
+
+#[test]
+fn a_mode_seen_for_one_game_is_seen_for_all() {
+    let r = rig("others");
+    let known = Pref { mode: Some(UHD120), mode_on: Some("tv".into()), screen: named("tv"), ..Default::default() };
+    let on = |new: Pref, known: &[&Pref]| r.c.checked(new, known.iter().copied()).map(|p| p.mode_on);
+    let taken = Pref { mode_on: None, ..known.clone() };
+    assert_eq!(on(taken.clone(), &[&known]), Some(Some("tv".into())));
+    // "the main one" is another display, where nobody saw it
+    assert_eq!(on(Pref { screen: None, ..taken.clone() }, &[&known]), None);
+    r.pc.state().screens.iter_mut().for_each(|s| s.main = s.id == "tv");
+    assert_eq!(on(Pref { screen: None, ..taken.clone() }, &[&known]), Some(Some("tv".into())));
+    assert_eq!(on(Pref { mode: Some(Mode { hz: 100, ..UHD120 }), ..taken }, &[&known]), None);
 }
 
 #[test]

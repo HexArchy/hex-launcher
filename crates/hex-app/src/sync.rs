@@ -20,7 +20,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -581,32 +581,76 @@ fn weekly_backup(d: &Data) {
     let _ = save_config(&d.root, &c);
 }
 
+/// What the loop knows at one look.
+struct Look {
+    /// Since the last run.
+    since: Option<Duration>,
+    failed: bool,
+    /// Pictures are left for another run.
+    more: bool,
+    playing: bool,
+    /// Nobody looks at Hex.
+    hidden: bool,
+}
+
+/// Is a run due? `mine` asks the memory, `folder` the disk or the network: not while nobody looks. What was played here still goes out
+/// then, the other PC may be next; what others wrote is fetched once somebody looks again.
+fn run_due(l: &Look, mine: impl FnOnce() -> bool, folder: impl FnOnce() -> bool) -> bool {
+    let due = |secs| l.since.is_none_or(|t| t >= Duration::from_secs(secs));
+    if l.playing || !due(30) {
+        return false;
+    }
+    if l.hidden {
+        return due(3600) || (!l.failed || due(300)) && (l.more && due(60) || mine());
+    }
+    due(300) || mine() || l.more && due(60) || folder()
+}
+
+/// Rung when somebody looks at Hex again.
+static BELL: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
+
+pub fn looked_at() {
+    *BELL.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    BELL.1.notify_all();
+}
+
+fn nap(d: Duration) {
+    let g = BELL.0.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut g, _) = BELL.1.wait_timeout_while(g, d, |rung| !*rung).unwrap_or_else(|e| e.into_inner());
+    *g = false;
+}
+
 /// Soon after the start, then within a minute of a change here or in the folder, and every five minutes. Never while a game runs.
 pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(8));
         let mut last: Option<Instant> = None;
+        let mut failed = false;
         let mut seen_folder = Vec::new();
         loop {
-            let state = app.state::<AppState>();
-            let due = |secs| last.is_none_or(|t| t.elapsed() >= Duration::from_secs(secs));
-            if due(30) && !state.launch.any_active() {
-                if let Some(c) = root_of(&app).ok().map(|r| load_config(&r)).filter(|c| c.enabled) {
-                    let folder = c.folder.unwrap_or_default();
-                    let seen = || {
-                        let f = folder.clone();
-                        within(READ_WAIT, move || syncfolder::seen(&f, crate::platform::get().clouds())).unwrap_or_default()
-                    };
-                    let mine = Data::of(&app).is_ok_and(|d| pending(&d));
-                    if due(300) || mine || MORE.load(Ordering::SeqCst) && due(60) || seen() != seen_folder {
-                        let _ = run(&app);
-                        seen_folder = seen();
-                        last = Some(Instant::now());
-                    }
+            let look = Look {
+                since: last.map(|t| t.elapsed()),
+                failed,
+                more: MORE.load(Ordering::SeqCst),
+                playing: app.state::<AppState>().launch.any_active(),
+                hidden: crate::background::is_background(),
+            };
+            let hidden = look.hidden;
+            let on = || root_of(&app).ok().map(|r| load_config(&r)).filter(|c| c.enabled);
+            if let Some(c) = (!look.playing).then(on).flatten() {
+                let folder = c.folder.unwrap_or_default();
+                let seen = || {
+                    let f = folder.clone();
+                    within(READ_WAIT, move || syncfolder::seen(&f, crate::platform::get().clouds())).unwrap_or_default()
+                };
+                if run_due(&look, || Data::of(&app).is_ok_and(|d| pending(&d)), || seen() != seen_folder) {
+                    failed = run(&app).is_err();
+                    seen_folder = seen();
+                    last = Some(Instant::now());
                 }
             }
-            std::thread::sleep(Duration::from_secs(10));
+            nap(Duration::from_secs(if hidden { 30 } else { 10 }));
         }
     });
 }
@@ -762,6 +806,46 @@ pub async fn sync_now(app: AppHandle) -> CmdResult<Status> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hidden_window_leaves_the_folder_alone_but_sends_what_was_played() {
+        let asked = std::cell::Cell::new(0);
+        let due = |secs: u64, failed, more, hidden, mine: bool| {
+            let l = Look { since: Some(Duration::from_secs(secs)), failed, more, playing: false, hidden };
+            run_due(
+                &l,
+                || mine,
+                || {
+                    asked.set(asked.get() + 1);
+                    true
+                },
+            )
+        };
+        assert!(due(30, false, false, false, false) && asked.take() == 1, "somebody looks: news in the folder come in");
+        for secs in (30..3600).step_by(10) {
+            assert!(!due(secs, false, false, true, false), "{secs}");
+        }
+        assert_eq!(asked.get(), 0, "no disk is woken for nobody");
+        assert!(due(3600, false, false, true, false));
+        assert!(due(30, false, false, true, true) && !due(20, false, false, true, true), "a game was played");
+        assert!(due(60, false, true, true, false), "a first run with many pictures goes on");
+        assert!(!due(299, true, true, true, true) && due(300, true, false, true, true), "a folder that is not there is not asked all the time");
+        assert_eq!(asked.get(), 0);
+        let l = Look { since: None, failed: false, more: true, playing: true, hidden: true };
+        assert!(!run_due(&l, || true, || true) && run_due(&Look { playing: false, ..l }, || false, || false), "the first run after the start");
+    }
+
+    #[test]
+    fn a_nap_ends_when_somebody_looks() {
+        let from = Instant::now();
+        let t = std::thread::spawn(|| nap(Duration::from_secs(30)));
+        std::thread::sleep(Duration::from_millis(50));
+        looked_at();
+        t.join().unwrap();
+        assert!(from.elapsed() < Duration::from_secs(10));
+        nap(Duration::from_millis(30));
+        assert!(from.elapsed() >= Duration::from_millis(80), "rung once, not for ever");
+    }
     use hex_core::Session;
     use hex_platform::clouds::FixedClouds;
     use hex_store::{Paths, Store};

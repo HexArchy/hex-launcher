@@ -582,6 +582,21 @@ impl Inner {
                 self.poke();
                 done(true)
             }
+            Command::Note { id, v, was } => {
+                if b.game(&id).is_none() {
+                    return Err(Refusal::Gone);
+                }
+                let done = b.set_note(&id, &was, &v);
+                let note = || b.game(&id).map(|g| g.note).unwrap_or_default();
+                match done {
+                    Ok(()) => {
+                        self.poke();
+                        Ok(Out::Json(json!({ "ok": true, "note": note() })))
+                    }
+                    Err(Refusal::Changed) => Ok(Out::Json(json!({ "e": Refusal::Changed, "note": note() }))),
+                    Err(e) => Err(e),
+                }
+            }
             Command::Volume { v } => done(b.set_volume(v)),
             Command::Mute { on } => {
                 let ok = b.set_muted(on);

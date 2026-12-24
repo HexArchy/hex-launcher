@@ -22,7 +22,7 @@
   <form id="pairForm">
     <h1 data-t="pairTitle"></h1>
     <p data-t="pairText"></p>
-    <input id="code" type="text" lang="en" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="11" placeholder="XXXX-XXXX" enterkeyhint="go">
+    <input id="code" data-label="pairTitle" type="text" lang="en" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="11" placeholder="XXXX-XXXX" enterkeyhint="go">
     <p id="pairError" class="error" role="alert"></p>
     <button class="main" data-t="connect"></button>
   </form>
@@ -40,7 +40,7 @@
 <main id="off" class="center" hidden>
   <div>
     <h1 data-t="offTitle"></h1>
-    <p data-t="offText"></p>
+    <p id="offText" role="status"></p>
     <button class="main" id="retry" data-t="retry"></button>
   </div>
 </main>
@@ -50,7 +50,6 @@
     <nav>
       <button id="tabRemote" data-t="remote"></button>
       <button id="tabGames" data-t="games"></button>
-      <button id="tabNext" data-t="next" hidden></button>
     </nav>
     <button id="powerButton" class="icon" data-label="power"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.5 6.8a8 8 0 1 0 11 0"/></svg></button>
   </header>
@@ -64,12 +63,14 @@
       <label id="fieldLabel" for="fieldText"></label>
       <textarea id="fieldText" rows="1"></textarea>
     </form>
-    <section id="pad" tabindex="0"><i id="dot"></i><p id="padText"></p></section>
+    <section id="pad" tabindex="0" role="group" data-label="remote"><i id="dot"></i><p id="padText"></p></section>
+    <!-- a screen reader keeps swipes for itself -->
+    <div id="keys" class="unseen"><button tabindex="-1" data-step="up" data-t="goUp"></button><button tabindex="-1" data-step="down" data-t="goDown"></button><button tabindex="-1" data-step="left" data-t="goLeft"></button><button tabindex="-1" data-step="right" data-t="goRight"></button><button tabindex="-1" data-step="ok" data-t="goOk"></button></div>
     <section id="playing" hidden>
       <small id="playState"></small>
       <h1 id="playTitle"></h1>
       <p id="playTime"></p>
-      <div id="playNote"><small data-t="note"></small><p></p></div>
+      <button id="playNote" class="note"></button>
     </section>
     <footer>
       <button id="back" class="icon big" data-label="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -81,16 +82,19 @@
   </main>
 
   <main id="games" hidden>
-    <div id="find">
-      <input id="query" type="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" enterkeyhint="search" data-hint="search">
-      <button id="which"></button>
-    </div>
+    <input id="query" type="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" enterkeyhint="search" data-hint="search">
+    <button id="nextLine" hidden><span id="nextArt"></span><b data-t="next"></b><span id="nextCount"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     <div id="grid"></div>
     <p id="empty" data-t="noGames" hidden></p>
+    <button id="others" class="quiet" data-t="others" hidden></button>
     <div id="more"></div>
   </main>
 
-  <main id="next" hidden><ol id="queue"></ol></main>
+  <main id="next" hidden>
+    <div id="nextTop"><button id="nextBack" class="icon" data-label="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-t="next"></h1></div>
+    <ol id="queue"></ol>
+    <p id="say" class="unseen" role="status"></p>
+  </main>
 </div>
 
 <div id="sheet" hidden><div id="sheetBack"></div><section id="sheetBody" role="dialog" aria-modal="true"></section></div>

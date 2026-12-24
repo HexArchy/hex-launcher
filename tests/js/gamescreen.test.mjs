@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 globalThis.document ??= { documentElement: {} };
 globalThis.location ??= { hash: '' };
 globalThis.localStorage ??= { getItem: () => null, setItem: () => {} };
-const { sentence, soundName, screenLine, suggestion, screenName, shortModes, choices } = await import('../../crates/hex-app/ui/js/gamescreen.js');
+const { sentence, soundName, screenLine, suggestion, screenName, shortModes, choices, takeFrom } = await import('../../crates/hex-app/ui/js/gamescreen.js');
 const { setLang } = await import('../../crates/hex-app/ui/js/i18n.js');
 setLang('en');
 
@@ -37,6 +37,16 @@ test('one suggestion, only from what is known', () => {
   assert.equal(suggestion(info({ pref: { screen: tv } })).mode.hz, 120);
   assert.equal(suggestion(info({ pref: onTv, hdrGame: true })), null, 'all of it is chosen');
   assert.equal(suggestion(info({ pref: { screen: tv }, streaming: true })), null);
+});
+
+test('what another game has can be taken over', () => {
+  const titles = { b: 'Beta', a: 'Alpha', c: 'Gamma' };
+  const quiet = { plan: { id: 'power-saver', name: '' } };
+  const from = (over) => takeFrom(info(over), (id) => titles[id]).map((x) => x.title);
+  assert.deepEqual(from({}), []);
+  assert.deepEqual(from({ others: { b: onTv, a: quiet, c: {}, gone: onTv } }), ['Alpha', 'Beta']);
+  assert.equal(takeFrom(info({ others: { b: onTv } }), (id) => titles[id])[0].said, '4K, 120 Hz, HDR, on TV, sound on TV');
+  assert.deepEqual(from({ others: { b: onTv, a: quiet }, pref: { ...onTv, modeOn: 'tv', screen: { id: 'tv', name: 'Television' } } }), ['Alpha'], 'the same is no choice');
 });
 
 test('displays without a name and twins are told apart', () => {

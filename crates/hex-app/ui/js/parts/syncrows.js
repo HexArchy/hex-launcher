@@ -1,5 +1,5 @@
 // Settings > Data and backup > Sync between PCs: the switch, the folder, the state and the PCs that share it.
-import { t, midSentence } from '../i18n.js';
+import { midSentence, t } from '../i18n.js';
 import { api, onSyncChanged } from '../ipc.js';
 import { folderName, pickCloud } from './cloudpick.js';
 import { lostRows } from './lost.js';

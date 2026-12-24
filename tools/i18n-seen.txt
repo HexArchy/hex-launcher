@@ -2391,6 +2391,8 @@ ui:gs.tip.hdr 15ebc0
 ui:gs.tip.hdrHint 5a545a
 ui:gs.tip.hz b92133
 ui:gs.tip.hzHint 2dd704
+ui:gs.same 021551
+ui:gs.sameHint b1c589
 ui:gs.reset 52b32b
 ui:gs.streaming ea1e67
 ui:gs.away c07f68
@@ -2933,6 +2935,16 @@ ui:sync.e.noWrite 2fbc72
 ui:sync.e.safety fd893a
 ui:sync.e.full eac81f
 ui:sync.e.failed 98a992
+ui:se.row b71eb0
+ui:se.hint 589a82
+ui:se.ask 3216c8
+ui:se.add 9fd728
+ui:se.remove c3812f
+ui:se.added 671c2c
+ui:se.removed 314112
+ui:se.err.busy a35fa2
+ui:se.err.file 035060
+ui:se.err.other edb141
 ui:set.cat.gamepadHint 8ff978
 ui:ctl.try 759ee0
 ui:ctl.tryHint 8b1b54
@@ -3013,7 +3025,7 @@ linux:pr.h.admin 991540
 linux:sync.rowHint 61ae2f
 phone:connecting 72021e
 phone:pairTitle b0f6d5
-phone:pairText dc10da
+phone:pairText 080397 de=dc10da es=dc10da fr=dc10da pt-BR=dc10da
 phone:connect 1a2303
 phone:err.code b82a8d
 phone:err.over 5b78bc
@@ -3022,7 +3034,7 @@ phone:err.wait 2d81c1
 phone:err.off 3a8c96
 phone:err.format 83f861
 phone:offTitle 2b222c
-phone:offText 76db0c
+phone:offText d37246 de=76db0c es=76db0c fr=76db0c pt-BR=76db0c
 phone:retry d8b839
 phone:asks 6a49eb
 phone:asksGame 05a94e
@@ -3057,8 +3069,6 @@ phone:starting aeed4d
 phone:hiddenGame bda8a1
 phone:note d8da2c
 phone:search 4342ee
-phone:installed f8b32f
-phone:all a52ace
 phone:noGames 9f5cac
 phone:play bd84d5
 phone:started ce4283
@@ -3105,6 +3115,23 @@ phone:link.fixes ee132c
 phone:link.discord 053bc6
 phone:link.site 877799
 phone:link.search 49c266
+phone:offLong 216166
+phone:reorder 6ecc3d
+phone:nowAt 70e1c1
+phone:others 7c0acd
+phone:addNote 322c0e
+phone:noteHint 898437
+phone:noteSaved 123e3c
+phone:noteGone b9096f
+phone:noteChanged 24905a
+phone:noteMine 24b6f0
+phone:noteOff 8d1a51
+phone:goUp 55490a
+phone:goDown b86d11
+phone:goLeft 58eb90
+phone:goRight 883361
+phone:goOk c7f937
+phone:no.changed ef5596
 phone:hm 994228
 phone:h 5bf227
 phone:m b8b9f9

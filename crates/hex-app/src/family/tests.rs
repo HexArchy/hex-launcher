@@ -468,7 +468,7 @@ fn hex_ended_in_the_middle_of_a_game_is_told_to_a_parent() {
     let f = Family::open(&h.dir, later(1), h.clock);
     assert!(lock(&f.inner).time.children[&h.kid].cut_at.is_some());
     f.tick(later(1), h.at(10), true);
-    f.game_ended();
+    f.games_changed(later(1), h.at(10), false);
     let p = {
         profiles::set_active(&h.dir, DEFAULT_ID).unwrap();
         Family::open(&h.dir, later(1), h.clock)
@@ -482,8 +482,49 @@ fn hex_ended_in_the_middle_of_a_game_is_told_to_a_parent() {
     // an ordinary end of a game leaves nothing behind
     let f = h.open_as(&h.kid);
     f.tick(later(1), h.at(10), true);
-    f.game_ended();
+    f.games_changed(later(1), h.at(10), false);
     assert!(lock(&Family::open(&h.dir, later(2), h.clock).inner).time.children[&h.kid].cut_at.is_none());
+}
+
+#[test]
+fn asking_for_another_start_costs_no_counted_time() {
+    let h = home("ask-start");
+    let f = h.open_as(&h.kid);
+    let used = || lock(&f.inner).time.children[&h.kid].used;
+    f.tick(NOON, h.at(10), false);
+    f.start("steam:1", NOON, h.at(14)).unwrap();
+    f.games_changed(NOON, h.at(14), true);
+    assert_eq!(used(), 0, "looking around is free");
+    // before the clock has looked once, and between two looks
+    f.start("epic:d", NOON, h.at(18)).unwrap();
+    f.tick(NOON, h.at(20), true);
+    assert_eq!(used(), 6);
+    for t in [23, 26, 29] {
+        f.start("epic:d", NOON, h.at(t)).unwrap();
+    }
+    f.tick(NOON, h.at(30), true);
+    assert_eq!(used(), 16);
+    // two games: the end of one is not the end of play
+    f.games_changed(NOON, h.at(33), true);
+    f.games_changed(NOON, h.at(37), false);
+    f.tick(NOON, h.at(40), false);
+    assert_eq!(used(), 23);
+}
+
+#[test]
+fn a_deleted_profile_is_gone_even_when_its_rules_cannot_be_written() {
+    let h = home("gone");
+    let file = h.dir.join("family.json");
+    std::fs::write(&file, "{ not json").unwrap();
+    std::fs::write(persist::backup_path(&file), "{ not json").unwrap();
+    let f = h.open_as(DEFAULT_ID);
+    assert!(f.forget(&h.kid).is_err(), "the damaged file is not replaced");
+    f.unlock("1234", h.clock).unwrap();
+    f.parent("1234", h.clock).unwrap();
+    assert_eq!(delete_with(&f, &h.kid, None), Ok(()));
+    assert_eq!(profiles::view(&h.dir).len(), 2);
+    assert!(!lock(&f.inner).all.contains(&h.kid));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ not json");
 }
 
 #[test]

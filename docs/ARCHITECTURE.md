@@ -43,7 +43,7 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 * `SCHEMA_VERSION = 1`.
 
 ### Rules for sources
-Read-only. Three other places write to a launcher's files: `hex-downloads` (see "Downloads"), the Steam account switch (`hex-accounts`) and the streaming host entry (`hex-app/src/vibepollo.rs`). Copy database files before opening. Never read tokens, cookies or passwords. Never sign in, never execute or install anything.
+Read-only. Four other places write to a launcher's files: `hex-downloads` (see "Downloads"), the Steam account switch and Hex's own entry in Steam (`hex-accounts`) and the streaming host entry (`hex-app/src/vibepollo.rs`). Copy database files before opening. Never read tokens, cookies or passwords. Never sign in, never execute or install anything.
 Return `LaunchCmd` data only. One failing source must not break others: `scan_all` isolates `Err` and panics per source.
 Custom games have no adapter: the store owns them (`hex-store/src/custom.rs`).
 
@@ -235,7 +235,7 @@ Events (Tauri `listen`):
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
 | `phone-changed` | `{active, paired}`: the state of Settings > Connections and add-ons > Phone; `paired` = the name of a phone just let in |
-| `phone-step` / `phone-text` / `phone-play` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id: what an allowed phone asked for (main window only) |
+| `phone-step` / `phone-text` / `phone-play` / `phone-note` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id / a game id (its note was written on the phone): what an allowed phone asked for (main window only) |
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
 Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
@@ -400,6 +400,11 @@ Additive store API (hex-store, implemented):
   `state::open_data`, the function the app starts with. A new part of the data folder is opened there too. Launchers that 0.4.9 does not know are kept
   under `laterLaunchers` in the library, the settings and a backup. When an adapter learns to find games it used to miss, raise `SCAN_RULES` (`store.rs`,
   `scanRules` in the library): the next scan of each launcher then brings them in without announcing them. A new copy of a hidden game is hidden too.
+  Back to 0.4.x and forward again: that release keeps what it does not know in the library and the settings and never opens the files it has no name
+  for, but writes two files anew without the parts it does not know. `profiles.json` (a profile created, deleted or switched there): the `tag` of the
+  backups, so those made before no longer ask for the PIN of their profile, and the `child` mark, which `family.json` still holds. `launch-options.json`
+  (any launch option changed there): `mods`, so every game starts the plain way until its way is chosen again. And while 0.4.x runs there are no PINs, no
+  child profiles and no lock: it does not know them.
 * `SharedStore = Arc<Mutex<Store>>`; `launch::StoreSink::new(store, on_state, on_changed)` is a ready `LaunchSink` that records sessions and calls back (store lock released first).
 * `LaunchService::with_options(sink, LaunchOptions{dry_run, poll, start_timeout, exit_grace, min_session_secs, ..}, Arc<dyn ProcessSource>)`; `dry_run` executes nothing.
 * `playnite::import_export_file(&mut Store, &Path, &ImportOptions)`: imports the JSON written by `tools\export-playnite.ps1`; `import_playnite(store, path)` accepts
@@ -761,6 +766,12 @@ Switch order: ask Steam to exit (`steam.exe -shutdown`, wait up to 45 s; on time
 Commands: `steam_accounts -> {available, running, active, accounts[{steamId, name, accountName, remembered, active, avatar, games}]}`, `steam_game_owner(id) -> {steamId, name, active, remembered} | null`,
 `steam_switch(steamId, playId?) -> {status: already|switched|login, played}`, `steam_forget(steamId)` (refused while Steam runs and for the active account); event `steam-accounts-changed` (the answer of `steam_accounts`). UI: `ui/js/steam.js` (Settings > Accounts row, "..." menu item, owner line on the game page, "switch and play?" before Play on another account's game). Mock: `ui/mocksteam.js` (`&smock` inside the real app; flags nosteam, steamone, steamlogin, steamfail, steamrun).
 
+### Hex in the Steam library
+`steam_entry_status -> {available, installed, running}`, `steam_entry_set(on) -> the same`; errors `no-steam | no-account | unreadable | busy` and those of the switch. UI: one row in Settings > Window (`ui/js/parts/steamrow.js`), which asks when Steam runs. `available` is false without Steam, without an account that has signed in, for a Steam in Flatpak or Snap (it cannot start a program outside) and where Steam must stay up (Game Mode).
+* **Format** (`hex-accounts/src/steamshortcuts.rs`): `userdata/<account>/config/shortcuts.vdf` is Valve's binary KeyValues (Source SDK 2013). The code finds where each entry lies and cuts or inserts bytes there, so entries of others and unknown fields stay byte for byte; a file with anything it cannot measure is refused. The writer takes any name, program and options: single games could be added with it.
+* **Steps** (`hex-accounts/src/steamentry.rs`): try the edit -> close Steam (the switch's own steps) -> read again, because Steam writes the file when it closes -> pictures into `config/grid` -> copy to `shortcuts.vdf.hex-bak`, new file by rename -> start Steam if it ran. A Steam that was closed stays closed.
+* **Whose is it**: Hex's entry has the launch option `--big-screen`; Hex's pictures (`crates/hex-app/steam`, drawn by `node tools/steam-art.mjs`) carry a text near their start. Undo takes off only those. An entry the user made by hand for the same program is not doubled or changed, it only gets the pictures it does not have. When Hex has moved, its entry gets the new path and keeps its number.
+
 ## Hydra, custom games, monthly stats
 
 * **Hydra** (`hex-sources/src/hydra.rs`, `Source::Hydra`): read-only. The library lives in a LevelDB (`%APPDATA%\hydralauncher\hydra-db`, or
@@ -1013,10 +1024,14 @@ Rules that must stay true:
 * **Single instance.** `--close` finds the running instance by the single-instance mutex `<identifier>-sim`, not by a window title (an Explorer folder called
   "Hex Launcher" matched). `diag::init` runs inside `setup`, i.e. only in the primary instance. A second start with no main window ends the process.
 * **Screen and sound of a game** (`display.rs`, `sysmod.rs`; page `views/gamescreen.js`). `LaunchSink::before_start` runs on the thread of the start, before the command: `Controller::begin` compares
-  what the game wants with what is, writes `display-restore.json` (`{games, changes: [{what: main|mode|hdr|sound|plan, from, to}], at}`), then changes. Only for a game whose end is seen (`LaunchService::can_follow`).
+  what the game wants with what is, writes `display-restore.json` (`{games, changes: [{what: main|mode|hdr|sound|plan, from, to, was?}], at}`), then changes. Only for a game whose end is seen (`LaunchService::can_follow`).
   `Stopped`, a failed start, the exit and the next start put things back (`settle`), each only if it still is what we set: a change by the user stays. What cannot be put back now (display away, stream open)
-  stays in the record and is tried again after 5 s, 10 s ... 5 min, for 30 days. A second game joins the first one's settings; the last one to end gives them back. A game that outlived a crash of Hex is found again
-  (`seen_running`) and keeps its screen. A mode has to be seen once (`try_mode`, 15 s) and is used only on the display it was seen on (`modeOn`). With `HEX_DRY_RUN` all of it works on `hex_platform::fakepc`.
+  stays in the record and is tried again after 5 s, 10 s ... 1 min (from 5 s again when the PC wakes up), for 30 days. A second game runs with the first one's settings while that one runs, then gets its own
+  (`hand_over`). A game whose processes are gone is given back at once when another one starts (`before_game`), not when its end is told some seconds later. A shutdown that fails sets the running games again
+  (`display_again`). A game that outlived a crash of Hex is found again (`seen_running`) and keeps its screen. A mode has to be seen once (`try_mode`, 15 s) and is used only on the display it was seen on (`modeOn`). With `HEX_DRY_RUN` all of it works on `hex_platform::fakepc`.
+  Under Wayland the program that changes one display has to say where the others stand: `hex_platform::screens` works that out for Plasma (`kscreen.rs`) and GNOME (`mutter.rs`). Its snapshot is `was`, with the
+  exact rate, the scale and the places, and only what the desktop offers then is set from it. Plasma saves what is set (`DisplayControl::lasting`), so there a display that is away is waited for, and after a crash
+  of Hex the next start puts it back; GNOME is asked for a temporary change, which a new sign-in ends.
 * **Steam Web API key.** Lives in the account vault under `steam-web-api-key`; `extras.json` has only the switches. An older plain-text key is migrated at start
   and removed from `extras.json` and its `.bak`.
 * **Vibepollo entry and elevation.** `apps.json` of Sunshine/Apollo/Vibepollo sits in an admin-owned folder, but the entry we add points at `hex-launcher.exe`,
@@ -1083,7 +1098,7 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 - Order of a run: settings and wishlist, then the replica, then the library. A crash in between repeats, it loses nothing. A settings or wishlist file that was missing or damaged at the start is only filled (`settings_doubtful`, `Wishlist::doubtful`).
 - Pictures the user gave to games: `<chosen folder>/Hex Launcher/Pictures/<sha256>.jpg|png`, written once by whoever has them. Taken in only with the right checksum and after decoding; until then the game keeps its look. One that no file names is deleted after 30 days, and only when every file could be read.
 - A game added by hand elsewhere has the folder `<other-pc>` (`custom::AWAY`): not installed until the user picks its file. Removing such an entry stays local; a file of this PC is never dropped because of another.
-- Runs 8 s after the start, within 40 s of a change here or in the folder, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
+- Runs 8 s after the start, within 40 s of a change here or in the folder, every five minutes, on exit (2 s at most), never while a game runs. While nobody looks at Hex the folder is not asked: only changes made here go out (within a minute), else one run an hour, and one look at the folder as soon as Hex is looked at again. A safety backup is made when it is turned on and at most daily before foreign changes.
 
 | Command | Args | Returns |
 |---|---|---|

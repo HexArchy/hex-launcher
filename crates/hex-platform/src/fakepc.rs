@@ -1,7 +1,7 @@
 //! Displays, sound, power and streaming of a computer that does not exist: for tests, and for `HEX_DRY_RUN`, where nothing of the real
 //! one may change.
 
-use crate::caps::{DisplayControl, DisplayMode, Screen, StreamingHost, Support};
+use crate::caps::{DisplayControl, DisplayMode, DisplayPart, Screen, StreamingHost, Support};
 use crate::couch::{AudioControl, AudioOutput, AudioState, PowerAbilities, PowerAction, PowerControl, PowerPlan};
 use crate::error::{PlatformError, Result};
 use crate::streaming::StreamingHostInfo;
@@ -15,6 +15,8 @@ pub struct State {
     pub outputs: Vec<AudioOutput>,
     pub plans: Vec<PowerPlan>,
     pub streaming: bool,
+    /// Like Plasma: the main display and the mode are saved, and there is a snapshot.
+    pub lasting: bool,
     /// Calls that fail from now on: `mode`, `hdr`, `main`, `sound`, `plan`, `screens` (cannot be read).
     pub broken: Vec<&'static str>,
     /// Every change that was made, in order.
@@ -40,6 +42,7 @@ impl Default for FakePc {
             outputs: vec![out("phones", "Headphones", true), out("tv", "TV (HDMI)", false)],
             plans: vec![plan("balanced", true), plan("performance", false)],
             streaming: false,
+            lasting: false,
             broken: Vec::new(),
             log: Vec::new(),
         }))
@@ -92,6 +95,24 @@ impl DisplayControl for FakePc {
             s.screens.iter_mut().for_each(|x| x.main = x.id == id);
             Some(())
         })
+    }
+    fn lasting(&self) -> bool {
+        self.state().lasting
+    }
+    fn snapshot(&self) -> Option<String> {
+        let s = self.state();
+        s.lasting.then(|| s.screens.iter().map(|x| format!("{} {} {} {}\n", x.id, x.mode.width, x.mode.height, x.mode.refresh_hz)).collect())
+    }
+    fn put_back(&self, part: DisplayPart, id: &str, snapshot: &str) -> Result<()> {
+        match part {
+            DisplayPart::Main => self.set_main(id),
+            DisplayPart::Hdr => self.set_hdr(id, false),
+            DisplayPart::Mode => {
+                let n: Vec<u32> = snapshot.lines().filter_map(|l| l.strip_prefix(id)).flat_map(str::split_whitespace).filter_map(|n| n.parse().ok()).collect();
+                let [w, h, hz] = n[..] else { return Err(PlatformError::NotFound("mode".into())) };
+                self.set_mode(id, mode(w, h, hz))
+            }
+        }
     }
 }
 

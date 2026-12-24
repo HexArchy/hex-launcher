@@ -29,6 +29,7 @@ import { forgetOptional } from './details.js';
 import { t, plural, lang, cap } from '../i18n.js';
 import { LANGS, langInfo } from '../langs.js';
 import { loadSteamAccounts } from '../steam.js';
+import { createSteamRow } from '../parts/steamrow.js';
 import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
@@ -88,7 +89,7 @@ const MOVED = { library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'] 
 
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
 const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
-const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'bigpad'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
+const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'bigpad', 'steamentry'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
 const childRows = (rows, page = '') => {
   if (!isChild()) return rows;
   const left = page ? rows.filter((r) => !(CHILD_HAS_NOT[page] || []).includes(r.key))
@@ -143,7 +144,7 @@ export function mountSettings(root) {
       await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
     stream: () => away.load(),
-    window: async () => { if (isChild()) return; try { data.hasShots = (await loadMedia()).items.some((x) => !x.clip); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
+    window: async () => { if (isChild()) return; steamRow.load(); try { data.hasShots = (await loadMedia()).items.some((x) => !x.clip); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     data: async () => {
       sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
@@ -182,6 +183,7 @@ export function mountSettings(root) {
   onMcpChanged(() => { if (state.overlay === 'settings' && (page === 'mcp' || page === 'mcplog')) load[page](); });
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: t('ask.cancel'), run: () => {} }, { label: doLabel, run }], { title });
   const fp = createFamilyPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, confirm });
+  const steamRow = createSteamRow({ rl, rerender: () => { if (page === 'window') render(); }, confirm });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
@@ -397,6 +399,7 @@ export function mountSettings(root) {
       ] : []),
       ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
       ...(feature('tray') ? [{ key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) }] : []),
+      ...steamRow.rows(),
       { key: 'h-screen', kind: 'head', label: t('set.w.screen') },
       { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
