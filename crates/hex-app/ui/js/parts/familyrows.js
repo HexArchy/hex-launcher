@@ -81,8 +81,10 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
   }) });
 
   async function add(child) {
-    const name = await askText({ title: t('prof.addTitle'), hint: t('prof.addHint'), placeholder: t('prof.placeholder'), okLabel: t('prof.create'), maxLength: 30 });
+    const name = await askText({ title: t(child ? 'fam.nameTitle' : 'prof.addTitle'), hint: t('prof.addHint'), placeholder: t('prof.placeholder'), okLabel: t('prof.create'), maxLength: 30 });
     if (!name) return;
+    if (list.some((p) => profileName(p).toLowerCase() === name.toLowerCase())) { toast(t('prof.exists')); return; }
+    try { if (child && !(await becomeParent())) return; } catch (e) { failed(e); return; }   // the PIN last: whoever leaves before the end leaves nothing behind
     const before = new Set(list.map((p) => p.id));
     try {
       if (child) { const f = await asParent(() => api.familyChildNew(name)); if (!f) return; set({ family: f }); list = await api.profilesList(); } else { list = await api.profileCreate(name); await loadFamily(); }
@@ -91,7 +93,6 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const made = list.find((p) => !before.has(p.id));
     if (child && made) { openPage(made.id); rl.focusKey('games'); } else rerender();
   }
-  const addChild = async () => { try { if (await becomeParent()) await add(true); } catch (e) { failed(e); } };
 
   // ---- a child's page
 
@@ -177,7 +178,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
           const facts = [p.active && t('prof.current'), isKid(p.id) && t('fam.d.child'), !isKid(p.id) && f.pins.includes(p.id) && t('fam.d.pin')].filter(Boolean).join('  ·  ');
           rows.push({ key: 'pf-' + p.id, kind: 'nav', label: profileName(p), desc: facts, run: () => (isChild() && !p.active ? switchTo(p, 'pf-' + p.id) : openPage(p.id)) });
         }
-        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', chev: true, label: t('prof.add'), run: () => add(false) }, { key: 'addchild', kind: 'action', chev: true, label: t('fam.add.kid'), desc: t('fam.add.kidHint'), run: addChild });
+        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', chev: true, label: t('prof.add'), run: () => add(false) }, { key: 'addchild', kind: 'action', chev: true, label: t('fam.add.kid'), desc: t('fam.add.kidHint'), run: () => add(true) });
         return rows;
       },
       profile: () => { const p = at(); return !p ? [] : p.active ? ownRows(p) : isKid(p.id) ? kidRows(p) : plainRows(p); },
