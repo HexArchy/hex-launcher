@@ -168,7 +168,7 @@ let table = null, tableOf = '';
 /** Every line there is, in the language of the interface; whether it exists right now is asked when it is found. */
 function lines() {
   if (table && tableOf === lang()) return table;
-  const line = (kind, id, key, x) => { const own = taken(t(key)); return { kind, id, name: t(key), own, core: own.filter((w) => !FILLER.has(w.w)), more: taken(WORDS[key] || ''), ...x }; };
+  const line = (kind, id, key, x) => { const own = taken(t(key)); return { kind, id, name: t(key), own, core: own.filter((w) => !FILLER.has(w.w)), alias: ((WORDS[key] || '').match(/=\S+/g) || []).flatMap(taken), more: taken(WORDS[key] || ''), ...x }; };
   table = [
     ...Object.entries(ROWS).flatMap(([page, rows]) => leftRows(Object.keys(rows).map((key) => ({ key }))).map(({ key }) => line('row', page + '/' + key, rows[key][0], { page, row: key, ...(typeof rows[key][1] === 'string' ? { more: taken(rows[key][1]) } : {}) }))),
     ...Object.entries(PLACES).map(([id, p]) => line('place', id, p[0], { p })),
@@ -204,7 +204,7 @@ function find(query, max) {
   const q = meant(asked(query)).map((x, i, all) => ({ ...x, next: i < all.length - 1, last: i > 0 && i === all.length - 1 })), whole = q.map((x) => x.w).join(' ');
   if (!q.length || (whole.length < 3 && !(CJK.test(whole) && whole.length > 1) && !/^(?:ии|ai|тв|tv|pc|пк)$/.test(whole))) return [];
   const all = lines(), hits = [], named = new Map();
-  const fits = all.map((l) => q.map((x) => Math.max(best(x, l.own), 0.85 * best(x, l.more))));
+  const fits = all.map((l) => q.map((x) => Math.max(best(x, l.own), best(x, l.alias), 0.85 * best(x, l.more))));
   // a word that many lines know says less
   const weight = q.map((_, i) => { const n = fits.filter((f) => f[i]).length; return n ? 1 / (1 + Math.log(n)) : 0; });
   const sum = weight.reduce((a, b) => a + b, 0);
@@ -219,9 +219,10 @@ function find(query, max) {
   all.forEach((l, i) => {
     const f = fits[i], n = f.filter(Boolean).length;
     if (!n) return;
-    const starts = q.length <= l.own.length && q.every((x, k) => same(x, l.own[k]) > (k < q.length - 1 ? 0.8 : 0.7));
+    const second = q.length === 1 && best(q[0], l.alias) > 0.7;
+    const starts = second || q.length <= l.own.length && q.every((x, k) => same(x, l.own[k]) > (k < q.length - 1 ? 0.8 : 0.7));
     const rank = (starts ? (l.kind === 'place' ? 0.33 : 0.3) : 0) + (n === q.length ? 0.2 : 0)
-      + 0.3 * l.core.filter((w) => q.some((x) => same(x, w))).length / (l.core.length || 1);   // "профиль" is Profiles before Steam profile
+      + 0.3 * (second ? 1 : l.core.filter((w) => q.some((x) => same(x, w))).length / (l.core.length || 1));   // "профиль" is Profiles before Steam profile
     const score = sum && f.reduce((a, x, k) => a + x * weight[k], 0) / sum + rank;
     if (l.kind !== 'act') { if (known && there(l)) hits.push({ score, make: () => result(l) }); return; }
     const rest = asked(query).filter((x) => !FILLER.has(x.w) && !best(x, l.own) && !best(x, l.more)), g = currentGame();

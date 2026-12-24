@@ -25,7 +25,7 @@ export const ru = {
   'wz.b.lib': 'Библиотека и настройки', 'wz.b.libHint': 'Избранное, коллекции, время в играх, желаемое и главный экран станут общими', 'wz.b.sign': 'Входы в магазины', 'wz.b.signHint': 'Покажу код для другого компьютера. Пароли не переносятся',
   'wz.b.go': 'Перенести', 'wz.b.busy': 'Переношу...', 'wz.b.codeTitle': 'Введите этот код на {name}',
   'wz.b.codeText': 'Там откройте в настройках Hex раздел «Перенос входов»: его найдёт и поиск. Включите перенос и ответьте на запрос. Ждать не обязательно: код действует три дня и есть в настройках.',
-  'wz.b.doneTitle': 'Готово', 'wz.b.doneText': 'Теперь здесь всё как там, и так и останется.', 'wz.b.todo': 'В остальные магазины нужно войти вручную, в разделе «Аккаунты».',
+  'wz.b.doneTitle': 'Готово', 'wz.b.doneText': 'Теперь здесь всё как там, и так и останется.', 'wz.b.todo': 'В остальные магазины нужно войти вручную, в разделе «Аккаунты магазинов».',
 };
 export const en = {
   'set.cat.signins': 'Sign-in transfer', 'sg.rowHint': 'Sign in to your stores on a second computer without the extra steps', 'sg.on': 'On', 'sg.off': 'Off', 'sg.asksN': 'Waiting for you',
@@ -53,5 +53,5 @@ export const en = {
   'wz.b.lib': 'Library and settings', 'wz.b.libHint': 'Favourites, collections, play time, wishlist and Home become shared', 'wz.b.sign': 'Store sign-ins', 'wz.b.signHint': 'Shows a code for the other computer. Passwords are not moved',
   'wz.b.go': 'Bring over', 'wz.b.busy': 'Bringing it over...', 'wz.b.codeTitle': 'Type this code on {name}',
   'wz.b.codeText': 'Open "Sign-in transfer" in the settings of Hex there; the search finds it too. Turn it on and answer the request. No need to wait: the code is valid for three days and stays in the settings.',
-  'wz.b.doneTitle': 'Done', 'wz.b.doneText': 'It is all here now, and stays the same on both.', 'wz.b.todo': 'Sign in to the other stores by hand, under "Accounts".',
+  'wz.b.doneTitle': 'Done', 'wz.b.doneText': 'It is all here now, and stays the same on both.', 'wz.b.todo': 'Sign in to the other stores by hand, under "Store accounts".',
 };

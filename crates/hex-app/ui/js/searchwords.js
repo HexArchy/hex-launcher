@@ -3,6 +3,7 @@
 // matter, endings do not either ("обложку", "covers"), and what the row says itself need not be repeated. Loaded with the search, not at start.
 import { normalize } from './util.js';
 
+// A word after "=" is a second name, worth as much as the first (what the page was called before).
 export const WORDS = {
   // pages of the settings
   'set.cat.launchers': 'магазины лаунчер выключить отключить убрать спрятать включить не видит steam epic gog игры launcher stores turn off disable remove games',
@@ -19,7 +20,7 @@ export const WORDS = {
   'set.cat.screen': 'экран дисплей display screen',
   'set.cat.window': 'оконный windowed',
   'set.cat.gamepad': 'контроллер джойстик пад подключить настроить кнопки gamepad joystick pad xbox dualsense dualshock playstation buttons connect',
-  'set.cat.profiles': 'семья ребёнок ребёнка дети детский родители родительский контроль ограничить ограничение возраст пользователь пин family child kids children parents parental control controls limit user pin',
+  'set.cat.profiles': '=профиль =profile семья ребёнок ребёнка дети детский родители родительский контроль ограничить ограничение возраст пользователь пин family child kids children parents parental control controls limit user pin',
   'set.cat.data': 'бэкап настройки перенести',
   'set.cat.quit': 'закрыть программу лаунчер close quit app',
   'set.cat.stream': 'стрим стриминг moonlight sunshine удалённо другой компьютер телевизор стрима streaming stream remote play',
