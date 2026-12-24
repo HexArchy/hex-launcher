@@ -109,7 +109,7 @@ export function mountTrophies(root) {
     if (above || cols[0].length || cols[1].length) at = twoFit(count(), at);   // still loading: the place is kept
     const cur = now();
     for (const x of [above, ...cols[0], ...cols[1]]) if (x) x.el.classList.toggle('on', x === cur);
-    if (nav && cur) reveal(cur.el);
+    if (nav && cur) reveal(cur.el, undefined, at.above || at.col === 0);
     if (nav && (at.above || !at.rows[at.col])) scroller.scrollTop = 0;
   }
 

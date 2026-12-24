@@ -102,9 +102,9 @@ function chromeInsets() {
  * Scroll `el` into view in every scroll container around it, keeping `margin` px (default 24u) to the container edge and out from under
  * the top bar and the hint bar. Sticky headers inside a container belong to its `scroll-padding`.
  * The first / last control of a container also brings the container's own start / end into view, so a heading above or a note below
- * can be reached by walking to the first / last control.
+ * can be reached by walking to the first / last control (`ends = false` for the shorter of two lists: its last row is not the end of the page).
  */
-export function reveal(el, margin = 24 * unitPx()) {
+export function reveal(el, margin = 24 * unitPx(), ends = true) {
   if (!el || !el.isConnected) return;
   const insets = chromeInsets();
   for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
@@ -127,6 +127,7 @@ export function reveal(el, margin = 24 * unitPx()) {
       else if (r.left < left) p.scrollLeft -= left - r.left;
       else if (r.right > right) p.scrollLeft += r.right - right;
     }
+    if (!ends) continue;
     const acts = controls(p).filter((a) => a !== el);
     const after = acts.some((a) => !el.contains(a) && !a.contains(el) && (el.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
     const before = acts.some((a) => !el.contains(a) && !a.contains(el) && (el.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_PRECEDING));
