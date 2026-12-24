@@ -57,6 +57,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
   const allow = (id) => { const r = f.kids.get(me()); r.games = [...r.games, id]; emit('library-changed', library()); };
   let asking = 0;
   return {
+    f,   // the public demo keeps it between two restarts (site/demo/demo/family.js)
     /** Answers of the gate: thrown before a command runs. */
     gate(cmd, args) {
       if (f.locked && !['family_state', 'family_unlock', 'profiles_list', 'profile_switch', 'get_settings', 'get_environment', 'platform_capabilities', 'quit_app', 'get_launch_mode', 'haptic', 'haptic_status', 'couch_status', 'ui_log', 'screen_reader', 'speak_aloud'].includes(cmd) && !cmd.startsWith('window_')) throw 'family:locked';

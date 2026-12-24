@@ -2,7 +2,8 @@
 //   site/src/assets: favicon-32.png, apple-touch-icon.png, hero-poster.jpg, hero.mp4, hero.webm (the
 //   small-screen intro), and docs/media: social-preview.png (1280x640, also the site's og.png: the build copies it), hero.mp4, hero.gif (the README).
 // The video is the demo itself: Home, a few covers, Play, the launch, Freedoom running, hold Esc, the return.
-//   node tools/site/media.mjs <built site> [icons|og|video ...]       (ffmpeg on PATH)
+// and views/*.webp, the large pictures of the page in both languages and two sizes.
+//   node tools/site/media.mjs <built site> [icons|og|views|video ...]       (ffmpeg on PATH)
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -12,7 +13,7 @@ import { serve, launch } from './cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST = path.resolve(process.argv[2] || 'site/dist');
-const want = new Set(process.argv.slice(3).length ? process.argv.slice(3) : ['icons', 'og', 'video']);
+const want = new Set(process.argv.slice(3).length ? process.argv.slice(3) : ['icons', 'og', 'views', 'video']);
 const ASSETS = path.join(ROOT, 'site', 'src', 'assets');
 const MEDIA = path.join(ROOT, 'docs', 'media');
 const PORT = 8797;
@@ -69,6 +70,27 @@ try {
         <div style="margin-top:34px;font-size:19px;color:#8a91a0">Free and open source (GPL-3.0)<br>Windows · macOS · Linux</div>
       </div>`);
     await b.shot(path.join(MEDIA, 'social-preview.png'));
+  }
+
+  if (want.has('views')) {
+    console.log('views');
+    const dir = path.join(ASSETS, 'views');
+    fs.mkdirSync(dir, { recursive: true });
+    const VIEWS = { library: 'library/all', sofa: 'home/custom:hexgl&pad', next: 'whatplay&pad', year: 'stats&year=' + new Date(Date.now() - 334 * 864e5).getFullYear(), child: 'home/custom:hextris', idle: 'home/custom:underrun&idle' };
+    await size(1920, 1080);
+    for (const lang of ['en', 'ru']) for (const [name, route] of Object.entries(VIEWS)) {
+      await b.go(SITE + '404.html', 100);
+      await b.js('localStorage.clear(); sessionStorage.clear(); true');
+      if (name === 'child') {
+        await b.js(`sessionStorage.setItem('hexdemo.family.v1', JSON.stringify({ profiles: [{ id: 'default', name: '', active: false }, { id: 'kid', name: 'Sam', active: true }], pins: [['default', '1234']],
+          kids: [['kid', { games: ['hextris', '2048', 'hexgl', 'mah', 'spacehuggers', 'onoff'].map((k) => 'custom:' + k), minutes: 60, until: null, freeMinutes: null, freeUntil: null, freeDays: 96 }]], enter: false, hidden: false, used: 18 })); true`);
+      }
+      await b.go(SITE + `app/index.html#${route}&ownart&lang=${lang}`, 6000);
+      const raw = path.join(tmp, 'v.png');
+      await b.shot(raw);
+      for (const w of [1600, 800]) ff('-i', raw, '-vf', `scale=${w}:-2:flags=lanczos`, '-c:v', 'libwebp', '-quality', '80', '-compression_level', '6', path.join(dir, `${name}-${lang}-${w}.webp`));
+    }
+    await b.js('localStorage.clear(); sessionStorage.clear(); true');
   }
 
   if (want.has('video')) {

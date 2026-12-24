@@ -139,6 +139,16 @@ $version = ([regex]::Match((Read-Text (Join-Path $root 'Cargo.toml')), '(?m)^ver
 if (-not $version) { throw 'no version in Cargo.toml' }
 Edit-Text (Join-Path $app 'mock.js') '__HEX_VERSION__' $version
 
+# "Hex on the phone": the page the launcher serves to a phone, with a link to the demo around it instead of the encrypted one
+$phone = Join-Path $Out 'phone'
+Copy-Tree (Join-Path $root 'crates\hex-phone\web') $phone -Only @('index.html', 'app.css', 'app.js', 'texts.js')
+Copy-Tree (Join-Path $root 'site\phone') $phone
+$p = Join-Path $phone 'index.html'
+Edit-Text $p '<link rel="icon" href="/icon.png">' '<meta name="robots" content="noindex">'
+Edit-Text $p '<link rel="apple-touch-icon" href="/icon.png">' ''
+Edit-Text $p 'href="/app.css"' 'href="app.css"'
+Edit-Text $p 'src="/app.js"' 'src="app.js"'
+
 # 3. the games
 $games = Join-Path $Out 'games'
 New-Dir $games
