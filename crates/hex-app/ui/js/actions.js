@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged, onStage } from './ipc.js';
-import { installHere, downloadOf, launcherOf, updateNow, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
+import { installHere, downloadOf, launcherOf, updateNow, playButton, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
@@ -67,7 +67,7 @@ async function galaxyLate(copy) {
   await leaveStage('cancel');   // the question hangs on the Play button, so the launch screen goes first
   if (!late.has(id)) return;
   if (helpBusy()) { toast(t('gog.late')); return; }   // the Play button keeps the choice
-  const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
+  const anchor = playButton();
   lateAsk = id;
   openMenu(anchor, [{ label: t('launch.close'), run: () => {} }, withoutGalaxy(id)],
     { byItself: true, title: t('gog.late'), onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
@@ -105,7 +105,7 @@ export function launchHelp(id, failed = false, error = null, copy = null, presse
   const g = copy || gameById(id);
   if (!g) return;
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
-  const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
+  const anchor = playButton();
   const list = !failed && late.has(id) ? [withoutGalaxy(id)] : [];
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
@@ -265,7 +265,7 @@ export async function install(id, { anyway = false } = {}) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) },
       { label: t('dsk.installAnyway'), run: () => install(id, { anyway: true }) },
-    ], { title: shortageText(lack), index: 1, pressedAt });
+    ], { title: shortageText(lack), index: lack.room.fits ? 2 : 1, pressedAt });
     return;
   }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }

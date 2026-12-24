@@ -5,7 +5,7 @@ import './helpers/dom.mjs';
 
 const { idleInput, guardInput } = await import('../../crates/hex-app/ui/js/parts/idle.js');
 const { noteText } = await import('../../crates/hex-app/ui/js/system.js');
-const { updateFact, updateNow, updateLabel, failedInstall } = await import('../../crates/hex-app/ui/js/downloads.js');
+const { updateFact, updateNow, updateLabel, failedInstall, targetLabel } = await import('../../crates/hex-app/ui/js/downloads.js');
 const { canReturn } = await import('../../crates/hex-app/ui/js/gamereturn.js');
 const { leftText } = await import('../../crates/hex-app/ui/js/parts/timeleft.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
@@ -76,6 +76,13 @@ test('a failed install stays on the page until it is tried again, is there, or w
   at([d('failed')]);
   assert.equal(failedInstall({ ...g, installed: true }), null);
   state.downloads = { active: [], recent: [] };
+});
+
+test('where to install: the drive, and the folder only when the drive does not tell them apart', () => {
+  const c = { drive: 'C:', path: 'C:\\Steam' }, e = { drive: 'E:', path: 'E:\\Games' }, e2 = { drive: 'E:', path: 'E:\\More' };
+  assert.equal(targetLabel(e, [c, e]), t('dl.drive', { d: 'E:' }));
+  assert.equal(targetLabel(e, [e, e2]), 'E:\\Games');
+  assert.equal(targetLabel({ drive: '/', path: '/home/x' }, [c]), '/home/x');
 });
 
 test('the button leads back only to a running game whose window is known', () => {

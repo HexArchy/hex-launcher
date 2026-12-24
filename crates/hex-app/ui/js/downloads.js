@@ -204,10 +204,13 @@ export function downloadMenu(d, el) {
   openMenu(el, list, { title: note ? t(note, { app }) : d.title });
 }
 
-const targetLabel = (x) => [x.path, x.freeBytes == null ? null : t('dl.free', { s: fmtSize(x.freeBytes) }), x.fits === false ? t('dl.tooSmall') : null].filter(Boolean).join('  ·  ');
+/** A drive is enough to choose by; its folder only where two targets are on one drive, or there are no letters (Linux, macOS). */
+export const targetLabel = (x, all) => [/^[A-Z]:$/i.test(x.drive) && all.filter((y) => y.drive === x.drive).length === 1 ? t('dl.drive', { d: x.drive }) : x.path, x.freeBytes == null ? null : t('dl.free', { s: fmtSize(x.freeBytes) }), x.fits === false ? t('dl.tooSmall') : null].filter(Boolean).join('  ·  ');
 
+/** The Play button on the screen: the questions after pressing it hang there. */
+export const playButton = () => [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
 // the button that was pressed, else the middle of the screen (gamepad: nothing has the DOM focus)
-const installAnchor = (el) => el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent) || null;
+const installAnchor = (el) => el || playButton();
 const installPlace = (el) => (installAnchor(el) ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } });
 
 const fits = new Map();   // "id|language" -> what is known about the game on this computer
@@ -240,11 +243,11 @@ export async function installHere(g, el, variant = null) {
   }
   if (plan.route === 'clientWindow' || !plan.targets.length) return false;
   const app = sourceApp(g.source);
-  const list = plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'install', x.path, need, variant) }));
+  const list = plan.targets.map((x) => ({ label: targetLabel(x, plan.targets), run: () => send(g, 'install', x.path, need, variant) }));
   if (plan.targets.every((x) => x.fits === false)) list.push({ sep: true, label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) });
   if (hasWindow(g.source)) list.push({ sep: true, label: t('dl.inClient', { app }), run: () => api.install(g.id).catch((e) => { console.error(e); toast(t('toast.installFail', { t: g.title })); }) });
-  const note = await warned;
-  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), note, title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
+  const note = [await warned, plan.route === 'clientRestart' && t('dl.restartNote', { app })].filter(Boolean).join('. ');
+  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), note, title: t('dl.where') });
   return true;
 }
 
@@ -257,5 +260,5 @@ export async function moveMenu(id, el) {
   catch (e) { console.error(e); toast(t('dl.issue.' + plain(e), { app }), 4200); return; }
   if (!plan.targets.length) { toast(t('dl.noTargets', { app }), 4200); return; }
   const note = { clientRestart: 'dl.restartNote', clientClosed: 'dl.closeNote' }[plan.route];
-  openMenu(el, plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'move', x.path) })), { index: plan.preferred, title: t('dl.moveWhere') + (note ? ' ' + t(note, { app }) : '') });
+  openMenu(el, plan.targets.map((x) => ({ label: targetLabel(x, plan.targets), run: () => send(g, 'move', x.path) })), { index: plan.preferred, title: t('dl.moveWhere'), note: note && t(note, { app }) });
 }

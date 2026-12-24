@@ -8,7 +8,7 @@ import { openMenu, isMenuOpen } from './parts/menu.js';
 import { isAskOpen } from './parts/ask.js';
 import { isPromptOpen } from './parts/prompt.js';
 import { toast } from './parts/toast.js';
-import { setSetupRow, reloadStores, openDownloads } from './downloads.js';
+import { setSetupRow, reloadStores, openDownloads, playButton } from './downloads.js';
 
 /** A smaller setup only fetches the real one: its size says nothing. */
 const REAL = 20 * 1024 * 1024;
@@ -43,7 +43,7 @@ export async function askLauncher(source, wanted = null, pressedAt = performance
   if (o.here) return arrived(source, o.app);
   if (state.offline) return void toast(t('ap.offline'));
   const text = o.bytes ? (o.bytes >= REAL ? t('gl.about', { s: fmtSize(o.bytes) }) : t('gl.small')) : o.via ? t('gl.via', { store: sourceName(source) }) : t(source === 'xbox' || state.platform?.os !== 'windows' ? 'gl.pageSystem' : 'gl.pageOnly');
-  openMenu(null, [
+  openMenu(wanted ? playButton() : null, [
     close(t('ask.cancel')),
     ...(o.bytes ? [{ label: t('gl.go'), run: () => start(source, o.app) }] : []),
     { label: t(o.bytes ? 'gl.page' : 'gl.openPage'), run: () => openPage(source, o.app) },
