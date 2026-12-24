@@ -246,7 +246,7 @@ const need = (id) => { const g = find(id); if (!g) throw 'unknown game'; return 
 const pc = makePc({ find, emit, NOW, ru, abs, playables: games.filter((g) => g.meta), log: () => log, setHero: edits.setHero });
 filterRows(visibleRows);
 const year = makeYear({ log: () => log, find });
-const phone = makePhone({ games, find, emit, running: () => now, note: (id) => edits.state().notes[id], commands: { set_play_next: (a) => own.set_play_next(a), couch_volume: (a) => own.couch_volume(a) } });
+const phone = makePhone({ games, find, emit, running: () => now, note: (id) => edits.state().notes[id], commands: { set_play_next: (a) => own.set_play_next(a), set_game_note: (a) => own.set_game_note(a), couch_volume: (a) => own.couch_volume(a) } });
 
 export const own = {
   ...extras, ...play, ...lib.commands, ...copies, ...disks, ...pc, ...edits.commands, ...year.commands, ...family.commands, ...phone.commands, ...makeExtras({ find, NOW, ru, onPhone: phone.send }),   // first: the commands below are the demo's own
@@ -368,7 +368,7 @@ export const HIDDEN = [
   'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
-  'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
+  'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'sync_protect', 'sync_unlock', 'sync_unprotect', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // the pictures of the demo stay where they are, and there is no phone
   'media_delete', 'media_send', 'media_trim', 'media_trim_info',

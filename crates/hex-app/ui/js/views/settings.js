@@ -40,7 +40,8 @@ import { streamUsed } from '../stream.js';
 import { createSigninPage } from '../parts/signinrows.js';
 import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
-import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
+import { applyAddonTheme } from '../addontheme.js';
+import { loadAddons, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
 
 const AI = 'realesrgan';
@@ -271,7 +272,7 @@ export function mountSettings(root) {
           on: !off.has(s), run: () => setLauncherEnabled(s, off.has(s)) });
       }
       rows.push(...emulatorRows(map.get('emulators')), ...thirdPartyRows(), ...partRow('launchers', 'tp', t('set.l.tp')));
-      if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
+      if (missing.length && found.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
       const cfg = state.settings;
       rows.push({ key: 'h-lib', kind: 'head', label: t('set.cat.library') },
         { key: 'lib-now', kind: 'action', label: t('set.lib.now'), value: scanning || state.refreshing ? t('set.lib.scanning') : '', run: rescan },

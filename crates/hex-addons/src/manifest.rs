@@ -36,11 +36,11 @@ impl Text {
         Text::Plain(s.to_string())
     }
 
-    /// Text for a language code, falling back to `en` and then to any entry.
+    /// Text for a language code (`pt` serves `pt-BR` too), falling back to `en` and then to any entry.
     pub fn resolve(&self, lang: &str) -> &str {
         match self {
             Text::Plain(s) => s,
-            Text::Map(m) => m.get(lang).or_else(|| m.get("en")).or_else(|| m.values().next()).map(String::as_str).unwrap_or(""),
+            Text::Map(m) => crate::texts::in_lang(m, lang).or_else(|| m.get("en")).or_else(|| m.values().next()).map(String::as_str).unwrap_or(""),
         }
     }
 

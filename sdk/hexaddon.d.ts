@@ -19,7 +19,7 @@ interface HexApi {
 
   info(): Promise<{ apiVersion: number; hostApiVersion: number; version: string }>;
 
-  /** Lines for you, up to 600 characters each. Read them in Settings > Add-ons > For developers > your add-on > Log. `console.log` and
+  /** Lines for you, up to 600 characters each. Read them in Settings > Connections and add-ons > Add-ons > For developers > your add-on > Log. `console.log` and
    * friends go there too, with any `apiVersion`. Outside developer mode nothing is kept. (API 2) */
   readonly log: Record<'debug' | 'info' | 'warn' | 'error', (...values: unknown[]) => void>;
 

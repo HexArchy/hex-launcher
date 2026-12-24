@@ -14,10 +14,13 @@ export const canUndo = () => !!last;
 export function offerUndo(text, how, next = null) {
   clearTimeout(timer);
   if (how) last = how;
-  set({ undo: how, goNext: next });
   timer = setTimeout(() => set({ undo: null, goNext: null }), UNDO_MS);
-  toast(text, UNDO_MS, { action: [...(next ? [{ label: t('nx.go'), run: goToNext }] : []), ...(how ? [{ label: t('sel.undo'), run: undoLast }] : [])] });
+  toast(text, UNDO_MS, { gone: () => { if (state.goNext) set({ goNext: null }); }, action: [...(next ? [{ label: t('nx.go'), run: goToNext }] : []), ...(how ? [{ label: t('sel.undo'), run: undoLast }] : [])] });
+  set({ undo: how, goNext: next });   // after the message: the one before it takes its own way with it
 }
+
+/** F2 or View goes to the next game now; where the button has another job (choosing games, moving a tile, the store) it keeps that. */
+export const canGoNext = () => !!state.goNext && !state.overlay && !state.sel && !state.homeMove && ['home', 'library', 'page'].includes(state.screen);
 
 /** Opens the page of the game the message named. */
 export function goToNext() {

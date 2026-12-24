@@ -9,6 +9,7 @@ import { isJoinFocused } from './joincard.js';
 import { isPromptOpen, promptHints } from './prompt.js';
 import { isUpdateOpen, updateHints } from './update.js';
 import { isCouchOpen, couchHints } from './couch.js';
+import { canGoNext } from '../undo.js';
 import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
 import { mediaHints } from '../media.js';
@@ -51,7 +52,7 @@ export function currentHints() {
   if (state.overlay === 'friends' && document.querySelector('#friends .fr-panel.sub')) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.actions'], ['back', 'hint.close']];
   // the message about a finished game names the next one: for as long as it stands there, that is what the button does
-  if (state.goNext && !state.sel && ['home', 'library', 'page'].includes(state.screen)) return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.select'], ['filters', 'nx.goHint'], ...(state.screen === 'home' ? [['settings', 'hint.menu']] : [['back', 'hint.back']])];
+  if (canGoNext()) return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.select'], ['filters', 'nx.goHint'], ...(state.screen === 'home' ? [['settings', 'hint.menu']] : [['back', 'hint.back']])];
   switch (state.screen) {
     case 'home':
       if (state.homeMove) return [['move', 'set.h.move'], ['accept', 'hint.done']];

@@ -1,0 +1,28 @@
+{
+  "id": "dev.hex.theme-paper",
+  "name": { "en": "Paper", "ru": "Бумага", "de": "Papier" },
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "Hex Launcher",
+  "description": {
+    "en": "A calm, neutral theme with the warm greys of paper",
+    "ru": "Спокойная нейтральная тема в тёплых серых тонах бумаги",
+    "de": "Ein ruhiges, neutrales Farbschema in warmen Papiertönen"
+  },
+  "permissions": ["theme"],
+  "contributes": {
+    "themes": [{
+      "id": "paper",
+      "name": { "en": "Paper", "ru": "Бумага", "de": "Papier" },
+      "vars": {
+        "--bg-base": "#1c1b19",
+        "--bg-layer": "#262522",
+        "--bg-plain": "#1c1b19",
+        "--bg-settings": "#201f1c",
+        "--accent": "222 214 198",
+        "--accent-ink": "28 27 25",
+        "--tint": "28 27 25"
+      }
+    }]
+  }
+}

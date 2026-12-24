@@ -36,7 +36,7 @@ pub struct Report {
 }
 
 impl Report {
-    fn add(&mut self, level: Level, file: &str, field: Option<&str>, message: impl Into<String>, hint: Option<String>) {
+    pub(crate) fn add(&mut self, level: Level, file: &str, field: Option<&str>, message: impl Into<String>, hint: Option<String>) {
         if self.problems.len() < 40 {
             self.problems.push(Problem { level, file: file.into(), field: field.map(Into::into), message: message.into(), hint });
         }
@@ -115,7 +115,7 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 /// `Did you mean "x"?` for a close enough name.
-fn near<'a>(word: &str, known: impl IntoIterator<Item = &'a str>) -> Option<String> {
+pub(crate) fn near<'a>(word: &str, known: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let best = known.into_iter().filter(|k| !k.is_empty()).map(|k| (distance(word, k), k)).min()?;
     (best.0 <= 3 && best.0 < best.1.len()).then(|| format!("Did you mean \"{}\"?", best.1))
 }
@@ -140,14 +140,19 @@ pub fn check_folder(dir: &Path) -> Report {
         Ok(text) => check_manifest(&text, &mut r),
     }
     check_files(dir, &mut r);
+    check_named(dir, &mut r);
     let has_error = |r: &Report| r.problems.iter().any(|p| p.level == Level::Error);
     if !has_error(&r) {
         match package::read_source(dir) {
             Ok(p) => {
                 check_package(&p, &mut r);
                 check_code(&p, &mut r);
+                let entry = p.manifest.entry.as_ref().and_then(|e| p.files.iter().find(|(f, _)| f == e));
+                crate::texts::check(&p, entry.and_then(|(_, b)| std::str::from_utf8(b).ok()), &mut r);
+                check_themes(&p, &mut r);
             }
-            Err(e) => r.add(Level::Error, "", None, e.to_string(), None),
+            Err(package::PackageError::Format(e)) => r.add(Level::Error, MANIFEST_FILE, None, e, None),
+            Err(e) => r.add(Level::Error, dir.file_name().map_or("".into(), |n| n.to_string_lossy()).as_ref(), None, e.to_string(), None),
         }
     }
     r.ok = !has_error(&r);
@@ -253,6 +258,42 @@ fn check_files(dir: &Path, r: &mut Report) {
     walk(dir, dir, 0, &mut 0, r);
 }
 
+/// The files the manifest names: is each there, and can the language files be read?
+fn check_named(dir: &Path, r: &mut Report) {
+    let Some(m) = std::fs::read_to_string(dir.join(MANIFEST_FILE)).ok().and_then(|t| Manifest::parse(&t).ok()) else { return };
+    let c = &m.contributes;
+    let named = [("entry", m.entry.as_ref()), ("icon", m.icon.as_ref())].into_iter().filter_map(|(f, p)| Some((f, p?)));
+    let named = named.chain(c.wallpapers.iter().map(|w| ("contributes.wallpapers", &w.image))).chain(c.locales.values().map(|p| ("contributes.locales", p)));
+    for (field, path) in named {
+        if !dir.join(path).is_file() {
+            r.add(Level::Error, path, None, "the file is missing", Some(format!("\"{field}\" in hexaddon.json names it.")));
+        } else if field == "contributes.locales" && std::fs::metadata(dir.join(path)).is_ok_and(|m| m.len() <= MAX_FILE) {
+            let text = std::fs::read_to_string(dir.join(path)).unwrap_or_default();
+            match serde_json::from_str::<Value>(&text) {
+                Ok(v) if v.is_object() => {}
+                Ok(_) => r.add(Level::Error, path, None, "the file must be one JSON object: { \"key\": \"text\" }", None),
+                Err(e) => {
+                    let hint = "JSON allows no comments and no comma after the last item, and every name is in double quotes. Save it as UTF-8 without a byte order mark.";
+                    r.add(Level::Error, path, None, format!("not valid JSON at line {}, column {}", e.line(), e.column()), Some(hint.into()));
+                }
+            }
+        }
+    }
+}
+
+/// Hex writes in white, so a theme has to stay dark.
+fn check_themes(p: &package::Package, r: &mut Report) {
+    let shared = p.manifest.contributes.themes.iter().map(|t| (&t.id, &t.vars));
+    for (id, vars) in shared {
+        for (k, v) in vars.iter().filter(|(k, _)| k.starts_with("--bg") || *k == "--tint") {
+            if crate::theme::contrast_with_white(v).is_some_and(|c| c < 7.0) {
+                let hint = "Hex writes in white on it, and a theme cannot change the colour of the text. Take a darker colour.";
+                r.add(Level::Warning, MANIFEST_FILE, Some(&format!("contributes.themes.{id}.{k}")), format!("{v} is too light to read on"), Some(hint.into()));
+            }
+        }
+    }
+}
+
 /// What only matters once the add-on leaves its author's computer.
 fn check_package(p: &package::Package, r: &mut Report) {
     if let Some(f) = crate::author::holds_private_key(&p.files) {
@@ -343,6 +384,11 @@ fn check_code(p: &package::Package, r: &mut Report) {
                 Some(format!("Add \"{perm}\" to \"permissions\" in hexaddon.json.")),
             );
         }
+    }
+    let activity = ["playtimeSeconds", "lastPlayed", ".favorite"].into_iter().find(|w| code.contains(w));
+    if let Some(w) = activity.filter(|_| has(&Permission::GamesRead) && !has(&Permission::GamesActivity)) {
+        let hint = "Add \"games.activity\" to \"permissions\" in hexaddon.json: without it the field is not there.";
+        r.add(Level::Warning, entry, Some("permissions"), format!("the script uses {} without the permission", w.trim_start_matches('.')), Some(hint.into()));
     }
     if m.api_version < 2 {
         for used in ["hex.events.", "hex.log.", "hex.permissions.", "hex.refresh(", "hex.games.get("] {

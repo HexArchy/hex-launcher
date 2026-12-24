@@ -66,7 +66,7 @@ export function mountKidGames(root) {
       const games = [...picked, ...job.rules.games.filter((id) => !seen.has(id))];   // allowed games this library does not have now stay allowed
       try {
         const f = await asParent(() => api.familyChildSet(job.profile, { ...job.rules, games }));
-        if (f) { set({ family: f }); toast(t('kg.saved')); }
+        if (f) { set({ family: f }); toast(t('kg.saved')); } else toast(t('toast.saveFail'));   // the PIN was not given
       } catch (e) { console.error(e); toast(t('toast.saveFail')); }
       saving = false;
     }

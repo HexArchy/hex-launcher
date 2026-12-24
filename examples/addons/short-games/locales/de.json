@@ -1,0 +1,6 @@
+{
+  "played": "{minutes} Min. gespielt",
+  "never": "Noch nicht gespielt",
+  "empty": "Kein Spiel wurde kürzer als {hours} Std. gespielt",
+  "emptyHint": "Ändere die Einstellungen der Erweiterung"
+}

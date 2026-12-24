@@ -1,6 +1,7 @@
 // The phone page: remote, games, what is running. Everything it knows comes from one held-open question (`wait`); hidden pages ask nothing.
 import { LinkError, endWait, leave, pair, resume, send } from './link.js';
 import { editNote, isWriting, paintNote } from './note.js';
+import { settle, startBack } from './back.js';
 import { $, button, closeSheet, cross, el, image, isSheet, openSheet, show, toast } from './page.js';
 import { forgetQueue, place, showQueue, startQueue } from './queue.js';
 import { cleanCode } from './secure.js';
@@ -37,6 +38,7 @@ function screen(name) {
     closeSheet();
     art('');
   }
+  settle();
 }
 
 /** Sends, says why not, and finds out what is wrong when nothing answers. */
@@ -235,6 +237,7 @@ function paint() {
     $(id).classList.toggle('on', on);
     $(id).setAttribute('aria-pressed', String(on));
   }
+  settle();
   nextLine();
   if (tab === 'next') showQueue(state.next);
   show('pad', !game);
@@ -715,11 +718,12 @@ $('nextLine').addEventListener('click', () => {
   paint();
   $('nextBack').focus({ preventScroll: true });
 });
-$('nextBack').addEventListener('click', () => {
+function leaveNext() {
   tab = 'games';
   paint();
   if (!shown) list(true);
-});
+}
+$('nextBack').addEventListener('click', leaveNext);
 
 await setLang(phoneLang(navigator.language));
 try {
@@ -729,5 +733,7 @@ try {
 label();
 const code = /^#k=([0-9A-Za-z-]+)$/.exec(location.hash)?.[1];
 if (location.hash) history.replaceState(null, '', location.pathname);
+// "Play next" lies under a sheet, and counts only while it can be seen
+startBack({ count: () => ($('sheet').hidden ? 0 : 1) + (tab === 'next' && !$('app').hidden ? 1 : 0), close: () => ($('sheet').hidden ? leaveNext() : closeSheet()) });
 if (code) pairWith(code);
 else connect();

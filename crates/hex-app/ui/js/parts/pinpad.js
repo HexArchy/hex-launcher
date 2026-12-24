@@ -3,6 +3,9 @@
 import { h, ico } from '../dom.js';
 import { t } from '../i18n.js';
 import { toast } from './toast.js';
+import { isMenuOpen } from './menu.js';
+import { isUpdateOpen } from './update.js';
+import { isCouchOpen } from './couch.js';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'erase', '0', 'ok'];
 const MIN = 4, MAX = 6;
@@ -83,7 +86,7 @@ function key(k) {
   if (k !== 'erase' && value.length === MAX) submit();
 }
 
-const link = (l, i) => h('button', { class: 'cbtn ghost', type: 'button', tabindex: '-1', onclick: () => l.run(), onpointerenter: () => { at = KEYS.length + i; paint(); } }, l.label);
+const link = (l, i) => h('button', { class: 'cbtn ghost', type: 'button', tabindex: '-1', onclick: () => { typing = false; l.run(); }, onpointerenter: () => { at = KEYS.length + i; paint(); } }, l.label);
 
 function drawPad() {
   info = false;
@@ -169,7 +172,7 @@ export function pinCommand(cmd) {
 
 // a keyboard types the digits themselves; Enter right after them means "done", not the key under the ring
 window.addEventListener('keydown', (e) => {
-  if (!open || info || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!open || info || e.ctrlKey || e.altKey || e.metaKey || isMenuOpen() || isUpdateOpen() || isCouchOpen()) return;
   const digit = /^[0-9]$/.test(e.key);
   if (!digit && e.key !== 'Backspace' && !(e.key === 'Enter' && typing)) return;
   e.preventDefault(); e.stopPropagation();

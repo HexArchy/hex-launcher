@@ -3,6 +3,7 @@
 
 use crate::backup::Data;
 use crate::syncfolder::{self, within, SharedPicture};
+use crate::synckey::{Key, Kind};
 use hex_core::Settings;
 use hex_shop::share::Shared;
 use hex_store::libsync::Doc;
@@ -117,8 +118,14 @@ pub struct Brought {
     pub left: usize,
 }
 
+/// The name of a picture in the folder.
+fn shared_name(key: Option<&Key>, sha: &str, kind: &str) -> String {
+    let real = format!("{sha}.{kind}");
+    key.map_or_else(|| real.clone(), |k| k.file_name(Kind::Picture, &real))
+}
+
 /// Copies the pictures the other computers name into `useart/`. Without the lock on the store while the folder is read.
-pub fn bring(d: &Data, folder: &Path, docs: &[&Doc], list: Vec<SharedPicture>, clouds: &dyn hex_platform::CloudFolders) -> Brought {
+pub fn bring(d: &Data, folder: &Path, docs: &[&Doc], list: Vec<SharedPicture>, key: Option<&Key>, clouds: &dyn hex_platform::CloudFolders) -> Brought {
     let mut out = Brought { list, ..Default::default() };
     let named = syncmore::pictures_named(docs);
     if named.is_empty() || !folder.is_dir() {
@@ -127,7 +134,7 @@ pub fn bring(d: &Data, folder: &Path, docs: &[&Doc], list: Vec<SharedPicture>, c
     let have = d.store.lock().ok().and_then(|mut s| s.picture_files().ok()).unwrap_or_default();
     let start = Instant::now();
     for (sha, kind) in named.into_iter().filter(|(h, _)| !have.contains_key(h)) {
-        let name = format!("{sha}.{kind}");
+        let name = shared_name(key, &sha, &kind);
         let there = out.list.iter().filter(|p| p.name.eq_ignore_ascii_case(&name));
         let Some(p) = there.clone().find(|p| !p.away) else {
             there.for_each(|p| clouds.request(&p.path));
@@ -139,7 +146,11 @@ pub fn bring(d: &Data, folder: &Path, docs: &[&Doc], list: Vec<SharedPicture>, c
         }
         let path = p.path.clone();
         let read = move || std::fs::metadata(&path).ok().filter(|m| m.len() <= MAX_PICTURE).and_then(|_| std::fs::read(&path).ok());
-        let bytes = within(WAIT, read).flatten().filter(|b| hex_store::sealed_sha(b) == sha); // else half copied: later
+        let open = |b: Vec<u8>| match key {
+            Some(k) => k.open(Kind::Picture, &name, &b).map(|x| x.1),
+            None => Some(b),
+        };
+        let bytes = within(WAIT, read).flatten().and_then(open).filter(|b| hex_store::sealed_sha(b) == sha); // else half copied: later
         let size = bytes.as_ref().and_then(|b| check_picture(b, kind == "png"));
         let kept = bytes.zip(size).and_then(|(b, wh)| Some((d.store.lock().ok()?.keep_picture(&b, kind == "png").ok()?, wh)));
         if let Some((file, (w, h))) = kept {
@@ -159,14 +170,13 @@ pub fn known(st: &mut Store, b: &Brought) -> Pictures {
 }
 
 /// Puts this computer's pictures into the folder. Returns how many are left for the next run.
-pub fn send(folder: &Path, own: &Path, doc: &Doc, pics: &Pictures, list: &[SharedPicture]) -> usize {
+pub fn send(folder: &Path, own: &Path, doc: &Doc, pics: &Pictures, list: &[SharedPicture], key: Option<&Key>) -> usize {
     let there: BTreeSet<String> = list.iter().map(|p| p.name.to_lowercase()).collect();
     let named = syncmore::pictures_named(&[doc]);
-    let todo: Vec<(String, PathBuf)> = named
+    let todo: Vec<(String, String, PathBuf)> = named
         .iter()
-        .filter_map(|(sha, kind)| Some((format!("{sha}.{kind}"), sha, pics.get(sha)?)))
+        .filter_map(|(sha, kind)| Some((shared_name(key, sha, kind), format!("{sha}.{kind}"), own.join(&pics.get(sha)?.0))))
         .filter(|(name, ..)| !there.contains(name))
-        .map(|(name, _, p)| (name, own.join(&p.0)))
         .collect();
     if todo.is_empty() {
         return 0;
@@ -175,12 +185,16 @@ pub fn send(folder: &Path, own: &Path, doc: &Doc, pics: &Pictures, list: &[Share
     let dir = within(WAIT, move || syncfolder::pictures_dir(&folder).ok()).flatten();
     let Some(dir) = dir else { return total };
     let mut done = 0;
-    for (name, from) in todo.into_iter().take(PER_RUN) {
-        let to = dir.join(&name);
+    for (name, real, from) in todo.into_iter().take(PER_RUN) {
+        let (to, key) = (dir.join(&name), key.cloned());
         let copy = move || {
             let b = std::fs::read(&from).ok()?;
             // the file here is not what it was: another picture must not go by its name
-            (hex_store::sealed_sha(&b) == name.split('.').next()?).then_some(())?;
+            (hex_store::sealed_sha(&b) == real.split('.').next()?).then_some(())?;
+            let b = match &key {
+                Some(k) => k.seal(Kind::Picture, &real, &b)?,
+                None => b,
+            };
             hex_store::sealed::write_atomic(&to, &b).ok()
         };
         match within(WAIT, copy) {
@@ -196,9 +210,9 @@ pub fn send(folder: &Path, own: &Path, doc: &Doc, pics: &Pictures, list: &[Share
 
 /// Removes pictures that no computer names and that are a month old. Only when every file in the folder could be read: one that could
 /// not may name them.
-pub fn tidy(docs: &[&Doc], list: &[SharedPicture]) {
-    let named = syncmore::pictures_in_use(docs);
-    for p in list.iter().filter(|p| !p.away && !p.name.split('.').next().is_some_and(|h| named.contains(&h.to_lowercase()))) {
+pub fn tidy(docs: &[&Doc], list: &[SharedPicture], key: Option<&Key>) {
+    let named: BTreeSet<String> = syncmore::pictures_in_use(docs).iter().flat_map(|h| ["jpg", "png"].map(|x| shared_name(key, &h.to_lowercase(), x))).collect();
+    for p in list.iter().filter(|p| !p.away && !named.contains(&p.name.to_lowercase())) {
         let path = p.path.clone();
         let _ = within(WAIT, move || {
             let old = std::fs::metadata(&path).ok()?.modified().ok()?;

@@ -20,7 +20,7 @@ class WebWorker {
     this.thread = new Thread(PRELUDE + source, { eval: true });
     running.add(this.thread);
     this.thread.on('message', (data) => this.onmessage && this.onmessage({ data }));
-    this.thread.on('error', (e) => this.onerror && this.onerror({ message: String(e.message), lineno: 0 }));
+    this.thread.on('error', (e) => this.onerror && this.onerror({ message: String(e.message), lineno: +((/^\S.*:(\d+)$/m.exec(String(e.stack || '')) || [])[1] || 0) }));   // a script that cannot be read has its line only there
   }
   postMessage(m) { this.thread.postMessage(m); }
   terminate() { this.thread.terminate(); }
@@ -43,8 +43,28 @@ export const LIBRARY = [
   { id: 'gog:3', title: 'Three', source: 'gog', installed: false, lastPlayed: null, playtimeSeconds: 0, favorite: false },
 ];
 
-/** Boots a script. `manifest`: its hexaddon.json; `texts`: its language files, parsed. */
-export function sandbox(manifest, code, { texts = {}, dev = true } = {}) {
+/** Calls at once and calls per second, as in crates/hex-addons/src/ratelimit.rs (tests/js/addonsdk.test.mjs compares the two). */
+export const RATES = { any: [40, 20], write: [20, 5], notify: [3, 0.1], net: [5, 0.5], refresh: [3, 0.1], text: [400, 100] };
+function limiter() {
+  const left = {};
+  const take = (kind) => {
+    const [most, perSec] = RATES[kind], b = (left[kind] = left[kind] || { n: most, at: Date.now() }), now = Date.now();
+    b.n = Math.min(most, b.n + (now - b.at) / 1000 * perSec); b.at = now;
+    return b.n >= 1 ? (b.n--, true) : false;
+  };
+  return (method) => method === 'log' || (method === 'i18n.t' ? take('text') : take('any')
+    && take({ 'storage.set': 'write', 'storage.remove': 'write', notify: 'notify', toast: 'notify', 'net.fetch': 'net', refresh: 'refresh' }[method] || 'none'));
+}
+RATES.none = [Infinity, 0];
+
+const inLang = (all, lang) => all[lang] || all[Object.keys(all).find((l) => l.slice(0, 2) === lang.slice(0, 2))] || {};
+
+/** Boots a script. `manifest`: its hexaddon.json; `texts`: its language files, parsed; `lang`: the language of Hex; `limits`: refuse too many
+ * calls like Hex; `web`: (url) -> { status, text } or null for "no answer", else every page is `{}`; `onLog`: gets each log line. */
+export function sandbox(manifest, code, { texts = {}, dev = true, lang = 'ru', limits = false, web = () => ({ status: 200, text: '{}' }), onLog = () => {} } = {}) {
+  const allow = limits ? limiter() : () => true;
+  const hosts = (manifest.permissions || []).filter((p) => p.startsWith('net:')).map((p) => p.slice(4));
+  const known = (h) => hosts.some((x) => (x.startsWith('*.') ? h.endsWith(x.slice(1)) : x === h));
   const calls = [], refused = [], logs = [], stored = new Map(), pending = new Map();
   const may = (p) => !p || (manifest.permissions || []).some((x) => (p.endsWith(':') ? x.startsWith(p) : x === p));
   let seq = 0, toFrame, up, down, pong, dead = null, worker = null;
@@ -54,6 +74,7 @@ export function sandbox(manifest, code, { texts = {}, dev = true } = {}) {
   function answer(method, q) {
     if (!(method in METHODS)) throw { code: 'unknown_method', message: method };
     if (!may(METHODS[method])) throw { code: 'denied', message: 'permission ' + METHODS[method] + ' is not in "permissions" of hexaddon.json' };
+    if (!allow(method)) throw { code: 'rate_limited', message: 'too many calls, slow down' };
     switch (method) {
       case 'storage.get': return stored.has(q.key) ? stored.get(q.key) : null;
       case 'storage.set': stored.set(q.key, q.value); return true;
@@ -62,18 +83,24 @@ export function sandbox(manifest, code, { texts = {}, dev = true } = {}) {
       case 'games.list': return LIBRARY.map((g) => (may('games.activity') ? g : { id: g.id, title: g.title, source: g.source, installed: g.installed }));
       case 'games.get': return LIBRARY.find((g) => g.id === q.id) || null;
       case 'settings.get': return Object.fromEntries(((manifest.contributes || {}).settings || []).map((f) => [f.key, f.default ?? { toggle: false, number: f.min || 0, text: '', choice: f.options && f.options[0].value }[f.type]]));
-      case 'log': logs.push(q); return true;
+      case 'log': logs.push(q); onLog(q); return true;
       case 'host.info': return { apiVersion: manifest.apiVersion, hostApiVersion: 2, version: manifest.version };
-      case 'i18n.t': return ((texts[q.lang] || {})[q.key] || (texts.en || {})[q.key] || q.key).replace(/\{(\w+)\}/g, (all, k) => q.vars[k] ?? all);
+      case 'i18n.t': return (inLang(texts, q.lang)[q.key] || (texts.en || {})[q.key] || (Object.values(texts).find((x) => x[q.key]) || {})[q.key] || q.key).replace(/\{(\w+)\}/g, (all, k) => q.vars[k] ?? all);
       case 'permissions.list': return manifest.permissions || [];
-      case 'net.fetch': return { status: 200, ok: true, text: '{}', truncated: false };
+      case 'net.fetch': {
+        const u = URL.canParse(q.url) ? new URL(q.url) : null;
+        if (!u || u.protocol !== 'https:' || !known(u.hostname)) throw { code: 'net_denied', message: (u ? u.hostname : 'the url') + ' is not covered by a net: permission' };
+        const a = web(q.url);
+        if (!a) throw { code: 'failed', message: 'no answer' };
+        return { status: a.status, ok: a.status >= 200 && a.status < 300, text: a.text, truncated: false };
+      }
       default: return true;
     }
   }
 
   const page = {
     postMessage(m) {
-      if (m.t === 'frame') toFrame({ t: 'boot', code, api: manifest.apiVersion, events: (manifest.contributes || {}).events || [], dev });
+      if (m.t === 'frame') toFrame({ t: 'boot', code, api: manifest.apiVersion, events: (manifest.contributes || {}).events || [], dev, file: manifest.entry });
       else if (m.t === 'ready') up();
       else if (m.t === 'pong') { if (pong) pong(true); }
       else if (m.t === 'fatal') { dead = m.error; down(new Error(m.error)); for (const p of pending.values()) p.no(new Error(m.error)); }
@@ -103,7 +130,7 @@ export function sandbox(manifest, code, { texts = {}, dev = true } = {}) {
     calls, refused, logs, stored,
     get dead() { return dead; },
     ready: () => within(ready, 6000, 'start'),
-    invoke: (method, params = {}) => within(new Promise((ok, no) => { const id = ++seq; pending.set(id, { ok, no }); toFrame({ t: 'invoke', id, method, params: { lang: 'ru', ...params } }); }), 5000, method),
+    invoke: (method, params = {}) => within(new Promise((ok, no) => { const id = ++seq; pending.set(id, { ok, no }); toFrame({ t: 'invoke', id, method, params: { lang, ...params } }); }), 5000, method),
     event: (name, data) => toFrame({ t: 'event', name, data }),
     ping: (ms = 1500) => within(new Promise((ok) => { pong = ok; toFrame({ t: 'ping' }); }), ms, 'ping'),
     stop: () => { if (worker) worker.terminate(); },

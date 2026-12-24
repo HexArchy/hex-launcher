@@ -204,6 +204,7 @@ pub fn delete(base: &Path, id: &str) -> Result<(), String> {
     let dir = root_of(base, id);
     // only ever inside <base>\profiles
     if valid_id(id) && dir.starts_with(base.join("profiles")) && dir.is_dir() {
+        crate::sync::forget_key(&dir);
         let _ = std::fs::remove_dir_all(&dir);
     }
     Ok(())
