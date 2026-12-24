@@ -182,6 +182,8 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (fam && !(await fam.timeLeft(again))) return;   // the time of the day is over: says so before the launch screen comes
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
   if (!(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
+  // newer saves on another PC come first (off unless the user turned it on)
+  if (['steam', 'epic', 'gog'].includes(g.source) && !from && !fam && !(await import('./savesgate.js').then((m) => m.savesGate(g)))) return;
   if (state.running[id]) return;
   buzz('launch');
   started.set(id, g.id);
