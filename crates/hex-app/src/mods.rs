@@ -454,16 +454,26 @@ pub fn outside(state: &AppState, games: &[&Game]) -> HashMap<String, Vec<Outside
         return HashMap::new();
     }
     let tools = tools();
+    let home = crate::platform::get().paths().home_dir();
     let mut out = HashMap::new();
     for g in games.iter().filter(|g| g.source == Source::Steam || tools.any()) {
         let look = Look::cheap(g, tools.clone());
-        let found = mods::outside(&look.query(None, &|| false));
+        let mut found = mods::outside(&look.query(None, &|| false));
+        found.retain(|o| for_one_game(crate::platform::get().os(), home.as_deref(), g.install_dir.as_deref(), &o.dir));
         if !found.is_empty() {
             out.insert(g.id.clone(), found);
         }
     }
     *last = Some((Instant::now(), games.len(), out.clone()));
     out
+}
+
+/// A file in the game's folder may name any folder as the one with its mods: a drive, the user's files or the place where all games lie is
+/// not measured as the mods of one game.
+fn for_one_game(os: hex_platform::Os, home: Option<&Path>, game: Option<&Path>, mods: &Path) -> bool {
+    use hex_platform::drives::{key_within, path_key};
+    let k = path_key(os, mods);
+    !hex_store::diskuse::is_broad(os, home, &k) && !game.is_some_and(|g| key_within(&path_key(os, g), &k))
 }
 
 #[cfg(test)]
@@ -474,6 +484,18 @@ mod tests {
     fn opts(args: &str, exe: Option<&str>, mods: Option<&str>) -> Opts {
         Opts { args: args.into(), exe: exe.map(Into::into), mods: mods.map(Into::into), ..Default::default() }
     }
+    #[test]
+    fn a_folder_of_many_things_is_not_the_mods_of_one_game() {
+        let os = hex_platform::Os::Windows;
+        let ok = |m: &str| for_one_game(os, Some(Path::new(r"C:\Users\u")), Some(Path::new(r"D:\Games\Skyrim")), Path::new(m));
+        for bad in [r"C:\", r"C:\Users", r"C:\Users\u", r"C:\Users\u\Documents", r"C:\Windows\System32", r"D:\Games", r"D:\Games\Skyrim"] {
+            assert!(!ok(bad), "{bad}");
+        }
+        for good in [r"D:\Games\Skyrim mods", r"D:\Vortex Mods\skyrimse", r"C:\Users\u\AppData\Roaming\Vortex\skyrimse\mods"] {
+            assert!(ok(good), "{good}");
+        }
+    }
+
     fn way(id: &str) -> Way {
         Way { id: id.into(), mods: true, name: String::new(), detail: None, start: None }
     }
