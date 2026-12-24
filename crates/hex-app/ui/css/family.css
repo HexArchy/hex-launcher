@@ -14,7 +14,10 @@
 .pin-key .ico { width: calc(52 * var(--u)); height: calc(52 * var(--u)); }
 .pin-key.focus { background: #f2f2f2; color: #0a0a0a; transform: scale(1.06); }
 .pin.waiting .pin-pad { opacity: .4; }
-.pin .ask-btns { justify-content: center; }
+.pin-box .ask-btns { justify-content: center; }
+.pin-box p { text-wrap: balance; }
+.ask-box .pin-info { white-space: pre-line; }
+.ask.pin.behind .ask-box { opacity: 0; pointer-events: none; }
 #app.shut > * { visibility: hidden; }
 
 .kidgames .lib-scroll { bottom: calc(80 * var(--u)); }
