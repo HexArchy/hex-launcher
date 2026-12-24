@@ -250,8 +250,7 @@ export function mountMedia(root) {
         case 'last': grid.setFocus(n - 1); break;
         case 'pageLeft': grid.setFocus(vertical(i, -1, 4)); break;
         case 'pageRight': grid.setFocus(vertical(i, 1, 4)); break;
-        case 'prevTab': grid.setFocus(grid.section(i, -1)); break;
-        case 'nextTab': grid.setFocus(grid.section(i, 1)); break;
+        case 'prevTab': case 'nextTab': { const to = grid.section(i, cmd === 'nextTab' ? 1 : -1); if (to !== i) grid.setFocus(to, 'top'); break; }
         case 'accept': openItem(i); return true;
         case 'menu': itemMenu(i); return true;
         default: return true;
