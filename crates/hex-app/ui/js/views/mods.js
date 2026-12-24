@@ -60,15 +60,15 @@ export function mountMods(root) {
   }
 
   async function choose(way) {
-    if (saving || way === info.chosen) return;
-    const was = info.chosen, gone = info.gone;
-    saving = true; info.chosen = way; info.gone = false; render();
-    try { await api.modsChoose(state.manageId, way); }
-    catch (e) { console.error(e); info.chosen = was; info.gone = gone; toast(t('toast.saveFail')); }
+    const i = info, id = state.manageId, was = i.chosen, gone = i.gone;   // the screen may show another game before this is saved
+    if (saving || way === was) return;
+    saving = true; i.chosen = way; i.gone = false; render();
+    try { await api.modsChoose(id, way); }
+    catch (e) { console.error(e); i.chosen = was; i.gone = gone; toast(t('toast.saveFail')); }
     saving = false;
-    if (!shown()) return;
+    if (!shown() || state.manageId !== id) return;
     render();
-    if (gone && !info.gone) load();
+    if (info !== i || gone && !i.gone) load();
   }
 
   async function seen(w) {
