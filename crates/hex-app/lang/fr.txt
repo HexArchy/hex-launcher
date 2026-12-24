@@ -1,7 +1,7 @@
 # Tray, notifications, message boxes. Russian and English are in src/texts.rs; docs/languages.md
 tray_open = Ouvrir Hex Launcher
 tray_quit = Quitter
-note_price = Objectif de prix atteint
+note_price = Prix souhaité atteint
 note_free = Jeu gratuit
 note_release = Un jeu de vos souhaits est sorti
 note_found = Nouveaux jeux trouvés
@@ -50,6 +50,13 @@ web_kaspersky = 1. Ouvrez Kaspersky → Paramètres → Paramètres de sécurit�
 web_trust = Ajoutez le fichier du programme (chemin ci-dessous) aux applications de confiance ou aux exclusions de l’antivirus, autorisez-le à lancer d’autres programmes, puis relancez Hex Launcher.
 web_windows = Hex Launcher n’a pas pu ouvrir sa fenêtre : le composant Windows « Microsoft Edge WebView2 » n’a pas démarré.\n\n{why}\n\nSolutions possibles :\n1. Redémarrez le PC (WebView2 est souvent en pleine mise à jour).\n2. Réinstallez WebView2 Runtime depuis le site de Microsoft (bouton « Oui »).\n3. Ne lancez pas Hex Launcher en tant qu’administrateur.\n4. Si un antivirus est installé, autorisez msedgewebview2.exe.\n\nJournal : {log}\n\nOuvrir la page WebView2 de Microsoft ?
 web_blocked = Le lancement de Microsoft Edge WebView2 est bloqué dans le registre Windows (les outils d’« optimisation » font cela) :\n\n{list}\n\nPour cette raison, Hex Launcher ne peut pas ouvrir sa fenêtre.\n\nSupprimer le blocage ? Windows demandera l’autorisation de l’administrateur. Seules ces entrées « Debugger » sont supprimées ; Edge et WebView2 pourront de nouveau démarrer.
+web_lost_title = L’interface de Hex Launcher s’arrête sans cesse
+web_lost = C’est arrivé plusieurs fois de suite. Un redémarrage suffit en général. Sinon, enregistrez un rapport et envoyez-le-nous : il ne contient ni noms, ni jeux, ni clés.
+web_busy_title = Hex Launcher doit redémarrer
+web_busy = L’interface s’est arrêtée. Un jeu ou un téléchargement est en cours. Le jeu reste ouvert, mais son temps ne sera peut-être plus compté, et le téléchargement sera interrompu.
+web_restart = Redémarrer Hex
+web_report = Enregistrer un rapport
+web_later = Plus tard
 wv_download = Téléchargement de WebView2 depuis Microsoft
 wv_install = Installation de WebView2 de Microsoft
 wv_connect = Connexion au serveur de Microsoft…
