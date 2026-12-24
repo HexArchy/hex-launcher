@@ -23,8 +23,6 @@ const TAG: usize = 16;
 const NONCE: usize = 24;
 /// Bytes before the content: enough to read the name.
 pub const HEAD: usize = MAGIC.len() + 8 + NONCE + META + TAG;
-/// What sealing adds to a file.
-pub const EXTRA: usize = HEAD + NONCE + TAG;
 
 /// Argon2id: memory in KiB and passes. About a fifth of a second on a desktop PC, once per password entry.
 const COST: (u32, u32) = if cfg!(test) { (64, 1) } else { (128 * 1024, 4) };
@@ -323,7 +321,7 @@ mod tests {
         let k = key();
         let real = "0011223344556677.json";
         let (name, b) = (k.file_name(Kind::Library, real), k.seal(Kind::Library, real, b"secret games").unwrap());
-        assert_eq!(b.len(), b"secret games".len() + EXTRA);
+        assert_eq!(b.len(), b"secret games".len() + HEAD + NONCE + TAG);
         assert!(!b.windows(6).any(|w| w == b"secret" || w == b"001122") && !name.contains("0011223344556677") && is_sealed_name(&name));
         assert_eq!(k.open(Kind::Library, &name, &b).unwrap(), (real.into(), b"secret games".to_vec()));
         assert_eq!(k.open_name(Kind::Library, &name, &b[..HEAD]).unwrap(), real);
