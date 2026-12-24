@@ -78,7 +78,7 @@ export function holdCard({ title, text = '', buttons, back, pair = false, focus 
   return { add: (n) => body.append(n), close: () => { if (now === card) { close(); sync(); } } };
 }
 
-/** The whole text; the focus starts on it, never on a button. True only when the user presses "I accept". */
+/** The whole text; the focus starts on it, never on a button, and goes from there to "No": "I accept" is one step further. True only when the user presses "I accept". */
 export function askLicence(title, text) {
   if (done) done(false);
   return new Promise((res) => {
@@ -98,11 +98,11 @@ export function promptCommand(cmd) {
   if (cmd === 'back') { now.back(); return true; }
   if (now.text && step && f < 0) {
     const b = now.text, end = b.scrollTop + b.clientHeight >= b.scrollHeight - 2;
-    if (step > 0 && end) f = 0;
+    if (step > 0 && end) f = now.btns.length - 1;
     else b.scrollTop += step * 160 * unitPx();
   } else if (now.text && cmd === 'up') f = -1;
-  else if (cmd === 'left') f = f < 0 ? 0 : Math.max(0, f - 1);
-  else if (cmd === 'right') f = f < 0 ? 0 : Math.min(now.btns.length - 1, f + 1);
+  else if (cmd === 'left') f = f < 0 ? now.btns.length - 1 : Math.max(0, f - 1);
+  else if (cmd === 'right') f = f < 0 ? now.btns.length - 1 : Math.min(now.btns.length - 1, f + 1);
   else if (cmd === 'accept' && f >= 0) { now.btns[f].click(); return true; }
   paint();
   return true;
