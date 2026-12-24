@@ -40,6 +40,8 @@ Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` r
 ## Motion
 
 - Animate only `transform` and `opacity`, scope `will-change`, no layout thrash; 60 fps on a mid-range PC. Honour `prefers-reduced-motion` and `Settings.reduceMotion`.
+- Between screens the picture leads: the backdrop stays or grows at once, the old words are gone within 120 ms, the new ones come after 90 ms, and Back is the same move reversed. Input works from the first frame.
+- A word for waiting ("Loading...") shows only after half a second. A full-window move ends within about a second; one that has to go on uses `steps()` at 10 a second.
 
 ## Text and data
 

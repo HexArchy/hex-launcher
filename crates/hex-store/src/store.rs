@@ -292,10 +292,10 @@ struct SettingsFile {
 }
 
 /// Launchers that Hex up to 0.4.9 does not know. One record of them makes it refuse the whole file and start empty, so they are kept
-/// under a key of their own that it carries along unread. Later versions leave out what they do not know, so an entry is only
-/// needed while people may still go back to 0.4.9.
+/// under a key of their own that it carries along unread. The versions since leave out what they do not know, so a launcher added
+/// later is listed only for somebody who goes all the way back.
 fn is_later(s: Source) -> bool {
-    matches!(s, Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar | Source::Emulators)
+    s.is_small() || matches!(s, Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar | Source::Emulators)
 }
 
 const LATER: &str = "laterLaunchers";
@@ -1259,6 +1259,8 @@ impl Store {
             .filter_map(|id| self.merged(id))
             .filter(|g| match g.source {
                 Source::Steam => false,
+                // the person named the instance, and no store sells it
+                Source::Prism => false,
                 Source::Hydra => hex_sources::hydra::steam_appid(g.native_id()).is_none(),
                 // a bottle's Steam game carries its app id; its other shortcuts are matched by title
                 Source::Crossover => hex_sources::bottles::steam_appid(g.native_id()).is_none(),
@@ -1347,7 +1349,9 @@ impl Store {
             }
         }
         for gid in self.group_ids(id)? {
-            self.user_mut(&gid)?.status = status.map(str::to_string);
+            let u = self.user_mut(&gid)?;
+            crate::playnext::status_changes(u, status);
+            u.status = status.map(str::to_string);
         }
         self.mark_dirty();
         Ok(())
@@ -1733,6 +1737,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.hidden = members.iter().all(|g| g.hidden);
     t.status = members.iter().find_map(|g| g.status.clone());
     t.rating = members.iter().find_map(|g| g.rating);
+    t.play_next = members.iter().find_map(|g| g.play_next);
     for c in members[1..].iter().flat_map(|g| &g.collections) {
         if !t.collections.contains(c) {
             t.collections.push(c.clone());
@@ -1970,7 +1975,7 @@ mod tests {
         let d = tmp("downgrade");
         let info = || LauncherInfo { installed: true, exe: None };
         let game = |s: Source| ScannedGame::new(s, "1", format!("{s:?}"), true);
-        let all = [Source::Steam, Source::Xbox, Source::Itch, Source::Amazon, Source::Rockstar, Source::Emulators];
+        let all = [Source::Steam, Source::Xbox, Source::Itch, Source::Amazon, Source::Rockstar, Source::VkPlay, Source::Prism, Source::Emulators];
         let mut st = Store::open(Paths::new(&d)).unwrap();
         st.apply_scan(all.iter().map(|s| ScanReport { source: *s, info: info(), result: Ok(vec![game(*s)]) }).collect()).unwrap();
         st.set_owned(Source::Xbox, vec![ScannedGame::new(Source::Xbox, "2", "Owned", false)]).unwrap();
@@ -1980,7 +1985,7 @@ mod tests {
         st.save().unwrap();
         let ids = |st: &Store| st.all_copies_raw().into_iter().map(|g| (g.id, g.favorite)).collect::<BTreeSet<_>>();
         let before = ids(&st);
-        assert_eq!(before.len(), 7);
+        assert_eq!(before.len(), 9);
         drop(st);
 
         let read = |p: PathBuf| serde_json::from_slice::<serde_json::Value>(&std::fs::read(p).unwrap()).unwrap();

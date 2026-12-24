@@ -47,6 +47,15 @@ impl StoreId {
             Source::Thirdparty | Source::Emulators | Source::Custom | Source::Crossover | Source::Xbox | Source::Rockstar | Source::Amazon | Source::Itch => {
                 return None
             }
+            Source::VkPlay
+            | Source::Wargaming
+            | Source::Lesta
+            | Source::Hoyoplay
+            | Source::Humble
+            | Source::Indiegala
+            | Source::Gamejolt
+            | Source::Legacy
+            | Source::Prism => return None,
         })
     }
 }

@@ -253,6 +253,39 @@ variants = ["&kbd", "&pad"]
 langs = ["ru", "en"]
 visual = false           # the order and "3 days ago" depend on the date
 
+[[screen]]
+name = "playnext"
+route = "whatplay&next"
+wait_for = ".nx-tile"
+variants = ["&kbd", "&pad"]
+langs = ["ru", "en"]
+visual = false           # "3 days ago" depends on the date
+
+[[flow]]
+name = "playnext-move-and-tabs"
+route = "whatplay&next"
+variants = ["&kbd"]
+steps = [
+  { wait = ".nx-art.focus" },
+  { key = "ContextMenu" },
+  { expect = "#whatplay.moving" },
+  { key = "ArrowRight" },
+  { key = "Enter" },
+  { gone = "#whatplay.moving" },
+  { check = true },
+  { key = "ArrowDown" },
+  { key = "ArrowRight" },
+  { expect = ".nx .wp-no.is-focus" },
+  { key = "ArrowUp" },
+  { key = "ArrowUp" },
+  { expect = ".wp-tab.is-focus" },
+  { key = "ArrowRight" },
+  { wait = "#whatplay .wp-card" },
+  { check = true },
+  { key = "Escape" },
+  { gone = "#whatplay", screen = "home" },
+]
+
 [[flow]]
 name = "whatplay-another-one-and-back"
 route = "home/0"

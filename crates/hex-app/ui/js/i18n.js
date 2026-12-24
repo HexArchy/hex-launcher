@@ -13,11 +13,14 @@ import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
+import * as ambient from './i18nambient.js';
+import * as stores from './i18nstores.js';
 import * as stream from './i18nstream.js';
 import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
+import * as next from './i18nnext.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -1280,6 +1283,7 @@ if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[
 
 Object.assign(ru, media.ru, signin.ru); Object.assign(en, media.en, signin.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
+Object.assign(ru, stores.ru); Object.assign(en, stores.en);
 Object.assign(ru, patchnotes.ru); Object.assign(en, patchnotes.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
@@ -1289,8 +1293,10 @@ Object.assign(ru, mods.ru); Object.assign(en, mods.en);
 Object.assign(ru, phone.ru); Object.assign(en, phone.en);
 Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
+Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
+Object.assign(ru, next.ru); Object.assign(en, next.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

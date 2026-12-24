@@ -4,6 +4,7 @@ import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } fro
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo } from './state.js';
 import { toast } from './parts/toast.js';
+import { offerUndo } from './undo.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
@@ -42,7 +43,7 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
 }
 /** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
-export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra', 'emulators'].includes(g.source) && !launcherMissing(g.source);
+export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra', 'prism', 'emulators'].includes(g.source) && !launcherMissing(g.source);
 const launcherMissing = (source) => { const l = launcherInfo(source); return !!l && l.installed === false; };
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
@@ -395,7 +396,14 @@ async function forceQuit(id) {
 export async function setStatus(id, status) {
   const g = gameById(id);
   if (!g) return;
-  try { await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title })); }
+  try {
+    if (g.playNext != null && (status === 'done' || status === 'dropped')) {   // finished: it leaves "Play next" by itself, and one step brings both back
+      const r = await api.updateGames([id], { kind: 'status', status });
+      offerUndo(t('nx.over', { t: g.title, s: t('st.' + status) }), { token: r.token });
+      return;
+    }
+    await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title }));
+  }
   catch (e) { console.error(e); toast(t('toast.collFail')); }
 }
 
@@ -434,7 +442,7 @@ export async function removeCollection(name) {
 
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
-const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar'];   // the client asks at once and removes the game
+const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'];   // the client asks at once and removes the game
 /** Xbox / Store games are removed on their page in Windows settings. */
 export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
 /** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */

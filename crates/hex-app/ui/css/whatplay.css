@@ -1,5 +1,5 @@
 /* "What to play": the focused game's art full-bleed, two answers on top, three cards. White / grey only. */
-.whatplay { background: #090c12; overflow: hidden; }
+.whatplay { background: #090c12; overflow: clip; }  /* clip: a long "Play next" row must not let the page scroll sideways */
 .wp-bg { position: absolute; inset: 0; }
 .wp-bg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; opacity: 0; transition: opacity 520ms ease; }
 .wp-bg img.in { opacity: 1; }
@@ -33,6 +33,38 @@ html:not(.kbd) .wp-art:hover .wp-ring { opacity: 1; }
 .wp-no::after { border-radius: calc(55 * var(--u)); }
 .wp-empty p, .wp-wait { font-size: calc(40 * var(--ut)); font-weight: 400; color: var(--text-dim); }
 .wp-empty .stt-retry { margin-top: calc(36 * var(--u)); }
+
+/* two pages: the tabs stand where the title does */
+.wp-tabs { position: absolute; left: calc(230 * var(--u)); top: calc(56 * var(--u)); display: flex; gap: calc(72 * var(--u)); }
+.wp-tabs[hidden], .wp-asks[hidden], .wp-row[hidden], .nx[hidden] { display: none; }
+.wp-tab { position: relative; font-size: calc(60 * var(--u)); font-weight: 400; line-height: calc(80 * var(--u)); white-space: nowrap; color: rgba(255, 255, 255, max(.66, var(--dim))); text-shadow: var(--shadow-text); border-radius: calc(20 * var(--u)); transition: color 160ms ease; }
+.wp-tab.active, .wp-tab:hover { color: #fff; }
+.wp-tab.ringable::after { inset: calc(-8 * var(--u)) calc(-26 * var(--u)); border-radius: calc(30 * var(--u)); }
+
+/* "Play next": tiles in the user's order, the game in focus below */
+.nx { position: absolute; left: calc(230 * var(--u)); right: 0; top: calc(420 * var(--u)); bottom: 0; }
+.nx-strip { position: relative; height: calc(300 * var(--u)); transition: transform var(--dur-focus) var(--ease); }
+.nx-tile { position: absolute; left: 0; top: 0; width: calc(300 * var(--u)); height: calc(300 * var(--u)); transition: transform var(--dur-focus) var(--ease), opacity var(--dur-fade) ease; }
+.nx-tile.out { opacity: 0; pointer-events: none; }
+.nx-art { position: relative; display: block; width: 100%; height: 100%; border-radius: calc(32 * var(--u)); opacity: max(.78, var(--dim)); touch-action: none; transition: transform var(--dur-focus) var(--ease), opacity var(--dur-fade) ease; }
+.nx-tile.cur { z-index: 1; }
+.nx-tile.cur .nx-art { opacity: 1; }
+.nx-art.focus { transform: scale(1.05); }
+.nx.carry .nx-art { opacity: max(.46, var(--dim)); }
+.nx.carry .nx-tile.cur .nx-art { opacity: 1; transform: translateY(calc(-26 * var(--u))) scale(1.1); }
+.nx-art .face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: #1a1f28; display: block; box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .38); }
+.nx-art .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.nx-art .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(20 * var(--u)); text-align: center; font-size: calc(36 * var(--ut)); font-weight: 600; line-height: 1.22; overflow: hidden; }
+.nx-art.focus .wp-ring { opacity: 1; }
+html:not(.kbd) .nx-art.focus .wp-ring { opacity: 0; }
+html:not(.kbd) .nx-art:hover .wp-ring { opacity: 1; }
+.nx-info { position: absolute; left: 0; right: calc(230 * var(--u)); top: calc(388 * var(--u)); text-shadow: var(--shadow-text); }
+.nx-at { font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.3; color: rgba(255, 255, 255, max(.8, var(--dim))); }
+.nx-t { margin-top: calc(8 * var(--u)); font-size: calc(64 * var(--u)); font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nx-w { margin-top: calc(8 * var(--u)); font-size: calc(32 * var(--ut)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, max(.88, var(--dim))); }
+.nx .wp-btns { margin-top: calc(40 * var(--u)); visibility: visible; transition: opacity 160ms ease; }
+.nx.carry .wp-btns { opacity: 0; pointer-events: none; }
+.nx .play { width: auto; min-width: calc(330 * var(--u)); }
 
 /* The way in from Home: a quiet line for the mouse; keys and pads have it in the hint bar. */
 .home .titleline { right: calc(560 * var(--u)); }

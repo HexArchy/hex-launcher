@@ -27,15 +27,15 @@ const NOT_GAMES: [&str; 4] = ["Microsoft.GamingApp", "Microsoft.GamingServices",
 
 // ---- XML (attributes of flat, machine-written files) ------------------------------------------------------------------------------
 
-struct Tag<'a> {
+pub(crate) struct Tag<'a> {
     /// Without the namespace prefix; `/Name` for a closing tag.
-    name: &'a str,
-    attrs: &'a str,
+    pub name: &'a str,
+    pub attrs: &'a str,
     /// Text up to the next tag.
-    text: &'a str,
+    pub text: &'a str,
 }
 
-fn tags(xml: &str) -> Vec<Tag<'_>> {
+pub(crate) fn tags(xml: &str) -> Vec<Tag<'_>> {
     let mut out = Vec::new();
     let mut rest = xml;
     while let Some(i) = rest.find('<') {
@@ -74,7 +74,7 @@ fn tag_end(s: &str) -> Option<usize> {
     None
 }
 
-fn unescape(s: &str) -> String {
+pub(crate) fn unescape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(i) = rest.find('&') {
@@ -103,7 +103,7 @@ fn unescape(s: &str) -> String {
     out
 }
 
-fn attr(attrs: &str, name: &str) -> Option<String> {
+pub(crate) fn attr(attrs: &str, name: &str) -> Option<String> {
     let mut rest = attrs;
     while let Some(eq) = rest.find('=') {
         let key = rest[..eq].trim();
