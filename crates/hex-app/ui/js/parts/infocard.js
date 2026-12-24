@@ -22,7 +22,7 @@ export function createInfoCard() {
     timeCell.hidden = !pt.text;
     v.last.textContent = fmtLast(g);
     lastCell.hidden = !v.last.textContent;   // no date known: hide the cell rather than show "Unknown"
-    v.size.textContent = fmtSize(g.sizeBytes) || (g.installed ? '—' : t('info.notInstalled'));
+    v.size.textContent = fmtSize(g.sizeBytes) || (g.installed ? '—' : t(g.system ? 'emu.away' : 'info.notInstalled'));
     const run = onMac() ? macRun(g) : null;
     macCell.hidden = !run;
     if (run) v.mac.textContent = t('mac.' + run);

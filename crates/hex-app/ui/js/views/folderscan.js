@@ -21,6 +21,7 @@ export function openFolderScan(path = null, from = null) {
 }
 
 const games = (n) => n + ' ' + plural('fs.u.games', n);
+const counted = (n, e) => { const list = [n || !e ? games(n) : '', e ? e + ' ' + plural('emu.u.emus', e) : ''].filter(Boolean); return list.length > 1 ? t('emu.and', { a: list[0], b: list[1] }) : list[0]; };
 const errText = (e) => { const s = String(e); return t(/network/.test(s) ? 'fs.err.network' : /missing/.test(s) ? 'fs.err.missing' : 'fs.err.other'); };
 
 export function mountFolderScan(root) {
@@ -88,17 +89,18 @@ export function mountFolderScan(root) {
       if (r.failed.length) toast(t('fs.failed', { title: r.failed[0], n: r.failed.length }));
       job = await api.folderScanState();
       rl.fi = 0; rl.reset();
-      if (!r.added) { toast(t('fs.remembered')); reset(); }
+      if (!r.added && !r.emulators) { toast(t('fs.remembered')); reset(); }
     } catch (e) { console.error(e); toast(errText(e)); }
     busy = false; render(true);
   }
   async function undo() {
     if (busy) return;
     busy = true;
+    const e = job.emulators || 0;
     try {
       const n = await api.folderScanUndo();
       job = await api.folderScanState();
-      toast(job.added ? t('fs.undoSome', { n: games(n) }) : t('fs.undone', { n: games(n) }));
+      toast(job.added ? t('fs.undoSome', { n: games(n) }) : t('fs.undone', { n: counted(n, e) }));
       if (!job.added) reset();
     } catch (e) { console.error(e); toast(t('fs.err.other')); }
     busy = false; render();
@@ -162,6 +164,8 @@ export function mountFolderScan(root) {
     run: () => tick(r), more: () => rowMenu(r),
   });
 
+  const emulatorRow = (r) => ({ key: 'g-' + r.id, kind: 'toggle', on: !!ticks.get(r.id), label: r.title, desc: t('emu.joins'), letter: r.title.slice(0, 1).toUpperCase(), run: () => tick(r) });
+
   // ---- the page in its phases
 
   function skippedText() {
@@ -185,7 +189,7 @@ export function mountFolderScan(root) {
     return rows;
   }
   async function forget(f) {
-    try { await api.folderForget(f.path); toast(t('fs.forgotten')); } catch (e) { console.error(e); toast(t('fs.err.other')); }
+    try { await api.folderForget(f.path); toast(t(f.emulators ? 'emu.forgotten' : 'fs.forgotten')); } catch (e) { console.error(e); toast(t('fs.err.other')); }
     loadFolders();
   }
 
@@ -201,12 +205,14 @@ export function mountFolderScan(root) {
     if (job.error) return [{ key: 'err', kind: 'info', label: t('fs.err.missing') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => begin(job.root) }, again];
     const note = skippedText();
     if (!job.rows.length) return [{ key: 'none', kind: 'info', label: t('fs.nothing') }, ...(note ? [{ key: 'skip', kind: 'info', quiet: true, label: note }] : []), again];
-    const n = ticked().length;
-    const rows = [{ key: 'add', kind: 'action', label: busy ? t('fs.adding') : n ? t('fs.add', { n: games(n) }) : t('fs.addNone'), desc: n ? t('fs.addHint') + (artByTitle() ? '. ' + t('cg.artAsk') : '') : t('fs.addNoneHint'), run: add, more: listMenu }];
+    const n = ticked().length, emus = ticked().filter((r) => r.emulator).length;
+    const rows = [{ key: 'add', kind: 'action', label: busy ? t('fs.adding') : n ? t('fs.add', { n: counted(n - emus, emus) }) : t('fs.addNone'), desc: n ? t('fs.addHint') + (artByTitle() ? '. ' + t('cg.artAsk') : '') : t('fs.addNoneHint'), run: add, more: listMenu }];
     if (job.capped) rows.push({ key: 'cap', kind: 'info', quiet: true, label: t('fs.cap.' + job.capped) });
-    const group = (key, items) => { if (items.length) rows.push({ key: 'h-' + key, kind: 'head', label: t('fs.g.' + key) }, ...items.map(gameRow)); };
+    const group = (key, items) => { if (items.length) rows.push({ key: 'h-' + key, kind: 'head', label: t('fs.g.' + key) }, ...items.map((r) => (r.emulator ? emulatorRow(r) : gameRow(r)))); };
     // the group comes from the scan and does not change with edits: a row never jumps away from under the focus
-    group('found', job.rows.filter((r) => !r.before && r.sure !== 'low'));
+    const fresh = job.rows.filter((r) => r.emulator && !r.before);
+    if (fresh.length) rows.push({ key: 'h-emu', kind: 'head', label: t('src.emulators') }, ...fresh.map(emulatorRow));
+    group('found', job.rows.filter((r) => !r.emulator && !r.before && r.sure !== 'low'));
     group('check', job.rows.filter((r) => !r.before && r.sure === 'low'));
     group('before', job.rows.filter((r) => r.before));
     if (note) rows.push({ key: 'skip', kind: 'info', quiet: true, label: note });
@@ -214,10 +220,10 @@ export function mountFolderScan(root) {
   }
 
   const doneRows = () => [
-    { key: 'ok', kind: 'info', label: t('fs.done', { n: games(job.added) }) },
+    { key: 'ok', kind: 'info', label: t(job.emulators ? 'emu.doneGames' : 'fs.done', { n: counted(job.added, job.emulators) }) },
     { key: 'lib', kind: 'action', chev: true, label: t('fs.library'), run: () => { reset(); set({ overlay: null, screen: 'library' }); } },
     { key: 'other', kind: 'action', chev: true, label: t('fs.other'), run: reset },
-    { key: 'undo', kind: 'action', label: t('fs.undo', { n: games(job.added) }), desc: t('fs.undoHint'), run: undo },
+    { key: 'undo', kind: 'action', label: t('fs.undo', { n: counted(job.added, job.emulators) }), desc: t(job.emulators ? 'emu.undoHint' : 'fs.undoHint'), run: undo },
   ];
 
   function render(animate = false) {
@@ -235,7 +241,10 @@ export function mountFolderScan(root) {
       return;
     }
     if (p.phase === 'idle') { if (open() && job.phase === 'idle') { try { folders = await api.folderList(); } catch (e) { console.error(e); } render(); } return; }
-    if (await pull() && !open() && state.overlay !== 'wizard') toast(job.rows.length ? t('fs.ready', { n: games(job.rows.length) }) : t('fs.readyNone'));
+    if (!await pull() || open() || state.overlay === 'wizard') return;
+    const e = job.rows.filter((r) => r.emulator).length;
+    if (!job.rows.length) toast(t('fs.readyNone'));
+    else toast(t('fs.ready', { n: counted(job.rows.length - e, e) }));
   }).catch(() => {});
   onFolderDrop((path) => { if (state.overlay !== 'wizard') openFolderScan(path); }).catch(() => {});
 

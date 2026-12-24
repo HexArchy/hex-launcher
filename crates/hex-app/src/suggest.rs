@@ -97,6 +97,8 @@ fn gather(app: &AppHandle, lang: &str, memory: &Memory) -> Result<Vec<(Candidate
     let story = stories(app, tiles.iter().map(|(g, _)| g.title.clone()));
     Ok(tiles
         .into_iter()
+        // its drive is not connected: nothing to install
+        .filter(|(g, _)| g.installed || g.source != Source::Emulators)
         .map(|(g, ids)| {
             let busy = g.play_next.is_some() || ids.iter().any(|id| state.launch.is_active(id));
             let (skips, seen) = memory.counts(&ids, g.last_played);

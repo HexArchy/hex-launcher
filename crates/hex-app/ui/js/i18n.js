@@ -404,7 +404,7 @@ const ru = {
   'cg.remove': 'Убрать из библиотеки', 'cg.removeHint': 'Файл игры не удаляется', 'cg.removeAsk': 'Убрать «{title}» из библиотеки?', 'cg.removeYes': 'Убрать', 'cg.removeNo': 'Оставить',
   // папка с играми
   'fs.menu': 'Добавить папку с играми…', 'fs.title': 'Папка с играми', 'fs.u.games': 'игру|игры|игр',
-  'fs.intro': 'Выберите папку, где лежат игры без лаунчеров. Hex найдёт их и покажет список, добавятся только отмеченные', 'fs.pick': 'Выбрать папку…', 'fs.pickTitle': 'Выберите папку с играми',
+  'fs.intro': 'Выберите папку, где лежат игры без лаунчеров или эмуляторы. Hex найдёт их и покажет список, добавятся только отмеченные', 'fs.pick': 'Выбрать папку…', 'fs.pickTitle': 'Выберите папку с играми',
   'fs.mine': 'Ваши папки', 'fs.missing': 'Диск или папка недоступны. Добавленные игры остаются в библиотеке', 'fs.looked': 'Проверена: {when}', 'fs.fresh': 'Новых: {n}', 'fs.again': 'Проверить снова',
   'fs.forget': 'Забыть папку', 'fs.forgotten': 'Папка забыта, игры остались в библиотеке', 'fs.stop': 'Остановить поиск', 'fs.starting': 'Начинаем…', 'fs.progress': 'Просмотрено папок: {done} из {total}',
   'fs.background': 'Можно выйти с этого экрана: поиск продолжится, а список подождёт вас здесь',
@@ -1011,7 +1011,7 @@ const en = {
   'cg.remove': 'Remove from library', 'cg.removeHint': 'The game file is not deleted', 'cg.removeAsk': 'Remove "{title}" from the library?', 'cg.removeYes': 'Remove', 'cg.removeNo': 'Keep',
   // folder of games
   'fs.menu': 'Add a folder of games…', 'fs.title': 'Folder of games', 'fs.u.games': 'game|games',
-  'fs.intro': 'Choose a folder with games that need no launcher. Hex finds them and shows a list; only the ticked ones are added', 'fs.pick': 'Choose a folder…', 'fs.pickTitle': 'Choose the folder with your games',
+  'fs.intro': 'Choose a folder with games that need no launcher, or with emulators. Hex finds them and shows a list; only the ticked ones are added', 'fs.pick': 'Choose a folder…', 'fs.pickTitle': 'Choose the folder with your games',
   'fs.mine': 'Your folders', 'fs.missing': 'The drive or folder is not available. Games already added stay in the library', 'fs.looked': 'Checked: {when}', 'fs.fresh': '{n} new', 'fs.again': 'Check again',
   'fs.forget': 'Forget this folder', 'fs.forgotten': 'Folder forgotten, its games stay in the library', 'fs.stop': 'Stop', 'fs.starting': 'Starting…', 'fs.progress': 'Folders checked: {done} of {total}',
   'fs.background': 'You can leave this screen: the search goes on and the list waits for you here',

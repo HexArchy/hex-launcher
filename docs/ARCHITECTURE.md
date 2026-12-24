@@ -1175,7 +1175,14 @@ ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Ever
   made from the file name, so a corrected title keeps favourites and play time. These tiles never fold with PC games of the same title (`group::own_tile`).
 * **Start:** the emulator with its own arguments and the path as one argument, no shell; Flatpak and `.app` included. A game whose list has no core chosen in RetroArch is not shown,
   only counted. `exe_hint` holds the emulator's process names joined with `|` (`launch.rs`, `Matcher.names`). The log gets the number of arguments, never the path.
-* **Pictures:** the emulator's own covers first; the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
-* **Left out on purpose:** launch arguments, folder and size, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
+* **Portable copies:** the screen "Folder of games" also looks for emulators (`added.rs`: by file name, 3 folders deep, no links, nothing is run). A ticked one is written to
+  `gamefolders.json` (`folders[].emulators`), where the adapter reads it at every scan. Forgetting the folder takes its games out; notes and times stay under their ids. A backup carries
+  the folder, not the emulator: the next look offers it again.
+* **A drive that is away:** `ScannedGame.files` and `.runner` say what a game needs. `Store::apply_scan` keeps a game that left the scan as not installed while the drive of one of them
+  is not connected; with the drive present it is gone. The play button says so, looks again when pressed and then starts the game.
+* **Size:** `diskuse::measure_files` sums the files, what a `.cue`, `.gdi` or `.m3u` names in its own folder, or the game's folder. The quiet worker keeps them in `disk-sizes.json`
+  (`emulated`, by id). In Storage games of 100 MB and more get rows (300 at most), the others one line. Hex deletes none: disc files can be shared by several lists.
+* **Pictures:** the emulator's own covers first, then RetroArch's of the same game under another name (`retroarch::covers`); a later release on Steam counts as the same game (`pick_console`); the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
+* **Left out on purpose:** launch arguments, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
 * **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers, hidden when there is no emulator; the row `system`
-  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&lfp=<console>`.
+  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&emuaway`, `&fsemu`, `&lfp=<console>`.

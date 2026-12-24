@@ -20,6 +20,7 @@ export function playLabel(game) {
   }
   if (r === 'running') return t('play.running');
   if (game.installed) return t('play.play');
+  if (game.system) return t('emu.away');
   const d = downloadOf(game);
   return d ? downloadLabel(d) : t('play.install');
 }

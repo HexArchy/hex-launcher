@@ -66,6 +66,12 @@ pub struct ScannedGame {
     /// Console of an emulated game, as shown (`PlayStation 2`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
+    /// What an emulated game consists of on the disk: files (all discs), or its folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PathBuf>,
+    /// The emulator that starts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<PathBuf>,
 }
 
 impl ScannedGame {
@@ -85,6 +91,8 @@ impl ScannedGame {
             icon: None,
             exe_hint: None,
             system: None,
+            files: Vec::new(),
+            runner: None,
         }
     }
 
