@@ -135,7 +135,22 @@ pub trait SystemStatus: Send + Sync {
         false
     }
     fn network(&self) -> Option<Network>;
+    /// `changed` is called from a thread of the system, for as long as the program runs, whenever the ways out of this computer changed. It may
+    /// be called often and for nothing; [`SystemStatus::network`] has the answer.
+    fn watch_network(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<()> {
+        drop(changed);
+        Err(PlatformError::unsupported(crate::Capability::SystemStatus, crate::error::Reason::NotImplemented))
+    }
     fn pads(&self) -> Vec<PadBattery>;
+}
+
+/// Is there a way out into the internet, by the routing table? "Connecting" a UDP socket only looks the way up, nothing is sent.
+#[cfg_attr(target_os = "linux", allow(dead_code, reason = "Linux reads the table itself"))]
+pub(crate) fn has_way_out() -> bool {
+    use std::net::{Ipv4Addr, Ipv6Addr, UdpSocket};
+    let v4 = || UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((Ipv4Addr::new(1, 1, 1, 1), 53)));
+    let v6 = || UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111), 53)));
+    v4().is_ok() || v6().is_ok()
 }
 
 impl AudioControl for crate::unsupported::Unsupported {

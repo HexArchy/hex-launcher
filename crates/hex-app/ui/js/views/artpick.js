@@ -9,6 +9,7 @@ import { createRows } from '../parts/rows.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { edit } from '../edits.js';
+import { onNetworkBack } from '../offline.js';
 
 let target = null;   // { id, preload, field }
 let prev = null;   // the overlay to return to on leave
@@ -42,6 +43,8 @@ export function mountArtPick(root) {
     if (choice && choice.linked != null && state.overlay === 'artpick') { toast(t('ap.linked')); leave(); return; }
     render();
   }
+
+  onNetworkBack(() => { if (state.overlay === 'artpick' && !busy && !taking && (failed || choice && choice.offline)) load(query, false); });
 
   async function pick(appid, name) {
     try { await api.setArtLink(state.artPickId, appid); toast(appid ? t('ap.set', { name }) : t('ap.cleared')); leave(); }

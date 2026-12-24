@@ -182,7 +182,10 @@ export function mountFriends(root) {
 
   function platformLines(v) {
     const out = [];
+    const cut = state.offline && v.platforms.some((p) => p.state === 'network');
+    if (cut) out.push(t('fr.line.offline'));   // once, not for every platform
     for (const p of v.platforms) {
+      if (cut && p.state === 'network') continue;
       if (p.platform === 'ea') continue;   // beta: a failed read stays quiet, the list just keeps what it had
       const name = platformName(p.platform);
       if (LINE[p.state]) out.push(t(LINE[p.state], { p: name }));
@@ -291,6 +294,8 @@ export function mountFriends(root) {
       const on = state.overlay === 'friends';
       root.hidden = !on;
       if (on) onOpen(); else onClose();
+    } else if (state.overlay === 'friends' && keys.has('offline')) {
+      if (state.offline) render(); else load(true);
     } else if (state.overlay === 'friends' && keys.has('friendsCfg')) {
       render();   // not on libVer: a library scan bumps it many times and every rebuild reloaded all the rows
     }

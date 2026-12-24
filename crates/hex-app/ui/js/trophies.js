@@ -7,6 +7,7 @@ import { state, set } from './state.js';
 import { t, steamLang, locale } from './i18n.js';
 import { buzz } from './haptics.js';
 import { toast } from './parts/toast.js';
+import { onNetworkBack } from './offline.js';
 
 export const TIERS = ['ultraRare', 'veryRare', 'rare', 'common'];
 export const tierName = (tier) => t('tro.tier.' + tier);
@@ -61,6 +62,7 @@ export async function togglePinned(id, g, pins, x) {
 
 /** A session ended and Steam has new unlocks: a quiet toast, and every view that shows trophies asks again. */
 export function bindTrophyEvents() {
+  onNetworkBack(() => forgetTrophies());
   onTrophiesChanged((e) => {
     if (!e) return;
     if (e.scan != null) { forgetTrophies(); return; }

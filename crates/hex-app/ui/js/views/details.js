@@ -20,6 +20,7 @@ import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { withCloud } from '../stream.js';
+import { onNetworkBack } from '../offline.js';
 import { isAway } from '../parts/noteline.js';
 import { askNote } from '../usernote.js';
 import { leftParts, sessionLine, noteCard } from '../parts/leftoff.js';
@@ -48,6 +49,8 @@ function once(kind, id, fn) {
   return p;
 }
 
+onNetworkBack(() => memo.clear());   // an empty answer without a network says nothing
+
 export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   const note = h('div', { class: 'pnote' });
   const secs = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
@@ -63,7 +66,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   scroller.addEventListener('wheel', manual, { passive: true });
   scroller.addEventListener('pointerdown', manual, { passive: true });
 
-  let cur = null, token = 0, pos = null, active = false, auto = false, loading = false, folds = {};   // auto: nobody chose this place yet; folds: how each opened text is shown short again
+  let cur = null, token = 0, pos = null, active = false, auto = false, loading = false, missing = false, old = false, hold = 0, folds = {};   // missing: the page itself did not come; old: it was read before the network came back; hold: until then the focused row stays in view while the page fills; auto: nobody chose this place yet; folds: how each opened text is shown short again
   // the trophies changed (a session ended, a scan step): ask again
   subscribe((keys) => {
     if (keys.has('libVer') && active && cur && !loading) loadSessions(cur, token);   // a session of this game may have ended
@@ -109,7 +112,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     clearFocus();
     const b = s.btns[c];
     b.classList.add('is-focus');
-    if (scroll) scrollRow(s, b);
+    if (scroll) { hold = 0; scrollRow(s, b); }
     return true;
   }
   const focusFirst = () => { const r = rows()[0]; return r ? (auto = focusAt(r.key, 0, { scroll: false })) : false; };
@@ -423,7 +426,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     // the demo comes as one item, the others as lists
     const lists = rel ? { dlc: rel.dlc || [], demo: rel.demo ? [rel.demo] : [], similar: rel.similar || [], dev: (rel.developer && rel.byDeveloper) || [] } : { dlc: [], demo: [], similar: [], dev: [] };
     for (const k of EXTRA_KEYS) fillExtra(k, lists[k], base, (rel && rel.developer) || '');
-    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !EXTRA_KEYS.some((k) => lists[k].length) ? t('rel.none') : '';
+    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !EXTRA_KEYS.some((k) => lists[k].length) ? t(rel.offline ? 'ap.offline' : 'rel.none') : '';
     extraNote.hidden = !extraNote.textContent;
     refocus();
   }
@@ -440,31 +443,46 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   // after the rows were (re)built, keep the focus where it was or take the first row
   function refocus() {
     if (!active) return;
-    if (pos && by[pos.key].btns.length) { const was = auto; focusAt(pos.key, pos.c, { scroll: false }); auto = was; }
+    if (pos && by[pos.key].btns.length) { const was = auto; focusAt(pos.key, pos.c, { scroll: false }); auto = was; if (Date.now() < hold) scrollRow(by[pos.key], by[pos.key].btns[pos.c], true); }
     else { pos = null; focusFirst(); }
   }
 
-  async function load(game) {
+  /** Without a network "no data" is not known: the same one line for all of it, and it fills itself in later. */
+  function lost(game) {
+    missing = true;
+    setNote(t('det.fail'), t(state.offline ? 'ap.offline' : 'store.offlineHint'), { label: t('cat.retry'), run: () => load(game) });
+    refocus();
+  }
+  onNetworkBack(() => { if (!cur) return; if (!active) old = true; else if (missing) load(cur, true); else loadOptional(cur, token); });
+
+  /** `keep`: what is on the screen stays until the answer is there, and so does the focus. */
+  async function load(game, keep = false) {
     const my = ++token;
-    secs.forEach((s) => { if (s.key !== 'price' && !EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
-    pos = null;
-    folds = {};
-    loading = true;   // no row far below may take the focus before the first ones are there
-    setNote(t('det.loading'));
-    const sess = loadLeft(game, my);
+    missing = old = false;
+    hold = 0;
+    if (!keep) {
+      secs.forEach((s) => { if (s.key !== 'price' && !EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
+      pos = null;
+      folds = {};
+      loading = true;   // no row far below may take the focus before the first ones are there
+      setNote(t('det.loading'));
+    }
+    const sess = keep ? undefined : loadLeft(game, my);
     let d;
-    try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { loading = false; console.error(e); setNote(t('det.fail'), t('store.offlineHint'), { label: t('cat.retry'), run: () => load(game) }); refocus(); } return; }
+    try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { loading = false; console.error(e); lost(game); } return; }
     if (my !== token) return;
     loading = false;
-    if (!d || !d.hasData) {
+    if ((!d || !d.hasData) && state.offline) lost(game);
+    else if (!d || !d.hasData) {
       // a store page has nothing to manage: there the line stays alone
       if (gameById(game.id) && !isChild()) setNote(t('det.noData'), t('det.noDataHint'), { label: t('mg.title'), run: () => openManage(game.id) }); else setNote(t('det.noData'));
       refocus();
     }
     else {
+      if (keep && pos && pos.key !== 'fix') hold = state.input === 'mouse' ? 0 : Date.now() + 8000;
       setNote('');
       fillAbout(d); fillTrailers(d); fillShots(d);
-      if (auto) pos = null;   // the sessions answered first and took the ring, far below the first row
+      if (auto && !hold) pos = null;   // the sessions answered first and took the ring, far below the first row
       refocus();
       enter([by.about.el, by.trailers.el, by.shots.el], 0);
       const steam = game.source === 'steam' || /^steam:/.test(game.id);
@@ -508,7 +526,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   function open(game) {
     active = true;
     scroller.scrollTop = 0;
-    if (!cur || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
+    if (!cur || old || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
     if ((gameById(game.id) || {}).installed) clearSec(by.fit);   // installed since: "will it run" is answered
     refocus();
     // the same game again: trophies and sessions may have moved while the details were closed

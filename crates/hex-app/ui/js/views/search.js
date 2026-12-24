@@ -2,6 +2,7 @@
 // "В библиотеке" (games you have), up to three settings of that name (js/settingsindex.js) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
+import { onNetworkBack } from '../offline.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, pageFromOverlay, takeOverlayAt, searchGames, warmSearch, gameById, recentlyPlayed, isChild } from '../state.js';
 import { play } from '../actions.js';
@@ -183,6 +184,7 @@ export function mountSearch(root) {
     if (keep) fi = flat().findIndex((x) => x.kind === keep.kind && x.id === keep.id);
     paint(false);
   }, 300);
+  onNetworkBack(() => { if (state.overlay === 'search' && !shopList.length && ['hidden', 'done'].includes(shopState)) askStore(input.value.trim(), ++ticket); });
 
   function useQ(x) { input.value = x; run(); input.focus(); input.setSelectionRange(x.length, x.length); }
   function openCatalog() { set({ overlay: null, storeTab: 'catalog', screen: 'store' }); }
