@@ -34,7 +34,7 @@ pub const SHOP: &str = "wishSet";
 
 /// The settings that travel: how the user likes Hex, on whatever PC. The others belong to one PC (screen, window, start, language,
 /// launchers, files, what is open now); [`SETTINGS_THAT_STAY`] names them, and a test wants every setting in one of the lists.
-pub const SETTINGS_THAT_TRAVEL: [&str; 16] = [
+pub const SETTINGS_THAT_TRAVEL: [&str; 17] = [
     "sort",
     "rescanOnStart",
     "reduceMotion",
@@ -51,6 +51,7 @@ pub const SETTINGS_THAT_TRAVEL: [&str; 16] = [
     "idleScreen",
     "idleShots",
     "idleFavs",
+    "notifyUpdates",
 ];
 /// `homeRows` and `homePins` travel as lists of their own.
 pub const SETTINGS_THAT_STAY: [&str; 21] = [

@@ -262,6 +262,10 @@ impl DownloadService {
             // a failure from before is history now
             self.lock().saved.recent.retain(|r| r.id != req.id || r.state != DownloadState::Failed);
             self.tick();
+            // it is Hex's own download, although it is found by looking like the stores' ones
+            if let Some(k) = self.lock().saved.known.get_mut(&req.id) {
+                k.item.external = false;
+            }
             self.wake();
             return Ok(route);
         }

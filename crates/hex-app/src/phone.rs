@@ -530,7 +530,7 @@ impl Backend for Shared {
             .name("hex-phone-power".into())
             .spawn(move || {
                 std::thread::sleep(Duration::from_millis(400));
-                if let Err(e) = crate::couch::couch_power(app.clone(), app.state(), action, with_game) {
+                if let Err(e) = crate::couch::couch_power(app.clone(), action, with_game) {
                     crate::diag::note(&format!("phone: {action:?} refused: {e}"));
                 }
             })

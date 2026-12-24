@@ -82,6 +82,19 @@ pub fn png_cover(src: &Path, dest: &Path, w: u32) -> io::Result<()> {
     fs::write(dest, out)
 }
 
+/// The middle of a picture as a PNG of `side` x `side`. `None`: not a picture, or its short side is under `least`.
+pub fn square_png(src: &Path, side: u32, least: u32) -> Option<Vec<u8>> {
+    let img = ImageReader::open(src).ok()?.with_guessed_format().ok()?.lim().decode().ok()?;
+    let short = img.width().min(img.height());
+    if short < least.max(1) {
+        return None;
+    }
+    let out = img.resize_to_fill(side, side, FilterType::Lanczos3).to_rgba8();
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(out).write_to(&mut io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    Some(png)
+}
+
 fn newer_or_equal(dest: &Path, src: &Path) -> bool {
     match (fs::metadata(dest).and_then(|m| m.modified()), fs::metadata(src).and_then(|m| m.modified())) {
         (Ok(d), Ok(s)) => d >= s,
@@ -378,6 +391,18 @@ mod tests {
     fn dir_names_are_filesystem_safe() {
         assert_eq!(dir_name("steam:578080"), "steam_578080");
         assert_eq!(dir_name("epic:a/b\\c.."), "epic_a_b_c__");
+    }
+
+    #[test]
+    fn an_icon_is_the_middle_of_a_picture() {
+        let d = tmp("square");
+        let mut cover = image::RgbImage::from_pixel(100, 300, image::Rgb([255, 0, 0]));
+        (100..200).for_each(|y| (0..100).for_each(|x| cover.put_pixel(x, y, image::Rgb([0, 255, 0]))));
+        cover.save(d.join("c.png")).unwrap();
+        let png = decode_bytes(&square_png(&d.join("c.png"), 256, 64).unwrap()).unwrap().to_rgb8();
+        assert_eq!((png.dimensions(), png.get_pixel(128, 128).0), ((256, 256), [0, 255, 0]));
+        assert!(square_png(&d.join("c.png"), 256, 101).is_none() && square_png(&d.join("none.png"), 256, 1).is_none());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
