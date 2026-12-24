@@ -15,7 +15,7 @@ import { leftSign } from './timeleft.js';
 export function toggleFullscreen(force) {
   const f = typeof force === 'boolean' ? force : !state.fullscreen;
   set({ fullscreen: f, settings: { ...state.settings, startFullscreen: f } });
-  api.windowSetFullscreen(f).catch(() => {});
+  return api.windowSetFullscreen(f).catch(() => {});
 }
 
 export function mountTopbar(root) {

@@ -12,8 +12,7 @@ ui:home.libLine f76c23
 ui:home.openApp c5cc54
 ui:home.more d47d7c
 ui:home.empty a64b3f
-ui:home.emptyHint 7db631
-ui:home.emptyAct 60bf78
+ui:home.emptyHint 85a351 de=7db631 es=7db631 fr=7db631 ja=7db631 ko=7db631 pl=7db631 pt-BR=7db631 tr=7db631 uk=7db631 zh-CN=7db631
 ui:play.quit 0fafcd
 ui:quit.ask a48329
 ui:quit.force 31c741
@@ -394,7 +393,6 @@ ui:wz.r.offline d89f74
 ui:wz.r.error fc2792
 ui:set.about dafade
 ui:set.sandboxOff 4ef07e
-ui:set.dataDir f6fc9a
 ui:toast.autostartFail a4b766
 ui:set.p.noVulkan 631240
 ui:wz.skipAll 59e693
@@ -411,7 +409,7 @@ ui:wz.l.text 9b267d
 ui:wz.l.short 9346f3
 ui:wz.l.scanning 3eec82
 ui:wz.l.missing c13db7
-ui:wz.l.none 9dcb6b
+ui:wz.l.none 22ca40 de=9dcb6b es=9dcb6b fr=9dcb6b ja=9dcb6b ko=9dcb6b pl=9dcb6b pt-BR=9dcb6b tr=9dcb6b uk=9dcb6b zh-CN=9dcb6b
 ui:wz.l.rescan d36fee
 ui:wz.l.report 112bc6
 ui:wz.l.off 7e6fef
@@ -866,13 +864,12 @@ ui:exit.toTray c7ba65
 ui:exit.quit ef8f65
 ui:set.cat.notifications 788011
 ui:set.cat.profiles 535e52
-ui:set.cat.profilesHint 1cbccc
+ui:set.cat.profilesHint 22c7c0 de=1cbccc es=1cbccc fr=1cbccc ja=1cbccc ko=1cbccc pl=1cbccc pt-BR=1cbccc tr=1cbccc uk=1cbccc zh-CN=1cbccc
 ui:set.cat.data 6cc4e8
 ui:set.cat.dataHint 88d685
 ui:set.n.toast 31524f
 ui:set.n.toastHint 2f8810
 ui:set.n.readAll d75926
-ui:set.n.clear 50da1a
 ui:set.n.clearAsk f79f1a
 ui:set.n.clearDo 83b12c
 ui:set.n.none 974aab
@@ -1035,7 +1032,6 @@ ui:prof.exists 870607
 ui:prof.switch ed9bc9
 ui:prof.switchAsk f4e662
 ui:prof.switchDo 6b983a
-ui:prof.delete 6651dd
 ui:prof.deleteAsk 11961b
 ui:prof.deleteDo e2d0a5
 ui:dsk.title 133e37
@@ -1325,9 +1321,6 @@ ui:det.friends bd104d
 ui:friends.summary e46e92
 ui:friends.same 1a1eab
 ui:friends.in 7304f6
-ui:set.cat.extras f32c1e
-ui:set.cat.extrasHint 82e49f
-ui:set.x.intro 6a593d
 ui:set.x.ach 2d7bb3
 ui:set.x.achHint 8c8dcd
 ui:set.x.profile 314a4a
@@ -1340,12 +1333,11 @@ ui:set.x.keyAsk e0f6dd
 ui:set.x.keyAskHint ba1353
 ui:set.x.keySet b6f6f3
 ui:set.x.keyNone 4895f7
-ui:set.x.keyWhere 94bbfd
 ui:set.x.keyClear fc47e4
 ui:set.x.keyBad c39836
 ui:set.x.profileClear 51649d
-ui:set.x.hltb 271a51
-ui:set.x.hltbHint 441133
+ui:set.x.hltb a136d1 de=271a51 es=271a51 fr=271a51 ja=271a51 ko=271a51 pl=271a51 pt-BR=271a51 tr=271a51 uk=271a51 zh-CN=271a51
+ui:set.x.hltbHint 998850 de=441133 es=441133 fr=441133 ja=441133 ko=441133 pl=441133 pt-BR=441133 tr=441133 uk=441133 zh-CN=441133
 ui:top.friends bd104d
 ui:top.friendsIn faa33d
 ui:fr.title bd104d
@@ -1356,7 +1348,6 @@ ui:fr.failedHint 82992e
 ui:fr.retry 942087
 ui:fr.refresh 0e9161
 ui:fr.off 94f8fa
-ui:fr.offHint 6b843b
 ui:fr.open.settings f137c6
 ui:fr.open.accounts 8a7c8b
 ui:fr.noAcc 19f146
@@ -1416,7 +1407,6 @@ ui:set.mcp.logClear eba123
 ui:set.mcp.logClearAsk b324d2
 ui:set.mcp.trusted b30f04
 ui:set.mcp.forget 012027
-ui:set.mcp.revoke ab292d
 ui:set.mcp.revokeHint 988c36
 ui:set.mcp.revokeAsk b4c855
 ui:set.mcp.revokeDo 87e6d0
@@ -1446,7 +1436,6 @@ ui:mcp.deny 639766
 ui:set.f.conn a3892a
 ui:set.f.viaKey bd6a89
 ui:set.f.notConn d7087d
-ui:set.f.xboxOut eb3a34
 ui:set.f.xboxOutAsk a9c131
 ui:wz.f.key c61d7d
 ui:wz.f.keyHint 9b7920
@@ -1576,7 +1565,6 @@ ui:acc.add ee7ee5
 ui:acc.makeActive 027c59
 ui:acc.reLogin 51fbe1
 ui:acc.store 8f9acf
-ui:acc.remove c3812f
 ui:acc.removeAsk b977b5
 ui:acc.removeSteamAsk f2a4e5
 ui:acc.replaceAsk ac4215
@@ -1634,7 +1622,6 @@ ui:addon.about.version dd1679
 ui:addon.about.author d95082
 ui:addon.about.id 9b1058
 ui:addon.about.storage a69c4d
-ui:addon.remove 1836c6
 ui:addon.removeHint 789ba5
 ui:addon.removeAsk 9cad14
 ui:addon.removeDo c3812f
@@ -2045,10 +2032,10 @@ ui:top.menu 46a3c1
 ui:pl.shots 067348
 ui:set.cat.friendsSetHint 422e7f
 ui:wz.w.short f5ed29
-ui:wz.r.later 91dbd7
+ui:wz.r.later 3ed4b6 de=91dbd7 es=91dbd7 fr=91dbd7 ja=91dbd7 ko=91dbd7 pl=91dbd7 pt-BR=91dbd7 tr=91dbd7 uk=91dbd7 zh-CN=91dbd7
 ui:wz.finish 11a676
 ui:so.title bc01ae
-ui:so.hint fd1d93
+ui:so.hint 000b05 de=fd1d93 es=fd1d93 fr=fd1d93 ja=fd1d93 ko=fd1d93 pl=fd1d93 pt-BR=fd1d93 tr=fd1d93 uk=fd1d93 zh-CN=fd1d93
 ui:so.never 7887d9
 ui:my.rating 4f7e83
 ui:my.of 58a8f6
@@ -2531,8 +2518,6 @@ ui:fam.reset 24690b
 ui:fam.broken b02a89
 ui:fam.d.child 8719c1
 ui:fam.d.pin ef6361
-ui:fam.add.plain 6d0882
-ui:fam.add.child 8719c1
 ui:fam.first ff9492
 ui:fam.firstHint 56cd58
 ui:fam.make 0047df
@@ -2565,7 +2550,6 @@ ui:fam.over cbb415
 ui:fam.calm 8feab3
 ui:fam.childPin a9cd0d
 ui:fam.childPinHint bc1191
-ui:fam.end b161e5
 ui:fam.endHint 585972
 ui:fam.endAsk f8797c
 ui:fam.endDo c3812f
