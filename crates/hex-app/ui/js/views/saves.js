@@ -3,7 +3,7 @@
 import { h, ico } from '../dom.js';
 import { api, onSavesChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
-import { t, plural, locale } from '../i18n.js';
+import { t, plural, locale, midSentence } from '../i18n.js';
 import { fmtSize } from '../util.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu } from '../parts/menu.js';
@@ -20,7 +20,7 @@ const amount = (x) => `${x.files} ${plural('u.file', x.files)} · ${size(x.bytes
 const shortPath = (p, n = 64) => (p.length <= n ? p : p.slice(0, 18) + '…' + p.slice(-(n - 19)));
 
 /** `inline`: inside a sentence. */
-const whenIn = (at) => { const s = when(at); return s.charAt(0).toLowerCase() + s.slice(1); };
+const whenIn = (at) => midSentence(when(at));
 
 function when(at) {
   const d = new Date(at * 1000), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();

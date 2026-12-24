@@ -668,11 +668,7 @@ pub fn recover_at_start(root: &Path) -> Result<(), String> {
             }
             Err(e) => {
                 crate::diag::step(&format!("an interrupted restore could not be undone: {e}"));
-                return Err(if crate::setup::system_language() == "ru" {
-                    format!("Восстановление из копии прервалось, и вернуть прежние данные пока не удалось ({e}). Закройте программы, которые могут держать файлы в папке данных, и запустите Hex Launcher ещё раз.")
-                } else {
-                    format!("Restoring a backup was interrupted, and the previous data could not be put back yet ({e}). Close programs that may be using files in the data folder and start Hex Launcher again.")
-                });
+                return Err(crate::texts::say_early(crate::texts::T::undo_failed, &[("why", &e.to_string())]));
             }
         }
     };

@@ -537,7 +537,8 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
 pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Settings) {
     let state = app.state::<AppState>();
     crate::haptics::configure(after);
-    if before.tray != after.tray {
+    state.shop.set_ui_lang(crate::texts::lang(app));
+    if before.tray != after.tray || before.language != after.language {
         crate::sysmod::sync_tray(app, after.tray);
     }
     if before.ai_upscale != after.ai_upscale {

@@ -68,7 +68,7 @@ impl Joystick {
         let (value, number) = (i16::from_ne_bytes([e[4], e[5]]), e[7] as usize);
         match e[6] & 0x7F {
             1 => {
-                let bit = self.buttons.get(number).map_or(0, |c| linux_button(*c));
+                let bit = self.buttons.get(number).map_or(0, |c| linux_button(self.last.family, *c));
                 if value != 0 {
                     self.last.buttons |= bit;
                 } else {

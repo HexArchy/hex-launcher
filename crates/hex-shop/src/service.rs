@@ -13,7 +13,7 @@ use crate::wishlist::{last_drop, Wishlist};
 use hex_store::{now_unix, Paths};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Regions shown for reference on a game page (Steam sells in their own currency there).
@@ -34,6 +34,8 @@ pub struct ShopService {
     pub(crate) book_path: PathBuf,
     /// Never locked together with `state`.
     pub(crate) book: Mutex<PriceBook>,
+    /// Place of the interface language in `Lang::ALL`; beyond its end while nobody said one.
+    ui_lang: AtomicU8,
     refreshing: AtomicBool,
     rerun: AtomicBool,
     /// Stores that did not answer the last pass.
@@ -86,6 +88,7 @@ impl ShopService {
             state: Mutex::new(state),
             book_path,
             book: Mutex::new(book),
+            ui_lang: AtomicU8::new(u8::MAX),
             refreshing: AtomicBool::new(false),
             rerun: AtomicBool::new(false),
             failed: Mutex::new(Vec::new()),
@@ -163,7 +166,13 @@ impl ShopService {
     }
 
     pub fn settings(&self) -> ShopSettings {
-        self.lock().settings.clone().with_active()
+        let ui_lang = hex_core::Lang::ALL.get(usize::from(self.ui_lang.load(Ordering::Relaxed))).copied();
+        ShopSettings { ui_lang, ..self.lock().settings.clone().with_active() }
+    }
+
+    /// The language of the interface, for names the store brings itself (wishlist, free games).
+    pub fn set_ui_lang(&self, lang: hex_core::Lang) {
+        self.ui_lang.store(hex_core::Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0) as u8, Ordering::Relaxed);
     }
 
     /// CBR rates (RUB per unit) for showing prices in the currency the owner picked; `None` offline with nothing cached.
@@ -207,7 +216,7 @@ impl ShopService {
             // titles stored as "steam:<id>" (meta failed when the game was added): fill them in now
             let nameless: Vec<u32> = self.lock().items.iter().filter(|e| e.title == e.key).filter_map(|e| steam_app_id(&e.key)).collect();
             if !nameless.is_empty() {
-                let metas = steam::meta(ctx, &nameless, &region, "ru", true);
+                let metas = steam::meta(ctx, &nameless, &region, ctx.settings.names_lang(), true);
                 let mut w = self.lock();
                 let mut changed = false;
                 for e in w.items.iter_mut().filter(|e| e.title == e.key) {
@@ -447,7 +456,7 @@ impl ShopService {
         let appid = steam_app_id(key).filter(|_| valid_key(key)).ok_or("only steam:<appid> can be added to the wishlist")?;
         let title = title.trim();
         let name = if title.is_empty() {
-            self.with_ctx(true, |ctx| steam::meta(ctx, &[appid], &ctx.settings.region, "ru", true).remove(&appid).map(|m| m.name))
+            self.with_ctx(true, |ctx| steam::meta(ctx, &[appid], &ctx.settings.region, ctx.settings.names_lang(), true).remove(&appid).map(|m| m.name))
                 .unwrap_or_else(|| key.to_string())
         } else {
             title.to_string()
@@ -478,7 +487,7 @@ impl ShopService {
             return ImportResult { added: 0, total: 0, status: ImportStatus::PrivateOrEmpty };
         }
         let total = ids.len() as u32;
-        let metas = self.with_ctx(true, |ctx| steam::meta(ctx, &ids, &ctx.settings.region, "ru", true));
+        let metas = self.with_ctx(true, |ctx| steam::meta(ctx, &ids, &ctx.settings.region, ctx.settings.names_lang(), true));
         let mut added = 0;
         {
             let now = self.now();
@@ -504,7 +513,7 @@ impl ShopService {
     }
 
     pub fn game_page_lang(&self, key: &str, title_hint: Option<&str>, lang: &str, owned: &Owned) -> Result<StorePage, String> {
-        let lang = if lang == "en" { "en" } else { "ru" };
+        let lang = hex_core::Lang::from_tag(lang).unwrap_or(hex_core::Lang::Ru).code();
         if !valid_key(key) {
             return Err("bad store key".into());
         }
@@ -789,7 +798,12 @@ pub(crate) fn epic_country(region: &str) -> String {
 
 pub(crate) fn free_args(ctx: &Ctx) -> (String, &'static str) {
     let region = &ctx.settings.region;
-    let lang = if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UA" | "UZ") { "ru" } else { "en" };
+    let lang = match ctx.settings.ui_lang {
+        Some(hex_core::Lang::Es) => "es-ES",
+        Some(l) if l.is_newer() => l.code(),
+        _ if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UA" | "UZ") => "ru",
+        _ => "en",
+    };
     (epic_country(region), lang)
 }
 

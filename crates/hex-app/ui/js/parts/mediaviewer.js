@@ -2,6 +2,7 @@
 // (parts/viewer.js stays the player of store trailers: DASH, YouTube, volume.)
 // Left / Right always turn to the next file; Down goes to the controls, where the progress line seeks. A clip's decoder and
 // buffer are given back as soon as it is left.
+import { isFinger } from '../touch.js';
 import { h, ico } from '../dom.js';
 import { imgUrl } from '../ipc.js';
 import { t } from '../i18n.js';
@@ -167,16 +168,25 @@ export function createMediaViewer({ onClose, onEdit }) {
 
   // ---- mouse
   let down = null;
-  stage.addEventListener('pointerdown', (e) => { if (e.button === 0) { down = { px: e.clientX, py: e.clientY, x, y, moved: false }; stage.setPointerCapture(e.pointerId); } });
+  stage.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.isPrimary) { down = { px: e.clientX, py: e.clientY, x, y, moved: false }; stage.setPointerCapture(e.pointerId); } });
   stage.addEventListener('pointermove', (e) => {
-    if (!down) return;
+    if (!down || !e.isPrimary) return;
     if (!down.moved && Math.hypot(e.clientX - down.px, e.clientY - down.py) < 6) return;
     down.moved = true;
     if (zoomed()) { x = down.x + e.clientX - down.px; y = down.y + e.clientY - down.py; apply(false); }
   });
   stage.addEventListener('pointerup', (e) => {
+    if (!e.isPrimary) return;
     const d = down; down = null;
-    if (!d || d.moved) return;
+    if (!d) return;
+    if (d.moved) {
+      // a finger pushes the picture aside for the next one, and down to put it away
+      const dx = e.clientX - d.px, dy = e.clientY - d.py, far = innerWidth * .06;
+      if (!isFinger(e) || zoomed()) return;
+      if (Math.abs(dx) > far && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+      else if (dy > far * 1.5 && dy > Math.abs(dx)) close();
+      return;
+    }
     if (video) toggle(); else zoomTo(zoomed() ? 1 : 2.5, e.clientX, e.clientY);
   });
   stage.addEventListener('pointercancel', () => { down = null; });

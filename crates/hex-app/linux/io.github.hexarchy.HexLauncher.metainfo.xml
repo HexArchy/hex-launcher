@@ -7,19 +7,39 @@
   <name>Hex Launcher</name>
   <summary>The games of all your launchers in one place</summary>
   <summary xml:lang="ru">Игры из всех ваших лаунчеров в одном месте</summary>
+  <summary xml:lang="de">Die Spiele aller deiner Launcher an einem Ort</summary>
+  <summary xml:lang="fr">Les jeux de tous vos launchers au même endroit</summary>
+  <summary xml:lang="es">Los juegos de todos tus launchers en un solo lugar</summary>
+  <summary xml:lang="pt-BR">Os jogos de todos os seus launchers em um só lugar</summary>
   <developer id="io.github.hexarchy">
     <name>HexArchy</name>
   </developer>
   <description>
     <p>Hex Launcher is a home screen for games in the manner of a console. It finds the games of the launchers on your computer and puts them into one library.</p>
     <p xml:lang="ru">Hex Launcher это домашний экран для игр в духе консоли. Он находит игры лаунчеров на вашем компьютере и собирает их в одну библиотеку.</p>
+    <p xml:lang="de">Hex Launcher ist ein Startbildschirm für Spiele im Stil einer Konsole. Er findet die Spiele der Launcher auf deinem Computer und fasst sie in einer Bibliothek zusammen.</p>
+    <p xml:lang="fr">Hex Launcher est un écran d’accueil pour vos jeux, à la manière d’une console. Il trouve les jeux des launchers de votre ordinateur et les réunit dans une seule bibliothèque.</p>
+    <p xml:lang="es">Hex Launcher es una pantalla de inicio para juegos al estilo de una consola. Encuentra los juegos de los launchers de tu equipo y los reúne en una sola biblioteca.</p>
+    <p xml:lang="pt-BR">O Hex Launcher é uma tela inicial de jogos no estilo de um console. Ele encontra os jogos dos launchers do seu computador e reúne tudo em uma só biblioteca.</p>
     <ul>
       <li>Works with a gamepad, a keyboard and a mouse</li>
       <li xml:lang="ru">Работает с геймпада, клавиатуры и мыши</li>
+      <li xml:lang="de">Bedienbar mit Controller, Tastatur und Maus</li>
+      <li xml:lang="fr">S’utilise à la manette, au clavier et à la souris</li>
+      <li xml:lang="es">Se maneja con mando, teclado y ratón</li>
+      <li xml:lang="pt-BR">Funciona com controle, teclado e mouse</li>
       <li>Play time, trophies, friends and a store page with prices and free games</li>
       <li xml:lang="ru">Время в играх, трофеи, друзья и магазин с ценами и бесплатными играми</li>
+      <li xml:lang="de">Spielzeit, Trophäen, Freunde und ein Shop mit Preisen und Gratisspielen</li>
+      <li xml:lang="fr">Temps de jeu, trophées, amis et une boutique avec prix et jeux gratuits</li>
+      <li xml:lang="es">Tiempo de juego, trofeos, amigos y una tienda con precios y juegos gratis</li>
+      <li xml:lang="pt-BR">Tempo de jogo, troféus, amigos e uma loja com preços e jogos grátis</li>
       <li>Your library stays on this computer, there is no Hex account</li>
       <li xml:lang="ru">Библиотека хранится на этом компьютере, аккаунт Hex не нужен</li>
+      <li xml:lang="de">Deine Bibliothek bleibt auf diesem Computer, ein Hex-Konto gibt es nicht</li>
+      <li xml:lang="fr">Votre bibliothèque reste sur cet ordinateur, il n’y a pas de compte Hex</li>
+      <li xml:lang="es">Tu biblioteca se queda en este equipo, no hay cuenta de Hex</li>
+      <li xml:lang="pt-BR">Sua biblioteca fica neste computador, não existe conta Hex</li>
     </ul>
   </description>
   <launchable type="desktop-id">Hex Launcher.desktop</launchable>
@@ -34,16 +54,28 @@
     <screenshot type="default">
       <caption>Home</caption>
       <caption xml:lang="ru">Главная</caption>
+      <caption xml:lang="de">Startseite</caption>
+      <caption xml:lang="fr">Accueil</caption>
+      <caption xml:lang="es">Inicio</caption>
+      <caption xml:lang="pt-BR">Início</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/home.png</image>
     </screenshot>
     <screenshot>
       <caption>Library</caption>
       <caption xml:lang="ru">Библиотека</caption>
+      <caption xml:lang="de">Bibliothek</caption>
+      <caption xml:lang="fr">Bibliothèque</caption>
+      <caption xml:lang="es">Biblioteca</caption>
+      <caption xml:lang="pt-BR">Biblioteca</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/library.png</image>
     </screenshot>
     <screenshot>
       <caption>Game page</caption>
       <caption xml:lang="ru">Страница игры</caption>
+      <caption xml:lang="de">Spielseite</caption>
+      <caption xml:lang="fr">Page du jeu</caption>
+      <caption xml:lang="es">Página del juego</caption>
+      <caption xml:lang="pt-BR">Página do jogo</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/game.png</image>
     </screenshot>
   </screenshots>

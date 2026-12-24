@@ -5,7 +5,7 @@ import { $, button, closeSheet, cross, el, image, isSheet, openSheet, show, toas
 import { forgetQueue, place, showQueue, startQueue } from './queue.js';
 import { cleanCode } from './secure.js';
 import { gifts, watchGifts } from './sent.js';
-import { lang, setLang, span, t } from './texts.js';
+import { lang, phoneLang, setLang, span, t } from './texts.js';
 
 const PAGE = 45;
 const SPOKE = 'hex-phone-lang';
@@ -133,14 +133,14 @@ async function watch(me) {
     rev = s.rev;
     tries = 0;
     if (s.child) {
-      if (setLang(s.lang)) label();
+      if (s.lang !== lang() && await setLang(s.lang)) label();
       child(s.child);
       continue;
     }
     told = asking = '';
     state = s;
     got = Date.now();
-    if (setLang(s.lang)) label();
+    if (s.lang !== lang() && await setLang(s.lang)) label();
     screen('app');
     paint();
     gifts(s.sent || []);
@@ -721,7 +721,7 @@ $('nextBack').addEventListener('click', () => {
   if (!shown) list(true);
 });
 
-setLang((navigator.language || '').startsWith('ru') ? 'ru' : 'en');
+await setLang(phoneLang(navigator.language));
 try {
   const spoke = localStorage.getItem(SPOKE);
   if (spoke) await setLang(spoke);

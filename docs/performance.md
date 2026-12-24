@@ -185,7 +185,7 @@ Same method and the same limits as the section above; 5000 games, CPU slowed fou
   in the Library; the 1x start (232 / 300 -> 359 / 200 ms). Reading the scroll position once less per row step in `vgrid.js` changed nothing and was taken out again.
 * Soak: five screens and sixteen overlays opened and closed 48 times (300 games, reduced motion): listeners 882, live timers 1, intervals 2 throughout; nodes level at 7340 from
   cycle 20, JS heap at 6.1 MB from cycle 36. After the next merge, 24 cycles with eighteen overlays: listeners 937, nodes 6457 and heap 6.0 MB at the end. Menus and the system menu were not part of it.
-* `i18n.js` is the largest file of the start (207 KB, both languages); splitting it by language is the next step for the start.
+* `i18n.js` is the largest file of the start (207 KB, Russian and English). Other languages are files of their own of about 150 KB, read only when used.
 
 ### What the features cost together (December 2026)
 

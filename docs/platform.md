@@ -251,9 +251,9 @@ read again (`drives-changed`); while a game is in front or Hex is hidden, that w
 stand between Hex and what it needs: `/proc` of other programs, `hidraw`, Steam and Heroic as programs to start.
 The AppImage also updates itself. Not possible to say from here: whether its bundled libraries get along with the graphics driver of SteamOS (step 2 below).
 
-**Into Steam, by hand**, in Desktop Mode: make the AppImage executable, then Steam > Games > "Add a Non-Steam Game to My Library" > Browse. Pictures: open its page in the
-library, right-click the wide picture > "Set Custom Background" and "Set Custom Logo"; right-click its tile > Manage > "Set custom artwork". Hex does not write Steam's
-`shortcuts.vdf`; it has no "add Hex to Steam" of its own.
+**Into Steam**, in Desktop Mode: Settings > Window > "Hex in your Steam library" adds Hex with its cover, wide picture, background, logo and icon (docs/ARCHITECTURE.md, "Hex in
+the Steam library"). In Game Mode the row is not there: Steam reads its list only when it starts, and there it runs the session. A Steam from Flatpak or Snap cannot start
+programs outside of it, so the row is missing there too. By hand: Steam > Games > "Add a Non-Steam Game to My Library" > Browse.
 
 **On-screen keyboard.** `steam://open/keyboard` is not on Valve's list of Steam links, so Hex does not use it. A text field touched in Game Mode opens Hex's own keyboard;
 the Steam button with X opens Steam's over it.
@@ -270,7 +270,8 @@ Nothing of this was seen on a real device. Please write down what happens at eac
 1. Desktop Mode: copy the AppImage to `~/Applications`, make it executable, start it. Is the first screen there within ten seconds?
 2. A white or black window: start it in Konsole and keep the text (`EGL_BAD_PARAMETER`?). Then try `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Hex*.AppImage`.
 3. Is the text easy to read at arm's length? Settings should say "Largest" for the text size. Is anything cut off?
-4. Add it to Steam (above), go to Game Mode, start it. Does it fill the screen, 1280x800, without a border? Do the sticks and buttons work?
+4. Add it to Steam (Settings > Window, in Desktop Mode). Does Steam come back by itself, are your other added programs still there, and does Hex have all its pictures? Go to
+   Game Mode, start it. Does it fill the screen, 1280x800, without a border? Do the sticks and buttons work?
 5. Touch: tap a game; hold a finger on it (its menu opens); swipe the Library; swipe from the left edge (back); swipe up on Home. Touch the search field: does a keyboard come?
 6. Start a Steam game from Hex, play a minute, quit it. Does Steam ask something first? Is Hex in front again, and do the buttons work at once?
 7. During a game press the Steam button: Steam's menu must come, not something of Hex.

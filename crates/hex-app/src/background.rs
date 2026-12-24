@@ -66,6 +66,7 @@ fn apply(w: &tauri::WebviewWindow, on: bool, window_gone: bool) {
         win::trim();
     } else if !on {
         webview_memory(w, false);
+        crate::sync::looked_at();
     }
 }
 

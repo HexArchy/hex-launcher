@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Neustart und Ausschalten im Systemmenü laufen über „System Events“ von macOS.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher liest nur den Ordner, den du auswählst: Spiele, Spielstände oder Sicherungen darin.";
+"NSDocumentsFolderUsageDescription" = "Viele Spiele legen ihre Spielstände in „Dokumente“ ab. Hex Launcher zeigt und sichert die Spielstände deiner Spiele.";
+"NSDownloadsFolderUsageDescription" = "Hex Launcher liest nur den Ordner, den du auswählst: Spiele, Spielstände oder Sicherungen darin.";
+"NSRemovableVolumesUsageDescription" = "Deine Spiele auf diesem Laufwerk erscheinen in Hex Launcher.";
+"NSNetworkVolumesUsageDescription" = "Hex Launcher liest nur den Ordner, den du auf diesem Netzlaufwerk auswählst.";
+"NSFileProviderDomainUsageDescription" = "Hex Launcher synchronisiert deine Bibliothek über den Cloud-Ordner, den du auswählst.";

@@ -1,6 +1,6 @@
 # Hex Launcher architecture and contracts
 
-Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module.
+Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module, German, French, Spanish and Brazilian Portuguese in files of their own ([languages.md](languages.md)).
 This document holds the contracts between the crates, the backend and the UI. Build and test commands are in `AGENTS.md`.
 
 ## Workspace
@@ -43,7 +43,7 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 * `SCHEMA_VERSION = 1`.
 
 ### Rules for sources
-Read-only. Three other places write to a launcher's files: `hex-downloads` (see "Downloads"), the Steam account switch (`hex-accounts`) and the streaming host entry (`hex-app/src/vibepollo.rs`). Copy database files before opening. Never read tokens, cookies or passwords. Never sign in, never execute or install anything.
+Read-only. Four other places write to a launcher's files: `hex-downloads` (see "Downloads"), the Steam account switch and Hex's own entry in Steam (`hex-accounts`) and the streaming host entry (`hex-app/src/vibepollo.rs`). Copy database files before opening. Never read tokens, cookies or passwords. Never sign in, never execute or install anything.
 Return `LaunchCmd` data only. One failing source must not break others: `scan_all` isolates `Err` and panics per source.
 Custom games have no adapter: the store owns them (`hex-store/src/custom.rs`).
 
@@ -248,7 +248,7 @@ When `window.__TAURI__` is absent it uses `ui/mock.js` (same commands and shapes
 ## Distribution backend (wizard, setup, installer) - contract
 
 Hex Launcher is installed by other people on their own computers. Nothing may depend on one machine: no fixed drive, user name or game id. A launcher that
-is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.js` (ru, en); the backend only returns data and English diagnostics.
+is absent only means fewer sources. The text of the interface lives in `ui/js/` (`i18n*.js`: ru, en; `lang/`: the others), what the native side says itself in `src/texts.rs` and `lang/`; else the backend only returns data and English diagnostics.
 
 ### Settings added (hex-core `Settings`, camelCase, every field optional on read)
 
@@ -400,6 +400,11 @@ Additive store API (hex-store, implemented):
   `state::open_data`, the function the app starts with. A new part of the data folder is opened there too. Launchers that 0.4.9 does not know are kept
   under `laterLaunchers` in the library, the settings and a backup. When an adapter learns to find games it used to miss, raise `SCAN_RULES` (`store.rs`,
   `scanRules` in the library): the next scan of each launcher then brings them in without announcing them. A new copy of a hidden game is hidden too.
+  Back to 0.4.x and forward again: that release keeps what it does not know in the library and the settings and never opens the files it has no name
+  for, but writes two files anew without the parts it does not know. `profiles.json` (a profile created, deleted or switched there): the `tag` of the
+  backups, so those made before no longer ask for the PIN of their profile, and the `child` mark, which `family.json` still holds. `launch-options.json`
+  (any launch option changed there): `mods`, so every game starts the plain way until its way is chosen again. And while 0.4.x runs there are no PINs, no
+  child profiles and no lock: it does not know them.
 * `SharedStore = Arc<Mutex<Store>>`; `launch::StoreSink::new(store, on_state, on_changed)` is a ready `LaunchSink` that records sessions and calls back (store lock released first).
 * `LaunchService::with_options(sink, LaunchOptions{dry_run, poll, start_timeout, exit_grace, min_session_secs, ..}, Arc<dyn ProcessSource>)`; `dry_run` executes nothing.
 * `playnite::import_export_file(&mut Store, &Path, &ImportOptions)`: imports the JSON written by `tools\export-playnite.ps1`; `import_playnite(store, path)` accepts
@@ -586,7 +591,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 ## UI, wizard, i18n (current)
 
 - UI is plain ES modules in `crates/hex-app/ui`. `api.js` is the only Tauri touchpoint (falls back to `mock.js` in a plain browser).
-- All strings go through `js/i18n.js` (ru, en; `settings.language` = auto/ru/en, change reloads the page).
+- All strings go through `js/i18n.js` (`settings.language` = auto or a language of `js/langs.js`, change reloads the page). Other languages than ru and en are loaded when used: [languages.md](languages.md).
 - The background art pass starts only when `downloadArt && setupDone`.
 - First run (`!setupDone`) shows three steps of the setup wizard (`views/wizard.js`): welcome, launchers, preparing. The others wait behind one row of the menu ("Finish setup",
   `parts/places.js`, `setupOffer`). "Run the setup again" (Settings > Data and backup) runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
@@ -597,7 +602,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   screenshots, downloads, disk space, notifications), then the settings. A new screen gets a tile there and passes `settings` as the way back; Back lands on `nav-<id>`.
 - Settings (`views/settings.js`): rows are updated in place (switches animate, focus survives live progress).
 - `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
-- `i18n.js` has `i18nGaps()` (both languages must have the same keys) and `setSystemLang()` (system language from `get_environment`).
+- `i18n.js` has `i18nGaps()` (ru and en must have the same keys; `node tools/i18n.mjs` for the other languages) and `setSystemLang()` (system language from `get_environment`).
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size and position are restored otherwise.
 - Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage).
 - `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy it to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.
@@ -760,6 +765,12 @@ Logic and tests: `hex-accounts/src/steamswitch.rs` (loginusers.vdf parse/edit th
 Switch order: ask Steam to exit (`steam.exe -shutdown`, wait up to 45 s; on timeout nothing is changed) -> `.bak` + edit `MostRecent` in loginusers.vdf -> `AutoLoginUser` + `RememberPassword=1` -> start Steam (`-silent` if it ran silent). A failure after the shutdown still restarts Steam. Refused while a Steam game launched by Hex is running.
 Commands: `steam_accounts -> {available, running, active, accounts[{steamId, name, accountName, remembered, active, avatar, games}]}`, `steam_game_owner(id) -> {steamId, name, active, remembered} | null`,
 `steam_switch(steamId, playId?) -> {status: already|switched|login, played}`, `steam_forget(steamId)` (refused while Steam runs and for the active account); event `steam-accounts-changed` (the answer of `steam_accounts`). UI: `ui/js/steam.js` (Settings > Accounts row, "..." menu item, owner line on the game page, "switch and play?" before Play on another account's game). Mock: `ui/mocksteam.js` (`&smock` inside the real app; flags nosteam, steamone, steamlogin, steamfail, steamrun).
+
+### Hex in the Steam library
+`steam_entry_status -> {available, installed, running}`, `steam_entry_set(on) -> the same`; errors `no-steam | no-account | unreadable | busy` and those of the switch. UI: one row in Settings > Window (`ui/js/parts/steamrow.js`), which asks when Steam runs. `available` is false without Steam, without an account that has signed in, for a Steam in Flatpak or Snap (it cannot start a program outside) and where Steam must stay up (Game Mode).
+* **Format** (`hex-accounts/src/steamshortcuts.rs`): `userdata/<account>/config/shortcuts.vdf` is Valve's binary KeyValues (Source SDK 2013). The code finds where each entry lies and cuts or inserts bytes there, so entries of others and unknown fields stay byte for byte; a file with anything it cannot measure is refused. The writer takes any name, program and options: single games could be added with it.
+* **Steps** (`hex-accounts/src/steamentry.rs`): try the edit -> close Steam (the switch's own steps) -> read again, because Steam writes the file when it closes -> pictures into `config/grid` -> copy to `shortcuts.vdf.hex-bak`, new file by rename -> start Steam if it ran. A Steam that was closed stays closed.
+* **Whose is it**: Hex's entry has the launch option `--big-screen`; Hex's pictures (`crates/hex-app/steam`, drawn by `node tools/steam-art.mjs`) carry a text near their start. Undo takes off only those. An entry the user made by hand for the same program is not doubled or changed, it only gets the pictures it does not have. When Hex has moved, its entry gets the new path and keeps its number.
 
 ## Hydra, custom games, monthly stats
 
@@ -1083,7 +1094,7 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 - Order of a run: settings and wishlist, then the replica, then the library. A crash in between repeats, it loses nothing. A settings or wishlist file that was missing or damaged at the start is only filled (`settings_doubtful`, `Wishlist::doubtful`).
 - Pictures the user gave to games: `<chosen folder>/Hex Launcher/Pictures/<sha256>.jpg|png`, written once by whoever has them. Taken in only with the right checksum and after decoding; until then the game keeps its look. One that no file names is deleted after 30 days, and only when every file could be read.
 - A game added by hand elsewhere has the folder `<other-pc>` (`custom::AWAY`): not installed until the user picks its file. Removing such an entry stays local; a file of this PC is never dropped because of another.
-- Runs 8 s after the start, within 40 s of a change here or in the folder, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
+- Runs 8 s after the start, within 40 s of a change here or in the folder, every five minutes, on exit (2 s at most), never while a game runs. While nobody looks at Hex the folder is not asked: only changes made here go out (within a minute), else one run an hour, and one look at the folder as soon as Hex is looked at again. A safety backup is made when it is turned on and at most daily before foreign changes.
 
 | Command | Args | Returns |
 |---|---|---|

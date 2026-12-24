@@ -142,7 +142,7 @@ pub fn main() {
     std::fs::create_dir_all(&dir).unwrap();
     let opt = |n: &str| a.iter().position(|x| x == n).and_then(|i| a.get(i + 1));
     let k: f32 = opt("--scale").map_or(1.0, |v| v.parse().unwrap());
-    let lang = if a.iter().any(|x| x == "--en") { Lang::En } else { Lang::Ru };
+    let lang = a.iter().find_map(|x| Lang::ALL.into_iter().find(|l| x.strip_prefix("--") == Some(l.code()))).unwrap_or(Lang::Ru);
     let (calm, contrast) = (a.iter().any(|x| x == "--calm"), a.iter().any(|x| x == "--contrast"));
     let size = ((1280.0 * k) as u32, (720.0 * k) as u32);
     let mut take = Take { gfx: Gfx::in_memory().unwrap(), size };

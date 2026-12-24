@@ -14,7 +14,7 @@ const cut = (s) => (s.length > MOST ? s.slice(0, s.lastIndexOf(' ', MOST) > 40 ?
 
 /** A voice of this computer for the language; the system's own choice first. Null when there is none. */
 export function pickVoice(voices, language) {
-  const fit = voices.filter((v) => v.localService && String(v.lang).toLowerCase().replace('_', '-').split('-')[0] === language);
+  const fit = voices.filter((v) => v.localService && String(v.lang).toLowerCase().replace('_', '-').split('-')[0] === language.split('-')[0]);
   return fit.find((v) => v.default) || fit[0] || null;
 }
 
@@ -27,7 +27,7 @@ function stateOf(el) {
   if (role === 'switch') return t(a('aria-checked') === 'true' ? 'a11y.on' : 'a11y.off');
   if (a('aria-checked') === 'true' || a('aria-pressed') === 'true' || a('aria-current') === 'true') return t('a11y.chosen');
   if (a('aria-expanded')) return t(a('aria-expanded') === 'true' ? 'a11y.open' : 'a11y.closed');
-  if (role === 'slider' && a('aria-valuenow') != null) return a('aria-valuenow') + ' %';
+  if (role === 'slider' && a('aria-valuenow') != null) return a('aria-valuenow') + '%';
   return '';
 }
 function posOf(el) {

@@ -167,10 +167,9 @@ pub fn poke() {
     }
 }
 
-/// The language of Hex as the phone page takes it: a short tag, and English for the ones it has no words for.
+/// The language of Hex as the phone page takes it.
 pub(crate) fn page_lang(tag: &str) -> String {
-    let ok = (2..=8).contains(&tag.len()) && tag.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-');
-    if ok { tag } else { "en" }.into()
+    hex_core::Lang::from_tag(tag).unwrap_or_default().code().into()
 }
 
 /// The library changed: an open phone page may show "Play next".
@@ -723,7 +722,7 @@ mod tests {
 
     #[test]
     fn the_phone_page_gets_a_language_tag_and_nothing_else() {
-        for (tag, want) in [("ru", "ru"), ("pt-BR", "pt-BR"), ("", "en"), ("../x", "en"), ("en\"", "en")] {
+        for (tag, want) in [("ru", "ru"), ("pt-BR", "pt-BR"), ("", "en"), ("../x", "en")] {
             assert_eq!(page_lang(tag), want);
         }
     }

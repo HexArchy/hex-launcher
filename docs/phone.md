@@ -143,7 +143,7 @@ The page tries again by itself as long as it can be seen: at once, then after 2,
 half a minute that a new code may be needed (the PC got another address). When the phone wakes up or reports another network, the old question is dropped and a new greeting is sent, so a restart of Hex
 in between is not noticed. A note that is being written stays on the screen, in the memory of the page only. A hidden page asks nothing.
 
-The page speaks the language of Hex and remembers it for the moments without a connection; before the first pairing it is the language of the phone.
+The page speaks the language of Hex (all six; the words of the other four are loaded when needed) and remembers it for the moments without a connection; before the first pairing it is the language of the phone.
 
 ## Windows Firewall
 

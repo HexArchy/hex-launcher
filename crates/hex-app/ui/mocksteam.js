@@ -1,7 +1,7 @@
 // Mock of the Steam account switcher (see crates/hex-app/src/steamswitch.rs and hex-accounts/src/steamswitch.rs).
 // Design-time: #...&nosteam (no accounts), #...&steamone (one account), #...&steam2 (two accounts),
 // #...&steamlogin (Steam asks for the password after the restart), #...&steamfail (Steam does not exit in time),
-// #...&steamrun (a Steam game is running, the switch is refused).
+// #...&steamrun (a Steam game is running, the switch is refused), #...&steamoff (Steam is closed: no question before Hex is added to it).
 
 const flag = (f) => location.hash.includes(f);   // read on every call: design-time routes change the hash after load
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +22,8 @@ function avatar(name, i) {
 
 export function makeSteamCommands({ games, find, emit }) {
   let active = 0;                       // index into PEOPLE
+  let inSteam = false;                  // Hex is an entry of the Steam library
+  const entry = () => ({ available: !flag('nosteam') && !flag('deck'), installed: inSteam, running: !flag('steamoff') });
   const gone = new Set();               // removed by steam_forget
   // indexes into PEOPLE that exist now: 1 with &steamone, 2 with &steam2, otherwise all 5
   const alive = () => PEOPLE.map((p, i) => i).filter((i) => !gone.has(i) && i < (flag('steamone') ? 1 : flag('steam2') ? 2 : PEOPLE.length));
@@ -36,6 +38,14 @@ export function makeSteamCommands({ games, find, emit }) {
     })),
   });
   return {
+    steam_entry_status: async () => entry(),
+    steam_entry_set: async ({ on }) => {
+      if (flag('steamrun')) throw 'game-running';
+      await sleep(flag('steamoff') ? 60 : 1200);
+      if (flag('steamfail')) throw 'shutdown-timeout';
+      inSteam = !!on;
+      return entry();
+    },
     steam_accounts: async () => { await sleep(120); return view(); },
     steam_game_owner: async ({ id }) => {
       await sleep(80);
