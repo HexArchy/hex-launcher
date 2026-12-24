@@ -5,7 +5,8 @@
 //   2. the other keyboard layout;   3. a name written by ear in the other alphabet ("стим", "zagruzki");   4. a slip of the fingers.
 // Then the words of the whole sentence are weighed: the rarer a word, the more it says. A row has to answer for most of what was said, and
 // words nobody here knows speak for the name of a game: no row at all is better than an unrelated one. Loaded with the search, not at start.
-import { state, gameById, isChild, searchGames } from './state.js';
+import { state, gameById, isChild } from './state.js';
+import { searchGames } from './libsearch.js';
 import { t, lang } from './i18n.js';
 import { normalize } from './util.js';
 import { swapLayout } from './searchindex.js';

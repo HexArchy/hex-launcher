@@ -9,7 +9,7 @@ const STUBS = {
   './ipc.js': 'const no = async () => ({}); export const onBackendEvent = () => {}; export const imgUrl = () => null; export const api = new Proxy({}, { get: () => no });',
   './parts/filtersheet.js': 'const x = globalThis.hexLib; export const openFilters = (query, meta, apply, spec) => { x.sheet = { query, apply, spec }; }; export const updateFiltersMeta = () => {}; export const refreshSheet = () => {};',
 };
-registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && /\/js\/(libfilter|state)\.js$/.test(ctx.parentURL) ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
+registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && /\/js\/(libfilter|libdata|state)\.js$/.test(ctx.parentURL) ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
 const { state, set, NO_FILTER } = await import('../../crates/hex-app/ui/js/state.js');
 const { openLibraryFilters, filterCount, filterSummary, openedCollection, currentRules, resetLibraryFilters } = await import('../../crates/hex-app/ui/js/libfilter.js');
 
