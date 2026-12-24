@@ -277,8 +277,11 @@ pub struct RegionPrice {
 pub enum PageAsk {
     /// Everything in one answer, the other regions too: for a page that does not ask for them by itself.
     Whole,
-    /// Without the other regions: five calls to Steam fewer, see `ShopService::regions`.
+    /// Without the other regions: five calls to Steam fewer, see `ShopService::regions`. A shop that takes too long is named in
+    /// `StorePage::pending` and announced when it has answered.
     Short,
+    /// What is on the disk, at once: no request, and nothing is written down.
+    Disk,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -318,6 +321,9 @@ pub struct StorePage {
     pub inflated: bool,
     pub history_currency: Option<String>,
     pub target: Option<Money>,
+    /// Shops (`steam`, `gog`, `epic`, `plati`) whose answer is not in this page yet: `best` may still change.
+    #[serde(default)]
+    pub pending: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

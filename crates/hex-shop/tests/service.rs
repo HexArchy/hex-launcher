@@ -97,15 +97,16 @@ fn other_regions_are_a_question_of_their_own() {
     let _ = std::fs::remove_dir_all(d);
 }
 
-/// `FakeHttp` whose cbr.ru answers only when it is let.
-struct SlowRates {
+/// `FakeHttp` with a host that answers only when it is let.
+struct Gated {
     inner: Arc<FakeHttp>,
+    host: &'static str,
     gate: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 
-impl hex_shop::net::Http for SlowRates {
+impl hex_shop::net::Http for Gated {
     fn get(&self, url: &str) -> Result<Vec<u8>, hex_shop::net::NetError> {
-        if url.contains("cbr.ru") {
+        if url.contains(self.host) {
             let _ = self.gate.lock().unwrap().recv_timeout(std::time::Duration::from_secs(30));
         }
         self.inner.get(url)
@@ -119,7 +120,7 @@ fn slow_exchange_rates_hold_nobody_up() {
     let d = std::env::temp_dir().join(format!("hex-shop-it-rates-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     let inner = net();
-    let s = ShopService::with_http(&Paths::new(&d), Arc::new(SlowRates { inner: inner.clone(), gate: gate.into() }));
+    let s = ShopService::with_http(&Paths::new(&d), Arc::new(Gated { inner: inner.clone(), host: "cbr.ru", gate: gate.into() }));
     let day = parse_iso("2026-12-12T12:00:00Z").unwrap();
     s.set_fixed_now(day);
     let (tell, late) = std::sync::mpsc::channel();
@@ -143,6 +144,71 @@ fn slow_exchange_rates_hold_nobody_up() {
     go.send(()).unwrap();
     assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
     assert_eq!(s.rates().unwrap().date, "15.12.2026");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// Everything below the shop's folder, with what is in it.
+fn files(d: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(d).unwrap().flatten() {
+        if e.path().is_dir() {
+            out.extend(files(&e.path()));
+        } else {
+            out.push((e.path(), std::fs::read(e.path()).unwrap()));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn a_page_from_the_disk_asks_nobody_and_writes_nothing() {
+    let http = net();
+    let (s, d) = svc("disk", http.clone());
+    s.set_settings(ShopSettings { region: "RU".into(), ..Default::default() }).unwrap();
+    let disk = || s.game_page_as(PageAsk::Disk, "steam:1245620", Some("Elden Ring"), "ru", &nothing()).unwrap();
+    // never seen: the title of the tile, and every shop still to come
+    let before = files(&d);
+    let p = disk();
+    assert_eq!((p.title.as_str(), p.steam.is_none(), p.best.is_none(), p.info.is_none()), ("Elden Ring", true, true, true));
+    assert_eq!(p.pending, ["steam", "gog", "plati"]);
+    assert_eq!((http.count(), files(&d)), (0, before));
+    // seen: the same page as the full answer, but for the other regions
+    s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    let full = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(full.pending.is_empty() && full.best.is_some());
+    let (calls, before) = (http.count(), files(&d));
+    assert_eq!(disk(), full);
+    // days later the price is still there and says that it is old
+    s.set_fixed_now(parse_iso("2026-12-20T12:00:00Z").unwrap());
+    let p = disk();
+    assert!(p.steam.as_ref().unwrap().price.stale && p.best.as_ref().unwrap().price.stale && p.pending.is_empty());
+    assert_eq!((http.count(), files(&d)), (calls, before), "no question, no \"recently viewed\", no point in the price history");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_slow_shop_does_not_hold_the_page_up() {
+    use std::time::{Duration, Instant};
+    let (go, gate) = std::sync::mpsc::channel();
+    let d = std::env::temp_dir().join(format!("hex-shop-it-slowshop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let s = ShopService::with_http(&Paths::new(&d), Arc::new(Gated { inner: net(), host: "plati.market", gate: gate.into() }));
+    s.set_fixed_now(parse_iso("2026-12-12T12:00:00Z").unwrap());
+    let (tell, late) = std::sync::mpsc::channel();
+    s.on_late_news(move |n| _ = tell.send(n));
+    s.rates();
+    assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
+    let t0 = Instant::now();
+    let p = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(t0.elapsed() >= Duration::from_millis(2900) && t0.elapsed() < Duration::from_secs(20), "{:?}", t0.elapsed());
+    assert_eq!(p.pending, ["plati"]);
+    assert_eq!(p.best.as_ref().map(|o| o.provider), Some(Provider::Steam), "the best so far");
+    go.send(()).unwrap();
+    assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Page("steam:1245620".into())));
+    let p = s.game_page_as(PageAsk::Disk, "steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(p.pending.is_empty());
+    assert_eq!(p.best.as_ref().map(|o| o.provider), Some(Provider::Plati));
     let _ = std::fs::remove_dir_all(d);
 }
 

@@ -100,6 +100,9 @@ fn main() {
     let _ = s.game_page_as(PageAsk::Short, KEY, None, "ru", &owned).unwrap();
     h.tell("page, cold");
     h.restart();
+    let _ = s.game_page_as(PageAsk::Disk, KEY, None, "ru", &owned).unwrap();
+    h.tell("the same from the disk");
+    h.restart();
     let _ = s.regions(KEY).unwrap();
     h.tell("the row of other regions, cold");
     h.restart();

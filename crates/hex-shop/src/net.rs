@@ -3,6 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::io::Read;
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -318,6 +319,14 @@ impl Http for FakeHttp {
         }
         let routes = self.routes.lock().unwrap();
         routes.iter().find(|(n, _)| url.contains(n.as_str())).map(|(_, b)| b.clone()).ok_or(NetError::NotFound)
+    }
+}
+
+/// The next thing sent, waiting until `until` at most (without one: for as long as somebody can still send).
+pub(crate) fn next_by<T>(rx: &Receiver<T>, until: Option<Instant>) -> Option<T> {
+    match until {
+        Some(t) => rx.recv_timeout(t.saturating_duration_since(Instant::now())).ok(),
+        None => rx.recv().ok(),
     }
 }
 

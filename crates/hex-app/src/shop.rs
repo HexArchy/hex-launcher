@@ -23,6 +23,9 @@ const FOCUS_MIN_AGE_SECS: i64 = 2 * 60;
 #[derive(Serialize, Clone)]
 struct Changed {
     what: &'static str,
+    /// Of the store page it is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
 }
 
 pub(crate) fn shop(app: &AppHandle) -> Arc<hex_shop::ShopService> {
@@ -58,7 +61,7 @@ fn steam_id(app: &AppHandle) -> Option<String> {
 }
 
 fn emit_changed(app: &AppHandle, what: &'static str) {
-    let _ = app.emit("shop-changed", Changed { what });
+    let _ = app.emit("shop-changed", Changed { what, key: None });
 }
 
 fn emit_badge(app: &AppHandle) {
@@ -143,7 +146,8 @@ pub async fn shop_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreIte
 fn page_ask(cached: Option<bool>) -> PageAsk {
     match cached {
         None => PageAsk::Whole,
-        Some(_) => PageAsk::Short,
+        Some(false) => PageAsk::Short,
+        Some(true) => PageAsk::Disk,
     }
 }
 
@@ -366,6 +370,7 @@ pub fn start_background(app: &AppHandle) {
     let a = app.clone();
     shop(app).on_late_news(move |news| match news {
         LateNews::Rates => emit_changed(&a, "rates"),
+        LateNews::Page(key) => _ = a.emit("shop-changed", Changed { what: "page", key: Some(key) }),
     });
     let app = app.clone();
     std::thread::spawn(move || {
