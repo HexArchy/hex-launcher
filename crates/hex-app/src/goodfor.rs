@@ -1,0 +1,122 @@
+//! "Good for" in the library filter: controller, several people at one screen, playing together online, the player's language. Read from
+//! the same cached `appdetails` answers as the genres ([`crate::details`]), never from the network. What an answer does not say stays
+//! unknown and is never taken for a no.
+
+use serde::Serialize;
+use serde_json::Value;
+use tauri::AppHandle;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct GoodFor {
+    /// Can be played with a controller from start to end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pad: Option<bool>,
+    /// Several people at one screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sofa: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub online: Option<bool>,
+    /// Texts or voices in the language the answer was asked in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<bool>,
+}
+
+/// Steam's own marks. Split screen: together, against each other, in general.
+const SOFA: [u64; 3] = [24, 37, 39];
+/// Online against each other, online together, MMO.
+const ONLINE: [u64; 3] = [36, 38, 20];
+const LAN: [u64; 2] = [47, 48];
+/// "Multi-player" and "Co-op" without saying how: older pages have only these.
+const SOMEHOW: [u64; 2] = [1, 9];
+const FULL_PAD: u64 = 28;
+
+/// `data` of an `appdetails` answer in `lang` (Steam's name of it).
+pub fn read(data: &Value, lang: &str) -> GoodFor {
+    let ids: Vec<u64> = data.get("categories").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("id")?.as_u64()).collect();
+    let has = |of: &[u64]| ids.iter().any(|i| of.contains(i));
+    let known = |yes: bool| (!ids.is_empty()).then_some(yes);
+    let full = data.get("controller_support").and_then(Value::as_str) == Some("full");
+    GoodFor {
+        pad: if full { Some(true) } else { known(has(&[FULL_PAD])) },
+        sofa: known(has(&SOFA)),
+        online: known(has(&ONLINE) || has(&SOMEHOW) && !has(&SOFA) && !has(&LAN)),
+        lang: data.get("supported_languages").and_then(Value::as_str).and_then(|html| speaks(html, lang)),
+    }
+}
+
+/// How a language calls itself. Steam lists the languages in the one it is asked in; another kind of it (Latin America) counts.
+fn own_name(lang: &str) -> Option<&'static str> {
+    Some(match lang {
+        "english" => "english",
+        "russian" => "русский",
+        "german" => "deutsch",
+        "french" => "français",
+        "spanish" => "español",
+        "brazilian" => "português",
+        _ => return None,
+    })
+}
+
+/// `английский<strong>*</strong>, русский<br><strong>*</strong>озвучивание доступно на этих языках`: the list ends at the line break.
+fn speaks(html: &str, lang: &str) -> Option<bool> {
+    let list = html.split("<br").next()?.trim().to_lowercase();
+    (!list.is_empty()).then_some(list.contains(own_name(lang)?))
+}
+
+/// Per game of the library, from the disk cache only. A game nothing is known about is absent.
+#[tauri::command]
+pub async fn library_good_for(app: AppHandle, lang: String) -> Result<std::collections::BTreeMap<String, GoodFor>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::details::good_for_by_id(&app, &lang)).await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn cats(ids: &[u64]) -> Value {
+        json!({ "categories": ids.iter().map(|i| json!({ "id": i })).collect::<Vec<_>>() })
+    }
+    fn of(ids: &[u64]) -> (Option<bool>, Option<bool>, Option<bool>) {
+        let g = read(&cats(ids), "english");
+        (g.pad, g.sofa, g.online)
+    }
+
+    #[test]
+    fn marks_of_steam() {
+        let (yes, no) = (Some(true), Some(false));
+        assert_eq!(of(&[2, 28]), (yes, no, no));
+        assert_eq!(of(&[2, 18]), (no, no, no), "partial support needs a keyboard somewhere");
+        assert_eq!(of(&[1, 9, 24, 39]), (no, yes, no), "one screen only");
+        assert_eq!(of(&[1, 38, 39]), (no, yes, yes));
+        assert_eq!((of(&[1]).2, of(&[9]).2, of(&[1, 48]).2), (yes, yes, no));
+    }
+
+    #[test]
+    fn what_a_page_does_not_say_is_unknown() {
+        assert_eq!(read(&json!({}), "russian"), GoodFor::default());
+        assert_eq!(of(&[]), (None, None, None));
+        assert_eq!(read(&json!({ "controller_support": "full" }), "x"), GoodFor { pad: Some(true), ..GoodFor::default() });
+        assert_eq!(serde_json::to_value(GoodFor { sofa: Some(false), ..GoodFor::default() }).unwrap(), json!({ "sofa": false }));
+    }
+
+    /// The lists as Steam writes them in each language, shortened.
+    #[test]
+    fn my_language_is_found_in_the_list_of_that_language() {
+        let end = "<br><strong>*</strong>";
+        for (lang, list, foot) in [
+            ("english", "English<strong>*</strong>, French", "languages with full audio support"),
+            ("russian", "английский<strong>*</strong>, испанский — Испания, русский", "озвучивание доступно на этих языках"),
+            ("german", "Englisch<strong>*</strong>, Deutsch", "Sprachen mit voller Audiounterstützung"),
+            ("french", "Anglais, Français", "Langues avec support audio complet"),
+            ("spanish", "Inglés, Español (Latinoamérica)", "idiomas con localización de audio"),
+            ("brazilian", "Inglês, Português (Brasil)", "idiomas com suporte total de áudio"),
+        ] {
+            let ask = |list: &str| read(&json!({ "supported_languages": format!("{list}{end}{foot}") }), lang).lang;
+            assert_eq!(ask(list), Some(true), "{lang}");
+            assert_eq!(ask(list.split(',').next().unwrap()), Some(lang == "english"), "{lang}: English only");
+        }
+        assert_eq!(speaks("", "english"), None);
+        assert_eq!(speaks("English<br>русский", "russian"), Some(false), "the note below is not the list");
+    }
+}

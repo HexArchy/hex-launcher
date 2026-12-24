@@ -7,7 +7,7 @@ export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environm
   'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours',
   'stage_end', 'ui_log', 'screen_reader', 'speak_aloud', 'family_more', 'family_ask', 'family_ask_end', 'family_allow', 'family_lock', 'get_library', 'refresh', 'play', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count',
   'stage_begin', 'stage_handoff', 'stage_show', 'prompts_view', 'prompt_show', 'prompt_dismiss', 'update_view', 'update_answer', 'set_favorite', 'set_hidden', 'set_status', 'set_play_next', 'set_rating', 'game_note',
-  'set_game_note', 'game_copies', 'create_collection', 'delete_collection', 'set_in_collection', 'save_smart_collection', 'delete_smart_collection', 'update_games', 'undo_update_games', 'library_genres',
+  'set_game_note', 'game_copies', 'create_collection', 'delete_collection', 'set_in_collection', 'save_smart_collection', 'delete_smart_collection', 'update_games', 'undo_update_games', 'library_genres', 'library_good_for',
   'library_platforms', 'warm_genres', 'get_game_details', 'get_trophies', 'get_stats', 'play_history', 'game_sessions', 'game_updated_since', 'year_review', 'suggest_games', 'suggest_refuse', 'suggest_reset', 'set_settings', 'notes_list',
   'notes_read', 'notes_clear', 'get_data_notices', 'enter_big_screen_cmd', 'pad_mouse_view',
   'media_list', 'media_game', 'media_seen', 'media_favourite', 'media_poster'];

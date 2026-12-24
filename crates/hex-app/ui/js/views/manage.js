@@ -10,6 +10,7 @@ import { openMenu } from '../parts/menu.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { screenLine } from '../gamescreen.js';
+import { createProtonRow } from '../parts/protonrow.js';
 import { openGameScreen } from './gamescreen.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
 import { verifyGame, uninstallGame, canManage, canUninstall, isHexItch, hasLauncherApp, openLauncher, openFolder } from '../actions.js';
@@ -39,6 +40,7 @@ export function mountManage(root) {
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
   let cinfo = null;                                        // custom game: its file (null until loaded)
   let mods = null;   // what the game has of mods, for its row
+  const proton = createProtonRow({ el: () => rl.el('proton'), rerender: () => render(), shown: (id) => state.overlay === 'manage' && state.manageId === id });
   let screen = null;   // what is set for the time it runs, for its row
   let panels = [], panelsFor = null;   // addon panels and metadata for the game on the screen (docs/addons.md, UI kit)
 
@@ -77,6 +79,8 @@ export function mountManage(root) {
   }
   function loadLate(g) {
     mods = screen = null;
+    proton.clear();
+    if (g.source === 'steam' && !g.addon && isReady(g)) proton.load(g.id);
     late(g, api.modsInfo, (r) => modsLine(r) && (mods = r));
     late(g, api.displayInfo, (r) => (screen = screenLine(r)));
   }
@@ -119,6 +123,7 @@ export function mountManage(root) {
         rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
           on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
       }
+      rows.push(...proton.rows());
       if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
     } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
     else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
@@ -139,7 +144,7 @@ export function mountManage(root) {
     if (isReady(g) && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
       head('launch', t('mg.launch'));
       if (own(g)) rows.push(...launchRows(g));   // only its arguments: not worth a page
-      else rows.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t('mg.optsHint'), value: info && (info.args || info.exe || info.skipLauncher) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
+      else rows.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t('mg.optsHint'), value: proton.own || (info && (info.args || info.exe || info.skipLauncher)) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
     }
     const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
     if (screen) {

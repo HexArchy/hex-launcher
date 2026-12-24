@@ -210,7 +210,7 @@ export function mountLibrary(root) {
   function catchUp() { if (stale) { const top = staleTop; stale = staleTop = false; rebuild(top); } }
   subscribe((keys) => {
     const view = keys.has('segment') || keys.has('sort') || keys.has('launcher') || keys.has('libFilter');
-    if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours')) && filterNeedsData())) {
+    if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours') || keys.has('goodFor')) && filterNeedsData())) {
       paintHead(); stale = true; staleTop ||= view;
       if (state.screen === 'library') catchUp();
     }

@@ -127,6 +127,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `library_genres` | `{lang}` | `{[gameId]: {id, name}[]}` from the disk cache only |
 | `library_platforms` | `{lang}` | `{[gameId]: {windows, mac, linux, wine?}}` from the disk cache only |
 | `warm_genres` | `{lang}` | `bool`; fetches missing genres slowly in the background, then `genres-updated` |
+| `library_good_for` | `{lang}` | `{gameId: {pad?, sofa?, online?, lang?}}`: played with a controller to the end, several people at one screen, together online, texts or voices in `lang`. From the same cached pages as the genres, no request; a field that is missing is unknown |
 | `quit_game` | `{id, force}` | number of windows or processes reached. `false` asks the windows to close, `true` ends the processes inside the install folder, never launchers or anti-cheat |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
@@ -141,6 +142,9 @@ Library, game page and system commands without a section of their own (the rest 
 | `get_friends` | `{id}` | `{total, online, playing[{name, game, sameGame, avatar}]}` or `null` |
 | `get_extras_settings` / `set_extras_settings` | none / `{enabled?, key?, profile?, hltb?}` | `{enabled, hasKey, profile, hltb}`; the key itself is never returned |
 | `get_launch_options` | `{id}` | `{args, exe, exes[], argsDirect, canVerify, canUninstall, manageOpensPage, ownUninstaller, skipArg, skipLauncher}` |
+| `proton_info` | `{id}` | `{tools: [{name, label}], current, canSet, running}`; `null` where Steam does not play the game through Proton (always outside Linux) |
+| `proton_set` | `{id, tool, anyway}` | `{info, saved}`; `tool: null` = as Steam decides. Errors `saves` (nothing changed, `anyway` goes on without a copy), `gone`, `unreadable`, `dry-run`, `busy` and those of the account switch |
+| `proton_open` | `{id}` | the game's properties in Steam |
 | `set_launch_options` | `{id, args, exe: string\|null, skip?}` | `null` |
 | `game_verify` / `game_uninstall` | `{id}` | `null`: the store's launcher is asked and does it. Only an itch.io game Hex installed is deleted by Hex (butler) |
 | `open_external` | `{url}` | `null`; https on a Steam host only |
@@ -182,7 +186,7 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_catalog_meta` | `{lang}` | `{genres, tags, currency, priceSteps, offline}` |
 | `shop_catalog_extra` | `{source: "gog"\|"epic"}` | `CatalogItem[]` |
 | `shop_related` | `{key, lang}` | `{dlc, demo, similar, byDeveloper, developer, offline}` |
-| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, newer, via: "crossover"\|"proton"\|null, tier, deck, wont, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere. `newer`: parts from after the tables ([will-it-run.md](will-it-run.md)); `wont`: a real obstacle, the install dialog repeats the sentence |
+| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, newer, via: "crossover"\|"proton"\|null, tier, deck, wont, antiCheat: "all"\|"online"\|null, antiCheatAt, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere. `newer`: parts from after the tables ([will-it-run.md](will-it-run.md)); `wont`: a real obstacle, the install dialog repeats the sentence |
 | `shop_wont_run` | `{lang}` | keys of the wished games with a real obstacle, from pages kept on disk; missing pages are fetched one in 15 s and show the next time |
 | `shop_ignore` | `{key, on}` | `null` |
 | `shop_wishlist_target` | `{key, minor: number\|null}` | the target price as `Money` or `null` |
@@ -352,6 +356,7 @@ A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`
 | `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
 | `installed`, `favorite` | boolean |
 | `rating` | `{min?, max?}` of 1 to 5 (a game without a rating never matches) or `{none: true}` |
+| `goodFor` | `pad`, `sofa`, `online` or `lang` (`library_good_for`); a game nothing is known about does not match, and the filter sheet says how many those are |
 | `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
 | `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
 
@@ -785,6 +790,13 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
 * **Format** (`hex-accounts/src/steamshortcuts.rs`): `userdata/<account>/config/shortcuts.vdf` is Valve's binary KeyValues (Source SDK 2013). The code finds where each entry lies and cuts or inserts bytes there, so entries of others and unknown fields stay byte for byte; a file with anything it cannot measure is refused. The writer takes any name, program and options: single games could be added with it.
 * **Steps** (`hex-accounts/src/steamentry.rs`): try the edit -> close Steam (the switch's own steps) -> read again, because Steam writes the file when it closes -> pictures into `config/grid` -> copy to `shortcuts.vdf.hex-bak`, new file by rename -> start Steam if it ran. A Steam that was closed stays closed.
 * **Whose is it**: Hex's entry has the launch option `--big-screen`; Hex's pictures (`crates/hex-app/steam`, drawn by `node tools/steam-art.mjs`) carry a text near their start. Undo takes off only those. An entry the user made by hand for the same program is not doubled or changed, it only gets the pictures it does not have. When Hex has moved, its entry gets the new path and keeps its number.
+
+### Proton version of one game (Linux)
+One row among the launch options of a game (`ui/js/parts/protonrow.js`), for installed games of Steam that Steam plays in their Windows version: it was told to, has a `compatdata` folder for them, or there is no Linux version. The choice is Steam's own setting, so nothing is stored in Hex.
+* **Format** (`hex-platform/src/steam/compat.rs`): `CompatToolMapping` in `config/config.vdf`, a block per app number; no block = Steam decides (`0` is Steam's choice for all games and stays alone). The file also holds a sign-in, so only the one block is cut or inserted, every other byte stays, and the edit is read again before it counts. A file the code cannot follow is refused.
+* **Versions**: Valve's from the app facts of `891390` in `appinfo.vdf` when they are installed, others from `compatibilitytools.d`. Names are never guessed: without those facts Valve's versions are missing from the list. Nothing is downloaded.
+* **Steps** (`hex-app/src/proton.rs`, `hex-accounts/src/steamcompat.rs`): copy the saves (`saves`) -> try the edit -> close Steam -> read again -> `config.vdf.hex-bak`, new file by rename with the same permissions -> start Steam if it ran. Refused while a game runs. Where Steam must stay up (Game Mode) the row only shows the choice and opens the game's properties in Steam.
+* Mock: `ui/mockgoodfor.js` (`&ptn`, `ptnhost`, `ptnnone`, `ptnfail`, `ptngone`).
 
 ## Hydra, custom games, monthly stats
 

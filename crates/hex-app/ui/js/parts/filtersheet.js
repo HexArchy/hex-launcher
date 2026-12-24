@@ -16,7 +16,7 @@ let draft = null, meta = null, onApply = null, start = null;
 let view = 'main';           // main | tags | all (every tag, filtered by typing)
 let rows = [], f = 0;        // main view rows, focused row
 let tagCells = [], tf = 0, tcol = 0;   // tag picker cells, focused cell, remembered column
-let custom = null;           // another screen's sheet: { title, rows(draft, helpers), defaults(), hint, show | showText(draft): the main button }
+let custom = null;           // another screen's sheet: { title, rows(draft, helpers), defaults(), hint, hintText(draft)?, show | showText(draft): the main button }
 const COLS = 3;
 
 export const isSheetOpen = () => open;
@@ -91,7 +91,7 @@ function drawMain() {
     r.node = node;
     (r.kind === 'buttons' ? foot : list).append(node);
   });
-  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, custom ? h('p', { class: 'fs-hint' }, custom.hint) : null, foot));
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, custom ? h('p', { class: 'fs-hint', dataset: { id: 'hint' } }, custom.hint) : null, foot));
   refresh();
 }
 
@@ -101,6 +101,7 @@ function refresh() {
     if (r.kind === 'toggle') { r.val.classList.toggle('on', !!r.on()); r.node.setAttribute('role', 'switch'); r.node.setAttribute('aria-checked', String(!!r.on())); }
     if (r.kind === 'toggle') r.node.classList.toggle('is-on', !!r.on());
   });
+  if (custom && custom.hintText) el.querySelector('.fs-hint[data-id=hint]').textContent = custom.hintText(draft);
   if (custom && custom.showText) rows.find((r) => r.kind === 'buttons').btns[1].textContent = custom.showText(draft);
   paintMain();
 }
@@ -290,6 +291,9 @@ export function updateFiltersMeta(metaData) {
   if (view === 'main') { const keep = f; drawMain(); f = keep; paintMain(); }
   else if (view === 'tags' && !tagCells.some((c) => c.kind === 'tag')) drawTags();   // the picker was open empty: fill it in
 }
+
+/** Counts and lines again, when what they depend on arrived after the sheet was opened. */
+export function refreshSheet(spec) { if (open && spec && custom === spec && view === 'main') refresh(); }
 
 export function closeFilters() { close(false); }
 

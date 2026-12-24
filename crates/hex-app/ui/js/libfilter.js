@@ -1,13 +1,13 @@
 // Library filters: genre (from Steam appdetails that are already cached), play status, collection, title text.
 // One sheet (parts/filtersheet.js with a custom spec), one short summary on the screen, one reset. No DOM here except the sheet spec.
 import { api } from './ipc.js';
-import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames, isChild, knownSystems } from './state.js';
+import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames, isChild, knownSystems, ruleCtx } from './state.js';
 import { sourceShort } from './util.js';
 import { steamLang as storeLang, t, plural, quoted } from './i18n.js';
 import { toast } from './parts/toast.js';
-import { openFilters, closeFilters, updateFiltersMeta } from './parts/filtersheet.js';
+import { openFilters, closeFilters, updateFiltersMeta, refreshSheet } from './parts/filtersheet.js';
 import { askText } from './parts/ask.js';
-import { rulesOf, needsData } from './rules.js';
+import { rulesOf, needsData, matcher, GOOD_FOR } from './rules.js';
 
 
 /** Same games with the same genre ids (cheap: no serialising of the whole map). */
@@ -36,6 +36,7 @@ export async function loadGenres({ warm = false } = {}) {
     }
     if (Object.keys(patch).length) set(patch);
   } catch (e) { console.error(e); }
+  loadGoodFor();
   if (warm) api.warmGenres(storeLang()).catch(() => {});
   loadHours(warm && (filterNeedsData() || homeNeedsData()));
 }
@@ -51,6 +52,26 @@ export async function loadHours(warm = false) {
     const same = JSON.stringify(r.hours) === JSON.stringify(state.hours);
     set({ hltbOn: r.enabled, ...(same ? {} : { hours: r.hours, ...(homeNeedsData() ? { libVer: state.libVer + 1 } : {}) }) });
   } catch (e) { console.error(e); }
+}
+
+let goodAsked = false;   // the sheet was opened: its count needs them
+const goodWanted = () => goodAsked || state.libFilter.goodFor != null || state.smart.some((x) => x.rules.goodFor != null);
+/** What the games are good for, from the same data on disk as the genres. Read only once something needs it. */
+export async function loadGoodFor(ask = false) {
+  goodAsked ||= ask;
+  if (!goodWanted()) return;
+  try {
+    const r = await api.libraryGoodFor(storeLang());
+    if (JSON.stringify(r) === JSON.stringify(state.goodFor)) return;
+    set({ goodFor: r, ...(state.smart.some((x) => x.rules.goodFor != null) ? { libVer: state.libVer + 1 } : {}) });
+    refreshSheet(sheet);
+  } catch (e) { console.error(e); }
+}
+let sheet = null;   // the sheet of this file that was opened last
+/** The line under the rows: how many of `list` could be meant as well, but nothing is known about them. */
+function unknownText(list, key) {
+  const n = key == null ? 0 : list.filter((g) => (state.goodFor[g.id] || {})[key] === undefined).length;
+  return n ? t('lf.goodUnknown', { n }) : null;
 }
 
 export function setFilter(patch) { set({ libFilter: { ...state.libFilter, ...patch }, libFocusId: null }); }
@@ -84,6 +105,7 @@ function parts(r) {
   if (r.source) out.push(sourceShort(r.source));
   if (r.system) out.push(r.system);
   if (r.genre != null) out.push(genreName(r.genre));
+  if (r.goodFor) out.push(t('lf.good.' + r.goodFor));
   if (r.status) out.push(statusLabel(r.status));
   if (r.rating) out.push(ratingText(r.rating));
   if (r.collection) out.push(r.collection);
@@ -110,7 +132,7 @@ const SIZES = [{ max: 10 }, { min: 10, max: 50 }, { min: 50 }, { min: 100 }];
 const options = (list, cur) => [null, ...list, ...(cur != null && !list.some((x) => JSON.stringify(x) === JSON.stringify(cur)) ? [cur] : [])];
 
 let wide = false;   // the rare filters are shown
-const RARE = ['rating', 'timeToBeat', 'played', 'size', 'text'];
+const RARE = ['goodFor', 'rating', 'timeToBeat', 'played', 'size', 'text'];
 
 /** The rows of the library's sheet, the rare ones behind one row until they are asked for or in use. `edit`: the conditions of a smart collection instead of the library's own filter. */
 function sheetRows(draft, choice, edit) {
@@ -128,6 +150,7 @@ function sheetRows(draft, choice, edit) {
       (v) => { draft.collection = (v && v.name) || null; draft.smart = (v && v.smart) || null; }, (v) => (!v ? t('lf.anyF') : v.name || (smartById(v.smart) || {}).name || ''))]),
     ...(edit ? [{ id: 'favorite', label: t('lf.favOnly'), kind: 'toggle', value: () => '', on: () => draft.favorite === true, flip: () => { draft.favorite = draft.favorite ? null : true; } }] : []),
     ...(wide || RARE.some((k) => draft[k] && (k !== 'text' || draft.text.trim())) ? [
+      row('goodFor', 'lf.good', GOOD_FOR, (v) => t('lf.good.' + v)),
       row('rating', 'lf.rating', RATED, ratingText, 'lf.anyF'),
       ...(state.hltbOn || draft.timeToBeat || Object.keys(state.hours).length ? [row('timeToBeat', 'lf.ttb', HOURS, (v) => rangeText(v, 'r.hours'), 'lf.anyN')] : []),
       row('played', 'lf.played', PLAYED, playedText),
@@ -141,6 +164,7 @@ function sheetRows(draft, choice, edit) {
 const spec = {
   get title() { return t('lf.title'); },
   get hint() { return t('lf.hint'); },
+  hintText: ({ launcher, ...f }) => unknownText(f.goodFor ? libraryGames({ ...NO_FILTER(), ...f, goodFor: null }, launcher) : [], f.goodFor) || t('lf.hint'),
   defaults: () => ({ ...NO_FILTER(), launcher: null }),
   showText: ({ launcher, ...f }) => { const n = libraryGames({ ...NO_FILTER(), ...f }, launcher).length; return n ? t('sheet.showN', { n: `${n} ${plural('u.gameSee', n)}` }) : t('sheet.showNone'); },
   rows: (draft, { choice }) => [...sheetRows(draft, choice, false),
@@ -158,11 +182,14 @@ function applyFilter(q) {
   set({ libFilter: { ...NO_FILTER(), ...f }, launcher: launcher || null, libFocusId: null });
   persistView();
   if (f.timeToBeat) loadHours(true);
+  if (f.goodFor) loadGoodFor();
 }
 
 /** The one filters sheet of the library. Applies when it closes. */
 export function openLibraryFilters() {
   wide = false;
+  sheet = spec;
+  loadGoodFor(true);
   loadGenres({ warm: true });
   openFilters({ ...state.libFilter, launcher: state.launcher }, null, applyFilter, spec);
 }
@@ -171,6 +198,9 @@ export function openLibraryFilters() {
 export function editRules(name, known, partly, done) {
   wide = false;
   const { source, ...f } = known, none = () => ({ ...NO_FILTER(), launcher: null, installed: null, favorite: null });
-  openFilters({ ...none(), ...f, launcher: source || null }, null, ({ launcher, ...q }) => done({ ...q, source: launcher }),
-    { title: name, hint: t(partly ? 'sc.partly' : 'sc.hint'), show: t('lo.save'), defaults: none, rows: (draft, { choice }) => sheetRows(draft, choice, true) });
+  const hint = t(partly ? 'sc.partly' : 'sc.hint');
+  const hintText = ({ launcher, ...q }) => (q.goodFor ? unknownText(state.games.filter((g) => !g.hidden).filter(matcher(rulesOf({ ...q, source: launcher, goodFor: null }), ruleCtx())), q.goodFor) : null) || hint;
+  sheet = { title: name, hint, hintText, show: t('lo.save'), defaults: none, rows: (draft, { choice }) => sheetRows(draft, choice, true) };
+  loadGoodFor(true);
+  openFilters({ ...none(), ...f, launcher: source || null }, null, ({ launcher, ...q }) => done({ ...q, source: launcher }), sheet);
 }
