@@ -1400,7 +1400,7 @@ export const texts = {
   'set.x.ach': 'Досягнення й друзі Steam',
   'set.x.achHint': 'Працює й із закритим профілем, якщо ви ввійшли в Steam',
   'set.x.profile': 'Профіль Steam',
-  'set.x.profileHint': 'Посилання або ID. Порожньо: запис Steam на цьому ПК',
+  'set.x.profileHint': 'Посилання або ID. Порожньо: ваш Steam на цьому ПК',
   'set.x.profileAsk': 'Профіль Steam',
   'set.x.profileAskHint': 'Посилання на зразок steamcommunity.com/id/ім\'я або довгий ID',
   'set.x.profilePh': 'steamcommunity.com/id/...',
