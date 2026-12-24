@@ -20,7 +20,7 @@ export const ru = {
   'fam.add.kid': 'Добавить детский профиль…', 'fam.add.kidHint': 'Родительский контроль: какие игры видны, сколько времени и до какого часа',
   'upd.check': 'Проверить обновления', 'upd.checking': 'Проверяем…', 'upd.to': 'Обновить до {v}', 'upd.is.newest': 'самая новая версия', 'upd.is.offline': 'нет сети',
   'upd.is.failed': 'проверить не получилось', 'upd.afterGame': 'Спросим, когда закончится игра', 'upd.none': 'эта сборка не обновляется сама',
-  'ed.move': 'Сдвинуть углы', 'search.inSettings': 'В настройках',
+  'ed.move': 'Сдвинуть углы', 'search.inSettings': 'Настройки и действия',
 };
 export const en = {
   'set.cat.links': 'Connections and add-ons',
@@ -43,5 +43,5 @@ export const en = {
   'fam.add.kid': 'Add a child profile…', 'fam.add.kidHint': 'Parental controls: which games are shown, how long and until what hour',
   'upd.check': 'Check for updates', 'upd.checking': 'Checking…', 'upd.to': 'Update to {v}', 'upd.is.newest': 'the newest version', 'upd.is.offline': 'no network',
   'upd.is.failed': 'the check did not work', 'upd.afterGame': 'Hex asks when the game has ended', 'upd.none': 'this build does not update itself',
-  'ed.move': 'Move the corners', 'search.inSettings': 'In settings',
+  'ed.move': 'Move the corners', 'search.inSettings': 'Settings and actions',
 };

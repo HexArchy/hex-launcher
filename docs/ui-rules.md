@@ -52,6 +52,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 - Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game".
 - The first page of Settings is for what a player changes; connections, add-ons and tools go below "Connections and add-ons". Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
+- X and every "..." button are called "Действия" / "Actions" (`hint.actions`), Start is "Меню" / "Menu". Only a button that does one thing at once is called by that thing.
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
 - Back goes exactly one step back. A page of Settings that is opened from outside the menu (the bell, a panel, an empty screen) is opened with `settingsFrom()` (`js/state.js`), and Back returns there.
 - What takes something away stands last on its page, under a heading of its own, and its row names what goes: `awayRows()` (`js/parts/rows.js`). In a menu that asks, "Cancel" is the first item; when another item is the usual way on, only the focus starts there (`index`). Check: `tests/js/awayrows.test.mjs`.
@@ -69,7 +70,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 ## Text and data
 
-- A settings row gets its name, condition and search words in `ui/js/settingsindex.js`. A layer that fills the screen is checked with `&edges=50` (mock): words inside the border, ground and pictures up to the edge of the window.
+- A settings row gets its name and condition in `ui/js/settingsindex.js` and the everyday words for it, Russian and English, in `ui/js/searchwords.js`. A layer that fills the screen is checked with `&edges=50` (mock): words inside the border, ground and pictures up to the edge of the window.
 - Every string in Russian and English in `ui/js/i18n.js` or `i18n<area>.js`; `i18nGaps()` must be empty. Other languages are translated from these ([languages.md](languages.md)): leave room, German is about a third longer.
 - A box with words of the interface has no fixed width that they must fit into: it grows, the row wraps, or the list scrolls, and it stays 56u away from the edge of the window. Such a word never ends in "…" (only names from outside may). Check: `node tools/legible.mjs --fit --routes=<your route>` (German, Russian, Portuguese, two sizes, standard and largest text).
 - Every backend command has an answer with realistic data in `ui/mock*.js`.

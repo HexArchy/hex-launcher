@@ -31,7 +31,7 @@ const LOGO_MAX_W = 480, LOGO_MAX_H = 220;   // design px at 2560x1440
 export function createGameBlock({ onPlay, onMore }) {
   const art = h('div', { class: 'gart' });
   const play = h('button', { class: 'play ringable', type: 'button', onclick: () => cur && onPlay(cur.id) });
-  const more = h('button', { class: 'more ringable', type: 'button', 'aria-label': t('play.more'), onclick: () => cur && onMore(cur, more) }, ico('dots'));
+  const more = h('button', { class: 'more ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => cur && onMore(cur, more) }, ico('dots'));
   const actions = h('div', { class: 'gactions' }, play, more);
   const el = h('div', { class: 'gblock' }, art, actions);
   let cur = null, token = 0, shownKey = '';

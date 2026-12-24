@@ -23,7 +23,12 @@ import { changeGameFile, removeGame } from '../custom.js';
 import { ownRows, forgetNote } from '../usernote.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
-export const openManage = (id) => set({ manageId: id, overlay: 'manage' });
+let at = null;   // the row to stand on when the screen opens
+/** `key`: a row of the screen; `inside`: the screen behind it (saves, look) at once, Back then leads to the row. */
+export const openManage = (id, key = null, inside = false) => {
+  at = key;
+  if (inside && key === 'look') { openArtEdit(id); set({ manageId: id }); } else if (inside && key === 'saves') openSaves(id); else set({ manageId: id, overlay: 'manage' });
+};
 
 const short = (s, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 
@@ -214,6 +219,7 @@ export function mountManage(root) {
       const on = state.overlay === 'manage';
       root.hidden = !on;
       if (on && game()) {
+        if (at) { resume = at; at = null; }
         rl.fi = 0; rl.reset(); opts = false;
         forgetNote();
         loadInfo(game());
