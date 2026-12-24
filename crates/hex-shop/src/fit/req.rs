@@ -31,6 +31,9 @@ const LABELS: [(Field, &[&str]); 8] = [
             "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
             "grafikspeicher",
             "dedicated video ram",
+            "显存",
+            "ビデオメモリ",
+            "비디오 메모리",
         ],
     ),
     (
@@ -68,6 +71,14 @@ const LABELS: [(Field, &[&str]); 8] = [
             "spazio",
             "\u{5b58}\u{50a8}\u{7a7a}\u{95f4}",
             "\u{786c}\u{76d8}",
+            "可用空间",
+            "ストレージ",
+            "空き容量",
+            "ハードディスク",
+            "저장 공간",
+            "저장공간",
+            "하드 디스크",
+            "하드디스크",
         ],
     ),
     (
@@ -86,6 +97,9 @@ const LABELS: [(Field, &[&str]); 8] = [
             "mem\u{f3}ria",
             "pami\u{119}\u{107}",
             "\u{5185}\u{5b58}",
+            "メモリ",
+            "メモリー",
+            "메모리",
         ],
     ),
     (
@@ -102,6 +116,9 @@ const LABELS: [(Field, &[&str]); 8] = [
             "procesor",
             "processore",
             "\u{5904}\u{7406}\u{5668}",
+            "プロセッサ",
+            "プロセッサー",
+            "프로세서",
         ],
     ),
     (
@@ -128,6 +145,14 @@ const LABELS: [(Field, &[&str]); 8] = [
             "karta graficzna",
             "scheda video",
             "\u{663e}\u{5361}",
+            "图形",
+            "グラフィック",
+            "グラフィックス",
+            "グラフィックカード",
+            "ビデオカード",
+            "그래픽",
+            "그래픽 카드",
+            "그래픽카드",
         ],
     ),
     (Field::DirectX, &["directx", "direct x", "dx version"]),
@@ -145,6 +170,9 @@ const LABELS: [(Field, &[&str]); 8] = [
             "sistema operativo",
             "system operacyjny",
             "\u{64cd}\u{4f5c}\u{7cfb}\u{7edf}",
+            "オペレーティングシステム",
+            "운영체제",
+            "운영 체제",
             "windows",
             "macos",
             "mac os",
@@ -200,6 +228,18 @@ const LABELS: [(Field, &[&str]); 8] = [
             "sie\u{107}",
             "karta d\u{17a}wi\u{119}kowa",
             "dodatkowe",
+            "附注事项",
+            "最低",
+            "推奨",
+            "サウンドカード",
+            "追記事項",
+            "ネットワーク",
+            "최소",
+            "권장",
+            "사운드카드",
+            "사운드 카드",
+            "추가 사항",
+            "네트워크",
         ],
     ),
 ];
@@ -269,6 +309,11 @@ fn graphics(text: &str, into: &mut Graphics) {
             "int\u{e9}gr",
             "integrad",
             "onboard",
+            "集成显卡",
+            "核显",
+            "オンボード",
+            "内蔵",
+            "내장",
             "on-board",
             "\u{432}\u{441}\u{442}\u{440}\u{43e}\u{435}\u{43d}",
             "\u{438}\u{43d}\u{442}\u{435}\u{433}\u{440}",
@@ -483,6 +528,14 @@ mod tests {
         let fr = of(&["M\u{e9}moire vive : 8 GB de m\u{e9}moire", "Graphiques : GTX 960", "Espace disque : 50 GB d\u{2019}espace disque disponible"]);
         assert_eq!((fr.memory, fr.disk, fr.graphics.unwrap().cards.len()), (Some(8.0), Some(50.0), 1));
         assert_eq!(of(&["Speicherplatz: 40 GB verf\u{fc}gbarer Speicherplatz", "Arbeitsspeicher: 16 GB RAM"]).disk, Some(40.0));
+        for lines in [
+            ["内存: 需要 16 GB RAM", "存储空间: 需要 40 GB 可用空间", "显卡: GeForce GTX 1060", "附注事项: SSD"],
+            ["メモリー: 16 GB RAM", "ストレージ: 40 GBの空き容量", "グラフィック: GeForce GTX 1060", "追記事項: SSD"],
+            ["메모리: 16 GB RAM", "저장 공간: 40 GB 사용 가능 공간", "그래픽: GeForce GTX 1060", "추가 사항: SSD"],
+        ] {
+            let b = of(&lines);
+            assert_eq!((b.memory, b.disk, b.says_graphics), (Some(16.0), Some(40.0), true), "{lines:?}");
+        }
     }
 
     #[test]

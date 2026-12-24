@@ -11,6 +11,9 @@ export const LANGS = [   // each by its own name, in the order of the list in Se
 ];
 export const langInfo = (id) => LANGS.find((l) => l.id === id);
 
+/** Written without spaces or with letters that need more room than Latin ones: css/cjk.css, scale.js. */
+export const isCjk = (id) => /^(zh|ja|ko)/.test(id || '');
+
 /** `de-AT` -> 'de', `pt-PT` -> 'pt-BR' (nearer than English); null for a language Hex does not speak. */
 export function langOfTag(tag) {
   const first = String(tag || '').toLowerCase().split(/[^a-z]/)[0];

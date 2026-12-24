@@ -121,6 +121,8 @@ struct Text {
     factory: IDWriteFactory,
     family: HSTRING,
     icons: HSTRING,
+    /// Chinese and Japanese draw the same character differently; the font Windows takes for it follows this.
+    locale: &'static str,
     formats: std::collections::HashMap<(u32, u16, bool, bool), IDWriteTextFormat>,
 }
 
@@ -138,7 +140,14 @@ impl Text {
             // Windows 11 has the first of each, Windows 10 the second
             let family = if have(w!("Segoe UI Variable Display")) { "Segoe UI Variable Display" } else { "Segoe UI" };
             let icons = if have(w!("Segoe Fluent Icons")) { "Segoe Fluent Icons" } else { "Segoe MDL2 Assets" };
-            Ok(Text { factory, family: family.into(), icons: icons.into(), formats: Default::default() })
+            Ok(Text { factory, family: family.into(), icons: icons.into(), locale: "", formats: Default::default() })
+        }
+    }
+
+    fn speak(&mut self, locale: &'static str) {
+        if self.locale != locale {
+            self.locale = locale;
+            self.formats.clear();
         }
     }
 
@@ -156,7 +165,7 @@ impl Text {
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
                 size,
-                w!(""),
+                &HSTRING::from(self.locale),
             )?;
             f.SetTextAlignment(if centre || icon { DWRITE_TEXT_ALIGNMENT_CENTER } else { DWRITE_TEXT_ALIGNMENT_LEADING })?;
             f.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
@@ -517,6 +526,7 @@ impl Gfx {
             }
         }
         let (texts, end) = (&mut self.text, self.end.as_ref().unwrap());
+        texts.speak(s.locale);
         let origin = ((size.0 - W * k) / 2.0, (size.1 - H * k) / 2.0);
         // SAFETY: Direct2D calls between BeginDraw and EndDraw on live objects.
         unsafe {
@@ -628,7 +638,7 @@ unsafe fn prim(texts: &mut Text, end: &Final, p: &Prim, contrast: bool, k: f32, 
             unsafe {
                 let l = texts.factory.CreateTextLayout(&w, &f, at.w * k, at.h * k)?;
                 // big letters stand a little closer
-                if *size >= 40.0 {
+                if *size >= 40.0 && !matches!(texts.locale, "zh-CN" | "ja" | "ko") {
                     if let Ok(l1) = l.cast::<IDWriteTextLayout1>() {
                         let _ = l1.SetCharacterSpacing(0.0, -0.012 * size * k, 0.0, DWRITE_TEXT_RANGE { startPosition: 0, length: w.len() as u32 });
                     }

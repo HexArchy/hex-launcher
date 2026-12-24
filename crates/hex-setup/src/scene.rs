@@ -115,4 +115,6 @@ pub struct Scene {
     pub prims: Vec<Prim>,
     /// Draw nothing that shines: plain colours of the system.
     pub contrast: bool,
+    /// The language of the texts: it decides how a Chinese character is drawn.
+    pub locale: &'static str,
 }

@@ -63,7 +63,8 @@ export function fmtSize(bytes) {
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t('size.mb')}`;
 }
 
-export const normalize = (s) => (s || '').toLowerCase().replace(/ё/g, 'е');
+/** For comparing: lower case, е for ё, plain letters for the full-width ones an input method types, hiragana for katakana. */
+export const normalize = (s) => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/[\u3000\uff01-\uff5e\u30a1-\u30f6]/g, (c) => { const n = c.charCodeAt(0); return n === 0x3000 ? ' ' : String.fromCharCode(n - (n > 0xff00 ? 0xfee0 : 0x60)); });
 
 export function debounce(fn, ms) {
   let tm;

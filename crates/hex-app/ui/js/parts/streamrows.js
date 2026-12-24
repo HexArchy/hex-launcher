@@ -1,6 +1,6 @@
 // Settings > Playing from another PC: the PCs to play from, what this PC offers to other screens, and what it tells them.
 // And its second page: single games for Moonlight's list.
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { api } from '../ipc.js';
 import { state } from '../state.js';
 import { loadStream, setStreamView, setStreamHost } from '../stream.js';
@@ -99,7 +99,7 @@ export function createStreamPages({ rl, show, rerender, back }) {
   }
 
   // ---- single games
-  const games = () => state.games.filter((g) => g.installed && !g.addon && !g.hidden && GOOD_ID.test(g.id)).sort((a, b) => a.title.localeCompare(b.title));
+  const games = () => state.games.filter((g) => g.installed && !g.addon && !g.hidden && GOOD_ID.test(g.id)).sort((a, b) => a.title.localeCompare(b.title, locale()));
   function gamesPage() {
     const host = state.streaming && state.streaming.host;
     if (!host || !host.found) return [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];

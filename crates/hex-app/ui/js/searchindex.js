@@ -6,11 +6,12 @@
 // A title is taken apart once and remembered, so a key press at 5000 games is a walk over ready strings.
 import { normalize } from './util.js';
 import { translit, matcherFor } from './fuzzy.js';
+import { cjkAlias, cjkMatcher, hangulKeys } from './searchcjk.js';
 
 const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU = 'йцукенгшщзхъфывапролджэячсмитьбюё';
 const SWAP = new Map([...EN].flatMap((c, i) => [[c, RU[i]], [RU[i], c]]));
 /** The same keys in the other layout: "цшескук" <-> "witcrer". */
-export const swapLayout = (s) => [...s.toLowerCase()].map((c) => SWAP.get(c) ?? c).join('');
+export const swapLayout = (s) => (/[\u3131-\u318e\uac00-\ud7a3]/.test(s) ? hangulKeys(s) : [...s.toLowerCase()].map((c) => SWAP.get(c) ?? c).join(''));
 
 const ROMAN = { ii: '2', iii: '3', iv: '4', v: '5', vi: '6', vii: '7', viii: '8', ix: '9', x: '10', xi: '11', xii: '12', xiii: '13', xiv: '14', xv: '15', xvi: '16' };
 const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'in', 'to', 'for']);
@@ -117,9 +118,9 @@ const ENOUGH = 8, CLOSE = 6;
 export function searchTitles(query, games, cmp) {
   if (!query.trim()) return [];
   const find = (text) => {
-    const q = parse(text), al = alias(text), qa = al && parse(al), steps = [[], [], []];
+    const q = parse(text), al = alias(text) || cjkAlias(q.raw), qa = al && parse(al), own = cjkMatcher(q.raw), steps = [[], [], []];
     for (const g of games) {
-      const s = Math.max(...names(g).map((e) => (q.raw && e.raw.includes(q.raw) ? 3 : Math.max(sure(q, e), qa ? sure(qa, e) : 0))));
+      const s = Math.max(...names(g).map((e) => (q.raw && (e.raw.includes(q.raw) || own?.(e.raw)) ? 3 : Math.max(sure(q, e), qa ? sure(qa, e) : 0))));
       if (s) steps[3 - s].push(g);
     }
     return steps.flatMap((l) => l.sort(cmp));

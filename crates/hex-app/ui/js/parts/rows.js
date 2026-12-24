@@ -40,7 +40,9 @@ export function createRows(list) {
     el.classList.toggle('sub', !!r.sub);
     el.classList.toggle('sub2', r.sub === 2);   // a second level (Settings > Launchers > Third-party > Minecraft > ...)
     el.classList.toggle('open', !!r.open);
-    el.querySelector('.st-l').textContent = r.label || '';
+    const label = el.querySelector('.st-l');
+    label.textContent = r.label || '';
+    if (r.lang) label.lang = r.lang; else label.removeAttribute('lang');   // the label is in another language than the page
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
     const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.icon ? 'ic:' + r.icon : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');

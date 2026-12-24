@@ -14,6 +14,7 @@ import { openStorePage } from '../shop.js';
 import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
 import { unitPx } from '../scale.js';
 import { reveal } from '../nav.js';
+import { unfinished } from '../ime.js';
 
 export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
@@ -198,7 +199,8 @@ export function mountSearch(root) {
     focusInput();
   }
 
-  input.addEventListener('input', run);
+  input.addEventListener('input', (e) => { if (!unfinished(e)) run(); });
+  input.addEventListener('compositionend', run);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); focusResult(0); }
     else if (e.key === 'Escape') { e.preventDefault(); set({ overlay: null }); }

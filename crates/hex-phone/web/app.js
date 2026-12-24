@@ -395,6 +395,8 @@ $('back').addEventListener('click', () => step('back'));
 
 // ---------- typing ----------
 
+// Enter that takes a word of the input method (Chinese, Japanese, Korean); 229 is what Safari says after the word is taken
+const composing = (e) => e.isComposing || e.keyCode === 229;
 const input = $('fieldText');
 let typing = null; // the number of the field on the PC
 let mine = false; // typed here and not yet confirmed by the PC
@@ -444,7 +446,7 @@ input.addEventListener('input', () => {
   sendTimer ||= setTimeout(() => type(false), 120);
 });
 input.addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter' || e.isComposing || state.field?.lines) return;
+  if (e.key !== 'Enter' || composing(e) || state.field?.lines) return;
   e.preventDefault();
   const open = state.zone === 'open';
   type(open);
@@ -556,7 +558,7 @@ $('query').addEventListener('input', () => {
   clearTimeout(queryTimer);
   queryTimer = setTimeout(() => list(true), 250);
 });
-$('query').addEventListener('keydown', (e) => e.key === 'Enter' && e.target.blur());
+$('query').addEventListener('keydown', (e) => e.key === 'Enter' && !composing(e) && e.target.blur());
 
 async function openGame(g) {
   const pic = el('img', 'wide');

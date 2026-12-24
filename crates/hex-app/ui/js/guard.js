@@ -14,7 +14,10 @@
       de: ['Die Oberfläche von Hex Launcher konnte nicht geöffnet werden.', 'Protokoll: .hex-launcher\\logs\\startup.log in deinem Benutzerordner.'],
       fr: ['Hex Launcher n’a pas pu ouvrir son interface.', 'Journal : .hex-launcher\\logs\\startup.log dans votre dossier utilisateur.'],
       es: ['Hex Launcher no ha podido abrir su interfaz.', 'Registro: .hex-launcher\\logs\\startup.log en tu carpeta de usuario.'],
-      pt: ['O Hex Launcher não conseguiu abrir a interface.', 'Registro: .hex-launcher\\logs\\startup.log na sua pasta de usuário.']
+      pt: ['O Hex Launcher não conseguiu abrir a interface.', 'Registro: .hex-launcher\\logs\\startup.log na sua pasta de usuário.'],
+      zh: ['Hex Launcher 无法打开界面。', '日志：用户文件夹中的 .hex-launcher\\logs\\startup.log。'],
+      ja: ['Hex Launcherの画面を開けませんでした。', 'ログ：ユーザーフォルダーの .hex-launcher\\logs\\startup.log'],
+      ko: ['Hex Launcher 화면을 열지 못했습니다.', '로그: 사용자 폴더의 .hex-launcher\\logs\\startup.log']
     }, say = words[(navigator.language || '').toLowerCase().slice(0, 2)] || words.en;
     f.hidden = false;
     f.textContent = say.join('\n') + '\n\n' + msg;

@@ -17,7 +17,8 @@ const at = (...p) => path.join(ROOT, 'crates', ...p);
 const read = (f) => fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n');
 const load = (f) => import(pathToFileURL(f).href);
 const SEEN = path.join(ROOT, 'tools', 'i18n-seen.txt');
-const NSIS = { de: ['German', 'GERMAN'], fr: ['French', 'FRENCH'], es: ['Spanish', 'SPANISH'], 'pt-BR': ['PortugueseBR', 'PORTUGUESEBR'] };
+const NSIS = { de: ['German', 'GERMAN'], fr: ['French', 'FRENCH'], es: ['Spanish', 'SPANISH'], 'pt-BR': ['PortugueseBR', 'PORTUGUESEBR'],
+};
 
 const { LANGS } = await load(at('hex-app/ui/js/langs.js'));
 export const IDS = LANGS.map((l) => l.id).filter((id) => id !== 'ru' && id !== 'en');
@@ -105,7 +106,7 @@ export function faults(id, area, key, en, text) {
   if (/[Ѐ-ӿ]/.test(text) && !/[Ѐ-ӿ]/.test(en)) out.push('Cyrillic letters');
   if (/^\s|\s$/.test(text) && !/^\s|\s$/.test(en)) out.push('space at an end');
   if (area === 'ui') {
-    if (isList(en) ? n !== en.split('|').length : en.includes('|') ? n < 2 || n > formsOf(id) : n > 1 && !en.includes('|')) out.push(`${n} forms`);
+    if (isList(en) ? n !== en.split('|').length : en.includes('|') ? n < Math.min(2, formsOf(id)) || n > formsOf(id) : n > 1 && !en.includes('|')) out.push(`${n} forms`);
   }
   if (area === 'setup' && /[!¡]/.test(text)) out.push('the setup does not shout');
   if (area === 'nsis' && /(^|[^$])"/.test(text.replaceAll('$\\"', ''))) out.push('a bare quote');

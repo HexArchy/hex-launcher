@@ -94,7 +94,7 @@ export function mountWizard(root) {
           h('div', { class: 'wz-langs', role: 'radiogroup' }, LANGS.map(({ id: k, name }, i) => h('button', {
             class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang' + (i < 3 ? '' : 2), 'data-k': 'lang-' + k,
             onclick: () => { draft.language = k; loadLang(k).then(() => { if (draft.language === k && state.overlay === 'wizard') render(false); }); },
-          }, h('span', null, name), cur === k ? ico('check') : null)))],
+          }, h('span', { lang: k }, name), cur === k ? ico('check') : null)))],
         foot: [mode === 'first' ? null : btn(t('wz.skipAll'), { on: () => go('prepare'), cls: 'quiet', k: 'skipall' }), nextBtn()],
       };
     },

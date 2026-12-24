@@ -1,6 +1,7 @@
 // The single store and its selectors. Views subscribe and patch their DOM; nothing here touches it.
 import { api } from './ipc.js';
 import { debounce } from './util.js';
+import { lang as uiLang, locale } from './i18n.js';
 import { searchTitles, warmTitles } from './searchindex.js';
 import { matcher, rulesOf, needsData } from './rules.js';
 import { tileOfCopy, followTiles } from './copies.js';
@@ -202,8 +203,13 @@ export const gameById = (id) => {
 // ---- selectors
 
 // one collator for all comparisons: localeCompare with options sets one up per call (5000 titles: 330 ms instead of 8)
-const byTitle = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
-const cmpName = (a, b) => byTitle.compare(a.title, b.title);
+// The order of the interface language: pinyin in Chinese, and its own letters before the Latin ones where the language does that.
+let byTitle = null, titlesOf = '';
+const cmpName = (a, b) => {
+  const l = uiLang() === 'en' ? 'ru' : locale();   // English: Cyrillic titles stay in front, as they always were
+  if (titlesOf !== l) { titlesOf = l; byTitle = new Intl.Collator(l, { sensitivity: 'base', numeric: true }); }
+  return byTitle.compare(a.title, b.title);
+};
 const cmpRecent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || cmpName(a, b);
 export const SORTS = {
   recent: cmpRecent,
@@ -366,7 +372,7 @@ export const hiddenCount = () => state.games.filter((g) => g.hidden && launcherO
 export function knownGenres() {
   const m = new Map();
   for (const l of Object.values(state.genres)) for (const x of l) if (!m.has(x.id)) m.set(x.id, x.name);
-  return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, locale()));
 }
 
 /** Consoles of the emulated games in the library, by name. */
