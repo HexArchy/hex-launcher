@@ -1,19 +1,24 @@
 // Settings > Profiles: the list, and one calm page for each profile (its PIN; for a child's: games, time, more time today).
 import { t, locale } from '../i18n.js';
 import { api } from '../ipc.js';
-import { state, set, isChild } from '../state.js';
+import { state, set, isChild, feature } from '../state.js';
 import { fmtDur } from '../util.js';
 import { openMenu } from './menu.js';
 import { askText } from './ask.js';
 import { askPin, askNewPin } from './pinpad.js';
 import { toast } from './toast.js';
-import { asParent, becomeParent, loadFamily, moreTime, profileName, switchProfile } from '../family.js';
+import { asParent, askParent, becomeParent, loadFamily, moreTime, profileName, switchProfile } from '../family.js';
 import { openKidGames } from '../open.js';
 
 const DAY = [null, 30, 60, 90, 120, 180, 240], EVENING = [null, 18, 19, 20, 21, 22, 23].map((x) => x && x * 60);
 const RECENT = 14 * 86400;
 const mins = (m) => fmtDur(m * 60);
 const hour = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+/** Which days can be the free ones; bit 0 is Monday. */
+const FREE = [0b1100000, 0b1110000, 0b0110000, 0b1000000];
+const freeDays = (bits, weekday = 'long') => new Intl.ListFormat(locale(), { type: 'conjunction' }).format([0, 1, 2, 3, 4, 5, 6].filter((i) => bits >> i & 1).map((i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday })));
+/** The two limits: their choices, their words, and the field for free days. */
+const LIMIT = { minutes: { values: DAY, text: mins, name: 'fam.day', free: 'freeMinutes' }, until: { values: EVENING, text: hour, name: 'fam.until', free: 'freeUntil' } };
 const day = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 const failed = (e) => { console.error(e); toast(/family:last/.test(String(e)) ? t('fam.last') : t('toast.saveFail'), 6000); };
 
@@ -90,10 +95,21 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
 
   // ---- a child's page
 
-  const setRules = (p, patch, said) => { const r = fam().children[p.id].rules; return act(() => asParent(() => api.familyChildSet(p.id, patch.games || r.games, 'minutes' in patch ? patch.minutes : r.minutes, 'until' in patch ? patch.until : r.until)), said); };
-  const choice = (p, key, values, text, now) => ({ label: t('fam.' + (key === 'minutes' ? 'day' : 'until')), desc: t(key === 'minutes' ? 'fam.dayHint' : 'fam.untilHint'), kind: 'action', chev: true, key,
-    value: now ? text(now) : t('fam.noLimit'),
-    run: () => openMenu(rl.el(key), values.map((v) => ({ label: v ? text(v) : t('fam.noLimit'), check: v === now, run: () => setRules(p, { [key]: v }) })), { title: t('fam.' + (key === 'minutes' ? 'day' : 'until')), align: 'right', index: Math.max(0, values.indexOf(now)) }) });
+  const setRules = (p, patch) => act(() => asParent(() => api.familyChildSet(p.id, { ...fam().children[p.id].rules, ...patch })));
+  /** One limit. The last choice of its menu leads to the same limit on free days, and that one's last to which days these are. */
+  function limitRow(p, key) {
+    const { values, text, name, free } = LIMIT[key], r = fam().children[p.id].rules, now = r[key];
+    const own = r[free] == null || (r[free] || null) === now ? null : r[free];   // the same on free days is no difference
+    const say = (v) => (v ? text(v) : t('fam.noLimit'));
+    const menu = (title, list, index) => openMenu(rl.el(key), list, { title, align: 'right', index: Math.max(0, index) });
+    const pickDays = () => menu(t('fam.freeDays'), FREE.map((b) => ({ label: freeDays(b), check: b === r.freeDays, run: () => setRules(p, { freeDays: b }) })), FREE.indexOf(r.freeDays));
+    const pickFree = () => menu(t(name + 'Free'), [{ label: t('fam.freeSame'), check: own == null, run: () => setRules(p, { [free]: null }) },
+      ...values.map((v) => ({ label: say(v), check: own === (v || 0), run: () => setRules(p, { [free]: v || 0 }) })),
+      { label: t('fam.freeWhich', { d: freeDays(r.freeDays, 'short') }) + '…', sep: true, run: pickDays }], own == null ? 0 : 1 + values.indexOf(own || null));
+    return { key, kind: 'action', chev: true, label: t(name), desc: t(name + 'Hint'), value: own == null ? say(now) : t('fam.freeBoth', { a: say(now), b: say(own) }),
+      run: () => menu(t(name), [...values.map((v) => ({ label: say(v), check: v === now, run: () => setRules(p, { [key]: v }) })),
+        { label: (own == null ? t('fam.freeOther') : t('fam.freeIs', { v: say(own) })) + '…', sep: true, run: pickFree }], values.indexOf(now)) };
+  }
   const usedText = (k) => (k.left == null ? t('fam.played', { u: mins(k.used) }) : k.left ? t('fam.playedLeft', { u: mins(k.used), l: mins(k.left) }) : t('fam.over', { u: mins(k.used) }));
   /** How many tiles of this library the rules allow (every copy is listed in them), and the ones this library does not know. */
   const gamesCount = (r) => { const own = new Set(r.games), mine = state.games.filter((g) => own.has(g.id) || (g.copies || []).some((c) => own.has(c.id))); return mine.length; };
@@ -105,14 +121,16 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     return [
       switchRow(p),
       { key: 'games', kind: 'nav', label: t('fam.games'), desc: t('fam.gamesHint'), value: n ? String(n) : t('fam.gamesNone'), run: () => openKidGames({ profile: p.id, name: profileName(p), rules: r }) },
-      choice(p, 'minutes', DAY, mins, r.minutes),
-      choice(p, 'until', EVENING, hour, r.until),
+      limitRow(p, 'minutes'),
+      limitRow(p, 'until'),
       ...(k.left != null || k.used ? [{ key: k.left == null ? 'played' : 'today', kind: k.left == null ? 'info' : 'action', chev: true, quiet: true, label: k.left == null ? usedText(k) : t('fam.today'), desc: usedText(k), run: () => moreTime(rl.el('today'), rerender, p.id) }] : []),
       pinRow(p, t('fam.childPin'), t('fam.childPinHint')),
       { key: 'end', kind: 'action', label: t('fam.end'), desc: t('fam.endHint'), run: () => confirm(rl.el('end'), t('fam.endAsk', { name: profileName(p) }), t('fam.endDo'), () => act(() => asParent(() => api.familyChildEnd(p.id)))) },
       deleteRow(p),
-      { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') + ' ' + t('fam.calm') },
-      ...(k.backAt && now - k.backAt < RECENT ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.back', { d: day(k.backAt) }) }] : []),
+      { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') + ' ' + t('fam.calm') + (feature('phone') ? ' ' + t('fam.byPhone') : '') },
+      ...(k.ahead ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.ahead', { d: day(k.ahead) }) }]
+        : k.backAt && now - k.backAt < RECENT ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.back', { d: day(k.backAt) }) }] : []),
+      ...(k.cutAt && now - k.cutAt < RECENT ? [{ key: 'cut', kind: 'info', quiet: true, label: t('fam.cut', { d: day(k.cutAt) }) }] : []),
       ...(k.zoneAt && now - k.zoneAt < RECENT ? [{ key: 'zone', kind: 'info', quiet: true, label: t('fam.zone', { d: day(k.zoneAt) }) }] : []),
     ];
   }
@@ -123,7 +141,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const lock = f.canLock ? [{ key: 'lock', kind: 'action', label: t('fam.lock'), run: () => api.familyLock().catch(failed) }] : [];
     if (isChild()) {
       const k = f.children[p.id];
-      return [{ key: 'used', kind: 'info', label: k ? usedText(k) : '' }, ...(k && k.left != null ? [{ key: 'today', kind: 'action', chev: true, label: t('fam.more'), desc: t('fam.moreHint'), run: () => moreTime(rl.el('today'), rerender) }] : []), ...lock,
+      return [{ key: 'used', kind: 'info', label: k ? usedText(k) : '' }, ...(k && k.left != null ? [{ key: 'today', kind: 'action', chev: true, label: t('fam.more'), desc: t('fam.moreHint'), run: () => askParent(rl.el('today'), rerender) }] : []), ...lock,
         { key: 'calm', kind: 'info', quiet: true, label: t('fam.calm') }];
     }
     return [
@@ -138,7 +156,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
   const plainRows = (p) => [
     switchRow(p),
     ...(p.id === 'default' ? [] : [{ key: 'make', kind: 'action', label: t('fam.make'), desc: t('fam.makeHint'), run: () => confirm(rl.el('make'), t('fam.makeAsk', { name: profileName(p) }), t('fam.makeDo'), async () => {
-      try { if (await becomeParent()) { if (await act(() => asParent(() => api.familyChildSet(p.id, [], null, null)))) { await load(); rl.focusKey('games'); } } } catch (e) { failed(e); }
+      try { if (await becomeParent()) { if (await act(() => asParent(() => api.familyChildSet(p.id, { games: [] })))) { await load(); rl.focusKey('games'); } } } catch (e) { failed(e); }
     }) }, deleteRow(p)]),
   ];
 

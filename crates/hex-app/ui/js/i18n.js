@@ -5,6 +5,7 @@ import * as media from './i18nmedia.js';
 import * as prompts from './i18nprompts.js';
 import * as update from './i18nupdate.js';
 import * as mods from './i18nmods.js';
+import * as gamescreen from './i18ngamescreen.js';
 import * as addons from './i18naddons.js';
 import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
@@ -13,6 +14,7 @@ import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
+import * as access from './i18naccess.js';
 import * as family from './i18nfamily.js';
 import * as ambient from './i18nambient.js';
 import * as stores from './i18nstores.js';
@@ -355,8 +357,6 @@ const ru = {
   'prof.created': 'Профиль создан', 'prof.exists': 'Такой профиль уже есть', 'prof.already': 'Этот профиль уже активен',
   'prof.switch': 'Переключиться', 'prof.switchAsk': 'Перейти в профиль «{name}»? Hex Launcher перезапустится.', 'prof.switchDo': 'Перезапустить',
   'prof.delete': 'Удалить профиль', 'prof.deleteAsk': 'Удалить профиль «{name}» и все его данные? Игры на диске не затрагиваются.', 'prof.deleteDo': 'Удалить',
-  'menu.display': 'Экран на время игры…', 'disp.title': 'Экран на время игры', 'disp.none': 'Не менять', 'disp.more': 'Другие режимы…', 'disp.hdr': 'Включить HDR', 'disp.hz': 'Гц',
-  'disp.saved': 'Сохранено: после игры экран вернётся как был', 'disp.off': 'Экран не будет меняться',
   // disk space (views/storage.js, room.js)
   'dsk.title': 'Место на дисках', 'dsk.hint': 'Что занимает диски и какие игры можно удалить', 'dsk.refresh': 'Обновить', 'dsk.stop': 'Остановить подсчёт',
   'dsk.measuring': 'Считаю размер папок: {d} из {n}', 'dsk.paused': 'Подсчёт ждёт: идёт игра', 'dsk.counting': 'Считаю…', 'dsk.system': 'Системный диск',
@@ -516,7 +516,7 @@ const ru = {
   'mg.title': 'Управление игрой', 'mg.launch': 'Запуск', 'mg.args': 'Аргументы запуска', 'mg.argsHint': 'Например -windowed. Передаются игре при каждом запуске из Hex',
   'mg.exe': 'Файл запуска', 'mg.exeHint': 'Какой файл из папки игры запускать',
   'mg.skip': 'Пропускать лаунчер игры', 'mg.skipHint': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg})',
-  'mg.skipSteam': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg}). Steam будет спрашивать подтверждение при каждом запуске', 'mg.screenHint': 'HDR и режим экрана только на время игры',
+  'mg.skipSteam': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg}). Steam будет спрашивать подтверждение при каждом запуске',
   'mg.files': 'Файлы', 'mg.filesApp': 'Файлы и лаунчер', 'mg.verifyHint': 'Проверку выполнит {app}', 'mg.remove': 'Удаление', 'mg.uninstallHint': 'Игру удалит {app}',
   'info.account': 'Аккаунт', 'sw.ownerAway': 'не активен — переключим при запуске',
   'sw.forgot': 'Аккаунт {name} убран из списка Steam на этом ПК', 'sw.forget.running': 'Сначала закройте Steam: пока он запущен, список аккаунтов менять нельзя',
@@ -961,8 +961,6 @@ const en = {
   'prof.created': 'Profile created', 'prof.exists': 'A profile with this name exists', 'prof.already': 'This profile is already active',
   'prof.switch': 'Switch to it', 'prof.switchAsk': 'Switch to the profile "{name}"? Hex Launcher restarts.', 'prof.switchDo': 'Restart',
   'prof.delete': 'Delete the profile', 'prof.deleteAsk': 'Delete the profile "{name}" and all its data? Games on disk are not touched.', 'prof.deleteDo': 'Delete',
-  'menu.display': 'Screen while playing…', 'disp.title': 'Screen while playing', 'disp.none': 'Do not change', 'disp.more': 'Other modes…', 'disp.hdr': 'Turn HDR on', 'disp.hz': 'Hz',
-  'disp.saved': 'Saved: the screen goes back to normal after the game', 'disp.off': 'The screen will not be changed',
   // disk space (views/storage.js, room.js)
   'dsk.title': 'Disk space', 'dsk.hint': 'What fills your drives and which games can go', 'dsk.refresh': 'Refresh', 'dsk.stop': 'Stop measuring',
   'dsk.measuring': 'Measuring folders: {d} of {n}', 'dsk.paused': 'Measuring waits: a game is running', 'dsk.counting': 'Measuring…', 'dsk.system': 'System drive',
@@ -1122,7 +1120,7 @@ const en = {
   'mg.title': 'Manage game', 'mg.launch': 'Launch', 'mg.args': 'Launch arguments', 'mg.argsHint': 'For example -windowed. Passed to the game on every start from Hex',
   'mg.exe': 'Launch file', 'mg.exeHint': 'Which file in the game folder to start',
   'mg.skip': 'Skip the game’s launcher', 'mg.skipHint': 'The game starts at once, without its own window with a Play button ({arg})',
-  'mg.skipSteam': 'The game starts at once, without its own window with a Play button ({arg}). Steam asks to confirm every launch', 'mg.screenHint': 'HDR and display mode only while this game runs',
+  'mg.skipSteam': 'The game starts at once, without its own window with a Play button ({arg}). Steam asks to confirm every launch',
   'mg.files': 'Files', 'mg.filesApp': 'Files and launcher', 'mg.verifyHint': '{app} does the check', 'mg.remove': 'Removal', 'mg.uninstallHint': '{app} removes the game',
   'info.account': 'Account', 'sw.ownerAway': 'not active: we will switch on launch',
   'sw.forgot': 'Account {name} removed from the Steam list on this PC', 'sw.forget.running': 'Close Steam first: the account list cannot change while it runs',
@@ -1279,9 +1277,11 @@ Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);
 Object.assign(ru, emulators.ru); Object.assign(en, emulators.en);
 Object.assign(ru, mods.ru); Object.assign(en, mods.en);
+Object.assign(ru, gamescreen.ru); Object.assign(en, gamescreen.en);
 Object.assign(ru, phone.ru); Object.assign(en, phone.en);
 Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
+Object.assign(ru, access.ru); Object.assign(en, access.en);
 Object.assign(ru, family.ru); Object.assign(en, family.en);
 Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, calm.ru); Object.assign(en, calm.en);

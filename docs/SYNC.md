@@ -20,7 +20,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | List of installed games | asks (Settings, Playing from another PC) | no | |
 | Backups in the shared folder | asks | - | |
 | Store sign-ins | asks, on their own encrypted way ([SIGNIN-TRANSFER.md](SIGNIN-TRANSFER.md)) | no | never in sync or a backup |
-| Window and screen: `startFullscreen`, `startMinimized`, `bigScreen`, `bigScreenOnPad`, `tray`, `autostart`, `uiScale`, `textSize`, `contrast`, `coverSize`, `aiUpscale`, `wallpaper` | stays | yes, but not `autostart` and `wallpaper` | a TV and a laptop need different ones |
+| Window and screen: `startFullscreen`, `startMinimized`, `bigScreen`, `bigScreenOnPad`, `tray`, `autostart`, `uiScale`, `textSize`, `contrast`, `readAloud`, `coverSize`, `aiUpscale`, `wallpaper` | stays | yes, but not `autostart` and `wallpaper` | a TV and a laptop need different ones |
 | `language` | stays | yes | follows each system, and is the first question of the wizard |
 | Where you are: `view`, `segment`, `launcher`, `showHidden`; `setupDone`, `setupOffer`, `disabledLaunchers` | stays | yes, but not the wizard | `showHidden`: hidden games must not appear on a PC others look at |
 | Launch options, display mode per game | stays | yes | programs, arguments and modes of one system |

@@ -56,6 +56,9 @@ pub struct Ledger {
     /// The clock was set back / the time zone changed at this moment: shown to a parent.
     pub back_at: Option<i64>,
     pub zone_at: Option<i64>,
+    /// A game runs. Still set when the file is read again: Hex was ended in the middle of it, and `cut_at` keeps the moment.
+    playing: bool,
+    pub cut_at: Option<i64>,
 }
 
 fn midnight(utc: i64, offset: i32) -> i64 {
@@ -101,9 +104,35 @@ impl Ledger {
                 open_until: self.open_until,
                 back_at: self.back_at,
                 zone_at: self.zone_at,
+                playing: self.playing,
+                cut_at: self.cut_at,
                 ..Default::default()
             };
         }
+    }
+
+    /// Hex starts and reads what the last one left.
+    pub fn wake(&mut self) {
+        if std::mem::take(&mut self.playing) {
+            self.cut_at = Some(self.high);
+        }
+    }
+
+    /// A game started or ended. True when that is news.
+    pub fn set_playing(&mut self, on: bool) -> bool {
+        std::mem::replace(&mut self.playing, on) != on
+    }
+
+    /// The days are ahead of the computer's clock: it was wrong before, or is now. Until when they are.
+    pub fn ahead(&self, now: Now) -> Option<i64> {
+        (self.high > now.utc + BACK).then_some(self.high)
+    }
+
+    /// The day of the week that counts for the minutes, and the one for the evening: until six in the morning that is still the day
+    /// before. 0 is Monday. By the days counted here, so another clock or time zone does not make a weekend.
+    pub fn weekdays(&self) -> (u8, u8) {
+        let of = |t: i64| ((t + i64::from(self.offset) * 60).div_euclid(DAY) + 3).rem_euclid(7) as u8;
+        (of(self.high), of(self.high - MORNING))
     }
 
     pub fn spend(&mut self, secs: u64) {
@@ -128,9 +157,8 @@ impl Ledger {
         [day, evening].into_iter().flatten().min_by_key(|x| x.0)
     }
 
-    /// A parent gives more: from now on, whatever was used up before. A parent at the computer also vouches for its clock.
-    pub fn grant(&mut self, minutes: u32, l: Limits, now: Now) {
-        self.trust(now);
+    /// A parent gives more: from now on, whatever was used up before.
+    pub fn grant(&mut self, minutes: u32, l: Limits) {
         let more = u64::from(minutes) * 60;
         if let Some(m) = l.minutes {
             self.extra = self.extra.max(self.used.saturating_sub(u64::from(m) * 60)) + more;
@@ -141,13 +169,14 @@ impl Ledger {
         self.told = 0;
     }
 
-    fn trust(&mut self, now: Now) {
+    /// A parent is at the computer and vouches for its clock. Never by an answer from a phone: from there nobody sees it.
+    pub fn trust(&mut self, now: Now) {
         if self.high > now.utc + BACK || self.offset != now.offset {
             self.day = midnight(now.utc, now.offset);
             self.open_until = 0;
         }
         (self.high, self.offset, self.zone) = (now.utc, now.offset, now.offset);
-        (self.back_at, self.zone_at) = (None, None);
+        (self.back_at, self.zone_at, self.cut_at) = (None, None, None);
     }
 
     /// The minutes to tell the player about, once for ten and once for one.
@@ -186,6 +215,67 @@ mod tests {
     }
     fn left(l: &Ledger) -> u64 {
         l.left(HOUR_A_DAY).unwrap().0
+    }
+    /// A parent at the computer.
+    fn give(l: &mut Ledger, minutes: u32, limits: Limits, now: Now) {
+        l.trust(now);
+        l.grant(minutes, limits);
+    }
+
+    #[test]
+    fn the_day_of_the_week_is_the_one_counted_here() {
+        let days = |l: &Ledger| l.weekdays();
+        assert_eq!(days(&start(12, 0)), (5, 5), "Saturday");
+        assert_eq!(days(&start(26, 0)), (6, 5), "the night to Sunday is still Saturday's evening");
+        assert_eq!(days(&start(30, 0)), (6, 6));
+        assert_eq!(days(&start(-1, 180)), (5, 4), "02:00 in Moscow");
+        assert_eq!(days(&start(48, 0)), (0, 6), "Monday");
+        // Friday evening, and a time zone where it is Saturday already
+        let mut l = start(-6, 0);
+        l.sync(at(-6, 840), 0);
+        assert_eq!(days(&l), (4, 4));
+        // Saturday played, then the clock set back to it on Sunday
+        let mut l = start(12, 0);
+        l.sync(at(36, 0), 0);
+        l.sync(at(13, 0), 0);
+        assert_eq!(days(&l), (6, 6));
+    }
+
+    #[test]
+    fn a_cut_and_a_clock_ahead_are_remembered_until_a_parent_looks() {
+        let mut l = start(12, 0);
+        l.wake();
+        assert_eq!(l.cut_at, None);
+        assert!(l.set_playing(true) && !l.set_playing(true));
+        l.sync(at(13, 0), 0);
+        let mut read: Ledger = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
+        read.wake();
+        assert_eq!(read.cut_at, Some(at(13, 0).utc));
+        assert!(l.set_playing(false));
+        l.wake();
+        assert_eq!(l.cut_at, None, "the game had ended before");
+        assert_eq!(read.ahead(at(13, 0)), None);
+        read.sync(at(24 * 300, 0), 0);
+        read.sync(at(14, 0), 0);
+        assert_eq!((read.ahead(at(14, 0)), read.cut_at.is_some()), (Some(at(24 * 300, 0).utc), true));
+        read.trust(at(14, 0));
+        assert_eq!((read.ahead(at(14, 0)), read.cut_at), (None, None));
+    }
+
+    #[test]
+    fn an_answer_from_afar_does_not_vouch_for_the_clock() {
+        // ten in the evening; the clock is set back to noon and more time is asked for
+        let mut l = start(22, 0);
+        l.sync(at(12, 0), 0);
+        l.grant(15, TILL_21);
+        assert_eq!(l.left(TILL_21).unwrap().0, 900, "a quarter of an hour, not the whole afternoon");
+        assert!(l.back_at.is_some());
+        let mut l = start(12, 0);
+        l.spend(3600);
+        l.sync(at(-12, 0), 0);
+        l.grant(30, HOUR_A_DAY);
+        l.sync(at(1, 0), 0);
+        assert_eq!(left(&l), 1800);
     }
 
     #[test]
@@ -290,19 +380,19 @@ mod tests {
     fn a_parent_gives_more_from_now_on() {
         let mut l = start(12, 0);
         l.spend(5000);
-        l.grant(15, HOUR_A_DAY, at(13, 0));
+        give(&mut l, 15, HOUR_A_DAY, at(13, 0));
         assert_eq!(left(&l), 900, "what was played over the limit does not eat it");
-        l.grant(30, HOUR_A_DAY, at(13, 0));
+        give(&mut l, 30, HOUR_A_DAY, at(13, 0));
         assert_eq!(left(&l), 2700);
         let both = Limits { minutes: Some(60), until: Some(21 * 60) };
         let mut l = start(22, 0);
         l.spend(3600);
         assert_eq!(l.left(both).unwrap().0, 0);
-        l.grant(30, both, at(22, 0));
+        give(&mut l, 30, both, at(22, 0));
         assert_eq!(l.left(both).unwrap().0, 1800);
         // before the evening it moves the end
         let mut l = start(20, 0);
-        l.grant(30, TILL_21, at(20, 0));
+        give(&mut l, 30, TILL_21, at(20, 0));
         assert_eq!(l.left(TILL_21).unwrap().0, 5400);
         // the clock was in the future once: a parent sets it right
         let mut l = start(12, 0);
@@ -311,7 +401,7 @@ mod tests {
         l.spend(3600);
         l.sync(at(37, 0), 0);
         assert_eq!(left(&l), 0);
-        l.grant(15, HOUR_A_DAY, at(37, 0));
+        give(&mut l, 15, HOUR_A_DAY, at(37, 0));
         assert_eq!((left(&l), l.back_at), (900, None));
         l.sync(at(48, 0), 0);
         assert_eq!(left(&l), 3600);
@@ -330,7 +420,7 @@ mod tests {
         assert_eq!(l.notice(HOUR_A_DAY), Some((1, Why::Day)));
         l.spend(60);
         assert_eq!(l.notice(HOUR_A_DAY), None);
-        l.grant(15, HOUR_A_DAY, at(12, 0));
+        l.grant(15, HOUR_A_DAY);
         l.spend(300);
         assert_eq!(l.notice(HOUR_A_DAY), Some((10, Why::Day)), "again after more time");
         // a file from the disk is the same ledger

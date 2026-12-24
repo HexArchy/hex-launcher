@@ -9,7 +9,8 @@ import { createRows } from '../parts/rows.js';
 import { openMenu } from '../parts/menu.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
-import { displayItems, allModeItems, prefText } from '../system.js';
+import { screenLine } from '../gamescreen.js';
+import { openGameScreen } from './gamescreen.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
 import { verifyGame, uninstallGame, canManage, canUninstall, isHexItch, hasLauncherApp, openLauncher, openFolder } from '../actions.js';
 import { canMove, moveMenu } from '../downloads.js';
@@ -38,6 +39,7 @@ export function mountManage(root) {
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
   let cinfo = null;                                        // custom game: its file (null until loaded)
   let mods = null;   // what the game has of mods, for its row
+  let screen = null;   // what is set for the time it runs, for its row
   let panels = [], panelsFor = null;   // addon panels and metadata for the game on the screen (docs/addons.md, UI kit)
 
   async function loadPanels(g) {
@@ -63,16 +65,20 @@ export function mountManage(root) {
     if (state.overlay === 'manage') render();
   }
 
-  async function loadMods(g) {
-    mods = null;
+  /** A row that needs an answer first. No row on an error: the page itself is not worth one here. */
+  async function late(g, ask, show) {
     if (!g.installed || g.addon) return;
     let r = null;
-    try { r = await api.modsInfo(g.id); } catch (e) { console.error(e); }   // no row then: the page itself is not worth an error here
-    if (state.overlay !== 'manage' || state.manageId !== g.id || !modsLine(r)) return;
-    mods = r;
+    try { r = await ask(g.id); } catch (e) { console.error(e); }
+    if (!r || state.overlay !== 'manage' || state.manageId !== g.id || !show(r)) return;
     const cur = rl.current();
     render();
     if (cur && !resume) rl.focusKey(cur.key);   // the row may come in above the focus
+  }
+  function loadLate(g) {
+    mods = screen = null;
+    late(g, api.modsInfo, (r) => modsLine(r) && (mods = r));
+    late(g, api.displayInfo, (r) => (screen = screenLine(r)));
   }
 
   async function saveLaunch(g, next) {
@@ -89,11 +95,6 @@ export function mountManage(root) {
     if (!info.exes.length) { toast(t('lo.noExes')); return; }
     openMenu(rl.el('exe'), [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
       ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))], { title: t('lo.exeTitle') });
-  }
-  function displayMenu(g) {
-    const el = rl.el('disp');
-    const cur = prefText(g.id);
-    openMenu(el, displayItems(g, () => openMenu(el, allModeItems(g), { title: t('disp.title') })), { title: t('disp.title') + (cur ? ': ' + cur : '') });
   }
 
   const own = (g) => g.source === 'custom' || g.source === 'hydra';   // started by its own file: no other exe to pick
@@ -141,9 +142,9 @@ export function mountManage(root) {
       else rows.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t('mg.optsHint'), value: info && (info.args || info.exe || info.skipLauncher) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
     }
     const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
-    if (g.installed && state.display) {
+    if (screen) {
       launchHead();
-      rows.push({ key: 'disp', kind: 'action', chev: true, label: t('disp.title'), desc: t('mg.screenHint'), value: prefText(g.id) || t('disp.none'), run: () => displayMenu(g) });
+      rows.push({ key: 'disp', kind: 'action', chev: true, label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
     }
     if (g.source === 'steam' && steamList().length) {
       launchHead();
@@ -196,13 +197,12 @@ export function mountManage(root) {
         forgetNote();
         loadInfo(game());
         loadPanels(game());
-        loadMods(game());
-
+        loadLate(game());
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
     } else if (state.overlay === 'manage' && !game()) set({ overlay: null });
-    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();
   });
 
   return {

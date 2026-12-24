@@ -19,6 +19,9 @@ pub struct Device {
     /// Unix seconds.
     pub added: i64,
     pub seen: i64,
+    /// May answer a child's question. Off for every phone until a parent says so.
+    #[serde(default)]
+    pub answers: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -82,7 +85,7 @@ impl Devices {
             return Err(AddError::Full);
         }
         let id = hex(&random::<16>().ok_or(AddError::NotSaved)?);
-        let d = Device { id, name: clean_name(name), key, added: now, seen: now };
+        let d = Device { id, name: clean_name(name), key, added: now, seen: now, answers: false };
         let mut next = self.list.clone();
         next.push(d.clone());
         if !self.save(&next) {
@@ -90,6 +93,22 @@ impl Devices {
         }
         self.list = next;
         Ok(d)
+    }
+
+    pub fn answers(&self, id: &str) -> bool {
+        self.list.iter().any(|d| d.id == id && d.answers)
+    }
+
+    /// False: no such phone, or not written, and then nothing has changed.
+    pub fn set_answers(&mut self, id: &str, on: bool) -> bool {
+        let mut next = self.list.clone();
+        let Some(d) = next.iter_mut().find(|d| d.id == id) else { return false };
+        d.answers = on;
+        let ok = self.save(&next);
+        if ok {
+            self.list = next;
+        }
+        ok
     }
 
     pub fn seen(&mut self, id: &str, now: i64) {
@@ -129,6 +148,10 @@ mod tests {
         assert_eq!(d2.key("nope", 2000), None);
         assert!(Devices::open(&path, sealer.clone(), 1000 + FORGET_AFTER).list().is_empty());
         assert_eq!(d2.key(&a.id, 1000 + FORGET_AFTER), None, "also while running");
+        // no phone answers a child by itself; the yes survives a restart, and a file from before it has none
+        assert!(!d.answers(&a.id) && !d.set_answers("nope", true));
+        assert!(d.set_answers(&a.id, true) && Devices::open(&path, sealer.clone(), 2000).answers(&a.id));
+        assert!(!serde_json::from_str::<Device>(&serde_json::to_string(&a).unwrap().replace(",\"answers\":false", "")).unwrap().answers);
         // another user's file
         assert!(Devices::open(&path, Arc::new(KeySealer::new(MemoryStore::default())), 2000).list().is_empty());
         for i in 1..MAX {

@@ -2,8 +2,8 @@
 
 use crate::state::AppState;
 use hex_core::{
-    ComponentInfo, Environment, LauncherDetection, LibraryPayload, PlayniteImportReport, PlayniteInfo, PrepareState, Settings, Source,
-    EVENT_COMPONENT_PROGRESS, EVENT_LIBRARY_CHANGED,
+    ComponentInfo, Environment, LauncherDetection, PlayniteImportReport, PlayniteInfo, PrepareState, Settings, Source, EVENT_COMPONENT_PROGRESS,
+    EVENT_LIBRARY_CHANGED,
 };
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
@@ -46,24 +46,25 @@ fn library_json(app: &AppHandle) -> CmdResult<String> {
     serde_json::to_string(&lib).map_err(err)
 }
 
-fn send_library(app: &AppHandle, always: bool) -> CmdResult<()> {
+/// Whether it was sent.
+fn send_library(app: &AppHandle, always: bool) -> CmdResult<bool> {
     let mut sent = SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let json = library_json(app)?;
     let sum = checksum(&json);
     if !always && *sent == Some(sum) {
-        return Ok(());
+        return Ok(false);
     }
     app.emit_str(EVENT_LIBRARY_CHANGED, json).map_err(err)?;
     EVENTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     *sent = Some(sum);
-    Ok(())
+    Ok(true)
 }
 
 /// Sends the library to the page after something the user did.
 pub fn emit_library_changed(app: &AppHandle) -> CmdResult<()> {
     let r = send_library(app, true);
     spawn_cover_checks(app);
-    r
+    r.map(|_| ())
 }
 
 /// For background work (art passes, checks): sends the library only when it differs from what the page already has. The page parses
@@ -132,12 +133,12 @@ pub async fn get_library(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
     .map_err(err)?
 }
 
-/// Rescan all launchers (off the UI thread), persist, emit `library-changed`, return the library.
+/// Rescan all launchers (off the UI thread), persist, emit `library-changed`, return the library, or `null` when the page already has it:
+/// most scans find nothing new, and a big library is megabytes to write, parse and draw.
 #[tauri::command]
-pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
-    let handle = app.clone();
+pub async fn refresh(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = handle.state::<AppState>();
+        let state = app.state::<AppState>();
         let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
         let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
         let reports = hex_sources::scan_each(&enabled, |_| {});
@@ -145,27 +146,25 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         let mut st = state.store.lock().map_err(err)?;
         let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
-        let lib = st.library();
-        let found = crate::notify::new_games(&before, &lib.games.iter().map(|g| (g.id.clone(), g.title.clone(), g.added_at.is_some())).collect::<Vec<_>>());
+        let found =
+            crate::notify::new_games(&before, &st.library().games.iter().map(|g| (g.id.clone(), g.title.clone(), g.added_at.is_some())).collect::<Vec<_>>());
         // a game that appeared after the start (any store) gets the title lookup and the art passes now, not at the next start
         let fresh = st.copy_ids().iter().any(|id| !before.contains(id));
-        Ok::<_, String>((lib, found, fresh))
-    })
-    .await
-    .map_err(err)?
-    .map(|(lib, found, fresh)| {
+        drop(st);
         if fresh {
             crate::state::rerun_art_passes(&app);
         }
         // the caller gets the library as the answer; the event is for everything else that listens
-        let _ = send_library(&app, false);
+        let news = send_library(&app, false).unwrap_or(true);
         crate::storage::measure_quietly(&app);
         if let Some(first) = found.first() {
             let more = found.len() - 1;
             crate::sysmod::announce(&app, "found", &found.join("|"), first, &if more > 0 { more.to_string() } else { String::new() });
         }
-        lib
+        Ok(tauri::ipc::Response::new(if news { library_json(&app)? } else { "null".to_string() }))
     })
+    .await
+    .map_err(err)?
 }
 
 pub(crate) fn source_of(state: &AppState, s: Source) -> CmdResult<&dyn hex_core::LibrarySource> {
@@ -177,17 +176,20 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     play_impl(&state, &id)
 }
 
+/// How the store of a game starts it, before the user's own options.
+pub(crate) fn plain_cmd(state: &AppState, game: &hex_core::Game) -> CmdResult<hex_core::LaunchCmd> {
+    if game.source == Source::Custom {
+        // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
+        return state.store.lock().map_err(err)?.custom_def(&game.id).map(|d| d.launch_cmd()).ok_or_else(|| "this custom game has no file".to_string());
+    }
+    source_of(state, game.source).and_then(|s| s.launch_cmd(game).map_err(err))
+}
+
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     crate::family::may_start(id)?;
     crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
-    let built = if game.source == Source::Custom {
-        // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
-        state.store.lock().map_err(err)?.custom_def(&game.id).map(|d| d.launch_cmd()).ok_or_else(|| "this custom game has no file".to_string())
-    } else {
-        source_of(state, game.source).and_then(|s| s.launch_cmd(&game).map_err(err))
-    };
-    let mut cmd = match built {
+    let mut cmd = match plain_cmd(state, &game) {
         Ok(c) => c,
         Err(e) => {
             crate::diag::note(&format!("play {}: no launch command: {e}", game.id));

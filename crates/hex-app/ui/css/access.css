@@ -60,3 +60,21 @@ html.hc .mv-bottom { background: linear-gradient(transparent, rgba(0, 0, 0, .84)
 
 /* text dimmed by opacity instead of colour */
 html.hc .pline.stale, html.hc .stale, html.hc .gtro-n, html.hc .osk-hint, html.hc .wp-ask span, html.hc .hr-row, html.hc .ar-row, html.hc .fs-row.toggle:not(.is-on) .fs-val { opacity: 1; }
+
+/* A contrast theme of the system while "Higher contrast" is off: the colours are the system's. Fills and shadows are gone then, so what Hex shows
+   with a fill gets a line: the focus, what is chosen, switches, bars. Colours by name only, the theme decides what they are. */
+@media (forced-colors: active) {
+  html:not(.hc) :is(button, input, textarea, [role="option"], .fs-row):is(.focus, .is-focus, .on, .sel):not(.sw) { outline: calc(5 * var(--u)) solid Highlight; outline-offset: calc(3 * var(--u)); }
+  html:not(.hc) .tile.focus { outline: none; }
+  html:not(.hc) .tile .ring-in { forced-color-adjust: none; background: Highlight; }
+  html:not(.hc) :is(.tab, .lseg, .stab, .stt-tab).active { text-decoration: underline; text-decoration-thickness: calc(4 * var(--u)); text-underline-offset: calc(8 * var(--u)); }
+  html:not(.hc) .fs-tag.is-on { border: calc(4 * var(--u)) solid Highlight; }
+  html:not(.hc) .round-btn .dot { forced-color-adjust: none; background: Highlight; }
+  html:not(.hc) :is(.play, .more) { border: calc(3 * var(--u)) solid ButtonText; }
+  html:not(.hc) .sw { forced-color-adjust: none; background: Canvas; box-shadow: 0 0 0 calc(3 * var(--u)) CanvasText; }
+  html:not(.hc) .sw i { background: CanvasText; }
+  html:not(.hc) .sw.on { background: Highlight; }
+  html:not(.hc) .sw.on i { background: HighlightText; }
+  html:not(.hc) :is(.st-bar, .tbar, .stt-bar, .dsk-bar, .wz-bar, .vtrack, .stage-bar, .upd-bar) { border: 1px solid CanvasText; }
+  html:not(.hc) :is(.st-bar, .tbar, .stt-bar, .dsk-bar, .wz-bar, .vtrack, .stage-bar, .upd-bar) > i { forced-color-adjust: none; background: CanvasText; }
+}

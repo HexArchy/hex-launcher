@@ -31,12 +31,33 @@ Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. 
 Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` reports what gets cut, overlaps, stays small or falls under 4.5:1 compared with the standard size. Add the route to the list in that file.
 `node tools/walk.mjs --routes=<your route>` goes down every row of it with a fake pad, there and back, and reports rows that do nothing, a Back that lands elsewhere, lost focus, console errors and holes in texts. It should report nothing.
 
+## For people who cannot see the screen
+
+Hex draws its own focus (a class on a tile or a row). `js/parts/a11y.js` moves the browser's focus to that element after every key and every change of the
+page, so a screen reader says what is marked. A new screen gets this for free when:
+
+- The marked element carries `focus`, `is-focus` or `on` and is a `button` (or an `input`), not a `div`.
+- It has a name: its text, or `aria-label` when it shows only a picture or a sign. What stands beside the name (price, launcher, "not installed") is `aria-description`.
+- Its state is an attribute, not only a look: `aria-checked`, `aria-pressed`, `aria-current`, `aria-expanded`. A choice in a menu is `check: true`, never a "✓" in the label.
+- A tile of a long list is `role="option"` in a `role="listbox"` and gets its place with `placed(el, i, n)` (`views/grid.js`): only a part of the list is in the page.
+- The screen has one `h1` (`.sr-only` when it shows none). A dialog takes its name from its `h1` / `h2`; everything behind it is hidden from readers by `a11y.js`.
+- A message goes through `toast()` or `say()`. No other `aria-live` on text that counts or measures.
+- Nothing is said by colour alone, nothing is lost with a message: what a message offers (Undo) has a place in a menu as well.
+
+Check: `node tools/a11y.mjs --routes=<your route>` walks the screen with keys, reads the accessibility tree of the browser after every step and should report
+nothing; `--say` prints what a reader hears. Add the route to the list in that file.
+The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the same names and states, so it needs no work of its own.
+
 ## Input
 
 - Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game".
 - The first page of Settings is for what a player changes; connections, add-ons and tools go below "Connections and add-ons". Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
 - LB/RB switch the top tabs, LT/RT page, Select/View opens filters, the right stick scrolls and its click (R3, F10, the clock) opens the system menu over any screen. The hint bar at the bottom follows the last input device.
+
+- A finger can do everything too, without a new button for it (`js/touch.js`): a tap is a click, holding opens the "..." menu of the thing under it, a swipe scrolls or, where nothing scrolls, goes one step as Down and Up do, a swipe from the left edge is Back.
+  Nothing may appear on hover only. Buttons may be small to look at: a tap that misses by up to 28 units counts for the nearest one. Check: `node tools/touch.mjs` (`--mouse`: as in Game Mode, `--sizes`: what is under 7 mm on a 7" screen).
+- A row that is dragged sideways gets `dragscroll.js`; it sets the `touch-action` it needs.
 
 ## Motion
 
