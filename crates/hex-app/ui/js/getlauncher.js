@@ -3,7 +3,7 @@
 import { api, onLauncherSetupChanged } from './ipc.js';
 import { state, set, gameById, isChild, launcherInfo, onMac } from './state.js';
 import { t } from './i18n.js';
-import { sourceApp, sourceName, fmtSize, byLauncherOrder } from './util.js';
+import { sourceApp, sourceName, fmtSize } from './util.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { isAskOpen } from './parts/ask.js';
 import { isPromptOpen } from './parts/prompt.js';
@@ -44,10 +44,10 @@ export async function askLauncher(source, wanted = null) {
   if (state.offline) return void toast(t('ap.offline'));
   const text = o.bytes ? (o.bytes >= REAL ? t('gl.about', { s: fmtSize(o.bytes) }) : t('gl.small')) : o.via ? t('gl.via', { store: sourceName(source) }) : t(source === 'xbox' || state.platform?.os !== 'windows' ? 'gl.pageSystem' : 'gl.pageOnly');
   openMenu(null, [
+    close(t('ask.cancel')),
     ...(o.bytes ? [{ label: t('gl.go'), run: () => start(source, o.app) }] : []),
     { label: t(o.bytes ? 'gl.page' : 'gl.openPage'), run: () => openPage(source, o.app) },
-    close(t('ask.cancel')),
-  ], { title: t(!o.bytes ? 'gl.needPage' : wanted ? 'gl.need' : 'gl.ask', { app: o.app }), note: text });
+  ], { title: t(!o.bytes ? 'gl.needPage' : wanted ? 'gl.need' : 'gl.ask', { app: o.app }), note: text, index: 1 });
 }
 
 async function start(source, app) {
@@ -160,17 +160,6 @@ export function lacksRow(source, said = false) {
   if (!lacksLauncher(source)) return [];
   const v = state.launcherSetup, on = v && v.source === source && v.phase !== 'done' && v.phase !== 'failed';
   return [{ key: 'get-' + source, kind: 'action', sub: true, label: offerLabel(state.launcherOffers[source]), desc: on ? setupRow().own.text : said ? '' : t('gl.missing'), run: () => askLauncher(source) }];
-}
-
-/**
- * The launchers that are not on this computer and that Hex can bring, in the usual order: [{ source, app, via, bytes }]. `bytes: null`: only the
- * official page can be opened. `via`: the program is another one that plays this store's games (Heroic, Lutris). A press is `askLauncher(source)`.
- */
-export async function installable() {
-  if (isChild()) return [];
-  const all = await Promise.all(byLauncherOrder(state.launchers.filter((l) => !l.installed), (l) => l.source)
-    .map(async ({ source }) => { try { return { source, ...(await api.launcherSetupInfo(source) || { here: true }) }; } catch (e) { console.error(e); return { here: true }; } }));
-  return all.filter((o) => !o.here).map(({ source, app, via, bytes }) => ({ source, app, via, bytes }));
 }
 
 export function bindLauncherSetup() {

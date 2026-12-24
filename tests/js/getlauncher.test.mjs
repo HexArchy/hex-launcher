@@ -5,9 +5,8 @@ import fs from 'node:fs';
 import './helpers/dom.mjs';
 
 const words = await import('../../crates/hex-app/ui/js/i18ndlwake.js');
-const { api } = await import('../../crates/hex-app/ui/js/ipc.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
-const { setupRow, lacksRow, askLauncher, installable } = await import('../../crates/hex-app/ui/js/getlauncher.js');
+const { setupRow, lacksRow, askLauncher } = await import('../../crates/hex-app/ui/js/getlauncher.js');
 const { topDownloads, describe, setSetupRow, retryAction, launcherOf, downloading } = await import('../../crates/hex-app/ui/js/downloads.js');
 
 const rust = fs.readFileSync(new URL('../../crates/hex-downloads/src/clients/service.rs', import.meta.url), 'utf8');
@@ -61,12 +60,6 @@ test('the Play button of the game that waits shows how far its launcher is', asy
   assert.equal(launcherOf({ id: 'epic:2', source: 'epic' }), null);
   assert.equal(launcherOf({ id: 'epic:1', source: 'steam' }), null);
   state.launcherSetup = null;
-});
-
-test('what can be installed here: the missing launchers Hex can bring, a page-only one without a size', async () => {
-  state.launchers = [{ source: 'riot', installed: false }, { source: 'epic', installed: false }, { source: 'steam', installed: true }, { source: 'hydra', installed: false }];
-  api.launcherSetupInfo = async (s) => ({ epic: { app: 'Epic Games Launcher', via: null, here: false, bytes: 5 }, riot: { app: 'Riot Client', via: null, here: false, bytes: null } }[s] || null);
-  assert.deepEqual((await installable()).map((o) => [o.source, o.bytes]), [['epic', 5], ['riot', null]]);
 });
 
 test('the settings offer it only where games wait for it', () => {
