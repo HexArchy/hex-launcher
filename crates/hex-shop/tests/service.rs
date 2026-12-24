@@ -97,6 +97,55 @@ fn other_regions_are_a_question_of_their_own() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+/// `FakeHttp` whose cbr.ru answers only when it is let.
+struct SlowRates {
+    inner: Arc<FakeHttp>,
+    gate: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl hex_shop::net::Http for SlowRates {
+    fn get(&self, url: &str) -> Result<Vec<u8>, hex_shop::net::NetError> {
+        if url.contains("cbr.ru") {
+            let _ = self.gate.lock().unwrap().recv_timeout(std::time::Duration::from_secs(30));
+        }
+        self.inner.get(url)
+    }
+}
+
+#[test]
+fn slow_exchange_rates_hold_nobody_up() {
+    use std::time::{Duration, Instant};
+    let (go, gate) = std::sync::mpsc::channel();
+    let d = std::env::temp_dir().join(format!("hex-shop-it-rates-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let inner = net();
+    let s = ShopService::with_http(&Paths::new(&d), Arc::new(SlowRates { inner: inner.clone(), gate: gate.into() }));
+    let day = parse_iso("2026-12-12T12:00:00Z").unwrap();
+    s.set_fixed_now(day);
+    let (tell, late) = std::sync::mpsc::channel();
+    s.on_late_news(move |n| {
+        let _ = tell.send(n);
+    });
+    // nothing on disk: two seconds, then the answer without them
+    let t0 = Instant::now();
+    let p = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert!(t0.elapsed() >= Duration::from_millis(1900) && t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
+    assert!(p.rates_date.is_none() && p.steam.is_some());
+    go.send(()).unwrap();
+    assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
+    assert_eq!(s.game_page("steam:1245620", None, &nothing()).unwrap().rates_date.as_deref(), Some("12.12.2026"));
+    // old ones are used at once and asked for again behind the answer
+    s.set_fixed_now(day + 3 * 86400);
+    inner.set_contains("cbr.ru", String::from_utf8_lossy(&fx("cbr_xml_daily.xml")).replace("12.12.2026", "15.12.2026").into_bytes());
+    let t0 = Instant::now();
+    assert_eq!(s.game_page("steam:1245620", None, &nothing()).unwrap().rates_date.as_deref(), Some("12.12.2026"));
+    assert!(t0.elapsed() < Duration::from_millis(1500), "{:?}", t0.elapsed());
+    go.send(()).unwrap();
+    assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
+    assert_eq!(s.rates().unwrap().date, "15.12.2026");
+    let _ = std::fs::remove_dir_all(d);
+}
+
 #[test]
 fn owned_games_are_not_offered_for_purchase() {
     let (s, d) = svc("owned", net());

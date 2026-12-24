@@ -4,8 +4,8 @@
 use crate::state::AppState;
 use hex_core::{LaunchCmd, Source};
 use hex_shop::{
-    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, DropReport, ImportResult, Owned, OwnedRef, PageAsk, Related, SaleEvent, ShopSettings, StoreFront,
-    StoreHome, StoreItem, StorePage, WishItem,
+    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, DropReport, ImportResult, LateNews, Owned, OwnedRef, PageAsk, Related, SaleEvent, ShopSettings,
+    StoreFront, StoreHome, StoreItem, StorePage, WishItem,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -363,6 +363,10 @@ pub fn start_background(app: &AppHandle) {
     if switched_off() {
         return;
     }
+    let a = app.clone();
+    shop(app).on_late_news(move |news| match news {
+        LateNews::Rates => emit_changed(&a, "rates"),
+    });
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(20));

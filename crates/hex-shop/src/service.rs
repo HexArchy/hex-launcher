@@ -3,7 +3,7 @@
 
 use crate::cache::{Cache, Cached};
 use crate::money::{Money, Rates};
-use crate::net::{Http, NetError, UreqHttp};
+use crate::net::{Errand, Http, NetError, UreqHttp};
 use crate::offers::{best_offer, country, expected_currency, normalize_region, seller_trusted};
 use crate::pricebook::PriceBook;
 use crate::providers::steam::PriceEntry;
@@ -14,8 +14,9 @@ use hex_store::{now_unix, Paths};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::{Scope, ScopedJoinHandle};
+use std::time::Duration;
 
 /// Regions shown for reference on a game page (Steam sells in their own currency there).
 const REFERENCE_REGIONS: [&str; 5] = ["US", "KZ", "PL", "EU", "UA"];
@@ -47,6 +48,9 @@ pub struct ShopService {
     fixed_now: AtomicI64,
     /// Nothing was saved before this start (see `adopt_region`).
     fresh: AtomicBool,
+    /// The question for exchange rates.
+    rates: Arc<Errand>,
+    late: Arc<OnceLock<Listener>>,
 }
 
 pub fn steam_app_id(key: &str) -> Option<u32> {
@@ -56,6 +60,18 @@ pub fn steam_app_id(key: &str) -> Option<u32> {
 fn valid_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= 80 && key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '_' | '-' | '.'))
 }
+
+/// How long a command waits for the first exchange rates; without them prices are shown in their own currency only.
+const RATES_PATIENCE: Duration = Duration::from_secs(2);
+
+/// Something that arrived after the answer it belongs to had gone out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LateNews {
+    /// Exchange rates of another day than the ones shown so far.
+    Rates,
+}
+
+type Listener = Box<dyn Fn(LateNews) + Send + Sync>;
 
 /// Store, the rest of the key, and the app number of a Steam game.
 fn page_key(key: &str) -> Result<(&str, &str, Option<u32>), String> {
@@ -124,7 +140,14 @@ impl ShopService {
             checked_at: AtomicI64::new(0),
             fixed_now: AtomicI64::new(0),
             fresh: AtomicBool::new(fresh),
+            rates: Arc::default(),
+            late: Arc::default(),
         }
+    }
+
+    /// `f` hears what arrives after an answer has gone out, on a thread of the shop. The first listener stays.
+    pub fn on_late_news(&self, f: impl Fn(LateNews) + Send + Sync + 'static) {
+        let _ = self.late.set(Box::new(f));
     }
 
     /// First start only: the region is the computer's country when Steam prices it in a known currency, else the United States.
@@ -187,11 +210,33 @@ impl ShopService {
 
     pub(crate) fn with_ctx<R>(&self, network: bool, f: impl FnOnce(&Ctx) -> R) -> R {
         let settings = self.settings();
+        let rates = self.known_rates(network, false);
+        f(&Ctx { http: &*self.http, cache: &self.cache, now: self.now(), rates: rates.as_ref(), settings: &settings })
+    }
+
+    /// The rates on disk, however old: they carry their date. With `network` old ones are asked for again behind the answer, and only
+    /// who has none at all (or is `patient`) waits for a moment.
+    fn known_rates(&self, network: bool, patient: bool) -> Option<Rates> {
         let now = self.now();
-        let probe = Ctx { http: &*self.http, cache: &self.cache, now, rates: None, settings: &settings };
-        let rates: Option<Rates> = cbr::rates(&probe, network).value;
-        let ctx = Ctx { rates: rates.as_ref(), ..probe };
-        f(&ctx)
+        let known = cbr::stored(&self.cache, now);
+        if !network || (known.value.is_some() && !known.stale) {
+            return known.value;
+        }
+        let (http, cache, late, before) = (self.http.clone(), self.cache.clone(), self.late.clone(), known.value.as_ref().map(|r| r.date.clone()));
+        self.rates.start(move || {
+            let settings = ShopSettings::default();
+            let new = cbr::rates(&Ctx { http: &*http, cache: &cache, now, rates: None, settings: &settings }, true);
+            if new.value.map(|r| r.date) != before {
+                if let Some(tell) = late.get() {
+                    tell(LateNews::Rates);
+                }
+            }
+        });
+        if known.value.is_some() && !patient {
+            return known.value;
+        }
+        self.rates.wait(RATES_PATIENCE);
+        cbr::stored(&self.cache, now).value
     }
 
     pub fn settings(&self) -> ShopSettings {
@@ -204,9 +249,10 @@ impl ShopService {
         self.ui_lang.store(hex_core::Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0) as u8, Ordering::Relaxed);
     }
 
-    /// CBR rates (RUB per unit) for showing prices in the currency the owner picked; `None` offline with nothing cached.
+    /// CBR rates (RUB per unit) for showing prices in the currency the owner picked; `None` offline with nothing cached. The page keeps
+    /// them for as long as it is open, so new ones are given a moment even when there are old ones.
     pub fn rates(&self) -> Option<Rates> {
-        self.with_ctx(true, |ctx| ctx.rates.cloned())
+        self.known_rates(true, true)
     }
 
     /// Region is normalised to two uppercase letters; anything else is a programmer error.
@@ -681,10 +727,6 @@ impl ShopService {
                 self.save(&w);
             }
         }
-    }
-
-    pub fn refresh_rates(&self) {
-        self.with_ctx(true, |_| ());
     }
 
     /// When the last network pass ended, 0 before the first one.

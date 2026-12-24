@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::io::Read;
-use std::sync::Mutex;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -314,6 +314,50 @@ impl Http for FakeHttp {
     }
 }
 
+/// Work done once at a time on a thread of its own. Whoever needs its result gives it a moment at most.
+#[derive(Default)]
+pub(crate) struct Errand {
+    began: Mutex<Option<Instant>>,
+    done: Condvar,
+}
+
+impl Errand {
+    /// Starts `work`, unless one is under way.
+    pub fn start(self: &Arc<Self>, work: impl FnOnce() + Send + 'static) {
+        /// Ends the errand even when the work panics.
+        struct End(Arc<Errand>);
+        impl Drop for End {
+            fn drop(&mut self) {
+                *self.0.began() = None;
+                self.0.done.notify_all();
+            }
+        }
+        {
+            let mut began = self.began();
+            if began.is_some() {
+                return;
+            }
+            *began = Some(Instant::now());
+        }
+        let end = End(self.clone());
+        std::thread::spawn(move || {
+            let _end = end;
+            work();
+        });
+    }
+
+    fn began(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.began.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Returns when the work under way has ended, or `most` after it began.
+    pub fn wait(&self, most: Duration) {
+        let began = self.began();
+        let Some(at) = *began else { return };
+        let _ = self.done.wait_timeout_while(began, most.saturating_sub(at.elapsed()), |b| *b == Some(at));
+    }
+}
+
 /// Failure memory: after a transport error (timeout, DNS, refused) a host is not asked again for a while, so one dead host
 /// (CBR, plati...) cannot add its connect timeout to every command. HTTP status errors do not count.
 pub struct Backoff {
@@ -433,6 +477,24 @@ mod tests {
         assert!(matches!(b.get(url), Err(NetError::Net(m)) if m.contains("recently")), "a real network error still pauses it");
         forget_failures();
         assert!(b.get(url).is_ok(), "the network is back");
+    }
+
+    #[test]
+    fn an_errand_runs_once_at_a_time_and_nobody_waits_longer_than_said() {
+        let e = Arc::new(Errand::default());
+        e.wait(Duration::from_secs(60)); // nothing is under way
+        let (go, gate) = std::sync::mpsc::channel::<()>();
+        e.start(move || {
+            let _ = gate.recv();
+        });
+        e.start(|| panic!("a second one must not start"));
+        let t0 = Instant::now();
+        e.wait(Duration::from_millis(60));
+        e.wait(Duration::from_millis(60)); // counted from the start of the work: the second caller does not wait again
+        assert!(t0.elapsed() >= Duration::from_millis(50) && t0.elapsed() < Duration::from_millis(1000), "{:?}", t0.elapsed());
+        go.send(()).unwrap();
+        e.wait(Duration::from_secs(60));
+        assert!(e.began().is_none() && t0.elapsed() < Duration::from_secs(30));
     }
 
     #[test]
