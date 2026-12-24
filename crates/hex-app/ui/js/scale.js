@@ -59,5 +59,14 @@ function apply() {
 globalThis.addEventListener?.('resize', apply);   // this module loads before the views: they measure with the new value
 export const textScale = () => shown;
 export const uiScale = () => pct;
+/** How many tiles of `pitch` units stand between the side margins of the window, `gap` being the part of it that is no tile. With `give`
+ *  one more comes in when that makes the tiles narrower by no more than this part: a wide tile would leave a wide gap. */
+export function columns(pitch, gap, give = 0) {
+  const n = (widthU() + gap + 1) / pitch;
+  return Math.max(1, Math.min(Math.ceil(n), Math.floor(n / (1 - give))));
+}
+const SIDE = 230;   // --side in css/base.css
+/** Design units between the two side margins: 2100 on a 16:9 screen. */
+export const widthU = () => innerWidth * (1 - 2 * edge) / unitPx() - 2 * SIDE;
 /** CSS px of one design unit. */
 export const unitPx = () => Math.max(FLOOR, Math.min(innerWidth / 2560, innerHeight / 1440) * (1 - 2 * edge) * pct / 100);

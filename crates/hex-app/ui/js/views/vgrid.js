@@ -13,10 +13,11 @@ const BUFFER = 2;      // extra rows above and below the viewport
 const sig = (g) => [g.title, g.installed, g.away, g.cover || g.square, g.source].join('|');
 
 /** `offset`: px from the start of the scroll content to the grid, when something sits above it (Search); the Library's is its padding. */
-export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null, offset = null, decorate = null }) {
+export function createVGrid({ scroll, grid, showSource = true, focusId = () => null, offset = null, decorate = null }) {
   let list = [];
   let marked = null;           // ids that show the launcher mark although the grid does not (same title twice)
   let nodes = new Map();       // id -> { el, sig }
+  let cols = COLS;             // tiles in a row; a window of another shape has another number
   let lo = -1, hi = -1, raf = 0, own = false;   // own: the scroll event on its way comes from reveal, which has drawn already
   const rowPx = () => tileRowU() * unitPx();
   const padPx = () => (offset ? offset() : PAD_U * unitPx());
@@ -67,9 +68,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
 
   const onScroll = () => { if (own) own = false; else if (!raf) raf = requestAnimationFrame(() => render()); };
   scroll.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', () => render(true));
-
-  return {
+  const api = {
     /** Replace the list (filters, sort, library update). Keeps the scroll position unless `top` is set. */
     setList(next, { top = false, marked: m = null } = {}) {
       list = next;
@@ -104,4 +103,13 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     rendered: () => nodes.size,
     count: () => list.length,
   };
+  window.addEventListener('resize', () => {
+    const same = cols === COLS;
+    cols = COLS;
+    render(true);
+    if (same || !scroll.clientHeight) return;
+    const i = list.findIndex((g) => g.id === focusId());   // the tiles moved to other rows: the marked one stays in view
+    if (i >= 0) api.reveal(i);
+  });
+  return api;
 }

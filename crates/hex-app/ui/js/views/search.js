@@ -85,7 +85,7 @@ export function mountSearch(root) {
   // a game's key stands last, below everything that was found
   const settingsFor = (q) => [...(holdsKey(q) ? [] : findSettings(q)), ...(isChild() ? [] : redeemRow(q, () => sets.lastElementChild))];
   const isKey = (s) => !!s && s.page === 'redeem';
-  const COLUMNS = [Infinity, COLS, 1, STORE_COLS];   // of the four sections
+  const colsOf = (s) => [Infinity, COLS, 1, STORE_COLS][s];   // of the four sections
   const lens = () => [qn(), libList.length, setList.length, shopList.length];
   const start = (s) => lens().slice(0, s).reduce((a, b) => a + b, 0);
   const sectionOf = (i) => { let s = 0; while (s < 3 && i >= start(s + 1)) s++; return s; };
@@ -141,7 +141,7 @@ export function mountSearch(root) {
     const q = input.value;
     const empty = !q.trim();
     const name = empty || holdsKey(q) ? '' : nameIn(q);   // "играть hades" is hades
-    libList = empty ? recentlyPlayed(8) : searchGames(q);   // nothing typed yet: the games you played last
+    libList = empty ? recentlyPlayed(COLS) : searchGames(q);   // nothing typed yet: the games you played last
     if (name && !libList.length) libList = searchGames(name);
     qList = empty ? loadQ() : [];
     qrow.replaceChildren(...qList.map((x) => h('button', { class: 'cbtn ghost s-q', type: 'button', tabindex: '-1', dataset: { q: x }, onclick: () => useQ(x) }, ico('search'), h('span', null, x))));
@@ -233,14 +233,14 @@ export function mountSearch(root) {
     if (!n) return;
     if (fi < 0) { focusResult(0); return; }
     if (noneBtn) { if (dir < 0) focusInput(); return; }
-    const s = sectionOf(fi), len = lens(), lo = start(s), cols = COLUMNS[s], col = s ? (fi - lo) % cols : 0;
+    const s = sectionOf(fi), len = lens(), lo = start(s), cols = colsOf(s), col = s ? (fi - lo) % cols : 0;
     if (fi + dir * cols >= lo && fi + dir * cols < lo + len[s]) return focusResult(fi + dir * cols);
     let to = s + dir;
     while (to >= 0 && to < 4 && !len[to]) to += dir;
     if (to < 0) return focusInput();
     if (to > 3) return;
-    const row = dir > 0 || !to ? 0 : Math.floor((len[to] - 1) / COLUMNS[to]) * COLUMNS[to];   // from below: its last row
-    focusResult(start(to) + Math.min(len[to] - 1, row + (to ? Math.min(col, COLUMNS[to] - 1) : 0)));
+    const row = dir > 0 || !to ? 0 : Math.floor((len[to] - 1) / colsOf(to)) * colsOf(to);   // from below: its last row
+    focusResult(start(to) + Math.min(len[to] - 1, row + (to ? Math.min(col, colsOf(to) - 1) : 0)));
   }
 
   input.addEventListener('input', (e) => { if (!unfinished(e)) run(); });

@@ -4,11 +4,22 @@ import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { reveal } from '../nav.js';
+import { columns } from '../scale.js';
 import { sourceName } from '../util.js';
 import { isAway, isReady } from '../state.js';
 
-export const COLS = 8;
-export const STORE_COLS = 4;   // store tiles: wide Steam-banner cells
+// Tiles in a row: as many as fit between the margins, 8 and 4 on a 16:9 screen, more on a wider one. Importers see the new number (live bindings);
+// this listener comes before theirs, and the CSS reads the same numbers (.lib-grid, the grids of the store).
+export let COLS = 8;
+export let STORE_COLS = 4;   // store tiles: wide Steam-banner cells
+export let GENRE_COLS = 6;   // the genre buttons of the catalogue
+function count() {
+  COLS = columns(265, 24); STORE_COLS = columns(530, 40, 0.1); GENRE_COLS = Math.max(1, Math.floor(COLS * 0.75));
+  const s = document.documentElement.style;
+  for (const [k, n] of [['--lib-cols', COLS], ['--store-cols', STORE_COLS], ['--genre-cols', GENRE_COLS]]) if (s.getPropertyValue(k) !== String(n)) s.setProperty(k, String(n));
+}
+window.addEventListener('resize', count);
+count();
 
 /** Ids of the games whose title is there more than once: they need the launcher mark to be told apart. */
 export function repeated(games) {
