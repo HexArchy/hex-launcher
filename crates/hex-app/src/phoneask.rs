@@ -52,6 +52,9 @@ impl Backend for Asker {
     fn place(&self, _: &str, _: bool, _: Option<&str>) -> Result<(), Refusal> {
         Err(Refusal::Closed)
     }
+    fn set_note(&self, _: &str, _: &str, _: &str) -> Result<(), Refusal> {
+        Err(Refusal::Closed)
+    }
     fn link(&self) -> Option<Link> {
         None
     }
@@ -108,13 +111,12 @@ pub fn open(app: &AppHandle, roots: Vec<PathBuf>, lang: &str) -> bool {
         p.poke();
         return true;
     }
-    let lang = hex_core::Lang::from_tag(lang).unwrap_or_default().code();
     let found = roots.iter().find_map(|root| {
         let cfg = read_cfg(root);
         if !cfg.enabled || cfg.place.is_empty() || !root.join(DEVICES_FILE).exists() {
             return None;
         }
-        let me = Arc::new(Asker { app: app.clone(), lang: lang.into() });
+        let me = Arc::new(Asker { app: app.clone(), lang: crate::phone::page_lang(lang) });
         let phone = Phone::new(me, &root.join(DEVICES_FILE), hex_platform::Platform::shared().sealer_arc(), &cfg.place, Limits::default());
         phone.view().devices.iter().any(|d| d.answers).then_some((phone, cfg.port()))
     });

@@ -789,6 +789,11 @@ pub fn may_open_backup(tag: Option<&str>, pin: Option<&str>) -> CmdResult<()> {
     get()?.open_backup(tag, pin, Instant::now())
 }
 
+/// The gate for what does the work of a command without being called as one (the phone).
+pub fn may(cmd: &str, args: &serde_json::Value) -> CmdResult<()> {
+    FAMILY.get().map_or(Ok(()), |f| f.check(cmd, args).map_err(Into::into))
+}
+
 pub fn may_start(id: &str) -> CmdResult<()> {
     FAMILY.get().map_or(Ok(()), |f| f.start(id, wall(), Instant::now()))
 }

@@ -235,7 +235,7 @@ Events (Tauri `listen`):
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
 | `phone-changed` | `{active, paired}`: the state of Settings > Connections and add-ons > Phone; `paired` = the name of a phone just let in |
-| `phone-step` / `phone-text` / `phone-play` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id: what an allowed phone asked for (main window only) |
+| `phone-step` / `phone-text` / `phone-play` / `phone-note` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id / a game id (its note was written on the phone): what an allowed phone asked for (main window only) |
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
 Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
