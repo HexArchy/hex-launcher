@@ -10,7 +10,7 @@ import { unitPx } from '../scale.js';
 import { state, subscribe, gameById, isChild } from '../state.js';
 import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
-import { openMedia, mediaCard, onMediaGone } from '../media.js';
+import { openMedia, mediaCard, isClip, onMediaGone } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
@@ -20,6 +20,9 @@ import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { withCloud } from '../stream.js';
+import { isAway } from '../parts/noteline.js';
+import { askNote } from '../usernote.js';
+import { leftParts, sessionLine, noteCard } from '../parts/leftoff.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -45,9 +48,9 @@ function once(kind, id, fn) {
   return p;
 }
 
-export function createDetails({ onUp, onOpenItem = null }) {
+export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['fix', 'price', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -60,10 +63,10 @@ export function createDetails({ onUp, onOpenItem = null }) {
   scroller.addEventListener('wheel', manual, { passive: true });
   scroller.addEventListener('pointerdown', manual, { passive: true });
 
-  let cur = null, token = 0, pos = null, active = false, auto = false, folds = {};   // auto: nobody chose this place yet; folds: how each opened text is shown short again
+  let cur = null, token = 0, pos = null, active = false, auto = false, loading = false, folds = {};   // auto: nobody chose this place yet; folds: how each opened text is shown short again
   // the trophies changed (a session ended, a scan step): ask again
   subscribe((keys) => {
-    if (keys.has('libVer') && active && cur) loadSessions(cur, token);   // a session of this game may have ended
+    if (keys.has('libVer') && active && cur && !loading) loadSessions(cur, token);   // a session of this game may have ended
     if (!keys.has('trophyVer') || !active || !cur) return;
     const my = token;
     trophiesOf(cur.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } });
@@ -262,6 +265,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
 
   // what Hex Launcher recorded: the sum first, then the latest sessions
   function fillSessions(r) {
+    keepOwn('sess', r);
     const s = by.sess;
     clearSec(s);
     if (!r || !(r.count || r.removed.length)) return;
@@ -272,16 +276,71 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (r.removed.length) add(fact(t('sf.removed'), String(r.removed.length)), (el) => removedMenu(el, r.removed, { done }));
     s.el.append(heading(t('hist.game')), row);
   }
-  function loadSessions(game, my) {
-    api.gameSessions(game.id).then((r) => { if (my !== token) return; fillSessions(r); refocus(); }).catch(() => {});
+  function loadSessions(game, my, asked = api.gameSessions(game.id)) {
+    asked.then((r) => { if (my !== token) return; fillSessions(r); refocus(); }).catch(() => {});
+  }
+
+  // "Where you left off" (parts/leftoff.js): only for a game not played for three weeks. `own` collects its answers; `ready` when it may show
+  let own = null, leftOn = false, leftShots = new Set(), mineAll = null;
+  function keepOwn(key, r) {
+    if (!own || own[key] === r) return;
+    own[key] = r;
+    if (own.ready) fillLeft();
+  }
+  function fillLeft() {
+    const s = by.left, id = cur.id, g = gameById(id), was = leftOn;
+    const moved = pos && !auto && by.about.el.offsetTop;   // only then: reading it costs a layout
+    clearSec(s);
+    const p = own && g && isAway(g) ? leftParts(own, isClip) : null, had = [...leftShots].join();
+    leftOn = !!p;
+    leftShots = new Set(p ? p.shots.map((x) => x.path) : []);
+    if (p) {
+      const row = prow();
+      if (p.note) row.append(register(s, noteCard(p.note, card), async () => {
+        const now = await askNote(g, p.note);
+        if (now != null && cur && cur.id === id) { keepOwn('note', now); if (onNote) onNote(g); }
+      }));
+      for (const x of p.shots) row.append(register(s, mediaCard(x, card), () => openMedia({ game: id, path: x.path })));
+      for (const x of p.trophies) row.append(register(s, trophyCard(x), () => openGameTrophies(id, { focus: x.id })));
+      s.el.append(heading(t('left.title')), ...(p.session ? [sessionLine(p.session)] : []), row);
+    }
+    if (mineAll && had !== [...leftShots].join()) fillMine(mineAll);
+    if (was !== leftOn) {
+      if (auto) pos = null; else if (moved && scroller.scrollTop) scroller.scrollTop += by.about.el.offsetTop - moved;   // whoever is further down stays there
+      if (leftOn) enter([s.el], 0);
+    }
+    refocus();
+  }
+  function askOwnNote(g, my) {
+    if (!g.addon) api.gameNote(g.id).then((s) => { if (my === token) keepOwn('note', s || ''); }).catch(() => {});
+  }
+  /** Asks beside the details, not after them, so the section is there while the page still fades in. A slow answer (trophies) joins later. */
+  function loadLeft(game, my) {
+    own = null;
+    leftOn = false;
+    leftShots = new Set();
+    mineAll = null;
+    const g = gameById(game.id);
+    if (!g || !isAway(g)) return undefined;
+    const mine = own = {}, sess = api.gameSessions(g.id);
+    const put = (key, p) => p.then((r) => { if (my === token) keepOwn(key, r); }).catch(() => {});
+    const show = () => { if (my === token && own === mine && !mine.ready) { mine.ready = true; fillLeft(); } };
+    const note = g.addon ? Promise.resolve('') : api.gameNote(g.id).then((s) => s || '');
+    Promise.all([put('sess', sess), put('note', note), put('shots', once('mine', g.id, api.mediaGame)), put('tro', trophiesOf(g.id))]).then(show);
+    setTimeout(show, 400);
+    return sess;
   }
 
   function fillMine(r) {
+    mineAll = r;
+    keepOwn('shots', r);
     const s = by.mine;
     clearSec(s);
     if (!r || !r.items.length) return;
+    const items = r.items.filter((x) => !leftShots.has(x.path));   // the latest ones may stand in "Where you left off"
+    if (!items.length) return;
     const row = prow(), game = cur.id;
-    for (const x of r.items) row.append(register(s, mediaCard(x, card), () => openMedia({ game, path: x.path })));
+    for (const x of items) row.append(register(s, mediaCard(x, card), () => openMedia({ game, path: x.path })));
     if (r.total > 3) row.append(register(s, card('pshot pall', t('md.allN', { n: r.total })), () => openMedia({ game })));
     s.el.append(heading(t('det.myShots')), row);
   }
@@ -295,7 +354,15 @@ export function createDetails({ onUp, onOpenItem = null }) {
 
   // a summary card (the cup, or the platinum badge at 100 %), then the earned trophies latest first, then the locked ones;
   // a hidden one that is still locked is blurred
+  function trophyCard(x) {
+    const secret = x.hidden && !x.unlocked;
+    const sub = x.unlocked ? (x.at ? t('tro.at', { date: dateText(x.at) }) : '') : t('tro.locked');
+    return card('pfact trophy' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), trophyIcon(x),
+      h('span', { class: 'tbody' }, h('b', { class: 'pfv' }, trophyName(x)), secret ? h('span', { class: 'pfl' }, t('tro.hiddenHint')) : (x.desc ? h('span', { class: 'pfl' }, x.desc) : null),
+        h('span', { class: 'pfl trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null));
+  }
   function fillTrophies(g) {
+    keepOwn('tro', g);
     const s = by.tro;
     clearSec(s);
     if (!g || !g.total) return;
@@ -305,14 +372,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const row = prow();
     const gid = cur && cur.id;
     row.append(register(s, sum, () => openGameTrophies(gid)));
-    for (const x of g.items.slice(0, 100)) {
-      const secret = x.hidden && !x.unlocked;
-      const sub = x.unlocked ? (x.at ? t('tro.at', { date: dateText(x.at) }) : '') : t('tro.locked');
-      const c = card('pfact trophy' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), trophyIcon(x),
-        h('span', { class: 'tbody' }, h('b', { class: 'pfv' }, trophyName(x)), secret ? h('span', { class: 'pfl' }, t('tro.hiddenHint')) : (x.desc ? h('span', { class: 'pfl' }, x.desc) : null),
-          h('span', { class: 'pfl trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null));
-      row.append(register(s, c, () => openGameTrophies(gid, { focus: x.id })));
-    }
+    for (const x of g.items.slice(0, 100)) row.append(register(s, trophyCard(x), () => openGameTrophies(gid, { focus: x.id })));
     s.el.append(heading(t('det.tro')), row);
   }
 
@@ -389,10 +449,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
     secs.forEach((s) => { if (s.key !== 'price' && !EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
     pos = null;
     folds = {};
+    loading = true;   // no row far below may take the focus before the first ones are there
     setNote(t('det.loading'));
+    const sess = loadLeft(game, my);
     let d;
-    try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { console.error(e); setNote(t('det.fail'), t('store.offlineHint'), { label: t('cat.retry'), run: () => load(game) }); refocus(); } return; }
+    try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { loading = false; console.error(e); setNote(t('det.fail'), t('store.offlineHint'), { label: t('cat.retry'), run: () => load(game) }); refocus(); } return; }
     if (my !== token) return;
+    loading = false;
     if (!d || !d.hasData) {
       // a store page has nothing to manage: there the line stays alone
       if (gameById(game.id) && !isChild()) setNote(t('det.noData'), t('det.noDataHint'), { label: t('mg.title'), run: () => openManage(game.id) }); else setNote(t('det.noData'));
@@ -412,7 +475,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
         refocus();
       }).catch(() => { if (my === token) clearSec(by.reviews); });
     }
-    loadOptional(game, my);
+    loadOptional(game, my, sess);
   }
 
   // the latest official update notes, only for games of the library; the card opens them all
@@ -426,11 +489,11 @@ export function createDetails({ onUp, onOpenItem = null }) {
   }
 
   // PCGamingWiki, time to beat, own screenshots, trophies, friends: asked after the page is up; a failure stays silent
-  function loadOptional(game, my) {
+  function loadOptional(game, my, sess) {
     const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
     const child = isChild();   // only what belongs to the game and this player: no reviews, forums, screenshots of the computer or friends
     if (!child && (game.source === 'steam' || /^steam:/.test(game.id))) skeleton(by.pcgw, 'det.pcgw');
-    loadSessions(game, my);
+    loadSessions(game, my, sess);
     run('mine', api.mediaGame, fillMine);
     if (!child) {
       if (gameById(game.id) && !gameById(game.id).installed) run('fit', askFit, fillFit);
@@ -451,6 +514,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     // the same game again: trophies and sessions may have moved while the details were closed
     const my = token;
     loadSessions(game, my);
+    if (own) askOwnNote(game, my);
     trophiesOf(game.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } }).catch(() => {});
   }
   function reset() {
