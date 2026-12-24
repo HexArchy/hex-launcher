@@ -39,7 +39,7 @@ export function createGameBlock({ onPlay, onMore }) {
 
   /** Logo at most 480x220 design px, never above its native pixels, cropped to its visible bounds; a missing or tiny one becomes a typographic title. */
   async function paintArt(game) {
-    const key = `${game.id}|${game.logo}|${innerWidth}x${innerHeight}`;
+    const key = `${game.id}|${game.title}|${game.logo}|${innerWidth}x${innerHeight}`;
     if (key === shownKey) return;
     shownKey = key;
     const my = ++token;
