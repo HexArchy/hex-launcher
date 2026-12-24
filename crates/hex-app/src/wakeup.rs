@@ -43,6 +43,14 @@ pub fn cancel() {
     });
 }
 
+/// Play was pressed while Hex still waits whether the last run of this game is really over. True: it is, and that run has been ended now.
+/// False: nothing was ended (the way it always was).
+#[tauri::command(async)]
+pub fn game_end_now(id: String) -> bool {
+    let _ = id;
+    false
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Up {
     No,

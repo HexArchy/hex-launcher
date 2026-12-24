@@ -265,6 +265,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       return POOL.filter((p) => norm(p.title).includes(q)).slice(0, 12).map(storeItem);
     },
     shop_page: async ({ key, title, lang }) => { await sleep(350); return page(key, title, cLang(lang)); },
+    shop_page_regions: async ({ key }) => { await sleep(350); return page(key, undefined, cLang()).regions; },
     shop_catalog: async ({ query }) => {
       await sleep(flag('catslow') ? 1800 : 300);
       if (flag('catoffline')) return { items: [], nextStart: 0, hasMore: false, total: 0, offline: true, stale: false };

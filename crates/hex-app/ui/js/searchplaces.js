@@ -1,9 +1,10 @@
 // What the search finds besides settings: the screens of the menu, the tabs of the library and the store, the system menu, and what can be
 // done with one game. Each opens the place where it is done; nothing here installs, deletes or switches anything by itself.
 // Names are the names of the places (i18n), the words people use for them are in searchwords.js.
+import { api } from './ipc.js';
 import { state, set, isChild, isReady, hiddenCount, persistView, pageFromOverlay } from './state.js';
 import { hiddenWaiting, openHidden } from './family.js';
-import { openWhatPlay, openStats, openTrophies, openStorage, openManage, openGameHelp, openGameTrophies } from './open.js';
+import { openWhatPlay, openStats, openTrophies, openStorage, openTemp, openManage, openGameHelp, openGameTrophies } from './open.js';
 import { openFriends } from './friends.js';
 import { openMedia } from './media.js';
 import { openDownloads, canMove } from './downloads.js';
@@ -14,6 +15,10 @@ import { NOT_A_STORE } from './util.js';
 import { canSwitchSteam } from './steam.js';
 
 const adult = () => !isChild();
+/** Whether Playnite is on this PC: asked once, when the search opens. */
+let playnite = null;
+export async function lookForPlaynite() { if (playnite == null && adult()) { playnite = false; const p = await api.detectPlaynite(); playnite = !!(p && p.found); } }
+const playniteFound = () => !!playnite;
 const tab = (segment) => async () => {
   if (segment === 'hidden' && !(await openHidden())) return;   // they may ask for the PIN first
   set({ overlay: null, screen: 'library', segment, libFocusId: null });
@@ -30,7 +35,8 @@ export const PLACES = {
   media: ['pl.shots', () => openMedia({ from: null })],
   downloads: ['dl.title', () => openDownloads(), adult],
   storage: ['dsk.title', () => openStorage(), adult],
-  notifications: ['set.cat.notifications', { page: 'root', key: 'nav-notifications' }],
+  temp: ['set.d.clear', () => openTemp(), adult, 'dsk.title'],
+  notifications: ['set.cat.notifications', { page: 'menu', key: 'nav-notifications' }, null, 'hint.menu'],
   installed: ['lib.installed', tab('installed'), null, 'lib.title'],
   owned: ['lib.all', tab('all'), () => state.games.some((g) => !g.installed), 'lib.title'],
   favorites: ['lib.favorites', tab('favorites'), null, 'lib.title'],
@@ -45,10 +51,12 @@ export const PLACES = {
   sleep: ['couch.sleep', () => openCouch('sleep'), null, 'couch.title'],
   shutdown: ['couch.shutdown', () => openCouch('shutdown'), null, 'couch.title'],
   restart: ['couch.restart', () => openCouch('restart'), null, 'couch.title'],
+  quit: ['set.cat.quit', () => openCouch(), null, 'couch.title'],
   volume: ['couch.volume', () => openCouch(), null, 'couch.title'],
   output: ['couch.output', () => openCouch(), null, 'couch.title'],
   // a build that updates itself has a row for it
-  update: ['upd.place', { page: 'root', key: 'about' }, () => adult() && state.updCheck.phase === 'none', 'set.title'],
+  playnite: ['wz.p.title', () => set({ overlay: 'wizard', wizardMore: true }), () => adult() && playniteFound(), 'set.title'],
+  update: ['upd.place', { page: 'system', key: 'about' }, () => adult() && state.updCheck.phase === 'none', 'set.cat.system'],
 };
 
 const managed = (key) => (g) => openManage(g.id, key);

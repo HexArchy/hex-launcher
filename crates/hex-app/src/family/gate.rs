@@ -61,7 +61,9 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("family_lock", Arg::Free),
     ("get_library", Arg::Free),
     ("refresh", Arg::Free),
+    ("library_heard", Arg::Free),
     ("play", Arg::Game),
+    ("game_end_now", Arg::Game),
     ("play_direct", Arg::Game),
     ("third_party_groups", Arg::Free),
     ("third_party_play", Arg::Group),
@@ -210,6 +212,7 @@ mod tests {
         "shop_title_art",
         "shop_art_search",
         "shop_page",
+        "shop_page_regions",
         "shop_wishlist_add",
         "shop_wishlist_remove",
         "shop_wishlist_import_steam",
@@ -281,6 +284,10 @@ mod tests {
         "signin_share_skip",
         "get_extras_settings",
         "set_extras_settings",
+        // how games run: numbers for a grown-up
+        "frames_view",
+        "frames_set",
+        "frames_last",
         // the key of a person
         "retro_account",
         "set_retro_account",

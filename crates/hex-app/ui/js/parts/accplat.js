@@ -59,13 +59,19 @@ export function platformAccounts(p) {
   return [{ id: a.accountId || p, name: a.displayName || sourceName(p), active: true, web: a, sub }];
 }
 
-const supported = (p) => {
+/** Hex can sign in there. */
+export const supported = (p) => {
   if (p === 'xbox') return !!state.friendsCfg;
   const a = state.accounts.find((x) => x.source === p);
   return !!a && a.canSignIn && a.state !== 'unsupported';
 };
 
-const busy = (p) => (p === 'xbox' ? !!(state.friendsCfg && state.friendsCfg.xboxBusy) : (state.accounts.find((a) => a.source === p) || {}).state === 'signingIn');
+export const isBusy = (p) => (p === 'xbox' ? !!(state.friendsCfg && state.friendsCfg.xboxBusy) : (state.accounts.find((a) => a.source === p) || {}).state === 'signingIn');
+
+const busy = isBusy;
+const gone = (acc) => !!acc.web && acc.web.state === 'expired';
+/** The session of the store ended. */
+export const needsSignIn = (p) => platformAccounts(p).some(gone);
 
 /** itch.io signs in in the user's browser, the others in a window of Hex. */
 const waitText = (p) => t(p === 'itch' ? 'acc.signingInWeb' : 'acc.signingIn');
@@ -105,7 +111,7 @@ function storeStatus(acc) {
  */
 export function accountDetailRows(p, acc, ctl) {
   const rows = [];
-  rows.push({ key: 'who', kind: 'info', label: acc.name + (acc.active && acc.steam ? '  ·  ' + t('acc.active') : '') });
+  if (acc.active && acc.steam) rows.push({ key: 'who', kind: 'info', label: t('acc.active') });   // the title says the name
   if (p === 'xbox') rows.push({ key: 'st-xbox', kind: 'status', label: t('acc.xboxSub'), value: t('acc.inShort') });
   else rows.push({ key: 'st-store', kind: 'status', label: t('acc.store'), value: storeStatus(acc) });
   if (acc.steam) rows.push({ key: 'st-pc', kind: 'status', label: t('acc.onPc'), value: gamesPc(acc.steam.games || 0) + (acc.steam.remembered ? '' : '  ·  ' + t('sw.needsPw')) });
@@ -128,6 +134,32 @@ export function accountDetailRows(p, acc, ctl) {
         ctl.done();
       }) }]));
   }
+  return rows;
+}
+
+/** What the sign-in is for. */
+const signInFor = (p) => t(p === 'xbox' ? 'set.f.xboxNote' : ['steam', 'epic', 'ea'].includes(p) ? 'st.forFriends' : 'st.forGames');
+
+/**
+ * The accounts on the page of a store (parts/storepages.js): who is signed in, the way to sign in, and beside it what Hex sees of that. Nothing for
+ * a store without a sign-in. `ctl` = { anchor(key), account(acc) }.
+ */
+export function storeAccounts(p, ctl) {
+  const list = platformAccounts(p), can = supported(p), a = state.accounts.find((x) => x.source === p);
+  if (!can && !list.length) return [];
+  const rows = [{ key: 'h-acc', kind: 'head', label: t('wz.s.accounts') + (a && a.beta ? ' (' + t('acc.beta') + ')' : '') }];
+  for (const acc of list) {
+    rows.push({ key: 'acc-' + acc.id, kind: 'nav', lead: acc.avatar ? null : p, avatar: acc.avatar || null, label: acc.name, desc: gone(acc) ? t('acc.expiredKeep') : acc.sub,
+      value: gone(acc) ? t('acc.signInAgain') : list.length > 1 && acc.active ? t('acc.active') : '', run: () => ctl.account(acc) });
+  }
+  const wait = isBusy(p);
+  if (a && a.error && !list.length && !wait) rows.push({ key: 'err', kind: 'info', label: accountError(a.error) });
+  if (can) {
+    const label = wait ? t('acc.cancel') : !list.length ? t('acc.signIn') : t(p === 'steam' ? 'acc.add' : 'acc.replaceDo') + '…';
+    rows.push({ key: 'add-' + p, kind: 'action', icon: wait ? 'close' : 'plus', label, desc: wait ? waitText(p) : list.length ? '' : signInFor(p), run: () => addAccount(p, ctl.anchor('add-' + p)) });
+  }
+  const itch = p !== 'itch' ? [] : list.length ? [t('acc.itchKey')] : [t('acc.itchNote'), t('acc.itchPlain')];
+  rows.push({ key: 'privacy', kind: 'info', quiet: true, label: [t('acc.privacy'), ...itch].join(' ') });
   return rows;
 }
 

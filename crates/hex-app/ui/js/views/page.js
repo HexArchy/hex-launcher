@@ -1,9 +1,10 @@
 // Game page: small tile and title on top, logo, Play, details. Down from the buttons opens the second screen
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, gameById, leavePage, isChild, isAway } from '../state.js';
+import { state, set, subscribe, gameById, leavePage, isChild, isAway, feature } from '../state.js';
 import { play, quitGame, stopWaiting, isQuitting } from '../actions.js';
-import { api, onMediaChanged } from '../ipc.js';
+import { api, onMediaChanged, onBackendEvent } from '../ipc.js';
+import { fillLine } from '../parts/framesline.js';
 import { originName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t, locale, plural } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
@@ -61,7 +62,10 @@ export function mountPage(root) {
   const rline = h('button', { class: 'ptro pwarn ringable', type: 'button', hidden: true, onclick: () => onWarn && onWarn() }, rtext);
   const oline = h('p', { class: 'ptro pwarn', hidden: true }, otext);
   const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start); }), nline = note.el;
-  const under = [rline, oline, tline, fline, nline];   // what is graver comes first
+  // how it ran the last time (src/frames.rs); a click shows the numbers behind it
+  let ran = null;
+  const sline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => { openDetails(); det.showRan(ran); } });
+  const under = [rline, oline, tline, sline, fline, nline];   // what is graver comes first
   sec.append(...under);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
@@ -75,7 +79,7 @@ export function mountPage(root) {
   let inDetails = false;
   let fi = 0;   // 0 play, 1 more, 2 quit or stop waiting (only while the game runs or starts)
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
-  const lines = [rline, tline, fline];   // the note is not a stop on the way down: View / F2 or a click opens it
+  const lines = [rline, tline, sline, fline];   // the note is not a stop on the way down: View / F2 or a click opens it
   let line = null;   // the line under the facts that has the focus instead of a button
   const paintFocus = () => { [...block.buttons, quit].forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && !b.hidden && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
   const setFocus = (i) => { fi = i; line = null; paintFocus(); };
@@ -182,6 +186,19 @@ export function mountPage(root) {
     }).catch(() => { if (updFor === g.id) updNote.hidden = true; });
   }
 
+  let ranFor = null;
+  function fillRan(g) {
+    if (ranFor !== g.id) showLine(sline, false);
+    ranFor = g.id;
+    if (!feature('frames') || isChild()) { showLine(sline, false); return; }
+    api.framesLast(g.id).then((r) => {
+      if (ranFor !== g.id) return;
+      ran = r;
+      if (r) fillLine(sline, r);
+      showLine(sline, !!r);
+    }).catch((e) => { console.error(e); if (ranFor === g.id) showLine(sline, false); });
+  }
+
   let troFor = null;
   function fillTro(g) {
     if (troFor !== g.id) showLine(tline, false);
@@ -281,6 +298,7 @@ export function mountPage(root) {
     colSize.hidden = !!g.system && g.sizeBytes == null;   // the files belong to the emulator's own folders
     note.fill(g);
     fillTro(g);
+    fillRan(g);
     fillOwner(g);
     fillHltb(g);
     fillFriends(g);
@@ -306,6 +324,7 @@ export function mountPage(root) {
     }
   });
   onNetworkBack(() => { storeSize.forEach((b, id) => { if (!b) storeSize.delete(id); }); const cg = state.screen === 'page' && gameById(state.pageId); if (cg) { fillSize(cg); fillHltb(cg); } });
+  onBackendEvent('frames-changed', () => { const cg = state.screen === 'page' && gameById(state.pageId); if (cg) fillRan(cg); });
   onMediaChanged(() => { const cg = state.screen === 'page' && gameById(state.pageId); if (cg) fillUpdated(cg); });
   fill();
   setFocus(0);

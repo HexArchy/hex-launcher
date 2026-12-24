@@ -52,7 +52,7 @@ if [ "${HEX_INSIDE:-}" = 1 ]; then
         echo "$NAME: $colours colours"
         [ "$colours" -gt 50 ] || { echo "the window is empty"; exit 1; }'
       # a desktop, the size of a Steam Deck, and the settings page
-      for s in desktop:1920x1080:home deck:1280x800:home window:1280x800:settings/window; do
+      for s in desktop:1920x1080:home deck:1280x800:home window:1280x800:settings/start; do
         IFS=: read -r name size route <<< "$s"
         rm -rf "$HEX_DATA"
         NAME=$name HEX_ROUTE=$route HEX_WINDOW=$size xvfb-run -a -s "-screen 0 ${size}x24" dbus-run-session -- bash -c "$shot"

@@ -463,7 +463,7 @@ function mountGamepad(dispatch, root, stick) {
   function fire(cmd) {
     lastPadAt = performance.now();
     if (idleInput(cmd === 'accept')) return false;
-    if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back'].includes(cmd)) return true;   // there every other button only lights
+    if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
     try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
     return true;

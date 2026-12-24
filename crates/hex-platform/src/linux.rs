@@ -57,6 +57,8 @@ pub fn parts() -> Parts {
         pointer: Arc::new(crate::pointer_linux::XtestPointer),
         lan: Arc::new(crate::lan::UnixLan),
         awake: Arc::new(crate::awake_linux::LinuxAwake),
+        // MangoHud could write a list, but it is loaded into the game, and Hex puts nothing there
+        frames: Arc::new(Unsupported(Reason::NotImplemented)),
         shortcuts: Arc::new(crate::shortcut::DesktopFiles),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         moonlight: Arc::new(LinuxMoonlight { home: home.clone(), xdg_config: xdg_config.clone() }),

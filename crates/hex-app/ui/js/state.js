@@ -65,6 +65,8 @@ export const state = {
   homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
   pageInfo: false,     // the game page opens straight on its second screen (Down on Home); Up from its top goes back where it came from
   running: {},         // id -> launching | running
+  startedAt: {},       // tile id -> unix seconds: a game Hex started is running (actions.js), so Home sorts it as played before its session is saved
+  pressed: null,       // tile id whose Play was pressed and is not answered yet (actions.js)
   gameWindows: {},     // id -> true: a running game with a window Hex can go back to (gamereturn.js)
   stage: null,         // launch screen (parts/stage.js): null | 'cover' (the game is starting) | 'play' (the game is in front) | 'return' (coming back)
   loading: true,
@@ -103,7 +105,6 @@ export const state = {
   steamAcc: null,      // steam_accounts / steam-accounts-changed (accounts Steam remembers on this PC)
   steamVer: 0,         // bumped when the signed-in Steam account changed: owners on game pages are asked again
   steamBusy: false,    // a Steam switch is running
-  wizardFrom: null,    // 'settings': Back on the first step returns to the settings page it was opened from
   wizardBack: false,   // the wizard's Back does something now (the hint bar)
   wizardStart: null,   // the wizard step to open first (#wizard/friends)
   addons: [],          // addons_list (js/addons.js)

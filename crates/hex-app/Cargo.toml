@@ -20,6 +20,8 @@ hex-addons.workspace = true
 hex-downloads.workspace = true
 hex-mcp.workspace = true
 hex-phone.workspace = true
+hex-frames.workspace = true
+hex-play.workspace = true
 hex-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -49,6 +51,10 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 # pictures of the app's own page in selftest builds (src/selfshot.rs)
 objc2 = "0.6"
 block2 = "0.6"
+
+# Linux: tells that the process of the page ended (src/webcrash.rs); the version and the feature Tauri uses
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

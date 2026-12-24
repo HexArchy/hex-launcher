@@ -8,7 +8,7 @@ import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { nextGames } from './nextlist.js';
 import { openMenu, isMenuOpen, closeMenu } from './parts/menu.js';
-import { sourceApp, sourceName } from './util.js';
+import { sourceApp, sourceName, sourceShort } from './util.js';
 import { t } from './i18n.js';
 import { shortageOf, shortageText } from './room.js';
 import { askText, askReview, isAskOpen } from './parts/ask.js';
@@ -46,7 +46,7 @@ function untrackLaunch(id) {
   if (i) i.timers.forEach(clearTimeout);
   launchInfo.delete(id);
   late.delete(id);
-  if (lateAsk === id) closeMenu();
+  if (lateAsk === id || helpFor === id) closeMenu();
 }
 /** Hex stops waiting for a game that is only starting. What was already asked of its store may still start it. */
 export function stopWaiting(id) {
@@ -56,6 +56,9 @@ export function stopWaiting(id) {
   delete r[id];
   set({ running: r });
 }
+let helpFor = null;   // the help menu of a start that is still on its way is open for this one: it goes when the start is over
+/** What the Play button says while a start is on its way. */
+export const waitText = (g) => (launchPhase(g.id) === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(g.source) ? t('play.waitFor', { app: sourceShort(g.source) }) : t('play.launching'));
 /** GOG games Galaxy has not started yet (the `stage` event `late`): the tile and the copy that was started. The user decides, Hex starts nothing by itself. */
 const late = new Map();
 let lateAsk = null;   // the question is open for this one
@@ -104,24 +107,29 @@ function launchReason(e) {
 export function launchHelp(id, failed = false, error = null, copy = null, pressedAt = null) {
   const g = copy || gameById(id);
   if (!g) return;
-  if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
+  const waits = !failed && ['start', 'wait'].includes(launchPhase(id));   // too early to say that the game never came
+  if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : waits ? waitText(g) : t('launch.never', { t: g.title })); return; }
   const anchor = playButton();
   const list = !failed && late.has(id) ? [withoutGalaxy(id)] : [];
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
   if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }, pressedAt ?? undefined); return; }
-  const again = (launchInfo.get(id) || {}).again || (() => play(id));
-  list.push({ label: t('err.retry'), run: failed ? () => play(id, null, copy) : () => { stopWaiting(id); again(); } });
+  const anew = (launchInfo.get(id) || {}).again || (() => play(id));
+  const again = { label: t('err.retry'), run: failed ? () => play(id, null, copy) : () => { stopWaiting(id); anew(); } };
+  if (!waits) list.push(again);
   // Galaxy that has not started the game yet has a way of its own on top, and the files are not to blame
-  if (!failed && !late.has(id) && canManage(g) && !isChild()) list.push({ label: t('menu.verify'), run: () => verifyGame(id) });
+  if (!failed && !waits && !late.has(id) && canManage(g) && !isChild()) list.push({ label: t('menu.verify'), run: () => verifyGame(id) });
   if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
+  // too early to say it will not come: its launcher is still at work, so that comes first and nobody needs a report
+  if (waits) list.push(again);
+  else if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
   list.push(failed ? { label: t('launch.close'), run: () => {} } : { label: t('launch.stopWaiting'), run: () => stopWaiting(id) });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
-  const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
-  openMenu(anchor || null, list, { pressedAt, title, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : waits ? waitText(g) : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
+  openMenu(anchor || null, list, { pressedAt, title, ...(failed ? {} : { onclose: () => { helpFor = null; } }), ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  if (!failed) helpFor = id;
 }
 
 /** Saves the diagnostics as a file and shows it in its folder. */
@@ -211,8 +219,8 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
-  if (quitting.has(id)) return;
-  if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
+  if (isQuitting(id)) return;   // an impatient press does not go back into it
+  if (state.running[id]) { if (['wait', 'stuck'].includes(launchPhase(id))) launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
   const upd = !start && !from && updateNow(g);
   if (upd) return openDownloads(upd.id);   // the store finishes it first: the button says how far it is
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
@@ -437,15 +445,17 @@ export const openDownload = (source, wanted = null, pressedAt = performance.now(
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quitting = new Set();
-/** Hex has asked the game to close and waits: its Play button says so. */
-export const isQuitting = (id) => quitting.has(id);
-// a fresh `running` object repaints the Play buttons
-const closing = (id, on) => { if (on) quitting.add(id); else quitting.delete(id); set({ running: { ...state.running } }); };
+/** Being closed on the user's wish: the button says so and does not lead back into the game. */
+export const isQuitting = (id) => quitting.has(id) && !!state.running[id] && state.running[id] !== 'closing';
+function markQuit(id, on) {
+  if (on) quitting.add(id); else quitting.delete(id);
+  if (state.running[id]) set({ running: { ...state.running } });   // repaints the Play buttons
+}
 
 export async function quitGame(id) {
   const g = gameById(id);
   if (!g || quitting.has(id) || !state.running[id] || isOutside(id)) return;
-  closing(id, true);
+  markQuit(id, true);
   const copy = started.get(id) || id;
   try {
     let n;
@@ -467,18 +477,17 @@ export async function quitGame(id) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('quit.force'), run: () => forceQuit(id) },
     ], { title: t('quit.ask'), byItself: true });
-  } finally { closing(id, false); }
+  } finally { markQuit(id, false); }
 }
 
 async function forceQuit(id) {
   const copy = started.get(id) || id;
-  closing(id, true);
+  markQuit(id, true);
   try {
     await api.quitGame(copy, true);
     await sleep(1500);
     if (state.running[id] && (await api.gameProcessCount(copy).catch(() => 1)) > 0) toast(t('toast.quitStill'));
-  } catch (e) { console.error(e); toast(t('toast.quitFail')); }
-  finally { closing(id, false); }
+  } catch (e) { console.error(e); toast(t('toast.quitFail')); } finally { markQuit(id, false); }
 }
 
 // ---- play status and collections

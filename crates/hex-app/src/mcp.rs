@@ -388,6 +388,8 @@ impl Backend for AppBackend {
                 // SAFETY: `hw` is the live main window handle from Tauri; FLASHWINFO is fully initialised with its size set.
                 unsafe {
                     if !w.is_visible().unwrap_or(true) {
+                        // its page sleeps in the tray: without this the window is black, and a click on it does not wake it either
+                        crate::sysmod::set_webview_visible(&w, true);
                         ShowWindow(hw, SW_SHOWNOACTIVATE);
                     }
                     let fi = FLASHWINFO {
@@ -402,6 +404,7 @@ impl Backend for AppBackend {
             }
             #[cfg(not(windows))]
             if !w.is_visible().unwrap_or(true) {
+                crate::sysmod::set_webview_visible(&w, true);
                 let _ = w.show();
             }
         }
