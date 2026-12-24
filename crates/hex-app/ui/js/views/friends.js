@@ -248,7 +248,7 @@ export function mountFriends(root) {
     openMenu(more, [
       { label: t('fr.refresh'), run: () => load(true) },
       { label: t('fr.open.settings'), run: openSettings },
-      { label: t('fr.open.accounts'), run: () => settingsFrom('accounts') },
+      { label: t('fr.open.accounts'), run: () => settingsFrom('stores') },
       ...(state.friendsCfg && state.friendsCfg.social && state.friendsCfg.muted ? [{ label: t('soc.mutedMenu', { n: state.friendsCfg.muted }), run: () => setSocial({ unmute: true }) }] : []),
     ], { title: t('fr.title') });
   }

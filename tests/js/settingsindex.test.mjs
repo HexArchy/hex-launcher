@@ -33,7 +33,7 @@ async function rowsOf(page) {
 /** Rows that are no setting with a name of its own: what a PC happens to have, or a step that only makes sense on the page. */
 const ELSEWHERE = {
   system: /^(about|sandbox)$/,
-  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|retro)$/, profiles: /./, backups: /^(b-.*|again|none|note)$/, net: /^note$/,
+  stores: /^nav-store-/, 'store-steam': /^(show|friends|open|get-.*|acc-.*|add-.*)$/, profiles: /./, backups: /^(b-.*|again|none|note)$/, net: /^note$/,
   addons: /^(ad-.*|bad-.*|int-.*|upd|cat|install|steamentry|dev|none)$/,
 };
 
@@ -96,7 +96,7 @@ test('what this system or a child profile does not have is not found', async () 
 
 test('links to a page that was dissolved lead to its rows', async () => {
   const rows = await rowsOf('extras');
-  assert.ok(rows.some((r) => r.key === 'plat-steam') && rows.some((r) => r.key === 'ach'));
+  assert.ok(rows.some((r) => r.key === 'steam-key') && rows.some((r) => r.key === 'ach'));
   assert.equal(findSettings('howlongtobeat')[0].page, 'net');
 });
 

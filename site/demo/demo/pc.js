@@ -82,7 +82,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
 }
 
 /** Rows of Settings and "Manage game" that need the installed launcher. A section title left without rows goes with them. */
-const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-friends-list', 'nav-addons', 'nav-trophies', 'nav-backups', 'nav-start', 'notices', 'updates', 'bug', 'master', 'social', 'art', 'outside', 'nav-setup', 'nav-devices', 'start', 'update', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'verify', 'app', 'exe', 'fire']);
+const GONE = new Set(['add', 'friends', 'ach', 'steam-key', 'nav-friends', 'nav-friends-list', 'nav-addons', 'nav-trophies', 'nav-backups', 'nav-start', 'notices', 'updates', 'bug', 'master', 'social', 'art', 'outside', 'nav-setup', 'nav-devices', 'start', 'update', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'verify', 'app', 'exe', 'fire']);
 const GONE_CUSTOM = new Set(['disp', 'cfile', 'set', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
 export function visibleRows(rows) {
   const custom = rows.some((r) => r.key === 'cfile' || r.key === 'set');

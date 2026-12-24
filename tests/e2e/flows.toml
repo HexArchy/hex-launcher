@@ -462,8 +462,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 
 
 [[screen]]
-name = "reach-settings-launchers"
-route = "settings/launchers"
+name = "reach-settings-stores"
+route = "settings/stores"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -471,8 +471,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-accounts"
-route = "settings/accounts&mock=accounts.steam.friends"
+name = "reach-settings-store-epic"
+route = "settings/store-epic&mock=accounts.steam.friends"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -480,8 +480,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-friends"
-route = "settings/friends&mock=friends"
+name = "reach-settings-net"
+route = "settings/net&mock=friends"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -498,8 +498,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-extras"
-route = "settings/extras&mock=accounts.steam.friends"
+name = "reach-settings-store-steam"
+route = "settings/store-steam&mock=accounts.steam.friends"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -728,22 +728,21 @@ why = "window chrome (minimise / maximise / close): not part of the in-app navig
 
 [[flow]]
 name = "accounts-steam-merged"
-route = "settings/accounts&mock=accounts.steam.friends"
+route = "settings/stores&mock=accounts.steam.friends"
 variants = ["&kbd"]
 langs = ["ru"]
 steps = [
-  { wait = "[data-key='plat-steam']" },
-  { click = "[data-key='plat-steam']" },
-  { wait = "[data-key='acc-steam-76561198000000001']" },
-  { gone = "[data-key='acc-steam-web']" },
+  { wait = "[data-key='nav-store-steam']" },
+  { click = "[data-key='nav-store-steam']" },
+  { wait = "[data-key='acc-76561198000000001']" },
+  { gone = "[data-key='acc-web']" },
   { shot = "accounts-steam-merged" },
-  { key = "ArrowDown" },
-  { key = "Enter" },
+  { click = "[data-key='acc-76561198000000001']" },
   { wait = "[data-key='act-relogin']" },
   { expect = "[data-key='act-remove']" },
   { shot = "accounts-steam-detail" },
   { key = "Escape" },
-  { wait = "[data-key='acc-steam-76561198000000001']" },
+  { wait = "[data-key='acc-76561198000000001']" },
 ]
 
 [[allow]]
@@ -775,49 +774,30 @@ steps = [
 ]
 
 
-# ---- Settings > Launchers > Third-party launchers (Minecraft and its launchers; the mock stands in for a PC that has them)
+# ---- Settings > Launchers and accounts > Minecraft (the mock stands in for a PC that has its launchers)
 
 [[screen]]
-name = "settings-launchers-tp"
-route = "settings/launchers&mock=thirdparty"
+name = "settings-store-minecraft"
+route = "settings/store-minecraft&mock=thirdparty"
 variants = ["&kbd"]
 langs = ["ru", "en"]
-wait_for = "[data-key='tp']"
-back = "home"
+wait_for = "[data-key='tpl-tlauncher']"
 
 [[flow]]
-name = "third-party-launchers-accordion"
-route = "settings/launchers&mock=thirdparty"
+name = "minecraft-launchers-one-page"
+route = "settings/stores&mock=thirdparty"
 variants = ["&kbd", "&pad"]
 langs = ["ru"]
 steps = [
-  { wait = "[data-key='tp']" },
-  { click = "[data-key='tp']" },
-  { wait = "[data-key='tpg-minecraft']" },
-  { key = "ArrowDown" },
-  { key = "Enter" },
-  { wait = "[data-key='tpl-minecraft-tlauncher']" },
-  { expect = "[data-key='tpl-minecraft-prism']" },
+  { wait = "[data-key='nav-store-minecraft']" },
+  { click = "[data-key='nav-store-minecraft']" },
+  { wait = "[data-key='tpl-tlauncher']" },
+  { expect = "[data-key='tpl-prism']" },
   { check = true },
-  { shot = "third-party-launchers-open" },
-  { key = "ArrowDown" },
-  { key = "ArrowDown" },
-  { key = "Enter" },
-  { key = "ArrowUp" },
-  { key = "ArrowUp" },
-  { key = "ArrowUp" },
-  { key = "Enter" },
-  { gone = "[data-key='tpg-minecraft']" },
+  { shot = "minecraft-launchers" },
+  { key = "Escape" },
+  { wait = "[data-key='nav-store-minecraft']" },
 ]
-
-[[screen]]
-name = "reach-settings-launchers-tp"
-route = "settings/launchers&mock=thirdparty"
-wait_for = "[data-key='tp']"
-variants = ["&kbd", "&pad"]
-visual = false
-skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
-settle_ms = 1200
 
 [[flow]]
 name = "library-select-several"

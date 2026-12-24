@@ -6,12 +6,10 @@ import { normalize } from './util.js';
 // A word after "=" is a second name, worth as much as the first (what the page was called before).
 export const WORDS = {
   // pages of the settings
-  'set.cat.launchers': 'магазины лаунчер выключить отключить убрать спрятать включить не видит steam epic gog игры launcher stores turn off disable remove games',
-  'set.cat.accounts': 'вход логин войти залогиниться авторизация учётная запись пароль выйти steam epic gog ubisoft battle net xbox itch amazon подключить login log in sign account out connect link password',
   'set.cat.region': '=магазин =store скидки цены настройки магазина deals prices settings',
   'set.w.size': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger шрифт буквы крупный мелкий большой плохо видно font letters small интерфейса текста interface text',
   'wz.p.title': 'playnite перенести импорт import',
-  'set.cat.stores': 'магазины лаунчер stores launcher',
+  'set.cat.stores': 'магазины лаунчер библиотека выключить отключить убрать спрятать включить не видит стим эпик steam epic gog ubisoft battle net xbox itch amazon minecraft roblox эмуляторы игры вход логин войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove emulators games login log in sign account out connect link password',
   'set.cat.system': 'настройки система system settings',
   'set.cat.devices': 'подключения устройства connections devices',
   'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',
@@ -32,13 +30,14 @@ export const WORDS = {
   'set.cat.signins': 'второй компьютер другой пк новый войти аккаунты second computer new pc accounts login',
   'upd.check': 'обновление обновить обновления версия новая hex update updates version new upgrade',
   'fam.add.kid': 'родительский контроль ребёнок ребёнка дети ограничения parental controls child kids limits',
-  // launchers and library
-  'set.lib.now': 'сканировать обновить поиск найти игры не видит не нашёл нет игр новые rescan refresh scan find missing games new',
+  // launchers and accounts
+  'st.add': 'установить поставить скачать новый магазин epic gog steam install download new store',
+  'st.closed': 'ключ api steam key стим скрытый профиль достижения друзья не видны hidden profile achievements friends',
+  'set.lib.now': 'лаунчеры launchers сканировать обновить поиск найти игры не видит не нашёл нет игр новые rescan refresh scan find missing games new',
   'set.d.outside': 'замечать слежение notice outside track count time',
   // friends
   'wz.f.master': 'список онлайн друг list online friend',
   'soc.set': 'позвать пригласить карточка присоединиться invite card join',
-  'wz.f.key': 'ключ api',
   // look
   'set.p.theme': 'тёмная чёрная светлая цвет цвета dark light black colour color mode',
   'set.p.accent': 'акцент accent colour color highlight',
@@ -79,8 +78,7 @@ export const WORDS = {
   'set.d.clear': 'кэш кеш очистить cache clear место память временные удалить почистить space temporary files delete',
   'bug.report': 'отчёт о поиске игр не найдена missing report баг поддержка отчёт проблема не работает жалоба support issue problem broken help feedback',
   // achievements
-  'set.x.ach': 'трофеи ачивки trophies',
-  'set.x.profile': '',
+  'set.x.ach': 'достижения ачивки стим steam achievements',
   'set.x.hltb': 'время прохождения сколько часов длина length howlongtobeat hltb time how long',
 
   // screens of the menu
