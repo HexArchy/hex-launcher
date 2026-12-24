@@ -98,6 +98,10 @@ fn shared() -> CmdResult<Arc<Shared>> {
 
 /// Reads the switch and opens the port when it was left on. Called once the window exists.
 pub fn start_if_enabled(app: &AppHandle) {
+    // no phone steers a child's profile: it would be a way around the screen
+    if crate::family::is_child() {
+        return;
+    }
     let state = app.state::<AppState>();
     let Ok(root) = state.store.lock().map(|s| s.paths().root.clone()) else { return };
     let cfg = read_cfg(&root);
@@ -276,6 +280,10 @@ impl Shared {
 
     /// The games a phone may know of. `fresh`: not from the copy that saves a grid of covers from reading the library each time.
     fn games(&self, fresh: bool) -> Arc<Vec<Game>> {
+        // a profile that waits for its PIN shows nothing on the phone either
+        if crate::family::is_shut() {
+            return Arc::default();
+        }
         let mut kept = lock(&self.games);
         if let Some((at, g)) = kept.as_ref() {
             if !fresh && at.elapsed() < Duration::from_secs(1) {

@@ -17,6 +17,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
@@ -90,6 +91,17 @@ struct Listening {
     net: LanNet,
     addr: SocketAddr,
     stop: Arc<AtomicBool>,
+    loop_: JoinHandle<()>,
+}
+
+impl Listening {
+    /// Comes back when the port is free again. Without the wait the same port, opened again at once, counts as taken, Hex moves to the next
+    /// one, and every paired phone has lost its page: a browser keeps its key per address and port.
+    fn close(self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.loop_.thread().unpark();
+        let _ = self.loop_.join();
+    }
 }
 
 struct Inner {
@@ -140,13 +152,9 @@ impl Phone {
     /// Port 0 takes any free one (tests).
     pub fn listen_on(&self, nets: &[LanNet], port: u16) -> Vec<std::io::Error> {
         let mut now = lock(&self.0.listening);
-        now.retain(|l| {
-            let keep = nets.contains(&l.net) && (port == 0 || l.addr.port() == port) && !l.stop.load(Ordering::SeqCst);
-            if !keep {
-                l.stop.store(true, Ordering::SeqCst);
-            }
-            keep
-        });
+        let (keep, gone) = now.drain(..).partition(|l| nets.contains(&l.net) && (port == 0 || l.addr.port() == port));
+        *now = keep;
+        gone.into_iter().for_each(Listening::close);
         let mut failed = Vec::new();
         for net in nets.iter().filter(|n| n.usable() || n.addr.is_loopback()) {
             if now.iter().any(|l| l.net == *net) {
@@ -168,15 +176,13 @@ impl Phone {
         socket.set_nonblocking(true)?;
         let (addr, stop) = (socket.local_addr()?, Arc::new(AtomicBool::new(false)));
         let (inner, net2, stop2) = (self.0.clone(), net.clone(), stop.clone());
-        std::thread::Builder::new().name("hex-phone".into()).spawn(move || accept(&inner, &socket, &net2, addr, &stop2))?;
-        Ok(Listening { net: net.clone(), addr, stop })
+        let loop_ = std::thread::Builder::new().name("hex-phone".into()).spawn(move || accept(&inner, &socket, &net2, addr, &stop2))?;
+        Ok(Listening { net: net.clone(), addr, stop, loop_ })
     }
 
     /// Closes everything: the port, the open pages, the code. Paired phones stay in the list.
     pub fn stop(&self) {
-        for l in lock(&self.0.listening).drain(..) {
-            l.stop.store(true, Ordering::SeqCst);
-        }
+        lock(&self.0.listening).drain(..).for_each(Listening::close);
         lock(&self.0.offer).take();
         lock(&self.0.sessions).clear();
         self.poke();
@@ -260,7 +266,7 @@ fn accept(i: &Arc<Inner>, socket: &TcpListener, net: &LanNet, addr: SocketAddr, 
     while !stop.load(Ordering::SeqCst) {
         let Ok((s, peer)) = socket.accept() else {
             // quick while somebody is there, else a few looks a second: this also runs beside a game
-            std::thread::sleep(Duration::from_millis(if last.elapsed() < Duration::from_secs(30) { 40 } else { 300 }));
+            std::thread::park_timeout(Duration::from_millis(if last.elapsed() < Duration::from_secs(30) { 40 } else { 300 }));
             continue;
         };
         last = Instant::now();
@@ -322,8 +328,9 @@ impl Inner {
     }
 
     fn remove(&self, id: &str) -> bool {
-        lock(&self.sessions).retain(|_, s| s.device != id);
+        // first the key, then the pages: `greet` looks for the key again when it adds a page
         let ok = lock(&self.devices).remove(id);
+        lock(&self.sessions).retain(|_, s| s.device != id);
         self.poke();
         self.backend.changed(None);
         ok
@@ -388,6 +395,10 @@ impl Inner {
         };
         let (Some(sid), Some(salt)) = (random::<16>(), random::<16>()) else { return Response::status(500) };
         let mut all = lock(&self.sessions);
+        // removed on the PC while its greeting was read
+        if !lock(&self.devices).has(&device) {
+            return Response::status(403);
+        }
         // sweep, then make room: greetings nobody followed up go first
         all.retain(|_, s| s.used.elapsed() < IDLE);
         while all.len() >= self.limits.sessions {

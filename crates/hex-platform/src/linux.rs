@@ -477,6 +477,9 @@ impl SystemInfo for LinuxSystem {
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)
     }
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        Ok(crate::hardware::Hardware { ram_bytes: self.total_ram_bytes().ok(), ..crate::hardware::read_linux(Path::new("/")) })
+    }
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
         crate::drives::linux::list()
     }
@@ -489,6 +492,9 @@ impl SystemInfo for LinuxSystem {
             libc::setpriority(libc::PRIO_PROCESS as _, 0, 19);
             libc::syscall(libc::SYS_ioprio_set, WHO_PROCESS, 0, IDLE_CLASS);
         }
+    }
+    fn utc_offset_min(&self) -> Result<i32> {
+        unix::utc_offset_min()
     }
     fn total_ram_bytes(&self) -> Result<u64> {
         let t = std::fs::read_to_string("/proc/meminfo")?;
@@ -597,5 +603,6 @@ mod tests {
         assert!(!p.supports(crate::Capability::DisplayControl));
         assert_eq!(p.stores().len(), 3);
         assert!(p.system().total_ram_bytes().unwrap() > 0);
+        assert!((-14 * 60..=14 * 60).contains(&p.system().utc_offset_min().unwrap()));
     }
 }

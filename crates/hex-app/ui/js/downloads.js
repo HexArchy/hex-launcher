@@ -1,7 +1,7 @@
 // Downloads: state, the words for a row, and what the user can do with it. The work is done by the backend (crates/hex-downloads);
 // `route` says what will be seen of the store client: quiet | clientRestart | clientClosed | clientWindow.
 import { api, onDownloadsChanged } from './ipc.js';
-import { state, set, gameById } from './state.js';
+import { state, set, gameById, isChild } from './state.js';
 import { t } from './i18n.js';
 import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
 import { openMenu } from './parts/menu.js';
@@ -44,6 +44,7 @@ function tellEnded(before, now) {
 }
 
 export async function bindDownloads() {
+  if (isChild()) return;   // nothing is installed from a child's profile
   onDownloadsChanged((v) => { news++; tellEnded(state.downloads, v); set({ downloads: v, dlRead: 'ok' }); });
   readDownloads();
   reloadStores();

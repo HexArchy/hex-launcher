@@ -20,6 +20,7 @@ mod dialogs;
 mod display;
 mod downloads;
 mod extras;
+mod family;
 mod folderscan;
 mod friends;
 mod gamelookup;
@@ -43,6 +44,8 @@ mod prompts;
 mod riotinfo;
 mod saves;
 mod scrub;
+#[cfg(target_os = "macos")]
+mod selfshot;
 mod setup;
 mod shop;
 mod signins;
@@ -82,7 +85,8 @@ fn nav_allowed(url: &tauri::Url) -> bool {
 
 /// Builds the main window, trying the known WebView2 workarounds in turn. Exits the process with an explanation when none works.
 fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig, root: &std::path::Path, dev: bool) -> tauri::WebviewWindow {
-    diag::step("creating window (WebView2)");
+    let engine = webview_policy::engine(platform::get().os());
+    diag::step(&format!("creating window ({engine})"));
     let forbidden = webview_policy::forbidden();
     // a registry block on msedgewebview2.exe (debloat tools) breaks every way below: offer to lift it first
     let blocks = webview_block::find();
@@ -109,7 +113,7 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
         diag::step(&format!("WebView2 install: {r:?}"));
         repaired = true;
     }
-    diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
+    diag::step(&format!("{engine} runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
     let profile = root.join(if dev { "webview-dev" } else { "webview" });
     // The system runtime already failed on this PC once: go straight to the downloaded one.
     let mut using_fixed = false;
@@ -151,12 +155,20 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
             }
             // the main window never leaves the app's own pages (audit M3): a stray link or redirect opens nothing here
             b = b.on_navigation(nav_allowed);
+            // WebKit keeps the data of a page in the user's Library whatever the data folder is: a test run leaves nothing there
+            if engine == "WKWebView" && dev {
+                b = b.incognito(true);
+            }
             if *no_sandbox {
                 b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox");
             }
             match b.build() {
                 Ok(w) => {
-                    diag::step(&format!("window created, profile {dir:?}, no-sandbox {no_sandbox}"));
+                    if engine == "WebView2" {
+                        diag::step(&format!("window created, profile {dir:?}, no-sandbox {no_sandbox}"));
+                    } else {
+                        diag::step("window created");
+                    }
                     return (Some((w, (dir.clone(), *no_sandbox))), String::new());
                 }
                 Err(e) => {
@@ -285,6 +297,8 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
                 api.prevent_close();
                 let _ = w2.hide();
                 sysmod::set_webview_visible(&w2, false);
+                let a = app.clone();
+                std::thread::spawn(move || family::put_away(&a));
             } else {
                 // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
                 // without the main window nothing could reach the process any more
@@ -436,15 +450,21 @@ fn main() {
                 let _ = win.show();
             }
             diag::window_shown();
+            #[cfg(target_os = "macos")]
+            selfshot::start(&win);
             state::start_art_pass(app.handle());
             saves::start(app.handle());
-            accounts::start_background_sync(app.handle());
-            shop::start_background(app.handle());
-            sync::start_background(app.handle());
-            signins::start_background(app.handle());
-            friends::start_background(app.handle());
-            folderscan::start_background(app.handle());
-            downloads::start_background(app.handle());
+            // a child profile has none of these, so nothing of them works in the background either
+            if !family::is_child() {
+                accounts::start_background_sync(app.handle());
+                shop::start_background(app.handle());
+                sync::start_background(app.handle());
+                signins::start_background(app.handle());
+                friends::start_background(app.handle());
+                folderscan::start_background(app.handle());
+                downloads::start_background(app.handle());
+            }
+            family::start_clock(app.handle());
             vibepollo::start_pad_watch(app.handle());
             haptics::configure(&boot_settings);
             updater::start(app.handle());
@@ -454,7 +474,7 @@ fn main() {
             accounts::probe_from_env(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(family::gated(tauri::generate_handler![
             platform::platform_capabilities,
             stage::stage_begin,
             stage::stage_handoff,
@@ -771,6 +791,18 @@ fn main() {
             saves::saves_place,
             saves::saves_open_backups,
             saves::saves_pick_folder,
+            family::family_state,
+            family::family_unlock,
+            family::family_lock,
+            family::family_hidden,
+            family::family_pin_set,
+            family::family_pin_asks,
+            family::family_parent,
+            family::family_parent_end,
+            family::family_child_new,
+            family::family_child_set,
+            family::family_child_end,
+            family::family_more,
             mods::mods_info,
             mods::mods_choose,
             mods::mods_open,
@@ -782,7 +814,7 @@ fn main() {
             phone::phone_remove,
             phone::phone_report,
             phone::phone_network_settings,
-        ])
+        ]))
         .build(context);
     let result = result.map(|app| {
         app.run(|app, event| {
