@@ -12,7 +12,7 @@ ui:home.libLine f76c23
 ui:home.openApp c5cc54
 ui:home.more d47d7c
 ui:home.empty a64b3f
-ui:home.emptyHint 85a351 pl=7db631 tr=7db631 uk=7db631
+ui:home.emptyHint 85a351
 ui:play.quit 0fafcd
 ui:quit.ask a48329
 ui:quit.force 31c741
@@ -280,11 +280,11 @@ ui:set.h.moving adffa6
 ui:set.h.noRows e7cd91
 ui:set.h.reset ba83f3
 ui:set.h.move 6ecc3d
-ui:search.placeholder 5b4416 pl=cfc027 tr=cfc027 uk=cfc027
+ui:search.placeholder 5b4416
 ui:search.hint 9f063e
 ui:search.recent 6c30b7
 ui:search.none 9f5cac
-ui:search.noneHint d6b353 pl=e899e8 tr=e899e8 uk=e899e8
+ui:search.noneHint d6b353
 ui:search.noneChild a674a5
 ui:search.noneOffline becc05
 ui:search.openCatalog 29f2ac
@@ -411,7 +411,7 @@ ui:wz.l.text 9b267d
 ui:wz.l.short 9346f3
 ui:wz.l.scanning 3eec82
 ui:wz.l.missing c13db7
-ui:wz.l.none 22ca40 pl=9dcb6b tr=9dcb6b uk=9dcb6b
+ui:wz.l.none 22ca40
 ui:wz.l.rescan d36fee
 ui:wz.l.report 112bc6
 ui:wz.l.off 7e6fef
@@ -510,7 +510,7 @@ ui:acc.signOut 48f0d3
 ui:acc.cancel 19766e
 ui:acc.refresh 309b10
 ui:acc.openLauncher 4f47b3
-ui:acc.download cdd8e3 pl=d01cbc tr=d01cbc uk=d01cbc
+ui:acc.download cdd8e3
 ui:acc.signOutOf 298626
 ui:acc.err.timeout 17e2ab
 ui:acc.err.window 6a35f3
@@ -866,7 +866,7 @@ ui:exit.toTray c7ba65
 ui:exit.quit ef8f65
 ui:set.cat.notifications 788011
 ui:set.cat.profiles 535e52
-ui:set.cat.profilesHint 22c7c0 pl=1cbccc tr=1cbccc uk=1cbccc
+ui:set.cat.profilesHint 22c7c0
 ui:set.cat.data 6cc4e8
 ui:set.cat.dataHint 88d685
 ui:set.n.toast 31524f
@@ -1344,8 +1344,8 @@ ui:set.x.keyNone 4895f7
 ui:set.x.keyClear fc47e4
 ui:set.x.keyBad c39836
 ui:set.x.profileClear 51649d
-ui:set.x.hltb a136d1 pl=271a51 tr=271a51 uk=271a51
-ui:set.x.hltbHint 998850 pl=441133 tr=441133 uk=441133
+ui:set.x.hltb a136d1
+ui:set.x.hltbHint 998850
 ui:top.friends bd104d
 ui:top.friendsIn faa33d
 ui:fr.title bd104d
@@ -2040,7 +2040,7 @@ ui:top.menu 46a3c1
 ui:pl.shots 067348
 ui:set.cat.friendsSetHint 422e7f
 ui:wz.w.short f5ed29
-ui:wz.r.later 3ed4b6 pl=91dbd7 tr=91dbd7 uk=91dbd7
+ui:wz.r.later 3ed4b6
 ui:wz.finish 11a676
 ui:wz.f.need f9453b
 ui:wz.f.short 842471
@@ -2051,7 +2051,7 @@ ui:nl.others 561f6c
 ui:nl.nothing 8f5efa
 ui:nl.have 4c44cc
 ui:so.title bc01ae
-ui:so.hint 000b05 pl=fd1d93 tr=fd1d93 uk=fd1d93
+ui:so.hint 000b05
 ui:so.never 7887d9
 ui:my.rating 4f7e83
 ui:my.of 58a8f6
@@ -3047,7 +3047,7 @@ ui:sync.e.full eac81f
 ui:sync.e.failed 98a992
 ui:svt.row c24a6e
 ui:svt.rowHint 2afdd4
-ui:svt.all c7d4f9 pl=bcebff tr=bcebff uk=bcebff
+ui:svt.all c7d4f9
 ui:svt.allHint 8dfbe3
 ui:svo.all 68f400
 ui:svt.look 5bb123
@@ -3108,11 +3108,11 @@ ui:pt.inSteam 2200cb
 ui:pt.note 74d3fc
 ui:pt.ask 3216c8
 ui:pt.do a9d96f
-ui:pt.working 211bfd pl=41fb9c tr=41fb9c uk=41fb9c
-ui:pt.saved cc3768 pl=fa8654 tr=fa8654 uk=fa8654
-ui:pt.done a6e84f pl=633553 tr=633553 uk=633553
-ui:pt.noCopy 285e7c pl=f00343 tr=f00343 uk=f00343
-ui:pt.anyway 420dc9 pl=f532d9 tr=f532d9 uk=f532d9
+ui:pt.working 211bfd
+ui:pt.saved cc3768
+ui:pt.done a6e84f
+ui:pt.noCopy 285e7c
+ui:pt.anyway 420dc9
 ui:pt.err.gone 148458
 ui:pt.err.file dbc663
 ui:pt.err.other e9fb84
