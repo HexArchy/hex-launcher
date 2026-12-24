@@ -37,7 +37,7 @@ export const en = {
   'sm.stage': 'Connecting to {pc}...',
   'sm.look': 'Looking for {pc}', 'sm.wake': 'Waking {pc}', 'sm.wakeHint': 'This usually takes less than a minute. It connects by itself as soon as the PC answers.', 'sm.stop': 'Stop waiting',
   'sm.silent': '{pc} does not answer', 'sm.lateHint': 'Two minutes have passed without an answer. Check that the PC has power, is on the same network and may be woken over the network.',
-  'sm.silentHint': 'Turn it on yourself. To let Hex wake this PC, enter the address of its network card: Settings, "Playing from another PC".', 'sm.try': 'Connect anyway',
+  'sm.silentHint': 'Turn it on yourself. To let Hex wake this PC, enter the address of its network card: Settings, "Connections and add-ons", "Playing from another PC".', 'sm.try': 'Connect anyway',
   'sm.steamHint': 'Opening the game in Steam. Press Stream there and choose {pc}', 'sm.opening': 'Opening {pc}', 'sm.openingApp': 'Opening Moonlight',
   'sm.e.noMoonlight': 'Moonlight was not found on this computer', 'sm.e.notPaired': 'Moonlight is not paired with {pc} yet. Open Moonlight and choose this PC',
   'sm.e.gone': '{pc} does not offer this any more. Open Moonlight to refresh its list', 'sm.e.failed': 'Could not connect to {pc}',
