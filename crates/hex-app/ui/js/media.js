@@ -127,6 +127,7 @@ async function next() {
     try {
       const blob = await still(it);
       api.mediaPoster(it.path, [...new Uint8Array(await blob.arrayBuffer())]).catch((e) => console.warn('poster', e));
+      if (!img.isConnected) continue;   // scrolled away meanwhile: the backend has the still now
       const url = URL.createObjectURL(blob);
       img.onload = img.onerror = () => { URL.revokeObjectURL(url); img.onload = img.onerror = null; };
       img.src = url;
