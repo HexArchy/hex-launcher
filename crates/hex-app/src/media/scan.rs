@@ -13,6 +13,8 @@ const MAX_DIRS: usize = 20_000;
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Steam,
+    /// Recordings of Steam in a folder the user chose for them.
+    SteamClips,
     Gamebar,
     Nvidia,
     Amd,
@@ -78,9 +80,10 @@ fn ext(name: &str) -> String {
 pub fn is_image(name: &str) -> bool {
     matches!(ext(name).as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp" | "avif") || is_hdr(name)
 }
-/// JPEG XR, the HDR screenshots of Windows and NVIDIA: no browser shows them.
+/// JPEG XR, the HDR screenshots of Windows and NVIDIA, and HEIF, those of macOS 26: shown as an ordinary copy.
+pub const HDR: [&str; 4] = ["jxr", "wdp", "heic", "heif"];
 pub fn is_hdr(name: &str) -> bool {
-    matches!(ext(name).as_str(), "jxr" | "wdp")
+    HDR.contains(&ext(name).as_str())
 }
 /// Containers the web view can play.
 pub fn is_video(name: &str) -> bool {
@@ -171,9 +174,19 @@ fn is_nvidia(dir: &str, name: &str) -> bool {
     })
 }
 
+/// What a trimmed clip has behind the name of its original (trim.rs).
+pub const CUT: &str = " - clip";
+/// The name without that.
+pub fn uncut(stem: &str) -> &str {
+    match stem.rsplit_once(CUT) {
+        Some((s, n)) if n.is_empty() || n.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) => s,
+        _ => stem,
+    }
+}
+
 /// OBS names its files by the time alone: `2024-05-01 21-04-11.mp4`, `Replay …`, `Screenshot …`.
 fn is_obs(name: &str) -> bool {
-    let s = stem(name);
+    let s = uncut(stem(name));
     let s = s.strip_prefix("Replay ").or_else(|| s.strip_prefix("Screenshot ")).unwrap_or(s);
     s.len() == 19 && s.bytes().zip(*b"0000-00-00 00-00-00").all(|(c, p)| if p == b'0' { c.is_ascii_digit() } else { c == p })
 }
@@ -274,10 +287,14 @@ impl Walk<'_> {
                     self.folder(root, &shots, Some(appid), &|_, _| true);
                 }
             }
-            for clip in plain_dirs(&user.join("gamerecordings").join("clips")) {
-                for part in plain_dirs(&clip.join("video")) {
-                    self.recording(root, &part);
-                }
+            self.recordings(root, &user.join("gamerecordings"));
+        }
+    }
+
+    fn recordings(&mut self, root: usize, base: &Path) {
+        for clip in plain_dirs(&base.join("clips")) {
+            for part in plain_dirs(&clip.join("video")) {
+                self.recording(root, &part);
             }
         }
     }
@@ -322,6 +339,7 @@ pub fn collect(roots: Vec<Root>, played: &dyn Fn(i64) -> bool, pause: &dyn Fn())
     for (i, r) in roots.iter().enumerate() {
         match r.kind {
             Kind::Steam => w.steam(i, &r.path),
+            Kind::SteamClips => w.recordings(i, &r.path),
             Kind::Nvidia => w.nvidia(i, &r.path, &others),
             Kind::Gamebar | Kind::Gog | Kind::Ubisoft => w.tree(i, &r.path, 1),
             Kind::Amd | Kind::Emulator => w.tree(i, &r.path, 2),
@@ -392,6 +410,8 @@ mod tests {
             assert!(!is_piece(no), "{no}");
         }
         assert!(is_obs("2024-05-01 21-04-11.mp4") && is_obs("Replay 2024-05-01 21-04-11.mp4") && !is_obs("Holiday 2024.mp4") && !is_obs("Привет 2024.mp4"));
+        assert!(is_obs("2024-05-01 21-04-11 - clip 2.mp4") && !is_obs("2024-05-01 21-04-11 - clipped.mp4"));
+        assert_eq!([uncut("a - clip"), uncut("a - clip 12"), uncut("a - clip x"), uncut("a")], ["a", "a", "a - clip x", "a"]);
     }
 
     #[test]
