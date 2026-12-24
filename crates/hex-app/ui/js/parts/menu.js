@@ -65,19 +65,12 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   const info = state.screen === "page" && !state.overlay ? document.querySelector(".page:not(.det)") : null;
   const sec = info ? info.querySelector(".psec") : null;
   if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
-  const gart0 = info ? info.querySelector('.gart') : null;
-  let cap = H - e.y - 2 * m;
-  // a menu opened left of the logo block's right edge starts below it, so it must fit there
-  if (at && gart0 && at.x < gart0.getBoundingClientRect().right + m) cap = Math.min(cap, H - gart0.getBoundingClientRect().bottom - 2 * m);
-  box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), cap)) + 'px';
+  box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), H - e.y - 2 * m)) + 'px';
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
   if (at) {
     // `right`: the point is the menu's top-right corner
-    x = at.right ? at.x - bw : at.x; y = at.y;
-    // on the game page a menu starts below the logo / title block
-    const gart = info ? info.querySelector('.gart') : null;
-    if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
+    x = at.right ? at.x - bw : at.x; y = at.y;   // too long for below the point: it moves up (the clamp further down), it is not cut
   } else if (!anchor) {
     x = (innerWidth - bw) / 2; y = (H - bh) / 2;
   } else {
