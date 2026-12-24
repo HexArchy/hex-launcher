@@ -9,7 +9,7 @@ import { originName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t, locale, plural } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
-import { openMenu, gameMenuItems } from '../parts/menu.js';
+import { openMenu, gameMenuItems, calm } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
 import { askFit, updateFact, downloadOf, failedInstall, describe, openDownloads } from '../downloads.js';
 import { fitWarning } from '../parts/willrun.js';
@@ -33,7 +33,8 @@ export function mountPage(root) {
   });
   // a game that is only starting cannot be quit yet: the same button stops the waiting
   const starting = (id) => state.running[id] === 'launching';
-  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && (starting(state.pageId) ? stopWaiting : quitGame)(state.pageId) });
+  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && !turned() && (starting(state.pageId) ? stopWaiting : quitGame)(state.pageId) });
+  let turned = calm(false);   // the game came while the thumb was on its way to "Stop waiting": that press does not quit it
   quit.hidden = true;
   block.actions.append(quit);
   const v = { time: h('b'), last: h('b'), size: h('b'), hltb: h('b'), launcher: h('b') };
@@ -64,7 +65,7 @@ export function mountPage(root) {
   const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start); }), nline = note.el;
   // how it ran the last time (src/frames.rs); a click shows the numbers behind it
   let ran = null;
-  const sline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => { openDetails(); det.showRan(ran); } });
+  const sline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => { openDetails(); det.show('ran', ran); } });
   const under = [rline, oline, tline, sline, fline, nline];   // what is graver comes first
   sec.append(...under);
   const ptop = h('div', { class: 'ptop' }, tile, title);
@@ -123,13 +124,13 @@ export function mountPage(root) {
   let lack = null, roomFor = null;
   /** [text, what a press opens], or null when all is well: the failed install, no room, no internet, a PC that is too weak. */
   function warning(g) {
-    const failed = failedInstall(g), waits = !g.installed && !isChild() && !downloadOf(g);
+    const failed = !isChild() && failedInstall(g), waits = !g.installed && !isChild() && !downloadOf(g);
     if (failed) return [describe(failed), () => openDownloads(failed.id)];
     if (lack && roomFor === g.id && waits) return [shortageText(lack), () => openStorage()];
     // known to be played over the internet alone, or still to be downloaded
     if (state.offline && ((state.goodFor[g.id] || {}).offline === false || (waits && !g.system && !g.addon && !isAway(g)))) return [t('off.needs'), null];
     const weak = waits && fitOf.has(g.id) && fitWarning(fitOf.get(g.id));
-    return weak ? [weak, () => openDetails()] : null;
+    return weak ? [weak, () => { openDetails(); det.show('fit', fitOf.get(g.id)); }] : null;
   }
   function fillWarn(g) {
     const [text, run] = warning(g) || [''];
@@ -284,7 +285,9 @@ export function mountPage(root) {
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
     quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isQuitting(g.id) || isOutside(g.id);
-    quit.textContent = t(starting(g.id) ? 'launch.stopWaiting' : 'play.quit');
+    const does = quit.hidden ? '' : t(starting(g.id) ? 'launch.stopWaiting' : 'play.quit');
+    if (does && quit.textContent && quit.textContent !== does && !animate) turned = calm();
+    quit.textContent = does;
     if (quit.hidden && fi > 1) setFocus(0);
     const pt = playtimeInfo(g);
     colTime.firstChild.textContent = pt.label;

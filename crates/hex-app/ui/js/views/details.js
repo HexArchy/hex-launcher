@@ -304,11 +304,11 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     clearSec(s);
     if (r) rowOf(s, cardsOf(r).map(([label, value, wide]) => fact(label, value, wide ? 'wide' : '')), t('ran.title'));
   }
-  /** Opened from the line on the page: its cards are there at once and keep the focus while the rest comes in above them. */
-  function showRan(r) {
+  /** Opened from a line on the page ("how it ran", "will it run"): its cards are there at once and keep the focus while the rest comes in above them. */
+  function show(key, r) {
     if (!r) return;
-    fillRan(r);
-    focusAt('ran', 0);
+    (key === 'ran' ? fillRan : fillFit)(r);
+    focusAt(key, 0);
     hold = Date.now() + 8000;
   }
   function loadSessions(game, my, asked = api.gameSessions(game.id)) {
@@ -608,7 +608,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       default: return false;
     }
   }
-  return { el, open, showRan, reset, command, setExtras, setPrices, get active() { return active; }, get viewing() { return viewer.isOpen(); } };
+  return { el, open, show, reset, command, setExtras, setPrices, get active() { return active; }, get viewing() { return viewer.isOpen(); } };
 }
 
 /** The optional blocks depend on settings the user can change: forgets their (possibly empty) answers. */
