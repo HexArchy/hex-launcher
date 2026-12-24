@@ -7,6 +7,8 @@
 //   node tools/perf-ui.mjs info [the same]         a game page and its second screen: a game played lately, and one left alone for a month
 //   node tools/perf-ui.mjs gallery [the same]      10,000 screenshots: the first picture and a held arrow
 //
+// `--size=2560x1080` is the window (1920x1080), `--uis=a@<dir>,b@<dir>` compares more than two folders.
+//
 // The page runs as in the app (`window.__TAURI__` is there, so no mock is part of the start); the answers were recorded from the
 // mock before. With --base both folders take turns, so that other load on the PC meets both. Compare the numbers of one call only:
 // software drawing, 60 Hz and no WebView2 make them unlike those of the app. TEMP decides where the browser profile goes.
@@ -21,6 +23,8 @@ const [mode = 'start', ...rest] = process.argv.slice(2);
 const opt = Object.fromEntries(rest.map((a) => { const [k, v = '1'] = a.replace(/^--/, '').split(/=(.*)/s); return [k, v]; }));
 const uis = [['new', path.resolve(opt.ui || path.join(here, '../crates/hex-app/ui'))]];
 if (opt.base) uis.unshift(['base', path.resolve(opt.base)]);
+if (opt.uis) uis.splice(0, uis.length, ...opt.uis.split(',').map((x) => { const [n, d] = x.split(/@(.*)/s); return [n, path.resolve(d)]; }));
+const [width, height] = (opt.size || '1920x1080').split('x').map(Number);
 const games = +(opt.games || 3000), runs = +(opt.runs || (mode === 'load' ? 3 : 7)), cpu = +(opt.cpu || (mode === 'load' ? 1 : 4));
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const at = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
@@ -198,6 +202,15 @@ async function load(answers) {
     r['filter, games left'] = await page.js("document.querySelector('#library .lcell')?.getAttribute('aria-setsize')");
     await step('filter off', () => page.js('__s().then((m) => m.set({ libFilter: m.NO_FILTER() }))'));
     await go({ screen: 'home' }); await page.sleep(800);
+    r['search opens, ms'] = await opened(`(await __s()).set({ overlay: 'search' })`, '#search input');
+    await page.sleep(700);
+    {
+      const a = await metrics(), t = await frames(async () => { for (const c of 'dark souls') { await page.js(`(() => { const i = document.querySelector('#search input'); i.value += ${JSON.stringify(c)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await page.sleep(90); } }), b = await metrics();
+      put('typing', t); r['typing, work per letter ms'] = (b.TaskDuration - a.TaskDuration) * 100;
+    }
+    await go({ overlay: null }); await page.sleep(700);
+    r['settings open, ms'] = await opened(`(await __s()).set({ overlay: 'settings' })`, '#settings .srow, #settings .st-row, #settings button');
+    await page.sleep(700); await go({ overlay: null }); await page.sleep(700);
     r['game page opens, ms'] = await opened(`const m = await __s(); m.set({ screen: 'page' })`, '#page.active h1, #page.active .title, #page.active .play, #page.active button');
     await page.sleep(500); await page.key('Escape', 500);
     rows[v].push(r);
@@ -306,7 +319,7 @@ async function gallery(answers) {
 
 let code = 0;
 try {
-  page = await launch({ port: 9000 + Math.floor(Math.random() * 900), browser: 'edge', width: 1920, height: 1080, args: ['--hide-scrollbars'] });
+  page = await launch({ port: 9000 + Math.floor(Math.random() * 900), browser: 'edge', width, height, args: ['--hide-scrollbars'] });
   await page.send('Performance.enable'); await page.send('Network.enable'); await page.send('Network.setCacheDisabled', { cacheDisabled: true });
   const answers = [];
   for (let v = 0; v < uis.length; v++) {
