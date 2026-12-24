@@ -2,7 +2,7 @@
 // `route` says what will be seen of the store client: quiet | clientRestart | clientClosed | clientWindow.
 import { api, onDownloadsChanged } from './ipc.js';
 import { state, set, gameById, isChild } from './state.js';
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
 import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
@@ -160,10 +160,18 @@ const targetLabel = (x) => [x.path, x.freeBytes == null ? null : t('dl.free', { 
 const installAnchor = (el) => el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent) || null;
 const installPlace = (el) => (installAnchor(el) ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } });
 
+/** "Needs 12 GB of memory, this PC has 8" for the question where to install; null when nothing speaks against it. The page of the game has
+ * mostly asked already; a slow answer is left out, the question does not wait for it. */
+async function warning(id) {
+  const ask = api.shopHardware(id, lang() === 'ru' ? 'russian' : 'english').then(async (fit) => fit && (await import('./parts/willrun.js')).fitWarning(fit)).catch(() => null);
+  return Promise.race([ask, new Promise((r) => { setTimeout(() => r(null), 900); })]);
+}
+
 /** Install in Hex when the store allows it. False: the caller opens the store's own dialog. */
 export async function installHere(g, el, variant = null) {
   const need = needOf(g.id), full = isFull(g.source);
   let plan;
+  const warned = warning(g.id);
   // itch.io is asked over the network what there is and how much room it takes
   const slow = full ? setTimeout(() => toast(t('dl.t.asking', { app: sourceName(g.source) }), 6000), 500) : 0;
   try { plan = await api.downloadsPlan(g.id, 'install', need, variant); }
@@ -178,7 +186,8 @@ export async function installHere(g, el, variant = null) {
   const list = plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'install', x.path, need, variant) }));
   if (plan.targets.every((x) => x.fits === false)) list.push({ sep: true, label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) });
   if (hasWindow(g.source)) list.push({ sep: true, label: t('dl.inClient', { app }), run: () => api.install(g.id).catch((e) => { console.error(e); toast(t('toast.installFail', { t: g.title })); }) });
-  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
+  const note = await warned;
+  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), note, title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
   return true;
 }
 

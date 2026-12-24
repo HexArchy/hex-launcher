@@ -23,12 +23,13 @@ const CORE: [[u16; 4]; 14] = [
     [60, 82, 92, 96],
 ];
 /// Ryzen 3, 5, 7, 9 for desktops by thousands of the number, first the plain ones. The exceptions stand in `ryzen`.
-const RYZEN: [(u32, [u16; 4]); 8] = [
+const RYZEN: [(u32, [u16; 4]); 9] = [
     (1, [28, 42, 46, 46]),
     (2, [30, 46, 52, 52]),
     (3, [42, 57, 61, 65]),
     (4, [40, 48, 56, 60]),
     (5, [48, 70, 76, 80]),
+    (6, [48, 70, 76, 80]),
     (7, [70, 84, 88, 93]),
     (8, [66, 74, 80, 84]),
     (9, [76, 88, 92, 97]),
@@ -223,12 +224,20 @@ pub fn processors(text: &str) -> Vec<Cpu> {
                 let s = suffix(i + 2);
                 // the desktop ones of the 200 series, the rest are laptop chips
                 let desk = n >= 200 && (s.is_empty() || s.starts_with('k'));
-                out.push(if desk { c(Maker::Intel, 76 + 6 * t as u16, 78 + 6 * t as u16) } else { c(Maker::Intel, 52 + 5 * t as u16, 66 + 6 * t as u16) });
+                // after the 200 series the tables end: at least the last known class
+                let lo = if s.starts_with('k') { 76 + 6 * t as u16 } else { 52 + 5 * t as u16 };
+                out.push(if n >= 300 {
+                    c(Maker::Intel, lo, OPEN)
+                } else if desk {
+                    c(Maker::Intel, 76 + 6 * t as u16, 78 + 6 * t as u16)
+                } else {
+                    c(Maker::Intel, 52 + 5 * t as u16, 66 + 6 * t as u16)
+                });
                 i += 2;
             }
             // Core 5 120U, Core 7 150U
-            "core" if tier_at(i + 1).is_some() && num(i + 2).is_some_and(|n| (100..400).contains(&n)) => {
-                out.push(c(Maker::Intel, 45, 62));
+            "core" if tier_at(i + 1).is_some() && num(i + 2).is_some_and(|n| (100..1000).contains(&n)) => {
+                out.push(c(Maker::Intel, 45, if num(i + 2).is_some_and(|n| n >= 300) { OPEN } else { 62 }));
                 i += 2;
             }
             "core" if (is(i + 1, "2") && !clock(i + 1)) || is(i + 1, "duo") => {
@@ -328,7 +337,8 @@ pub fn processors(text: &str) -> Vec<Cpu> {
                 }
                 if is(i + 1, "ai") {
                     let t = (i + 2..i + 5).find_map(tier_at).unwrap_or(1) as u16;
-                    out.push(c(Maker::Amd, 56 + 4 * t, 66 + 6 * t));
+                    let new = (i + 3..i + 7).find_map(num).is_some_and(|n| (500..1000).contains(&n));
+                    out.push(c(Maker::Amd, 56 + 4 * t, if new { OPEN } else { 66 + 6 * t }));
                     i += 2;
                     continue;
                 }
@@ -369,6 +379,8 @@ pub fn processors(text: &str) -> Vec<Cpu> {
                 if let Some(g) = num(i + 1).filter(|n| (1..=APPLE.len() as u32).contains(n)) {
                     let s = APPLE[g as usize - 1] + 2 * apple_tier(&w, i + 2).min(1) as u16;
                     out.push(c(Maker::Apple, s, s));
+                } else if num(i + 1).is_some_and(|n| (APPLE.len() as u32 + 1..100).contains(&n)) {
+                    out.push(c(Maker::Apple, APPLE[APPLE.len() - 1], OPEN));
                 }
                 i += 1;
             }
@@ -469,6 +481,28 @@ mod tests {
 
     fn at(s: &str) -> Vec<(u16, u16)> {
         processors(&plain(s)).iter().map(|c| (c.rank.lo, c.rank.hi)).collect()
+    }
+
+    #[test]
+    fn a_processor_newer_than_the_tables_has_no_upper_end() {
+        for s in [
+            "Intel(R) Core(TM) Ultra 7 355",
+            "Intel(R) Core(TM) Ultra 9 485K",
+            "Intel(R) Core(TM) 5 330",
+            "AMD Ryzen AI 9 HX 570",
+            "AMD Ryzen AI 7 550",
+            "Apple M6 Pro",
+        ] {
+            assert_eq!(own(s).map(|r| r.hi), Some(OPEN), "{s}");
+        }
+        for s in
+            ["Intel(R) Core(TM) Ultra 7 265K", "Intel(R) Core(TM) Ultra 5 125H", "AMD Ryzen AI 9 HX 370", "AMD Ryzen 7 6800U with Radeon Graphics", "Apple M5"]
+        {
+            assert!(own(s).is_some_and(|r| r.hi != OPEN), "{s}");
+        }
+        // no class at all is not a "no" either
+        assert_eq!(own("AMD Ryzen 7 10700X 8-Core Processor"), None);
+        assert_eq!(own("Intel(R) Core(TM) i7-15700K"), None);
     }
 
     #[test]

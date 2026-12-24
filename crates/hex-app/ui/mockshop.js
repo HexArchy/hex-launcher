@@ -335,16 +335,17 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       { id: 'steamNextFest', store: 'steam', startsAt: NOW + 72 * DAY, endsAt: NOW + 79 * DAY, approx: true, active: false },
     ],
     shop_refresh: async () => { changed('home'); },
+    shop_wont_run: async () => { await sleep(80); return flag('wont') ? ['steam:1145350', 'steam:1623730'].filter((k) => wish.has(k)) : []; },   // &wont
     shop_hardware: async ({ key }) => {
       await sleep(500);
       if (flag('nohw') || ownership(key).installed) return null;
       const v = (level, parts = [], need = null, have = null) => ({ level, parts, fine: [], need, have });
       const verdict = flag('lowram') ? v('no', ['memory'], 12, 8) : flag('lowdisk') ? v('no', ['disk'], 60, 13) : flag('lowgpu') ? v('below', ['graphics'])
-        : flag('newgpu') ? v('partly', ['graphics']) : flag('crossover') || flag('proton') || flag('deck') ? null : v('well');
+        : flag('oddgpu') ? v('partly', ['graphics']) : flag('crossover') || flag('proton') || flag('deck') ? null : v('well');
       const min = ['OS: Windows 10', 'Processor: INTEL CORE I5-8400 or AMD RYZEN 3 3300X', 'Memory: 12 GB RAM', 'Graphics: NVIDIA GEFORCE GTX 1060 3 GB or AMD RADEON RX 580 4 GB', 'DirectX: Version 12', 'Storage: 60 GB available space'];
       const rec = ['OS: Windows 10/11', 'Processor: INTEL CORE I7-8700K or AMD RYZEN 5 3600X', 'Memory: 16 GB RAM', 'Graphics: NVIDIA GEFORCE GTX 1070 8 GB or AMD RADEON RX VEGA 56 8 GB', 'DirectX: Version 12', 'Storage: 60 GB available space'];
       const via = flag('crossover') ? 'crossover' : flag('proton') ? 'proton' : null;
-      return { verdict, strange: flag('newgpu') ? ['graphics'] : [], via, tier: via ? 'gold' : null, deck: flag('deck') ? 3 : null, text: { min, rec } };
+      return { verdict, strange: flag('oddgpu') ? ['graphics'] : [], newer: flag('newgpu') ? ['graphics'] : [], via, tier: via ? 'gold' : null, deck: flag('deck') ? 3 : null, wont: flag('lowram'), text: { min, rec } };
     },
     shop_get_settings: async () => shown(),
     shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase(), sources: { ...(s.sources || settings.sources) } }); delete settings.active; changed('home'); return shown(); },

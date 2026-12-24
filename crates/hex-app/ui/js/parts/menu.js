@@ -18,7 +18,7 @@ const root = () => document.getElementById('menu');
 export const isMenuOpen = () => open;
 
 /** `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
-export function openMenu(anchor, list, { at, onclose, title, align, full, index = 0 } = {}) {
+export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0 } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -26,7 +26,7 @@ export function openMenu(anchor, list, { at, onclose, title, align, full, index 
   onClose = onclose || null;
   const el = root();
   el.textContent = '';
-  const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null);
+  const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null, note ? h('div', { class: 'menu-note' }, note) : null);
   // check marks (check: true / false) get their own column, so every label starts at the same x
   const hasCheck = list.some((it) => it.check !== undefined);
   list.forEach((it, i) => {

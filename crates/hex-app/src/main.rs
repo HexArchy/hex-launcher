@@ -680,6 +680,7 @@ fn main() {
             couch::couch_output,
             couch::couch_power,
             hardware::shop_hardware,
+            hardware::shop_wont_run,
             commands::get_data_notices,
             commands::quit_game,
             commands::game_process_count,

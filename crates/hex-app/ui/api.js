@@ -180,6 +180,7 @@ export const api = {
   shopSales: () => call('shop_sales'),
   shopRefresh: (force) => call('shop_refresh', { force: !!force }),
   shopHardware: (key, lang) => call('shop_hardware', { key, lang }),
+  shopWontRun: (lang) => call('shop_wont_run', { lang }),
   cacheInfo: () => call('cache_info'),
   clearCache: (kind) => call('clear_cache', { kind }),
   exportDiagnostics: () => call('export_diagnostics'),
