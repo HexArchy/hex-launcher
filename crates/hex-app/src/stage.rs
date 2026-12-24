@@ -58,6 +58,13 @@ const HANDOFF_FALLBACK: Duration = Duration::from_millis(900);
 /// The game's window is up behind a store window that keeps the foreground this long: hand over below the game anyway.
 const BEHIND_STORE: Duration = Duration::from_secs(3);
 
+/// How many launch screens there were: a new one tells that another game starts.
+static BEGUN: AtomicU64 = AtomicU64::new(0);
+
+pub fn begun() -> u64 {
+    BEGUN.load(Ordering::SeqCst)
+}
+
 pub fn is_showing() -> bool {
     SHOWING.load(Ordering::SeqCst)
 }
@@ -599,6 +606,7 @@ pub(crate) fn window_ops_allowed() -> bool {
 #[tauri::command]
 pub fn stage_begin(app: AppHandle, id: String, away: Option<bool>) -> CmdResult<()> {
     let my = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    BEGUN.fetch_add(1, Ordering::SeqCst);
     SHOWING.store(true, Ordering::SeqCst);
     if window_ops_allowed() {
         if let Some(w) = app.get_webview_window("main") {
@@ -1003,6 +1011,9 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
 
         // ---- playing: wait for the game to close (or the user to switch back to the launcher)
         // a game that cannot be followed by its folder is followed by the exe name of its window's process (snapshot, no handle)
+        if !away {
+            eyes.known.extend(crate::prompts::windows_now(&id));
+        }
         let game_exe = if tracked { None } else { name_of(game_owner).map(|n| n.to_ascii_lowercase()) };
         let mut exe_alive = true;
         let mut exe_at = Instant::now();
@@ -1047,6 +1058,10 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             // window is brought to the front, once or twice in the first minute (`Front`), and nothing else is done
             if kind == Fg::Foreign && owner != front_owner.0 {
                 front_owner = (owner, name_of(owner).is_some_and(|n| is_store_client(&n)));
+                // the user looks at the store beside the game: that window is no news after it
+                if front_owner.1 && !away {
+                    eyes.known.extend(crate::prompts::windows_now(&id));
+                }
             }
             let store_front = kind == Fg::Foreign && front_owner.0 == owner && front_owner.1;
             // the game's window minimised right after the start (an exclusive full-screen game does when the focus moves
@@ -1096,6 +1111,10 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     restore_window(&app);
                     crate::diag::note(&format!("stage {id}: back ({reason})"));
                     emit(&app, &id, "back", reason);
+                    // the store may put its own window in front now
+                    if reason == "exit" && !away {
+                        crate::prompts::after_play(&app, &id, &eyes.known);
+                    }
                     break false;
                 }
             }
