@@ -157,7 +157,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   const seek = (d) => { if (video) seekTo(video.currentTime + d); };
   function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; idx = n; dir = d; show(); }
   const step = (d) => go(idx + d, d);
-  function more() { if (bMore.hidden) return; if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true, trim: video && video.videoWidth ? cut : null }); }
+  function more() { if (bMore.hidden) return; if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true, trim: video ? cut : null }); }
 
   // ---- "Trim": a page of its own over the picture
   async function cut(info) {
@@ -167,7 +167,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     if (my !== trimming || el.hidden || list[idx] !== it) return;
     free();   // one decoder for the clip, not two
     stage.inert = chrome.inert = true;
-    trim = m.openTrim(el, it, info, { muted, onClose: (made) => {
+    trim = m.openTrim(el, it, info, { muted, onHints, onClose: (made) => {
       uncut();
       if (made) {
         const at = list.indexOf(it), n = onAdd(made, it);

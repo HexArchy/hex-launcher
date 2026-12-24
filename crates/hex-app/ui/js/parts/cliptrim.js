@@ -10,8 +10,8 @@ const SHORTEST = 1, STEP = 0.5, PICTURES = 12;
 const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toLocaleString(locale(), { minimumIntegerDigits: 2, minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
 const tenth = (s) => Math.round(s * 10) / 10;
 
-/** `info`: { secs, starts } of the backend. `onClose(new)`: closed; `new` = the clip that was made, { name, at, size }, or null. */
-export function openTrim(root, it, info, { muted, onClose }) {
+/** `info`: { secs, starts } of the backend. `onClose(new)`: closed; `new` = the clip that was made, { name, at, size }, or null. `onHints`: what the keys do has changed. */
+export function openTrim(root, it, info, { muted, onClose, onHints }) {
   const starts = info.starts.filter((s) => s <= info.secs - SHORTEST);
   let first = 0, to = info.secs, cur = 0, playing = 0, saving = false, gone = false;
   const from = () => starts[first];
@@ -31,7 +31,7 @@ export function openTrim(root, it, info, { muted, onClose }) {
     h('div', { class: 'tr-edit' }, strip, h('div', { class: 'tr-times' }, h('span', null, t('tr.start'), tFrom), h('span', null, t('tr.end'), tTo))), save);
   const stops = [gFrom, gTo, save];
 
-  function focus(n) { cur = n; stops.forEach((b, i) => b.classList.toggle('is-focus', i === n)); }
+  function focus(n) { cur = n; stops.forEach((b, i) => b.classList.toggle('is-focus', i === n)); onHints(); }
   function paint() {
     const a = from() / info.secs * 100, b = to / info.secs * 100;
     before.style.width = a + '%'; after.style.width = 100 - b + '%';
@@ -52,6 +52,7 @@ export function openTrim(root, it, info, { muted, onClose }) {
     cancelAnimationFrame(playing); playing = 0;
     video.pause(); head.hidden = true;
     show(cur === 1 ? to : from());
+    onHints();
   }
   function play() {
     if (playing) { stop(); return; }
@@ -66,6 +67,7 @@ export function openTrim(root, it, info, { muted, onClose }) {
       playing = requestAnimationFrame(tick);
     };
     playing = requestAnimationFrame(tick);
+    onHints();
   }
 
   function setFrom(n) {
