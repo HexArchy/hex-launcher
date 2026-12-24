@@ -280,6 +280,13 @@ pub(crate) fn questions_changed() {
     }
 }
 
+/// Something may have begun: look now instead of at the end of the pause.
+pub(crate) fn look_soon() {
+    if let Some(s) = SERVICE.get() {
+        s.look_soon();
+    }
+}
+
 pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("hex-downloads-start".into()).spawn(move || {
