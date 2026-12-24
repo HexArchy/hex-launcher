@@ -138,6 +138,7 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Pause a Steam download in Hex | no file; Steam is closed and stays closed until you resume |
 | Move a Steam game | the game's folder, its manifest and workshop record; on Linux also its Proton prefix |
 | Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
+| Uninstall a game | Hex deletes files itself only for itch.io games it installed; otherwise it asks the launcher, opens the game's own uninstaller or the settings of Windows |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
 | Shortcut on the desktop (Manage game) | one file on your desktop per game you choose; its picture in Hex's own folder |
 | Show Hex in your Steam library (Settings, Connections and add-ons) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
