@@ -63,7 +63,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
   const lockMenu = () => openMenu(rl.el('lock'), [
     { label: t('sync.p.change'), run: () => setPassword(t('sync.p.change'), t('sync.p.changeHint')) },
     { label: t('sync.p.off'), run: () => openUp('lock', t('sync.p.offTitle'), t('sync.p.offNote'), t('sync.p.off')) },
-  ], { title: t('sync.lock') });
+  ], { title: t('sync.p.enter') });
   function lockRow() {
     if (ASKS.includes(s.error)) return { key: 'lost', kind: 'action', label: t('sync.lost'), desc: t('sync.lostHint'), run: () => setPassword(t('sync.lostTitle'), t('sync.lostText')) };
     if (s.error === 'passwordGone') return null;
@@ -95,7 +95,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
       const rows = [
         { key: 'intro', kind: 'info', label: t('sync.intro') },
         ...bad,
-        { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t(s.enabled && s.protected ? 'sync.switchLocked' : 'sync.switchHint'), on: s.enabled, run: flip },
+        { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t(s.enabled && (ASKS.includes(s.error) || (s.protected && s.error !== 'passwordGone')) ? 'sync.switchLocked' : 'sync.switchHint'), on: s.enabled, run: flip },
         ...(s.enabled ? [stateRow()] : []),
       ];
       if (!s.folder && adviceText()) rows.push({ key: 'advice', kind: 'info', quiet: true, label: adviceText() });
