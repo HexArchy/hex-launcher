@@ -246,7 +246,7 @@ const need = (id) => { const g = find(id); if (!g) throw 'unknown game'; return 
 const pc = makePc({ find, emit, NOW, ru, abs, playables: games.filter((g) => g.meta), log: () => log, setHero: edits.setHero });
 filterRows(visibleRows);
 const year = makeYear({ log: () => log, find });
-const phone = makePhone({ games, find, emit, running: () => now, note: (id) => edits.state().notes[id], commands: { set_play_next: (a) => own.set_play_next(a), couch_volume: (a) => own.couch_volume(a) } });
+const phone = makePhone({ games, find, emit, running: () => now, note: (id) => edits.state().notes[id], commands: { set_play_next: (a) => own.set_play_next(a), set_game_note: (a) => own.set_game_note(a), couch_volume: (a) => own.couch_volume(a) } });
 
 export const own = {
   ...extras, ...play, ...lib.commands, ...copies, ...disks, ...pc, ...edits.commands, ...year.commands, ...family.commands, ...phone.commands, ...makeExtras({ find, NOW, ru, onPhone: phone.send }),   // first: the commands below are the demo's own

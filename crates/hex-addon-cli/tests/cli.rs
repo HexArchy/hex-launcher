@@ -94,6 +94,34 @@ fn from_nothing_to_a_package() {
 }
 
 #[test]
+fn a_catalogue_stops_an_add_on() {
+    let t = dir("stop");
+    let d = t.0.as_path();
+    std::fs::write(d.join("c.json"), r#"{ "format": 1, "serial": 7, "addons": [], "later": 1 }"#).unwrap();
+    let (code, text) = run(d, &["catalog", "stop", "c.json", "--id", "dev.t.bad", "--below", "1.2.0", "--reason", "unsafe"], None);
+    assert!(code == 0 && text.contains("serial is 8"), "{text}");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(d.join("c.json")).unwrap()).unwrap();
+    assert!(v["stopped"] == serde_json::json!([{ "id": "dev.t.bad", "below": "1.2.0", "reason": "unsafe" }]) && v["later"] == 1);
+    assert!(run(d, &["catalog", "check", "c.json"], None).1.contains("stopped entries: 1"));
+    for bad in [&["--reason", "unsafe"][..], &["--id", "dev.t.bad"], &["--id", "dev.t.bad", "--reason", "because"]] {
+        assert_eq!(run(d, &[&["catalog", "stop", "c.json"], bad].concat(), None).0, 2);
+    }
+}
+
+#[test]
+fn a_theme_starts_without_a_script() {
+    let t = dir("theme");
+    let d = t.0.as_path();
+    assert_eq!(run(d, &["new", "dusk", "--theme"], None).0, 0);
+    assert!(!d.join("dusk/main.js").exists());
+    assert!(run(d, &["check", "dusk"], None).1.contains("Nothing to repair"));
+    change(&d.join("dusk/hexaddon.json"), "#101114", "#f4f1ea");
+    assert!(run(d, &["check", "dusk"], None).1.contains("too light to read on"));
+    let help = run(d, &["pack", "--help"], None).1;
+    assert!(help.contains("hex-addon pack") && !help.contains("hex-addon verify"), "{help}");
+}
+
+#[test]
 fn mistakes_are_said_plainly() {
     let t = dir("bad");
     let d = t.0.as_path();
@@ -130,4 +158,20 @@ fn the_add_on_runs_in_the_sandbox() {
     std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => { hex.storage.get('x'); return [{ id: 'a', title: 'A' }]; });").unwrap();
     let (code, text) = run(d, &["test", "hello"], None);
     assert!(code == 1 && text.contains("permission storage"), "{text}");
+
+    // a script that cannot be read names its line, the log is shown, the web is made up and only as wide as the permissions
+    std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => []);\n\nconst x = ;").unwrap();
+    let (code, text) = run(d, &["test", "hello"], None);
+    assert!(code == 1 && text.contains("main.js:3"), "{text}");
+    change(&d.join("hello/hexaddon.json"), "\"permissions\": [", "\"permissions\": [\"net:api.example.com\", ");
+    let code_of = |host: &str| {
+        format!("hex.on('home.section', async ({{ lang }}) => {{ hex.log.info('in', lang); const r = (await hex.net.fetch('https://{host}/a')).json(); return [{{ id: 'a', title: r.title }}]; }}); hex.on('tile.activate', () => null);")
+    };
+    std::fs::write(d.join("hello/main.js"), code_of("api.example.com")).unwrap();
+    std::fs::write(d.join("web.json"), r#"{ "/a": { "title": "Found" } }"#).unwrap();
+    let (code, text) = run(d, &["test", "hello", "--web", "web.json", "--lang", "de"], None);
+    assert!(code == 0 && text.contains("in de") && text.contains("without a network: home.section"), "{text}");
+    std::fs::write(d.join("hello/main.js"), code_of("other.example.com")).unwrap();
+    let (code, text) = run(d, &["test", "hello"], None);
+    assert!(code == 1 && text.contains("other.example.com is not covered"), "{text}");
 }

@@ -34,7 +34,7 @@ function top() {
 /** The element that carries the visible focus in a layer. */
 function marked(layer) {
   for (const e of layer.querySelectorAll(MARKED)) {
-    if (e.closest('[inert], [hidden]') || !(e instanceof HTMLElement)) continue;
+    if (e.closest('[inert], [hidden], .no-games .row') || !(e instanceof HTMLElement)) continue;
     return e.matches('button, input') ? e : e.querySelector(':scope > .sel') || e;   // a row of two buttons marks the chosen one inside
   }
   return null;

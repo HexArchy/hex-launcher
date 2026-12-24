@@ -45,18 +45,19 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
 }
 /** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
-export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra', 'prism', 'emulators'].includes(g.source) && !launcherMissing(g.source);
+export const hasLauncherApp = (g) => ownLauncher(g) && !launcherMissing(g.source);
+const ownLauncher = (g) => !['custom', 'thirdparty', 'hydra', 'prism', 'emulators'].includes(g.source);
 const launcherMissing = (source) => { const l = launcherInfo(source); return !!l && l.installed === false; };
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
 const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPromptOpen();
 
 /** Why the start failed, in plain words; '' when the backend's answer says nothing a player could use. */
-const NO_MODS = /mod setup is not there/;
+const NO_MODS = /mod setup is not there/, NO_LAUNCHER = /launcher.*not installed/i;
 function launchReason(e) {
   const s = String(e && e.message || e || '').toLowerCase();
   if (NO_MODS.test(s)) return t('launch.why.mods');
-  if (/not installed/.test(s)) return t('launch.why.launcher');
+  if (NO_LAUNCHER.test(s)) return t('launch.why.launcher');
   if (/os error [23]\b|cannot find|not found|no such file|has no file/.test(s)) return t('launch.why.file');
   if (/os error (5|740|1223)\b|access is denied|elevation|cancell?ed by the user/.test(s)) return t('launch.why.denied');
   return '';
@@ -70,9 +71,12 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
   const list = [];
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
+  // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
+  const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
+  if (noApp && !isChild()) list.push({ label: t('err.getApp', { app: sourceApp(g.source) }), run: () => openDownload(g.source) });
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
-  if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (!isChild()) {
+  if (!noApp && hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+  if (!isChild() && !noApp) {
     list.push({ label: t('bug.report'), run: () => reportBug() });
     list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
   }
@@ -256,7 +260,7 @@ export async function setHidden(id, hidden) {
 export async function refresh({ silent = false } = {}) {
   if (state.refreshing) return;
   set({ refreshing: true });
-  try { const lib = await api.refresh(); if (lib) setLibrary(lib); if (!silent) toast(t('toast.refreshed')); return true; }
+  try { const lib = await api.refresh(); if (lib) setLibrary(lib); if (!silent) toast(t(state.games.length ? 'toast.refreshed' : 'home.empty')); return true; }
   catch (e) { console.error(e); if (!silent) errorHelp(t('toast.refreshFail'), retry(() => refresh())); return false; }
   finally { set({ refreshing: false }); }
 }
