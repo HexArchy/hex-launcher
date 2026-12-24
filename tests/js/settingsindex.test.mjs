@@ -119,3 +119,21 @@ test('messages come first and are read once they are seen, but stay marked until
   assert.equal(mark(), '');
   Object.assign(api, { notesRead: read, notesList: list });
 });
+
+test('without a pad its page has pairing and the sounds, and the search still leads there', async () => {
+  const old = { hapticStatus: api.hapticStatus, couchStatus: api.couchStatus, macPads: api.macPads };
+  Object.assign(api, { hapticStatus: async () => [], couchStatus: async () => ({ pads: [] }), macPads: async () => [] });
+  await rowsOf('gamepad');   // the first answer is on its way while the page is drawn
+  assert.deepEqual((await rowsOf('gamepad')).map((r) => r.key), ['pair', 'sounds']);
+  assert.ok(found('вибрация').includes('gamepad/vib'));
+  Object.assign(api, old);
+  await rowsOf('gamepad');
+  assert.ok((await rowsOf('gamepad')).some((r) => r.key === 'vib'));
+});
+
+test('an add-on is a row that opens, with its state as a word', async () => {
+  await rowsOf('addons');
+  const rows = root.querySelectorAll('.st-row').filter((r) => /^ad-/.test(r.dataset.key));
+  assert.ok(rows.length > 1 && state.addons.some((a) => a.enabled) && state.addons.some((a) => !a.enabled));
+  assert.deepEqual(rows.map((r) => [r.dataset.kind, r.querySelector('.st-v').textContent]), state.addons.map((a) => ['nav', t(a.enabled ? 'addon.state.on' : 'addon.state.off')]));
+});

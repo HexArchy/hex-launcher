@@ -54,7 +54,7 @@ export function createStreamPages({ rl, show, rerender, back }) {
   function clientRows(v) {
     const pcs = v.pcs.filter((p) => p.paired);
     const rows = [{ key: 'h-here', kind: 'head', label: t('sm.here') }];
-    if (!v.client) return [...rows, { key: 'no-client', kind: 'info', quiet: true, label: t('sm.noClient') }];
+    if (!v.client) return [...rows, { key: 'site', kind: 'action', label: t('sm.site'), desc: t('sm.siteHint'), run: () => api.streamSite().catch((e) => { console.error(e); toast(t('store.openFail')); }) }];
     for (const pc of pcs) rows.push({ key: 'pc-' + pc.id, kind: 'action', chev: true, label: pc.name, desc: pcText(pc), run: () => pcMenu(pc) });
     if (!pcs.length) rows.push({ key: 'pair', kind: 'info', quiet: true, label: t('sm.pair') });
     rows.push({ key: 'moon', kind: 'action', label: t('sm.openApp'), desc: pcs.length ? t('sm.openAppHint') : '', run: openMoonlight });

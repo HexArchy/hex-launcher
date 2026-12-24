@@ -23,7 +23,7 @@ import { UI_SCALES, TEXT_SIZES } from '../scale.js';
 import { loadMedia } from '../media.js';
 import { openPadTest } from '../open.js';
 import { openEdges, edgeText } from './edges.js';
-import { readPads, askPadMouse } from '../pads.js';
+import { readPads, askPadMouse, anyPad } from '../pads.js';
 import { openArrange } from './arrange.js';
 import { openFriends, loadFriendsCfg, setFriendsCfg, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { setSocial } from '../social.js';
@@ -422,11 +422,13 @@ export function mountSettings(root) {
       const DEAD = { small: 8, standard: 15, large: 25 }, zone = Object.keys(DEAD).find((k) => s.padDeadZone <= DEAD[k]) || 'large';
       const choice = (key, label, desc, now, list, name, save) => ({ key, kind: 'action', chev: true, label: t(label), desc: desc && t(desc), value: name(now),
         run: () => openMenu(rl.el(key), list.map((x) => ({ check: now === x, label: name(x), run: () => save(x) })), { title: t(label) }) });
-      const rows = [];
+      const rows = [], here = anyPad(data.pads);
       if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: data.pads.list.map((p) => [p.name, p.charge].filter(Boolean).join('  ·  ')).join(',   ') || t('set.g.none') });
-      rows.push({ key: 'try', kind: 'nav', desc: t('ctl.tryHint'), run: () => openPadTest('settings') });
+      if (here) rows.push({ key: 'try', kind: 'nav', desc: t('ctl.tryHint'), run: () => openPadTest('settings') });
       // the page of the system leads to all its other settings: not for a child
       rows.push({ key: 'pair', kind: 'action', chev: true, desc: t('pp.rowHint'), run: () => import('../parts/padpair.js').then((m) => m.choosePad(rl.el('pair'))) });
+      const sounds = { key: 'sounds', kind: 'toggle', desc: t('snd.hint'), on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } };
+      if (!here) return [...rows, sounds];   // the sounds are heard with a keyboard too, the rest needs a pad
       rows.push(choice('confirm', 'ctl.confirm', 'ctl.c.autoWhat', yes, ['auto', 'bottom', 'right'], (x) => t('ctl.c.' + x), (x) => patchSettings({ padConfirm: x })));
       rows.push(choice('dead', 'ctl.dead', 'ctl.deadHint', zone, Object.keys(DEAD), (x) => t('ctl.d.' + x), (x) => patchSettings({ padDeadZone: DEAD[x] })));
       const pm = data.padMouse;
@@ -436,7 +438,7 @@ export function mountSettings(root) {
           async (x) => { await patchSettings(x === 'off' ? { padMouse: false } : { padMouse: true, padMouseSpeed: x }); if (x !== 'off' && !pm.allowed) await api.padMouseAsk(); data.padMouse = await askPadMouse(); render(); }));
       }
       rows.push(choice('vib', 'set.g.vib', 'set.g.vibHint', v, ['off', 'soft', 'normal', 'strong'], (x) => t('set.g.v.' + x), (x) => { patchSettings({ vibration: x }).then(() => { if (x !== 'off') buzz('preview', true); }); }));
-      rows.push({ key: 'sounds', kind: 'toggle', desc: t('snd.hint'), on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } });
+      rows.push(sounds);
       rows.push(choice('light', 'set.g.light', 'set.g.lightHint', lb, ['keep', 'dim', 'off'], (x) => t('set.g.l.' + x), (x) => patchSettings({ lightBar: x })));
       return rows;
     },
@@ -579,6 +581,7 @@ export function mountSettings(root) {
     markAllRead();
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.overlay === 'settings' && page === 'notifications') render(); });
+  for (const e of ['gamepadconnected', 'gamepaddisconnected']) window.addEventListener(e, () => { if (state.overlay === 'settings' && page === 'gamepad') load.gamepad(); });   // its rows come and go with the pad
 
   // ---- system helpers
   /** The display for full screen: its name, or its place in the list; the size tells two of them apart. */

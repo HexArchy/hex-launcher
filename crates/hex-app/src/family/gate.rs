@@ -421,6 +421,7 @@ mod tests {
         // a page of the system, behind which all its other settings are
         "bluetooth_open",
         "stream_open",
+        "stream_site",
         "stream_set_mac",
         "stream_reach",
         "stream_wake",

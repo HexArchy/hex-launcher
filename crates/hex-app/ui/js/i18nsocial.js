@@ -1,6 +1,6 @@
 // Strings of writing to a friend, invitations and joining; i18n.js adds them to its two dictionaries. {n} is a friend's name: no word about them may depend on gender.
 export const ru = {
-  'soc.invite': 'Пригласить в игру', 'soc.inviteOff': 'Сначала нужно включить приглашения', 'soc.inviteHint': 'Hex проверит, получится ли играть вместе',
+  'soc.invite': 'Пригласить в игру', 'soc.turnOn': 'Включить приглашения', 'soc.inviteHint': 'Hex проверит, получится ли играть вместе',
   'soc.writeIn': 'Написать в {p}', 'soc.writeHint': 'Чат {p} откроется поверх Hex', 'soc.appOf': 'Открыть {p}', 'soc.appHint': 'Чат внутри приложения {p}, сразу в переписку Hex попасть не может',
   'soc.noWrite': '{p}: написать отсюда нельзя, приложения {p} на этом компьютере нет', 'soc.profileIn': 'Профиль в {p}',
   'soc.join': 'Присоединиться', 'soc.joinSub': '{g} в {p}: сессия открыта для друзей', 'soc.can': 'Можно присоединиться · {g}',
@@ -30,7 +30,7 @@ export const ru = {
   'soc.setNote': 'Сами приглашения платформы другим программам не отдают: они приходят в приложение Steam, Epic Games, EA или Xbox. Открытую сессию друга Hex видит только в Steam.',
 };
 export const en = {
-  'soc.invite': 'Invite to a game', 'soc.inviteOff': 'Invitations have to be turned on first', 'soc.inviteHint': 'Hex checks whether you can play together',
+  'soc.invite': 'Invite to a game', 'soc.turnOn': 'Turn on invitations', 'soc.inviteHint': 'Hex checks whether you can play together',
   'soc.writeIn': 'Message on {p}', 'soc.writeHint': 'The {p} chat opens on top of Hex', 'soc.appOf': 'Open {p}', 'soc.appHint': 'The chat is inside the {p} app, Hex cannot open the conversation itself',
   'soc.noWrite': '{p}: no way to write from here, the {p} app is not on this computer', 'soc.profileIn': 'Profile on {p}',
   'soc.join': 'Join', 'soc.joinSub': '{g} on {p}: the session is open to friends', 'soc.can': 'You can join · {g}',
