@@ -195,6 +195,7 @@ before the features of this round; compare the numbers of one row only.
     node tools/perf-ui.mjs start|screens|load --base=<other ui folder> [--games=13000] [--runs=9] [--cpu=4] [--minutes=10]
     node tools/perf-ui.mjs leaks [--times=20] [--only=media]     what each screen leaves behind when it is opened and closed
     node tools/perf-ui.mjs gallery                  10,000 screenshots
+    node tools/perf-ui.mjs info                     a game page and its second screen, for a game played lately and one left alone for a month
     node tools/start-files.mjs                      what main.js loads, and through which module
     cargo run --release -p hex-sources --example scan_cost
     cargo run --release -p hex-store --example bench_core -- <scratch dir> emulated [games] [emulated]
