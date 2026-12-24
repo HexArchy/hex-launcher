@@ -113,6 +113,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `window_toggle_maximize` | none | `bool` (is maximized afterwards) |
 | `window_is_maximized` | none | `bool` |
 | `window_set_fullscreen` | `{fullscreen}` | `null` (also saved as `startFullscreen`) |
+| `full_screen_displays` | none | `{offered:boolean, screens:{id,name,w,h}[]}`: the displays full screen can go to; `name` is empty when the display does not say it. `offered` is false with one display (unless another one was chosen), under Wayland and in Game Mode |
 | `get_components` | none | `ComponentInfo[]` (optional downloadable components; today only `realesrgan`) |
 | `install_component` | `{id}` | `ComponentInfo` (state `downloading`; returns at once, progress via `component-progress`) |
 | `remove_component` | `{id}` | `ComponentInfo` (stops the enhancer, deletes the folder) |
@@ -227,6 +228,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; uiSounds:boolean; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseSpeed:"slow"|"standard"|"fast"; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
   idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/;
+  fullScreenOn:{id:string; name:string}|null /*the display for full screen, null = where the window is; away = the same*/; screenEdges:number /*tenths of a percent that stay free on each side, 0..50*/;
   notifyUpdates:boolean /*"download finished" also for updates a store made by itself*/ }
 ```
 
@@ -1116,6 +1118,10 @@ Rules that must stay true:
   not over a foreign fullscreen window.
 * **Single instance.** `--close` finds the running instance by the single-instance mutex `<identifier>-sim`, not by a window title (an Explorer folder called
   "Hex Launcher" matched). `diag::init` runs inside `setup`, i.e. only in the primary instance. A second start with no main window ends the process.
+* **Full screen on a chosen display** (`fullscreen.rs`, setting `fullScreenOn`): Hex moves its own window (`set_fullscreen_on_monitor`) and changes no display. `DisplayControl::places` names the displays, their place says which one the
+  window system means. A window that is full screen already stays where it is until the choice changes; a display that is away is said nothing about. The launch screen follows the window.
+* **Screen edges** (setting `screenEdges`; `js/scale.js`, `css/edges.css`, page `views/edges.js`): `--edge` makes one unit smaller and insets `#app`; grounds and pictures go on to the glass. New full-screen layers belong into the lists of `css/edges.css`.
+* **Settings by name** (`js/settingsindex.js`): label, condition and search words of every settings row; the pages and the search read them from there.
 * **Screen and sound of a game** (`display.rs`, `sysmod.rs`; page `views/gamescreen.js`). `LaunchSink::before_start` runs on the thread of the start, before the command: `Controller::begin` compares
   what the game wants with what is, writes `display-restore.json` (`{games, changes: [{what: main|mode|hdr|sound|plan, from, to, was?}], at}`), then changes. Only for a game whose end is seen (`LaunchService::can_follow`).
   `Stopped`, a failed start, the exit and the next start put things back (`settle`), each only if it still is what we set: a change by the user stays. What cannot be put back now (display away, stream open)

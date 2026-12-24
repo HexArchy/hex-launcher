@@ -31,6 +31,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     { id: 2, kind: 'found', key: 'x', title: 'Hades', body: '2', at: NOW - 1 * D, read: true },
     { id: 1, kind: 'update', key: '0.3.0', title: '0.3.0', body: '', at: NOW - 3 * D, read: true },
   ];
+  if (flag('child')) notes = notes.length ? [{ id: 5, kind: 'time', key: 'day', title: '15', body: 'day', at: NOW - 300, read: false }, ...notes.filter((n) => n.kind === 'update')] : [];   // the backend keeps the rest from a child
   const unread = () => notes.filter((n) => !n.read).length;
   let cache = { storeBytes: 38 * MB + 400 * 1024, artBytes: 912 * MB };
   let profiles = [{ id: 'default', name: '', active: true }];
@@ -91,6 +92,12 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         // #linux&deck: Game Mode of a Steam Deck
         features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
       };
+    },
+    // design-time: #screens = two displays, #screenaway = the chosen one is switched off, #oddscreens = displays without names
+    full_screen_displays: async () => {
+      const named = !flag('oddscreens'), one = { id: 'dell', name: named ? 'DELL U2723QE' : '', w: 2560, h: 1440 }, tv = { id: 'tv', name: named ? 'LG TV SSCR2' : '', w: 3840, h: 2160 };
+      const screens = flag('screens') || !named ? [one, tv] : [one], offered = screens.length > 1 || !!getSettings().fullScreenOn;
+      return { offered, screens: offered ? screens : [] };
     },
     // design-time: #reader = a screen reader runs, #voice = the system speaks instead of the page (window.__spoken)
     screen_reader: async () => flag('reader'),

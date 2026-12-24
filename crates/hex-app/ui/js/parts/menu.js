@@ -1,6 +1,6 @@
 // Popup menu: a glass list with a white focused row.
 import { h, reducedMotion } from '../dom.js';
-import { unitPx } from '../scale.js';
+import { unitPx, edgePx } from '../scale.js';
 import { state, STATUSES, isChild } from '../state.js';
 import { sourceApp } from '../util.js';
 import { openManage, openGameHelp } from '../open.js';
@@ -45,13 +45,13 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   el.hidden = false;
   // Position next to the anchor (or at a point), clamped into the window. The bottom strip belongs to the hint bar:
   // the menu ends at least 48u above it, a taller menu scrolls.
-  const W = innerWidth, m = 12;
-  let H = innerHeight - Math.round(150 * unitPx());
+  const e = edgePx(), W = innerWidth - e.x, m = 12, left = e.x + m, top = e.y + m;
+  let H = innerHeight - e.y - Math.round(150 * unitPx());
   const info = state.screen === "page" && !state.overlay ? document.querySelector(".page") : null;
   const sec = info ? info.querySelector(".psec") : null;
   if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
   const gart0 = info ? info.querySelector('.gart') : null;
-  let cap = H - 2 * m;
+  let cap = H - e.y - 2 * m;
   // a menu opened left of the logo block's right edge starts below it, so it must fit there
   if (at && gart0 && at.x < gart0.getBoundingClientRect().right + m) cap = Math.min(cap, H - gart0.getBoundingClientRect().bottom - 2 * m);
   box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), cap)) + 'px';
@@ -64,18 +64,18 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
     const gart = info ? info.querySelector('.gart') : null;
     if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
   } else if (!anchor) {
-    x = (W - bw) / 2; y = (H - bh) / 2;
+    x = (innerWidth - bw) / 2; y = (H - bh) / 2;
   } else {
     const r = (anchor.classList.contains('lcell') && anchor.querySelector('.lface') || anchor).getBoundingClientRect();
     x = align === 'right' ? r.right - bw : r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
     // a long list fits neither under nor over its row: centre it on the row
-    if (y < m && align === 'right') y = r.top + r.height / 2 - bh / 2;
+    if (y < top && align === 'right') y = r.top + r.height / 2 - bh / 2;
     // The "..." button sits under the big title: open the menu to its right, never above the title block's bottom edge.
     // If that does not fit, go below or above the button, whichever clears the title.
     const art = anchor.classList.contains('more') && anchor.closest('.gblock') ? anchor.closest('.gblock').querySelector('.gart') : null;
     if (anchor.classList.contains('more') && r.right + 18 + bw <= W - m) {
-      const floor = art ? art.getBoundingClientRect().bottom + m : m;
+      const floor = art ? art.getBoundingClientRect().bottom + m : top;
       const ry = Math.max(r.bottom - bh, floor);
       if (ry + bh <= H - m) { x = r.right + 18; y = ry; }
       else if (r.bottom + 14 + bh <= H - m) { x = r.left; y = r.bottom + 14; }
@@ -88,8 +88,8 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   if (tile) { const gap = Math.round(24 * unitPx()); x = tile.right + gap + bw <= W - m ? tile.right + gap : tile.left - gap - bw; y = tile.top; }
   // a menu hanging off a control stays inside the content edge (220u from the right)
   const edge = at || !anchor || tile ? W - m : W - Math.round(220 * unitPx());
-  x = Math.max(m, Math.min(edge - bw, x));
-  y = Math.max(m, Math.min(H - bh - m, y));
+  x = Math.max(left, Math.min(edge - bw, x));
+  y = Math.max(top, Math.min(H - bh - m, y));
   box.style.transform = `translate(${x}px, ${y}px)`;
   // the menu grows out of what it hangs on, not out of its own corner
   const ar = !at && anchor ? anchor.getBoundingClientRect() : null;

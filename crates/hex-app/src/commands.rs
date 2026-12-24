@@ -550,6 +550,9 @@ pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Setti
     if before.tray != after.tray || before.language != after.language {
         crate::sysmod::sync_tray(app, after.tray);
     }
+    if before.full_screen_on != after.full_screen_on {
+        crate::fullscreen::chosen(app, after.full_screen_on.as_ref());
+    }
     if before.notice_outside != after.notice_outside {
         crate::outside::switched();
     }
@@ -596,7 +599,8 @@ pub fn window_is_maximized(window: WebviewWindow) -> CmdResult<bool> {
 
 #[tauri::command(async)]
 pub fn window_set_fullscreen(window: WebviewWindow, state: State<'_, AppState>, fullscreen: bool) -> CmdResult<()> {
-    window.set_fullscreen(fullscreen).map_err(err)?;
+    let on = state.store.lock().map_err(err)?.settings().full_screen_on;
+    if fullscreen { crate::fullscreen::enter(&window, on.as_ref()) } else { window.set_fullscreen(false) }.map_err(err)?;
     // Remembered so the window starts the way it was left.
     let mut st = state.store.lock().map_err(err)?;
     let mut s = st.settings();

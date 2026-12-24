@@ -20,6 +20,7 @@ import { openWhatPlay } from './views/whatplay.js';
 import { openArrange } from './views/arrange.js';
 import { openStorage } from './views/storage.js';
 import { openPadTest } from './views/padtest.js';
+import { openEdges } from './views/edges.js';
 
 export function applyHash() {
   const h0 = location.hash;
@@ -97,6 +98,7 @@ export function applyHash() {
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<page>, or add &keys=ArrowDown.Enter
   else if (view === 'arrange') openArrange();   // #arrange (mock flags: pins, colls)
+  else if (view === 'edges') openEdges();   // #edges, &edges=50 anywhere: the largest free border
   else if (view === 'padtest') openPadTest();   // #padtest
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'whatplay') { if (a) import('./ipc.js').then((m) => m.api.suggestGames({ minutes: +a || null, mode: b || 'any' }, 'english')).then(openWhatPlay); else openWhatPlay(); }   // #whatplay[/<minutes>[/continue|new]]

@@ -14,11 +14,18 @@ const charge = (p) => {
   return text && p.charging ? text + ' · ' + t('set.g.charging') : text;
 };
 
+let light = false, mouse = false;   // as last asked
+/** One of the pads has a light Hex can change. */
+export const lightBarPad = () => light;
+/** A pad can be the mouse on this system (Wayland does not let a program do that). */
+export const padMouseUsable = () => mouse;
+
 /** [{ name, charge }], and `sony`: one of them has a light Hex can change. */
 export async function readPads() {
   const ask = (f) => f().catch((e) => { console.error(e); return null; });
   const [hid, couch, mac] = await Promise.all([ask(api.hapticStatus), ask(api.couchStatus), ask(api.macPads)]);
   const sony = (hid || []).some((p) => p.kind === 'dualsense' || p.kind === 'dualshock4');
+  light = sony;
   const known = mac && mac.length ? mac : (couch && couch.pads) || [];
   const list = known.map((p) => ({ name: p.name, charge: charge(p) }));
   for (const p of hid || []) { const name = NAMES[p.kind] || p.kind; if (!list.some((x) => x.name.includes(name))) list.push({ name, charge: '' }); }
@@ -37,6 +44,7 @@ export function entryOf(list, pad) {
 export async function askPadMouse() {
   const v = await api.padMouseView().catch(() => null);
   const ready = !!(v && v.ready);
+  mouse = !!(v && v.usable);
   if (state.padMouse !== ready) set({ padMouse: ready });
   return v;
 }

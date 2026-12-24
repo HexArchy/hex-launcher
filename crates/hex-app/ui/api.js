@@ -127,6 +127,7 @@ export const api = {
   windowToggleMaximize: () => call('window_toggle_maximize'),
   windowClose: () => call('window_close'),
   windowIsMaximized: () => call('window_is_maximized'),
+  fullScreenDisplays: () => call('full_screen_displays'),
   windowSetFullscreen: (fullscreen) => call('window_set_fullscreen', { fullscreen }),
   getComponents: () => call('get_components'),
   installComponent: (id) => call('install_component', { id }),

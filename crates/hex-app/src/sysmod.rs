@@ -630,7 +630,7 @@ pub fn notes_list(state: State<'_, AppState>) -> NoteList {
 
 #[tauri::command(async)]
 pub fn notes_read(app: AppHandle, state: State<'_, AppState>, id: Option<u64>) -> u32 {
-    state.notes.mark_read(id);
+    state.notes.mark_read(id, crate::family::note_allowed);
     let n = state.notes.list().only(crate::family::note_allowed).unread;
     let _ = app.emit("notes-changed", n);
     n

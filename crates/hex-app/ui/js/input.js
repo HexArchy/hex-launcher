@@ -164,6 +164,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'whatplay') return v.whatplay.command(cmd);
     if (state.overlay === 'arrange') return v.arrange.command(cmd);
     if (state.overlay === 'padtest') return v.padtest.command(cmd);
+    if (state.overlay === 'edges') return v.edges.command(cmd);
     if (state.overlay === 'storage') return v.storage.command(cmd);
     if (state.overlay === 'saves') return v.saves.command(cmd);
     if (state.overlay === 'kidgames') return v.kidgames.command(cmd);
