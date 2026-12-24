@@ -190,7 +190,7 @@ export function mountA11y(app) {
     const was = shown, layer = top();
     if (!layer) return;
     if (layer !== was || state.input === 'mouse') enterLayer(layer);
-    if (state.input === 'mouse' && !first && layer === was && !root.classList.contains('kbd')) {   // hovering is not moving the focus; the built-in speech names what is under the mouse
+    if (state.input === 'mouse' && !first && layer === was && !root.classList.contains('kbd') && document.activeElement !== layer) {   // hovering is not moving the focus; the built-in speech names what is under the mouse
       const m = onFocus && marked(layer);
       if (m) tell(m, layer);
       return;
