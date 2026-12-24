@@ -4,7 +4,7 @@
 //! or a new display. HDR is stored by Windows per display.
 
 #![allow(unsafe_code, reason = "Win32 display configuration / mode calls")]
-use crate::caps::{DisplayControl, DisplayMode, Screen, Support};
+use crate::caps::{DisplayControl, DisplayMode, Screen, ScreenPlace, Support};
 use crate::error::{PlatformError, Result};
 use windows_sys::Win32::Devices::Display::*;
 use windows_sys::Win32::Foundation::LUID;
@@ -194,6 +194,10 @@ impl DisplayControl for WinDisplay {
             .iter()
             .filter_map(|a| Some(Screen { id: a.id.clone(), name: a.name.clone(), main: a.at == (0, 0), mode: current(&a.gdi)?, hdr: hdr(a) }))
             .collect())
+    }
+
+    fn places(&self) -> Result<Vec<ScreenPlace>> {
+        Ok(active(&config()?).into_iter().map(|a| ScreenPlace { id: a.id, name: a.name, x: a.at.0, y: a.at.1 }).collect())
     }
 
     fn modes(&self, id: &str) -> Result<Vec<DisplayMode>> {

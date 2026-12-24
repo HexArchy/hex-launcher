@@ -135,6 +135,16 @@ pub struct Screen {
     pub hdr: Option<bool>,
 }
 
+/// Where a display lies on the desktop, in the pixels windows are placed with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenPlace {
+    /// As in [`Screen`].
+    pub id: String,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+}
+
 /// What of a display is put back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayPart {
@@ -148,6 +158,10 @@ pub enum DisplayPart {
 pub trait DisplayControl: Send + Sync {
     fn support(&self) -> Support;
     fn screens(&self) -> Result<Vec<Screen>>;
+    /// The names of the displays for whoever places a window. An error where the window system has to do without.
+    fn places(&self) -> Result<Vec<ScreenPlace>> {
+        Err(crate::PlatformError::unsupported(Capability::DisplayControl, Reason::NotImplemented))
+    }
     /// The modes the driver lists for this display.
     fn modes(&self, id: &str) -> Result<Vec<DisplayMode>>;
     /// Asks the driver first; a mode it refuses changes nothing.

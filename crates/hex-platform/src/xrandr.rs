@@ -8,12 +8,21 @@ use crate::caps::{DisplayMode, Screen};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Output {
     pub screen: Screen,
+    /// Its corner on the desktop.
+    pub at: (i32, i32),
     pub modes: Vec<(DisplayMode, String)>,
 }
 
 fn size(s: &str) -> Option<(u32, u32)> {
     let (w, h) = s.split_once('x')?;
     Some((w.parse().ok()?, h.parse().ok()?))
+}
+
+/// "3840x2160+2560+0"; left of or above the first display the numbers are "+-1920+0".
+fn corner(s: &str) -> Option<(i32, i32)> {
+    let mut p = s.split('+');
+    size(p.next()?)?;
+    Some((p.next()?.parse().ok()?, p.next()?.parse().ok()?))
 }
 
 pub fn parse(text: &str) -> Vec<Output> {
@@ -24,7 +33,8 @@ pub fn parse(text: &str) -> Vec<Output> {
             let mut w = l.split_whitespace();
             let (name, state) = (w.next().unwrap_or_default(), w.next());
             // an output that is connected and off has no "3840x2160+0+0"
-            on = state == Some("connected") && l.split_whitespace().any(|p| p.split_once('+').is_some_and(|(s, _)| size(s).is_some()));
+            let at = l.split_whitespace().find(|p| p.split_once('+').is_some_and(|(s, _)| size(s).is_some()));
+            on = state == Some("connected") && at.is_some();
             if on {
                 out.push(Output {
                     screen: Screen {
@@ -34,6 +44,7 @@ pub fn parse(text: &str) -> Vec<Output> {
                         mode: DisplayMode { width: 0, height: 0, refresh_hz: 0 },
                         hdr: None,
                     },
+                    at: at.and_then(corner).unwrap_or_default(),
                     modes: Vec::new(),
                 });
             }
@@ -82,7 +93,7 @@ pub fn parse_profiles(text: &str) -> Vec<(String, bool)> {
 #[cfg(target_os = "linux")]
 mod x11 {
     use super::*;
-    use crate::caps::{DisplayControl, Support};
+    use crate::caps::{DisplayControl, ScreenPlace, Support};
     use crate::error::{Capability, PlatformError, Reason, Result};
     use crate::linux::which;
     use crate::unix::run_capture;
@@ -117,6 +128,9 @@ mod x11 {
         }
         fn screens(&self) -> Result<Vec<Screen>> {
             Ok(outputs()?.into_iter().map(|o| o.screen).collect())
+        }
+        fn places(&self) -> Result<Vec<ScreenPlace>> {
+            Ok(outputs()?.into_iter().map(|o| ScreenPlace { id: o.screen.id, name: o.screen.name, x: o.at.0, y: o.at.1 }).collect())
         }
         fn modes(&self, id: &str) -> Result<Vec<DisplayMode>> {
             Ok(output(id)?.modes.into_iter().map(|(m, _)| m).collect())
@@ -159,6 +173,8 @@ DP-3 connected (normal left inverted right x axis y axis)
     fn outputs_that_are_on() {
         let o = parse(QUERY);
         assert_eq!(o.iter().map(|o| (o.screen.id.as_str(), o.screen.main)).collect::<Vec<_>>(), [("HDMI-1", false), ("DP-1", true)]);
+        assert_eq!((o[0].at, o[1].at), ((2560, 0), (0, 0)));
+        assert_eq!(parse(&QUERY.replace("+2560+0", "+-3840+-20"))[0].at, (-3840, -20));
         assert_eq!(o[0].screen.mode, DisplayMode { width: 3840, height: 2160, refresh_hz: 60 });
         assert_eq!(
             o[0].modes.iter().map(|(m, r)| (m.width, m.refresh_hz, r.as_str())).collect::<Vec<_>>(),
