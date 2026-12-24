@@ -4,9 +4,10 @@
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
 import { state, set, settingsFrom, subscribe, takeOverlayAt } from '../state.js';
-import { t, midSentence } from '../i18n.js';
+import { t, locale, midSentence } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
+import { say } from '../parts/a11y.js';
 import { emptyState } from '../parts/empty.js';
 import { openMenu } from '../parts/menu.js';
 import { launcherMark } from '../parts/launchermark.js';
@@ -16,7 +17,7 @@ import { setSocial } from '../social.js';
 import { reveal } from '../nav.js';
 
 const EVERY = 150000;
-const LINE = { expired: 'fr.line.expired', network: 'fr.line.network', rate: 'fr.line.rate', error: 'fr.line.error', 'xbox-no-account': 'fr.line.noAccount', 'xbox-child': 'fr.line.child', 'xbox-denied': 'fr.line.denied', 'key-private': 'fr.line.keyPrivate' };
+const LINE = { network: 'fr.line.network', rate: 'fr.line.rate', error: 'fr.line.error', 'xbox-no-account': 'fr.line.noAccount', 'xbox-child': 'fr.line.child', 'xbox-denied': 'fr.line.denied', 'key-private': 'fr.line.keyPrivate' };
 
 export function mountFriends(root) {
   const scrim = h('div', { class: 'fr-scrim', onclick: () => close() });
@@ -27,6 +28,7 @@ export function mountFriends(root) {
   const head = h('div', { class: 'fr-head' }, face, h('div', { class: 'fr-ht' }, title, sub), more);
   const lines = h('div', { class: 'fr-lines' });
   const list = h('div', { class: 'fr-scroll', role: 'list' });
+  list.addEventListener('scroll', () => list.classList.toggle('scrolled', list.scrollTop > 0), { passive: true });
   const backBtn = h('button', { class: 'fr-more fr-back ringable', type: 'button', hidden: true, 'aria-label': t('hint.back'), onclick: () => back() }, ico('back'));
   head.prepend(backBtn);
   const panel = h('aside', { class: 'fr-panel', role: 'dialog', 'aria-label': t('fr.title') }, head, lines, list);
@@ -39,7 +41,7 @@ export function mountFriends(root) {
   let stack = [], who = null;   // the open pages of one friend: [{ kind, at, fi, top }], and the friend's key
   const pages = makeFriendPages({
     row: pageRow, field, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), empty, head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
-    sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, friend, people: () => (data ? data.people : []),
+    sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, friend, people: () => people(),
     social: () => !!(data && data.social), muted: () => (data && data.muted) || [],
   });
   function go(kind) {
@@ -61,32 +63,48 @@ export function mountFriends(root) {
     fi = same >= 0 ? same : Math.max(first(), Math.min(to.fi || 0, rows.length - 1)); list.scrollTop = to.top || 0; paint();
   }
   let listAt = {}, fresh = false;
-  /** Where the focus starts: on the first row that is not the menu above. */
-  const first = () => (rows.length > 1 && rows[0].el === more ? 1 : rows.length ? 0 : -1);
-  const person = () => (data ? data.people.find((x) => x.key === who) || data.people.find((x) => x.accounts.some((a) => a.platform + ':' + a.id === who)) : null);   // `who` is the key of one account: after a merge the person may have another
+  /** Where the focus starts: on the first friend or the one button, not on the menu above or a sign-in that ran out. */
+  const first = () => { const i = rows.findIndex((r) => r.key !== 'more' && r.key !== 'again'); return i >= 0 ? i : rows.length - 1; };
+  /** Without a network nobody knows who is online or plays: only the names are left, in one list. */
+  const people = () => (!data ? [] : !state.offline ? data.people : data.people.map((p) => ({ ...p, state: '', game: null, gamePlatform: null, join: null })).sort((a, b) => a.name.localeCompare(b.name, locale(), { sensitivity: 'base' })));
+  const person = () => (data ? people().find((x) => x.key === who) || people().find((x) => x.accounts.some((a) => a.platform + ':' + a.id === who)) : null);   // `who` is the key of one account: after a merge the person may have another
   function openPerson(p) { who = p.key; go('person'); }
 
   const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list', overlayAt: state.friendsAt } : { overlay: null, overlayAt: null }); };
   // pictures shown once already: a rebuilt row shows them at once, without the fade
   const seenAv = new Set();
   const artPick = new Map();   // game title -> the art source that loaded last time (the fallback chain is not walked again)
-  let sig = '';
+  let sig = '', note = '';   // `note`: how the refresh somebody asked for goes
 
+  const saySub = (s) => { note = s; if (!stack.length) sub.textContent = topLine(); };
+  /** Asked for by hand: says that it works, and whether it did. */
+  async function refreshNow() {
+    if (!data || !data.enabled) { untouched = true; return load(true); }
+    if (note === t('fr.refreshing')) return;
+    if (!data.people.length) { untouched = true; data = null; return load(true); }   // the word for loading takes the place of the button
+    saySub(t('fr.refreshing')); say(note);
+    const ok = await load(true);
+    saySub(ok ? '' : t('fr.refreshFail'));
+    if (!ok) say(note);
+  }
+
+  /** False when the list could not be read. */
   async function load(refresh) {
     const my = ++ticket;
     loading = !data;
     if (loading) render();
     try {
       const v = await api.friendsGet(refresh);
-      if (my !== ticket) return;
+      if (my !== ticket) return true;
       const s = JSON.stringify(v, (k, x) => (k === 'updatedAt' ? undefined : x));   // every refresh stamps a new time: not a change
       const same = s === sig && !loading && !failed;
       data = v; failed = false; sig = s;
-      if (same && stack.length) return;
-      if (same) { sub.textContent = v.updatedAt ? t('fr.updated', { when: midSentence(fmtLastPlayed(v.updatedAt)) }) : ''; return; }   // nothing changed: no rebuild, no jump
-    } catch (e) { console.error(e); if (my !== ticket) return; failed = true; }
+      if (same && stack.length) return true;
+      if (same) { sub.textContent = topLine(); return true; }   // nothing changed: no rebuild, no jump
+    } catch (e) { console.error(e); if (my !== ticket) return false; failed = true; }
     loading = false;
     render();
+    return !failed;
   }
 
   // ---- pieces
@@ -101,11 +119,11 @@ export function mountFriends(root) {
       img.addEventListener('error', () => { seenAv.delete(src); img.remove(); }, { once: true });
       img.src = src;
     }
-    el.append(h('i', { class: 'fr-dot ' + (p.game ? 'ing' : p.state) }));   // the dot says what the line under the name says: in game, online, away, offline
+    if (p.state) el.append(h('i', { class: 'fr-dot ' + (p.game ? 'ing' : p.state) }));   // the dot says what the line under the name says: in game, online, away, offline
     return el;
   }
   const marks = (p) => h('span', { class: 'fr-marks', 'aria-label': p.accounts.map((a) => platformName(a.platform)).join(', ') }, p.accounts.map((a) => launcherMark(a.platform)));
-  const stateText = (p) => t('fr.st.' + p.state);
+  const stateText = (p) => (p.state ? t('fr.st.' + p.state) : '');
 
   /** Wide art that always fills its tile; the platform mark when nothing loads. */
   function artTile(p) {
@@ -199,19 +217,19 @@ export function mountFriends(root) {
     return e.el;
   }
 
+  /** The line under the title: nothing while all is well. */
+  const topLine = () => (note || !data || !data.enabled ? note : state.offline ? t('fr.line.offline', { when: midSentence(fmtLastPlayed(data.updatedAt || Date.now() / 1000)) }) : '');
+  /** What is wrong with a platform: `say` to read, `again` the ones that need a sign-in. */
   function platformLines(v) {
-    const out = [];
-    const cut = state.offline && v.platforms.some((p) => p.state === 'network');
-    if (cut) out.push(t('fr.line.offline'));   // once, not for every platform
+    const say = [], again = [];
     for (const p of v.platforms) {
-      if (cut && p.state === 'network') continue;
       if (p.platform === 'ea') continue;   // beta: a failed read stays quiet, the list just keeps what it had
       const name = platformName(p.platform);
-      if (LINE[p.state]) out.push(t(LINE[p.state], { p: name }));
-      else if (p.note === 'noPresence') out.push(t('fr.line.noPresence', { p: name }));
-      else if (p.note === 'local') out.push(t('fr.line.local', { p: name }));
+      if (p.state === 'expired') again.push(name);
+      else if (LINE[p.state]) say.push(t(LINE[p.state], { p: name }));
+      else if (p.note === 'local') say.push(t('fr.line.local', { p: name }));
     }
-    return out;
+    return { say, again };
   }
 
   let untouched = true;   // nobody has moved the focus since the panel was opened
@@ -228,18 +246,21 @@ export function mountFriends(root) {
     const was = rows[fi] && rows[fi].key;
     rows = loading ? [] : [MORE()];
     const v = data;
-    sub.textContent = v && v.updatedAt ? t('fr.updated', { when: midSentence(fmtLastPlayed(v.updatedAt)) }) : '';
-    lines.replaceChildren(...(v && v.enabled ? platformLines(v).map((s) => h('p', { class: 'fr-line' }, s)) : []));
-    const kids = [];
+    sub.textContent = topLine();
+    const facts = v && v.enabled && !loading && !state.offline ? platformLines(v) : { say: [], again: [] };
+    lines.replaceChildren(...facts.say.map((s) => h('p', { class: 'fr-line' }, s)));
+    const kids = [], all = people();
+    if (facts.again.length) kids.push(h('div', { class: 'fr-items' }, pageRow(t('fr.line.expired', { p: facts.again.join(', ') }), '', openAccounts, { key: 'again', chev: true })));
     if (loading) kids.push(empty(t('fr.loading')));
-    else if (failed && !v) kids.push(empty(t('fr.failed'), t('fr.failedHint'), t('cat.retry'), () => { untouched = true; load(true); }));
+    else if (failed && !v) kids.push(empty(t('fr.failed'), t('fr.failedHint'), t('cat.retry'), refreshNow));
     else if (!v || !v.enabled) kids.push(empty(t('fr.off'), t('fr.offHint'), t('soc.askOn'), turnOn));
     else if (!connectedAny()) kids.push(empty(t('fr.noAcc'), t('fr.noAccHint'), t('acc.signIn'), openAccounts));
-    else if (!v.people.length) kids.push(empty(t('fr.none'), t('fr.noneHint'), t('fr.refresh'), () => load(true)));
+    else if (!all.length) kids.push(empty(t('fr.none'), t('fr.noneHint'), t('fr.refresh'), refreshNow));
+    else if (state.offline) kids.push(h('div', { class: 'fr-items' }, all.map((p) => personRow(p, false))));
     else {
-      const ing = v.people.filter((p) => p.game);
-      const up = v.people.filter((p) => !p.game && (p.state === 'online' || p.state === 'away'));
-      const down = v.people.filter((p) => !p.game && !(p.state === 'online' || p.state === 'away'));
+      const ing = all.filter((p) => p.game);
+      const up = all.filter((p) => !p.game && (p.state === 'online' || p.state === 'away'));
+      const down = all.filter((p) => !p.game && !(p.state === 'online' || p.state === 'away'));
       if (ing.length) kids.push(section(t('fr.inGame'), ing.length, () => h('div', { class: 'fr-items' }, ing.map((p) => personRow(p, true)))));
       if (up.length) kids.push(section(t('fr.online'), up.length, () => h('div', { class: 'fr-items' }, up.map((p) => personRow(p, false)))));
       if (down.length) kids.push(section(t('fr.offline'), down.length, () => h('div', { class: 'fr-items' }, down.map((p) => personRow(p, false))), { toggle: true }));
@@ -270,28 +291,34 @@ export function mountFriends(root) {
     const p = stack.length === 1 && person();
     if (p) { openMenu(more, pages.menu(p), { title: p.name }); return; }
     openMenu(more, [
-      { label: t('fr.refresh'), run: () => load(true) },
+      { label: t('fr.refresh'), run: refreshNow },
       { label: t('fr.open.settings'), run: openSettings },
       { label: t('fr.open.accounts'), run: openAccounts },
       ...(state.friendsCfg && state.friendsCfg.social && state.friendsCfg.muted ? [{ label: t('soc.mutedMenu', { n: state.friendsCfg.muted }), run: () => setSocial({ unmute: true }) }] : []),
     ], { title: t('fr.title') });
   }
 
-  async function open(a, action) {
+  let sent = '', sentAt = 0;
+  /** `said`: a message about it stands there already. The other program takes a moment to come: a second press in the meantime is the same one. */
+  async function open(a, action, said = false) {
+    const what = a.platform + a.id + action;
+    if (what === sent && performance.now() - sentAt < 2000) return;
+    sent = what; sentAt = performance.now();
+    if (!said) toast(t('fr.opening', { p: platformName(a.platform) }));
     try { await api.friendsOpen(a.platform, a.id, action); }
-    catch (e) { console.error(e); toast(t('toast.launcherFail', { app: platformName(a.platform) })); }
+    catch (e) { console.error(e); sent = ''; toast(t('toast.launcherFail', { app: platformName(a.platform) })); }
   }
 
   // ---- life cycle
   function onOpen() {
     const at = takeOverlayAt();   // back from a game's page: the same friend, on the row that opened it
-    stack = []; who = null; pages.forget();
+    stack = []; who = null; pages.forget(); note = '';
     data = null; failed = false; offOpen = false; untouched = true; fi = -1; sig = ''; rows = [];
     loadFriendsCfg();
     render();
     load(false).then(() => {
       if (state.overlay !== 'friends') return;
-      const p = at && at.friend && data && data.people.find((x) => x.key === at.friend);
+      const p = at && at.friend && people().find((x) => x.key === at.friend);
       if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); }
       load(true);
     });

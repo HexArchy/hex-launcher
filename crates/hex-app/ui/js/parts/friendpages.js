@@ -60,7 +60,7 @@ export function makeFriendPages(ui) {
     const mine = g ? ownedGameFor(g) : null;
     if (mine) kids.push(ui.row(t('fr.openGame'), '', () => pageFromOverlay(mine.id, { friend: p.key }), { key: 'game', chev: true }));
     if (!ways.length) kids.push(ui.note(t('soc.noWrite', { p: p.accounts.map((a) => platformName(a.platform)).join(', ') })));
-    return { title: p.name, sub: g ? t('soc.plays', { g: g.title }) : t('fr.st.' + p.state), kids };
+    return { title: p.name, sub: g ? t('soc.plays', { g: g.title }) : p.state ? t('fr.st.' + p.state) : '', kids };
   }
   const other = (p, a) => (a.name !== p.name ? a.name : '');   // the account has a name of its own
 
@@ -176,7 +176,7 @@ export function makeFriendPages(ui) {
       ui.head(t('soc.v.' + v.kind, { p: storeName(v.store || c.mine) }), facts(c)),
       ui.field(text, t('soc.edit'), async () => { const x = await askText({ title: t('soc.editAsk'), value: text, lines: 4, maxLength: 500, okLabel: t('lo.save') }); if (x) { text = x; ui.redraw(); } }, { key: 'edit' }),
     ], sends = !!to && (to.canChat || to.canClient);
-    const send = async (action) => { if (!(await copyText(text))) return; toast(t(action ? 'soc.copiedOpen' : 'soc.copied'), 6000); if (action) ui.open(to, action); };
+    const send = async (action) => { if (!(await copyText(text))) return; toast(t(action ? 'soc.copiedOpen' : 'soc.copied'), 6000); if (action) ui.open(to, action, true); };
     if (to && to.canChat) kids.push(ui.row(t('soc.copyOpen', { p: n }), t('soc.sendHint'), () => send('chat'), { main: true, key: 'send' }));
     else if (to && to.canClient) kids.push(ui.row(t('soc.copyApp', { p: n }), t('soc.sendHint'), () => send('client'), { main: true, key: 'send' }));
     if (!sends) kids.push(ui.row(t('soc.copyOnly'), '', () => send(null), { main: true, key: 'copy' }));
