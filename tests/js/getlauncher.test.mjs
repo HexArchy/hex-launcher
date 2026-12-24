@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import './helpers/dom.mjs';
 
 const words = await import('../../crates/hex-app/ui/js/i18ndlwake.js');
+const { api } = await import('../../crates/hex-app/ui/js/ipc.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
-const { setupRow, lacksRow } = await import('../../crates/hex-app/ui/js/getlauncher.js');
-const { topDownloads, describe, setSetupRow } = await import('../../crates/hex-app/ui/js/downloads.js');
+const { setupRow, lacksRow, askLauncher, installable } = await import('../../crates/hex-app/ui/js/getlauncher.js');
+const { topDownloads, describe, setSetupRow, retryAction, launcherOf, downloading } = await import('../../crates/hex-app/ui/js/downloads.js');
 
 const rust = fs.readFileSync(new URL('../../crates/hex-downloads/src/clients/service.rs', import.meta.url), 'utf8');
 const names = (e) => [...rust.split(`pub enum ${e} {`)[1].split('\n}')[0].matchAll(/^\s{4}([A-Z]\w+),/gm)].map((m) => m[1][0].toLowerCase() + m[1].slice(1));
@@ -31,6 +32,41 @@ test('the setup is a row of the downloads and counts in the top bar while it nee
   assert.equal(topDownloads().n, 0);
   state.launcherSetup = null;
   assert.equal(setupRow(), null);
+});
+
+test('a failure leads with what helps, and a wrong signature never with "again"', () => {
+  const of = (issue) => { state.launcherSetup = { source: 'epic', app: 'Epic Games Launcher', phase: 'failed', issue, bytesDone: 0, bytesTotal: 1, startedAt: 1, finishedAt: 2 }; return retryAction(setupRow()).label; };
+  assert.equal(of('space'), 'Освободить место');
+  assert.notEqual(of('space'), of('network'));
+  assert.equal(of('address'), 'Официальная страница');
+  assert.equal(of('signature'), '');
+  state.launcherSetup = null;
+});
+
+test('the Play button of the game that waits shows how far its launcher is', async () => {
+  setSetupRow(setupRow);
+  const g = { id: 'epic:1', source: 'epic' };
+  const at = (phase, bytesTotal = 252 * 1024 ** 2, issue = null) => { state.launcherSetup = { source: 'epic', app: 'Epic Games Launcher', phase, issue, bytesDone: 63 * 1024 ** 2, bytesTotal, startedAt: 1, finishedAt: null }; return launcherOf(g)?.label; };
+  assert.equal(at('downloading'), undefined);   // nobody asked for a game
+  await askLauncher('epic', { id: g.id, act: 'play' });
+  assert.equal(at('downloading'), 'Лаунчер: 25%');
+  assert.equal(at('downloading', 2 * 1024 ** 2), 'Ждём лаунчер…');   // a small setup loads the rest itself: its size says nothing
+  assert.equal(at('checking'), 'Ждём лаунчер…');
+  assert.equal(at('open'), 'Ждём лаунчер…');
+  assert.equal(downloading(), true);
+  assert.equal(at('ready'), 'Продолжить');
+  assert.equal(downloading(), false);   // it can wait for days: nothing hangs on it
+  assert.equal(at('failed', 1, 'network'), undefined);
+  at('downloading');
+  assert.equal(launcherOf({ id: 'epic:2', source: 'epic' }), null);
+  assert.equal(launcherOf({ id: 'epic:1', source: 'steam' }), null);
+  state.launcherSetup = null;
+});
+
+test('what can be installed here: the missing launchers Hex can bring, a page-only one without a size', async () => {
+  state.launchers = [{ source: 'riot', installed: false }, { source: 'epic', installed: false }, { source: 'steam', installed: true }, { source: 'hydra', installed: false }];
+  api.launcherSetupInfo = async (s) => ({ epic: { app: 'Epic Games Launcher', via: null, here: false, bytes: 5 }, riot: { app: 'Riot Client', via: null, here: false, bytes: null } }[s] || null);
+  assert.deepEqual((await installable()).map((o) => [o.source, o.bytes]), [['epic', 5], ['riot', null]]);
 });
 
 test('the settings offer it only where games wait for it', () => {

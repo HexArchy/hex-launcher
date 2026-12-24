@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged, onStage } from './ipc.js';
-import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
+import { installHere, downloadOf, launcherOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
@@ -201,6 +201,8 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   const asks = promptOfGame(id);
   if (asks) return showPrompt(asks);   // the button says "needs your answer"
   if (isAway(g)) return playAway(tile, copy);
+  const setup = !via && !from && !state.running[id] && launcherOf(g);
+  if (setup) return setup.run();   // its launcher is on the way: the button says how far
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
