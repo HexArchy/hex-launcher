@@ -137,3 +137,50 @@ test('the offered launchers: only what is not here, Steam on top, the rare ones 
   assert.deepEqual(await launcherOffers(), { main: [], rest: [{ source: 'itch', app: 'itch' }] });
   api.launcherSetupInfo = info;
 });
+
+/** The friends as the backend has them; `sent`: what was saved. */
+async function friends(run) {
+  const sent = [], was = { friendsGetConfig: api.friendsGetConfig, friendsSetConfig: api.friendsSetConfig, setSettings: api.setSettings };
+  const cfg = { enabled: true, platforms: [{ platform: 'steam', connected: true, on: true }] };
+  api.friendsGetConfig = async () => structuredClone(cfg);
+  api.friendsSetConfig = async (p) => { sent.push(p.enabled); cfg.enabled = p.enabled; return structuredClone(cfg); };
+  api.setSettings = async (p) => ({ ...state.settings, ...p });
+  const press = (k) => root.querySelectorAll('.wz-f').find((e) => e.dataset.k === k).click();
+  const rest = () => new Promise((r) => setTimeout(r, 30));
+  await run({ sent, cfg, press, rest, open: async (over) => { sent.length = 0; await start([launcher('steam')], { friendsCfg: null, settings: { ...state.settings, setupDone: true, setupOffer: 'seen' }, ...over }); } });
+  Object.assign(api, was);
+}
+
+test('the setup never switches the friends off by itself', () => friends(async ({ sent, cfg, press, rest, open }) => {
+  for (const connected of [false, true]) {   // false: the sign-in has expired, nobody chose to lose the friends
+    cfg.platforms[0].connected = connected;
+    await open({ wizardMore: true });
+    press('next'); await rest(); press('next');
+    await until('Home', () => !state.overlay);
+    await rest();
+    assert.deepEqual(sent, []);
+    await open({ wizardStart: 'friends' });   // the whole setup again
+    while (!keys().includes('finish')) { press('next'); await rest(); }
+    assert.deepEqual(sent, []);
+  }
+}));
+
+test('"Finish setup": the switch of the friends counts at once, whichever way the page is left', () => friends(async ({ sent, cfg, press, rest, open }) => {
+  await open({ wizardMore: true });
+  assert.equal(state.settings.setupOffer, 'seen');   // one page of two
+  press('next'); await rest();
+  assert.equal(state.settings.setupOffer, '');
+  press('f-master'); await rest();
+  assert.deepEqual([sent, cfg.enabled], [[false], false]);
+  wizard.command('back'); wizard.command('back');
+  await rest();
+  assert.deepEqual([state.overlay, sent], ['settings', [false]]);
+  await open({ wizardMore: true });
+  press('next'); await rest(); press('f-master'); await rest(); press('next'); await rest();
+  assert.deepEqual([state.overlay, sent, cfg.enabled], [null, [true], true]);   // saved once, not again on the way out
+  // opened on its second page only: the first was not seen
+  await open({ wizardMore: true, wizardStart: 'friends' });
+  assert.equal(state.settings.setupOffer, 'seen');
+  press('back'); await rest();
+  assert.equal(state.settings.setupOffer, '');
+}));

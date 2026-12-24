@@ -1,9 +1,10 @@
 // Strings of the rows that were joined when the screens were made calmer; i18n.js adds them to its two dictionaries.
 export const ru = {
-  'set.cat.links': 'Подключения и дополнения',
+  'set.cat.devices': 'Телефон и другие ПК', 'set.cat.devicesHint': 'Пульт, синхронизация, перенос входов', 'addon.h.more': 'Ещё',
+  'lib.hiddenMoved': 'Скрытые игры теперь только в библиотеке, во вкладке «Скрытые»',
+  'set.cat.screen': 'Экран и текст', 'set.cat.screenHint': 'Крупный текст, чтение вслух',
   'set.lib.now': 'Найти лаунчеры и игры заново',
   'set.w.start': 'Открывать Hex', 'set.w.startHint': 'При каждом запуске, в том числе автоматическом', 'set.w.start.same': 'Как в прошлый раз', 'set.w.start.big': 'На весь экран', 'set.w.start.mini': 'Свёрнутым',
-  'set.w.screen': 'Экран и движение',
   'mg.opts': 'Параметры запуска', 'mg.optsHint': 'Аргументы, файл игры, ярлык', 'mg.optsOwn': 'Свои', 'mg.optsOwnHint': 'Как Hex запускает игру',
   'mg.disk': 'Игра на диске', 'mg.more': 'Ещё…',
   'lf.more': 'Ещё фильтры',
@@ -24,10 +25,11 @@ export const ru = {
   'ed.move': 'Сдвинуть углы', 'search.inSettings': 'Настройки и действия',
 };
 export const en = {
-  'set.cat.links': 'Connections and add-ons',
+  'set.cat.devices': 'Phone and other PCs', 'set.cat.devicesHint': 'Remote control, sync, sign-in transfer', 'addon.h.more': 'More',
+  'lib.hiddenMoved': 'Hidden games are now only in the library, in the "Hidden" tab',
+  'set.cat.screen': 'Screen and text', 'set.cat.screenHint': 'Larger text, reading aloud',
   'set.lib.now': 'Look for launchers and games again',
   'set.w.start': 'Open Hex', 'set.w.startHint': 'At every start, also an automatic one', 'set.w.start.same': 'As last time', 'set.w.start.big': 'Full screen', 'set.w.start.mini': 'Minimised',
-  'set.w.screen': 'Screen and motion',
   'mg.opts': 'Launch options', 'mg.optsHint': 'Arguments, the game file, a shortcut', 'mg.optsOwn': 'Your own', 'mg.optsOwnHint': 'How Hex starts the game',
   'mg.disk': 'The game on the disk', 'mg.more': 'More…',
   'lf.more': 'More filters',

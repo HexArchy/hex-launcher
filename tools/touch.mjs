@@ -225,7 +225,7 @@ try {
   ok('First start: a swipe from the edge goes one step back', (await place()).includes('wizard') && await step() !== w0, await step());
 
   // Hex in the Steam library
-  await open('settings/links&steam', 1500);
+  await open('settings/addons&steam', 1500);
   const entry = () => b.js(`document.querySelector('#settings [data-key=steamentry]')?.getAttribute('aria-checked') ?? document.querySelector('#settings [data-key=steamentry] .sw')?.className`);
   await b.js(`document.querySelector('#settings [data-key=steamentry]')?.scrollIntoView({ block: 'center' })`); await b.sleep(400);
   p = await at('#settings [data-key=steamentry]');
@@ -250,7 +250,7 @@ try {
   ok('Later starts leave the text size alone', !(await b.js(`document.documentElement.style.getPropertyValue('--text')`)));
 
   if (SIZES) {
-    for (const route of ['home/0', 'library/all', 'page/7', 'page/7&info', 'store/deals', 'store/wishlist', 'storepage/steam:1145350', 'settings', 'settings/window', 'settings/launchers', 'home/0&manage', 'downloads', 'storage', 'stats', 'trophies&tmock', 'friends&fmock', 'media', 'library/all&sheet', 'home/0&system', 'home/0&saves', 'wizard', 'whatplay']) {
+    for (const route of ['home/0', 'library/all', 'page/7', 'page/7&info', 'store/deals', 'store/wishlist', 'storepage/steam:1145350', 'settings', 'settings/screen', 'settings/window', 'settings/launchers', 'home/0&manage', 'downloads', 'storage', 'stats', 'trophies&tmock', 'friends&fmock', 'media', 'library/all&sheet', 'home/0&system', 'home/0&saves', 'wizard', 'whatplay']) {
       await open(route, 2200);
       const small = await b.js(`(() => {
         const seen = new Map(), layer = ['couch', 'fsheet', 'menu'].map((i) => document.getElementById(i)).find((e) => e && !e.hidden && e.checkVisibility()) || document;

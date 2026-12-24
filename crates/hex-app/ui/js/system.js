@@ -3,7 +3,9 @@ import { api, onNotesChanged, onBigScreen, onLibrarySave, onBackendEvent } from 
 import { isStageOpen } from './parts/stage.js';
 import { closeMenu } from './parts/menu.js';
 import { sound, syncSounds } from './haptics.js';
-import { state, set, subscribe, screenFromOverlay, gameById, isChild } from './state.js';
+import { state, set, subscribe, screenFromOverlay, gameById, isChild, hiddenCount } from './state.js';
+import { hiddenWaiting } from './family.js';
+import { patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { openStorePage } from './shop.js';
 import { fmtLastPlayed } from './util.js';
@@ -36,6 +38,17 @@ function doneText(title, more) {
   if (title) return more ? t('note.doneMore', { title, n: more }) : t('note.done', { title });
   return t(more ? 'note.doneMany' : 'note.doneOne');
 }
+/**
+ * Hidden games used to show in the lists for those who had switched it on (0.4 and older). Said once, when the window is seen, and the old
+ * switch is off from then on. Nothing hidden, or a child: nothing to say.
+ */
+export async function tellHiddenMoved() {
+  if (!state.settings.showHidden || isChild() || !(hiddenCount() || hiddenWaiting())) return;
+  if (document.visibilityState === 'hidden') { document.addEventListener('visibilitychange', tellHiddenMoved, { once: true }); return; }
+  await patchSettings({ showHidden: false });
+  if (!state.settings.showHidden) toast(t('lib.hiddenMoved'), 10000);
+}
+
 export const noteAge = (n) => fmtLastPlayed(n.at);
 
 export function bindSystemEvents() {

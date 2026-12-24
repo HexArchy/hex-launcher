@@ -147,7 +147,7 @@ async function pickTarget(g) {
     openMenu(null, [
       ...drives.map((d) => ({ label: d.drive + (d.freeBytes == null ? '' : '  ·  ' + t('addon.store.free', { s: fmtSize(d.freeBytes) })), run: () => resolve(d) })),
       { label: t('ask.cancel'), sep: true, run: () => resolve(null) },
-    ], { at: centre(), title: t('addon.store.where', { t: g.title }), onclose: () => setTimeout(resolve, 0, null) });   // the menu closes before the chosen item runs
+    ], { byItself: true, at: centre(), title: t('addon.store.where', { t: g.title }), onclose: () => setTimeout(resolve, 0, null) });   // the menu closes before the chosen item runs
   });
 }
 

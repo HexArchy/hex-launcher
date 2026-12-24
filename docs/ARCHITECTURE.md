@@ -179,7 +179,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `family_*` (16 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
 | `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
-| `export_diagnostics` | none | path of the redacted report in `backups/`; also shown in the file manager |
+| `export_diagnostics` | `{text?}` | path of the redacted report in `backups/`, below what the user wrote when it could not be sent; also shown in the file manager |
 | `bug_report_preview` | none | `{version, os, diagnostics}`: everything a report would hold besides the user's text (`bugreport.rs`; free text goes through `scrub.rs`). Kept until the next one |
 | `send_bug_report` | `{text, withDiagnostics}` | report number; posts the previewed text to `hexlauncher.hexarch.me/report`, only on the user's press; an error when nothing was previewed |
 | `quit_app` | none | `null` |
@@ -227,7 +227,7 @@ interface Game { id:string; source:Source; system?:string /*console of an emulat
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[]; collections:string[]; smart:SmartCollection[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"|"hidden"; sort:"recent"|"added"|"name"|"time"|"size";
-  launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; gogGalaxy:boolean /*GOG games through Galaxy, default false*/; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
+  launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean /*0.4 and older; read once for one message, then off*/; startFullscreen:boolean; rescanOnStart:boolean; gogGalaxy:boolean /*GOG games through Galaxy, default false*/; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
   textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/; readAloud:boolean /*a voice of the system names what has the focus; default false*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
@@ -266,7 +266,7 @@ Events (Tauri `listen`):
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
-| `phone-changed` | `{active, paired}`: the state of Settings > Connections and add-ons > Phone; `paired` = the name of a phone just let in |
+| `phone-changed` | `{active, paired}`: the state of Settings > Phone and other PCs > Phone; `paired` = the name of a phone just let in |
 | `phone-step` / `phone-text` / `phone-play` / `phone-note` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id / a game id (its note was written on the phone): what an allowed phone asked for (main window only) |
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
@@ -287,7 +287,7 @@ is absent only means fewer sources. The text of the interface lives in `ui/js/` 
 | field | default | meaning |
 |---|---|---|
 | `setupDone` | false | the first-run wizard was completed or skipped. THE flag the brief calls "onboarded" (JSON key `onboarded` is also accepted on read, written as `setupDone`). Migration: an existing library without the key is treated as done, `downloadArt` = true |
-| `setupOffer` | "" | steps the first start left out: `new` (not shown yet), `seen` (its row is in the menu), "" (nothing to offer: the last of their pages was seen, or it was turned down). Not taken from a backup |
+| `setupOffer` | "" | steps the first start left out: `new` (not shown yet), `seen` (its row is in the menu), "" (nothing to offer: all of their pages were seen, or it was turned down). Not taken from a backup |
 | `autostart` | false | start with the system (`"<exe>" --autostart`): `HKCU\...\Run` value `Hex Launcher`, an XDG autostart file or a LaunchAgent. `set_settings` applies it; the returned `Settings.autostart` is the REAL state (false if the write failed) |
 | `disabledLaunchers` | [] | launchers the user switched off in the wizard / settings. Their games disappear from `Game` list and counts, they are not scanned; the launcher stays in `launchers[]` with `installed` as detected and `gameCount` 0 |
 | `language`, `downloadArt` | auto, true | language of the UI; fetch pictures from the stores |
@@ -847,10 +847,10 @@ Quick switching between the Steam accounts remembered on this PC; no password is
 Logic and tests: `hex-accounts/src/steamswitch.rs` (loginusers.vdf parse/edit that keeps formatting, avatars from `config/avatarcache`, game owner from `appmanifest_*.acf` `LastOwner`, the switch itself). Registry and processes sit behind the `SteamEnv` trait (real one in `hex-app/src/steamswitch.rs`, which refuses to write/shut down/start anything under `cargo test`; tests use a fake Steam folder and fake registry).
 Switch order: ask Steam to exit (`steam.exe -shutdown`, wait up to 45 s; on timeout nothing is changed) -> `.bak` + edit `MostRecent` in loginusers.vdf -> `AutoLoginUser` + `RememberPassword=1` -> start Steam (`-silent` if it ran silent). A failure after the shutdown still restarts Steam. Refused while a Steam game launched by Hex is running.
 Commands: `steam_accounts -> {available, running, active, accounts[{steamId, name, accountName, remembered, active, avatar, games}]}`, `steam_game_owner(id) -> {steamId, name, active, remembered} | null`,
-`steam_switch(steamId, playId?) -> {status: already|switched|login, played}`, `steam_forget(steamId)` (refused while Steam runs and for the active account); event `steam-accounts-changed` (the answer of `steam_accounts`). UI: `ui/js/steam.js` (Settings > Accounts row, "..." menu item, owner line on the game page, "switch and play?" before Play on another account's game). Mock: `ui/mocksteam.js` (`&smock` inside the real app; flags nosteam, steamone, steamlogin, steamfail, steamrun).
+`steam_switch(steamId, playId?) -> {status: already|switched|login, played}`, `steam_forget(steamId)` (refused while Steam runs and for the active account); event `steam-accounts-changed` (the answer of `steam_accounts`). UI: `ui/js/steam.js` (Settings > Store accounts row, "..." menu item, owner line on the game page, "switch and play?" before Play on another account's game). Mock: `ui/mocksteam.js` (`&smock` inside the real app; flags nosteam, steamone, steamlogin, steamfail, steamrun).
 
 ### Hex in the Steam library
-`steam_entry_status -> {available, installed, running}`, `steam_entry_set(on) -> the same`; errors `no-steam | no-account | unreadable | busy` and those of the switch. UI: one row in Settings > Connections and add-ons (`ui/js/parts/steamrow.js`), which asks when Steam runs. `available` is false without Steam, without an account that has signed in, for a Steam in Flatpak or Snap (it cannot start a program outside) and where Steam must stay up (Game Mode).
+`steam_entry_status -> {available, installed, running}`, `steam_entry_set(on) -> the same`; errors `no-steam | no-account | unreadable | busy` and those of the switch. UI: one row in Settings > Add-ons (`ui/js/parts/steamrow.js`), which asks when Steam runs. `available` is false without Steam, without an account that has signed in, for a Steam in Flatpak or Snap (it cannot start a program outside) and where Steam must stay up (Game Mode).
 * **Format** (`hex-accounts/src/steamshortcuts.rs`): `userdata/<account>/config/shortcuts.vdf` is Valve's binary KeyValues (Source SDK 2013). The code finds where each entry lies and cuts or inserts bytes there, so entries of others and unknown fields stay byte for byte; a file with anything it cannot measure is refused. The writer takes any name, program and options: single games could be added with it.
 * **Steps** (`hex-accounts/src/steamentry.rs`): try the edit -> close Steam (the switch's own steps) -> read again, because Steam writes the file when it closes -> pictures into `config/grid` -> copy to `shortcuts.vdf.hex-bak`, new file by rename -> start Steam if it ran. A Steam that was closed stays closed.
 * **Whose is it**: Hex's entry has the launch option `--big-screen`; Hex's pictures (`crates/hex-app/steam`, drawn by `node tools/steam-art.mjs`) carry a text near their start. Undo takes off only those. An entry the user made by hand for the same program is not doubled or changed, it only gets the pictures it does not have. When Hex has moved, its entry gets the new path and keeps its number.
@@ -1015,11 +1015,11 @@ Rules that must stay true:
 ## Family: PINs and child profiles
 
 `hex-app/src/family/` (`mod.rs` rules and commands, `gate.rs` what may be asked, `pin.rs`, `clock.rs`), UI `js/family.js`, `parts/pinpad.js`, `parts/familyrows.js`,
-`views/kidgames.js`. Its one place is Settings > Profiles; without a PIN and without a child profile nothing of it is seen or runs.
+`views/kidgames.js`. Its one place is Settings > Who is playing; without a PIN and without a child profile nothing of it is seen or runs.
 
 * **What it is.** It keeps people out of the screen, not out of the files, and the page says so. Whoever can delete files of this Windows / macOS / Linux user can undo it.
 * **PIN.** 4 to 6 digits, argon2id with a random salt per PIN, in `pins.json`. After 5 wrong tries there is a wait (30 s, then longer, at most 15 minutes) which a restart does not
-  shorten. A child's own PIN ends that count too, but only until 40 wrong tries have come together; then every wrong try waits until an adult's PIN is given. A damaged file keeps the lock. The reset is deleting `pins.json` while Hex is closed: nothing else is lost, the rules of the children stay, and Settings > Profiles says
+  shorten. A child's own PIN ends that count too, but only until 40 wrong tries have come together; then every wrong try waits until an adult's PIN is given. A damaged file keeps the lock. The reset is deleting `pins.json` while Hex is closed: nothing else is lost, the rules of the children stay, and Settings > Who is playing says
   for a while that somebody did it.
 * **Where the PIN is asked**: at the start of Hex and on the way into the profile (`enter`), for hidden games (`hidden`), or both. Hidden games then are missing everywhere until their
   tab is opened, and are put away again on Home. Closing the window to the tray locks again; while a game runs, with the end of the game.
@@ -1146,6 +1146,7 @@ Rules that must stay true:
 * **Full screen on a chosen display** (`fullscreen.rs`, setting `fullScreenOn`): Hex moves its own window (`set_fullscreen_on_monitor`) and changes no display. `DisplayControl::places` names the displays, their place says which one the
   window system means. A window that is full screen already stays where it is until the choice changes; a display that is away is said nothing about. The launch screen follows the window.
 * **Screen edges** (setting `screenEdges`; `js/scale.js`, `css/edges.css`, page `views/edges.js`): `--edge` makes one unit smaller and insets `#app`; grounds and pictures go on to the glass. New full-screen layers belong into the lists of `css/edges.css`.
+* **Ways through the settings** (`js/ways.js`): which page hangs below which, where moved pages and rows stand now (old links keep arriving), and `wayTo(page)`, the only place a way is put into words. A page or a row that moves gets its old name there; `tests/js/settingsways.test.mjs` opens every old way.
 * **Settings by name** (`js/settingsindex.js`): label and condition of every settings row; the pages and the search read them from there. What else people type for a row, a screen or an action stands in one table, `js/searchwords.js` (loaded with the search); the screens, tabs and game actions the search opens are in `js/searchplaces.js`. A result opens the place, it never acts. The queries are a test table: `tests/js/searchwords.test.mjs`.
 * **Screen and sound of a game** (`display.rs`, `sysmod.rs`; page `views/gamescreen.js`). `LaunchSink::before_start` runs on the thread of the start, before the command: `Controller::begin` compares
   what the game wants with what is, writes `display-restore.json` (`{games, changes: [{what: main|mode|hdr|sound|plan, from, to, was?}], at}`), then changes. Only for a game whose end is seen (`LaunchService::can_follow`).

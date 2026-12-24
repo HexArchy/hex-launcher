@@ -7,7 +7,7 @@ export const ru = {
   'sm.stage': 'Подключаюсь к {pc}...',
   'sm.look': 'Ищу {pc}', 'sm.wake': 'Бужу {pc}', 'sm.wakeHint': 'Обычно это занимает меньше минуты. Как только ПК ответит, подключение начнётся само.', 'sm.stop': 'Не ждать',
   'sm.silent': '{pc} не отвечает', 'sm.lateHint': 'Две минуты прошли, а ответа нет. Проверьте, что ПК включён, подключён к той же сети и что на нём разрешено пробуждение по сети.',
-  'sm.silentHint': 'Включите его сами. Чтобы Hex мог будить этот ПК, укажите адрес его сетевой карты: Настройки, «Подключения и дополнения», «Игра с другого ПК».', 'sm.try': 'Всё равно подключиться',
+  'sm.silentHint': 'Включите его сами. Чтобы Hex мог будить этот ПК, укажите адрес его сетевой карты в разделе «Игра с другого ПК».', 'sm.try': 'Всё равно подключиться',
   'sm.steamHint': 'Открываю игру в Steam. Нажмите там «Транслировать» и выберите {pc}', 'sm.opening': 'Открываю {pc}', 'sm.openingApp': 'Открываю Moonlight',
   'sm.e.noMoonlight': 'Moonlight на этом компьютере не найден', 'sm.e.notPaired': 'Moonlight ещё не связан с {pc}. Откройте Moonlight и выберите этот ПК',
   'sm.e.gone': '{pc} больше не предлагает это. Откройте Moonlight, чтобы обновить его список', 'sm.e.failed': 'Не удалось подключиться к {pc}',
@@ -27,7 +27,7 @@ export const ru = {
   'sm.gamesNone': 'На этом ПК нет установленных игр', 'sm.gamesDone': 'Список игр обновлён. Если в Moonlight он прежний, перезапустите {name}.',
   'sm.save': 'Готово', 'sm.saveNone': 'Ничего не изменено', 'sm.tooMany': 'Можно выбрать до {n} игр',
   'sm.know': 'Какие игры где стоят', 'sm.tell': 'Сообщать другим ПК, что установлено здесь', 'sm.tellHint': 'В вашу папку синхронизации попадёт список номеров установленных игр. Без папок, файлов и паролей',
-  'sm.noSync': 'Чтобы Hex знал, какие игры стоят на другом ПК, включите на обоих синхронизацию: «Данные и резервные копии», «Синхронизация между ПК».',
+  'sm.noSync': 'Чтобы Hex знал, какие игры стоят на другом ПК, откройте на обоих «Синхронизация между ПК» и включите её.',
 };
 export const en = {
   'set.cat.stream': 'Playing from another PC', 'set.cat.streamHint': 'The game runs on one computer, you play at another',
@@ -37,7 +37,7 @@ export const en = {
   'sm.stage': 'Connecting to {pc}...',
   'sm.look': 'Looking for {pc}', 'sm.wake': 'Waking {pc}', 'sm.wakeHint': 'This usually takes less than a minute. It connects by itself as soon as the PC answers.', 'sm.stop': 'Stop waiting',
   'sm.silent': '{pc} does not answer', 'sm.lateHint': 'Two minutes have passed without an answer. Check that the PC has power, is on the same network and may be woken over the network.',
-  'sm.silentHint': 'Turn it on yourself. To let Hex wake this PC, enter the address of its network card: Settings, "Connections and add-ons", "Playing from another PC".', 'sm.try': 'Connect anyway',
+  'sm.silentHint': 'Turn it on yourself. To let Hex wake this PC, enter the address of its network card under "Playing from another PC".', 'sm.try': 'Connect anyway',
   'sm.steamHint': 'Opening the game in Steam. Press Stream there and choose {pc}', 'sm.opening': 'Opening {pc}', 'sm.openingApp': 'Opening Moonlight',
   'sm.e.noMoonlight': 'Moonlight was not found on this computer', 'sm.e.notPaired': 'Moonlight is not paired with {pc} yet. Open Moonlight and choose this PC',
   'sm.e.gone': '{pc} does not offer this any more. Open Moonlight to refresh its list', 'sm.e.failed': 'Could not connect to {pc}',
@@ -57,5 +57,5 @@ export const en = {
   'sm.gamesNone': 'No games are installed on this PC', 'sm.gamesDone': 'The list of games was updated. If Moonlight shows the old one, restart {name}.',
   'sm.save': 'Done', 'sm.saveNone': 'Nothing changed', 'sm.tooMany': 'You can choose up to {n} games',
   'sm.know': 'Which games are where', 'sm.tell': 'Tell my other PCs what is installed here', 'sm.tellHint': 'Your sync folder gets a list with the numbers of the installed games. No folders, files or passwords',
-  'sm.noSync': 'To let Hex know which games another PC has, turn on sync on both: "Data and backup", "Sync between PCs".',
+  'sm.noSync': 'To let Hex know which games another PC has, open "Sync between PCs" on both and turn it on.',
 };

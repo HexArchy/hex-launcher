@@ -9,8 +9,6 @@ import { holdCard } from './parts/prompt.js';
 import { saveSize, saveWhen } from './parts/savetext.js';
 
 const POLL = 5000;
-/** A second press of the Play button must not answer a card that has just come up. */
-const CALM = 600;
 const PENDING = ['notYet', 'unread', 'busy'];
 const FOREIGN = ['place', 'program', 'names', 'toobig'];
 const CODES = ['link', 'locked', 'full', 'changed', 'damaged', 'unfinished'];
@@ -42,10 +40,9 @@ export async function savesGate(g) {
 
 function card(opts, run) {
   return new Promise((res) => {
-    const since = performance.now();
     let c = null, over = false;
     const end = (v) => { if (over) return; over = true; c.close(); res(v); };
-    c = holdCard({ ...opts, back: () => end(false), buttons: opts.buttons.map(([label, v]) => [label, () => performance.now() - since > CALM && end(v)]) });
+    c = holdCard({ ...opts, back: () => end(false), buttons: opts.buttons.map(([label, v]) => [label, () => end(v)]) });
     if (run) run(end, () => over);
   });
 }

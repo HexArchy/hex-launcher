@@ -191,6 +191,7 @@ fn merge_settings(cur: &Settings, imported: &Value) -> Settings {
     s.wallpaper = cur.wallpaper.clone();
     s.full_screen_on = cur.full_screen_on.clone();
     s.setup_done = cur.setup_done;
+    s.show_hidden = cur.show_hidden; // nothing reads it but the one message about it
     s.setup_offer = cur.setup_offer.clone();
     s
 }

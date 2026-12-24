@@ -32,8 +32,9 @@ async function rowsOf(page) {
 
 /** Rows that are no setting with a name of its own: what a PC happens to have, or a step that only makes sense on the page. */
 const ELSEWHERE = {
-  root: /^(nav-(whatplay|stats|notifications|downloads|media|trophies|library|storage|friends-list|links)|offer.*|about|sandbox|tile-.*)$/,
-  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|signins|retro)$/, shop: /^src-/, profiles: /./,
+  root: /^(nav-(whatplay|stats|notifications|downloads|media|trophies|library|storage|friends-list)|offer.*|about|sandbox|tile-.*)$/,
+  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|retro)$/, shop: /^src-/, profiles: /./,
+  addons: /^(ad-.*|bad-.*|int-.*|upd|cat|install|steamentry|dev|none)$/,
 };
 
 test('every row of a page is known to the search, under the same name, and nothing else is', async () => {
@@ -45,8 +46,7 @@ test('every row of a page is known to the search, under the same name, and nothi
       if (known[r.key]) assert.equal(r.label, t(known[r.key][0]), `${page}/${r.key}`);
       else assert.match(r.key, ELSEWHERE[page] || /^$/, `${page}/${r.key} is missing in js/settingsindex.js`);
     }
-    const links = page === 'root' ? await rowsOf('links') : [];
-    for (const key of Object.keys(known)) if (has(page, key)) assert.ok([...rows, ...links].some((r) => r.key === key), `${page}/${key} is not on its page`);
+    for (const key of Object.keys(known)) if (has(page, key)) assert.ok(rows.some((r) => r.key === key), `${page}/${key} is not on its page`);
   }
 });
 
@@ -58,12 +58,12 @@ test('names and words exist in Russian and English', () => {
 const found = (q) => findSettings(q).map((x) => x.page + '/' + x.key);
 
 test('the words people type lead to the setting', () => {
-  assert.deepEqual(found('шрифт'), ['window/text']);
-  assert.deepEqual(found('font'), ['window/text']);
+  assert.deepEqual(found('шрифт'), ['screen/text']);
+  assert.deepEqual(found('font'), ['screen/text']);
   assert.ok(found('мышь').includes('gamepad/mouse'));
-  assert.ok(found('Размер т').includes('window/text'), 'a word that is not finished');
+  assert.ok(found('Размер т').includes('screen/text'), 'a word that is not finished');
   assert.equal(found('автозапуск')[0], 'window/auto');
-  assert.equal(found('overscan')[0], 'window/edges');
+  assert.equal(found('overscan')[0], 'screen/edges');
   assert.ok(findSettings('экран').length <= 5);
 });
 
@@ -87,9 +87,9 @@ test('what this system or a child profile does not have is not found', async () 
   assert.deepEqual(found('автозапуск'), []);
   assert.deepEqual(found('цены'), []);
   assert.deepEqual(found('трофеи'), []);
-  assert.deepEqual(found('шрифт'), ['window/text']);
+  assert.deepEqual(found('шрифт'), ['screen/text']);
   const rows = (await rowsOf('window')).map((r) => r.key);
-  assert.deepEqual(rows, ['fs', 'start', 'scale', 'edges', 'text', 'contrast', 'read', 'motion']);
+  assert.deepEqual(rows, ['fs', 'start']);
   api.familyState = ask;
   state.family = family;
 });
@@ -100,8 +100,8 @@ test('links to a page that was dissolved lead to its rows', async () => {
   assert.equal(findSettings('howlongtobeat')[0].page, 'launchers');
 });
 
-test('window and start is no longer than it was', async () => {
-  assert.ok((await rowsOf('window')).length <= 11);
+test('screen and text, window and start: at most seven rows a page', async () => {
+  for (const page of ['screen', 'window']) assert.ok((await rowsOf(page)).length <= 7, page);
 });
 
 test('messages come first and are read once they are seen, but stay marked until the page is left', async () => {
