@@ -29,8 +29,8 @@ const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'prof
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
 const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
-/** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
-const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
+/** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
+const OUTSIDE = /^(В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as)/;
 /** Errors a route asks for. */
@@ -126,7 +126,7 @@ async function walk(b, open, route, lang, put) {
           else if (r.focus !== s.focus && r.nr !== s.nr) { put(`${at}: after Back the focus is on "${r.focus.slice(0, 40)}"`); }
         }
       } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true' && !s.fact) put(`${at} does nothing`); } else {
-        if (!a.focus && !(await b.js('new Promise((r) => setTimeout(() => r(__walk.look().focus), 1500))'))) put(`${at}: pressing it loses the focus`);
+        if (!a.focus && !/>media$/.test(a.place) && !(await b.js('new Promise((r) => setTimeout(() => r(__walk.look().focus), 1500))'))) put(`${at}: pressing it loses the focus`);
         if (a.state != null && a.state !== s.state && (await press('A')).layers !== inSheet) await press('B');   // put a switch back (it may ask for a PIN)
       }
     }

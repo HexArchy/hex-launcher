@@ -7,6 +7,7 @@ import { imgUrl } from '../ipc.js';
 import { t } from '../i18n.js';
 import { unitPx } from '../scale.js';
 import { mediaMenu, whenText, gameTitle, setFav, startClip, canShow } from '../media.js';
+import { isChild } from '../state.js';
 import { isQuiet } from './quiet.js';
 import { TILE_W } from './mediagrid.js';
 
@@ -33,7 +34,8 @@ export function createMediaViewer({ onClose, onEdit }) {
   let list = [], idx = 0, dir = 1, video = null, playing = null, img = null, cur = null, idle = 0, ahead = null;   // cur: the focused control, null = the picture
   let z = 1, x = 0, y = 0;
 
-  const buttons = () => all.filter((b) => !b.disabled && (video || ![bSeek, bPlay, bMute].includes(b)));
+  const buttons = () => all.filter((b) => !b.disabled && !b.hidden && (video || ![bSeek, bPlay, bMute].includes(b)));
+  const last = () => (bMore.hidden ? bFav : bMore);
   function focus(b) { cur = b && buttons().includes(b) ? b : null; for (const n of all) n.classList.toggle('is-focus', n === cur); }
 
   /** The controls fade away while nothing happens; not while one of them is focused or a clip is paused. */
@@ -81,7 +83,7 @@ export function createMediaViewer({ onClose, onEdit }) {
     free();
     prog.hidden = bPlay.hidden = bMute.hidden = true;
     stage.append(h('p', { class: 'mv-fail' }, t(key)));
-    if (cur) focus(bMore);
+    if (cur) focus(last());
   }
 
   function show() {
@@ -119,9 +121,10 @@ export function createMediaViewer({ onClose, onEdit }) {
       }, () => {});
       stage.append(low, full);
     }
+    bMore.hidden = isChild();   // nothing in it is a child's
     paint();
     paintFav();
-    if (was) focus(buttons().includes(was) ? was : bMore);
+    if (was) focus(buttons().includes(was) ? was : last());
     wake();
   }
 
@@ -151,7 +154,7 @@ export function createMediaViewer({ onClose, onEdit }) {
   const seek = (d) => { if (video) seekTo(video.currentTime + d); };
   function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; idx = n; dir = d; show(); }
   const step = (d) => go(idx + d, d);
-  function more() { if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true }); }
+  function more() { if (bMore.hidden) return; if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true }); }
   function close(empty = false) {
     if (el.hidden) return;
     const it = empty ? null : list[idx];
@@ -200,7 +203,7 @@ export function createMediaViewer({ onClose, onEdit }) {
       case 'up': case 'down':
         // picture, then the progress line of a clip, then the buttons
         if (zoomed()) { y -= d * innerHeight * 0.18; apply(); return true; }
-        if (d > 0) { if (!cur) focus(video ? bSeek : bMore); else if (cur === bSeek) focus(bPlay); } else focus(cur && cur !== bSeek && video ? bSeek : null);
+        if (d > 0) { if (!cur) focus(video ? bSeek : last()); else if (cur === bSeek) focus(bPlay); } else focus(cur && cur !== bSeek && video ? bSeek : null);
         return true;
       case 'prevTab': step(-1); return true;
       case 'nextTab': step(1); return true;
@@ -228,7 +231,8 @@ export function createMediaViewer({ onClose, onEdit }) {
   return {
     el, command, close: () => close(), removed,
     isOpen: () => !el.hidden,
-    isClip: () => !!video,
+    /** What confirm does with the picture itself: 'playPause', 'zoom' or nothing; and whether there is a menu. */
+    accepts: () => (video ? 'playPause' : img ? 'zoom' : null), hasMenu: () => !bMore.hidden,
     open(items, i) { list = items; idx = Math.max(0, Math.min(items.length - 1, i)); dir = 1; el.hidden = false; focus(null); show(); },
   };
 }
