@@ -32,10 +32,10 @@ fn one_answer_for_every_kind_of_pc() {
 
 #[test]
 fn what_is_not_known_is_never_a_yes_or_a_no() {
-    let v = says(&pc("AMD Ryzen 7 5800X", "NVIDIA GeForce RTX 9090", 48, 32), MIN, REC);
+    let v = says(&pc("AMD Ryzen 7 5800X", "Moore Threads MTT S80", 48, 32), MIN, REC);
     assert_eq!((v.level, v.parts), (Level::Partly, vec![Part::Graphics]));
     // a known weak one next to it does not turn it into a no
-    let v = says(&pc("AMD Ryzen 7 5800X", "Intel(R) UHD Graphics 620 + NVIDIA GeForce RTX 9090", 48, 32), MIN, REC);
+    let v = says(&pc("AMD Ryzen 7 5800X", "Intel(R) UHD Graphics 620 + Moore Threads MTT S80", 48, 32), MIN, REC);
     assert_eq!(v.level, Level::Partly);
     let v = says(&pc("Intel(R) Xeon(R) CPU E5-2680 v4", "NVIDIA GeForce RTX 3070", 8, 32), MIN, REC);
     assert_eq!((v.level, v.parts), (Level::Partly, vec![Part::Processor]));
@@ -52,6 +52,27 @@ fn two_cards_and_a_laptop() {
     assert_eq!(v.level, Level::Well, "the better of the two draws");
     let v = says(&pc("AMD Ryzen 7 5800H with Radeon Graphics", "AMD Radeon(TM) Graphics + NVIDIA GeForce RTX 3050 Laptop GPU", 4, 16), MIN, REC);
     assert_eq!(v.level, Level::Partly, "between the two classes of the minimum");
+}
+
+#[test]
+fn a_computer_newer_than_the_tables_is_never_too_weak() {
+    let top = MIN.replace("GTX 1060 3 GB", "RTX 5080 16 GB").replace("RX 580", "RX 9070 XT").replace("I5-8400", "I9-14900K");
+    for (cpu, gpu) in [
+        ("AMD Ryzen 9 11950X 16-Core Processor", "NVIDIA GeForce RTX 6090"),
+        ("Intel(R) Core(TM) Ultra 5 335", "Intel(R) Graphics"),
+        ("Intel(R) Core(TM) Ultra 7 465K", "NVIDIA GeForce RTX 7060"),
+        ("AMD Ryzen AI 9 HX 670", "AMD Radeon(TM) Graphics"),
+        ("AMD Ryzen AI 9 HX 670", "AMD Radeon 990M Graphics + AMD Radeon RX 10060 XT"),
+    ] {
+        for (min, rec) in [(MIN, REC), (&top, "")] {
+            let v = says(&pc(cpu, gpu, 16, 32), min, rec);
+            assert_ne!(v.level, Level::No, "{cpu}, {gpu}: {v:?}");
+            assert!(v.level != Level::Below, "{cpu}, {gpu}: {v:?}");
+        }
+    }
+    let m = pc("Intel(R) Core(TM) Ultra 7 465K", "NVIDIA GeForce RTX 7060", 12, 32);
+    assert_eq!((says(&m, MIN, REC).level, m.newer), (Level::Well, vec![Part::Processor, Part::Graphics]));
+    assert_eq!(says(&pc("Intel(R) Core(TM) Ultra 7 465K", "NVIDIA GeForce RTX 7060", 12, 8), MIN, REC).parts, vec![Part::Memory], "what is counted stays a no");
 }
 
 #[test]

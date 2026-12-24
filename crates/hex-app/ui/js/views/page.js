@@ -10,6 +10,7 @@ import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
+import { askFit } from '../downloads.js';
 import { dateText } from '../parts/priceline.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
@@ -112,10 +113,13 @@ export function mountPage(root) {
   function fillSize(g) {
     fillRoom(g);
     v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
-    if (g.sizeBytes != null || g.installed || storeSize.has(g.id) || isChild()) return;
+    if (g.installed || isChild()) return;
+    if (g.sizeBytes != null) askFit(g.id).catch(() => {});
+    if (g.sizeBytes != null || storeSize.has(g.id)) return;
     storeSize.set(g.id, null);
     api.getStoreSize(g.id, storeLang()).then((b) => {
       storeSize.set(g.id, b || null);
+      askFit(g.id).catch(() => {});   // from the same page of the store, now on disk
       const cur = gameById(state.pageId);
       if (cur && cur.id === g.id) fillSize(cur);
     }).catch(() => storeSize.delete(g.id));

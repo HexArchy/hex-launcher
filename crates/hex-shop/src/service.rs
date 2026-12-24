@@ -355,6 +355,11 @@ impl ShopService {
         self.with_ctx(true, |ctx| self.wish_items(ctx, owned, true))
     }
 
+    /// The wished games of Steam: key and app number. No prices, no network.
+    pub fn wished_apps(&self) -> Vec<(String, u32)> {
+        self.lock().items.iter().filter_map(|e| Some((e.key.clone(), steam_app_id(&e.key)?))).collect()
+    }
+
     pub fn free_games(&self, owned: &Owned, network: bool) -> Vec<FreeGame> {
         self.with_ctx(network, |ctx| self.free_inner(ctx, owned, network))
     }
