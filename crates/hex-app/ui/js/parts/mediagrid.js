@@ -49,7 +49,7 @@ export function createMediaGrid({ scroll, space, caption }) {
     if (!keep) scroll.scrollTop = 0;
     render(true);
   }
-  const size = () => { space.style.height = `calc(${total} * var(--u))`; };
+  const size = () => { space.style.height = `calc(${total} * var(--u) + var(--strip))`; };   // the last row can stand above the hint bar
 
   /** Index of the first row whose lower edge is below `y` (design units). */
   function rowAt(y) {
@@ -103,18 +103,23 @@ export function createMediaGrid({ scroll, space, caption }) {
   }
   scroll.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => render()); }, { passive: true });
   window.addEventListener('resize', () => {
-    if (measure()) { setGroups(all, { keep: true }); if (focus >= 0 && scroll.clientHeight) reveal(focus); } else if (scroll.clientHeight) render(true);
+    const top = lastTop;   // in units: the pixels of the old window mean another place now
+    if (measure()) { setGroups(all, { keep: true }); if (focus >= 0 && scroll.clientHeight) reveal(focus); return; }
+    if (!scroll.clientHeight) return;
+    scroll.scrollTop = top * unitPx();
+    if (focus >= 0 && document.documentElement.classList.contains('kbd')) reveal(focus); else render(true);
   });
 
   const rowOf = (i) => { let a = 0, b = rows.length - 1; while (a < b) { const m = (a + b + 1) >> 1; const r = rows[m]; if ((r.title != null ? firstUnder(m) : r.from) <= i) a = m; else b = m - 1; } return a; };
   const firstUnder = (m) => (rows[m + 1] ? rows[m + 1].from : items.length);
 
-  function reveal(i) {
+  /** `head`: the heading of its row goes to the top, wherever the list stands now. */
+  function reveal(i, head = false) {
     const r = rows[rowOf(i)];
     if (!r) return;
     const u = unitPx(), view = scroll.clientHeight / u, top = r.y - r.head - 24, bottom = r.y + r.h + 24 + parseFloat(getComputedStyle(scroll).scrollPaddingBottom || 0) / u;
     const at = scroll.scrollTop / u;
-    if (top < at) scroll.scrollTop = Math.max(0, top * u);
+    if (head || top < at) scroll.scrollTop = Math.max(0, top * u);
     else if (bottom > at + view) scroll.scrollTop = (bottom - view) * u;
     render(true);
   }
@@ -123,9 +128,10 @@ export function createMediaGrid({ scroll, space, caption }) {
     setGroups, reveal,
     get items() { return items; },
     get focus() { return focus; },
+    /** `scrollTo`: true = just into view, false = the list stays, 'top' = its heading at the top. */
     setFocus(i, scrollTo = true) {
       focus = items.length ? Math.max(0, Math.min(items.length - 1, i)) : -1;
-      if (scrollTo && focus >= 0) reveal(focus);
+      if (scrollTo && focus >= 0) reveal(focus, scrollTo === 'top');
       for (const r of live.values()) for (const c of r.cells) c.el.classList.toggle('is-focus', c.i === focus);
     },
     /** The ring off (another control has the focus) without forgetting the place. */

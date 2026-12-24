@@ -219,7 +219,9 @@ pub async fn refresh(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
         let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
         let reports = hex_sources::scan_each(&enabled, |_| {});
         crate::diag::log_detection();
-        let found = keep_scan(&mut *state.store.lock().map_err(err)?, reports)?;
+        let (found, save) = state.store.lock().map_err(err)?.save_later(|st| keep_scan(st, reports));
+        save.map_or(Ok(()), |s| s.write()).map_err(err)?;
+        let found = found?;
         let answer = match (after_scan(&app, &found), page().heard) {
             (false, _) => "null".to_string(),
             (true, true) => "true".to_string(),
@@ -764,11 +766,12 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
                 (r.source, r.info.installed, e)
             })
             .collect();
-        let found = keep_scan(&mut st, reports)?;
+        let (found, save) = st.save_later(|st| keep_scan(st, reports));
         let counts = st.source_counts();
         let disabled = st.settings().disabled_sources;
         drop(st);
-        after_scan(&handle, &found);
+        save.map_or(Ok(()), |s| s.write()).map_err(err)?;
+        after_scan(&handle, &found?);
         Ok::<_, String>(
             facts
                 .into_iter()

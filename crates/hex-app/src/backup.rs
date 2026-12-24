@@ -637,7 +637,12 @@ fn apply(d: &Data, file: &Map<String, Value>, parts: &[String], replace: bool) -
             Err(e) => err(e),
         },
     };
-    let back = undo.roll_back().map_err(err);
+    // with the library locked until it is read again: a scan or a sync in between would save the half restored one over the old file
+    let back = match d.lib() {
+        Ok(mut st) => st.put_back(|| undo.roll_back()).0,
+        Err(_) => undo.roll_back(),
+    }
+    .map_err(err);
     for (s, _) in &todo {
         if let Err(e) = (s.reload)(d) {
             crate::diag::step(&format!("restore: {} could not be read again: {e}", s.key));
@@ -952,6 +957,29 @@ mod tests {
         std::fs::create_dir(b.root.join("launch-options.json")).unwrap();
         assert!(apply(&b.data(), &good, &all_parts(), true).is_err());
         assert_eq!(b.files()[..4], before[..4]);
+    }
+
+    #[test]
+    fn a_scan_that_saves_during_a_failed_restore_does_not_keep_half_of_it() {
+        let mut bad = parse(&collect(&Pc::filled("race-a").data(), 7, &Whose::default(), false).unwrap()).unwrap();
+        bad.insert("shop".into(), json!({ "items": "no" }));
+        bad["library"]["user"]["steam:1"]["favorite"] = json!(false);
+        let b = Pc::filled("race-b");
+        let over = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|sc| {
+            for _ in 0..2 {
+                sc.spawn(|| {
+                    while !over.load(std::sync::atomic::Ordering::SeqCst) {
+                        let (_, save) = b.store.lock().unwrap().save_later(|s| s.save());
+                        std::thread::sleep(std::time::Duration::from_millis(1)); // the disk
+                        let _ = save.unwrap().write();
+                    }
+                });
+            }
+            let kept = (0..40).all(|_| apply(&b.data(), &bad, &all_parts(), true).is_err() && b.store.lock().unwrap().game("steam:1").unwrap().favorite);
+            over.store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(kept);
+        });
     }
 
     #[test]

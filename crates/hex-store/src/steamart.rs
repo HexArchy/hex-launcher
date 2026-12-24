@@ -269,9 +269,7 @@ impl<'a> News<'a> {
             (self.on_change)();
         }
         if save {
-            if let Ok(st) = self.store.lock() {
-                let _ = st.save();
-            }
+            save_unlocked(self.store);
         }
     }
 }
@@ -723,10 +721,19 @@ pub fn apply_local_overrides(store: &SharedStore) -> bool {
         st.set_art(&j.id, a);
         changed = true;
     }
+    drop(st);
     if changed {
-        let _ = st.save();
+        save_unlocked(store);
     }
     changed
+}
+
+/// Saves new art; the store is locked for making the text only, not for the disk. A failed write is made up for by the next one.
+pub(crate) fn save_unlocked(store: &SharedStore) {
+    let save = store.lock().ok().and_then(|mut s| s.save_later(|s| s.save()).1);
+    if let Some(save) = save {
+        let _ = save.write();
+    }
 }
 
 /// Progress callback of [`run_pass_progress`]: apps done, apps total, title just finished, network looks offline.

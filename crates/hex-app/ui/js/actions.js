@@ -4,7 +4,7 @@ import { installHere, downloadOf, launcherOf, updateNow, playButton, openDownloa
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
-import { toast } from './parts/toast.js';
+import { toast, hideToast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { nextGames } from './nextlist.js';
 import { openMenu, isMenuOpen, closeMenu } from './parts/menu.js';
@@ -271,17 +271,17 @@ async function begin(id, via, copy, start, from, retry = false) {
   const my = hold(id, closes || retry ? 0 : 150);
   let fam, again;
   try {
-    const on = (ok) => ok && press === my;   // given up, or another game was pressed meanwhile
+    const still = () => press === my, on = (ok) => ok && still();   // given up, or another game was pressed meanwhile
     if (closes) buzz('launch');   // the answer to the press: the start itself is still a moment away
     if ((closes || retry) && !on(await runOver(id, my, retry))) return;
     if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!on(via)) return; }   // no launcher chosen yet: the picker calls play again
     fam = isChild() ? await import('./family.js') : null;
     again = () => play(id, via, copy, start, from);
     if (fam && !on(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
-    if (!on(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
-    if (!on(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
+    if (!on(await steamPlayGate(g, still))) return;   // a game of another Steam account: offers to switch first
+    if (!on(await licenceGate(g, still))) return;   // the author's licence of an itch.io game, before anything starts
     // newer saves on another PC come first (off unless the user turned it on)
-    if (['steam', 'epic', 'gog'].includes(g.source) && !from && !fam && !on(await import('./savesgate.js').then((m) => m.savesGate(g)))) return;
+    if (['steam', 'epic', 'gog'].includes(g.source) && !from && !fam && !on(await import('./savesgate.js').then((m) => m.savesGate(g, still)))) return;
     if (state.running[id] || press !== my) return;
     if (!closes) buzz('launch');
     started.set(id, g.id);
@@ -339,7 +339,7 @@ export async function install(id, { anyway = false } = {}) {
 export async function openLauncher(source) {
   const pressedAt = performance.now();
   try { await api.openLauncher(source); }
-  catch (e) { console.error(e); errorHelp(t('toast.launcherFail', { app: sourceApp(source) }), { label: t('err.getApp', { app: sourceApp(source) }), run: () => openDownload(source) }, pressedAt); }
+  catch (e) { console.error(e); hideToast(); errorHelp(t('toast.launcherFail', { app: sourceApp(source) }), { label: t('err.getApp', { app: sourceApp(source) }), run: () => openDownload(source) }, pressedAt); }
 }
 
 export async function openFolder(id) {
@@ -633,7 +633,7 @@ export async function uninstallGame(id, anchor, setup = false) {
   const g = gameById(id);
   if (!g) return;
   const how = uninstallWay(g, setup);
-  try { (await import('./parts/uninstallask.js')).askUninstall(id, { anchor, how, run: () => doUninstall(g, setup) }); } catch (e) { console.error(e); toast(t('uninstall.fail')); }
+  try { (await import('./parts/uninstallask.js')).askUninstall(id, { anchor, how, align: 'right', run: () => doUninstall(g, setup) }); } catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 
 async function doUninstall(g, setup) {

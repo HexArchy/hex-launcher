@@ -2,7 +2,7 @@
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, isChild, cmpTitles, titlesLang } from '../state.js';
-import { hiddenWaiting, openHidden } from '../family.js';
+import { hiddenWaiting, openHidden, childEmpty, childHasNone } from '../family.js';
 import { play, refresh } from '../actions.js';
 import { emptyState } from '../parts/empty.js';
 import { t } from '../i18n.js';
@@ -113,20 +113,21 @@ export function mountLibrary(root) {
   const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
   /** What an empty list says and what to do about it: one thing, or `more` beside it. */
   function whyEmpty() {
+    if (childHasNone()) return childEmpty();
     if (libraryFiltersActive()) return { text: t('lib.emptyFiltered'), hint: t('lib.emptyFilteredHint'), act: { label: t('lib.reset'), run: resetAll } };
     if (state.segment === 'hidden') return { text: t('lib.emptyHidden'), hint: t('lib.emptyHiddenHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'favorites') return { text: t('lib.emptyFav'), hint: t('lib.emptyFavHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'installed' && hasAll()) return { text: t('lib.emptyInstalled'), hint: t('lib.emptyInstalledHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: 'all' }); persistView(); } } };
-    if (!state.games.length && !isChild()) return { text: t('home.empty'), hint: t('home.emptyHint'), act: { label: t('nl.install'), run: () => noLauncher('installLauncher') }, more: { label: t('cg.add'), run: () => noLauncher('addGame') } };
+    if (!state.games.length) return { text: t('home.empty'), hint: t('home.emptyHint'), act: { label: t('nl.install'), run: () => noLauncher('installLauncher') }, more: { label: t('cg.add'), run: () => noLauncher('addGame') } };
     return { text: t(state.segment === 'installed' ? 'lib.emptyInstalled' : 'lib.emptyAll'), hint: t('lib.emptyScanHint'), act: { label: t('lib.rescan'), run: () => refresh() } };
   }
 
   function drawEmpty() {
     if (list.length || state.loading) { empty.hidden = true; emptyBtns = []; empty.textContent = ''; return; }
     const e = whyEmpty();
-    const acts = [e.act, e.more].filter(Boolean);
+    const acts = e.acts || [e.act, e.more].filter(Boolean);
     if (acts.length !== emptyBtns.length) emptyAt = 0;
-    const say = emptyState({ title: e.text, hint: e.hint, acts });
+    const say = emptyState({ title: e.title || e.text, hint: e.hint, acts });
     emptyBtns = say.btns;
     empty.replaceChildren(say.el);
     moveEmpty(0);

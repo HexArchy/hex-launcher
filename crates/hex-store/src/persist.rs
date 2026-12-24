@@ -44,6 +44,11 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
 /// [`write_json_atomic`] for a big struct: written straight from the value, without building a JSON tree of it first.
 /// `value` must be a struct or map that does not hold a `schemaVersion` of its own.
 pub fn write_big_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
+    write_bytes_atomic(path, &big_json(value)?)
+}
+
+/// What [`write_big_json_atomic`] writes.
+pub(crate) fn big_json<T: Serialize>(value: &T) -> Result<Vec<u8>, StoreError> {
     #[derive(Serialize)]
     struct Versioned<'a, T> {
         #[serde(rename = "schemaVersion")]
@@ -51,10 +56,10 @@ pub fn write_big_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(),
         #[serde(flatten)]
         value: &'a T,
     }
-    write_bytes_atomic(path, &serde_json::to_vec_pretty(&Versioned { schema_version: SCHEMA_VERSION, value })?)
+    Ok(serde_json::to_vec_pretty(&Versioned { schema_version: SCHEMA_VERSION, value })?)
 }
 
-fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

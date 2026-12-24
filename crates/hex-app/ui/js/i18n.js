@@ -38,6 +38,7 @@ import * as system from './i18nsystem.js';
 import * as goodfor from './i18ngoodfor.js';
 import * as offline from './i18noffline.js';
 import * as outside from './i18noutside.js';
+import * as overlay from './i18noverlay.js';
 import * as dlwake from './i18ndlwake.js';
 import * as leftovers from './i18nleftovers.js';
 const ru = {
@@ -353,7 +354,7 @@ const ru = {
   'dsk.short': 'Мало места: на {d} свободно {f}, нужно около {n}.', 'dsk.fits': 'Поместится на диск {d}', 'dsk.makeRoom': 'Освободить место', 'dsk.installAnyway': 'Всё равно установить',
   // launch options, verify files, uninstall
   'menu.verify': 'Проверить файлы', 'menu.uninstall': 'Удалить игру',
-  'lo.none': 'Нет', 'lo.auto': 'Не менять', 'lo.reset': 'Сбросить параметры',
+  'lo.none': 'Нет', 'lo.auto': 'Не менять',
   'lo.argsTitle': 'Аргументы запуска', 'lo.argsHint': 'Через пробел, например: -windowed -novid', 'lo.save': 'Сохранить',
   'lo.argsHintUri': 'Этот лаунчер запускает игру по ссылке, поэтому аргументы сработают только вместе с выбранным файлом запуска.',
   'lo.exeTitle': 'Файл запуска', 'lo.noExes': 'В папке игры нет подходящих файлов', 'lo.saved': 'Параметры запуска сохранены', 'lo.fail': 'Не удалось сохранить параметры запуска',
@@ -588,18 +589,19 @@ const ru = {
   'cp.set': 'Теперь запускается версия {store}', 'cp.setLater': 'Версия {store} будет запускаться, когда вы её установите', 'cp.auto': 'Выбирать автоматически', 'cp.autoSet': 'Hex снова выбирает версию сам',
   'cp.once': 'Запустить эту версию один раз', 'cp.install': 'Установить эту версию', 'cp.separate': 'Показать отдельной игрой', 'cp.separated': '«{t}» теперь отдельная игра',
   'cp.join': 'Объединить с другой игрой…', 'cp.joinHint': 'Если это одна игра под разными названиями', 'cp.joinTitle': 'Объединить игры', 'cp.joinIntro': 'Выберите вторую игру. Время, статус и коллекции сохранятся',
-  'cp.noSimilar': 'Игр с похожим названием нет. Найдите нужную по названию', 'cp.none': 'По запросу «{q}» ничего не нашлось', 'cp.findRow': 'Найти по названию', 'cp.findTitle': 'Найти игру', 'cp.findHint': 'Название игры из вашей библиотеки', 'cp.find': 'Найти',
+  'cp.noSimilar': 'Игр с похожим названием нет', 'cp.none': 'По запросу «{q}» ничего не нашлось', 'cp.findRow': 'Найти по названию', 'cp.findTitle': 'Найти игру', 'cp.findHint': 'Название игры из вашей библиотеки', 'cp.find': 'Найти',
   'cp.joinAsk': 'Объединить «{a}» и «{b}»?', 'cp.joinDo': 'Объединить', 'cp.joined': 'Теперь это одна игра', 'cp.loadFail': 'Не удалось загрузить список версий',
   // game saves (views/saves.js)
-  'sv.title': 'Сохранения', 'sv.rowHint': 'Где лежат, резервные копии и восстановление', 'sv.kb': 'КБ', 'u.file': 'файл|файла|файлов',
+  'sv.title': 'Сохранения', 'sv.kb': 'КБ', 'u.file': 'файл|файла|файлов',
   'sv.today': 'Сегодня, {time}', 'sv.yesterday': 'Вчера, {time}', 'sv.searching': 'Ищу сохранения...', 'sv.loadFail': 'Не удалось найти сохранения',
   'sv.now': 'Сделать копию', 'sv.last': 'Последняя: {when}', 'sv.never': 'Копий пока нет', 'sv.copying': 'Копирую...', 'sv.restoring': 'Восстанавливаю...',
   'sv.auto': 'Копировать после игры', 'sv.autoHint': 'Hex сделает копию сам, когда вы выйдете из игры', 'sv.autoFail': 'В прошлый раз не вышло. {why}',
-  'sv.where': 'Где лежат', 'sv.folder': 'Папка сохранений {n}', 'sv.by.steam': 'папка Steam Cloud', 'sv.by.user': 'указана вами', 'sv.noFiles': 'Файлов пока нет', 'sv.excluded': 'Не копируется',
+  'sv.where': 'Где лежат сохранения', 'sv.folder': 'Папка сохранений {n}', 'sv.by.steam': 'папка Steam Cloud', 'sv.by.user': 'указана вами', 'sv.noFiles': 'Файлов пока нет', 'sv.excluded': 'Не копируется',
   'sv.none': 'Сохранения не нашлись', 'sv.noneHint': 'Если знаете, где они лежат, укажите папку',
   'sv.add': 'Указать папку', 'sv.addHint': 'Если сохранения лежат в другом месте', 'sv.pickTitle': 'Папка с сохранениями игры', 'sv.added': 'Папка добавлена',
   'sv.open': 'Открыть папку', 'sv.exclude': 'Не копировать', 'sv.include': 'Копировать', 'sv.forget': 'Убрать из списка',
   'sv.registry': 'Часть сохранений эта игра держит в реестре Windows. Их Hex не копирует.',
+  'sv.regOnly': 'Hex не может копировать эти сохранения', 'sv.regOnlyHint': 'Игра держит их в реестре Windows',
   'sv.copies': 'Копии', 'sv.k.manual': 'Вручную', 'sv.k.auto': 'После игры', 'sv.k.safety': 'Перед восстановлением',
   'sv.cloud': 'Сохранения этой игры синхронизирует {name}. После восстановления облако может вернуть свою версию: если игра или лаунчер спросит, выберите файлы на этом компьютере.',
   'sv.cloudMaybe': 'Если {name} синхронизирует сохранения этой игры, после восстановления облако может вернуть свою версию.',
@@ -928,7 +930,7 @@ const en = {
   'dsk.short': 'Low on space: {d} has {f} free, about {n} is needed.', 'dsk.fits': 'It fits on {d}', 'dsk.makeRoom': 'Free up space', 'dsk.installAnyway': 'Install anyway',
   // launch options, verify files, uninstall
   'menu.verify': 'Verify files', 'menu.uninstall': 'Uninstall',
-  'lo.none': 'None', 'lo.auto': 'Leave as is', 'lo.reset': 'Reset options',
+  'lo.none': 'None', 'lo.auto': 'Leave as is',
   'lo.argsTitle': 'Launch arguments', 'lo.argsHint': 'Separated by spaces, for example: -windowed -novid', 'lo.save': 'Save',
   'lo.argsHintUri': 'This launcher starts the game through a link, so arguments only work together with a chosen executable.',
   'lo.exeTitle': 'Executable', 'lo.noExes': 'No suitable files in the game folder', 'lo.saved': 'Launch options saved', 'lo.fail': 'Could not save the launch options',
@@ -1165,18 +1167,19 @@ const en = {
   'cp.set': 'The {store} version starts now', 'cp.setLater': 'The {store} version will start once you install it', 'cp.auto': 'Choose automatically', 'cp.autoSet': 'Hex chooses the version again',
   'cp.once': 'Play this version once', 'cp.install': 'Install this version', 'cp.separate': 'Show as a separate game', 'cp.separated': '"{t}" is a separate game now',
   'cp.join': 'Join with another game…', 'cp.joinHint': 'For one game under two names', 'cp.joinTitle': 'Join games', 'cp.joinIntro': 'Choose the second game. Play time, status and collections are kept',
-  'cp.noSimilar': 'No games with a similar name. Find the one you need by name', 'cp.none': 'Nothing found for "{q}"', 'cp.findRow': 'Find by name', 'cp.findTitle': 'Find a game', 'cp.findHint': 'The name of a game in your library', 'cp.find': 'Find',
+  'cp.noSimilar': 'No games with a similar name', 'cp.none': 'Nothing found for "{q}"', 'cp.findRow': 'Find by name', 'cp.findTitle': 'Find a game', 'cp.findHint': 'The name of a game in your library', 'cp.find': 'Find',
   'cp.joinAsk': 'Join "{a}" and "{b}"?', 'cp.joinDo': 'Join', 'cp.joined': 'This is one game now', 'cp.loadFail': 'Could not load the list of versions',
   // game saves (views/saves.js)
-  'sv.title': 'Saves', 'sv.rowHint': 'Where they are, backups and restore', 'sv.kb': 'KB', 'u.file': 'file|files',
+  'sv.title': 'Saves', 'sv.kb': 'KB', 'u.file': 'file|files',
   'sv.today': 'Today, {time}', 'sv.yesterday': 'Yesterday, {time}', 'sv.searching': 'Looking for saves...', 'sv.loadFail': 'Could not look for saves',
   'sv.now': 'Back up now', 'sv.last': 'Last one: {when}', 'sv.never': 'No backups yet', 'sv.copying': 'Copying...', 'sv.restoring': 'Restoring...',
   'sv.auto': 'Back up after playing', 'sv.autoHint': 'Hex makes a backup by itself when you leave the game', 'sv.autoFail': 'It did not work last time. {why}',
-  'sv.where': 'Where they are', 'sv.folder': 'Save folder {n}', 'sv.by.steam': 'Steam Cloud folder', 'sv.by.user': 'added by you', 'sv.noFiles': 'No files yet', 'sv.excluded': 'Not backed up',
+  'sv.where': 'Where the saves are', 'sv.folder': 'Save folder {n}', 'sv.by.steam': 'Steam Cloud folder', 'sv.by.user': 'added by you', 'sv.noFiles': 'No files yet', 'sv.excluded': 'Not backed up',
   'sv.none': 'No saves found', 'sv.noneHint': 'If you know where they are, choose the folder',
   'sv.add': 'Choose a folder', 'sv.addHint': 'If the saves are somewhere else', 'sv.pickTitle': 'Folder with the game\'s saves', 'sv.added': 'Folder added',
   'sv.open': 'Open folder', 'sv.exclude': 'Do not back up', 'sv.include': 'Back up', 'sv.forget': 'Remove from the list',
   'sv.registry': 'This game keeps some of its saves in the Windows registry. Hex does not back those up.',
+  'sv.regOnly': 'Hex cannot back up these saves', 'sv.regOnlyHint': 'The game keeps them in the Windows registry',
   'sv.copies': 'Backups', 'sv.k.manual': 'By hand', 'sv.k.auto': 'After playing', 'sv.k.safety': 'Before a restore',
   'sv.cloud': '{name} syncs the saves of this game. After a restore the cloud may bring its own version back: if the game or launcher asks, choose the files on this computer.',
   'sv.cloudMaybe': 'If {name} syncs the saves of this game, the cloud may bring its own version back after a restore.',
@@ -1241,6 +1244,7 @@ Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, calm.ru); Object.assign(en, calm.en);
 Object.assign(ru, system.ru); Object.assign(en, system.en);
 Object.assign(ru, outside.ru); Object.assign(en, outside.en);
+Object.assign(ru, overlay.ru); Object.assign(en, overlay.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
 Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);

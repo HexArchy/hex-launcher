@@ -81,8 +81,8 @@ export function mountArtPick(root) {
     if (!choice.candidates.length) rows.push({ key: 'none', kind: 'info', label: t('ap.none', { q: choice.query }) });
     else rows.push({ key: 'intro', kind: 'info', label: t(field ? 'ed.from' : 'ap.intro') });
     for (const c of choice.candidates) {
-      if (field) { rows.push({ key: 'c-' + c.appid, kind: 'action', thumb: c.image ? imgUrl(c.image) : null, label: c.name, desc: 'Steam · ' + c.appid, value: taking === c.appid ? t('ed.working') : '', run: () => take(c.appid) }); continue; }
-      rows.push({ key: 'c-' + c.appid, kind: 'radio', thumb: c.image ? imgUrl(c.image) : null, label: c.name, desc: 'Steam · ' + c.appid, on: choice.current === c.appid, run: () => pick(c.appid, c.name) });
+      if (field) { rows.push({ key: 'c-' + c.appid, kind: 'action', thumb: c.image ? imgUrl(c.image) : null, label: c.name, value: taking === c.appid ? t('ed.working') : '', run: () => take(c.appid) }); continue; }
+      rows.push({ key: 'c-' + c.appid, kind: 'radio', thumb: c.image ? imgUrl(c.image) : null, label: c.name, on: choice.current === c.appid, run: () => pick(c.appid, c.name) });
     }
     rows.push({ key: 'other', kind: 'action', chev: true, icon: 'search', label: t('ap.other'), value: busy ? t('ap.searching') : '', run: other });
     if (choice.current && !field) rows.push({ key: 'clear', kind: 'action', icon: 'close', label: t('ap.clear'), run: () => pick(null, '') });

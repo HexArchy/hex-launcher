@@ -3,7 +3,7 @@ import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { mountParallax } from './parts/parallax.js';
 import { staggerIn } from './parts/stagger.js';
 import { landOnTile } from './parts/fly.js';
-import { loadGenres, loadGoodFor } from './libdata.js';
+import { loadGenres, loadGoodFor, homeNeedsData } from './libdata.js';
 import { bindOffline, onNetworkBack } from './offline.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, loadRunning, refresh, loadComponents, loadThirdParty, patchSettings, syncMissed } from './actions.js';
@@ -46,6 +46,8 @@ async function boot() {
   const [settings, lib, env, platform, family] = await Promise.all([api.getSettings(), api.getLibrary().catch((e) => { refused = e; }), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null), api.familyState().catch(() => null)]);
   const locked = !!family && family.mode === 'locked', child = !!family && family.child;
   if (refused && !locked) throw refused;
+  const update = locked ? null : api.updateView();   // not while locked: what came of an update is told once
+  update?.catch(() => { /* loadUpdate */ });
   state.family = family;
   if (platform) state.platform = platform;
   if (env) { state.env = env; setSystemLang(env.systemLanguage); setClock(env.clock); }
@@ -76,7 +78,7 @@ async function boot() {
   const firstStart = !child && !isOnboarded(settings) && isTauri && location.hash.length <= 1;
   if (firstStart) { $('wizard').classList.add('at-once'); $('wizard').hidden = false; }
   setLibrary(lib);
-  const returned = await loadUpdate();   // after an update: back to where it was started from
+  const returned = await loadUpdate(update);   // after an update: back to where it was started from
 
   const app = $('app');
   $('library').setAttribute('aria-label', t('lib.title'));
@@ -123,6 +125,7 @@ async function boot() {
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
   const lazyScreens = { page, library, store, storepage };
+  let entering = true;   // until the first screen is known
   const syncScreen = () => {
     app.dataset.screen = state.screen;
     if (!['page', 'storepage'].includes(state.screen)) app.dataset.top = state.screen;
@@ -131,7 +134,8 @@ async function boot() {
     renderTop();
     if (was && was[0] === 'page' && state.screen === 'library') landOnTile($('library').querySelector('.lcell.focus'));
     // tiles stagger in after the content is rendered, but not when Back returns from a game / store page
-    if (!was || (was[0] !== state.screen && !['page', 'storepage'].includes(was[0]))) { const el = screens[state.screen]; Promise.resolve(lazyScreens[state.screen]?.ready()).then(() => requestAnimationFrame(() => staggerIn(el))); }
+    if (entering) { const el = screens[state.screen]; if (el !== screens.home) screens.home.classList.remove('first'); el.classList.add('first'); setTimeout(() => el.classList.remove('first'), 1200); }
+    else if (!was || (was[0] !== state.screen && !['page', 'storepage'].includes(was[0]))) { const el = screens[state.screen]; Promise.resolve(lazyScreens[state.screen]?.ready()).then(() => requestAnimationFrame(() => staggerIn(el))); }
   };
   const osReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const syncMotion = () => document.documentElement.classList.toggle('reduce-motion', !!state.settings.reduceMotion || osReduce.matches || location.hash.includes('static'));
@@ -153,6 +157,8 @@ async function boot() {
   };
   if (firstStart) { set({ overlay: 'wizard' }); await wizard.ready(); open().catch((e) => console.warn('opening', e)); }
   syncScreen();
+  const routed = location.hash.length > 1 || (settings.view === 'library' && !returned);
+  if (!routed) bg.start();   // Home it is: its picture is asked for before everything below
   api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
   bindShopEvents();
@@ -168,8 +174,9 @@ async function boot() {
   subscribe((keys) => { if (keys.has('offline')) loadGoodFor(); });   // which games need the internet
   if (!child) onNetworkBack(() => syncMissed());
   bindOffline();
-  // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)
-  loadGenres({ warm: onMac() });
+  // cached genres; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here). Behind the first picture, unless Home needs them
+  const genresNow = onMac() || homeNeedsData();
+  if (genresNow) loadGenres({ warm: onMac() });
   loadNotes();
   bindSystemEvents();
   if (!child) {
@@ -186,14 +193,20 @@ async function boot() {
   } else if (settings.view === 'library' && !returned) set({ screen: 'library' });
   offerAtStart(); renderTop();
   if (typed != null) search.open(typed);
-  if (isTauri && isOnboarded(settings)) refresh({ silent: true });
   } finally {
-  bg.start();   // library, route and focus are in place: the first frame already has the hero
+  queueMicrotask(() => { entering = false; });   // behind the listeners of a `set` above (a start in the Library)
+  if (routed) bg.start();   // library, route and focus are in place: the first frame already has the hero
   }
+  let looked = false;
+  const look = () => { if (looked) return; looked = true; if (isTauri && isOnboarded(settings)) refresh({ silent: true }); };
+  if (!state.games.length) look();   // nothing to show yet: at once
   // what nobody sees on the first picture and nobody can ask for before it
   afterPicture(async () => {
     const more = (load, run) => load().then(run).catch((e) => console.error(e));
+    delete window.__hero0;   // js/head.js
     await mountSoon();
+    if (!genresNow) loadGenres();
+    if (!looked) setTimeout(() => (window.requestIdleCallback || setTimeout)(look, { timeout: 1500 }), 1000);
     more(() => import('./preload.js'), (m) => m.startPreload(library.prepare));
     more(() => import('./mcp.js'), (m) => m.bindMcpEvents());
     more(() => import('./trophies.js'), (m) => m.bindTrophyEvents());

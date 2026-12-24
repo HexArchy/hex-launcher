@@ -18,7 +18,7 @@ async function go(id, kind, achievement, to, host) {
 }
 
 /** A phone has the page open, and may know of this game. */
-const phoneFor = (id) => { const g = gameById(id); return state.phoneHere && !!g && !g.hidden; };
+export const phoneFor = (id) => { const g = gameById(id); return state.phoneHere && !!g && !g.hidden; };
 
 /** The choices for one page. `kind` null: the search. */
 function ways(id, kind, achievement, host, label, onPhone) {
@@ -32,7 +32,7 @@ function ways(id, kind, achievement, host, label, onPhone) {
 export function openPlace(id, place, anchor) {
   const list = ways(id, place.kind, null, place.host, t('help.here'), t('help.toPhone'));
   if (list.length === 1) list[0].run();
-  else openMenu(anchor, list, { title: place.label });
+  else openMenu(anchor, list, { title: place.label, align: 'right' });
 }
 
 /** Help with one trophy that is not earned yet: what it asks for, the pin, and the search (`web`: not for a child). */

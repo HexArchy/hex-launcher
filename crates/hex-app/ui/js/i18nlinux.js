@@ -12,7 +12,7 @@ export const ru = {
   'fs.err.file': 'Этот файл не подходит: нужна программа игры с правом на выполнение',
   'addon.dev.linkHint': 'Папка, где лежит hexaddon.json',
   'md.emptyHint': 'Снимки и записи из игр появятся здесь сами. Из общей папки снимков Hex берёт только сделанные во время игры', 'md.reveal': 'Показать в папке',
-  'sv.registry': 'Часть сохранений эта игра держит в реестре Wine. Их Hex не копирует.',
+  'sv.registry': 'Часть сохранений эта игра держит в реестре Wine. Их Hex не копирует.', 'sv.regOnlyHint': 'Игра держит их в реестре Wine',
   'pr.h.admin': 'Решаете только вы. Если окна разрешения не видно, оно под окном Hex: «Показать окно» свернёт Hex.',
   'sync.rowHint': 'Hex одинаковый на всех ваших ПК, через вашу папку: Nextcloud, Syncthing, Dropbox, сетевой диск',
 };
@@ -29,7 +29,7 @@ export const en = {
   'fs.err.file': 'This file does not fit: pick the program of the game, it must be executable',
   'addon.dev.linkHint': 'The folder with hexaddon.json',
   'md.emptyHint': 'Captures from games show up here by themselves. From the system\'s screenshot folder Hex takes only those made during a game', 'md.reveal': 'Show in folder',
-  'sv.registry': 'This game keeps some of its saves in the Wine registry. Hex does not back those up.',
+  'sv.registry': 'This game keeps some of its saves in the Wine registry. Hex does not back those up.', 'sv.regOnlyHint': 'The game keeps them in the Wine registry',
   'pr.h.admin': 'Only you decide. If you cannot see the permission window, it is behind Hex: "Show the window" minimises Hex.',
   'sync.rowHint': 'The same Hex on all your PCs, through your own folder: Nextcloud, Syncthing, Dropbox, a network drive',
 };

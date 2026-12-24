@@ -1,302 +1,156 @@
 # Performance
 
-Rules the UI has to keep, how they are measured (`hex-perf`, see `docs/testing.md`) and what was measured. Nothing here is a wish: every
-budget is checked by a scenario of the harness, and a broken budget is a finding with a name.
+What the program has to keep, how it is measured, the rules that came out of it, and the numbers of December 2026. How a number came about, and what it was before, is in the
+git history of this file.
 
 ## Budgets
 
-Frame budgets are relative to the refresh interval of the monitor (the harness reads it from `requestAnimationFrame` at start: 4.2 ms on the 238 Hz
-development monitor, 16.7 ms on a 60 Hz one). The app must never cap itself to 60 Hz.
+Checked by the scenarios of `hex-perf` (`docs/testing.md`) unless the last column says otherwise; a broken budget is a finding with a name. Frame budgets are relative to the refresh
+interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps itself to 60 Hz.
 
 | what | budget | checked by |
 |---|---|---|
 | frame time p95 during any transition | at most 1 refresh interval (+10 % and 0.5 ms for vsync jitter) | every transition scenario |
-| longest frame in a transition | below 50 ms (none) | same |
-| long tasks (main thread, > 50 ms) | none | same |
-| input to next frame (key / pad / wheel to the first visible change, then one frame) | p95 below 50 ms | same |
+| longest frame in a transition, long tasks | none over 50 ms | same |
+| input to next frame (key, pad, wheel) | p95 below 50 ms | same |
 | layout thrash (a script task that forces layout more than once) | none; forced layouts reported | `--trace` |
-| animated properties | only `transform` and `opacity`; colour / filter changes are warnings, layout properties are errors | `lint` + animations seen at run time |
-| `will-change` | only on elements that move continuously (tiles, background layers, row lists); never `all`, never left on after the move | `lint`, `snapshot` |
-| idle CPU, window hidden (tray), 60 s | below 0.5 % of one core for the whole process tree (visible: below 1 %) | `idle-visible-nopad`, `idle-hidden` |
-| idle CPU, visible, gamepad connected | below 2 % of one core (last measured 5.8 %, before the poll was made lighter; see "Left") | `idle-visible` |
+| animated properties | only `transform` and `opacity`; colour and filter changes are warnings, layout properties are errors | `lint` + animations seen at run time |
+| `will-change` | only on elements that move continuously; never `all`, never left on after the move | `lint`, `snapshot` |
+| idle CPU, whole process tree, 60 s, % of one core | hidden 0.5, visible 1, visible with a pad 2 | `idle-hidden`, `idle-visible-nopad`, `idle-visible` |
 | one search key press or sort change with 5000 games, to the end of the next frame | below 50 ms, at most 80 tiles in the DOM | `big-search`, `big-sort` |
-| growth in a 20 minute soak (JS heap after GC, DOM nodes, listeners, RSS, GPU memory, live timers) | below 5 % from the second cycle on | `soak` |
-| total RSS, app + all WebView2 processes, Home with a 250 game library | below 700 MB | `idle-*`, start |
-| GPU dedicated memory of the same processes | below 400 MB | `idle-*` |
-| pictures | decoded at most 1.4x wider than the slot they fill (the backend serves display-size copies, `?w=`) | `snapshot.oversize` |
-| video | the player frees `<video>`, MSE buffers and fetches on close; a second open and close adds at most 60 MB (the first trailer of a session leaves up to 260 MB of Chromium's own media stack behind, see "Trailer") | `trailer` |
-| trailers | never call the external opener by themselves | `trailer` (spies on `open_external`) |
-| background work while a game runs | none (store refresh, friends, art, updater wait) | code audit, see below |
+| growth in a 20 minute soak (JS heap, DOM nodes, listeners, RSS, GPU memory, live timers) | below 5 % from the second cycle on | `soak` |
+| RSS / dedicated GPU memory, app + all WebView2 processes, Home with 250 games | below 700 / 400 MB | `idle-*`, start |
+| pictures | decoded at most 1.4x wider than the slot they fill | `snapshot.oversize` |
+| trailers | `<video>`, buffers and fetches are freed on close, a second open and close adds at most 60 MB; the external opener is never called | `trailer` |
+| the modules of the start | fewer than 130, below 720 KB without texts | `tests/js/startfiles.test.mjs` |
+| timers | each one is named in "At rest" | `tests/js/atrest.test.mjs` |
 
-## High refresh rate monitors
+## How to measure
 
-* No animation loop is driven by `setTimeout` / `setInterval`; the only `requestAnimationFrame` loop is the gamepad poll (`input.js`), which is time based
-  (`dt` from the frame timestamp), and `vgrid.js` (one render per scroll event). Motion is CSS `transition` / `animation` (compositor) or the browser's
-  smooth scroll: all of it runs at the display's rate. The stick scroll uses `dt`, not a fixed step.
-* No WebView2 switch limits the frame rate (`additional_browser_args` is only `--disable-features=msWebOOUI,msPdfOOUI --no-sandbox`; no
-  `--disable-gpu-vsync`, `--disable-frame-rate-limit` or the like).
-* Verified by measurement: the harness window sits on the development PC's 240 Hz monitor and `requestAnimationFrame` runs at 238 Hz; every transition scenario
-  produced about 238 frames per second with a p95 of 4.3 ms. Whatever could only be confirmed on the owner's own monitor (G-Sync / FreeSync, 144 / 165 Hz): that
-  the compositor presents each of those frames (the harness sees main-thread frames, not what the display shows).
+| tool | what |
+|---|---|
+| `hex-perf` | the real app (selftest build, off-screen): frames, input, memory, idle CPU. The only one that sees WebView2 and a real GPU |
+| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `info` or `gallery` | the page alone in headless Edge; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
+| `node tools/perf-play.mjs` | from Play to the launch screen; `--only=again` is a second start right after the game |
+| `node tools/start-files.mjs` | what `main.js` loads, and through which module |
+| `cargo run --release -p hex-sources --example scan_cost` | the scan, reader by reader |
+| `cargo run --release -p hex-store --example bench_core -- <scratch dir> [games] [reps]` | store, scan and art passes on a made-up library; `<scratch dir> squares` and `<scratch dir> emulated [games] [emulated]` for those |
 
-## Measured
+* **Compare two builds in turns, in one call, and look at the ranges.** One run in favour of a change proves nothing on a PC that does other work. Numbers of two calls or two tables are not
+  comparable; headless Edge draws in software at 60 Hz, so the GPU's part is far larger than on a real card.
+* A bench that suddenly runs much better has to be looked at first: once a scan had replaced its 5000 games by the 26 of the mock.
+* `4x` below: the CPU slowed four times by DevTools.
 
-See the tables at the end of this file (generated by `hex-perf`, same PC, 238 Hz, 250 game library with real art, selftest build).
+## Rules
 
-### Frame times (238 Hz, 250 games, real art; before -> after)
+### The start
 
-| scenario | p95 ms | p99 ms | frames > 33 ms | input p95 ms | layout ms |
-|---|---|---|---|---|---|
-| home focus moves (held arrows) | 4.3 -> 4.3 | 4.3 -> 4.3 | 0 -> 0 | 5 -> 5 | 10 -> 9 |
-| home focus moves (pad) | 4.3 -> 4.3 | 4.3 -> 4.3 | 0 -> 0 | 8 -> 8 | 11 -> 11 |
-| home rows scroll | 4.3 -> 4.3 | 4.3 -> 4.3 | 0 -> 0 | 4 -> 4 | 2 -> 2 |
-| library grid scroll (248 games) | 4.3 -> 4.3 | 8.3 -> 4.3 | 0 -> 0 | 16 -> 11 | 319 -> 100 |
-| game page open / close | 4.3 -> 4.3 | 4.3 -> 4.3 | 0 -> 0 | 5 -> 5 | 3 -> 2 |
-| store tabs + grid | 4.3 -> 4.3 | 4.4 -> 4.4 | 0 -> 0 | 5 -> 5 | 2 -> 2 |
-| trophies / stats / settings | 4.3 -> 4.3 | 4.3-4.4 | 0 -> 0 | 3-5 | 0 |
-| overlays / menus | 4.3 -> 4.3 | 4.3 | 0 -> 0 | 5 -> 6 | 11 -> 9 |
-| trailer open / play / close | n/a (the old player never played) | 4.4 | 1 (one 88 ms frame at decoder start) | n/a | 6 |
+* `js/head.js` (classic, before the styles) asks the first five questions and for the backdrop of last time (`hex.hero0`, same window size only) while the modules load; `ask()` in `api.js` takes
+  each answer once. `update_view` is not among them: its answer is given once, and a locked profile must not use it up.
+* What Home does not show loads behind its first picture (`afterPicture`, `mountSoon` in `js/lazy.js`), the scan about 1 s later (at once with an empty library), the other screens one by one while idle.
+  The genres wait too, except on macOS or when a collection on Home needs them.
+* A screen that Home does not need is a `lazyView` in `main.js`. **Outside such a screen, open it through `js/open.js`**; a static import of its view brings it back into the start.
+* The first screen has one fade of 140 ms (`.screen.first`), nothing slides. Between screens the tiles come one after the other.
+* The number of files decides more than their size: bundled in a trial, the page was ready in about three quarters of the time. The app has no build step for its page, so that is a decision, not a fix.
 
-The library scroll used to force layout 750 times in one run (script tasks that read and write layout in turn, `trimEditionCut`): reads and writes are
-batched now and the grid reconciles its DOM in place instead of replacing all children. A single frame of 58-70 ms (a GPU task) is still seen in some library
-runs; it does not repeat in every run (`--reps 2` takes the quieter one), and it is not caused by any `filter` in the grid (each was switched off in turn).
+### Layers and motion
 
-### Idle CPU (45 s, whole process tree, % of one core)
+* **What rests uses `backwards` and no 3D transform**; `forwards` and `both` only where the last picture differs from the style. An animation that stays in force after its end keeps its element on
+  a layer of its own, and every such layer is put together anew in each frame.
+* Nothing is `infinite` while nothing happens, or the GPU draws every refresh for it. The backdrop of a game with several pictures is the one standing motion: 10 steps a second, 5 on battery
+  (WebKit draws steps itself and gets a smooth curve).
+* One element moves, not all: the tiles of Home sit in one `.track`, a move animates it and the two tiles that change their role (`views/row.js`).
+* No motion runs on `setTimeout` or `setInterval`; the pad's stick scrolls by the time between frames. In normal use no WebView2 switch is set.
+* An inherited CSS variable restyles everything below it: `--tint` sits on the info cards, not on `#app` (except in high contrast).
+* `getAnimations()` and reads of positions flush styles and layout: read first, then write.
 
-| state | before | after |
+### Pictures
+
+* The backend serves copies in display size. A picture that fills the window is asked for with `fullSrc()` and placed with `frameHero()`, on Home as on the launch screen and in the statistics:
+  another width, height or `crossorigin` is another picture to the browser, read and decoded again.
+* `parts/nextup.js` holds the backdrop and the logo of the two neighbours once the focus rests (one on battery; none in the tray, with `lite` or a wallpaper), three window-sized pictures at most.
+  A held arrow prepares nothing.
+* The backdrop follows 170 ms after the focus rests, behind the Library 400 ms. It does not rotate under the Library or an overlay.
+* Before an `<img>` leaves the page for good, take its address away: with a `src` that changes later Chromium never frees it, nor the elements around it.
+
+### Lists and screens
+
+* The Library and the search draw with one virtual grid (`views/vgrid.js`). A hidden Library or Store is marked stale, not redrawn.
+* Trophies, statistics and drives keep their last answer (`parts/kept.js`; the statistics keep one more month, and the history as deep as it opens) and draw it in the first frame of the next visit.
+  They ask again as before and draw anew only what differs.
+* The Store's catalogue appends tiles, it does not draw anew. An arrow press looks for what it can scroll without the insides of tiles (`CARDS` in `js/nav.js`); a new kind of tile is added there.
+* Titles are compared with one `Intl.Collator`; `localeCompare` with options sets one up per call (5000 titles: 330 instead of 8 ms).
+* The browser's focus for screen readers follows a held arrow ten times a second, not every frame.
+* A game page asks each command once per opening. The page of the store is asked for 0.3 s after the first screen opens (`prefetchDetails`); a kept answer up to 30 days old is shown at once, and `details-updated` follows only if it reads differently. Rows that arrive never move the focus ring.
+
+### Questions to the backend
+
+* `library-changed` is parsed once for all listeners. A rescan that finds nothing new answers `null` and writes nothing.
+* Play marks the button before the first question to the backend (`state.pressed`), so the first sign comes within a frame however slow the checks are; the word follows after 150 ms. After a game
+  `game_end_now` ends the old run at once instead of waiting for the next rounds of the tracker.
+* A store page paints up to three times: from its tile, from the disk (no request), from the shops (up to four calls to Steam, 200 ms apart). That answer waits at most 3 s for GOG, Epic and
+  plati.ru, and 2 s for exchange rates if none are on disk; what is later arrives as `shop-changed` and is painted once more. Nothing of it runs at rest. The order: `docs/ARCHITECTURE.md`, "A store page in three questions".
+
+### Store, scan and art passes
+
+* No disk access while the store lock is held in a pass; look at the files first, then lock and apply.
+* A pass saves and reports only when something changed. Background work calls `emit_library_if_changed`, user actions `emit_library_changed`.
+* The page subscribes to events after its first `get_library` and then says so (`library_heard`); if a library was sent in between and differs from the one the page has, it is sent once more.
+* One scan shares one reading of the list of installed programs (`reg::UninstallList`).
+* `cover-checks.json` is a cache of the Steam stand-in verdicts; deleting it costs one full check.
+* `library.json`: the text is made under the store lock, the disk is waited for without it (`Store::save_later`, `flush_later`, `PendingSave`). Writers take turns, and a sequence number keeps an older state from coming last. Sessions, sync, restore and exit write under the lock. Lock held: 3.65 -> 0.34 ms with 400 games, 16.9 -> 11.9 ms with 6000 (`bench_core`).
+* The launch screen reads one list of programs per 250 ms for the game, its pre-launcher and the questions of the store, and none while the window of the game is shown. By the code 11 -> 4.5 lists a second while covering and 1.5 -> 0.5 while playing, 3.3 ms each with 327 processes. The play time has its own list every 2 s.
+
+## Numbers
+
+### The real app (`hex-perf`, 238 Hz, 250 games with real art)
+
+Measured before the December changes to the start, the backdrop and the large libraries ("Left"). Every transition has a p95 frame of 4.3 or 4.4 ms (one refresh) and, but for the first video
+of a session, no frame over 33 ms; pinned to two cores (`--cores 2`) p95 is the same.
+
+| | |
+|---|---|
+| input p95: Home by arrows / by pad / its rows | 5 / 8 / 4 ms |
+| input p95: Library scroll / game page / Store / overlays | 11 / 5 / 5 / 6 ms |
+| start, cold: ready / interactive | 0.53 / 1.11 s |
+| RSS after the start / during scenarios | 459 / 525-555 MB |
+| GPU dedicated, the same | 227 / 300-445 MB (short peaks; the browser sizes its texture cache itself) |
+| idle CPU, visible without a pad / hidden in the tray | 0.9 / 0.3 % of a core |
+| soak, 12 minutes | nodes, listeners and timers flat, JS heap 3.3 -> 3.4 MB, RSS 518 -> 546 MB (caches of pictures and decoders fill in the first ten cycles) |
+
+### The page alone (headless Edge)
+
+| start, 3000 games, 4x, 30 ms per question, 60 ms per backdrop, median of 15 (min-max) | before `head.js` and the one fade | now |
 |---|---|---|
-| visible, no pad | 34.7 | 0.9 |
-| visible, pad connected | 40.2 | 5.8 (the pad poll in `input.js`, see "Left") |
-| hidden in the tray | 44.8 (the page did not know it was hidden) | 0.3 |
+| ready, ms | 511 (463-577) | 449 (424-516) |
+| first Home, ms | 671 (607-802) | 607 (575-688) |
+| nothing moves any more, ms | 1436 (1371-1522) | 804 (769-890) |
 
-Causes: the focus ring (`ring-spin`, `breathe`) and the "more" chevron were `infinite` animations, so the GPU drew 238 frames a second for nothing; they run
-for a limited time now. A window hidden by `tray` stayed "visible" for WebView2: the controller is told now (`SetIsVisible`), the page becomes `hidden`, rAF
-stops (0 frames/s). `hints.js` polled 4 times a second; it observes the DOM now with a 2 s fallback.
+With a backend that answers at once, `head.js` brings nothing.
 
-### Memory (Home with 250 games)
+| | |
+|---|---|
+| Home, from the focus to the new backdrop (a picture takes the backend 120 ms) | p50 2 ms, p95 7 ms |
+| Library, 5000 games, a held letter jump | p95 17 ms |
+| arrow held in the Library, 5000 games: 1920x1080 / 2560x1080 / 3440x1440 | 52 / 49 / 21 frames a second |
+| arrow held on Home, the same windows | 33 / 26 / 9 frames a second (the crossfade of window-sized pictures decides) |
+| 5000 games, sort / a letter in the search | 17 / 18-20 ms to the next frame; at 4x 29-147 / 99-106 ms |
 
-| | before | after |
+### Rust side
+
+`bench_core` on a made-up Steam library, median of five run medians, ms:
+
+| step | 250 games | 5000 games |
 |---|---|---|
-| start, cold: ready / interactive | 0.52 s / 1.10 s | 0.53 s / 1.11 s |
-| RSS after start (+3 s) | 462 MB | 459 MB |
-| GPU dedicated after start | 232 MB | 227 MB |
-| RSS during scenarios | 520-590 MB | 525-555 MB |
-| GPU dedicated during scenarios | 300-440 MB | 300-445 MB |
+| Steam scan | 12 | 114 |
+| Steam art pass, all art cached | 15 | 328 |
+| square pass, everything cached | 9.4 | 223 |
+| save `library.json` | 4.9 | 32 |
+| cover check, without / with saved verdicts | 245 / 5 | 4416 / 128 |
+| one tile | 0.26 | 3.3 |
 
-Caps: RSS 700 MB, GPU dedicated 400 MB measured at idle (the 440 MB peaks are the hero art of the library scenario: 5000 px heroes decoded for a 1920 px
-window; the display-size copies (`?w=`) cut what is decoded, the peak is dominated by the GPU's texture cache, which the browser sizes itself).
-
-### Home tile row (tile moves, art-less tiles)
-
-Found with `--trace` (178 Hz development monitor, 150 games without art, `--cores 2`): p95 frame 17-18 ms, max 64 ms, input p95 34-46 ms on `home-keys` /
-`home-pad`; 20 games or 4 tiles were fine. Every frame of a tile slide had a 3-5 ms `UpdateLayoutTree` (style recalculation of 50-140 elements, 1900 of
-them in a 10 s run = 7.9 s of main thread). Cause: the row set a new `transform` on all 38 tiles at every focus move, so 38 CSS transitions ran at once (6600
-tile animations in a run). It was **not** the placeholder text: hiding `.ph`, the faces, the ring, the shadow, the mask or `contain` changed nothing, switching
-the tile transition off fixed it.
-
-Fix (`views/row.js`, `css/home.css`): tiles sit at `index * pitch + role offset` (before / focused / after) inside one `.track`; the track is the only element
-that slides (`-focus * pitch`), a move animates the track and the two tiles that change role. End positions are the same as before. Placeholder tiles are now as cheap as
-art tiles because nothing re-styles them while the row slides.
-
-| 150 games, 2 cores, 178 Hz | p95 frame | max frame | input p95 |
-|---|---|---|---|
-| home-keys before -> after | 18.0 -> 6.1 ms (refresh 5.6) | 64 -> 7 ms | 37 -> 7 ms |
-| home-pad before -> after | 17.1 -> 6.1 ms | 29 -> 7 ms | 34 -> 12 ms |
-
-Final run (238 Hz, p95 4.3 ms = one refresh): home-keys / home-pad p95 4.3 ms, max 4-5 ms (full cores) and 29 / 8 ms (2 cores), input p95 5 / 8-9 ms; with art
-(`HEX_PERF_ART=<folder of pictures>`, every game gets a picture as square / cover / hero) 4.3 ms, input 6 / 9 ms. The first tile move after the page loaded still
-costs one GPU task of about 65 ms in about half of the runs (the GPU process stalls, 4 ms of CPU, nothing in the page); the harness warms it up before measuring
-(`HEX_PERF_COLD=1` measures it).
-
-### Trailer
-
-The built-in player plays Steam trailers (DASH through MSE, `parseMpd` + `dashplay.js`; Steam stopped serving mp4/webm, WebView2 cannot play HLS) and YouTube
-trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is only the explicit "Open in browser" button. `trailer` checks that `open_external` is never called.
-
-* Opening the viewer no longer forces a layout (the stage height is computed, not read from `clientHeight`; the script task that forced layout twice is gone) and the
-  manifest, the first segments and the decoder start 350 ms after the poster is painted.
-* One frame of 75-92 ms remains at the first video frame of a session: the GPU process initialises its video path (`FinishPaintRenderPass`, one GPU task, CPU
-  time small). It is not tied to anything the page does: a second trailer in the same session has no such frame (max 13 ms), and drawing a tiny canvas stream first
-  did not take it away. It now falls on a still poster instead of the open animation. Not removable from the page.
-* Close: `destroy()` stops and removes the source buffers, ends the MediaSource, clears `src`, `load()`s and revokes the object URL. After the first trailer the process
-  stays about 195 MB above the start (492 -> 686 MB; was 280 MB): decoders, media cache and the GPU video path of Chromium, which it keeps. A second cycle adds 10 MB, so
-  the player itself does not leak (`rss_closed_2nd_mb`).
-
-### Very large libraries, idle pad, forced layouts (December 2026)
-
-Measured in **headless Edge** on `ui/index.html` with the mock backend, a made-up library without art and a fake pad, 60 Hz, software drawing, on a PC busy with
-other builds: before and after compare with each other, not with the WebView2 tables above. "4x" = CPU slowed four times by DevTools.
-
-| 5000 games, action to next frame | before | after | before, 4x | after, 4x |
-|---|---|---|---|---|
-| sort by name / time / size | 249 / 140 / 197 ms | 17 / 17 / 17 ms | 1799 / 578 / 1756 ms | 29 / 147 / 115 ms |
-| search, first letter (tiles built) | 144 ms (3147) | 20 ms (48) | 701 ms (3147) | 99 ms (48) |
-| search, five letters | 77 ms (834) | 18 ms (48) | 681 ms (834) | 106 ms (48) |
-
-* Titles are compared with one `Intl.Collator`; `localeCompare` with options sets one up per call (5000 titles in node: 330 -> 8 ms).
-* Search keeps the normalized title and the fuzzy words of each game, and draws its results with the Library's virtual grid. The new fuzzy matcher gave the
-  same answers as the old one on 60 000 generated queries.
-* One arrow press with 5000 games at 4x (40 presses; two of three interleaved rounds, the third was lost to other load): script time on Home 614 / 917 -> 274 / 344 ms, style
-  recalculations 460 / 455 -> 275 / 287; in the Library a key press took 58 / 52 -> 31 / 35 ms (median). Causes: `getAnimations()` in `enter()` flushed styles for every
-  element, `trimMany` measured titles that cannot be trimmed, and `snapshot` read positions after every press although the focus had plainly moved.
-* Library scroll with 5000 games did not get smoother: p95 33.4 ms before and after (the software drawing decides here), layouts 658 / 713 -> 495 / 474.
-* The idle pad poll: page time 4.3 -> 1.4 ms per second at the same 40 Hz; press to first change p50 15.6 / 16.7 -> 15.7 / 14.9 ms, p95 28 -> 27 ms. About a third of the page
-  time measured by the harness was the harness itself (a stack trace per `setTimeout` in `perf.js`).
-* The backdrop rotation on Home (`bg-push`) never ends while the user stays on a game with several pictures, so a full window was drawn on every refresh. It moved in 30 steps
-  a second after that (10 since the section below): GPU process 97 -> 64 % of a core (software drawing at 60 Hz; a real GPU was not measured). The idle scenarios use games without art and never saw it.
-
-### Transitions and the idle screen (December 2026)
-
-Headless Edge on `ui/index.html` with the mock backend and real art, 1280x800, software drawing, CPU slowed four times. Three rounds, before and after in turns, on a PC busy with other
-builds (59-100 % CPU): median of the three. Dropped = frames missing from about 1.7 s at 60 Hz.
-
-| | dropped, before | after | frame p95, before | after |
-|---|---|---|---|---|
-| Home / game page at rest | 52 / 45 | 6 / 0 | 50 / 33 ms | 33 / 17 ms |
-| Home -> details, back | 58, 59 | 40, 27 | 50, 67 ms | 50, 50 ms |
-| Library -> game page, back | 54, 57 | 15, 22 | 50, 50 ms | 33, 50 ms |
-| Home -> Library, back | 57, 55 | 26, 22 | 50, 50 ms | 50, 33 ms |
-| Home -> search / system menu / menu | 52 / 55 / 48 | 17 / 21 / 2 | 50 / 50 / 50 ms | 33 / 33 / 17 ms |
-| Home -> Store / Settings | 31 / 21 | 29 / 25 | 67 / 50 ms | 50 / 33 ms |
-| one move on Home / a held arrow | 30 / 56 | 28 / 26 | 33 / 50 ms | 50 / 33 ms |
-
-* The largest cause was one line: the backdrop settled for 18 s after every change, so each transition drew the full window on top of its own work. It rests after 1.2 s now.
-* Not better: the first way to the Store and to Settings (building the screen decides there) and a single move on Home.
-* GPU process at rest, no slowdown, 10 s windows, % of a core: Home 27-31 -> 14-19; the idle screen about 4, and 15 in the window in which two pictures cross. Renderer 1-3 throughout. A real GPU was not measured.
-
-### Start with some thirty screens (December 2026)
-
-Same method and the same limits as the section above; 5000 games, CPU slowed four times, before and after in turns on a busy PC.
-
-| | before | after |
-|---|---|---|
-| start to ready (three rounds, median of seven starts each) | 1038 / 1050 / 945 ms | 684 / 710 / 723 ms |
-| start to the first Home picture | 1028 / 1030 / 924 ms | 659 / 700 / 708 ms |
-| the same on the next merge (names, folder scan, backups) | 1199 / 1096 / 1040 ms | 802 / 635 / 603 ms |
-| modules in the static graph of `main.js`, after that merge | 113 (1189 KB) | 85 (about 810 KB) |
-| DOM nodes / listeners after the start | 2192 / 337 | 1013 / 170 |
-| 16 slow moves on Home, each with a new backdrop: style time, frame p95 | 1467 ms, 49.9 ms | 942 ms, 33.4 ms |
-
-* A screen that Home does not need is a `lazyView` in `main.js`: its module loads and its view mounts when it first opens. **Outside such a screen, open it through `js/open.js`; a static
-  import of its view brings it back into the start.** The modules are fetched one by one while the app is idle, 1.5 s after the first picture.
-* A hidden Library or Store is not redrawn on changes, only marked stale. The Library list is drawn once while idle; the search index is prepared then too.
-* The backdrop's `--tint` sat on `#app`. An inherited variable restyles everything below it, so it now sits on the info cards (high contrast keeps it on `#app`).
-* Not faster, within the noise of the runs: opening the game page (about 75-105 ms at 4x), Settings (first time 100-200, again 45-70), Store, Library; Library scroll (p95 50.0 / 33.5 -> 50.0 / 33.4 ms at 1x); an arrow press at a fast pace on Home and
-  in the Library; the 1x start (232 / 300 -> 359 / 200 ms). Reading the scroll position once less per row step in `vgrid.js` changed nothing and was taken out again.
-* Soak: five screens and sixteen overlays opened and closed 48 times (300 games, reduced motion): listeners 882, live timers 1, intervals 2 throughout; nodes level at 7340 from
-  cycle 20, JS heap at 6.1 MB from cycle 36. After the next merge, 24 cycles with eighteen overlays: listeners 937, nodes 6457 and heap 6.0 MB at the end. Menus and the system menu were not part of it.
-* `i18n.js` is the largest file of the start (207 KB, Russian and English). Other languages are files of their own of about 150 KB, read only when used.
-
-### What the features cost together (December 2026)
-
-`tools/perf-ui.mjs`: headless Edge, software drawing, 60 Hz, made-up library, answers recorded from the mock, both versions in turns, on a PC busy with other builds. "Before" is 3c5ba05,
-before the features of this round; compare the numbers of one row only.
-
-    node tools/perf-ui.mjs start|screens|load --base=<other ui folder> [--games=13000] [--runs=9] [--cpu=4] [--minutes=10]
-    node tools/perf-ui.mjs leaks [--times=20] [--only=media]     what each screen leaves behind when it is opened and closed
-    node tools/perf-ui.mjs gallery                  10,000 screenshots
-    node tools/perf-ui.mjs info                     a game page and its second screen, for a game played lately and one left alone for a month
-    node tools/start-files.mjs                      what main.js loads, and through which module
-    cargo run --release -p hex-sources --example scan_cost
-    cargo run --release -p hex-store --example bench_core -- <scratch dir> emulated [games] [emulated]
-
-| start, 3 000 games, 4x, median of 11 (min-max) | before | now |
-|---|---|---|
-| ready | 386 (354-627) ms | 450 (404-735) ms |
-| first Home | 739 (687-932) ms | 785 (713-1181) ms |
-| files of the page: modules, styles | 101 + 29 | 130 + 34 |
-| JS heap | 16.5 MB | 16.9 MB |
-
-* The start pays 6 to 17 % for the features, and nothing here took it back ("now" is a build whose add-ons, phone pad and picture viewer loaded after Home; that gained nothing in 25 more
-  starts and was taken out again).
-* What would: fewer files. The same page put together by a bundler (a trial, not in the repo: 40 files instead of 131 modules) started in 299 instead of 398 ms and drew Home after 539 instead of
-  678 ms, median of 13. The app has no build step for its page, so this is a decision, not a fix.
-* Tried and left out, because 21 to 31 starts of each showed no gain beyond the noise: `modulepreload` for the whole module graph (about 2 %), loading the styles of the other screens
-  without holding up the first picture (0 %), building the Store and Settings while idle (first way 40 / 36 -> 47 / 41 dropped frames, so rather worse).
-* One move on Home drops the most frames (about 60 of 100 at 4x) with only 250 ms of page work in 1.6 s: it is the full-window dissolve of the backdrop under software drawing.
-* 13 000 games at 1x: a held arrow on Home and in the Library p95 67 ms, the filter opens in 68 ms, a game page in 38 ms. 3 000 games are no faster, the drawing decides.
-* Ten minutes of moving around with 13 000 games (Home, game page, Library, filter, four overlays, Store; 48 rounds and more): nodes 3163, listeners 484, intervals 3 and heap 44.7 -> 44.4 MB from
-  round 12 to round 48. Nothing stays behind.
-
-Second step: what Home does not show loads behind its first picture (`afterPicture` and `mountSoon` in js/lazy.js, used at the end of main.js): the game page, the Library, Search, the
-folder scan, add-ons, the phone page, preloading, and the commands only menus and Settings need. 5 builds in turns, 3 000 games, 4x, median of 21 (min-max):
-
-| start | before the round | integ d053b8d2 | now | now, texts in one file (trial) | now, bundled (trial) |
-|---|---|---|---|---|---|
-| ready, ms | 328 (280-384) | 405 (360-525) | 375 (320-517) | 331 (306-433) | 285 (231-444) |
-| first Home, ms | 568 (488-725) | 656 (565-865) | 591 (492-856) | 546 (496-725) | 494 (425-690) |
-| scripts asked for until 0.3 s after Home | 101 | 139 | 140 | 112 | 59 |
-
-* What is left is the number of files. The 27 `i18n<area>.js` files cost about 45 ms at 4x; they are separate only so that branches do not meet in one file.
-* Third step, after saves between PCs, sync password, games noticed outside Hex and downloads that keep the PC awake (5 builds in turns, median of 20, 4x, a quieter PC than above: compare
-  within the table only). What the round added to the start is four text files; everything else of it loads later. The new code of the trophies now waits for the first picture as well.
-
-| start | before the round | second step | integ 20990fb2 | now | now, texts in one file |
-|---|---|---|---|---|---|
-| ready, ms | 299 (268-389) | 328 (301-414) | 341 (311-390) | 344 (317-436) | 311 (280-379) |
-| first Home, ms | 513 (466-727) | 509 (463-633) | 527 (472-630) | 539 (479-723) | 492 (452-647) |
-| scripts | 101 | 140 | 145 | 145 | 113 |
-| heap, MB | 16.5 | 17.1 | 17.1 | 17.1 | 17.1 |
-
-* German instead of Russian: ready 419 instead of 353 ms, first Home 575 instead of 562 (median of 12): one more file of 163 KB.
-* **The texts in one file**: `node tools/fold-i18n.mjs` puts all `i18n<area>.js` into `i18n.js`, changes the three tests that read an area by itself and removes the area files. To do when
-  no open branch adds texts any more: (1) `--check` says what will happen; (2) the command; (3) `npx eslint . && npm test && node tools/i18n.mjs && node tools/site/check-demo.mjs`; (4) in
-  `docs/languages.md` and the first lines of `i18n.js` new texts go into the block of their area. A branch that still has an `i18n<area>.js` can run the same command again after its merge: it takes what
-  `i18n.js` imports. `--out <dir>` writes a folded copy to measure. Tried once in place: all tests pass, the texts of all systems are the same byte for byte.
-* An `<img>` whose `src` changes after it left the page is never freed by Chromium, and it keeps the elements around it: take the address away first, then the element. The gallery kept
-  208 nodes per opening that way; 25 other screens, 20 times each, keep nothing that grows (15 nodes at most).
-* Tried and taken out: measuring the tiles of all pictures that arrive in one frame together. 18 % less layout under a held arrow, but the Library's first tiles came at 112 instead of 76 ms.
-* The browser's focus for screen readers follows a held arrow ten times a second instead of every frame: half its work on Home (96 -> 49 ms for 60 steps), no difference in the frames that
-  could be told from the noise.
-* A scan that found what the last one found does not write `library.json`.
-
-Third step: unchanged (35.6 and 7.1 ms).
-
-| scan, launchers that are not there | before | after |
-|---|---|---|
-| the ten small readers, sum of their work | 128 ms | 37-47 ms |
-| all at once, as in the app | 38 ms | 7 ms |
-
-* The list of installed programs (hundreds of registry keys) was read by each reader, twice by some, and each key was opened six times. One scan now shares one reading
-  (`reg::UninstallList`); the next scan reads anew.
-* 3 000 + 10 000 emulated games: reading the collection 250 ms, `apply_scan` with its save 67 ms, `library()` 44 ms, payload 5.6 MB (4 ms to write).
-* A rescan that finds nothing new answers `null`; before, the page parsed and drew the whole library again after every start (3 000 games at 4x: 200 ms of page work).
-
-Timers that run while nothing happens: "At rest". The update card and the store question no longer look every 0.7 s; they wait only while a menu is in their way.
-
-### After thirty branches: wide grids, new settings, everyday search (December 2026)
-
-`node tools/perf-ui.mjs load|start --uis=old@<folder>,now@<folder> --size=2560x1080`, builds in turns; software drawing, so the GPU's part is far larger than on a real card. "Before" is the
-integration branch without these changes. 5,000 games, an arrow held 60 (Library) or 40 (Home) steps, median of 4.
-
-| arrow held | before | now |
-|---|---|---|
-| Library 1920x1080, frames shown a second | 21.5 (18-22) | 52 (50-53) |
-| ... p95 of a frame, ms | 67 (67-83) | 33 |
-| Library 2560x1080, frames / p95 | 18.6 / 92 | 48.8 / 42 |
-| Library 3440x1440, frames / p95 | 7.3 / 225 | 20.9 / 125 |
-| Home 1920x1080, frames / p95 | 21.4 / 75 | 32.8 / 75 |
-| Home 2560x1080, frames / p95 | 17.7 / 92 | 26.3 / 92 |
-| Home 3440x1440, frames / p95 | 9.8 / 217 | 9.4 / 233 |
-
-* The cost was not the covers but the layers behind them. An animation with `both` or `forwards` stays in force after its end and keeps its element on a layer of its own: every cover, its ring, the
-  hero and three window-sized shades were put together anew in every frame. **What rests uses `backwards` and no 3D transform**; `forwards` only where the last picture differs from the style.
-  Filters, shadows, badges, names, decoding: switched off one by one, no share that could be told from the noise.
-* The picture behind the Library and the drift of the background wait until the focus rests; under a held arrow both only cost frames.
-* Found while measuring: Home at 3440x1440 is limited by the crossfade of window-sized pictures. One shade instead of three gave 13 % and was left out.
-* The start: the search index, the filters and the question of an assistant come after the first picture (124 -> 120 modules, 1033 -> 1003 KB). **It brought no milliseconds**: first Home at 4x 821 -> 740,
-  654 -> 697 and 612 -> 659 ms in three sets of 20 to 24 runs on a busy PC, the last two slower. Which change that is, if any, was not separated.
-* Moving around for 12 minutes with 5,000 games: heap 21.4 -> 22.2 MB after the warm-up (the build of the round before: 21.2 -> 21.7), elements and listeners flat.
-* The scan at every start answered with the mock's 26 games and replaced the synthetic library: a bench that suddenly runs at 60 frames has to be looked at, not believed.
-
-### Backdrop, neighbours, warm-up (December 2026)
-
-`node tools/perf-ui.mjs art`: single steps on Home, a picture takes the backend 120 ms, builds in turns, median of 3. Focus to the new backdrop p50 132 -> 2 ms, p95 148 -> 7; on the way back 16 -> 2;
-the first backdrop stands still 283 instead of 1375 ms after Home. Library with 5,000 games: a held letter jump p95 67 -> 17 ms.
-
-* `parts/nextup.js` holds the backdrop and the logo of the two neighbours once the focus rests (one on battery, none in the tray, `lite` or with a wallpaper), three window-sized pictures at most.
-* Whoever loads a full-window picture ahead uses `fullSrc()`: another width, height or `crossorigin` is another picture to the browser, read and decoded again.
-* Behind the Library the picture changes after 400 ms of rest, by a fade of 300 ms. Under it and under overlays it does not rotate.
+The ten small readers of launchers that are not there take 7 ms side by side, as in the app. 3000 + 10 000 emulated games: reading the collection 250 ms, `apply_scan` with its save 67 ms,
+`library()` 44 ms, 5.6 MB for the page.
 
 ## At rest
 
@@ -323,8 +177,7 @@ turned). `wake::rest` (friends, shop) and the pauses of the download service use
 | `online.rs` | – | – | asleep until the system says that a route came or went, then one look after 2 s of quiet (10 s at most). No timer: while there is no network, or on a system that does not tell, the supervisor above asks for a look every 30 s, only while Hex is seen |
 | `phone/server.rs`, phone feature on only | 5 s | 5 s | sleeps in the system until a phone calls (`platform/lan.rs`); 5 s is the longest wait for the end of a lost address |
 
-Hidden with the settings of a fresh install, counted in the code (not measured): 137 wake-ups a minute before (writer 60, new pad 40, supervisor 30, sign-ins 4, sync 2, downloads 1), now
-2 moments a minute in which everything happens. The phone feature took another 212 (12 for the network, 200 for the port) and takes 14 now.
+Hidden with the settings of a fresh install, counted in the code (not measured): 2 moments a minute in which everything happens; the phone feature adds 14 wake-ups.
 
 Rust, only while something is going on, and over with it: `accounts.rs`, `accounts/accounts.rs`, `accounts/friends.rs`, `accounts/steam.rs`, `addons/host.rs`, `awake.rs` (downloads or a
 stream keep the PC awake; a sleep timer that is set looks every 30 s; parked else), `backup.rs`, `commands.rs`, `details.rs`, `diag.rs` (the first two minutes), `display.rs`, `dldone.rs`, `family/ages.rs` (while a parent has the games of a child open), `downloads/butler/licence.rs`,
@@ -333,7 +186,7 @@ stream keep the PC awake; a sleep timer that is set looks every 30 s; parked els
 `padmouse/mod.rs`, `phoneask.rs`, `platform/clientwin_linux.rs`, `platform/clientwin_macos.rs`, `platform/display_linux.rs`, `platform/drives.rs`, `platform/unix.rs`,
 `platform/windows/desk.rs`, `platform/windows/pointer.rs`, `play/lib.rs` (the helper beside a game, a process of its own that is there only with "How games run" on: four looks a second, over with the game), `platform/windows/toast.rs`, `prompts/mod.rs`, `prompts/after.rs` (40 looks a second at pads and the last input, ten seconds after a game at most), `saves.rs`, `selfshot.rs`, `shop/net.rs`, `shop/titleart.rs`, `shop/wishlist.rs`,
 `sources/sqlite.rs`, `stage.rs`, `steamswitch.rs`, `storage.rs`, `store/artlink.rs`, `store/components.rs`, `store/diskuse.rs`, `store/enhance.rs`, `store/launch.rs` (a running game),
-`store/persist.rs`, `store/saves/travel/shelf.rs`, `store/sealed.rs`, `store/squareart.rs`, `store/steamart.rs`, `stream/wake.rs`, `syncfolder.rs`, `sysmod.rs`, `trophies.rs`,
+`store/persist.rs`, `store/saves/travel/shelf.rs`, `store/sealed.rs`, `store/squareart.rs`, `store/steamart.rs`, `stream/wake.rs`, `syncfolder.rs`, `sysmod.rs`, `trophies.rs` (a scan of the library is open: one game every 12 s, none while a game runs),
 `wakeup.rs` (a store's client that starts, 20 s at most), `webcrash.rs` (the web engine stopped: 1 s, 30 s while hidden, until the page is back), `webview_rt.rs`, `winstate.rs`.
 
 The page has no repeating timer while the window is hidden and nothing is going on. `everySeen()` of `parts/quiet.js` stops with the window and runs once when it is back: `parts/topbar.js` (clock
@@ -342,97 +195,51 @@ left, 60 s). Others live only as long as what they
 belong to: `input.js` (a pad is there and the window is seen), `parts/goodnight.js` (the countdown), `parts/idle.js` (ambient picture on battery), `parts/opening.js`, `parts/phonerows.js`,
 `parts/pinpad.js`, `parts/streamplay.js`, `phone.js` (a phone is in use), `views/friends.js`, `views/padtest.js`, `parts/addondevpages.js`
 (their screen is open), `searchindex.js` (titles taken apart, over in a second), `views/background.js` (the next picture of a game after 15 s; ends with the window and starts anew with it).
-`addonupdates.js` looks once an hour what is due (each add-on once a day), hidden too. The guard also finds a function that asks for itself again with `setTimeout`: three of those ran in the tray until December 2026, the background's picture every
-15 s, the warm-up of an app started hidden every 5 s and the ambient pictures every few minutes; they now wait for the window.
+`addonupdates.js` looks once an hour what is due (each add-on once a day), hidden too. The guard also
+finds a function that asks for itself again with `setTimeout`.
 
-## Rust side: scan, store, art passes
+## Background mode, battery, weak PCs
 
-Measured in-process by `crates/hex-store/examples/bench_core.rs` on a synthetic Steam library (no window, no network):
+* `background.rs` puts the launcher in background mode while the window is hidden or minimised or a game runs: priority BELOW_NORMAL, EcoQoS, WebView2 `MemoryUsageTargetLevel` Low (window out
+  of sight), working set trimmed. All of it is undone on show. Store, friends, art and updates wait meanwhile.
+* WebView2 is told when the window is hidden (`SetIsVisible`), or the page goes on drawing in the tray. `html.quiet` (hidden window or running game) pauses every CSS animation and any video (`parts/quiet.js`).
+* `html.lite` switches blur and filters off for the session after three long tasks (> 80 ms) within 10 s.
+* `html.battery`: the backdrop moves in 5 steps a second instead of 10 and changes every 30 s instead of 15 s; a pad nobody has touched for 30 s is read 20 times a second instead of 40. GPU process at
+  rest, software drawing: Home 19-21 -> 10-11 % of a core, Library 22-23 -> 9-10, game page 16-17 -> 6-7. Watts were not measured.
+* The watcher of a running game looks for its end 5 times a second.
+* Pictures are resized by `available_parallelism() - 2` threads, six at most (1 in background), each on the lowest priority. All launchers are scanned side by side (`scan_all`).
 
-    cargo run --release -p hex-store --example bench_core -- <scratch dir> [games] [reps]
-    cargo run --release -p hex-store --example bench_core -- <scratch dir> squares
+## The texts in one file
 
-Before = improve/integ dc07ec7 (17 launchers, copy rules), after = the same code with these changes. Runs of both builds alternated on the same PC. Each cell is
-the median of five run medians, with the lowest and highest run in brackets, in ms. Checksums of the scan result (order included), ids and the final library
-were equal in every run of both builds.
+The `i18n<area>.js` files are separate only so that branches do not meet in one file; 27 of them cost about 45 ms of the start at 4x, now there are 37. `node tools/fold-i18n.mjs` puts them all into
+`i18n.js`, changes the tests that read an area by itself and removes the area files. To do when no open branch adds texts any more:
 
-| step | 250 before | 250 after | 5000 before | 5000 after |
-|---|---|---|---|---|
-| Steam scan | 26 (24-42) | 12 (10-26) | 590 (557-796) | 114 (103-143) |
-| Steam art pass, all art cached | 96 (78-279) | 15 (13-28) | 11799 (8354-12670) | 328 (247-393) |
-| library saves and sends in that pass | 8 | 0 | 156 | 0 |
-| square pass, everything cached | 15 (14-18) | 9.4 (8.3-22) | 365 (332-387) | 223 (193-237) |
-| save `library.json` | 4.9 (4.8-7.0) | 4.9 (3.9-49) | 65 (49-89) | 32 (24-194) |
-| cover check, no saved verdicts | 233 (218-255) | 245 (230-290) | 4978 (4506-8373) | 4416 (4141-5830) |
-| cover check, verdicts saved by an earlier start | the same as above | 5 (4-7) | the same as above | 128 (110-138) |
-| all ids (`copy_ids`) | 0.23 (0.22-0.41) | 0.08 (0.04-0.08) | 7.3 (5.7-17) | 1.3 (1.2-2.3) |
-| one tile | 0.32 (0.31-0.38) | 0.26 (0.14-0.27) | 8.3 (7.7-21) | 3.3 (3.2-5.4) |
-| one tile after the user joined two games | 0.53 (0.51-0.79) | 0.27 (0.15-0.28) | 13 (12-35) | 3.6 (3.4-6.0) |
+1. `--check` says what will happen; `--out <dir>` writes a folded copy to measure.
+2. The command itself.
+3. `npx eslint . && npm test && node tools/i18n.mjs && node tools/site/check-demo.mjs`
+4. In `docs/languages.md` and the first lines of `i18n.js`: new texts go into the block of their area.
 
-No clear gain (the ranges overlap): opening the store (5000 games: 63 (47-82) -> 53 (51-70)), `library()` (18 (15-39) -> 20 (19-27)), the first cover check
-without saved verdicts, and saving a library of 250 games.
+A branch that still has an `i18n<area>.js` can run the same command again after its merge: it takes what `i18n.js` imports.
 
-First composition of 48 squares from 4K heroes: 1.2 s (1.1-1.5) with four threads on 16 cores, 1.9 s (1.4-2.3) with one thread when pinned to 4 cores, same
-pictures. The old build was not measured here, and the pinning also takes cores from the rest of the PC's load, so this is no before / after.
+## Tried and left out
 
-Not measured: cold start of the real app, IPC time in the webview, idle CPU and binary size after these changes.
-
-Rules that keep it so:
-
-* No disk access while the store lock is held in a pass; look at the files first, then lock and apply.
-* A pass saves and reports only when something changed. Background work calls `emit_library_if_changed`, user actions `emit_library_changed`.
-* The page subscribes to events after its first `get_library` and then says so (`library_heard`); if a library was sent in between and differs from the one the
-  page has, it is sent once more. Nothing is repeated on a timer.
-* `cover-checks.json` is a cache of the Steam stand-in verdicts; deleting it costs one full check.
-
-## On battery (December 2026)
-
-Headless Edge, mock backend with pictures, 1280x800, software drawing, no pad, 45 to 60 s each, two interleaved rounds of the same code with and without
-`html.battery`. On a real GPU the share is smaller; watts were not measured, no handheld was at hand.
-
-| standing still on | GPU process, % of a core | page, ms per second |
-|---|---|---|
-| Home, a game with several pictures | 18.8 / 20.6 -> 10.7 / 9.7 | 1.8 / 1.9 -> 1.5 / 1.5 |
-| Library | 23.0 / 21.7 -> 9.6 / 9.4 | 1.9 / 1.8 -> 1.1 / 1.4 |
-| Game page | 16.5 / 16.1 -> 6.6 / 6.1 | 1.4 / 1.4 -> 0.9 / 0.8 |
-
-* The backdrop moves in 5 steps a second instead of 10 (each under half a pixel up to 2560 px width; not on macOS, where WebKit draws steps itself) and changes every 30 s instead of 15 s.
-* A pad nobody has touched for 30 s is read 20 times a second, not 40. The first press brings the full rate back.
-* On mains as well: the watcher of a running game looked for the end of the program every 20 ms, 50 wake-ups a second for as long as the game ran; now 5 (counted in
-  the code, not measured).
-* Still running beside a game: the launch stage 6.7 times a second, the library writer and the supervisor hardly ever ("At rest").
-
-## Background mode, threads, weak PCs
-
-* `background.rs`: one supervisor thread ("At rest") puts the launcher in background mode while the window is hidden / minimised or a game runs:
-  process priority BELOW_NORMAL, EcoQoS (power throttling), WebView2 `MemoryUsageTargetLevel` Low (window out of sight), working set trimmed;
-  all of it is undone on show. The shop and friends refresh wait (5 min) while in background. Measured hidden in the tray: 0.13 % of a core, RSS 33 MB (was
-  44.8 % and 510 MB), priority class BelowNormal (checked by `idle-hidden`).
-* UI: `html.quiet` (hidden window or running game) pauses every CSS animation and any video (`parts/quiet.js`, no timers, no frame loop);
-  `html.lite` switches blur / backdrop-filter / filters off after three long tasks (> 80 ms) within 10 s.
-* Threads: picture resizing uses `available_parallelism() - 2` workers (1 in background), each on the lowest thread priority and restored after (the
-  blocking pool reuses threads); all launchers are scanned in parallel (`scan_all`, scoped threads, order kept). Not changed: friends / trophy / shop fetches
-  (already on their own threads, one request after the other per host), JSON load of the library (about 2 to 4 ms with
-  250 games, about 55 ms with 5000).
-* Weak PC: `hex-perf --cores 2` pins the app and its WebView2 processes to 2 cores. Result with the same budgets (238 Hz): home keys / pad, game page, store,
-  overlays p95 4.3 ms, no frame above 8 ms (one 67 ms frame in the first scenario after pinning, not repeated), library scroll p95 4.4 ms, p99 12.4 ms,
-  input p95 15 ms, no long tasks.
+* `modulepreload` for the whole module graph, and loading the styles of the other screens later: no gain beyond the noise in 21 to 31 starts.
+* Building the Store and Settings while idle: the first way there dropped more frames, not fewer.
+* Measuring the tiles of all pictures that arrive in one frame together: 18 % less layout under a held arrow, but the Library's first tiles came at 112 instead of 76 ms.
+* One shade over the backdrop instead of three: 13 % at 3440x1440.
+* Filters, shadows, badges and names of the tiles, switched off one by one: no share that could be told from the noise.
 
 ## Left
 
-* Not measured in the real WebView2 yet: everything in "Very large libraries, idle pad, forced layouts" and "Start with some thirty screens". Run `idle-visible`, `home-keys`, `library-scroll` and the `big-*` scenarios on
-  an interactive desktop. A pad's share of the 5.8 % that is timer wake-ups and Chromium's own pad thread is not changed by a lighter poll.
-* Finding settings and actions in the search (`js/searchfind.js`), 5000 games, 170 key presses in node: median 0.14 ms, 95 % below 8 ms, longest 15 ms (before: 0.27, 16 and 100 ms). Its word book (about 20 ms) is made when the search opens.
-* Four times slower CPU and 5000 games: a search key press still takes about 100 ms, above the 50 ms budget.
-* Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.
-* The 75-92 ms GPU task at the first video frame of a session is not removable from the page (see "Trailer"); `game-page` shows a similar single 60-70 ms frame in some full-core runs (first page open after the library scroll), not on 2 cores.
-* What only the owner can confirm: real display pacing on 144 / 165 Hz or VRR monitors, VRAM in Task Manager with the real library, rumble / haptics
-  transitions (no pad hardware in the harness), tray behaviour on the installed build.
-
-## Soak (12 minutes, 34 cycles of home / library / game page / store / overlays)
-
-DOM nodes 2738 -> 2740 after the warm-up (cycle 4), then flat; listeners flat (315-319); JS heap 3.3 -> 3.4 MB; live timers 2; GPU memory -7.5 %. RSS
-518 -> 546 MB (+5.3 %): it rises during the first ten cycles (image and decoder caches fill) and sits at 540-550 MB afterwards, so the check reports it at the
-5 % edge; a 20 minute run (`--soak-min 20`) is the CI default.
-
-Soak of 10 minutes after the row and trailer changes (28 cycles, 150 games): JS heap 3.0 -> 3.2 MB (+0.3 MB), DOM nodes -15.8 % (the first cycles are the warm-up), listeners flat (233), RSS +3.1 % (489 -> 491 MB), GPU memory +0.3 %, timers flat.
+* **To measure in the real WebView2**, after the changes of December: `start-cold`, `idle-visible` (a pad cost 5.8 % before its poll became lighter, the budget is 2 %), `home-keys`, `library-scroll`, the `big-*`
+  scenarios and the soak.
+* **`AppState::init` beside the window: not built.** Two starts of 0.4.9 (`logs/startup.log`): data 36-39 ms, window 195-222 ms, "window created" to "window shown" 46-50 ms, then 140-165 ms to "ui ready". The main
+  thread handles messages while WebView2 is being made (`wait_with_pump` in wry), so a second start can come in before `app.manage(state)`, and nothing keeps a later handler from asking the state then: `app.state()`
+  panics. At most the 36-39 ms can be won, less what the two take from each other.
+* **The 46-50 ms before "window shown"**: put a `diag::step` after each of these and look at 20 starts: `winstate::restore_and_track` (size, place, maximise), `fullscreen::enter`, `sysmod::sync_tray` (makes the icon and
+  its menu) and `win.show()`. The rest in between starts threads or reads one small file. If the tray icon costs most, it can come after `win.show()` unless the start is hidden: `setup` holds the main thread, so no
+  close comes in between. That shows the window sooner, not the page.
+* 5000 games at 4x: a key press in the search takes about 100 ms, above the budget of 50.
+* One frame of 75-92 ms at the first video of a session: the GPU process sets up its video path. Not removable from the page; it falls on the still poster. The first trailer also leaves about 195 MB in
+  Chromium's media stack, the second adds 10.
+* Only a person at the PC can confirm: display pacing on 144 / 165 Hz or VRR monitors, GPU memory with a real library, rumble, the tray of the installed build.

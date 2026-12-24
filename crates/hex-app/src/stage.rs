@@ -36,6 +36,7 @@ use crate::commands::CmdResult;
 use crate::prompts::watch::Kind;
 use crate::prompts::LaunchEyes;
 use crate::state::AppState;
+use hex_platform::clientwin::ClientProc;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -896,6 +897,11 @@ fn plays(name: &str) -> bool {
     !is_helper_exe(name) && !is_prelauncher_exe(name) && !hex_store::prelaunch::is_crash_box(name)
 }
 
+/// `pid` is one of the game's processes, and not a pre-launcher or crash box left open.
+fn known_game(pids: &[u32], pid: u32, name: Option<&str>) -> bool {
+    pids.contains(&pid) && !name.is_some_and(|n| is_prelauncher_exe(n) || hex_store::prelaunch::is_crash_box(n))
+}
+
 fn steam_appid(id: &str) -> Option<u32> {
     id.strip_prefix("steam:").and_then(|n| n.parse().ok())
 }
@@ -909,22 +915,37 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     let snapshot = || hex_platform::Platform::shared().launcher().processes().unwrap_or_default();
 
     // exe names by pid; a fresh snapshot is taken only for a pid not seen yet
-    let mut names: std::collections::HashMap<u32, String> = std::collections::HashMap::new();
-    let mut name_of = move |pid: u32| -> Option<String> {
-        if !names.contains_key(&pid) {
-            names = snapshot().into_iter().map(|p| (p.pid, p.name)).collect();
+    let names = std::cell::RefCell::new(std::collections::HashMap::<u32, String>::new());
+    let mut name_of = |pid: u32| -> Option<String> {
+        if !names.borrow().contains_key(&pid) {
+            names.replace(snapshot().into_iter().map(|p| (p.pid, p.name)).collect());
         }
-        names.get(&pid).cloned()
+        names.borrow().get(&pid).cloned()
     };
 
-    // pids of the game (from the launch service's snapshot, refreshed a few times a second) and those of them that are not
+    // pids of the game (refreshed a few times a second) and those of them that are not
     // helpers (anti-cheat, bootstrap launchers, crash reporters); only those own "the game window"
     let mut pids: Vec<u32> = Vec::new();
     let mut real: Vec<u32> = Vec::new();
+    // the pre-launchers of the game, and the programs that ran at the last look, for `eyes`: one list answers all three
+    let mut pres: Vec<u32> = Vec::new();
+    let mut programs = None;
     let mut pids_at = Instant::now() - Duration::from_secs(10);
-    let mut refresh = |every: Duration, pids: &mut Vec<u32>, real: &mut Vec<u32>, name_of: &mut dyn FnMut(u32) -> Option<String>| {
+    let mut refresh = |every: Duration,
+                       pids: &mut Vec<u32>,
+                       real: &mut Vec<u32>,
+                       name_of: &mut dyn FnMut(u32) -> Option<String>,
+                       also: Option<(&mut Vec<u32>, &mut Option<Vec<ClientProc>>)>| {
         if pids_at.elapsed() >= every {
-            *pids = launch.game_pids(&id);
+            if let Some((pres, programs)) = also {
+                let all = crate::platform::get().client_windows().procs_now();
+                let plain: Vec<_> = all.iter().map(|p| p.info.clone()).collect();
+                (*pids, *pres) = if launch.is_dry_run() { Default::default() } else { launch.pids_in(&id, &plain) };
+                names.replace(plain.into_iter().map(|p| (p.pid, p.name)).collect());
+                *programs = Some(all);
+            } else {
+                *pids = launch.game_pids(&id);
+            }
             *real = pids.iter().copied().filter(|&p| !name_of(p).is_some_and(|n| is_helper_exe(&n))).collect();
             pids_at = Instant::now();
         }
@@ -978,7 +999,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             if waking.is_some() {
                 cover.rest(Instant::now());
             }
-            refresh(Duration::from_millis(250), &mut pids, &mut real, &mut name_of);
+            refresh(Duration::from_millis(250), &mut pids, &mut real, &mut name_of, Some((&mut pres, &mut programs)));
             // until the game is tracked, any full-screen window of another program (a shell overlay) would count as the game's
             if !tracked {
                 tracked = launch.game_tracked(&id);
@@ -1012,7 +1033,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                 known_last = None;
                 if !pre.is_up() {
                     // REDlauncher and Paradox's launcher run from a folder of their own
-                    let mut all = launch.prelauncher_pids(&id);
+                    let mut all = pres.clone();
                     pre_runs = !all.is_empty();
                     all.extend(&pids);
                     for (w, pid) in win::windows_of(&all) {
@@ -1034,7 +1055,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             behind_last = behind;
             let give_way = waits.step(Instant::now(), kind, behind.map(|(w, _)| w));
             // the system asks for administrator rights (a component, an anti-cheat service): out of its way, and nothing else happens
-            let seen = if kind == Fg::Game { crate::prompts::Seen::default() } else { eyes.look(Instant::now()) };
+            let seen = if kind == Fg::Game { crate::prompts::Seen::default() } else { eyes.look(Instant::now(), programs.take().as_deref()) };
             if seen.permission != asks_admin {
                 asks_admin = seen.permission;
                 crate::diag::note(&format!("stage {id}: permission prompt: {asks_admin} at {} ms", t0.elapsed().as_millis()));
@@ -1213,8 +1234,14 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             if !live() {
                 return;
             }
-            refresh(Duration::from_millis(1000), &mut pids, &mut real, &mut name_of);
-            if let Some(exe) = game_exe.as_deref() {
+            // while its window is on the screen the game runs: the list of all programs is read again only when it is not
+            let there = win::shown(game_hwnd) && win::owner(game_hwnd) == game_owner;
+            if !(there && known_game(&pids, game_owner, name_of(game_owner).as_deref())) {
+                refresh(Duration::from_millis(1000), &mut pids, &mut real, &mut name_of, None);
+            }
+            if there {
+                exe_alive = true;
+            } else if let Some(exe) = game_exe.as_deref() {
                 if exe_at.elapsed() >= Duration::from_millis(1000) {
                     exe_alive = snapshot().iter().any(|p| p.name.eq_ignore_ascii_case(exe));
                     exe_at = Instant::now();
@@ -1233,7 +1260,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             let alive = match steam_alive {
                 Some(r) if steam_seen => r,
                 // a pre-launcher or crash box left open is not the game
-                _ if tracked => pre_runs || pids.iter().any(|&p| !name_of(p).is_some_and(|n| is_prelauncher_exe(&n) || hex_store::prelaunch::is_crash_box(&n))),
+                _ if tracked => pre_runs || pids.iter().any(|&p| known_game(&[p], p, name_of(p).as_deref())),
                 _ => game_exe.is_some() && exe_alive || game_exe.is_none() && launch.is_active(&id),
             };
             let (fg, owner) = win::foreground(&app);
@@ -1995,6 +2022,14 @@ mod tests {
         assert!(matches!(p.step(at(t0, 800), Some((w, PreKind::Known)), false, false), PreStep::Lift(..)));
         assert_eq!(p.step(at(t0, 5000), None, false, false), PreStep::Drop);
         assert_eq!(c.step(at(t0, 6000), Fg::Ours, false), CoverStep::GiveUp("stopped"));
+    }
+
+    #[test]
+    fn a_window_vouches_only_for_the_game_itself() {
+        assert!(known_game(&[7, 8], 7, Some("Game.exe")) && known_game(&[7], 7, None));
+        // what is left or opens before it, and a program that is not the game's
+        assert!(!known_game(&[7], 7, Some("REDprelauncher.exe")) && !known_game(&[7], 7, Some("CrashReportClient.exe")));
+        assert!(!known_game(&[7], 9, Some("Game.exe")) && !known_game(&[], 7, Some("Game.exe")));
     }
 
     /// Cyberpunk 2077 / The Witcher 3: REDprelauncher.exe, then the game's window; and a big game window that is up already

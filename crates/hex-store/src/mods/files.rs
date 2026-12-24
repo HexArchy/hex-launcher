@@ -101,6 +101,8 @@ pub fn same(os: Os, a: &Path, b: &Path) -> bool {
 #[derive(Debug, Default)]
 pub struct Survey {
     pub anticheat: Option<&'static str>,
+    /// A limit was met: what is not here may still be there.
+    pub cut: bool,
     /// Folders that hold these files.
     pub smapi: Option<PathBuf>,
     pub ue4ss: Option<PathBuf>,
@@ -136,6 +138,7 @@ pub fn survey(root: &Path, stop: &dyn Fn() -> bool) -> Survey {
     while let Some((dir, depth)) = queue.pop_front() {
         read += 1;
         if read > DIRS || seen > FILES || Instant::now() > end || stop() {
+            out.cut = true;
             break;
         }
         for e in list(&dir) {

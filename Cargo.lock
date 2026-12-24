@@ -1859,6 +1859,7 @@ dependencies = [
  "hex-downloads",
  "hex-frames",
  "hex-mcp",
+ "hex-overlays",
  "hex-phone",
  "hex-platform",
  "hex-play",
@@ -1958,6 +1959,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hex-overlays"
+version = "0.4.9"
+dependencies = [
+ "hex-platform",
+ "hex-store",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hex-perf"
 version = "0.4.9"
 dependencies = [
@@ -2017,7 +2028,9 @@ version = "0.4.9"
 dependencies = [
  "hex-frames",
  "hex-platform",
+ "hex-store",
  "serde_json",
+ "windows",
 ]
 
 [[package]]

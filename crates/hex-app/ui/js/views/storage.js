@@ -8,6 +8,7 @@ import { fmtSize, fmtLast, neverKnown, originName, sourceApp } from '../util.js'
 import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyPage, emptyState } from '../parts/empty.js';
+import { keeper, same } from '../parts/kept.js';
 import { askUninstall } from '../parts/uninstallask.js';
 import { toast } from '../parts/toast.js';
 import { refresh, openLauncher, hasLauncherApp, loadComponents, removeComponent } from '../actions.js';
@@ -31,6 +32,7 @@ const STALE_AFTER = 180 * DAY, STALE_FROM = 10 * GB;
 const isStale = (g) => (g.sizeBytes || 0) >= STALE_FROM && !neverKnown(g) && (g.lastPlayed ? Date.now() / 1000 - g.lastPlayed > STALE_AFTER : g.playtimeSecs < 60);
 const playedText = (g) => (neverKnown(g) ? t('dsk.noDate') : g.lastPlayed ? t('dsk.played', { w: midSentence(fmtLast(g)) }) : fmtLast(g));
 const sizeText = (g) => (g.sizeBytes == null ? '' : (g.partial ? '> ' : '') + fmtSize(g.sizeBytes));
+const isTight = (d) => d.ready && d.free < d.total * 0.1;
 const short = (s, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 
 export function mountStorage(root) {
@@ -46,6 +48,8 @@ export function mountStorage(root) {
   for (const l of [driveList, gameList]) l.addEventListener('scroll', () => l.classList.toggle('scrolled', l.scrollTop > 2), { passive: true });
   const empty = emptyPage(root, body);
 
+  const kept = keeper();
+  let old = false;                        // what is shown is the answer of the last visit
   let data = null, failed = false, ticket = 0, timer = 0;
   let again = null;                       // { id, only }: where the user was before a game's page
   let only = null;                        // drive id: the list shows its games
@@ -53,6 +57,7 @@ export function mountStorage(root) {
   let cache = null;                       // how much the temporary files of Hex take
   let wantTemp = false;                   // the search asked for them
   let els = { drives: [], games: [] };
+  let driveKeys = [];                     // the ids behind els.drives
   let shown = [];                         // games of the list, as drawn
   const waiting = new Map();              // id -> { title, drive } handed to a launcher from this screen
 
@@ -66,19 +71,22 @@ export function mountStorage(root) {
   const driveOf = (g) => (data && data.drives.find((d) => d.id === g.drive)) || null;
   const busy = () => !!data && data.measure.state !== 'idle';
 
+  /** What of an answer is on the screen: the free space moves by a few bytes all the time, its text does not. */
+  const drawn = (o) => ({ ...o, measure: null, drives: o.drives.map((d) => ({ ...d, free: [fmtSize(d.free), isTight(d)] })) });
   async function load({ measure = false, animate = false } = {}) {
-    const my = ++ticket;
+    const my = ++ticket, asked = kept.mark();
     let next = null;
     try { next = await api.storageOverview(); } catch (e) { console.error(e); }
     if (my !== ticket || !visible()) return;
     failed = !next && !data;
-    if (next) {
-      data = next; noticeRemoved();
-      if (want) { const d = data.drives.find((x) => x.name === want); want = null; if (d) only = preset = d.id; }
-    }
-    render(animate);
+    const had = old, was = data;
+    if (next) { data = next; old = false; kept.put(asked, next); noticeRemoved(); takeWanted(); }
+    // the lists of the last visit stand already: only what differs is drawn, without an entrance
+    if (!had || !next || !same(drawn(next), drawn(was)) || busy()) render(animate && !had);
     if (next && measure && next.games.some((g) => g.pending)) api.storageMeasure(false).catch((e) => console.error(e));
   }
+  /** The drive asked for by name; one that is not known yet is looked for again in the fresh answer. */
+  function takeWanted() { const d = want && data.drives.find((x) => x.name === want); if (d) only = preset = d.id; if (d || !old) want = null; }
   // sizes come in one by one: one repaint for a burst of them
   const later = () => { if (!timer) timer = setTimeout(() => { timer = 0; if (visible()) load(); }, 500); };
 
@@ -147,7 +155,7 @@ export function mountStorage(root) {
   const bar = (parts) => h('span', { class: 'dsk-bar', 'aria-hidden': 'true' }, parts.map(([cls, v]) => h('i', { class: cls, style: `width:${Math.max(v > 0 ? 0.6 : 0, v * 100).toFixed(2)}%` })));
 
   function driveCard(d, i) {
-    const used = d.total - d.free, tight = d.ready && d.free < d.total * 0.1;
+    const used = d.total - d.free, tight = isTight(d);
     const name = [h('b', null, d.name === '/' ? t('dsk.system') : d.name), d.label && d.label !== d.name ? h('span', null, d.label) : null];
     const el = h('button', { class: 'dsk-drive ringable' + (only === d.id ? ' active' : ''), type: 'button', 'aria-pressed': String(only === d.id), onclick: () => pickDrive(d.id), onpointerenter: () => focus('drives', i, false) },
       h('span', { class: 'dsk-top' }, h('span', { class: 'dsk-name' }, name), h('span', { class: 'dsk-free' + (tight ? ' tight' : '') }, d.ready ? t('dsk.free', { s: fmtSize(d.free) }) : t(d.kind === 'network' ? 'dsk.noAnswer' : 'dsk.offline'))),
@@ -193,6 +201,7 @@ export function mountStorage(root) {
 
   function render(animate = false) {
     title.textContent = t('dsk.title');
+    const drive = zone === 'drives' ? driveKeys[at.drives] : null;
     const keepId = shown[at.games] && shown[at.games].id, top = gameList.scrollTop;
     if (!data) {
       empty.show(failed ? { title: t('dsk.fail'), acts: [{ label: t('cat.retry'), run: retry }] } : { title: t('store.loading'), wait: true });
@@ -205,6 +214,8 @@ export function mountStorage(root) {
     shown = data.games.filter((g) => !only || g.drive === only);
     renderTemp();
     els.drives = [...data.drives.map(driveCard), temp];
+    driveKeys = [...data.drives.map((d) => d.id), '#temp'];
+    if (drive && !fresh && driveKeys.includes(drive)) at.drives = driveKeys.indexOf(drive);
     els.games = shown.map(gameRow);
     const od = only && data.drives.find((d) => d.id === only);
     head.textContent = od ? t('dsk.gamesOn', { d: od.name === '/' ? t('dsk.system') : od.name }) : t('dsk.allGames');
@@ -222,10 +233,11 @@ export function mountStorage(root) {
     gameList.scrollTop = top;
     const k = keepId ? shown.findIndex((g) => g.id === keepId) : -1;
     if (k >= 0) at.games = k;
-    if (again && fresh) { at.games = Math.max(0, shown.findIndex((g) => g.id === again.id)); again = null; }
+    const spot = again ? shown.findIndex((g) => g.id === again.id) : -1;
+    if (again) { at.games = Math.max(0, spot); if (spot >= 0 || !old) again = null; }
     if (fresh) zone = wantTemp || !els.games.length ? 'drives' : 'games';
     if (fresh && wantTemp) { wantTemp = false; at.drives = els.drives.length - 1; }
-    paint(fresh && (at.games > 0 || zone === 'drives'));
+    paint((fresh || spot >= 0) && (at.games > 0 || zone === 'drives'));
     if (animate) enter([driveList, gameList.parentElement], 0);
   }
 
@@ -238,7 +250,7 @@ export function mountStorage(root) {
     if (nav && els[zone][at[zone]]) reveal(els[zone][at[zone]]);
     if (nav && zone === 'games' && at.games === els.games.length - 1) gameList.scrollTop = gameList.scrollHeight;   // the line below the last game
   }
-  function focus(z, i, nav = true) { if (!els[z].length) return false; zone = z; at[z] = i; paint(nav); return true; }
+  function focus(z, i, nav = true) { if (!els[z].length) return false; again = null; zone = z; at[z] = i; paint(nav); return true; }
   const move = (d) => focus(zone, Math.max(0, Math.min(els[zone].length - 1, at[zone] + d)));
 
   onStorageChanged((p) => {
@@ -254,10 +266,12 @@ export function mountStorage(root) {
       const on = visible();
       if (on && root.hidden) {
         root.hidden = false;
-        data = null; failed = false; only = null; els = { drives: [], games: [] }; at = { drives: 0, games: 0 }; shown = [];
+        data = kept.take(); old = !!data; if (old) data = { ...data, measure: { ...data.measure, state: 'idle' } };
+        failed = false; only = null; els = { drives: [], games: [] }; at = { drives: 0, games: 0 }; shown = [];
         again = takeOverlayAt();   // back from a game's page
         if (again && again.temp) { wantTemp = true; again = null; }
         if (again) only = again.only;
+        if (old) takeWanted();
         render();
         load({ measure: true, animate: true });
         loadCache(); loadComponents();

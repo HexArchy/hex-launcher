@@ -5,10 +5,12 @@ import { t } from '../i18n.js';
 import { openOsk, closeOsk } from './osk.js';
 import { state } from '../state.js';
 import { say } from './a11y.js';
+import { calmAfter } from './menu.js';
 
 let el = null, open = false, done = null;
 let input = null, items = [], f = 0;   // items: the field (or the text to read), then the buttons; f = the focused one
-let reading = false;
+let reading = false, choosing = false;
+let quiet = () => false;
 let sayLater = 0;
 let kindNow = 'text', emptyOk = false, quick = false, secretNow = false;
 
@@ -20,6 +22,8 @@ function openKeys(press = true) {
 export const isAskOpen = () => open;
 /** A text to read before saying yes, not a line to type. */
 export const isReviewOpen = () => open && reading;
+/** Only buttons: nothing to type, nothing to read. */
+export const isChoiceOpen = () => open && choosing;
 
 function paint() {
   items.forEach((e, i) => e.classList.toggle('focus', i === f));
@@ -33,7 +37,7 @@ function finish(value) {
   document.documentElement.classList.remove('ask-open');
   closeOsk();
   const cb = done; done = null;
-  if (document.activeElement === input) input.blur();
+  if (input && document.activeElement === input) input.blur();
   setTimeout(() => { if (!open) el.hidden = true; }, 180);
   cb && cb(value);
 }
@@ -42,6 +46,7 @@ const submit = () => { const v = secretNow ? input.value : input.value.trim(); f
 
 function prepare() {
   if (open) finish(null);
+  choosing = false;
   if (el) return;
   el = h('div', { class: 'ask', hidden: true, role: 'dialog' });
   el.addEventListener('pointerdown', (e) => { if (e.target === el) finish(null); });
@@ -68,6 +73,17 @@ export function askReview({ title, hint = '', text, buttons, backLabel = t('ask.
   const btns = [...buttons.map(([label, answer], i) => button(label, i ? '' : 'ask-ok', () => finish(answer))), button(backLabel, 'ghost', () => finish(null))];
   items = [input, ...btns];
   return show(title, h('div', { class: 'ask-box wide' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, h('div', { class: 'ask-btns' }, btns)), () => input.focus({ preventScroll: true }));
+}
+
+/** One sentence and what can be done about it. `buttons`: [label, answer], the best way first; the last one, Esc and B answer null. `byItself`, `pressedAt`: as in openMenu(). */
+export function askChoice({ title, buttons, backLabel = t('launch.close'), byItself = false, pressedAt = null }) {
+  prepare();
+  reading = false; choosing = true; input = null;
+  quiet = calmAfter(byItself, pressedAt);
+  items = [...buttons, [backLabel, null]].map(([label, answer], i) => button(label, i ? 'ghost' : 'ask-ok', () => { if (!quiet()) finish(answer); }));
+  // the mouse takes the mark along, as in a menu: never two white buttons
+  items.forEach((b, i) => b.addEventListener('pointerenter', () => { if (state.input === 'mouse') { f = i; paint(); } }));
+  return show(title, h('div', { class: 'ask-box' }, h('h2', null, title), h('div', { class: 'ask-btns' }, items)), () => {});
 }
 
 /** Scrolls the text to read; false at its end. */
@@ -121,10 +137,10 @@ export function askCommand(cmd) {
   else if (cmd === 'right' || cmd === 'down') { f = Math.min(items.length - 1, f + 1); }
   else if (cmd === 'accept') {
     if (f === 0 && reading) { f = 1; paint(); return true; }
-    if (f === 0) { if (state.input === 'pad') openKeys(); else input.focus(); return true; }
+    if (f === 0 && !choosing) { if (state.input === 'pad') openKeys(); else input.focus(); return true; }
     items[f].click(); return true;
   }
-  if (f !== 0 && document.activeElement === input) input.blur();
+  if (f !== 0 && input && document.activeElement === input) input.blur();
   paint();
   return true;
 }
