@@ -1,6 +1,6 @@
 # Languages
 
-Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, simplified Chinese and Japanese. Settings, Language: "same as the system" first, then every
+Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, simplified Chinese, Japanese and Korean. Settings, Language: "same as the system" first, then every
 language by its own name. The first start takes the language of the system; a system language Hex does not speak gives English.
 
 ## Where the texts are
@@ -57,6 +57,7 @@ which English a text was made, so a later change of the English shows up as open
 | Portuguese (Brazil) | você | biblioteca, loja, lista de desejos, troféus, controle, complemento, saves |
 | Chinese (simplified) | 你, never 您 | 游戏库, 商店, 愿望单, 奖杯, 手柄, 插件, 存档 |
 | Japanese | です / ます, buttons as nouns | ライブラリー, ストア, ウィッシュリスト, トロフィー, コントローラー, アドオン, セーブデータ |
+| Korean | 합니다 / 하세요, buttons as nouns | 라이브러리, 스토어, 찜 목록, 트로피, 컨트롤러, 애드온, 저장 데이터 |
 
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
 `node tools/legible.mjs --fit --langs=de --text=largest`. `--fit` compares every screen with the English one and names only what is new: cut texts,

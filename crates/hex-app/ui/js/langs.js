@@ -7,6 +7,7 @@ export const LANGS = [   // each by its own name, in the order of the list in Se
   { id: 'es', name: 'Español', locale: 'es-ES', steam: 'spanish', quotes: '«»' },
   { id: 'fr', name: 'Français', locale: 'fr-FR', steam: 'french', quotes: ['«\u00a0', '\u00a0»'] },
   { id: 'ja', name: '日本語', locale: 'ja-JP', steam: 'japanese', quotes: '「」' },
+  { id: 'ko', name: '한국어', locale: 'ko-KR', steam: 'koreana', quotes: '“”' },
   { id: 'pt-BR', name: 'Português (Brasil)', locale: 'pt-BR', steam: 'brazilian', quotes: '“”' },
   { id: 'ru', name: 'Русский', locale: 'ru-RU', steam: 'russian', quotes: '«»' },
   { id: 'zh-CN', name: '简体中文', locale: 'zh-CN', steam: 'schinese', quotes: '“”' },

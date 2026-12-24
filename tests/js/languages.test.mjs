@@ -48,7 +48,8 @@ test('on a Mac no text says "this PC"', async () => {
   const mac = await import(new URL('i18nmac.js', UI)), src = await tool.originals();
   for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i],
     ['zh-CN', /这台(电脑|PC)/],
-    ['ja', /この(PC|パソコン|コンピューター)/]]) {
+    ['ja', /この(PC|パソコン|コンピューター)/],
+    ['ko', /(^|[^가-힣])이 (PC|컴퓨터)/]]) {
     const own = await tool.language(id), dict = { ...own.ui, ...own.mac };
     mac.fixKeys(dict, own.macFix);
     for (const [k, v] of Object.entries(dict)) assert.ok(!wrong.test(v), `${id} ${k}: ${v}`);

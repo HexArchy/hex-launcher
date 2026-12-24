@@ -17,5 +17,6 @@ html:is([lang="zh-CN"], [lang="ja"], [lang="ko"]) :not(.st-qr-code, .wz-code, [d
 html:is([lang="zh-CN"], [lang="ja"]) { line-break: strict; }
 /* where the browser can, a Japanese line ends between two phrases */
 html[lang="ja"] :is(h1, h2, p, button, .st-l, .st-d) { word-break: auto-phrase; }
+html[lang="ko"] { text-autospace: no-autospace; }   /* "Hex는" is one word */
 /* Korean has spaces and breaks at them; a word longer than its line still breaks */
 html[lang="ko"], html[lang="ko"] .ph { word-break: keep-all; overflow-wrap: break-word; }

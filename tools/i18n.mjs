@@ -20,6 +20,7 @@ const SEEN = path.join(ROOT, 'tools', 'i18n-seen.txt');
 const NSIS = { de: ['German', 'GERMAN'], fr: ['French', 'FRENCH'], es: ['Spanish', 'SPANISH'], 'pt-BR': ['PortugueseBR', 'PORTUGUESEBR'],
   'zh-CN': ['SimpChinese', 'SIMPCHINESE'],
   ja: ['Japanese', 'JAPANESE'],
+  ko: ['Korean', 'KOREAN'],
 };
 
 const { LANGS } = await load(at('hex-app/ui/js/langs.js'));

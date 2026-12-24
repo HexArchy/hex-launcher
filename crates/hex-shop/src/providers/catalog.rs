@@ -48,6 +48,7 @@ pub fn wanted_language(lang: &str) -> i64 {
         Some(Lang::PtBr) => 22,
         Some(Lang::ZhCn) => 6,
         Some(Lang::Ja) => 10,
+        Some(Lang::Ko) => 4,
         _ => 8,
     }
 }
