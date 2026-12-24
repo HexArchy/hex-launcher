@@ -89,7 +89,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
         capabilities: [],
         // #linux&deck: Game Mode of a Steam Deck
-        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
+        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck') },
       };
     },
     // design-time: #reader = a screen reader runs, #voice = the system speaks instead of the page (window.__spoken)

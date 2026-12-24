@@ -140,6 +140,7 @@ pub const LOOKS: &[&str] = &[
     "theme",
     "accent",
     "vibration",
+    "uiSounds",
     "lightBar",
     "padConfirm",
     "padDeadZone",
@@ -395,6 +396,9 @@ mod tests {
         // games of another PC, and this one's for others
         "stream_view",
         "stream_start",
+        "cloud_start",
+        // a page of the system, behind which all its other settings are
+        "bluetooth_open",
         "stream_open",
         "stream_set_mac",
         "stream_reach",

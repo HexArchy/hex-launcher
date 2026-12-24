@@ -57,9 +57,32 @@ pub fn parts() -> Parts {
         lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         moonlight: Arc::new(MacMoonlight { home: home.clone() }),
+        cloud_play: Arc::new(MacCloudPlay(home.clone())),
+        bluetooth: Arc::new(MacBluetooth),
         steam: Arc::new(crate::steam_macos::MacSteam),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
         tray: Support::Full,
+    }
+}
+
+struct MacCloudPlay(PathBuf);
+
+impl crate::CloudPlay for MacCloudPlay {
+    /// Without shortcuts: they lie on the desktop, and macOS asks the user before a program looks there.
+    fn find(&self) -> Option<crate::geforcenow::CloudApp> {
+        let exe = crate::geforcenow::mac_apps(&self.0).into_iter().find(|p| p.is_dir())?;
+        Some(crate::geforcenow::CloudApp { exe, shortcuts: Vec::new() })
+    }
+    fn open(&self, app: &crate::geforcenow::CloudApp, _: Option<&crate::geforcenow::Shortcut>) -> Result<()> {
+        unix::run_detached("/usr/bin/open", &[OsStr::new("-a"), app.exe.as_os_str()])
+    }
+}
+
+struct MacBluetooth;
+
+impl crate::BluetoothPage for MacBluetooth {
+    fn open(&self) -> Result<()> {
+        unix::run_detached("/usr/bin/open", &[OsStr::new(crate::bluetooth::MACOS)])
     }
 }
 

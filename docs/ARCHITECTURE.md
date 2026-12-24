@@ -220,7 +220,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/; readAloud:boolean /*a voice of the system names what has the focus; default false*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
-  uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
+  uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; uiSounds:boolean; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
   idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/ }
 ```
@@ -1159,6 +1159,11 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 
 Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `full` (the disk of this PC), `failed`; about the password `askPassword`, `passwordChanged`, `passwordGone`, `lockWait`, `wrongPassword`, `weakPassword`, `notYet`. Events: `sync-changed` (no payload): a run started or ended; `sync-password` (once per start): the password is needed; `settings-changed` (`Settings`): a run brought settings of another PC.
 
+## Interface sounds
+
+`ui/js/sounds.js`, imported by `haptics.js` only while `uiSounds` is on: the same events the pad feels, plus keys, clicks and new notes. The tones are made with WebAudio. Silent while a game runs, without focus, in the tray and in the idle pictures; a step sooner than 170 ms
+after the last one makes no sound; the audio device is given back after 4 s. `node tools/sounds.mjs` renders them without playing and fails when one is too loud, too long or clicks.
+
 ## Playing from another PC
 
 Code: `hex-app/src/stream/` (`mod.rs` what is offered and the start, `wake.rs` Wake-on-LAN, `host.rs` single games on the host's list), `hex-platform/src/moonlight.rs` (`StreamClient`),
@@ -1172,11 +1177,15 @@ There is no streaming protocol and no pairing of our own: Moonlight does both.
 - **What the other PC has** comes from its sync file: `"pc": {"v": 1, "installed": [ids]}`, written only with `stream_tell` on. Ids only; an id that looks like a path is left out. `Store::listable_installed` decides what may be named outside of this PC (never a hidden game), for this list and for the host's; a further rule belongs there; another `v` is ignored; older versions of Hex skip the key.
 - **Waking**: Moonlight's port is tried first; a magic packet goes out only from a home-network address, to its broadcast address, every 10 s for two minutes at most, until the user stops it. The address is the one Moonlight learnt or the one typed (`stream.json`).
 - **Play time is counted once**, by the PC the game runs on when Hex is there; that reaches this one through sync. This PC counts only a game started by its own name on a host without Hex. Trophies, saves and the display mode of this PC are left alone in every case.
+- **GeForce NOW** (`stream/cloud.rs`, `hex-platform/src/geforcenow.rs`) is one more target when its app is installed. NVIDIA documents no way to start it at a game from outside, so Hex opens the shortcut the user made in that app (found by the game's
+  name) and otherwise the app only, and says which. No row for an installed game without a shortcut. Its catalogue is not known here: "will it run here" says "may have it". Nothing is followed and no time is counted.
 - **Single games on the host's list** start `hex-launcher.exe --big-screen --play=<id>`; only entries with Hex's own mark are changed or removed.
 
 | Command | Args | Returns |
 |---|---|---|
-| `stream_view` | none | `{client, pcs: {id, name, paired, hex, desktop, games, known, has, steam, wake, mac}[], sync, tell, others}` (`games`: offered by name, `has`: installed there, `known`: it says so) |
+| `stream_view` | none | `{client, pcs: {id, name, paired, hex, desktop, games, known, has, steam, wake, mac}[], sync, tell, others}` (`games`: offered by name, `has`: installed there, `known`: it says so); `cloud`: null without the GeForce NOW app, else `{games: ids with a shortcut, shortcuts: a new one would be found}` |
+| `cloud_start` | `id` | true: GeForce NOW starts at the game, through the user's shortcut; false: only the app opened; errors `noCloud`, `gone` |
+| `bluetooth_open` (`couch.rs`) | none | null; opens the system's Bluetooth page |
 | `stream_start` | `pc`, `how` = `game`, `hex`, `desktop`, `steam`, `id?` | null; errors `gone`, `noMoonlight`, `notPaired`, `failed` |
 | `stream_open` | none | null; opens Moonlight |
 | `stream_reach` | `pc` | `up`, `asleep` (can be woken) or `silent` |

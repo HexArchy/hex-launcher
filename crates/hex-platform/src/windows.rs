@@ -60,6 +60,8 @@ pub fn parts() -> Parts {
         system: Arc::new(WinSystem),
         streaming: Arc::new(streaming::WinStreaming),
         moonlight: Arc::new(moonlight::WinMoonlight),
+        cloud_play: Arc::new(WinCloudPlay),
+        bluetooth: Arc::new(WinBluetooth),
         audio: Arc::new(audio::WinAudio),
         power: Arc::new(power::WinPower),
         status: Arc::new(power::WinStatus),
@@ -79,15 +81,50 @@ pub fn parts() -> Parts {
     }
 }
 
+struct WinCloudPlay;
+
+impl crate::CloudPlay for WinCloudPlay {
+    fn find(&self) -> Option<crate::geforcenow::CloudApp> {
+        use crate::geforcenow::{shortcut_folders, shortcuts_in, windows_apps, CloudApp};
+        let f = crate::UserFolders::known(&folders::WinFolders);
+        let exe = windows_apps(&f).into_iter().find(|p| p.is_absolute() && p.is_file())?;
+        Some(CloudApp { exe, shortcuts: shortcuts_in(&shortcut_folders(&f)) })
+    }
+    fn open(&self, app: &crate::geforcenow::CloudApp, shortcut: Option<&crate::geforcenow::Shortcut>) -> Result<()> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        match shortcut {
+            Some(s) => shell_show(&s.file, SW_SHOWNORMAL),
+            None => WinLauncher.spawn(&app.exe, &[], None).map(|_| ()),
+        }
+    }
+    fn makes_shortcuts(&self) -> bool {
+        true
+    }
+}
+
+struct WinBluetooth;
+
+impl crate::BluetoothPage for WinBluetooth {
+    fn open(&self) -> Result<()> {
+        WinLauncher.open_uri(crate::bluetooth::WINDOWS)
+    }
+}
+
 /// Starts a program of the system the way Explorer does; needed for the ones that carry their own rights in the manifest.
 fn shell_open(exe: &Path) -> Result<()> {
+    shell_show(exe, windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE)
+}
+
+/// Opens a file as a double click does.
+fn shell_show(file: &Path, show: i32) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNOACTIVATE};
-    let file: Vec<u16> = exe.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    let path = file;
+    let file: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
     let none = std::ptr::null();
     // SAFETY: `file` is NUL-terminated and outlives the call; the other texts may be null.
-    let r = unsafe { ShellExecuteW(std::ptr::null_mut(), none, file.as_ptr(), none, none, SW_SHOWNOACTIVATE) };
-    (r as isize > 32).then_some(()).ok_or_else(|| PlatformError::Other(format!("{} did not start", exe.display())))
+    let r = unsafe { ShellExecuteW(std::ptr::null_mut(), none, file.as_ptr(), none, none, show) };
+    (r as isize > 32).then_some(()).ok_or_else(|| PlatformError::Other(format!("{} did not start", path.display())))
 }
 
 // ---- DPAPI ---------------------------------------------------------------------------------------------------------------------------

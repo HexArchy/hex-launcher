@@ -36,7 +36,7 @@ export function applyHash() {
   if (flag('gamerun') != null) { const g = homeGames()[1]; if (g) set({ running: { [g.id]: 'running' } }); }
   if (flag('system') != null) setTimeout(() => import('./parts/couch.js').then((m) => m.openCouch(flag('system'))), 900);   // over any screen
   if (flag('bug') != null) setTimeout(() => import('./actions.js').then((m) => m.reportBug(flag('bug'))), 900);   // &bug=<text>: what a bug report with this text would send
-  if (/&sm(two|steam)?(?=&|$)/.test(location.hash)) import('./stream.js').then((m) => m.loadStream());   // &sm: the other PC is known at once, for a game's menu
+  if (/&(?:sm(two|steam)?|gfn(gone)?)(?=&|$)/.test(location.hash)) import('./stream.js').then((m) => m.loadStream());   // &sm: the other PC is known at once, for a game's menu
   if (flag('smrun') != null) setTimeout(() => Promise.all([import('./stream.js'), import('./parts/streamplay.js')]).then(async ([s, p]) => {   // &smrun: play the game in focus from the first PC that offers it (mockstream.js)
     await s.loadStream(); const g = homeGames().find((x) => x.id === state.focusId) || homeGames()[0], o = s.offersOf(g)[0];
     if (o) p.playFrom(g, o.pc, o.how);

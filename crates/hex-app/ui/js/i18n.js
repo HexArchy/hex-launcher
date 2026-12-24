@@ -22,6 +22,7 @@ import * as stores from './i18nstores.js';
 import * as stream from './i18nstream.js';
 import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
+import * as cloudpad from './i18ncloudpad.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
 import { langInfo, langOfTag } from './langs.js';
@@ -1303,6 +1304,7 @@ Object.assign(ru, pcsaves.ru); Object.assign(en, pcsaves.en);
 Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
+Object.assign(ru, cloudpad.ru); Object.assign(en, cloudpad.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };

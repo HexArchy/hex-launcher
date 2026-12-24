@@ -265,7 +265,7 @@ export const own = {
     return { ...r, rescanOnStart: false };
   },
   get_stats: async (a) => { const s = await extras.get_stats(a); return { ...s, ...year.told(s.monthly.month) }; },
-  stream_view: async () => ({ client: false, pcs: [], sync: false, tell: false, others: false }),
+  stream_view: async () => ({ client: false, pcs: [], sync: false, tell: false, others: false, cloud: null }),
   stage_begin: async ({ id }) => {
     staged = id;
     // the launch screen waits for the window to reach full size; the page is already as big as it gets
@@ -377,7 +377,7 @@ export const HIDDEN = [
   'media_delete', 'media_send', 'media_trim', 'media_trim_info',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',
+  'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'cloud_start', 'bluetooth_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {

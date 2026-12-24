@@ -48,6 +48,8 @@ pub struct Features {
     pub steam_switch: bool,
     /// Big-screen mode when a controller is connected.
     pub pad_watch: bool,
+    /// The system has a page to pair a game pad that Hex can open.
+    pub bluetooth: bool,
     /// The system can show a dialog to choose a file or a folder (not in Steam Deck's Game Mode).
     pub dialogs: bool,
     /// Hex on the phone: a page for the home network.
@@ -74,6 +76,7 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
         accounts: usable(Capability::SecretStore),
         steam_switch: !p.steam().is_our_host(),
         pad_watch: p.gamepad().plugged().is_some(),
+        bluetooth: usable(Capability::BluetoothPage),
         dialogs: usable(Capability::Dialogs),
         phone: usable(Capability::Lan) && usable(Capability::SecretStore),
         windowed: !hex_platform::host::game_mode(),
@@ -116,6 +119,7 @@ mod tests {
                     && i.features.webview_repair
                     && i.features.steam_switch
                     && i.features.pad_watch
+                    && i.features.bluetooth
                     && i.features.tray
             );
         } else {

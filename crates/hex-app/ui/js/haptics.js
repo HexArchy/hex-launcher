@@ -13,6 +13,20 @@ const FALLBACK = {
 const GAP = { focus: 120, edge: 250, select: 60, back: 60 };   // ms: the same event again sooner is dropped
 const level = () => state.settings.vibration || 'soft';
 
+// The interface sounds follow the same events (sounds.js). Without them there is no file, no listener and nothing to ask.
+let voice = null, sounds = null;
+export const heard = () => !!voice;
+/** An event only for the ear. */
+export const sound = (name) => { if (voice) voice(name); };
+/** Follows the switch in Settings; true once a sound can be heard. */
+export async function syncSounds() {
+  if (!state.settings.uiSounds) { if (sounds) sounds.stop(); voice = null; return false; }
+  if (voice) return true;
+  try { sounds = await import('./sounds.js'); } catch (e) { console.error(e); return false; }
+  if (state.settings.uiSounds && !voice) voice = sounds.start();   // switched off again meanwhile
+  return !!voice;
+}
+
 let rustOk = true, retryAt = 0;
 const lastAt = {};
 let eventAt = -1;   // when the last launch / error was played
@@ -27,6 +41,7 @@ function fallback(name) {
 
 /** Plays a named pattern (see FALLBACK). `force` skips the "last input was the pad" check, for the Settings preview. */
 export function buzz(name, force = false) {
+  if (voice) { if (name === 'launch' || name === 'error') eventAt = performance.now(); voice(name); }
   if (level() === 'off' || document.hidden) return;
   if (!force && state.input !== 'pad') return;
   if (Object.keys(state.running || {}).length) return;
@@ -45,9 +60,9 @@ const MOVES = new Set(['left', 'right', 'up', 'down', 'pageLeft', 'pageRight', '
 const MARKS = ['focus', 'on', 'active', 'sel', 'selected'];
 const tokens = (s) => new Set((s || '').split(/\s+/).filter(Boolean));
 
-/** Runs one pad command and gives it its haptic: a tick when the focus moved, a bump at an edge, a click on accept. */
+/** Runs one command of the pad (with sounds on: of the keyboard too) and gives it its haptic: a tick when the focus moved, a bump at an edge, a click on accept. */
 export function padCommand(cmd, run) {
-  if (level() === 'off') return run(cmd);
+  if (level() === 'off' && !voice) return run(cmd);
   const t0 = performance.now(), screen = state.screen, overlay = state.overlay, ae = document.activeElement;
   const mo = new MutationObserver(() => {});
   mo.observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });

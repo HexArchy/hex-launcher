@@ -12,6 +12,7 @@
 //! tests run on any machine; only the parts that call the OS are behind `cfg`.
 
 pub mod autostart;
+pub mod bluetooth;
 pub mod caps;
 pub mod clientwin;
 #[cfg(target_os = "linux")]
@@ -38,6 +39,7 @@ pub mod files;
 pub mod folders;
 pub mod gamefiles;
 pub mod gamepad;
+pub mod geforcenow;
 pub mod hardware;
 pub mod host;
 pub mod kscreen;
@@ -93,6 +95,7 @@ pub mod xrandr;
 pub mod pictures;
 mod platform;
 
+pub use bluetooth::BluetoothPage;
 pub use caps::*;
 pub use clientwin::ClientWindows;
 pub use clouds::{CloudFolder, CloudFolders, CloudKind, FileState};
@@ -101,6 +104,7 @@ pub use desk::{Clipboard, Dialogs};
 pub use drives::{DriveInfo, DriveKind};
 pub use error::{Capability, PlatformError, Reason, Result};
 pub use folders::{CaptureFolders, KnownFolders, UserFolders};
+pub use geforcenow::CloudPlay;
 pub use hardware::{Gpu, Hardware};
 pub use host::{app_exe, host_command};
 pub use moonlight::StreamClient;

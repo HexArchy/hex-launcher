@@ -2,6 +2,7 @@
 // #sm Moonlight with one PC (it offers Hex and some games); #smtwo a second one that says nothing about its games; #smnone installed but paired with
 // nothing; #smsteam no Moonlight, but a synced PC with Steam games; #smsleep the PC sleeps and wakes after 4 s; #smlate it never does; #smsilent nobody
 // knows how to wake it; #smfail Moonlight is gone when the game starts; #smsync another PC shares the folder.
+// #gfn the GeForce NOW app is installed, with shortcuts to a few games; #gfngone it is gone when it should open.
 // The host program here: #novp none, #vpsun Sunshine, #vpon Hex is on its list, #vpgames two games too, #vpown its list is in another file, #vpfail, #vpdecline.
 const flag = (f) => new RegExp('[&#]' + f + '(?=&|$)').test(location.hash);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,6 +19,7 @@ export function makeStreamCommands({ games, emit }) {
   const view = {
     client, pcs: client ? (flag('smtwo') ? [main, second] : [main]) : flag('smsteam') ? [steam] : [],
     sync: flag('syncon') || flag('smsync') || flag('smsteam'), tell: false, others: flag('smsync') || flag('smsteam'),
+    cloud: flag('gfn') || flag('gfngone') ? { games: ids('ELDEN RING', 'Hades', 'Alan Wake 2'), shortcuts: true } : null,
   };
   const host = { found: !flag('novp'), name: flag('vpsun') ? 'Sunshine' : 'Vibepollo', installed: flag('vpon') || flag('vpgames'), games: flag('vpgames') ? ids('ELDEN RING', 'Cyberpunk 2077') : [], ownList: flag('vpown') };
   const change = async (patch) => {
@@ -41,6 +43,8 @@ export function makeStreamCommands({ games, emit }) {
       setTimeout(() => { emit('stage', { id, phase: 'back', reason: 'exit' }); emit('game-state', { id, state: 'stopped' }); }, 9000);
     },
     stream_open: async () => {},
+    cloud_start: async ({ id }) => { await sleep(100); if (flag('gfngone')) throw 'noCloud'; return view.cloud.games.includes(id); },
+    bluetooth_open: async () => {},
     stream_set_mac: async ({ pc, mac }) => {
       if (mac && !/^([0-9a-f]{2}[:.\- ]?){5}[0-9a-f]{2}$/i.test(mac.trim())) throw 'badMac';
       view.pcs = view.pcs.map((p) => (p.id === pc ? { ...p, mac: mac || null, wake: !!mac || p.wake } : p));

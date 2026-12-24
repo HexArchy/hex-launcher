@@ -58,6 +58,8 @@ pub fn parts() -> Parts {
         lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         moonlight: Arc::new(LinuxMoonlight { home: home.clone(), xdg_config: xdg_config.clone() }),
+        cloud_play: Arc::new(LinuxCloudPlay(home.clone())),
+        bluetooth: Arc::new(LinuxBluetooth),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)
             .iter()
@@ -74,6 +76,43 @@ pub fn parts() -> Parts {
 /// Is `program` on `PATH`?
 pub(crate) fn which(program: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(program)).find(|c| c.is_file()))
+}
+
+struct LinuxCloudPlay(PathBuf);
+
+impl crate::CloudPlay for LinuxCloudPlay {
+    fn find(&self) -> Option<crate::geforcenow::CloudApp> {
+        let exe = crate::geforcenow::linux_apps(&self.0).into_iter().find(|p| p.exists())?;
+        Some(crate::geforcenow::CloudApp { exe, shortcuts: Vec::new() })
+    }
+    fn open(&self, app: &crate::geforcenow::CloudApp, _: Option<&crate::geforcenow::Shortcut>) -> Result<()> {
+        unix::spawn_detached(&app.exe, &[], None).map(|_| ())
+    }
+}
+
+struct LinuxBluetooth;
+
+impl LinuxBluetooth {
+    fn page() -> Option<Vec<&'static str>> {
+        crate::bluetooth::linux_page(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(), |p| which(p).is_some())
+    }
+}
+
+impl crate::BluetoothPage for LinuxBluetooth {
+    fn support(&self) -> Support {
+        if crate::host::game_mode() {
+            Support::Unsupported(Reason::NotOnThisOs) // Steam's own menu has the page there
+        } else if Self::page().is_some() {
+            Support::Full
+        } else {
+            Support::Unsupported(Reason::MissingDependency)
+        }
+    }
+    fn open(&self) -> Result<()> {
+        let cmd = Self::page().ok_or(PlatformError::unsupported(Capability::BluetoothPage, Reason::MissingDependency))?;
+        let args: Vec<&OsStr> = cmd[1..].iter().map(OsStr::new).collect();
+        unix::run_detached(cmd[0], &args)
+    }
 }
 
 struct LinuxMoonlight {

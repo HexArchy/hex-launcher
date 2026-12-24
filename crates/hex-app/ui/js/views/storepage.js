@@ -14,6 +14,7 @@ import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
 import { toast } from '../parts/toast.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
+import { withCloud } from '../stream.js';
 import { createDetails, storeLang } from './details.js';
 import { reveal } from '../nav.js';
 import { unitPx } from '../scale.js';
@@ -131,7 +132,7 @@ export function mountStorePage(root) {
   // Will it run here: one sentence, the published requirements behind it. Nothing when the game is installed or was played here.
   function hwBlock() {
     if (!hw) return null;
-    const full = fitDetails(hw), text = h('b', null, fitText(hw));
+    const full = fitDetails(hw), text = h('b', null, withCloud(fitText(hw), hw));
     const row = full
       ? rowBtn('sreq', [h('span', { class: 'srow-l' }, text), h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' + (hwOpen ? ' open' : '') }, ico('chevron')))], () => { hwOpen = !hwOpen; build(f); if (hwOpen) showSection(); })
       : h('p', { class: 'sinfo' }, text);
