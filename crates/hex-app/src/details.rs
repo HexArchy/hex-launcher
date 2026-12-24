@@ -595,6 +595,7 @@ struct Facts {
     /// Several players and no way to play alone.
     online: bool,
     with: Option<With>,
+    good: crate::goodfor::GoodFor,
 }
 
 type GenreMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Facts>)>;
@@ -648,7 +649,7 @@ fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     } else {
         has(&[1, 20, 36, 47, 49]).then_some(With::Online)
     };
-    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]), with })
+    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]), with, good: crate::goodfor::read(data, lang) })
 }
 
 /// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
@@ -667,6 +668,14 @@ pub(crate) fn genres_by_id(app: &AppHandle, lang: &str) -> std::collections::BTr
         }
     }
     out
+}
+
+/// What the library filter "Good for" goes by, from the disk cache only. Games nothing is known about are absent.
+pub(crate) fn good_for_by_id(app: &AppHandle, lang: &str) -> std::collections::BTreeMap<String, crate::goodfor::GoodFor> {
+    let Some(dir) = cache_dir(app) else { return Default::default() };
+    let lang = safe_lang(lang);
+    let facts = |a: LibApp| cached_facts(&dir, a.appid, lang).map(|f| (a.id, f.good));
+    library_appids(app).into_iter().filter_map(facts).filter(|(_, g)| *g != Default::default()).collect()
 }
 
 /// Library games that can be played with others, as far as the disk cache tells, and whether that is the only way.
@@ -982,7 +991,8 @@ mod tests {
         ] {
             let body = json!({"9": {"success": true, "data": {"categories": cats}}});
             std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
-            assert_eq!(parse_facts(&d, 9, "english"), Some(Facts { genres: None, online, with }));
+            let f = parse_facts(&d, 9, "english").unwrap();
+            assert_eq!((f.genres, f.online, f.with), (None, online, with));
         }
         let _ = std::fs::remove_dir_all(&d);
     }

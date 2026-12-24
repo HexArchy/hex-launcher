@@ -6,7 +6,7 @@ use crate::details::{cache_dir, details_appid, html_to_paragraphs, proton_tier, 
 use crate::state::AppState;
 use hex_platform::drives::DriveKind;
 use hex_platform::{Hardware, Os};
-use hex_shop::fit::{self, Asks, Level, Machine, Part, Verdict};
+use hex_shop::fit::{self, anticheat, Asks, Level, Machine, Part, Verdict};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
@@ -33,6 +33,10 @@ pub struct Fit {
     pub tier: Option<String>,
     /// On a Steam Deck: 1 does not run, 2 playable, 3 verified.
     pub deck: Option<u8>,
+    /// With `via` "proton": the anti-cheat keeps the whole game or its online part from running here.
+    pub anti_cheat: Option<anticheat::Blocks>,
+    /// The day of the list that says so.
+    pub anti_cheat_at: Option<&'static str>,
     /// It will not run here ([`will_not_run`]).
     pub wont: bool,
     pub text: Text,
@@ -154,8 +158,17 @@ fn answer(app: &AppHandle, dir: &Path, appid: u32, body: &Value, hw: &Hardware, 
     if fit.via.is_some() && fit.deck.is_none() {
         fit.tier = proton_tier(dir, appid, network);
     }
+    judge_anti_cheat(&mut fit, appid, crate::details::now());
     fit.wont = will_not_run(&fit);
     Some(fit)
+}
+
+/// Says nothing about CrossOver: the list is about Linux.
+fn judge_anti_cheat(fit: &mut Fit, appid: u32, now: i64) {
+    if fit.via == Some("proton") {
+        fit.anti_cheat = anticheat::blocks(appid, fit.tier.as_deref(), fit.deck, now);
+        fit.anti_cheat_at = fit.anti_cheat.map(|_| anticheat::listed_at());
+    }
 }
 
 /// This computer next to the requirements of a game (a store key or a library id). `null`: nothing published, or the game is installed
@@ -282,6 +295,17 @@ mod tests {
         assert_eq!(check(&game(false), &machine(&small, Some(100))).unwrap().verdict.unwrap().parts, vec![Part::Memory]);
         let linux = check(&game(false), &machine(&hw(Os::Linux), Some(100))).unwrap();
         assert_eq!((linux.via, linux.verdict), (Some("proton"), None));
+    }
+
+    #[test]
+    fn anti_cheat_is_a_matter_of_linux() {
+        let on = |os| {
+            let mut f = Fit { tier: Some("gold".into()), ..check(&game(false), &machine(&hw(os), None)).unwrap() };
+            judge_anti_cheat(&mut f, 271590, 1_796_000_000); // Grand Theft Auto V, December 2026
+            (f.anti_cheat, f.anti_cheat_at.is_some(), will_not_run(&f))
+        };
+        assert_eq!(on(Os::Linux), (Some(anticheat::Blocks::Online), true, false), "it can still be installed and played alone");
+        assert_eq!((on(Os::Macos), on(Os::Windows)), ((None, false, false), (None, false, false)));
     }
 
     #[test]

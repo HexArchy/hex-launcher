@@ -345,7 +345,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       const min = ['OS: Windows 10', 'Processor: INTEL CORE I5-8400 or AMD RYZEN 3 3300X', 'Memory: 12 GB RAM', 'Graphics: NVIDIA GEFORCE GTX 1060 3 GB or AMD RADEON RX 580 4 GB', 'DirectX: Version 12', 'Storage: 60 GB available space'];
       const rec = ['OS: Windows 10/11', 'Processor: INTEL CORE I7-8700K or AMD RYZEN 5 3600X', 'Memory: 16 GB RAM', 'Graphics: NVIDIA GEFORCE GTX 1070 8 GB or AMD RADEON RX VEGA 56 8 GB', 'DirectX: Version 12', 'Storage: 60 GB available space'];
       const via = flag('crossover') ? 'crossover' : flag('proton') ? 'proton' : null;
-      return { verdict, strange: flag('oddgpu') ? ['graphics'] : [], newer: flag('newgpu') ? ['graphics'] : [], via, tier: via ? 'gold' : null, deck: flag('deck') ? 3 : null, wont: flag('lowram'), text: { min, rec } };
+      return { verdict, strange: flag('oddgpu') ? ['graphics'] : [], newer: flag('newgpu') ? ['graphics'] : [], via, tier: via ? 'gold' : null, deck: flag('deck') ? (flag('anticheat') ? 1 : 3) : null, antiCheat: flag('anticheatall') ? 'all' : flag('anticheat') ? 'online' : null, antiCheatAt: flag('anticheat') ? '2026-12-03' : null, wont: flag('lowram') || flag('anticheatall'), text: { min, rec } };
     },
     shop_get_settings: async () => shown(),
     shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase(), sources: { ...(s.sources || settings.sources) } }); delete settings.active; changed('home'); return shown(); },

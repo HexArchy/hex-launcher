@@ -56,6 +56,7 @@ export const state = {
   hours: {},           // game id -> hours for the main story, as far as they are cached
   hltbOn: false,       // the "time to beat" switch is on
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
+  goodFor: {},         // game id -> { pad, sofa, online, lang }, a missing one is unknown; read when a filter needs it (libfilter.js)
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
   homeRowsReady: false,// a Home row is on and has games: Home can open the list of rows
@@ -273,7 +274,7 @@ export const isColRow = (id) => id.startsWith('col:');
 export const isAddonRow = (id) => id.startsWith('addon:');
 
 export const smartById = (id) => state.smart.find((s) => s.id === id) || null;
-const ruleCtx = () => ({ genres: state.genres, hours: state.hours, now: Date.now() / 1000 });
+export const ruleCtx = () => ({ genres: state.genres, goodFor: state.goodFor, hours: state.hours, now: Date.now() / 1000 });
 /** Games of a smart collection (hidden ones never). */
 export function smartGames(id, list = liveAll()) { const s = smartById(id); return s ? list.filter(matcher(s.rules, ruleCtx())) : []; }
 /** The same as a Home row. */
@@ -344,7 +345,7 @@ export function recentlyPlayed(n = 8) {
 
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
 export const filtersActive = (f = state.libFilter) => !!f.smart || Object.keys(rulesOf(f)).length > 0;
-export const NO_FILTER = () => ({ genre: null, system: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null });
+export const NO_FILTER = () => ({ genre: null, goodFor: null, system: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null });
 /** The library list depends on genres or hours, which load after the games. */
 export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsData((smartById(f.smart) || {}).rules);
 
