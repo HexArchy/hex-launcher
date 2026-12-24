@@ -176,6 +176,7 @@ export const api = {
   shopWishlistImportSteam: () => call('shop_wishlist_import_steam'),
   shopGetSettings: () => call('shop_get_settings'),
   shopSetSettings: (settings) => call('shop_set_settings', { settings }),
+  redeemOpen: (source) => call('redeem_open', { source }),
   shopOpenExternal: (url) => call('shop_open_external', { url }),
   shopMarkSeen: () => call('shop_mark_seen'),
   shopWishlistTarget: (key, minor) => call('shop_wishlist_target', { key, minor }),

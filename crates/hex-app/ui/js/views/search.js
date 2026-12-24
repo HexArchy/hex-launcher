@@ -18,6 +18,8 @@ import { unitPx } from '../scale.js';
 import { reveal } from '../nav.js';
 import { unfinished } from '../ime.js';
 import { findSettings, learn } from '../settingsindex.js';
+import { holdsKey } from '../keyshape.js';
+import { redeemRow } from '../redeem.js';
 
 export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
@@ -56,10 +58,10 @@ export function mountSearch(root) {
 
 
   const QKEY = 'hex.searchRecent', QMAX = 6;
-  const loadQ = () => { try { const v = JSON.parse(localStorage.getItem(QKEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, QMAX) : []; } catch { return []; } };
+  const loadQ = () => { try { const v = JSON.parse(localStorage.getItem(QKEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && !holdsKey(x)).slice(0, QMAX) : []; } catch { return []; } };
   function rememberQ() {
     const q = input.value.trim();
-    if (q.length < 2) return;
+    if (q.length < 2 || holdsKey(q)) return;   // a game's key is kept nowhere
     const rest = loadQ().filter((x) => x.toLowerCase() !== q.toLowerCase());
     try { localStorage.setItem(QKEY, JSON.stringify([q, ...rest].slice(0, QMAX))); } catch { /* storage off: nothing to remember */ }
   }
@@ -77,6 +79,8 @@ export function mountSearch(root) {
   const flat = () => (noneBtn ? [{ kind: 'act' }] : [...(isOskOpen() ? [] : qList).map((q) => ({ kind: 'q', id: q })), ...libList.map((g) => ({ kind: 'lib', id: g.id })), ...setList.map((s) => ({ kind: 'set', id: setId(s), item: s })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))]);
   const qn = () => (isOskOpen() ? 0 : qList.length);   // the row is hidden under the on-screen keyboard
   const setId = (s) => s.page + '/' + s.key;
+  // a game's key stands last, below everything that was found
+  const settingsFor = (q) => [...findSettings(q), ...(isChild() ? [] : redeemRow(q, () => sets.lastElementChild))];
   const COLUMNS = [Infinity, COLS, 1, STORE_COLS];   // of the four sections
   const lens = () => [qn(), libList.length, setList.length, shopList.length];
   const start = (s) => lens().slice(0, s).reduce((a, b) => a + b, 0);
@@ -105,6 +109,7 @@ export function mountSearch(root) {
     sets.replaceChildren(...setList.map((s) => h('button', { class: 'st-row ringable s-set', type: 'button', tabindex: '-1', dataset: { id: setId(s) }, onclick: () => { rememberQ(); openSetting(s); } },
       h('span', { class: 'st-tx' }, h('span', { class: 'st-l' }, s.label), s.where ? h('span', { class: 'st-d' }, s.where) : null), h('span', { class: 'st-go' }, ico('chevron')))));
     sets.hidden = setHead.hidden = !setList.length;
+    setHead.textContent = t(setList.length && setList[0].run ? 'rk.head' : 'search.inSettings');
   }
   let told = '';
   function renderShop() {
@@ -117,14 +122,14 @@ export function mountSearch(root) {
     storeNote.textContent = shopState === 'loading' ? t('search.storeLoading') : t('search.storeNone');
     // nothing anywhere: one plain line
     const term2 = input.value.trim();
-    const none = !!term2 && !libList.length && !setList.length && !shopList.length && shopState !== 'loading';
+    const none = !!term2 && !(holdsKey(term2) && !isChild()) && !libList.length && !setList.length && !shopList.length && shopState !== 'loading';
     const shop = !isChild() && !state.offline;   // a child has no store, and without network it has no answer
     noneBtn = none && shop ? h('button', { class: 'play ringable s-none-btn', type: 'button', tabindex: '-1', onclick: openCatalog }, t('search.openCatalog')) : null;
     if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
     note.replaceChildren(...(none ? [h('b', { role: 'heading', 'aria-level': '2' }, t('search.none')), h('span', null, t(shop ? 'search.noneHint' : isChild() ? 'search.noneChild' : 'search.noneOffline')), noneBtn].filter(Boolean) : []));   // same look as the other empty states, plus the one way on
     if (none) storeNote.hidden = true, storeHead.hidden = true;
     // the focus stays in the field: a reader is told what Enter opens, or that there is nothing
-    const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : term2 && setList.length ? t('search.inSettings') + ': ' + setList[0].label : '';
+    const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : term2 && setList.length ? (setList[0].run ? '' : t('search.inSettings') + ': ') + setList[0].label : '';
     if (word !== told) { told = word; if (word) say(word); }
   }
 
@@ -144,12 +149,12 @@ export function mountSearch(root) {
     hint.hidden = !empty;
     libHead.textContent = t(empty ? 'search.recent' : 'search.inLibrary');
     shopList = [];
-    setList = findSettings(q);
+    setList = settingsFor(q);
     if (!learned && q.trim().length > 2) { learned = true; learn().then(() => { if (state.overlay === 'search') again(); }); }
     renderLib(); renderSets();
     const term = q.trim();
     ticket++;
-    if (term.length >= 2 && !isChild()) { shopState = 'loading'; askStore(term, ticket); } else shopState = 'idle';
+    if (term.length >= 2 && !isChild() && !holdsKey(term)) { shopState = 'loading'; askStore(term, ticket); } else shopState = 'idle';
     renderShop();
     fi = -1; paint(false);
   }
@@ -157,7 +162,7 @@ export function mountSearch(root) {
   /** The answer came: a setting may have joined or gone, the focus stays where it is. */
   function again() {
     const keep = fi >= 0 ? flat()[fi] : null;
-    setList = findSettings(input.value);
+    setList = settingsFor(input.value);
     renderSets(); renderShop();
     if (keep) fi = flat().findIndex((x) => x.kind === keep.kind && x.id === keep.id);
     paint(false);
@@ -201,6 +206,7 @@ export function mountSearch(root) {
   function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } const at = { q: input.value, id }; flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => pageFromOverlay(id, at)); }
   const openShop = (s) => openStorePage(s.key, s.title, s, { q: input.value, id: s.key });
   function openSetting(s) {
+    if (s.run) { s.run(); return; }
     const page = s.page !== 'root' ? s.page : s.key.startsWith('nav-') && s.key !== 'nav-home' ? s.key.slice(4) : null;   // a page opens itself, a row is shown on its page
     set({ overlay: 'settings', overlayAt: { page, key: page && s.page === 'root' ? null : s.key, from: { q: input.value, id: setId(s) } } });
   }

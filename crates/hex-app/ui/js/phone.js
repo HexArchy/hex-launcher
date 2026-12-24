@@ -17,6 +17,7 @@ import { isOskOpen, oskTarget, closeOsk } from './parts/osk.js';
 import { isPromptOpen } from './parts/prompt.js';
 import { isStageOpen } from './parts/stage.js';
 import { isUpdateOpen } from './parts/update.js';
+import { holdsKey } from './keyshape.js';
 
 const LOOK_MS = 150;
 const COMMANDS = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'accept', back: 'back' };
@@ -59,7 +60,7 @@ function field() {
   const title = isAskOpen() && document.querySelector('.ask h2');
   return {
     id: fieldId, label: (title && title.textContent) || el.getAttribute('aria-label') || el.placeholder || '',
-    value: el.type === 'password' ? '' : el.value.slice(0, 2000), max: el.maxLength > 0 ? el.maxLength : 0, lines: el.tagName === 'TEXTAREA',
+    value: el.type === 'password' || holdsKey(el.value) ? '' : el.value.slice(0, 2000), max: el.maxLength > 0 ? el.maxLength : 0, lines: el.tagName === 'TEXTAREA',
   };
 }
 
