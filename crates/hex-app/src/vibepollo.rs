@@ -669,7 +669,10 @@ fn pad_opens_big_screen(option_on: bool, game_active: bool, just_resumed: bool) 
 pub fn start_pad_watch(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        let Some(mut known) = connected_pads() else { return };
+        if connected_pads().is_none() {
+            return;
+        }
+        let mut known = None; // None: not watched, so the pads of the next look are no news
         let mut last = std::time::SystemTime::now();
         let mut quiet_until = last;
         loop {
@@ -680,13 +683,17 @@ pub fn start_pad_watch(app: &AppHandle) {
                 quiet_until = now_t + PAD_QUIET_AFTER_RESUME;
             }
             last = now_t;
-            let now = connected_pads().unwrap_or(known);
-            let added = now & !known;
-            known = now;
+            let on = app.state::<AppState>().store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
+            if !on {
+                known = None; // asking XInput for pads that are not there is the costly part
+                continue;
+            }
+            let Some(now) = connected_pads() else { continue };
+            let added = known.map_or(0, |k| now & !k);
+            known = Some(now);
             if added == 0 {
                 continue;
             }
-            let on = app.state::<AppState>().store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
             let game_active = app.state::<AppState>().launch.any_active();
             if pad_opens_big_screen(on, game_active, now_t < quiet_until) && !foreign_fullscreen() {
                 crate::diag::step("pad connected: big-screen mode");
