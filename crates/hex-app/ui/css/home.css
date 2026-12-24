@@ -168,7 +168,7 @@ html.kbd #home .peek { bottom: calc(112 * var(--u)); }
 html.kbd .page .peek { bottom: calc(112 * var(--u)); }
 html.kbd .storepage .peek { opacity: 0; }   /* it would lie under the hint bar */
 html.osk-open #home .peek { bottom: calc(22 * var(--u)); }
-/* a top zone (tabs, hero) holds the focus: the content pills stay neutral, one focus at a time */
+/* a top zone (tabs) holds the focus: the content pills stay neutral, one focus at a time */
 html.kbd.in-zone .cbtn.focus:not(:hover) { background: rgba(255, 255, 255, .14); color: inherit; transform: none; }
 html.kbd.in-zone .cbtn.ghost.focus:not(:hover) { background: rgba(255, 255, 255, .08); }
 html.kbd.in-zone .cbtn.focus:not(:hover) .cbtn-n { background: #fff; color: #0a0a0a; }

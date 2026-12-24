@@ -1,10 +1,10 @@
-// Store tab: hero, sub-tabs (wishlist, free, deals, catalogue) and tiles.
-// Focus moves between top bar, hero button and sub-tabs (zones, driven by input.js) and the content cells (driven here).
+// Store tab: sub-tabs (wishlist, free, deals, catalogue) and tiles.
+// Focus moves between top bar and sub-tabs (zones, driven by input.js) and the content cells (driven here).
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, settingsFrom, isChild, subscribe, backToOverlay } from '../state.js';
 import { t, steamLang } from '../i18n.js';
-import { createStoreCard, fillStoreFace, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
+import { createStoreCard, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
@@ -48,11 +48,6 @@ const sortDeals = (list) => [...list].filter((d) => realCut(d) >= dealsView.min)
       : realCut(b) - realCut(a) || priceRub(a.item) - priceRub(b.item));
 
 export function mountStore(root) {
-  const heroArt = h('span', { class: 'shero-art' });
-  const heroTitle = h('h2', { class: 'shero-t' });
-  const heroSub = h('div', { class: 'shero-s' });
-  const heroBtn = h('button', { class: 'play shero-btn ringable', type: 'button', onclick: () => heroAction && heroAction() });
-  const hero = h('div', { class: 'shero', id: 'store-hero', hidden: true }, heroArt, h('span', { class: 'shero-scrim' }), h('div', { class: 'shero-tx' }, heroTitle, heroSub, heroBtn));
   const subBtns = SUBS.map(([k, key]) => h('button', { class: 'stab', type: 'button', dataset: { k }, onclick: () => selectSub(k) }, t(key)));
   const stabLine = h('i', { class: 'stab-line', 'aria-hidden': 'true' });
   const tabs = h('nav', { class: 'stabs', id: 'store-tabs', 'aria-label': t('tab.store') }, subBtns, stabLine);
@@ -72,34 +67,52 @@ export function mountStore(root) {
   const head = h('div', { class: 'shead' }, tabs, note);
   const list = h('div', { class: 'sbody' });
   const scroll = h('div', { class: 'sscroll' }, list);
-  root.append(h('h1', { class: 'sr-only' }, t('tab.store')), hero, head, scroll);
+  root.append(h('h1', { class: 'sr-only' }, t('tab.store')), head, scroll);
 
-  let heroAction = null, heroItem = null;
   let cells = [];            // rows of { el, item?, activate, menu? }
   let fr = 0, fc = 0, focusKey = null, shownSig = '';
+  let moved = false;         // until someone moves, a view that fills up row by row keeps its focus at the very start
+  let left = null;           // the place on the front while a list is open over it: { id, fr, fc, top }
+  let landing = null;        // that place again, until its row is there
 
   const cur = () => (cells[fr] && cells[fr][fc]) || null;
+  const idOf = (c) => (c && (c.id || (c.item && c.item.key))) || null;
+
+  /** A list opened from the front; Back returns to the same tile. */
+  function openList(query) {
+    left = { id: idOf(cur()), fr, fc, top: scroll.scrollTop };
+    focusKey = null;
+    openGrid(query);
+  }
+  function closeList() {
+    const from = left && left.tab;   // opened from another section: Back goes there
+    landing = from ? null : left; left = null; focusKey = null;
+    backToFront();
+    if (from) selectSub(from);
+  }
 
   /** The last line of "Actions": where the prices come from. */
   const withRegion = (list) => (isChild() ? list : [...list, { label: t('store.region'), sep: list.length > 0, run: () => settingsFrom('region', 'region') }]);
   function itemMenu(item, ignorable = false, onWishlist = false) {
-    const rows = [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
+    const rows = onWishlist ? [] : [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;
     const steam = isSteamKey(item.key);
     if (item.freeNow && !owned) rows.push({ label: t('store.takeFree'), run: () => openExternal(item.freeNow.url) });
-    if (steam && (!owned || onWishlist)) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist); } });
+    if (steam && (!owned || onWishlist)) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist, { onback: () => { item.inWishlist = true; } }); } });
     if (onWishlist && !owned) {
-      rows.push({ label: item.target ? t('store.targetChange', { price: moneyText(item.target) }) : t('store.targetSet0'), run: () => openTargetMenu(item, cur() && cur().el) });
+      rows.push({ label: item.target ? t('store.targetNote', { price: moneyText(item.target) }) : t('store.targetSet0'), run: () => openTargetMenu(item, cur() && cur().el) });
     }
     const u = storeUrl(item.key);
     if (u) rows.push({ label: t('store.menu.web'), run: () => openExternal(u) });
     if (ignorable && steam && !owned) rows.push({ label: item.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: async () => { const on = !item.ignored; if (await ignoreItem(item.key, on)) { item.ignored = on; toast(t(on ? 'store.ignored' : 'store.unignored')); } } });
-    if (onWishlist) {
-      rows.push({ label: t('store.importLink'), run: importProfileLink });
-      if (state.store && state.store.steamSignedIn) rows.push({ label: t('store.importSteam'), run: () => importSteamWishlist() });
-    }
     return rows;
   }
+  /** The ways to fill the wishlist, the shortest first. */
+  const addWays = () => [
+    ...(state.store && state.store.steamSignedIn ? [{ label: t('store.importSteam'), run: () => importSteamWishlist() }] : []),
+    { label: t('store.importLink'), run: importProfileLink },
+    { label: t('store.addSearch'), run: () => set({ overlay: 'search' }) },
+  ];
   function itemCell(item, opts) {
     return { el: createStoreCard(item, opts), item, activate: () => openStorePage(item.key, item.title, item), menu: () => itemMenu(item, true) };
   }
@@ -154,18 +167,20 @@ export function mountStore(root) {
       const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
       list.append(e.el); cells.push(e.row);
     }
-    if (recent.length) {
-      const row = uniq(recent).map((it) => itemCell(it));
-      list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.recent')), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
-      cells.push(row);
-    }
     if (waiting) list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.topSellers')), h('div', { class: 'crow-items' }, skeletons(4))));
+    const genres = (f.genres || []).map((g) => ({ el: pill('cgenre', g.name), id: 'genre:' + g.id, activate: () => openList({ tags: [g.id] }) }));
+    const genreRow = () => {
+      if (!genres.length) return;
+      list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.genres')), h('div', { class: 'cgenres' }, genres.map((g) => g.el))));
+      cells.push(...chunk(genres, GENRE_COLS));
+    };
     for (const [title, items, patch] of sections) {
+      if (title === 'cat.new') genreRow();   // right below what sells best
       if (!items || !items.length) continue;
       const row = uniq(items).map(catCell);
       const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
       all.setAttribute('aria-label', t(title) + ': ' + t('cat.all'));
-      row.push({ el: all, activate: () => openGrid(patch) });
+      row.push({ el: all, id: 'all:' + title, activate: () => openList(patch) });
       list.append(h('section', { class: 'crow' }, h('h3', null, t(title)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }
@@ -176,11 +191,10 @@ export function mountStore(root) {
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.src.' + src)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }
-    const genres = (f.genres || []).map((g) => ({ el: pill('cgenre', g.name), activate: () => openGrid({ tags: [g.id] }) }));
-    if (genres.length) {
-      const wrap = h('div', { class: 'cgenres' }, genres.map((g) => g.el));
-      list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.genres')), wrap));
-      cells.push(...chunk(genres, GENRE_COLS));
+    if (recent.length) {
+      const row = uniq(recent).map((it) => itemCell(it));
+      list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.recent')), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
+      cells.push(row);
     }
   }
 
@@ -189,7 +203,9 @@ export function mountStore(root) {
   }
 
   function openSheet() {
-    openFilters(cat.mode === 'grid' ? cat.query : defaultQuery(), cat.meta, (q) => applyQuery(q));
+    // on the front "Show" opens the list even with nothing chosen
+    if (cat.mode === 'grid') openFilters(cat.query, cat.meta, applyQuery);
+    else openFilters(defaultQuery(), cat.meta, openList, { always: true });
     loadMeta().then((m) => m && updateFiltersMeta(m));
   }
 
@@ -229,7 +245,7 @@ export function mountStore(root) {
       const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => openGrid(cat.query) }]);
       list.append(e.el); cells.push(e.row);
     } else {
-      const e = emptyBlock(t('cat.empty'), t('cat.emptyHint'), n ? [{ label: t('cat.reset'), run: resetFilters }] : [{ label: t('cat.back'), run: backToFront }]);
+      const e = emptyBlock(t('cat.empty'), t('cat.emptyHint'), n ? [{ label: t('cat.reset'), run: resetFilters }] : [{ label: t('cat.back'), run: closeList }]);
       list.append(e.el); cells.push(e.row);
     }
   }
@@ -265,7 +281,7 @@ export function mountStore(root) {
       const row = fl.slice(0, 10).map((it) => ({ el: createStoreCard(it, { badge: it.score != null ? t('det.positive', { p: it.score }) : null }), item: it, activate: () => openStorePage(it.key, it.title, it), menu: () => itemMenu(it, true) }));
       const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
       all.setAttribute('aria-label', t('store.freeForever') + ': ' + t('cat.all'));
-      row.push({ el: all, activate: () => { selectSub('catalog'); openGrid({ freeToPlay: true }); } });
+      row.push({ el: all, id: 'all:free', activate: () => { selectSub('catalog'); left = { tab: 'free' }; openGrid({ freeToPlay: true }); } });
       list.append(h('h3', { class: 'sfh' }, t('store.freeForever')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));
       cells.push(row);
     }
@@ -275,7 +291,7 @@ export function mountStore(root) {
     const all = home.deals || [];
     if (!all.length) {
       const e = emptyBlock(t(home.offline ? 'cat.offline' : 'store.noDeals'), home.offline ? t('store.offlineHint') : null, [home.offline ? { label: t('cat.retry'), run: retry } : toCatalog]);
-      list.append(e.el); cells = [e.row]; renderSales(); return;
+      list.append(e.el); cells = [e.row]; return;
     }
     const sortBtn = pill('cbtn', t('cat.sortBy', { s: t('store.dsort.' + dealsView.sort) }), ico('chevron', 'down'));
     const minBtn = pill('cbtn', dealsView.min ? t('store.dmin', { n: dealsView.min }) : t('store.dminAny'), ico('chevron', 'down'));
@@ -300,7 +316,6 @@ export function mountStore(root) {
       list.append(...cs.map((c) => c.el));
       cells.push(...chunk(cs, STORE_COLS));
     }
-    renderSales();
   }
 
   function renderSales() {
@@ -339,7 +354,7 @@ export function mountStore(root) {
         forever = (page && page.items) || [];
       } catch (e) { console.error(e); }
       changed = true;
-    } else if ((tab === 'deals' || tab === 'wishlist') && !sales) {
+    } else if (tab === 'wishlist' && !sales) {
       try { sales = await api.shopSales(); } catch (e) { console.error(e); sales = []; }
       changed = true;
     }
@@ -350,37 +365,6 @@ export function mountStore(root) {
       } catch (e) { console.error(e); }
     }
     if (changed && state.storeTab === tab && state.screen === 'store') render();
-  }
-
-  function renderHero() {
-    const home = state.store;
-    const hr = home && home.hero;
-    hero.hidden = !hr || state.storeTab === 'catalog';
-    heroAction = null; heroItem = null;
-    if (!hr) return;
-    const free = hr.kind === 'freeGame';
-    const it = free ? hr.free : hr.item;
-    if (!it) { hero.hidden = true; return; }
-    const title = free ? freeTitle(it) : it.title;
-    heroItem = { key: it.key, title, hero: it.hero || it.image, image: it.image };
-    fillStoreFace(heroArt, [it.hero, it.image], title, { fit: false });
-    heroTitle.textContent = t({ targetHit: 'store.heroTarget', wishlistDrop: 'store.heroDrop', yearLow: 'store.heroLow' }[hr.kind] || 'store.heroFree', { title });
-    heroSub.replaceChildren();
-    if (free) {
-      const when = it.endsAt ? untilText(it.endsAt) : '';
-      heroSub.append(h('span', { class: 'sfwhen' }, [t('store.freeNow'), when].filter(Boolean).join(' · ')));
-      heroBtn.textContent = t('store.claimEpic');
-      heroAction = () => openExternal(it.url);
-    } else if (hr.kind === 'wishFree') {
-      const w = ((home.wishlist || []).find((x) => x.key === it.key) || {}).freeNow;
-      heroSub.append(h('span', { class: 'sfwhen' }, [t('store.why.wishlist'), t('store.freeNow'), w && w.endsAt ? untilText(w.endsAt) : ''].filter(Boolean).join(' · ')));
-      heroBtn.textContent = !w ? t('store.open') : /^epic:/.test(w.key) ? t('store.claimEpic') : t('store.takeFree');
-      heroAction = () => (w ? openExternal(w.url) : openStorePage(it.key, it.title, it));
-    } else {
-      heroSub.append(priceLine(it.priceNow || it.price));
-      heroBtn.textContent = t('store.open');
-      heroAction = () => openStorePage(it.key, it.title, it);
-    }
   }
 
   function renderBody() {
@@ -402,14 +386,14 @@ export function mountStore(root) {
         const e = emptyBlock(t('cat.offline'), t('store.offlineHint'), [{ label: t('cat.retry'), run: retry }]);
         list.append(e.el); cells = [e.row];
       } else if (!items.length) {
-        const byLink = { label: t('store.importLink'), run: importProfileLink }, byName = { label: t('store.addSearch'), run: () => set({ overlay: 'search' }) };
-        const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), home.steamSignedIn ? [{ label: t('store.importSteam'), run: () => importSteamWishlist() }] : [byLink, byName]);
+        const ways = addWays(), rest = () => ways.slice(1);
+        const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), home.steamSignedIn ? ways.slice(0, 1) : ways);
         if (home.steamSignedIn) {   // the other two ways wait behind the dots
           const dots = h('button', { class: 'more ringable', type: 'button', tabindex: '-1', 'aria-label': t('hint.actions'), 'aria-haspopup': 'menu' }, ico('dots'));
-          const more = () => openMenu(dots, [byLink, byName], { title: t('store.emptyWish') });
+          const more = () => openMenu(dots, rest(), { title: t('store.emptyWish') });
           e.row[0].el.after(dots);
-          e.row[0].menu = () => [byLink, byName];
-          e.row.push({ el: dots, activate: more, menu: () => [byLink, byName] });
+          e.row[0].menu = rest;
+          e.row.push({ el: dots, activate: more, menu: rest });
         }
         list.append(e.el); cells = [e.row]; renderSales();   // the empty space shows the coming sales
       } else {
@@ -420,7 +404,9 @@ export function mountStore(root) {
           list.append(h('div', { class: 'ctool' }, btn));
           cells.push([{ el: btn, activate: () => openMenu(btn, ['best', 'release'].map((s) => ({ label: t('store.wsort.' + s), check: wishOrder === s, run: () => { wishOrder = s; focusKey = null; shownSig = ''; render(); } }))) }]);
         }
-        const cs = (soon && wishOrder === 'release' ? byRelease(items) : items).map(wishCell);
+        const add = pill('scard call cadd', h('span', { class: 'call-in' }, t('store.addGames'), ico('chevron')));
+        const cs = [...(soon && wishOrder === 'release' ? byRelease(items) : items).map(wishCell),
+          { el: add, id: 'add', activate: () => openMenu(add, addWays()), menu: addWays }];
         list.append(...cs.map((c) => c.el));
         cells.push(...chunk(cs, STORE_COLS));
       }
@@ -433,7 +419,7 @@ export function mountStore(root) {
     list.querySelectorAll('.crow-items').forEach((rowEl) => dragScroll(rowEl, { onEnd: () => focusInView(rowEl) }));
     // hover focuses, click activates, right click opens the menu
     cells.forEach((row, r) => row.forEach((c, i) => {
-      c.el.addEventListener('pointerenter', () => { if (fr !== r || fc !== i) { fr = r; fc = i; paint(false); } });
+      c.el.addEventListener('pointerenter', () => { if (fr !== r || fc !== i) { fr = r; fc = i; moved = true; paint(false); } });
       c.el.addEventListener('click', () => { fr = r; fc = i; c.activate && c.activate(); });
       c.el.addEventListener('contextmenu', (e) => {
         const m = c.menu && c.menu();
@@ -443,11 +429,27 @@ export function mountStore(root) {
       });
     }));
     let found = false;
-    if (focusKey) cells.forEach((row, r) => row.forEach((c, i) => { if (!found && c.item && c.item.key === focusKey) { fr = r; fc = i; found = true; } }));
+    const sig = viewSig(), nothing = cells.some((r) => r.nothing);
+    // a game may stand in several rows: the one at the old place comes first
+    const find = (id) => {
+      if (idOf(cur()) === id) return true;
+      const r = cells.findIndex((row) => row.some((c) => idOf(c) === id));
+      if (r >= 0) { fr = r; fc = cells[r].findIndex((c) => idOf(c) === id); }
+      return r >= 0;
+    };
+    if (sig !== shownSig) moved = !!focusKey;
+    if (landing && tab === 'catalog' && cat.mode === 'front') {
+      ({ fr, fc } = landing);
+      found = !landing.id || find(landing.id);
+      if (!found && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.min(fc, cells[fr].length - 1); }   // as near as it gets while the rows arrive
+      if (found) moved = true;
+      return;
+    }
+    if (tab === 'catalog' && cat.mode === 'front' && !moved && !nothing) { fr = fc = 0; return; }
+    if (focusKey) found = find(focusKey);
     if (!found) {
-      const sig = viewSig();
       if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place
-      else if (cells.some((r) => r.nothing)) { fr = cells.findIndex((r) => r.nothing); fc = 0; }   // an empty page: its button
+      else if (nothing) { fr = cells.findIndex((r) => r.nothing); fc = 0; }   // an empty page: its button
       else { fr = (tab === 'deals' || tab === 'wishlist') && !(cells[0] && cells[0][0] && cells[0][0].item) && cells[1] && cells[1][0] && cells[1][0].item ? 1 : 0; fc = 0; }   // open on the first game, not on the sorting
     }
   }
@@ -460,15 +462,15 @@ export function mountStore(root) {
     if (r < 0) return;
     const left = rowEl.getBoundingClientRect().left - 2;
     const c = cells[r].findIndex((x) => x.el.getBoundingClientRect().left >= left);
-    fr = r; fc = Math.max(0, c); paint(false);
+    fr = r; fc = Math.max(0, c); moved = true; paint(false);
   }
 
   function paint(scrollIt) {
     cells.forEach((row, r) => row.forEach((c, i) => c.el.classList.toggle('focus', r === fr && i === fc)));
     const c = cur();
-    focusKey = c && c.item ? c.item.key : null;
+    focusKey = idOf(c);
     if (c && scrollIt) reveal(c.el);
-    setBackdrop((c && c.item) || heroItem);
+    setBackdrop((c && c.item) || (cells.flat().find((x) => x.item) || {}).item);   // on a button: the first game of the view
     subBtns.forEach((b) => { const on = b.dataset.k === state.storeTab; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'true' : 'false'); });
     moveStabLine();
   }
@@ -478,11 +480,14 @@ export function mountStore(root) {
 
   function render(animate = false) {
     const at = viewSig() === shownSig ? scroll.scrollTop : 0;
-    renderHero();
     renderBody();
-    paint(false);
     const sig = viewSig();
-    if (at && sig === shownSig) { scroll.scrollTop = at; if (state.input !== 'mouse') paint(true); }   // the same view with more in it: the list stays where it is
+    // the same view with more in it stays where it is, the front comes back where one left it, another view starts at its top
+    const top = landing ? landing.top : sig === shownSig ? at : 0;
+    const landed = !!landing && moved;   // its row may stand scrolled sideways
+    if (landed) landing = null;
+    if (scroll.scrollTop !== top) scroll.scrollTop = top;
+    paint((top > 0 || landed) && state.input !== 'mouse');
     if (animate || sig !== shownSig) enter([...list.children].slice(0, 12), 0);
     shownSig = sig;
   }
@@ -493,6 +498,8 @@ export function mountStore(root) {
     if (k === state.storeTab) return;
     places[state.storeTab] = focusKey;
     coming = places[k];
+    landing = null;
+    if (left && left.tab) left = null;   // the way back is the section one chose
     set({ storeTab: k });
     if (k === 'catalog') loadFront();
     loadAux();
@@ -502,8 +509,8 @@ export function mountStore(root) {
     if (!cells.length) return;
     r = Math.max(0, Math.min(cells.length - 1, r));
     c = Math.max(0, Math.min(cells[r].length - 1, c));
-    fr = r; fc = c;
-    paint(true);
+    moved = true; landing = null;
+    if (r !== fr || c !== fc) { fr = r; fc = c; paint(true); }
     // read the next page before the user reaches the end
     if (state.storeTab === 'catalog' && cat.mode === 'grid' && cat.hasMore && !cat.loading && r >= cells.length - 2) loadMore();
   }
@@ -553,10 +560,10 @@ export function mountStore(root) {
         case 'accept': { const c = cur(); c && c.activate && c.activate(); return true; }
         case 'menu': { const c = cur(); const m = withRegion((c && c.menu && c.menu()) || []); if (m.length) openMenu(c ? c.el : null, m); return true; }
         case 'back':
-          if (state.storeTab === 'catalog' && cat.mode === 'grid') { focusKey = null; backToFront(); return true; }
+          if (state.storeTab === 'catalog' && cat.mode === 'grid') { closeList(); return true; }
           if (!backToOverlay()) set({ screen: 'home' });
           return true;
-        case 'filters': if (state.storeTab !== 'catalog' || cat.mode !== 'grid') return false; openSheet(); return true;   // the front has no filters
+        case 'filters': if (state.storeTab !== 'catalog') return false; openSheet(); return true;
         default: return false;
       }
     },
