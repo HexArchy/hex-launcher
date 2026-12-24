@@ -3,6 +3,7 @@
 //! `cargo run --release -p hex-store --example bench_core -- <scratch dir> [games] [reps]`, or
 //! `-- <scratch dir> squares` for the first composition of the square tiles, or
 //! `-- <scratch dir> emulated [games] [emulated] [reps]` for a library with a large collection of old games.
+//! `-- <scratch dir> arrive [games] [steam games]` for the first art pass over an empty folder, at the pace of the real one: what it writes and sends.
 //! Prints the median (min-max) of each step in ms, and checksums of the results: two builds must print the same ones.
 
 use hex_core::{HeroArt, LauncherInfo, LibrarySource, ScannedGame, Session, Source};
@@ -264,12 +265,74 @@ fn emulated(base: &Path, n: usize, emu: usize, reps: usize) {
     bench("copy_ids()", reps, || st.copy_ids());
 }
 
+/// Every picture of every app, 50 ms after it was asked for.
+struct AllThere(Vec<u8>, Vec<u8>);
+impl Fetcher for AllThere {
+    fn get(&self, _: &str, _: u32, file: &str) -> Result<Vec<u8>, FetchError> {
+        std::thread::sleep(Duration::from_millis(50));
+        Ok(if file.contains("hero") { self.0.clone() } else { self.1.clone() })
+    }
+}
+
+/// The first art pass: how often `library.json` is written and the page told, and how much that is.
+fn arrive(base: &Path, n: usize, steam: usize) {
+    let data = base.join("arrive");
+    let _ = std::fs::remove_dir_all(&data);
+    let ok = |source, games| ScanReport { source, info: LauncherInfo { installed: true, exe: None }, result: Ok(games) };
+    let games = |s: Source, r: std::ops::Range<usize>| r.map(|i| ScannedGame::new(s, format!("{}", 1000 + i), title(i), true)).collect();
+    let mut st = Store::open(Paths::new(&data)).unwrap();
+    st.apply_scan(vec![ok(Source::Steam, games(Source::Steam, 0..steam)), ok(Source::Epic, games(Source::Epic, steam..n))]).unwrap();
+    let store = Arc::new(Mutex::new(st));
+    let (sends, sent, first) = (AtomicU32::new(0), Mutex::new(0usize), Mutex::new(None));
+    let t = Instant::now();
+    let on_change = || {
+        sends.fetch_add(1, Ordering::Relaxed);
+        *sent.lock().unwrap() += serde_json::to_vec(&store.lock().unwrap().library()).unwrap().len();
+        first.lock().unwrap().get_or_insert(t.elapsed());
+    };
+    let (writes, over) = (Mutex::new((0u32, 0u64)), std::sync::atomic::AtomicBool::new(false));
+    let file = data.join("library.json");
+    let look = || std::fs::metadata(&file).ok().map(|m| (m.modified().unwrap(), m.len()));
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut seen = look();
+            while !over.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(10));
+                if let Some(now) = look().filter(|n| Some(*n) != seen) {
+                    let mut w = writes.lock().unwrap();
+                    *w = (w.0 + 1, w.1 + now.1);
+                    seen = Some(now);
+                }
+            }
+        });
+        let f = AllThere(jpeg(3840, 1240), jpeg(1200, 1800));
+        hex_store::steamart::run_pass(&store, None, Arc::new(f), &Default::default(), &on_change);
+        std::thread::sleep(Duration::from_millis(50));
+        over.store(true, Ordering::Relaxed);
+    });
+    let (w, mb) = (*writes.lock().unwrap(), |b: u64| b as f64 / 1e6);
+    let (first, sent) = (first.lock().unwrap().unwrap(), *sent.lock().unwrap() as u64);
+    println!(
+        "{n} games, {steam} of Steam, {:.0} s: {} writes, {:.1} MB; {} sends, {:.1} MB; the first after {:.1} s",
+        t.elapsed().as_secs_f64(),
+        w.0,
+        mb(w.1),
+        sends.load(Ordering::Relaxed),
+        mb(sent),
+        first.as_secs_f64()
+    );
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let base = PathBuf::from(a.get(1).expect("scratch dir"));
     if a.get(2).is_some_and(|v| v == "emulated") {
         let num = |i: usize, or| a.get(i).and_then(|v| v.parse().ok()).unwrap_or(or);
         return emulated(&base, num(3, 3000), num(4, 10_000), num(5, 7));
+    }
+    if a.get(2).is_some_and(|v| v == "arrive") {
+        let num = |i: usize, or| a.get(i).and_then(|v| v.parse().ok()).unwrap_or(or);
+        return arrive(&base, num(3, 250), num(4, 175));
     }
     if a.get(2).is_some_and(|v| v == "squares") {
         return first_squares(&base);
@@ -321,7 +384,7 @@ fn main() {
     let on_change = || {
         passes.fetch_add(1, Ordering::Relaxed);
     };
-    let opts = hex_store::steamart::Options { workers: 4, delay: Duration::ZERO };
+    let opts = hex_store::steamart::Options { workers: 4, delay: Duration::ZERO, ..Default::default() };
     bench("steam art pass, all cached", r.min(3), || hex_store::steamart::run_pass(&store, Some(steam.clone()), Arc::new(NoNet), &opts, &on_change));
     println!("  library sends per pass  {}", passes.swap(0, Ordering::Relaxed) / r.min(3) as u32);
     let sq = hex_store::squareart::Options { network: false, ..Default::default() };
