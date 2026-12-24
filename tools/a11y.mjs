@@ -41,7 +41,7 @@ const MAX_ROWS = +arg('rows', 40);
 function inPage() {
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const LAYERS = ['.goodnight', '.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown:not(.behind)', '.upd-full.shown', '.fsheet.shown', '#menu:not([hidden])', '.tr', '.mv:not([hidden])', '.pview:not([hidden])'];
+  const LAYERS = ['.goodnight', '.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown:not(.behind)', '.upd-full.shown', '#menu:not([hidden])', '.fsheet.shown', '.tr', '.mv:not([hidden])', '.pview:not([hidden])'];
   const top = () => {
     for (const s of LAYERS) { const e = [...document.querySelectorAll(s)].find((x) => seen(x)); if (e) return e; }
     const o = document.getElementById('app')?.dataset.overlay;
