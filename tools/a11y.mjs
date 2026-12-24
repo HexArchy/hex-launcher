@@ -65,7 +65,7 @@ function inPage() {
       const own = ae && ae !== document.body && ae.id !== 'app' ? ae : null;
       const ref = own && own.getAttribute('aria-activedescendant'), f = ref ? document.getElementById(ref) : own;
       const mark = marks[0] || null, inTop = f && t && (t.contains(f) || own && t.contains(own));
-      const zone = f && f.closest('#topbar, #lib-head, #store-tabs, #store-hero');
+      const zone = f && f.closest('#topbar, #lib-head, #store-tabs');
       const row = f && f.matches('button'), sw = row && f.querySelector('.sw'), ck = row && f.querySelector('.st-ck'), check = f && f.getAttribute('aria-checked');
       const wrong = [];
       if (sw && !sw.hidden && seen(sw) && String(sw.classList.contains('on')) !== check) wrong.push(`the switch shows ${sw.classList.contains('on')} and says ${check}`);

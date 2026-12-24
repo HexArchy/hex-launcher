@@ -1,10 +1,10 @@
-// Store tab: hero, sub-tabs (wishlist, free, deals, catalogue) and tiles.
-// Focus moves between top bar, hero button and sub-tabs (zones, driven by input.js) and the content cells (driven here).
+// Store tab: sub-tabs (wishlist, free, deals, catalogue) and tiles.
+// Focus moves between top bar and sub-tabs (zones, driven by input.js) and the content cells (driven here).
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, subscribe, backToOverlay } from '../state.js';
 import { t, steamLang } from '../i18n.js';
-import { createStoreCard, fillStoreFace, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
+import { createStoreCard, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
@@ -48,11 +48,6 @@ const sortDeals = (list) => [...list].filter((d) => realCut(d) >= dealsView.min)
       : realCut(b) - realCut(a) || priceRub(a.item) - priceRub(b.item));
 
 export function mountStore(root) {
-  const heroArt = h('span', { class: 'shero-art' });
-  const heroTitle = h('h2', { class: 'shero-t' });
-  const heroSub = h('div', { class: 'shero-s' });
-  const heroBtn = h('button', { class: 'play shero-btn ringable', type: 'button', onclick: () => heroAction && heroAction() });
-  const hero = h('div', { class: 'shero', id: 'store-hero', hidden: true }, heroArt, h('span', { class: 'shero-scrim' }), h('div', { class: 'shero-tx' }, heroTitle, heroSub, heroBtn));
   const subBtns = SUBS.map(([k, key]) => h('button', { class: 'stab', type: 'button', dataset: { k }, onclick: () => selectSub(k) }, t(key)));
   const stabLine = h('i', { class: 'stab-line', 'aria-hidden': 'true' });
   const tabs = h('nav', { class: 'stabs', id: 'store-tabs', 'aria-label': t('tab.store') }, subBtns, stabLine);
@@ -72,9 +67,8 @@ export function mountStore(root) {
   const head = h('div', { class: 'shead' }, tabs, note);
   const list = h('div', { class: 'sbody' });
   const scroll = h('div', { class: 'sscroll' }, list);
-  root.append(h('h1', { class: 'sr-only' }, t('tab.store')), hero, head, scroll);
+  root.append(h('h1', { class: 'sr-only' }, t('tab.store')), head, scroll);
 
-  let heroAction = null, heroItem = null;
   let cells = [];            // rows of { el, item?, activate, menu? }
   let fr = 0, fc = 0, focusKey = null, shownSig = '';
 
@@ -350,37 +344,6 @@ export function mountStore(root) {
     if (changed && state.storeTab === tab && state.screen === 'store') render();
   }
 
-  function renderHero() {
-    const home = state.store;
-    const hr = home && home.hero;
-    hero.hidden = !hr || state.storeTab === 'catalog';
-    heroAction = null; heroItem = null;
-    if (!hr) return;
-    const free = hr.kind === 'freeGame';
-    const it = free ? hr.free : hr.item;
-    if (!it) { hero.hidden = true; return; }
-    const title = free ? freeTitle(it) : it.title;
-    heroItem = { key: it.key, title, hero: it.hero || it.image, image: it.image };
-    fillStoreFace(heroArt, [it.hero, it.image], title, { fit: false });
-    heroTitle.textContent = t({ targetHit: 'store.heroTarget', wishlistDrop: 'store.heroDrop', yearLow: 'store.heroLow' }[hr.kind] || 'store.heroFree', { title });
-    heroSub.replaceChildren();
-    if (free) {
-      const when = it.endsAt ? untilText(it.endsAt) : '';
-      heroSub.append(h('span', { class: 'sfwhen' }, [t('store.freeNow'), when].filter(Boolean).join(' · ')));
-      heroBtn.textContent = t('store.claimEpic');
-      heroAction = () => openExternal(it.url);
-    } else if (hr.kind === 'wishFree') {
-      const w = ((home.wishlist || []).find((x) => x.key === it.key) || {}).freeNow;
-      heroSub.append(h('span', { class: 'sfwhen' }, [t('store.why.wishlist'), t('store.freeNow'), w && w.endsAt ? untilText(w.endsAt) : ''].filter(Boolean).join(' · ')));
-      heroBtn.textContent = !w ? t('store.open') : /^epic:/.test(w.key) ? t('store.claimEpic') : t('store.takeFree');
-      heroAction = () => (w ? openExternal(w.url) : openStorePage(it.key, it.title, it));
-    } else {
-      heroSub.append(priceLine(it.priceNow || it.price));
-      heroBtn.textContent = t('store.open');
-      heroAction = () => openStorePage(it.key, it.title, it);
-    }
-  }
-
   function renderBody() {
     const home = state.store;
     const tab = state.storeTab;
@@ -466,7 +429,7 @@ export function mountStore(root) {
     const c = cur();
     focusKey = c && c.item ? c.item.key : null;
     if (c && scrollIt) reveal(c.el);
-    setBackdrop((c && c.item) || heroItem);
+    setBackdrop((c && c.item) || (cells.flat().find((x) => x.item) || {}).item);   // on a button: the first game of the view
     subBtns.forEach((b) => { const on = b.dataset.k === state.storeTab; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'true' : 'false'); });
     moveStabLine();
   }
@@ -476,7 +439,6 @@ export function mountStore(root) {
 
   function render(animate = false) {
     const at = viewSig() === shownSig ? scroll.scrollTop : 0;
-    renderHero();
     renderBody();
     paint(false);
     const sig = viewSig();
