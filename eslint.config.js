@@ -37,7 +37,7 @@ export default [
   },
   {
     // classic scripts loaded before the app (guard.js) and the sandboxed addon frame
-    files: ["crates/hex-app/ui/js/guard.js", "crates/hex-app/ui/addon-runtime/frame.js"],
+    files: ["crates/hex-app/ui/js/guard.js", "crates/hex-app/ui/js/head.js", "crates/hex-app/ui/addon-runtime/frame.js"],
     languageOptions: { sourceType: "script", globals: { ...globals.browser } },
     rules: common,
   },

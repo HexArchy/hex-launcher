@@ -298,6 +298,21 @@ the first backdrop stands still 283 instead of 1375 ms after Home. Library with 
 * Whoever loads a full-window picture ahead uses `fullSrc()`: another width, height or `crossorigin` is another picture to the browser, read and decoded again.
 * Behind the Library the picture changes after 400 ms of rest, by a fade of 300 ms. Under it and under overlays it does not rotate.
 
+### The start: first questions, first picture, one fade (December 2026)
+
+`node tools/perf-ui.mjs start --games=3000 --ipc=30 --delay=60` (30 ms for a question to the backend, 60 ms for a backdrop), CPU / 4, builds in turns, median of 15 (min-max):
+
+| what | before | now |
+|---|---|---|
+| ready, ms | 511 (463-577) | 449 (424-516) |
+| first Home, ms | 671 (607-802) | 607 (575-688) |
+| nothing moves any more, ms | 1436 (1371-1522) | 804 (769-890) |
+
+* `js/head.js` (classic, before the styles) asks the first five questions and for the backdrop of last time (`hex.hero0`) while the modules load; `ask()` in `api.js` takes each answer once. `update_view` is not among them: its answer is given once, and a locked profile must not use it up. With a backend that answers at once (`--ipc=0`) it brings nothing.
+* The first screen has one fade of 140 ms (`.screen.first`), nothing slides; between screens the tiles still come one after the other.
+* The scan and the genres come after the first picture (the scan about 1 s later; at once with an empty library; the genres at once on macOS or when a collection on Home needs them).
+* `library-changed` is parsed once for all listeners.
+
 ## At rest
 
 Hex in the tray and nothing going on. `pulse.rs` holds the two ways to wait: `nap(seen, away)` keeps a loop's own pace while Hex is looked at and rounds the
