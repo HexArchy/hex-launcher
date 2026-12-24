@@ -70,7 +70,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
 
   const switchRow = (p) => ({ key: 'switch', kind: 'action', label: t('prof.switch'), desc: t('pin.switchHint'), run: () => switchTo(p, 'switch') });
   const switchTo = (p, key) => switchProfile(p, (go) => confirm(rl.el(key), t('prof.switchAsk', { name: profileName(p) }), t('prof.switchDo'), go));
-  const deleteRow = (p) => ({ key: 'delete', kind: 'action', label: t('prof.delete'), run: () => confirm(rl.el('delete'), t('prof.deleteAsk', { name: profileName(p) }), t('prof.deleteDo'), async () => {
+  const deleteRow = (p) => ({ key: 'delete', kind: 'action', danger: true, label: t('prof.delete'), run: () => confirm(rl.el('delete'), t('prof.deleteAsk', { name: profileName(p) }), t('prof.deleteDo'), async () => {
     try {
       const own = !isKid(p.id) && fam().pins.includes(p.id);
       const l = own ? await askPin({ title: t('pin.enter', { name: profileName(p) }), run: (pin) => api.profileDelete(p.id, pin) }) : await asParent(() => api.profileDelete(p.id, null));
@@ -116,7 +116,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
 
   function kidRows(p) {
     const f = fam(), k = f.children[p.id], r = k && k.rules, now = Date.now() / 1000;
-    if (!k) return [switchRow(p), { key: 'rules', kind: 'action', chev: true, label: t('fam.rules'), desc: t('fam.rulesHint'), run: async () => { try { if (await becomeParent()) { rerender(); rl.focusKey('games'); } } catch (e) { failed(e); } } }, { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') }];
+    if (!k) return [switchRow(p), { key: 'rules', kind: 'action', locked: true, label: t('fam.rules'), desc: t('fam.rulesHint'), run: async () => { try { if (await becomeParent()) { rerender(); rl.focusKey('games'); } } catch (e) { failed(e); } } }, { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') }];
     const n = gamesCount(r);
     return [
       switchRow(p),
@@ -177,7 +177,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
           const facts = [p.active && t('prof.current'), isKid(p.id) && t('fam.d.child'), !isKid(p.id) && f.pins.includes(p.id) && t('fam.d.pin')].filter(Boolean).join('  ·  ');
           rows.push({ key: 'pf-' + p.id, kind: 'nav', label: profileName(p), desc: facts, run: () => (isChild() && !p.active ? switchTo(p, 'pf-' + p.id) : openPage(p.id)) });
         }
-        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', label: t('prof.add'), run: addMenu });
+        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', chev: true, label: t('prof.add'), run: addMenu });
         return rows;
       },
       profile: () => { const p = at(); return !p ? [] : p.active ? ownRows(p) : isKid(p.id) ? kidRows(p) : plainRows(p); },

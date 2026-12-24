@@ -316,10 +316,10 @@ export function mountSettings(root) {
       rows.push({ key: 'steam-key', kind: 'action', chev: true, lead: 'steam', desc: state.steamKeySet ? t('wz.f.keySet') : t('wz.f.keyHint'), value: state.steamKeySet ? t('set.x.keySet') : t('set.x.keyNone'),
         run: () => (state.steamKeySet ? openMenu(rl.el('steam-key'), [{ label: t('wz.f.keyChange'), run: askSteamKey }, { label: t('set.x.keyClear'), run: clearSteamKey }, { label: t('wz.f.keyHow'), run: openSteamKeyHelp }], { title: t('wz.f.key') }) : askSteamKey()) });
       if (!state.steamKeySet) rows.push({ key: 'steam-key-how', kind: 'action', label: t('wz.f.keyHow'), run: openSteamKeyHelp });
-      if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', label: t('set.f.xboxOut'), run: () => confirm(rl.el('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
+      if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', danger: true, label: t('set.f.xboxOut'), run: () => confirm(rl.el('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
       rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });
       if (c.linked) rows.push({ key: 'linked', kind: 'info', quiet: true, label: t('set.f.linked', { n: c.linked }) });
-      if (c.enabled) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => openFriends('settings', { page: 'friends', key: 'open' }) });
+      if (c.enabled) rows.push({ key: 'open', kind: 'nav', label: t('set.f.open'), run: () => openFriends('settings', { page: 'friends', key: 'open' }) });
       return rows;
     },
 
@@ -453,8 +453,8 @@ export function mountSettings(root) {
       if (!n.items.length) return [...tell, ...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }];
       seen(n.items);
       return [
-        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'action', chev: true }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
-        { key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) },
+        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
+        { key: 'clear', kind: 'action', danger: true, label: t('set.n.clear'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) },
         { key: 'h-tell', kind: 'head', label: t('set.title') },
         ...tell,
       ];
@@ -470,7 +470,7 @@ export function mountSettings(root) {
         ...(data.saves && !parts.has('saves') ? [{ key: 'saves', kind: 'toggle', desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
         ...partRow('data', 'saves', t('set.d.saves')),
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
-        { key: 'nav-setup', kind: 'action', desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
+        { key: 'nav-setup', kind: 'nav', desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
         { key: 'cache', kind: 'action', chev: true, desc: t('set.d.clearHint'), value: c ? sizeText(c.storeBytes + c.artBytes) : '', run: cacheMenu },
         ...partRow('data', 'cache', t('set.d.cacheSize')),
         { key: 'bug', kind: 'action', chev: true, desc: t('bug.rowHint'), value: data.busy === 'diag' ? t('set.d.working') : '',
@@ -509,7 +509,7 @@ export function mountSettings(root) {
         rows.push({ key: 'copy', kind: 'action', chev: true, label: t('set.mcp.copy'), desc: t('set.mcp.copyHint'), run: () => mcpCopyMenu(m) });
         rows.push({ key: 'log', kind: 'nav', label: t('set.mcp.log'), desc: t('set.mcp.logHint'), run: () => open('mcplog') });
         if (m.trusted.length) rows.push({ key: 'forget', kind: 'action', label: t('set.mcp.forget'), desc: t('set.mcp.trusted', { names: m.trusted.join(', ') }), run: () => mcpSet({ forget: true }) });
-        rows.push({ key: 'revoke', kind: 'action', label: t('set.mcp.revoke'), desc: t('set.mcp.revokeHint'), run: () => confirm(rl.el('revoke'), t('set.mcp.revokeAsk'), t('set.mcp.revokeDo'), () => mcpSet({ revoke: true })) });
+        rows.push({ key: 'revoke', kind: 'action', danger: true, label: t('set.mcp.revoke'), desc: t('set.mcp.revokeHint'), run: () => confirm(rl.el('revoke'), t('set.mcp.revokeAsk'), t('set.mcp.revokeDo'), () => mcpSet({ revoke: true })) });
       }
       rows.push({ key: 'note', kind: 'info', quiet: true, label: t('set.mcp.note', { v: m.protocol }) });
       return rows;
@@ -519,7 +519,7 @@ export function mountSettings(root) {
       const rows = [];
       if (!data.mcpLog.length) rows.push({ key: 'none', kind: 'info', label: t('set.mcp.logEmpty') });
       data.mcpLog.forEach((e, i) => rows.push({ key: 'e-' + i, kind: 'info', label: t('mcp.t.' + e.tool) === 'mcp.t.' + e.tool ? e.tool : t('mcp.t.' + e.tool), desc: noteAge({ at: e.at }) + ' · ' + e.client + (e.note ? ' · ' + e.note : ''), value: e.tool.startsWith('mcp_') || e.tool === 'revoke' ? '' : t('mcp.o.' + e.outcome) }));
-      if (data.mcpLog.length) rows.push({ key: 'clear', kind: 'action', label: t('set.mcp.logClear'), run: () => confirm(rl.el('clear'), t('set.mcp.logClearAsk'), t('set.mcp.logClear'), async () => { try { await api.mcpAuditClear(); data.mcpLog = []; } catch (e) { console.error(e); } render(); }) });
+      if (data.mcpLog.length) rows.push({ key: 'clear', kind: 'action', danger: true, label: t('set.mcp.logClear'), run: () => confirm(rl.el('clear'), t('set.mcp.logClearAsk'), t('set.mcp.logClear'), async () => { try { await api.mcpAuditClear(); data.mcpLog = []; } catch (e) { console.error(e); } render(); }) });
       return rows;
     },
   };

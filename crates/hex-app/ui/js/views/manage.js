@@ -142,8 +142,8 @@ export function mountManage(root) {
     const head = (key, label) => rows.push({ key: 'h-' + key, kind: 'head', label });
     if (!g.addon) {
       head('game', t('cg.sec'));
-      rows.push({ key: 'look', kind: 'action', chev: true, label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } });
-      rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }),
+      rows.push({ key: 'look', kind: 'nav', label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } });
+      rows.push({ key: 'copies', kind: 'nav', ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }),
         run: () => { resume = 'copies'; openCopies(!g.copies); } });
       if (g.source === 'custom') rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
     }
@@ -156,7 +156,7 @@ export function mountManage(root) {
     const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
     if (screen) {
       launchHead();
-      rows.push({ key: 'disp', kind: 'action', chev: true, label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
+      rows.push({ key: 'disp', kind: 'nav', label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
     }
     if (g.source === 'steam' && steamList().length) {
       launchHead();
@@ -175,20 +175,20 @@ export function mountManage(root) {
     if ((g.source !== 'thirdparty' && !g.system) || folder) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
     if (folder) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
     if (g.source !== 'thirdparty' && !g.system) {
-      rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
+      rows.push({ key: 'saves', kind: 'nav', label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }
-    if (mods) rows.push({ key: 'mods', kind: 'action', chev: true, label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
+    if (mods) rows.push({ key: 'mods', kind: 'nav', label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
     if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (info ? info.canUninstall || isHexItch(g) : canUninstall(g)) {
       const setup = !!info && !!info.ownUninstaller;
       head('remove', t('mg.remove'));
-      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : setup ? t('mg.uninstallSetup') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) });
+      rows.push({ key: 'uninstall', kind: 'action', danger: true, label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : setup ? t('mg.uninstallSetup') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) });
     }
     if (g.source === 'custom') {
       head('remove', t('mg.remove'));
-      rows.push({ key: 'cremove', kind: 'action', label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) });
+      rows.push({ key: 'cremove', kind: 'action', danger: true, label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) });
     }
     return rows;
   }

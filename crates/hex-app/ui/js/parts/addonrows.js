@@ -49,7 +49,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
     { key: 'h-about', kind: 'head', label: t('addon.h.about') },
     ...(loc(a.whatsNew) && !up ? [{ key: 'new', kind: 'item', label: t('adu.new'), desc: loc(a.whatsNew) }] : []),
     { key: 'more', kind: 'nav', label: t('adu.more'), desc: t('adu.moreHint'), run: () => show('addonmore') },
-    { key: 'remove', kind: 'action', label: t('addon.remove'), desc: t('addon.removeHint'), run: () => confirmRemove(a) },
+    { key: 'remove', kind: 'action', danger: true, label: t('addon.remove'), desc: t('addon.removeHint'), run: () => confirmRemove(a) },
   ];
 
   function openDetail(id, focus) {
@@ -290,7 +290,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
         if (oneLost) return lostRows(t('adu.newLost'), () => openEntry(oneId));
         if (!one) return [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
         const rows = [card(one, one.picture)];
-        rows.push(one.installed ? { key: 'go', kind: 'action', label: t('adu.openIt'), run: () => openHere(one.id) } : { key: 'go', kind: 'action', label: t('adu.install'), desc: t('adu.installHint'), run: () => installEntry(one) });
+        rows.push(one.installed ? { key: 'go', kind: 'nav', label: t('adu.openIt'), run: () => openHere(one.id) } : { key: 'go', kind: 'action', label: t('adu.install'), desc: t('adu.installHint'), run: () => installEntry(one) });
         if (one.permissions.length) rows.push({ key: 'h-perms', kind: 'head', label: t('adu.needs') }, ...one.permissions.map(permText));
         rows.push({ key: 'h-about', kind: 'head', label: t('addon.h.about') });
         if (loc(one.whatsNew)) rows.push({ key: 'new', kind: 'item', label: t('adu.new'), desc: loc(one.whatsNew) });

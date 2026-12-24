@@ -68,7 +68,7 @@ export function mountArtEdit(root) {
       rows.push({ key: f, kind: 'action', chev: true, thumb: p ? imgUrl(p, 420) : 'none', shape: f, label: t('ed.' + f), desc: t('ed.d.' + f),
         value: working === f ? t('ed.working') : isEdited(g, f) ? t('ed.changed') : '', run: () => pictureMenu(g, f) });
     }
-    if (g.source === 'custom' || g.source === 'hydra') rows.push({ key: 'set', kind: 'action', chev: true, label: t('ed.set'), desc: t('ed.setHint'), run: () => { resume = 'set'; openArtPick(g.id); } });
+    if (g.source === 'custom' || g.source === 'hydra') rows.push({ key: 'set', kind: 'nav', label: t('ed.set'), desc: t('ed.setHint'), run: () => { resume = 'set'; openArtPick(g.id); } });
     if ((g.edited || []).length > 1) {
       rows.push({ key: 'all', kind: 'action', label: t('ed.all'), desc: t('ed.allHint'),
         run: () => openMenu(rl.el('all'), [{ label: t('ed.allYes'), run: () => resetEdit(g.id) }, { label: t('ed.allNo'), run: () => {} }], { title: t('ed.allAsk') }) });

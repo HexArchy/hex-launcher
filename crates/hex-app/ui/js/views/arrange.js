@@ -82,7 +82,7 @@ export function mountArrange(root) {
     const pins = pinnedGames();
     return [
       { key: 'h-pins', kind: 'head', label: t('set.h.pins') },
-      ...(pins.length ? pins.map((g) => mark({ key: 'pin-' + g.id, kind: 'action', lead: g.source, label: g.title, desc: originName(g), run: done(() => pinMenu(g)) }))
+      ...(pins.length ? pins.map((g) => mark({ key: 'pin-' + g.id, kind: 'action', chev: true, lead: g.source, label: g.title, desc: originName(g), run: done(() => pinMenu(g)) }))
         : [{ key: 'nopins', kind: 'info', quiet: true, label: t('set.h.noPins') }]),
       { key: 'h-rows', kind: 'head', label: t('set.h.rows') },
       ...rowRows(mark, done),

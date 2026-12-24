@@ -102,17 +102,17 @@ export function createDevPages({ rl, show, current, rerender, details }) {
         return rows;
       },
       addonlog() {
-        if (!lines.length) return [{ key: 'none', kind: 'action', label: t('addon.dev.logEmpty'), desc: t('addon.dev.logEmptyHint') }];
+        if (!lines.length) return [{ key: 'none', kind: 'item', label: t('addon.dev.logEmpty'), desc: t('addon.dev.logEmptyHint') }];
         const at = (ms) => clockText(new Date(ms), { second: '2-digit' });
         // rows without an action: they take the focus so that a long log scrolls with the keys and the gamepad
-        const rows = lines.map((l) => ({ key: 'l-' + l.seq, kind: 'action', label: l.text, desc: at(l.at) + ' · ' + t('addon.dev.lv.' + l.level) + (l.source === 'hex' ? ' · Hex' : '') }));
+        const rows = lines.map((l) => ({ key: 'l-' + l.seq, kind: 'item', label: l.text, desc: at(l.at) + ' · ' + t('addon.dev.lv.' + l.level) + (l.source === 'hex' ? ' · Hex' : '') }));
         rows.push({ key: 'clear', kind: 'action', label: t('addon.dev.logClear'), run: async () => { try { await api.addonsDevLogClear(cur); lines = []; rerender(); } catch (e) { fail(e); } } });
         return rows;
       },
       addoncheck() {
         if (!report) return [{ key: 'wait', kind: 'info', label: t('addon.dev.checking') }];
         const rows = [{ key: 'sum', kind: 'info', label: !report.ok ? t('addon.dev.checkBad') : report.problems.length ? t('addon.dev.checkWarn') : t('addon.dev.checkOk') }];
-        report.problems.forEach((p, i) => rows.push({ key: 'p-' + i, kind: 'action', label: p.message, desc: [p.file + (p.field ? ' → ' + p.field : ''), p.hint].filter(Boolean).join('  ·  '), value: t(p.level === 'error' ? 'addon.dev.lv.error' : 'addon.dev.lv.warn') }));
+        report.problems.forEach((p, i) => rows.push({ key: 'p-' + i, kind: 'item', label: p.message, desc: [p.file + (p.field ? ' → ' + p.field : ''), p.hint].filter(Boolean).join('  ·  '), value: t(p.level === 'error' ? 'addon.dev.lv.error' : 'addon.dev.lv.warn') }));
         rows.push({ key: 'again', kind: 'action', label: t('addon.dev.checkAgain'), run: () => openCheck(cur) });
         return rows;
       },

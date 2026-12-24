@@ -26,7 +26,7 @@ export function mountDownloads(root) {
     if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, run: () => a.run(rl.el(key)) } : r; }
     // finished: the game is there, its page is the next step
     const g = d.state === 'done' && gameById(d.id);
-    if (g) return { ...r, chev: true, run: () => pageFromOverlay(g.id, d.id) };
+    if (g) return { ...r, kind: 'nav', run: () => pageFromOverlay(g.id, d.id) };
     if (!d.actions.length) return r;
     if (isBusy(d) && d.bytesTotal) r.bar = Math.min(1, (d.bytesDone || 0) / d.bytesTotal);
     return { ...r, chev: true, run: () => downloadMenu(d, rl.el(key)) };
