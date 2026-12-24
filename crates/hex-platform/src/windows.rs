@@ -16,11 +16,13 @@ pub mod display;
 pub mod elevation;
 pub mod folders;
 pub mod gamepad;
+pub mod handheld;
 mod hardware;
 pub mod lan;
 pub mod moonlight;
 mod padbattery;
 pub mod padread;
+mod pictures;
 pub mod pointer;
 pub mod power;
 pub mod procs;
@@ -65,6 +67,8 @@ pub fn parts() -> Parts {
         clouds: Arc::new(folders::WinClouds),
         dialogs: Arc::new(desk::WinDialogs),
         clipboard: Arc::new(desk::WinClipboard),
+        trash: Arc::new(pictures::RecycleBin),
+        hdr_pictures: Arc::new(pictures::Wic),
         steam: Arc::new(steam::WinSteam),
         windows: Arc::new(clientwin::WinClientWindows),
         pads: Arc::new(padread::WinPads),
@@ -377,6 +381,32 @@ impl SystemInfo for WinSystem {
             .open_subkey_with_flags(r"Software\Microsoft\Accessibility", KEY_READ)
             .and_then(|k| k.get_value::<u32, _>("TextScaleFactor"))
             .map_or(100, |v| v.clamp(100, 225))
+    }
+    fn tray_ready(&self) -> bool {
+        !handheld::full_screen_experience()
+    }
+    fn tray_hidden(&self) -> bool {
+        handheld::full_screen_experience()
+    }
+    fn panel_mm(&self) -> Option<u32> {
+        handheld::panel_mm()
+    }
+    fn drives_key(&self) -> u64 {
+        crate::drives::win::key()
+    }
+
+    /// The flag every reader sets, except Narrator, which leaves a note in its own key.
+    fn screen_reader(&self) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETSCREENREADER};
+        use winreg::{enums::*, RegKey};
+        let mut on: i32 = 0;
+        // SAFETY: SPI_GETSCREENREADER writes one BOOL to the pointer, which lives through the call.
+        let known = unsafe { SystemParametersInfoW(SPI_GETSCREENREADER, 0, std::ptr::from_mut(&mut on).cast(), 0) } != 0;
+        known && on != 0
+            || RegKey::predef(HKEY_CURRENT_USER)
+                .open_subkey_with_flags(r"Software\Microsoft\Narrator\NoRoam", KEY_READ)
+                .and_then(|k| k.get_value::<u32, _>("RunningState"))
+                .is_ok_and(|v| v != 0)
     }
 
     fn os_line(&self) -> String {

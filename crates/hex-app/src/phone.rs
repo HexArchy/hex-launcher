@@ -5,7 +5,7 @@
 
 use crate::state::AppState;
 use hex_core::{Game, GameRunState};
-use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Refusal, Step, Ui, Volume};
 use hex_platform::couch::PowerAction;
 use hex_platform::lan::{LanKind, LanNet};
 use serde::{Deserialize, Serialize};
@@ -19,14 +19,14 @@ use tauri::{AppHandle, Emitter, Manager};
 type CmdResult<T> = Result<T, String>;
 
 const CFG_FILE: &str = "phone.json";
-const DEVICES_FILE: &str = "phone.bin";
+pub(crate) const DEVICES_FILE: &str = "phone.bin";
 /// The state of Settings > Phone changed, or a phone came or went. Payload: `{ active, paired }`.
 const EVENT_CHANGED: &str = "phone-changed";
 const EVENT_STEP: &str = "phone-step";
 const EVENT_TEXT: &str = "phone-text";
 const EVENT_PLAY: &str = "phone-play";
 /// How often the networks are looked at while the switch is on.
-const LOOK: Duration = Duration::from_secs(5);
+pub(crate) const LOOK: Duration = Duration::from_secs(5);
 const PORTS_TRIED: u16 = 10;
 /// How long a link stays on the phone page when nobody closes it.
 const LINK_LIFE: Duration = Duration::from_secs(3 * 3600);
@@ -34,17 +34,23 @@ const MAX_PICTURE: u64 = 6 * 1024 * 1024;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
-struct Cfg {
-    enabled: bool,
+pub(crate) struct Cfg {
+    pub enabled: bool,
     port: u16,
     /// Random name of this profile on this PC: the page keeps one key per place.
-    place: String,
+    pub place: String,
+}
+
+impl Cfg {
+    pub fn port(&self) -> u16 {
+        Some(self.port).filter(|p| *p >= 1024).unwrap_or(hex_phone::DEFAULT_PORT)
+    }
 }
 
 /// Why the page can or cannot be reached.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-enum Net {
+pub(crate) enum Net {
     #[default]
     Off,
     On,
@@ -102,7 +108,7 @@ fn shared() -> CmdResult<Arc<Shared>> {
 
 /// Reads the switch and opens the port when it was left on. Called once the window exists.
 pub fn start_if_enabled(app: &AppHandle) {
-    // no phone steers a child's profile: it would be a way around the screen
+    // no phone steers a child's profile: it would be a way around the screen. A parent's phone may answer the child there (`phoneask.rs`)
     if crate::family::is_child() {
         return;
     }
@@ -129,7 +135,7 @@ pub fn start_if_enabled(app: &AppHandle) {
     }
 }
 
-fn read_cfg(root: &Path) -> Cfg {
+pub(crate) fn read_cfg(root: &Path) -> Cfg {
     std::fs::read(root.join(CFG_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
@@ -152,6 +158,14 @@ pub fn on_game_state(id: &str, state: GameRunState) {
     }
 }
 
+/// The library changed: an open phone page may show "Play next".
+pub fn on_library() {
+    if let Some((s, server)) = SHARED.get().and_then(|s| Some((s, s.server.get()?))) {
+        lock(&s.games).take();
+        server.poke();
+    }
+}
+
 /// Shows a link on the phone, to be tapped there. False: no phone has the page open, or the game is none a phone may know of.
 pub fn send_link(id: &str, what: &str, url: &str) -> bool {
     let Some(s) = SHARED.get() else { return false };
@@ -166,7 +180,7 @@ pub fn send_link(id: &str, what: &str, url: &str) -> bool {
 }
 
 /// The networks to listen on, and why there is none.
-fn choose(nets: &[LanNet]) -> (Vec<LanNet>, Net) {
+pub(crate) fn choose(nets: &[LanNet]) -> (Vec<LanNet>, Net) {
     let good: Vec<LanNet> = nets.iter().filter(|n| n.usable()).cloned().collect();
     let net = match good.is_empty() {
         false => Net::On,
@@ -176,7 +190,7 @@ fn choose(nets: &[LanNet]) -> (Vec<LanNet>, Net) {
     (good, net)
 }
 
-fn dry() -> bool {
+pub(crate) fn dry() -> bool {
     crate::devenv::is_set("HEX_DRY_RUN")
 }
 
@@ -236,7 +250,7 @@ impl Shared {
             }
         };
         let phone = self.server();
-        let first = Some(lock(&self.cfg).port).filter(|p| *p >= 1024).unwrap_or(hex_phone::DEFAULT_PORT);
+        let first = lock(&self.cfg).port();
         let mut was = lock(&self.net);
         // switched off meanwhile: under the same lock as switch_off's last word
         if self.turn.load(Ordering::SeqCst) != turn {
@@ -334,6 +348,13 @@ fn allowed(games: Vec<Game>, off: &[hex_core::Source]) -> Vec<Game> {
     v
 }
 
+/// "Play next" in its order, of the games a phone may know of.
+fn next_of(games: &[Game]) -> Vec<&Game> {
+    let mut v: Vec<&Game> = games.iter().filter(|g| g.play_next.is_some()).collect();
+    v.sort_by_key(|g| (g.play_next, &g.id));
+    v
+}
+
 fn matches(g: &Game, text: &str) -> bool {
     let has = |t: &str| t.to_lowercase().contains(text);
     text.is_empty() || has(&g.title) || g.original_title.as_deref().is_some_and(has)
@@ -402,6 +423,10 @@ impl Backend for Shared {
         (small && matches!(kind, "image/jpeg" | "image/png" | "image/webp")).then(|| std::fs::read(&path).ok()).flatten().map(|b| (kind, b))
     }
 
+    fn next(&self) -> Vec<GameCard> {
+        next_of(&self.games(false)).into_iter().map(|g| self.card(g)).collect()
+    }
+
     fn link(&self) -> Option<Link> {
         let (_, id, link) = lock(&self.link).clone().filter(|(at, ..)| at.elapsed() < LINK_LIFE)?;
         // hidden since then: its name is not for the phone any more
@@ -434,6 +459,14 @@ impl Backend for Shared {
         }
         // Hex sits in the tray and its page sleeps
         crate::commands::play_impl(&self.app.state::<AppState>(), id).is_ok()
+    }
+
+    fn place(&self, id: &str, on: bool, before: Option<&str>) -> Result<(), Refusal> {
+        let state = self.app.state::<AppState>();
+        let done = state.store.lock().map_err(|_| Refusal::Failed)?.set_play_next(id, on, before);
+        done.map_err(|e| if e.to_string() == "full" { Refusal::Full } else { Refusal::Failed })?;
+        // the TV shows it, and through `on_library` every open phone page
+        crate::commands::emit_library_changed(&self.app).map_err(|_| Refusal::Failed)
     }
 
     fn set_volume(&self, level: u8) -> bool {
@@ -537,6 +570,17 @@ pub async fn phone_remove(id: String) -> CmdResult<Status> {
     .await
 }
 
+/// Whether this phone may answer a child's question. A parent's to say, with the PIN: a phone paired as a remote may be the child's own.
+#[tauri::command]
+pub async fn phone_answers(id: String, on: bool) -> CmdResult<Status> {
+    crate::family::as_parent()?;
+    off_thread(move |s| match s.server.get() {
+        Some(p) if p.set_answers(&id, on) => Ok(()),
+        _ => Err("not saved".into()),
+    })
+    .await
+}
+
 /// What is on the screen of Hex. The launcher's page sends it while a phone is connected, each time it changes.
 #[tauri::command]
 pub fn phone_report(report: Ui, lang: String) -> CmdResult<()> {
@@ -551,6 +595,33 @@ pub fn phone_report(report: Ui, lang: String) -> CmdResult<()> {
         }
     }
     Ok(())
+}
+
+/// A phone with its page open, to choose where a picture goes.
+#[derive(Serialize)]
+pub struct Here {
+    id: String,
+    name: String,
+}
+
+#[tauri::command(async)]
+pub fn phone_here() -> Vec<Here> {
+    let Some(s) = SHARED.get().filter(|_| !crate::family::is_shut()) else { return Vec::new() };
+    let on = lock(&s.cfg).enabled;
+    let view = s.server.get().filter(|_| on).map(Phone::view);
+    view.map(|v| v.devices.into_iter().filter(|d| d.here).map(|d| Here { id: d.id, name: d.name }).collect()).unwrap_or_default()
+}
+
+/// Puts a picture or a clip of the gallery on the page of one phone.
+pub fn send(device: &str, title: &str, name: &str, kind: &'static str, data: hex_phone::sent::Data) -> bool {
+    SHARED.get().and_then(|s| s.server.get()).is_some_and(|p| p.send(device, title, name, kind, data))
+}
+
+/// What was sent and not fetched yet is taken back.
+pub fn unsend() {
+    if let Some(p) = SHARED.get().and_then(|s| s.server.get()) {
+        p.unsend();
+    }
 }
 
 /// The page of Windows where a network is made private. Hex changes nothing there.
@@ -593,6 +664,18 @@ mod tests {
         ];
         let got: Vec<String> = allowed(all, &[hex_core::Source::Epic]).into_iter().map(|g| g.id).collect();
         assert_eq!(got, ["gog:4", "steam:1"]);
+        // nor in "Play next", where they keep their place for the day they come back
+        let mut all = [
+            game("steam:1", "steam", false, None),
+            game("steam:2", "steam", true, None),
+            game("epic:3", "epic", false, None),
+            game("gog:4", "gog", false, None),
+        ];
+        for (g, place) in all.iter_mut().zip([40, 10, 20, 30]) {
+            g.play_next = Some(place);
+        }
+        let games = allowed(all.to_vec(), &[hex_core::Source::Epic]);
+        assert_eq!(next_of(&games).iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["gog:4", "steam:1"]);
     }
 
     #[test]

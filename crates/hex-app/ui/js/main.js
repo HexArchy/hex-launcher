@@ -5,7 +5,7 @@ import { staggerIn } from './parts/stagger.js';
 import { landOnTile } from './parts/fly.js';
 import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
-import { bindBackendEvents, refresh, loadComponents, loadThirdParty } from './actions.js';
+import { bindBackendEvents, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { loadLang, setSystemLang, t, warmLang } from './i18n.js';
 import { bindFamily, showLock } from './family.js';
@@ -34,13 +34,14 @@ import { lazyView } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountUpdate, loadUpdate } from './parts/update.js';
 import { mountHints } from './parts/hints.js';
-import { mountAnnounce } from './parts/announce.js';
+import { mountA11y } from './parts/a11y.js';
 import { mountQuiet } from './parts/quiet.js';
 import { mountIdle } from './parts/idle.js';
 import { startPreload } from './preload.js';
-import { setUiScale, setTextSize } from './scale.js';
+import { setUiScale, setTextSize, sizeForPanel } from './scale.js';
+import { mountPower } from './power.js';
 import { applyTheme } from './theme.js';
-import { loadNotes, bindSystemEvents, loadDisplay } from './system.js';
+import { loadNotes, bindSystemEvents } from './system.js';
 import { bootAddons } from './addons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -62,11 +63,15 @@ async function boot() {
   setUiScale(hs ? +hs[1] : settings.uiScale);
   const ht = /[&#]text=(\w+)/.exec(location.hash);   // design-time: #home/0&text=largest
   const syncText = () => setTextSize(ht ? ht[1] : state.settings.textSize, state.env?.textScale);
+  // a small screen held in the hands: the very first start picks the text size, from then on it is the user's setting
+  const small = !isOnboarded(settings) && (settings.textSize || 'auto') === 'auto' && sizeForPanel(env?.panelMm, screen.width, screen.height, env?.textScale);
+  if (small) patchSettings({ textSize: small });
   syncText();
+  mountPower();
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
   if (locked) {
-    mountInput({}); mountHints($('hints')); mountWinctl($('winctl'));
+    mountInput({}); mountHints($('hints')); mountWinctl($('winctl')); mountA11y($('app'));
     bindFamily();
     await showLock();
     if (window.__hexReady) window.__hexReady();
@@ -109,16 +114,17 @@ async function boot() {
   mountCustomDrop();
   mountPathPicker();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
+  mountA11y($('app'));
   const padtest = lazyView('overlay', 'padtest', () => import('./views/padtest.js'), 'mountPadTest');
-  mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const gamehelp = lazyView('overlay', 'gamehelp', () => import('./views/gamehelp.js'), 'mountGameHelp');
   const kidgames = lazyView('overlay', 'kidgames', () => import('./views/kidgames.js'), 'mountKidGames');
   const folderscan = mountFolderScan($('folderscan'));
   const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
+  const gamescreen = lazyView('overlay', 'gamescreen', () => import('./views/gamescreen.js'), 'mountGameScreen');
   mountIdle();   // before the input: what wakes the interface does nothing else
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, gamehelp, padtest });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, gamescreen, padtest, gamehelp });
   mountHints($('hints'));
   mountQuiet();
 
@@ -176,7 +182,6 @@ async function boot() {
   if (!child) {
     loadComponents();
     loadShopSettings();
-    loadDisplay();
     bootAddons();
     loadStore();   // not awaited: the Store tab fills in later
     bindStream();

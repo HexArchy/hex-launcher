@@ -18,7 +18,7 @@ const root = () => document.getElementById('menu');
 export const isMenuOpen = () => open;
 
 /** `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
-export function openMenu(anchor, list, { at, onclose, title, align, full, index = 0 } = {}) {
+export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0 } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -26,7 +26,7 @@ export function openMenu(anchor, list, { at, onclose, title, align, full, index 
   onClose = onclose || null;
   const el = root();
   el.textContent = '';
-  const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null);
+  const box = h('div', { class: 'menu-list', role: 'menu', 'aria-label': title ? [title, note].filter(Boolean).join('. ') : null }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null, note ? h('div', { class: 'menu-note' }, note) : null);
   // check marks (check: true / false) get their own column, so every label starts at the same x
   const hasCheck = list.some((it) => it.check !== undefined);
   list.forEach((it, i) => {
@@ -187,7 +187,7 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   // one row for what the game is doing: end it, choose its launcher or install it
   if (running) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
-  else if (!g.installed && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
+  else if (!g.installed && !g.system && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);
   if (other) list.push(other);
   // on the game's own page only: this is where a player who is stuck comes back to, and the menus of tiles are full. Not for a child: it

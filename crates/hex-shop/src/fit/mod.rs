@@ -32,6 +32,8 @@ pub struct Machine {
     pub cards: Vec<OwnCard>,
     /// There is a card this table does not know: nobody can call the computer too weak then.
     pub strange_card: bool,
+    /// Parts from after the tables were written ([`rank::OPEN`]): what is said about them is a "probably".
+    pub newer: Vec<Part>,
     /// Most free space on one drive that games can go to, in GB.
     pub free_gb: Option<u32>,
 }
@@ -53,11 +55,26 @@ pub fn sold_memory(bytes: u64) -> Option<u32> {
 impl Machine {
     /// Takes the parts by the names the system gives them.
     pub fn new(os: Os, cpu: Option<&str>, gpus: &[(String, Option<u64>)]) -> Machine {
-        let mut m =
-            Machine { os, os_version: (0, 0, 0), arm: false, ram_gb: None, cpu: cpu.and_then(cpu::own), cards: Vec::new(), strange_card: false, free_gb: None };
+        let mut m = Machine {
+            os,
+            os_version: (0, 0, 0),
+            arm: false,
+            ram_gb: None,
+            cpu: cpu.and_then(cpu::own),
+            cards: Vec::new(),
+            strange_card: false,
+            newer: Vec::new(),
+            free_gb: None,
+        };
+        if m.cpu.is_some_and(|c| c.hi == rank::OPEN) {
+            m.newer.push(Part::Processor);
+        }
+        if gpus.iter().any(|g| gpu::newer(&g.0).is_some()) {
+            m.newer.push(Part::Graphics);
+        }
         for (name, vram) in gpus {
             let card = gpu::own(name).map(|mut c| {
-                gpu::unnamed_amd(&mut c, cpu.unwrap_or_default());
+                gpu::unnamed_chip(&mut c, cpu.unwrap_or_default());
                 c
             });
             match card {

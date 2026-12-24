@@ -24,6 +24,7 @@ winreg = "0.56"
 windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Win32_Devices_FunctionDiscovery",
+    "Win32_Graphics_Imaging",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_Networking_NetworkListManager",
@@ -52,6 +53,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Com",
     "Win32_System_DataExchange",
     "Win32_System_IO",
+    "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_Power",
@@ -85,7 +87,7 @@ x11rb = { version = "0.13", features = ["randr", "res", "resource_manager", "xte
 [target.'cfg(target_os = "macos")'.dependencies]
 # the ordinary "quit" for apps, the open panel and the clipboard (same objc2 family Tauri already pulls in)
 objc2 = "0.6"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSEnumerator", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSEnumerator", "NSError", "NSFileManager", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSWorkspace", "NSApplication", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSPasteboard"] }
 # windows of the store clients (both are in the build already, through Tauri)
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFDictionary", "CFNumber", "CFString"] }

@@ -98,6 +98,8 @@ pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
         system_language: system_language().to_string(),
         text_scale: crate::platform::get().system().text_scale(),
         high_contrast: crate::platform::get().system().high_contrast(),
+        panel_mm: crate::platform::get().system().panel_mm(),
+        on_battery: crate::platform::get().status().on_battery(),
         vulkan: vulkan_present(),
         data_dir: data_dir.to_string_lossy().into_owned(),
         portable,

@@ -15,12 +15,12 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
 
   const driveOf = (g) => (USB.has(g.id) ? 'F:\\' : ON_C.has(g.source) ? 'C:\\' : 'D:\\');
   const hexItch = (g) => flag('itch') && g.source === 'itch';
-  const rows = () => games.filter((g) => g.installed && g.source !== 'thirdparty' && !g.system && !flag('dskempty')).map((g) => {
+  const rows = () => games.filter((g) => g.installed && g.source !== 'thirdparty' && !(g.system && g.sizeBytes < 1e8) && !flag('dskempty')).map((g) => {
     const own = g.id in MEASURED;
     return {
       id: g.id, title: g.title, source: g.source, drive: driveOf(g), sizeBytes: own ? measured.get(g.id) ?? null : g.sizeBytes + (MODS[g.id] || 0) * GB, modsBytes: g.id in MODS ? MODS[g.id] * GB : null, partial: false, pending: own && !measured.has(g.id),
       lastPlayed: g.id in AGO ? NOW - AGO[g.id] * DAY : g.lastPlayed, playtimeSecs: g.playtimeSecs, sharedWith: null,
-      remove: driveOf(g) === 'F:\\' || g.source === 'custom' ? 'none' : hexItch(g) ? 'hex' : ['steam', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'].includes(g.source) ? 'direct' : g.source === 'legacy' ? 'setup' : g.source === 'gog' ? 'page' : 'launcher', removing: removing.has(g.id),
+      remove: driveOf(g) === 'F:\\' || g.source === 'custom' || g.system ? 'none' : hexItch(g) ? 'hex' : ['steam', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'].includes(g.source) ? 'direct' : g.source === 'legacy' ? 'setup' : g.source === 'gog' ? 'page' : 'launcher', removing: removing.has(g.id),
     };
   }).sort((a, b) => (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1) || a.title.localeCompare(b.title));
 
@@ -32,7 +32,7 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
       return { id, name, label, kind, ready, total: ready ? total * GB : 0, free: ready ? Math.max(4 * GB, total * GB - used) : 0, games: bytes, count: mine.length };
     };
     const usb = drive('F:\\', 'F:', '', 'removable', 0, 0, false);
-    return { drives: [drive('D:\\', 'D:', 'Games', 'fixed', 1130, 60), drive('C:\\', 'C:', 'Windows', 'fixed', 476, 188), ...(usb.count ? [usb] : [])], games: list, measure: { ...measure } };
+    return { drives: [drive('D:\\', 'D:', 'Games', 'fixed', games.some((g) => g.system) ? 1300 : 1130, 60), drive('C:\\', 'C:', 'Windows', 'fixed', 476, 188), ...(usb.count ? [usb] : [])], games: list, small: games.some((g) => g.system) ? [{ drive: 'D:\\', count: 412, bytes: 1.7 * GB }] : [], measure: { ...measure } };
   }
 
   return {

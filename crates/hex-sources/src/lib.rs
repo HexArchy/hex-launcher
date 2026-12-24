@@ -60,6 +60,8 @@ pub struct SourceOptions {
     pub ea_offer_cache: Option<std::path::PathBuf>,
     /// File remembering the launcher picked per third-party group (`<data root>\thirdparty-choice.json`).
     pub thirdparty_choice: Option<std::path::PathBuf>,
+    /// Folders of games the user pointed at (`<profile>/gamefolders.json`), with the emulators in them.
+    pub game_folders: Option<std::path::PathBuf>,
     /// Hex's own itch.io library (`<profile>/itch/library.json`, see [`itch::HexLibrary`]).
     pub itch_library: Option<std::path::PathBuf>,
 }
@@ -94,7 +96,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(ExternalSource::lutris()),
         Box::new(bottles::BottlesSource::new()),
         Box::new(tp),
-        Box::new(EmulatorSource::new()),
+        Box::new(opts.game_folders.clone().map_or_else(EmulatorSource::new, |f| EmulatorSource::new().with_folders(f))),
     ];
     v.extend(others);
     v
@@ -112,8 +114,10 @@ pub struct ScanReport {
 pub fn scan_one(s: &dyn LibrarySource) -> ScanReport {
     let source = s.id();
     report::begin();
-    let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
-    let result = catch_unwind(AssertUnwindSafe(|| s.scan())).unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into())));
+    let (info, result) = reg::UninstallList::current().share(|| {
+        let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
+        (info, catch_unwind(AssertUnwindSafe(|| s.scan())).unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into()))))
+    });
     report::finish(source, &info, &result);
     ScanReport { source, info, result }
 }
@@ -128,8 +132,10 @@ pub fn scan_all(sources: &[Box<dyn LibrarySource>]) -> Vec<ScanReport> {
 /// [`scan_all`] for a chosen set. The sources are read at the same time (each on its own thread), the reports come back in the
 /// order given. `on_done` hears about every source as it finishes, on that source's thread.
 pub fn scan_each(sources: &[&dyn LibrarySource], on_done: impl Fn(Source) + Sync) -> Vec<ScanReport> {
+    // most sources look through the list of installed programs, some of them twice: one reading serves the whole scan
+    let installed = reg::UninstallList::default();
     let one = |s: &dyn LibrarySource| {
-        let r = scan_one(s);
+        let r = installed.share(|| scan_one(s));
         on_done(r.source);
         r
     };

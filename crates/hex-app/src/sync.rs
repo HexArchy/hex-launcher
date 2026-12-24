@@ -34,6 +34,8 @@ const REPLICA: &str = "library-sync.json";
 const READ_WAIT: u64 = 30;
 const WRITE_WAIT: u64 = 15;
 const DAY: i64 = 86_400;
+/// All files of one run together; a library with everything in it has a few MB. What is over counts as not readable now.
+const MAX_READ: usize = 4 * sealed::MAX_BYTES as usize;
 
 /// `<profile>/sync.json`. About this PC only: never in a backup.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -190,8 +192,13 @@ fn read_folder(folder: &Path, mine: &str, clouds: &dyn CloudFolders) -> CmdResul
     let files = syncfolder::sync_files(folder, mine, clouds).map_err(|_| "noFolder")?;
     files.away.iter().for_each(|p| clouds.request(p));
     out.away = files.away.len();
+    let mut left = MAX_READ;
     for p in files.here {
-        match sealed::read_limited(&p).and_then(|b| parse(&p, &b)) {
+        let read = sealed::read_limited(&p).and_then(|b| {
+            left = left.checked_sub(b.len()).ok_or(BadFile::TooBig)?;
+            parse(&p, &b)
+        });
+        match read {
             Ok(f) => out.found.push(f),
             Err(BadFile::Newer) => out.newer += 1,
             Err(BadFile::NotOurs) => {}
@@ -897,6 +904,55 @@ mod tests {
         b.sync(T + 61_000).unwrap();
         a.sync(T + 62_000).unwrap();
         assert!(!a.s().game("steam:1").unwrap().favorite);
+    }
+
+    /// "Play next" changed on both PCs while they were apart, with the moves the user makes: one order in the end, no game lost, and the
+    /// same after a restart.
+    #[test]
+    fn play_next_changed_on_two_pcs_at_once_becomes_one_order() {
+        let t = Tmp::new("next");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        let more = |p: &Pc| {
+            let game = |i: u8| hex_core::ScannedGame::new(hex_core::Source::Steam, i.to_string(), format!("Game {i}"), true);
+            let info = hex_core::LauncherInfo { installed: true, exe: None };
+            p.s().apply_scan(vec![hex_sources::ScanReport { source: hex_core::Source::Steam, info, result: Ok((1..=6).map(game).collect()) }]).unwrap();
+        };
+        more(&a);
+        more(&b);
+        let put = |p: &Pc, id: &str, before: Option<&str>| p.s().set_play_next(id, true, before).unwrap();
+        for id in ["steam:1", "steam:2", "steam:3", "steam:4"] {
+            put(&a, id, None);
+        }
+        a.sync(T).unwrap();
+        b.sync(T).unwrap();
+        assert_eq!(b.s().play_next(), ["steam:1", "steam:2", "steam:3", "steam:4"]);
+        // apart: here 4 goes first and 5 is added behind 1; there 1 goes last, 2 is finished and 6 is added in front
+        put(&a, "steam:4", Some("steam:1"));
+        put(&a, "steam:5", Some("steam:2"));
+        put(&b, "steam:1", None);
+        b.s().set_status("steam:2", Some("done")).unwrap();
+        put(&b, "steam:6", Some("steam:3"));
+        for now in [T + 60_000, T + 120_000, T + 180_000] {
+            a.sync(now).unwrap();
+            b.sync(now + 1000).unwrap();
+        }
+        let (one, two) = (a.s().play_next(), b.s().play_next());
+        assert_eq!(one, two);
+        assert_eq!((one.first().map(String::as_str), one.last().map(String::as_str)), (Some("steam:4"), Some("steam:1")), "both moves are kept: {one:?}");
+        let mut all = one.clone();
+        all.sort();
+        assert_eq!(all, ["steam:1", "steam:3", "steam:4", "steam:5", "steam:6"], "the finished game is gone, the added ones are there");
+        // the same game moved on both: the later move counts on both
+        put(&a, "steam:3", Some(&one[0]));
+        a.sync(T + 240_000).unwrap();
+        put(&b, "steam:3", None);
+        b.sync(T + 300_000).unwrap();
+        a.sync(T + 360_000).unwrap();
+        let last = a.s().play_next();
+        assert_eq!(last, b.s().play_next());
+        assert_eq!(last.last().map(String::as_str), Some("steam:3"));
+        let again = Pc::open(a.root.clone(), &t.0.join("cloud"));
+        assert_eq!(again.s().play_next(), b.s().play_next());
     }
 
     /// Settings, Home, wishlist, own names and pictures of one PC show up on the other; what is about one PC does not.

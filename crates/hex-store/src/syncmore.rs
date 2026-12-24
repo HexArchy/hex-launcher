@@ -52,7 +52,7 @@ pub const SETTINGS_THAT_TRAVEL: [&str; 15] = [
     "idleShots",
 ];
 /// `homeRows` and `homePins` travel as lists of their own.
-pub const SETTINGS_THAT_STAY: [&str; 20] = [
+pub const SETTINGS_THAT_STAY: [&str; 21] = [
     "view",
     "segment",
     "launcher",
@@ -68,6 +68,7 @@ pub const SETTINGS_THAT_STAY: [&str; 20] = [
     "uiScale",
     "textSize",
     "contrast",
+    "readAloud",
     "tray",
     "startMinimized",
     "bigScreen",
@@ -79,6 +80,10 @@ const OFF_WINS: [&str; 2] = ["downloadArt", "artByTitle"];
 
 /// What is in the settings file: a restore of it is a choice.
 const SETTINGS_SPACES: [&str; 4] = [SETTINGS, PINS, ROWS, SHOP];
+
+/// Ids that only other PCs have and that join a tile by their title: more than there are stores and systems. Each of them gets a copy of
+/// what the tile has, so a file with thousands of ids under one title would fill the memory.
+const MAX_ELSEWHERE: usize = 32;
 
 /// Room between two places in a list.
 const GAP: i64 = 1 << 20;
@@ -161,7 +166,8 @@ impl More {
 /// Every entry's place. As many entries as possible keep the one they have, so moving one is one change and two PCs that moved
 /// different ones both get their way.
 fn places(list: &[(String, Value)], regs: &Regs) -> BTreeMap<String, Value> {
-    let old: Vec<Option<i64>> = list.iter().map(|(k, _)| regs.get(k).and_then(|r| r.2["p"].as_i64()).filter(|p| p.abs() < i64::MAX / 4)).collect();
+    let old: Vec<Option<i64>> =
+        list.iter().map(|(k, _)| regs.get(k).and_then(|r| r.2["p"].as_i64()).filter(|p| p.unsigned_abs() < i64::MAX as u64 / 4)).collect();
     // the longest run of entries that are in order already
     let n = list.len();
     let (mut len, mut prev) = (vec![0usize; n], vec![usize::MAX; n]);
@@ -341,16 +347,19 @@ fn title_key(id: &str, title: &str) -> Option<String> {
 /// names and pictures of a title become those of all its ids.
 pub(crate) fn kin(lib: &Value, doc: &mut Doc, groups: &[Vec<String>]) -> Vec<Vec<String>> {
     let is_on = |space: &str, id: &str| doc.spaces.get(space).and_then(|s| s.get(id)).is_some_and(|r| r.2 == Value::Bool(true));
-    let mut by_title: HashMap<String, BTreeSet<String>> = HashMap::new();
+    let mut by_title: HashMap<String, (BTreeSet<String>, usize)> = HashMap::new();
     let here: BTreeSet<&String> = ["scanned", "owned", "imported"].iter().filter_map(|k| lib.get(*k)?.as_object()).flatten().map(|x| x.0).collect();
-    let local = here.iter().filter_map(|id| Some((id.as_str(), title_here(lib, id)?)));
-    let names = doc.spaces.get(NAMES).into_iter().flatten().filter(|(id, _)| !here.contains(id)).filter_map(|(id, r)| Some((id.as_str(), r.2.as_str()?)));
-    for (id, title) in local.chain(names).filter(|(id, _)| !is_on(SPLIT, id)) {
-        if let Some(k) = title_key(id, title) {
-            by_title.entry(k).or_default().insert(id.to_string());
+    let local = here.iter().filter_map(|id| Some((id.as_str(), title_here(lib, id)?, 0)));
+    let names = doc.spaces.get(NAMES).into_iter().flatten().filter(|(id, _)| !here.contains(id)).filter_map(|(id, r)| Some((id.as_str(), r.2.as_str()?, 1)));
+    for (id, title, elsewhere) in local.chain(names).filter(|(id, ..)| !is_on(SPLIT, id)) {
+        let Some(k) = title_key(id, title) else { continue };
+        let (ids, n) = by_title.entry(k).or_default();
+        *n += elsewhere;
+        if *n <= MAX_ELSEWHERE {
+            ids.insert(id.to_string());
         }
     }
-    let titles: Vec<BTreeSet<String>> = by_title.into_values().filter(|s| s.len() > 1).collect();
+    let titles: Vec<BTreeSet<String>> = by_title.into_values().map(|x| x.0).filter(|s| s.len() > 1).collect();
 
     // the groups of the library were made before what is new in the doc about splitting and joining
     let joins = view(lib).remove(JOIN).unwrap_or_default();
@@ -397,7 +406,7 @@ fn is_in(joins: &BTreeMap<String, Value>, id: &str) -> bool {
     joins.values().any(|j| j.as_array().into_iter().flatten().any(|s| strings(Some(s)).any(|x| x == id)))
 }
 
-fn good_title(t: &str) -> bool {
+pub(crate) fn good_title(t: &str) -> bool {
     !t.trim().is_empty() && t.chars().count() <= 120 && !t.chars().any(char::is_control)
 }
 

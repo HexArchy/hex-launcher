@@ -49,6 +49,8 @@ pub fn parts() -> Parts {
         clouds: Arc::new(MacClouds),
         dialogs: Arc::new(MacDialogs),
         clipboard: Arc::new(MacClipboard),
+        trash: Arc::new(MacTrash),
+        hdr_pictures: Arc::new(Unsupported(Reason::NotImplemented)),
         windows: Arc::new(crate::clientwin_macos::MacWindows),
         pads: Arc::new(crate::padread_macos::GcPads),
         pointer: Arc::new(crate::pointer_macos::MacPointer),
@@ -84,6 +86,11 @@ pub struct MacFolders;
 impl UserFolders for MacFolders {
     fn known(&self) -> KnownFolders {
         folders::macos(folders::process_env("HOME"))
+    }
+    fn captures(&self) -> folders::CaptureFolders {
+        let out = std::process::Command::new("/usr/bin/defaults").args(["read", "com.apple.screencapture", "location"]).output();
+        let screenshots = out.ok().filter(|o| o.status.success()).and_then(|o| folders::macos_screenshots(&String::from_utf8_lossy(&o.stdout), &self.known()));
+        folders::CaptureFolders { screenshots, ..Default::default() }
     }
 }
 
@@ -153,6 +160,20 @@ impl Clipboard for MacClipboard {
     }
     fn copy_file(&self, _: &Window, path: &Path, _: &dyn Fn() -> Option<Picture>) -> Result<()> {
         crate::macos_desk::copy_file(path).map_err(PlatformError::Other)
+    }
+}
+
+pub struct MacTrash;
+
+impl crate::pictures::Trash for MacTrash {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn put(&self, file: &Path) -> Result<()> {
+        if !file.is_absolute() || !file.is_file() {
+            return Err(PlatformError::NotFound(file.display().to_string()));
+        }
+        crate::macos_desk::trash(file).map_err(PlatformError::Other)
     }
 }
 
@@ -297,6 +318,14 @@ impl SystemInfo for MacSystem {
     fn text_scale(&self) -> u32 {
         let v = unix::run_capture("/usr/bin/defaults", &["read", "com.apple.universalaccess", "FontSizeCategory"], Duration::from_secs(3));
         v.map_or(100, |t| parse_text_size(&t))
+    }
+    fn drives_key(&self) -> u64 {
+        crate::drives::macos::key()
+    }
+    /// VoiceOver.
+    fn screen_reader(&self) -> bool {
+        let v = unix::run_capture("/usr/bin/defaults", &["read", "com.apple.universalaccess", "voiceOverOnOffKey"], Duration::from_secs(3));
+        v.is_some_and(|t| t.trim() == "1")
     }
     /// The host name of a Mac changes with the network; this one is set in System Settings.
     fn computer_name(&self) -> String {

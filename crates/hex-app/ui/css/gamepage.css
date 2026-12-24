@@ -7,7 +7,7 @@
 .ptile .pface { position: absolute; inset: 0; display: block; }
 .ptile img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
 /* a small tile without art: the first letter (the full title stands next to it), not a cut word */
-.ptile .ph > span { display: none; }
+.ptile .ph > span, .ptile .cap { display: none; }   /* the title stands right next to it */
 .ptile .ph:not(.has-glyph)::before { content: attr(data-i); font-size: calc(52 * var(--ut)); }
 .ptile .ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; overflow-wrap: anywhere; padding: calc(2 * var(--u)); text-align: center; font-size: calc(28 * var(--ut)); font-weight: 600; line-height: 1.1; overflow: hidden; }
 .ptitle { font-size: calc(48 * var(--ut)); font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }

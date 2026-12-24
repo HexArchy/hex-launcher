@@ -221,8 +221,13 @@ fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
             out.push_str(&format!("  {}\n", scrub.text(&w)));
         }
     }
-    let info = crate::display::global(&base_root()).lock().map(|mut c| c.info(BTreeMap::new())).unwrap_or_default();
-    out.push_str(&format!("\ndisplay: hdr supported {}, hdr on {}, current {:?}\n", info.hdr_supported, info.hdr_on, info.current));
+    let info = crate::display::global(&base_root()).lock().map(|c| c.info()).unwrap_or_default();
+    out.push('\n');
+    // without their names: "Anna's TV" is not for a report
+    for s in &info.screens {
+        out.push_str(&format!("display: {}x{} {} Hz, hdr {:?}{}\n", s.mode.w, s.mode.h, s.mode.hz, s.hdr, if s.main { ", main" } else { "" }));
+    }
+    out.push_str(&format!("sound outputs {}, power plans {}, streaming now {}\n", info.outputs.len(), info.plans.len(), info.streaming));
     out.push_str(&format!("\nlog (last {LOG_LINES} lines; titles, folders, names and keys are replaced):\n{}\n", scrub.text(&log_tail(LOG_LINES))));
     Ok(out)
 }

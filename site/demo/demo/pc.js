@@ -28,6 +28,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
   };
 
   // ---- gallery: the demo games' own screenshots, dated by the demo's play log
+  const favs = new Set();
   const shots = () => {
     const dirs = playables.map((g) => abs(`../games/${g.meta.key}/art`)), items = [];
     playables.forEach((g, i) => {
@@ -53,8 +54,11 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     quit_app: async () => { say('quit'); },
     ...saves,
     mods_info: async () => ({ waiting: false, groups: [], ways: [], chosen: '', gone: false, warning: null }),   // no mods here, so no row leads to them
-    media_list: async () => shots(),
-    media_game: async () => ({ items: [], total: 0 }),   // the page already shows these pictures as the game's screenshots
+    media_list: async () => { const r = shots(); return { ...r, favourites: r.items.flatMap((it, i) => (favs.has(r.dirs[it[0]] + r.sep + it[1]) ? [i] : [])) }; },
+    media_favourite: async ({ path, on }) => { if (on) favs.add(path); else favs.delete(path); },
+    media_seen: async () => {},
+    phone_here: async () => [],
+    media_game: async () => ({ items: [], total: 0, fresh: 0 }),   // the page already shows these pictures as the game's screenshots
     media_reveal: async () => { say('folder'); },
     media_copy: copyPicture,
     media_set_backdrop: async ({ id, path }) => setHero(id, path),
@@ -68,6 +72,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     folder_list: async () => [],
     folder_scan_state: async () => ({ phase: 'idle', root: '', done: 0, total: 0, rows: [], skipped: {}, capped: null, error: null, added: 0 }),
     folder_scan_cancel: async () => {},
+    screen_reader: async () => false, speak_aloud: async () => false,
     platform_capabilities: async () => ({
       os: OS, capabilities: [],
       features: { display: false, haptics: false, notifications: false, tray: false, streaming: false, phone: false, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },

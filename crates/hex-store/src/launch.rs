@@ -34,6 +34,10 @@ pub enum LaunchError {
 
 /// Receiver of launch-service output; implemented by the app (emits Tauri events, stores sessions).
 pub trait LaunchSink: Send + Sync + 'static {
+    /// Right before a game of this PC is started, on the caller's thread: the start waits for it. `followed`: its end will be seen, so
+    /// what is changed for it can be given back in time. Followed by `state(Stopped)`, or by `not_started` when the command failed.
+    fn before_start(&self, _game_id: &str, _followed: bool) {}
+    fn not_started(&self, _game_id: &str) {}
     fn state(&self, event: GameStateEvent);
     fn session(&self, game_id: &str, session: Session);
     /// How far a running game has got, so a crash of the launcher does not lose the session. `None`: nothing is open any
@@ -152,8 +156,14 @@ impl LaunchService {
             }
         }
         let pres = Arc::new(Pres::before(&matcher, &self.procs.snapshot()));
+        if through.is_none() {
+            self.sink.before_start(id, matcher.can_track());
+        }
         if let Err(e) = self.execute(cmd) {
             lock(&self.active).remove(id);
+            if through.is_none() {
+                self.sink.not_started(id);
+            }
             return Err(e);
         }
         self.sink.state(GameStateEvent { id: id.to_string(), state: GameRunState::Launching });
@@ -233,6 +243,18 @@ impl LaunchService {
     /// Whether an active game can be followed by its folder (false for a link with no install folder: its processes are unknown).
     pub fn game_tracked(&self, game_id: &str) -> bool {
         lock(&self.matchers).get(game_id).is_some_and(Matcher::can_track)
+    }
+
+    /// Whether the end of this game would be seen when it is started like this.
+    pub fn can_follow(game: &Game, cmd: &LaunchCmd) -> bool {
+        Matcher::for_game(game, cmd).can_track()
+    }
+
+    /// Whether this game runs now, whoever started it (an earlier run of the launcher that crashed).
+    pub fn seen_running(&self, game: &Game, cmd: &LaunchCmd) -> bool {
+        let (m, me) = (Matcher::for_game(game, cmd), std::process::id());
+        let own = |p: &ProcInfo| p.pid != me && !is_prelauncher_exe(&p.name) && !is_crash_box(&p.name) && !crate::quit::is_side_process(&p.name);
+        m.can_track() && self.procs.snapshot().iter().any(|p| own(p) && m.matches_dir_or_hint(p))
     }
 
     /// Whether any game is currently launching or running (background work pauses then).
@@ -857,12 +879,14 @@ impl Job {
 
     /// Sleep `d`, waking early on shutdown. Returns false when shut down.
     fn nap(&self, d: Duration) -> bool {
+        // a game runs for hours beside this loop: five looks a second, not fifty. `shutdown_and_wait` has the patience for one.
+        const LOOK: Duration = Duration::from_millis(200);
         let end = Instant::now() + d;
-        while Instant::now() < end {
+        while let Some(left) = end.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()) {
             if self.shutdown.load(Ordering::SeqCst) {
                 return false;
             }
-            std::thread::sleep(Duration::from_millis(20).min(d));
+            std::thread::sleep(LOOK.min(left));
         }
         !self.shutdown.load(Ordering::SeqCst)
     }
@@ -1209,10 +1233,17 @@ mod tests {
 
     #[derive(Default)]
     struct Rec {
+        hooks: Mutex<Vec<String>>,
         events: Mutex<Vec<String>>,
         sessions: Mutex<Vec<(String, Session)>>,
     }
     impl LaunchSink for Rec {
+        fn before_start(&self, id: &str, followed: bool) {
+            self.hooks.lock().unwrap().push(format!("before {id} {followed}, {} events", self.events.lock().unwrap().len()));
+        }
+        fn not_started(&self, id: &str) {
+            self.hooks.lock().unwrap().push(format!("failed {id}"));
+        }
         fn state(&self, e: GameStateEvent) {
             self.events.lock().unwrap().push(format!("{}:{:?}", e.id, e.state));
         }
@@ -1403,6 +1434,7 @@ mod tests {
         wait_for(|| !svc.is_active("steam:2"));
         wait_for(|| rec.events.lock().unwrap().len() == 2);
         assert_eq!(*rec.events.lock().unwrap(), ["steam:2:Launching", "steam:2:Stopped"]);
+        assert_eq!(*rec.hooks.lock().unwrap(), ["before steam:2 false, 0 events"], "nobody will see it end");
 
         for bad in ["calc.exe", "file:///C:/Windows/system32/calc.exe", "steam://", "://x", "steam://a\nb"] {
             assert!(svc.run_untracked(&LaunchCmd::uri(bad)).is_err(), "{bad}");
@@ -1422,6 +1454,18 @@ mod tests {
         assert!(matches!(r, Err(LaunchError::Start(_))));
         assert!(!svc.is_active("steam:3"));
         assert!(rec.events.lock().unwrap().is_empty());
+        assert_eq!(*rec.hooks.lock().unwrap(), ["before steam:3 true, 0 events", "failed steam:3"]);
+    }
+
+    #[test]
+    fn a_game_of_an_earlier_run_is_found() {
+        let procs = Arc::new(Fake(Mutex::new(vec![proc(11, p("C:\\Games\\Foo\\foo.exe"))])));
+        let svc = LaunchService::with_options(Arc::new(Rec::default()), fast(), procs);
+        let uri = LaunchCmd::uri("steam://rungameid/1");
+        assert!(svc.seen_running(&game("1", Some(p("C:\\Games\\Foo")), None), &uri));
+        assert!(!svc.seen_running(&game("1", Some(p("C:\\Games\\Bar")), None), &uri));
+        assert!(!svc.seen_running(&game("1", None, None), &uri));
+        assert!(!LaunchService::can_follow(&game("1", None, None), &uri));
     }
 
     #[test]

@@ -73,6 +73,15 @@ pub fn high_contrast() -> bool {
         .map_or_else(|| gsetting("org.gnome.desktop.a11y.interface", "high-contrast").as_deref() == Some("true"), |n| n == 1.0)
 }
 
+/// Orca, or another reader that says so on the accessibility bus.
+pub fn screen_reader() -> bool {
+    let ask = || {
+        let c = session().ok().filter(|c| has_name(c, "org.a11y.Bus", false))?;
+        Proxy::new(&c, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Status").ok()?.get_property::<bool>("ScreenReaderEnabled").ok()
+    };
+    ask().unwrap_or(false)
+}
+
 /// Does the desktop show tray icons? GNOME does not without an extension: a window hidden "to the tray" would be gone there.
 pub fn has_tray() -> bool {
     !crate::host::game_mode() && session().is_ok_and(|c| has_name(&c, "org.kde.StatusNotifierWatcher", false))
@@ -225,7 +234,7 @@ mod tests {
     #[test]
     fn a_computer_without_a_desktop_answers_quickly() {
         let t = std::time::Instant::now();
-        let _ = (text_scale(), high_contrast(), has_tray(), can_pick());
+        let _ = (text_scale(), high_contrast(), screen_reader(), has_tray(), can_pick());
         assert!(t.elapsed() < Duration::from_secs(40));
     }
 }

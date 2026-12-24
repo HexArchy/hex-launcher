@@ -2,7 +2,7 @@
 // `route` says what will be seen of the store client: quiet | clientRestart | clientClosed | clientWindow.
 import { api, onDownloadsChanged } from './ipc.js';
 import { state, set, gameById, isChild } from './state.js';
-import { t } from './i18n.js';
+import { t, steamLang } from './i18n.js';
 import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
 import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
@@ -62,6 +62,7 @@ export async function readDownloads() {
 
 /** Which itch.io games are Hex's own installs. */
 export async function loadHexItch() {
+  if (isChild()) return;
   try { set({ hexItch: (await api.itchGames()) || [] }); } catch (e) { console.error(e); }
 }
 
@@ -160,10 +161,25 @@ const targetLabel = (x) => [x.path, x.freeBytes == null ? null : t('dl.free', { 
 const installAnchor = (el) => el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent) || null;
 const installPlace = (el) => (installAnchor(el) ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } });
 
+const fits = new Map();   // "id|language" -> what is known about the game on this computer
+/** Asked once: by the page of a game that is not installed, so that the question where to install has the answer at once. */
+export function askFit(id, language = steamLang()) {
+  const k = id + '|' + language;
+  if (!fits.has(k)) fits.set(k, api.shopHardware(id, language).catch((e) => { fits.delete(k); throw e; }));
+  return fits.get(k);
+}
+/** "Needs 12 GB of memory, this PC has 8" for the question where to install; null when nothing speaks against it. The question opens
+ * without delay: an answer nobody has yet gets a moment (kept pages are read from disk), a slower one is left out. */
+async function warning(id) {
+  const fit = await Promise.race([askFit(id).catch(() => null), new Promise((r) => { setTimeout(() => r(null), 150); })]);
+  return fit ? import('./parts/willrun.js').then((m) => m.fitWarning(fit)).catch(() => null) : null;
+}
+
 /** Install in Hex when the store allows it. False: the caller opens the store's own dialog. */
 export async function installHere(g, el, variant = null) {
   const need = needOf(g.id), full = isFull(g.source);
   let plan;
+  const warned = warning(g.id);
   // itch.io is asked over the network what there is and how much room it takes
   const slow = full ? setTimeout(() => toast(t('dl.t.asking', { app: sourceName(g.source) }), 6000), 500) : 0;
   try { plan = await api.downloadsPlan(g.id, 'install', need, variant); }
@@ -178,7 +194,8 @@ export async function installHere(g, el, variant = null) {
   const list = plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'install', x.path, need, variant) }));
   if (plan.targets.every((x) => x.fits === false)) list.push({ sep: true, label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) });
   if (hasWindow(g.source)) list.push({ sep: true, label: t('dl.inClient', { app }), run: () => api.install(g.id).catch((e) => { console.error(e); toast(t('toast.installFail', { t: g.title })); }) });
-  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
+  const note = await warned;
+  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), note, title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
   return true;
 }
 

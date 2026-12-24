@@ -103,6 +103,12 @@ pub struct Environment {
     /// The desktop asks for more contrast (Linux; elsewhere the page's own media query tells).
     #[serde(default)]
     pub high_contrast: bool,
+    /// Diagonal of the built-in screen in mm when it is the only one that is on (the text size of the first start), else nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel_mm: Option<u32>,
+    /// The computer runs from its battery (later changes: the event `power-source`).
+    #[serde(default)]
+    pub on_battery: bool,
     /// `vulkan-1.dll` is present (the optional AI enhancer needs it).
     pub vulkan: bool,
     pub data_dir: String,

@@ -221,6 +221,21 @@ pub fn parse_mountinfo(text: &str) -> Vec<Mount> {
         .collect()
 }
 
+/// Which places are mounted, as one number. Mounts nobody installs games on (an AppImage that starts) do not count.
+pub fn mounts_key(mountinfo: &str) -> u64 {
+    let mut at: Vec<PathBuf> = parse_mountinfo(mountinfo).into_iter().map(|m| m.point).collect();
+    at.sort();
+    key_of(&at)
+}
+
+fn key_of(what: &impl std::hash::Hash) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    what.hash(&mut h);
+    // 0 means "cannot tell"
+    h.finish().max(1)
+}
+
 /// Mounts of one space together: the same device (btrfs subvolumes, bind mounts), the same ZFS pool. The shortest mount point is first.
 pub fn group_mounts(mounts: Vec<Mount>) -> Vec<Vec<Mount>> {
     let key = |m: &Mount| if m.fs == "zfs" { m.source.split('/').next().unwrap_or_default().to_string() } else { m.source.clone() };
@@ -337,6 +352,13 @@ pub(crate) mod macos {
         }
     }
 
+    /// See `SystemInfo::drives_key`.
+    pub fn key() -> u64 {
+        let mut at: Vec<String> = mounted().iter().map(|m| text(&m.f_mntonname)).filter(|p| p.starts_with("/Volumes/")).collect();
+        at.sort();
+        key_of(&at)
+    }
+
     pub fn list() -> crate::Result<Vec<DriveInfo>> {
         // the system volume's name is the link in /Volumes that points to "/"
         let system = std::fs::read_dir("/Volumes").into_iter().flatten().flatten().find(|e| std::fs::read_link(e.path()).is_ok_and(|t| t == Path::new("/")));
@@ -428,6 +450,12 @@ pub(crate) mod win {
             let s = c.to_string_lossy().into_owned();
             s.strip_prefix(r"\\?\").is_some_and(|r| r.as_bytes().get(1) == Some(&b':') && path_key(Os::Windows, Path::new(r)) != path_key(Os::Windows, root))
         })
+    }
+
+    /// See `SystemInfo::drives_key`.
+    pub fn key() -> u64 {
+        // SAFETY: no arguments, no memory.
+        key_of(&unsafe { GetLogicalDrives() })
     }
 
     pub fn list() -> crate::Result<Vec<DriveInfo>> {
@@ -558,6 +586,9 @@ mod tests {
         let points: Vec<Vec<String>> = g.iter().map(|g| g.iter().map(|m| m.point.to_string_lossy().into_owned()).collect()).collect();
         assert_eq!(points, vec![vec!["/", "/home"], vec!["/mnt/nas"], vec!["/run/media/deck/My Card"]]);
         assert!(g[1][0].network && !g[0][0].network);
+        let without = |s: &str| t.lines().filter(|l| !l.contains(s)).collect::<Vec<_>>().join("\n");
+        assert_eq!(mounts_key(t), mounts_key(&without("/snap/")), "no place for games");
+        assert_ne!(mounts_key(t), mounts_key(&without("Card")), "the card was taken out");
     }
 
     #[test]

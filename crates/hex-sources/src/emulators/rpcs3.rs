@@ -73,6 +73,7 @@ pub fn read(c: &mut Ctx<'_>) {
             let Some(mut f) = Found::new(s, boot, Some((&title, true)), (i, cmd)) else { continue };
             // every file is called EBOOT.BIN: the product code is the one stable name
             f.key = super::id_part(&serial);
+            f.place = Some(if dir.is_dir() { dir } else { base.clone() });
             f.icon = exists(base.join("ICON0.PNG"));
             f.hero = exists(base.join("PIC1.PNG"));
             if let Some(t) = &times {

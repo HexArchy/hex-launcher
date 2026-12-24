@@ -5,6 +5,7 @@
 
 use crate::state::AppState;
 use hex_store::steamart::{appid_for, steam_titles, Fetcher, HttpFetcher};
+use hex_store::suggest::With;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -566,6 +567,7 @@ struct Facts {
     genres: Option<Vec<Genre>>,
     /// Several players and no way to play alone.
     online: bool,
+    with: Option<With>,
 }
 
 type GenreMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Facts>)>;
@@ -608,11 +610,18 @@ fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
             })
             .collect()
     });
-    // categories: 1 multiplayer, 20 MMO, 36 and 49 PvP; 2 single player
+    // categories: 1 multiplayer, 20 MMO, 36 and 49 PvP, 47 PvP in the home network; 2 single player; 9, 38 and 48 co-op; 24, 37 and 39 at one screen
     let has = |ids: &[u64]| {
         data.get("categories").and_then(Value::as_array).into_iter().flatten().any(|c| c.get("id").and_then(Value::as_u64).is_some_and(|i| ids.contains(&i)))
     };
-    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]) })
+    let with = if has(&[24, 37, 39]) {
+        Some(With::Local)
+    } else if has(&[9, 38, 48]) {
+        Some(With::Coop)
+    } else {
+        has(&[1, 20, 36, 47, 49]).then_some(With::Online)
+    };
+    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]), with })
 }
 
 /// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
@@ -633,11 +642,12 @@ pub(crate) fn genres_by_id(app: &AppHandle, lang: &str) -> std::collections::BTr
     out
 }
 
-/// Library games that are played only with others, as far as the disk cache tells.
-pub(crate) fn online_only(app: &AppHandle, lang: &str) -> std::collections::BTreeSet<String> {
+/// Library games that can be played with others, as far as the disk cache tells, and whether that is the only way.
+pub(crate) fn with_others(app: &AppHandle, lang: &str) -> std::collections::BTreeMap<String, (With, bool)> {
     let Some(dir) = cache_dir(app) else { return Default::default() };
     let lang = safe_lang(lang);
-    library_appids(app).into_iter().filter(|a| cached_facts(&dir, a.appid, lang).is_some_and(|f| f.online)).map(|a| a.id).collect()
+    let facts = |a: LibApp| cached_facts(&dir, a.appid, lang).and_then(|f| Some((a.id, (f.with?, f.online))));
+    library_appids(app).into_iter().filter_map(facts).collect()
 }
 
 /// Which systems a Steam app runs on (`appdetails.platforms`), plus how well its Windows build runs under Wine
@@ -915,10 +925,16 @@ mod tests {
         assert_eq!(cached_genres(&d, 7, "english"), Some(vec![Genre { id: 1, name: "Action".into() }, Genre { id: 3, name: "RPG".into() }]));
         assert_eq!(cached_genres(&d, 7, "russian"), None);
         assert_eq!(cached_genres(&d, 8, "english"), None);
-        for (cats, online) in [(json!([{ "id": 1 }, { "id": 36 }]), true), (json!([{ "id": 2 }, { "id": 1 }]), false), (json!([]), false)] {
+        for (cats, online, with) in [
+            (json!([{ "id": 1 }, { "id": 36 }]), true, Some(With::Online)),
+            (json!([{ "id": 2 }, { "id": 1 }, { "id": 38 }]), false, Some(With::Coop)),
+            (json!([{ "id": 2 }, { "id": 9 }, { "id": 24 }]), false, Some(With::Local)),
+            (json!([{ "id": 2 }, { "id": 22 }]), false, None),
+            (json!([]), false, None),
+        ] {
             let body = json!({"9": {"success": true, "data": {"categories": cats}}});
             std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
-            assert_eq!(parse_facts(&d, 9, "english"), Some(Facts { genres: None, online }));
+            assert_eq!(parse_facts(&d, 9, "english"), Some(Facts { genres: None, online, with }));
         }
         let _ = std::fs::remove_dir_all(&d);
     }

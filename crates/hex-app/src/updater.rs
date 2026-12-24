@@ -206,6 +206,11 @@ pub fn update_answer(answer: String, place: Option<serde_json::Value>) -> bool {
     ok
 }
 
+/// The computer slept: is the next check due by now?
+pub fn after_sleep() {
+    BELL.notify_all();
+}
+
 pub fn start(app: &AppHandle) {
     if crate::devenv::is_set("HEX_DRY_RUN") || crate::devenv::is_set("HEX_NO_UPDATE") || crate::devenv::is_set("HEX_ROUTE") {
         return;
@@ -228,7 +233,10 @@ pub fn start(app: &AppHandle) {
                     EVERY
                 }
             };
-            if wait_for(Some(wait), |d| std::mem::take(&mut d.again).then_some(())).is_some() {
+            // a computer that sleeps every night would hardly ever get to the end of six hours: those are counted by the clock
+            let from = std::time::SystemTime::now();
+            let due = || from.elapsed().is_ok_and(|e| e >= wait);
+            if wait_for(Some(wait), |d| if std::mem::take(&mut d.again) { Some(true) } else { due().then_some(false) }) == Some(true) {
                 declined = None;
             }
         }

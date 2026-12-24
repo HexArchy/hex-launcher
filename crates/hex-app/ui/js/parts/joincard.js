@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../ipc.js';
 import { toast } from './toast.js';
+import { say } from './a11y.js';
 import { isStageOpen } from './stage.js';
 import { hintNode } from './glyphs.js';
 import { joinFriend, storeName } from '../social.js';
@@ -51,11 +52,12 @@ export function showJoinCard(j) {
     btn(t('soc.j.later'), () => {}),
     btn(t('soc.j.mute'), async () => { try { await api.socialMute(j.key, true); toast(t('soc.muted')); } catch (e) { console.error(e); toast(t('toast.saveFail')); } }),
   ];
-  el = h('div', { class: 'joincard', role: 'status' },
+  el = h('div', { class: 'joincard', role: 'group', 'aria-label': t('soc.join') },
     h('p', { class: 'jc-t' }, t('soc.j.text', { n: j.name, g: j.title, p: storeName(j.platform) })),
     h('div', { class: 'jc-btns' }, btns),
     state.input === 'mouse' ? null : h('div', { class: 'jc-hint' }, hintNode('card', 'soc.j.focus', state.input === 'pad' ? 'pad' : 'kbd', state.padKind)));
   document.getElementById('app').append(el);
+  say(t('a11y.join', { t: t('soc.j.text', { n: j.name, g: j.title, p: storeName(j.platform) }), k: state.input === 'pad' ? 'L3' : state.platform && state.platform.os === 'macos' ? 'Cmd J' : 'Ctrl J' }));
   const mine = el;
   requestAnimationFrame(() => mine.classList.add('shown'));
   timer = setTimeout(closeJoinCard, STAYS);

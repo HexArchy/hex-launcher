@@ -180,6 +180,7 @@ export const api = {
   shopSales: () => call('shop_sales'),
   shopRefresh: (force) => call('shop_refresh', { force: !!force }),
   shopHardware: (key, lang) => call('shop_hardware', { key, lang }),
+  shopWontRun: (lang) => call('shop_wont_run', { lang }),
   cacheInfo: () => call('cache_info'),
   clearCache: (kind) => call('clear_cache', { kind }),
   exportDiagnostics: () => call('export_diagnostics'),
@@ -224,11 +225,18 @@ export const api = {
   familyParent: (pin) => call('family_parent', { pin }),
   familyParentEnd: () => call('family_parent_end'),
   familyChildNew: (name) => call('family_child_new', { name }),
-  familyChildSet: (profile, games, minutes, until) => call('family_child_set', { profile, games, minutes: minutes || null, until: until || null }),
+  // rules: { games, minutes, until, freeMinutes, freeUntil (null: as on other days, 0: no limit), freeDays (bit 0 is Monday) }
+  familyChildSet: (profile, rules) => call('family_child_set', { profile, rules }),
   familyChildEnd: (profile) => call('family_child_end', { profile }),
   familyMore: (minutes, profile, pin) => call('family_more', { minutes, profile: profile || null, pin: pin || null }),
-  displayInfo: () => call('display_info'),
+  displayInfo: (id) => call('display_info', { id }),
+  // a child's question (src/family/ask.rs); true: it waits on a parent's phone and `family-answer` { a } tells the end
+  familyAsk: (game, lang) => call('family_ask', { game: game || null, lang }),
+  familyAskEnd: () => call('family_ask_end'),
+  familyAllow: (game, pin) => call('family_allow', { game, pin }),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
+  displayTry: (screen, mode) => call('display_try', { screen, mode }),
+  displayTryEnd: (keep) => call('display_try_end', { keep }),
   quitApp: () => call('quit_app'),
   couchStatus: () => call('couch_status'),
   couchVolume: ({ volume = null, muted = null }) => call('couch_volume', { volume, muted }),
@@ -236,6 +244,9 @@ export const api = {
   couchPower: (action, withGame) => call('couch_power', { action, withGame }),
   // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
   platformCapabilities: () => call('platform_capabilities'),
+  // is a screen reader running, and a voice for systems whose web view has none ('' = stop, or: is there one?)
+  screenReader: () => call('screen_reader'),
+  speakAloud: (text, lang) => call('speak_aloud', { text, lang }),
   getLaunchMode: () => call('get_launch_mode'),
   enterBigScreen: () => call('enter_big_screen_cmd'),
   // gamepad haptics (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
@@ -299,8 +310,14 @@ export const api = {
   modsOpen: (id, group, what, item) => call('mods_open', { id, group, what, item: item || null }),
   modsSeen: (id, key) => call('mods_seen', { id, key }),
   getPcgw: (id) => call('get_pcgw', { id }),
-  mediaList: (rescan) => call('media_list', { rescan: !!rescan }),
+  // the user's screenshots and clips. A game's own list also has those of a hidden game; media_seen without an id: all were looked at
+  mediaList: (rescan, game) => call('media_list', { rescan: !!rescan, game: game || null }),
   mediaGame: (id) => call('media_game', { id }),
+  mediaSeen: (id) => call('media_seen', { id: id || null }),
+  mediaFavourite: (path, on) => call('media_favourite', { path, on: !!on }),
+  mediaDelete: (path) => call('media_delete', { path }),
+  mediaSend: (path, device) => call('media_send', { path, device }),
+  phoneHere: () => call('phone_here'),
   mediaReveal: (path) => call('media_reveal', { path }),
   mediaCopy: (path) => call('media_copy', { path }),
   mediaPoster: (path, jpeg) => call('media_poster', { path, jpeg }),
@@ -359,11 +376,12 @@ export const api = {
   mcpAudit: (limit) => call('mcp_audit', { limit: limit || 50 }),
   mcpAuditClear: () => call('mcp_audit_clear'),
   mcpAnswer: (id, decision) => call('mcp_answer', { id, decision }),
-  // Hex on the phone (Settings > Phone, js/phone.js): { enabled, active, net: off|on|public|none|busy, knowsPublic, networkSettings, addresses, code: { code, left }|null, devices: [{ id, name, seen, here }], full }
+  // Hex on the phone (Settings > Phone, js/phone.js): { enabled, active, net: off|on|public|none|busy, knowsPublic, networkSettings, addresses, code: { code, left }|null, devices: [{ id, name, seen, here, answers }], full }
   phoneStatus: () => call('phone_status'),
   phoneSetEnabled: (enabled) => call('phone_set_enabled', { enabled: !!enabled }),
   phoneCode: (show) => call('phone_code', { show: !!show }),
   phoneRemove: (id) => call('phone_remove', { id }),
+  phoneAnswers: (id, on) => call('phone_answers', { id, on: !!on }),
   phoneReport: (report, lang) => call('phone_report', { report, lang }),
   phoneNetworkSettings: () => call('phone_network_settings'),
   getExtrasSettings: () => call('get_extras_settings'),

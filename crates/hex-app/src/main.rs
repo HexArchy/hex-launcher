@@ -38,6 +38,7 @@ mod news;
 mod notify;
 mod padmouse;
 mod phone;
+mod phoneask;
 mod platform;
 mod prepare;
 mod profiles;
@@ -51,6 +52,7 @@ mod setup;
 mod shop;
 mod signins;
 mod social;
+mod speech;
 mod stage;
 mod state;
 mod stats;
@@ -66,6 +68,7 @@ mod texts;
 mod trophies;
 mod updater;
 mod vibepollo;
+mod wake;
 mod webview_block;
 mod webview_policy;
 mod webview_rt;
@@ -296,7 +299,8 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
             }
         }
         tauri::WindowEvent::CloseRequested { api, .. } => {
-            if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
+            // where the tray cannot be reached, a hidden window would be lost
+            if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) && !platform::get().system().tray_hidden() {
                 api.prevent_close();
                 let _ = w2.hide();
                 sysmod::set_webview_visible(&w2, false);
@@ -420,8 +424,8 @@ fn main() {
                     let _ = win.set_fullscreen(true);
                 }
             }
-            // a display change left behind by a crash is given back before anything else
-            sysmod::restore_display();
+            // a screen or sound change left behind by a crash is given back before anything else
+            sysmod::recover_display(app.handle());
             app.state::<AppState>().shop.set_ui_lang(texts::lang(app.handle()));
             background::start(app.handle());
             let mut start_hidden = false;
@@ -481,6 +485,8 @@ fn main() {
         })
         .invoke_handler(family::gated(tauri::generate_handler![
             platform::platform_capabilities,
+            speech::screen_reader,
+            speech::speak_aloud,
             stage::stage_begin,
             stage::stage_handoff,
             stage::stage_end,
@@ -676,12 +682,15 @@ fn main() {
             sysmod::profile_switch,
             sysmod::display_info,
             sysmod::display_set_pref,
+            sysmod::display_try,
+            sysmod::display_try_end,
             sysmod::quit_app,
             couch::couch_status,
             couch::couch_volume,
             couch::couch_output,
             couch::couch_power,
             hardware::shop_hardware,
+            hardware::shop_wont_run,
             commands::get_data_notices,
             commands::quit_game,
             commands::game_process_count,
@@ -742,6 +751,10 @@ fn main() {
             media::media_game,
             media::media_reveal,
             media::media_copy,
+            media::media_seen,
+            media::media_favourite,
+            media::media_delete,
+            media::media_send,
             media::media_poster,
             media::media_set_backdrop,
             extras::get_hltb,
@@ -810,6 +823,9 @@ fn main() {
             family::family_child_set,
             family::family_child_end,
             family::family_more,
+            family::ask::family_ask,
+            family::ask::family_ask_end,
+            family::ask::family_allow,
             mods::mods_info,
             mods::mods_choose,
             mods::mods_open,
@@ -818,7 +834,9 @@ fn main() {
             phone::phone_status,
             phone::phone_set_enabled,
             phone::phone_code,
+            phone::phone_here,
             phone::phone_remove,
+            phone::phone_answers,
             phone::phone_report,
             phone::phone_network_settings,
         ]))

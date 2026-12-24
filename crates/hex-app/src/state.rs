@@ -90,20 +90,27 @@ struct Sink {
 }
 
 impl Sink {
-    /// Played on another PC (`stream`): the screen mode and the saves of this one have nothing to do with it.
+    /// Played on another PC (`stream`): the saves of this one have nothing to do with it.
     fn away(&self, id: &str) -> bool {
         self.app.try_state::<AppState>().is_some_and(|s| s.launch.is_away(id))
     }
 }
 
 impl LaunchSink for Sink {
+    fn before_start(&self, id: &str, followed: bool) {
+        crate::sysmod::before_game(&self.app, id, followed);
+    }
+    fn not_started(&self, id: &str) {
+        crate::sysmod::after_game(id);
+    }
     fn state(&self, event: GameStateEvent) {
         // with the play line this tells "never started" (stopped without running) from "started and closed" in a friend's log
         if event.state != hex_core::GameRunState::Launching {
             crate::diag::note(&format!("game {}: {:?}", event.id, event.state).to_lowercase());
         }
-        if !self.away(&event.id) {
-            crate::sysmod::on_game_state(&self.app, &event.id, event.state);
+        // a game that is played on another PC never changed anything here
+        if event.state == hex_core::GameRunState::Stopped {
+            crate::sysmod::after_game(&event.id);
         }
         crate::haptics::on_game_state(&event.id, event.state);
         crate::phone::on_game_state(&event.id, event.state);
@@ -225,6 +232,7 @@ impl AppState {
         let sources = all_sources_with(&SourceOptions {
             ea_offer_cache: Some(offers),
             thirdparty_choice: Some(choice_file.clone()),
+            game_folders: Some(root.join("gamefolders.json")),
             itch_library: Some(root.join("itch").join("library.json")),
         });
         let images = store.lock().map_err(|_| "store lock")?.image_index();

@@ -27,7 +27,9 @@ export function createRows(list) {
       h('span', { class: 'st-bar' }, h('i')));
     el.addEventListener('click', () => { const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.run && rr.run(); });
     el.querySelector('.st-more').addEventListener('click', (e) => { e.stopPropagation(); const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.more && rr.more(); });
-    el.addEventListener('pointerenter', () => { const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } });
+    const take = () => { const i = focusKeyIdx(el.dataset.key); if (i >= 0 && i !== fi) { fi = i; paint(); } };
+    el.addEventListener('pointerenter', take);
+    el.addEventListener('focus', take);   // Tab moves the same mark as the arrows
     return el;
   }
 

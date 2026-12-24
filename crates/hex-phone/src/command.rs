@@ -26,6 +26,19 @@ pub enum Action {
     Shutdown,
 }
 
+/// A parent's answer to a child.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Reply {
+    #[serde(rename = "15")]
+    Quarter,
+    #[serde(rename = "30")]
+    Half,
+    #[serde(rename = "game")]
+    Game,
+    #[serde(rename = "no")]
+    No,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "c", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Command {
@@ -62,6 +75,15 @@ pub enum Command {
     Play {
         id: String,
     },
+    /// The "Play next" list.
+    Next {},
+    /// Puts a game into it, before the game `before` or last, or takes it off.
+    Place {
+        id: String,
+        on: bool,
+        #[serde(default)]
+        before: Option<String>,
+    },
     Volume {
         v: u8,
     },
@@ -74,7 +96,21 @@ pub enum Command {
         #[serde(default)]
         yes: Option<u32>,
     },
+    /// A piece of something that was sent to this phone from the PC.
+    Sent {
+        n: u32,
+        #[serde(default)]
+        part: u32,
+    },
+    /// It is not needed any more.
+    Got {
+        n: u32,
+    },
     Leave {},
+    Answer {
+        n: String,
+        a: Reply,
+    },
 }
 
 /// Why a command was not done. The wire names are texts of the page.
@@ -91,6 +127,8 @@ pub enum Refusal {
     Closed,
     /// The game or the field is not there (any more).
     Gone,
+    /// "Play next" has all the games it takes.
+    Full,
     /// Too many commands.
     Slow,
     /// The PC could not do it.
@@ -105,7 +143,9 @@ impl Command {
             Command::Text { v, .. } => v.chars().count() <= MAX_TEXT && !v.chars().any(|c| c.is_control() && c != '\n'),
             Command::Games { q, n, .. } => q.chars().count() <= MAX_QUERY && (1..=MAX_PAGE).contains(n),
             Command::Game { id } | Command::Cover { id, .. } | Command::Play { id } => id_ok(id),
+            Command::Place { id, before, .. } => id_ok(id) && before.as_deref().is_none_or(id_ok),
             Command::Volume { v } => *v <= 100,
+            Command::Answer { n, .. } => id_ok(n),
             _ => true,
         };
         if ok {
@@ -133,11 +173,21 @@ mod tests {
             r#"{"c":"power","a":"restart"}"#,
             r#"{"c":"run","exe":"calc.exe"}"#,
             r#"{"c":"set_settings"}"#,
+            r#"{"c":"answer","a":"15"}"#,
+            r#"{"c":"answer","n":"x","a":"600"}"#,
+            r#"{"c":"answer","n":"x","a":15}"#,
+            r#"{"c":"answer","n":"","a":"no"}"#,
             r#"{"c":"volume","v":101}"#,
             r#"{"c":"volume","v":-1}"#,
             r#"{"c":"games","n":61}"#,
             r#"{"c":"games","n":0}"#,
             r#"{"c":"play","id":""}"#,
+            r#"{"c":"sent"}"#,
+            r#"{"c":"sent","n":-1}"#,
+            r#"{"c":"sent","n":1,"path":"C:/a.png"}"#,
+            r#"{"c":"place","id":"steam:1"}"#,
+            r#"{"c":"place","id":"steam:1","on":true,"before":""}"#,
+            r#"{"c":"next","hidden":true}"#,
             "{\"c\":\"play\",\"id\":\"a\\u0000b\"}",
             "{\"c\":\"text\",\"field\":1,\"v\":\"a\\u001b[\"}",
             long.as_str(),

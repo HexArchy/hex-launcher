@@ -15,7 +15,7 @@ import { toast } from '../parts/toast.js';
 import { createNextPage } from './playnext.js';
 
 const SHOWN = 3;
-const TIMES = [null, 30, 120, 240], MODES = ['any', 'continue', 'new'];
+const TIMES = [null, 30, 60, 120, 240], MODES = ['any', 'continue', 'new', 'together'];
 
 let from = null;   // 'settings' when opened from the menu
 export const openWhatPlay = (origin = null) => { from = origin === 'settings' ? origin : null; set({ overlay: 'whatplay' }); };
@@ -34,6 +34,7 @@ function why(p) {
     story: () => t('wp.why.story', { h: about(r.hours) }),
     planned: () => t('wp.why.planned'),
     added: () => t('wp.why.added'),
+    together: () => t('wp.why.with.' + r.with),
     likeGame: () => t('wp.why.like', { g: r.genre, t: r.title }),
     neverStarted: () => t(!r.sure ? 'wp.why.neverHex' : p.installed ? 'wp.why.neverInst' : 'wp.why.never'),
   }[r.kind];
@@ -105,7 +106,7 @@ export function mountWhatPlay(root) {
   function askMenu(i, el) {
     const list = i === 0
       ? TIMES.map((m) => ({ label: t('wp.time.' + (m || 'any')), check: data.minutes === m, run: () => choose({ minutes: m }) }))
-      : [...MODES.map((m) => ({ label: t('wp.mode.' + m), check: data.mode === m, run: () => choose({ mode: m }) })),
+      : [...MODES.filter((m) => m !== 'together' || data.together).map((m) => ({ label: t('wp.mode.' + m), check: data.mode === m, run: () => choose({ mode: m }) })),
         ...(data.learned ? [{ label: t('wp.forget'), sep: true, run: () => forget().then(() => toast(t('wp.forgot'))) }] : [])];
     openMenu(el, list);
   }

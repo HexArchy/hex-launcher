@@ -821,7 +821,7 @@ mod tests {
             }
             let wish: ShopBackup = serde_json::from_value(json!({ "items": [{ "key": "steam:10", "title": "W", "addedAt": 5 }] })).unwrap();
             pc.shop.import_backup(&wish, false).unwrap();
-            pc.display.set("steam:1", Some(Pref { hdr: true, mode: None })).unwrap();
+            pc.display.set("steam:1", Some(Pref { hdr: true, ..Default::default() })).unwrap();
             pc.launch.set("steam:1", Opts { args: "-windowed".into(), ..Default::default() }).unwrap();
             pc.launch.set("steam:2", Opts { args: "-password=hunter2".into(), ..Default::default() }).unwrap();
             pc

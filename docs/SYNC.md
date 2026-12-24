@@ -20,7 +20,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | List of installed games | asks (Settings, Playing from another PC) | no | |
 | Backups in the shared folder | asks | - | |
 | Store sign-ins | asks, on their own encrypted way ([SIGNIN-TRANSFER.md](SIGNIN-TRANSFER.md)) | no | never in sync or a backup |
-| Window and screen: `startFullscreen`, `startMinimized`, `bigScreen`, `bigScreenOnPad`, `tray`, `autostart`, `uiScale`, `textSize`, `contrast`, `coverSize`, `aiUpscale`, `wallpaper` | stays | yes, but not `autostart` and `wallpaper` | a TV and a laptop need different ones |
+| Window and screen: `startFullscreen`, `startMinimized`, `bigScreen`, `bigScreenOnPad`, `tray`, `autostart`, `uiScale`, `textSize`, `contrast`, `readAloud`, `coverSize`, `aiUpscale`, `wallpaper` | stays | yes, but not `autostart` and `wallpaper` | a TV and a laptop need different ones |
 | `language` | stays | yes | follows each system, and is the first question of the wizard |
 | Where you are: `view`, `segment`, `launcher`, `showHidden`; `setupDone`, `setupOffer`, `disabledLaunchers` | stays | yes, but not the wizard | `showHidden`: hidden games must not appear on a PC others look at |
 | Launch options, display mode per game | stays | yes | programs, arguments and modes of one system |
@@ -44,6 +44,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 * A PC that joins adds what it has. Where both have something, what is in the folder stays; a choice is worth more than a value nobody chose.
 * The same game from another store on another system (Steam on Windows, GOG on the Mac) is found by its title: status, rating, note, names and pictures are shared, and the hours of all of them add up on its tile.
 * A damaged or missing file here deletes nothing elsewhere: it is filled again from the others. So does a restored library.
+* The folder is input from outside: a value above 64 KB, more than 32 store ids of other PCs under one title, and what is over 256 MB of files in one run are left out.
 * An older Hex carries what it does not know and gives it back untouched.
 
 ## How long it takes

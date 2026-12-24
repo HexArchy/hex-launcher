@@ -3,8 +3,8 @@
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, subscribe, backToOverlay } from '../state.js';
-import { t } from '../i18n.js';
-import { createStoreCard, fillStoreFace, storeArt, ownedText } from '../parts/storecard.js';
+import { t, steamLang } from '../i18n.js';
+import { createStoreCard, fillStoreFace, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
@@ -36,7 +36,7 @@ const DEAL_SORTS = ['best', 'discount', 'price', 'ending'];
 const DEAL_MINS = [0, 30, 50, 75];
 const dealsView = { sort: 'best', min: 0 };
 const realCut = (d) => d.realDiscount ?? d.discountPercent;
-let sales = null, recent = [], extras = { gog: [], epic: [] }, forever = null;
+let sales = null, wont = new Set(), recent = [], extras = { gog: [], epic: [] }, forever = null;
 const priceRub = (it) => { const p = it.price; return p ? (p.rub != null ? p.rub : p.money.minor) : Infinity; };
 const sortDeals = (list) => [...list].filter((d) => realCut(d) >= dealsView.min).sort((a, b) =>
   dealsView.sort === 'best' ? 0   // the backend's order
@@ -69,7 +69,7 @@ export function mountStore(root) {
   const head = h('div', { class: 'shead' }, tabs, note);
   const list = h('div', { class: 'sbody' });
   const scroll = h('div', { class: 'sscroll' }, list);
-  root.append(hero, head, scroll);
+  root.append(h('h1', { class: 'sr-only' }, t('tab.store')), hero, head, scroll);
 
   let heroAction = null, heroItem = null;
   let cells = [];            // rows of { el, item?, activate, menu? }
@@ -100,7 +100,7 @@ export function mountStore(root) {
   }
   function wishCell(w) {
     const verdictBadge = w.inflated ? t('store.usualPrice') : w.verdict === 'atLow' ? t('store.lowNote') : w.verdict === 'goodPrice' ? t('store.goodPrice') : null;
-    const badge = isOwned(w) ? null : w.freeNow ? (w.freeNow.endsAt ? untilText(w.freeNow.endsAt) : null) : w.targetHit ? t('store.targetReached') : w.target ? t('store.targetNote', { price: moneyText(w.target) }) : verdictBadge;
+    const badge = isOwned(w) ? null : w.freeNow ? (w.freeNow.endsAt ? untilText(w.freeNow.endsAt) : null) : w.targetHit ? t('store.targetReached') : wont.has(w.key) ? t('fit.wish') : w.target ? t('store.targetNote', { price: moneyText(w.target) }) : verdictBadge;
     const cell = itemCell(w.freeNow ? { ...w, free: true, price: null } : w, { price: w.freeNow ? null : w.inflated ? plainPrice(w.priceNow || w.price) : w.priceNow || w.price, badge });
     cell.menu = () => itemMenu(w, false, true);
     return cell;
@@ -119,7 +119,7 @@ export function mountStore(root) {
       : now ? priceLine(null, { free: true }) : h('span', { class: 'sowned' }, g.startsAt ? t('store.freeFrom', { date: dateText(g.startsAt) }) : t('sp.soon')));
     const bits = [g.inWishlist && !owned ? t('store.why.wishlist') : null, now && g.endsAt ? untilText(g.endsAt) : null].filter(Boolean);
     const badge = bits.length ? h('span', { class: 'sbadge' }, bits.join(' · ')) : null;
-    const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', 'aria-label': title, dataset: { key: g.key } },
+    const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', 'aria-label': title, 'aria-description': spokenPrice(meta, badge), dataset: { key: g.key } },
       storeArt(g.image, title, { owned, lookup: !g.mystery }), h('span', { class: 'sname' }, title), meta, badge);
     // a mystery game is only a promo picture, never the page background
     const item = { key: g.key, title, image: g.mystery ? null : g.image, hero: g.mystery ? null : g.image };
@@ -159,6 +159,7 @@ export function mountStore(root) {
       if (!items || !items.length) continue;
       const row = uniq(items).map(catCell);
       const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
+      all.setAttribute('aria-label', t(title) + ': ' + t('cat.all'));
       row.push({ el: all, activate: () => openGrid(patch) });
       list.append(h('section', { class: 'crow' }, h('h3', null, t(title)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
@@ -179,7 +180,7 @@ export function mountStore(root) {
   }
 
   function sortMenu(anchor) {
-    openMenu(anchor, SORTS.map((s) => ({ label: (cat.query.sort === s ? '✓  ' : '\u2003  ') + t('cat.sort.' + s), run: () => setSort(s) })));
+    openMenu(anchor, SORTS.map((s) => ({ check: cat.query.sort === s, label: t('cat.sort.' + s), run: () => setSort(s) })));
   }
 
   function openSheet() {
@@ -255,6 +256,7 @@ export function mountStore(root) {
     if (fl.length) {
       const row = fl.slice(0, 10).map((it) => ({ el: createStoreCard(it, { badge: it.score != null ? t('det.positive', { p: it.score }) : null }), item: it, activate: () => openStorePage(it.key, it.title, it), menu: () => itemMenu(it, true) }));
       const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
+      all.setAttribute('aria-label', t('store.freeForever') + ': ' + t('cat.all'));
       row.push({ el: all, activate: () => { selectSub('catalog'); openGrid({ freeToPlay: true }); } });
       list.append(h('h3', { class: 'sfh' }, t('store.freeForever')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));
       cells.push(row);
@@ -271,8 +273,8 @@ export function mountStore(root) {
     const minBtn = pill('cbtn', dealsView.min ? t('store.dmin', { n: dealsView.min }) : t('store.dminAny'), ico('chevron', 'down'));
     const tool = h('div', { class: 'ctool' }, sortBtn, minBtn);
     const toolRow = [
-      { el: sortBtn, activate: () => openMenu(sortBtn, DEAL_SORTS.map((s) => ({ label: (dealsView.sort === s ? '✓  ' : '   ') + t('store.dsort.' + s), run: () => { dealsView.sort = s; render(); } }))) },
-      { el: minBtn, activate: () => openMenu(minBtn, DEAL_MINS.map((n) => ({ label: (dealsView.min === n ? '✓  ' : '   ') + (n ? t('store.dmin', { n }) : t('store.dminAny')), run: () => { dealsView.min = n; render(); } }))) },
+      { el: sortBtn, activate: () => openMenu(sortBtn, DEAL_SORTS.map((s) => ({ check: dealsView.sort === s, label: t('store.dsort.' + s), run: () => { dealsView.sort = s; render(); } }))) },
+      { el: minBtn, activate: () => openMenu(minBtn, DEAL_MINS.map((n) => ({ check: dealsView.min === n, label: (n ? t('store.dmin', { n }) : t('store.dminAny')), run: () => { dealsView.min = n; render(); } }))) },
     ];
     if (dealsView.min || dealsView.sort !== 'best') {
       const reset = pill('cbtn ghost', t('cat.reset'), h('b', null, '×'));
@@ -332,6 +334,12 @@ export function mountStore(root) {
     } else if ((tab === 'deals' || tab === 'wishlist') && !sales) {
       try { sales = await api.shopSales(); } catch (e) { console.error(e); sales = []; }
       changed = true;
+    }
+    if (tab === 'wishlist' && due('wont', 60)) {
+      try {
+        const now = new Set(await api.shopWontRun(steamLang()));
+        if (now.size !== wont.size || [...now].some((k) => !wont.has(k))) { wont = now; changed = true; }
+      } catch (e) { console.error(e); }
     }
     if (changed && state.storeTab === tab && state.screen === 'store') render();
   }

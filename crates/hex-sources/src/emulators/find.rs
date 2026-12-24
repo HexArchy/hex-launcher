@@ -115,6 +115,13 @@ impl Install {
             Start::Flatpak(_) => None,
         }
     }
+    /// The program itself; a Flatpak has none of its own.
+    pub fn program(&self) -> Option<&Path> {
+        match &self.start {
+            Start::File(p) | Start::App(p) => Some(p),
+            Start::Flatpak(_) => None,
+        }
+    }
     /// The config or data folder inside the sandbox: `under("config/PCSX2")`.
     pub fn flatpak_data(&self, env: &Env, rest: &str) -> Option<PathBuf> {
         match &self.start {
@@ -224,9 +231,33 @@ fn windows(env: &Env) -> Vec<(Emu, PathBuf)> {
     out
 }
 
+/// The programs inside a bundle, joined with `|`.
+fn app_names(app: &Path, word: &str) -> String {
+    let bins = names(&app.join("Contents/MacOS")).join("|").to_lowercase();
+    if bins.is_empty() {
+        word.to_string()
+    } else {
+        bins
+    }
+}
+
 fn known(name: &str) -> bool {
     let l = name.to_lowercase();
     DEFS.iter().any(|d| l.starts_with(d.word))
+}
+
+/// Which emulator a program is, by its name.
+pub fn kind(os: Os, p: &Path) -> Option<Emu> {
+    let name = p.file_name()?.to_string_lossy();
+    let low = name.to_lowercase();
+    let fit = |list: &[&str]| list.iter().any(|w| fits(w, &name));
+    DEFS.iter()
+        .find(|d| match os {
+            Os::Windows => fit(d.windows),
+            Os::Macos => fit(d.mac),
+            Os::Linux => d.linux.contains(&&*name) || low.ends_with(".appimage") && low.starts_with(d.word),
+        })
+        .map(|d| d.emu)
 }
 
 /// Every emulator of this computer, at most three copies of one.
@@ -246,6 +277,17 @@ pub fn installs(env: &Env) -> Vec<Install> {
             out.push(Install { emu, start, names });
         }
     };
+    // what the user pointed at comes first
+    for p in &env.added {
+        let Some(emu) = kind(env.os, p) else { continue };
+        let name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        match env.os {
+            Os::Macos if p.is_dir() => add(emu, Start::App(p.clone()), app_names(p, def(emu).word)),
+            Os::Windows if p.is_file() => add(emu, Start::File(p.clone()), name),
+            Os::Linux if p.is_file() => add(emu, Start::File(p.clone()), format!("{}|{name}", def(emu).linux.join("|").to_lowercase())),
+            _ => {}
+        }
+    }
     match env.os {
         Os::Windows => {
             for (emu, p) in windows(env) {
@@ -276,8 +318,8 @@ pub fn installs(env: &Env) -> Vec<Install> {
             for dir in &env.folders.programs {
                 for d in DEFS {
                     if let Some(app) = pick(dir, d.mac).filter(|p| p.is_dir()) {
-                        let bins = self::names(&app.join("Contents/MacOS")).join("|").to_lowercase();
-                        add(d.emu, Start::App(app), if bins.is_empty() { d.word.to_string() } else { bins });
+                        let bins = app_names(&app, d.word);
+                        add(d.emu, Start::App(app), bins);
                     }
                 }
             }

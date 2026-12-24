@@ -1,5 +1,5 @@
 // Mock of the folder scan (see crates/hex-app/src/folderscan.rs). Everything is made up; no folder is read.
-// Design-time: #folders[/review] with &fsslow (a long search), &fsempty (nothing found), &fsgone (the drive went away), &fsfirst (no remembered folders).
+// Design-time: #folders[/review] with &fsslow (a long search), &fsempty (nothing found), &fsgone (the drive went away), &fsfirst (no remembered folders), &fsemu (a portable emulator among them).
 const H = location.hash;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,6 +39,7 @@ export function makeFolderCommands({ games, emit, library, NOW }) {
     job.rows = none ? [] : SAMPLE.map(([dir, title, programs, sure, why, args], id) => ({
       id, title, dir: job.root + '\\' + dir, programs: [...programs], pick: 0, args: args || '', sure, why, edited: false, before: false, on: sure !== 'low',
     }));
+    if (!none && H.includes('fsemu')) job.rows.unshift({ id: 100, title: 'PCSX2', dir: job.root + '\\PCSX2', programs: ['pcsx2-qt.exe'], pick: 0, args: '', sure: 'high', why: null, edited: false, before: false, on: true, emulator: true });
     job.error = H.includes('fsgone') ? 'missing' : null;
     job.skipped = { launcher: 4, added: 2, installer: 1, empty: 3, links: 0, unreadable: 0 };
     job.phase = 'review'; tick();
@@ -76,22 +77,22 @@ export function makeFolderCommands({ games, emit, library, NOW }) {
       return structuredClone(r);
     },
     folder_scan_add: async ({ ids: want }) => {
-      const rows = job.rows.filter((r) => want.includes(r.id));
+      const all = job.rows.filter((r) => want.includes(r.id)), rows = all.filter((r) => !r.emulator), emulators = all.length - rows.length;
       ids = rows.map((r) => {
         const id = 'custom:f' + (++n);
         games.push({ id, source: 'custom', title: r.title, installed: true, installDir: r.dir, sizeBytes: null, playtimeSecs: 0, lastPlayed: null, cover: null, hero: null, logo: null, icon: null,
           favorite: false, hidden: false, exeHint: r.programs[r.pick].split('\\').pop(), owned: true, status: null, collections: [], addedAt: NOW });
         return id;
       });
-      folders = [{ path: job.root, lastScan: NOW, missing: false, fresh: 0 }, ...folders.filter((f) => f.path !== job.root)];
-      job = { ...job, phase: 'done', rows: [], added: ids.length };
+      folders = [{ path: job.root, lastScan: NOW, missing: false, fresh: 0, emulators }, ...folders.filter((f) => f.path !== job.root)];
+      job = { ...job, phase: 'done', rows: [], added: ids.length, emulators };
       emit('library-changed', library());
-      return { added: ids.length, existing: 0, failed: [] };
+      return { added: ids.length, existing: 0, emulators, failed: [] };
     },
     folder_scan_undo: async () => {
       const gone = ids.length;
       for (const id of ids) { const i = games.findIndex((g) => g.id === id); if (i >= 0) games.splice(i, 1); }
-      ids = []; job.added = 0;
+      ids = []; job.added = 0; job.emulators = 0;
       emit('library-changed', library());
       return gone;
     },

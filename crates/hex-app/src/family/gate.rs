@@ -44,11 +44,18 @@ pub const LOCKED: &[&str] = &[
     "pad_is_ours",
     "stage_end",
     "ui_log",
+    // who cannot see the lock screen has to hear it
+    "screen_reader",
+    "speak_aloud",
 ];
 
 /// What a child profile may do besides [`LOCKED`].
 pub const CHILD: &[(&str, Arg)] = &[
     ("family_more", Arg::Free),
+    // the question to a parent, and its answer with the PIN: they name a game that is not allowed
+    ("family_ask", Arg::Free),
+    ("family_ask_end", Arg::Free),
+    ("family_allow", Arg::Free),
     ("family_lock", Arg::Free),
     ("get_library", Arg::Free),
     ("refresh", Arg::Free),
@@ -101,6 +108,12 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("notes_read", Arg::Free),
     ("notes_clear", Arg::Free),
     ("get_data_notices", Arg::Free),
+    // only pictures of the child's own games are in the answer (media/sight.rs)
+    ("media_list", Arg::Free),
+    ("media_game", Arg::Game),
+    ("media_seen", Arg::Free),
+    ("media_favourite", Arg::Free),
+    ("media_poster", Arg::Free),
     ("enter_big_screen_cmd", Arg::Free),
     ("pad_mouse_view", Arg::Free),
 ];
@@ -118,6 +131,7 @@ pub const LOOKS: &[&str] = &[
     "uiScale",
     "textSize",
     "contrast",
+    "readAloud",
     "theme",
     "accent",
     "vibration",
@@ -200,6 +214,7 @@ mod tests {
         "shop_sales",
         "shop_refresh",
         "shop_hardware",
+        "shop_wont_run",
         // people
         "get_friends",
         "friends_get",
@@ -300,7 +315,10 @@ mod tests {
         "phone_status",
         "phone_set_enabled",
         "phone_code",
+        "phone_here",
         "phone_remove",
+        // who may answer a child is not for the child to say
+        "phone_answers",
         "phone_report",
         "phone_network_settings",
         "mcp_get",
@@ -404,6 +422,8 @@ mod tests {
         "open_wallpapers_folder",
         "display_info",
         "display_set_pref",
+        "display_try",
+        "display_try_end",
         "vibepollo_status",
         "vibepollo_add",
         "vibepollo_remove",
@@ -417,11 +437,10 @@ mod tests {
         "saves_open_backups",
         "saves_pick_folder",
         // lists over everything on the computer or in the accounts
-        "media_list",
-        "media_game",
         "media_reveal",
         "media_copy",
-        "media_poster",
+        "media_delete",
+        "media_send",
         "media_set_backdrop",
         "trophies_overview",
         "year_trophies",
