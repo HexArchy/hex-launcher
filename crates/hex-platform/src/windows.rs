@@ -366,12 +366,30 @@ impl Autostart for RunKey {
 
 pub struct WinSystem;
 
+/// A time pattern of Windows (`HH:mm`, `h:mm tt`, `HH' h 'mm`): letters between quotes are plain text.
+fn clock_of(pattern: &str) -> &'static str {
+    match pattern.split('\'').step_by(2).flat_map(str::chars).find(|c| matches!(c, 'h' | 'H')) {
+        Some('H') => "h23",
+        Some(_) => "h12",
+        None => "",
+    }
+}
+
 impl SystemInfo for WinSystem {
     /// Same rule as hex-app/src/setup.rs `system_language`.
     fn language(&self) -> &'static str {
         // SAFETY: no arguments, no memory.
         let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
         hex_core::Lang::from_langid(id).unwrap_or_default().code()
+    }
+
+    /// The short time of Settings > Time & language > Language & region, with the user's own changes.
+    fn clock(&self) -> String {
+        use windows_sys::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SSHORTTIME};
+        let mut buf = [0u16; 80];
+        // SAFETY: no name = the user's locale; the longest pattern Windows allows is 80 long, and the call is told so.
+        let n = unsafe { GetLocaleInfoEx(std::ptr::null(), LOCALE_SSHORTTIME, buf.as_mut_ptr(), buf.len() as i32) };
+        clock_of(&String::from_utf16_lossy(&buf[..usize::try_from(n - 1).unwrap_or(0)])).into()
     }
 
     /// Settings > Accessibility > Text size. The value is absent until the user moves the slider.
@@ -498,6 +516,13 @@ fn select_arg(path: &Path) -> Result<String> {
 mod tests {
     use super::*;
     use crate::error::Capability;
+
+    #[test]
+    fn time_patterns() {
+        let of = ["HH:mm", "H:mm", "h:mm tt", "tt hh:mm", "HH' h 'mm", "'h' H.mm", "mm", ""].map(clock_of);
+        assert_eq!(of, ["h23", "h23", "h12", "h12", "h23", "h23", "", ""]);
+        assert!(matches!(WinSystem.clock().as_str(), "h23" | "h12"));
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hexplat-win-{name}-{}", std::process::id()));

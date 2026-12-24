@@ -3,7 +3,7 @@
 import { t, plural, locale } from '../i18n.js';
 import { state, set } from '../state.js';
 import { api } from '../ipc.js';
-import { fmtSize, fmtPlaytime, gamesCountText } from '../util.js';
+import { clockOpts, fmtSize, fmtPlaytime, gamesCountText } from '../util.js';
 import { openMenu } from './menu.js';
 import { toast } from './toast.js';
 import { withBackupPin } from '../family.js';
@@ -12,7 +12,7 @@ const PARTS = ['library', 'settings', 'wishlist', 'options'];
 const ERRORS = ['tooBig', 'damaged', 'notOurs', 'newer', 'unreadable', 'safety', 'failed'];
 const sizeText = (b) => (b < 1048576 ? t('bk.kb', { n: Math.max(1, Math.round(b / 1024)) }) : fmtSize(b));
 const n = (key, count) => t('bk.count', { n: count, w: plural(key, count) });
-export const dateText = (at) => new Date(at * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+export const dateText = (at) => new Date(at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', ...clockOpts() });
 export const backupError = (e) => { const k = String((e && e.message) || e); return t('bk.e.' + (ERRORS.includes(k) ? k : 'failed')); };
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */

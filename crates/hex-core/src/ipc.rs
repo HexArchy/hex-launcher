@@ -97,6 +97,9 @@ pub struct Environment {
     pub version: String,
     /// The language of the system when Hex speaks it (a code of [`crate::Lang`]), else `en`.
     pub system_language: String,
+    /// How the system writes the time: `h23`, `h12`, or a locale that has the answer (`en-DE`); empty where it cannot be known.
+    #[serde(default)]
+    pub clock: String,
     /// Text size the user chose in the OS, in percent (Windows: Accessibility > Text size, 100..=225); 100 where it is not known.
     #[serde(default = "text_scale_default")]
     pub text_scale: u32,

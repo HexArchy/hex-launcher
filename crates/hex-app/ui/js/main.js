@@ -8,6 +8,7 @@ import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.j
 import { bindBackendEvents, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { loadLang, setSystemLang, t, warmLang } from './i18n.js';
+import { setClock } from './util.js';
 import { bindFamily, showLock } from './family.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
@@ -46,7 +47,7 @@ async function boot() {
   if (refused && !locked) throw refused;
   state.family = family;
   if (platform) state.platform = platform;
-  if (env) { state.env = env; setSystemLang(env.systemLanguage); }
+  if (env) { state.env = env; setSystemLang(env.systemLanguage); setClock(env.clock); }
   const hl = /[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash);   // design-time: #home/0&lang=en
   const lang = hl ? hl[1] : settings.language;   // not stored in settings, so saving them never persists it
   await loadLang(lang);

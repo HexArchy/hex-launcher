@@ -41,15 +41,37 @@ fn number(v: &Value<'_>) -> Option<f64> {
 }
 
 fn setting(space: &str, key: &str) -> Option<f64> {
+    number(&portal_value(space, key)?)
+}
+
+fn portal_value(space: &str, key: &str) -> Option<OwnedValue> {
     let c = session().ok()?;
     let p = Proxy::new(&c, PORTAL, PORTAL_PATH, "org.freedesktop.portal.Settings").ok()?;
-    let v: OwnedValue = p.call("ReadOne", &(space, key)).or_else(|_| p.call("Read", &(space, key))).ok()?;
-    number(&v)
+    p.call("ReadOne", &(space, key)).or_else(|_| p.call("Read", &(space, key))).ok()
 }
 
 /// GNOME's own tool, for a desktop without portals.
 fn gsetting(schema: &str, key: &str) -> Option<String> {
     crate::unix::run_capture("gsettings", &["get", schema, key], Duration::from_secs(2)).map(|s| s.trim().to_string())
+}
+
+fn word<'a>(v: &'a Value<'_>) -> Option<&'a str> {
+    match v {
+        Value::Value(v) => word(v),
+        Value::Str(s) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+/// "Time format" of GNOME. Only through the portal: its default depends on the locale, and [`gsetting`] runs without one.
+/// Other desktops may have the key too, but not their own choice in it.
+pub fn gnome_clock() -> Option<&'static str> {
+    std::env::var("XDG_CURRENT_DESKTOP").ok().filter(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("GNOME")))?;
+    match word(&portal_value("org.gnome.desktop.interface", "clock-format")?)? {
+        "24h" => Some("h23"),
+        "12h" => Some("h12"),
+        _ => None,
+    }
 }
 
 /// "Large text" / the font scale of GNOME, Cinnamon, Budgie, in percent.

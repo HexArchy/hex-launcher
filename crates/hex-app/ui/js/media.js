@@ -2,6 +2,7 @@
 import { api, imgUrl } from './ipc.js';
 import { state, set, gameById, isChild, onMac } from './state.js';
 import { t, locale } from './i18n.js';
+import { clockOpts } from './util.js';
 import { h, ico } from './dom.js';
 import { toast } from './parts/toast.js';
 import { openMenu, openSub } from './parts/menu.js';
@@ -19,7 +20,7 @@ export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay =
 /** What a file is, by its name. `rec`: a recording of Steam (a list of pieces, played by parts/dashplay.js); `hdr`: JPEG XR or HEIF, shown as an ordinary copy. */
 const kindOf = (name) => { const rec = name === 'session.mpd'; return { rec, clip: rec || /\.(mp4|m4v|webm|mov)$/i.test(name), hdr: /\.(jxr|wdp|heic|heif)$/i.test(name) }; };
 const nameOf = (path) => path.split(/[\\/#]/).pop();
-export const whenText = (at) => new Date(at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+export const whenText = (at) => new Date(at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'long', year: 'numeric', ...clockOpts() });
 export const gameTitle = (it) => (it.game && gameById(it.game) || {}).title || '';
 
 /** Everything in the gallery, newest first: { items: [{ path, at, size, game, clip, rec, hdr, fav }], scanning, truncated }. `game`: only this one's. */
