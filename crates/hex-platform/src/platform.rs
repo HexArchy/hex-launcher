@@ -75,6 +75,7 @@ pub struct Parts {
     pub lan: Arc<dyn crate::lan::LanInfo>,
     pub awake: Arc<dyn crate::awake::KeepAwake>,
     pub shortcuts: Arc<dyn crate::shortcut::Shortcuts>,
+    pub setups: Arc<dyn crate::setups::VendorSetups>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
     pub tray: Support,
@@ -119,6 +120,9 @@ impl Platform {
     /// An owned handle for structs that outlive a borrow (the accounts vault).
     pub fn sealer_arc(&self) -> Arc<dyn Sealer> {
         self.p.sealer.clone()
+    }
+    pub fn setups(&self) -> &dyn crate::setups::VendorSetups {
+        &*self.p.setups
     }
     pub fn paths(&self) -> &dyn Paths {
         &*self.p.paths
@@ -294,6 +298,7 @@ impl Platform {
                     Capability::BluetoothPage => self.p.bluetooth.support(),
                     Capability::KeepAwake => self.p.awake.support(),
                     Capability::Shortcuts => self.p.shortcuts.support(),
+                    Capability::VendorSetups => self.p.setups.support(),
                 },
             })
             .collect()
@@ -420,6 +425,7 @@ mod tests {
             lan: Arc::new(crate::lan::FakeLan::default()),
             awake: Arc::new(crate::awake::FakeAwake::default()),
             shortcuts: Arc::new(Unsupported(Reason::NotImplemented)),
+            setups: Arc::new(crate::setups::FakeSetups::default()),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),
         })

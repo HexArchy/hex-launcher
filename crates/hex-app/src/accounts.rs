@@ -42,7 +42,7 @@ pub fn steam_root(app: &AppHandle) -> Option<std::path::PathBuf> {
     hex_store::steamart::steam_root_from(&app.state::<AppState>().sources)
 }
 
-fn launcher_installed(app: &AppHandle, s: Source) -> bool {
+pub(crate) fn launcher_installed(app: &AppHandle, s: Source) -> bool {
     app.state::<AppState>().sources.iter().find(|x| x.id() == s).is_some_and(|x| x.detect().installed)
 }
 
@@ -52,7 +52,7 @@ pub fn card(app: &AppHandle, s: Source) -> AccountInfo {
     accounts(app).info(s, launcher_installed(app, s), local)
 }
 
-fn emit_card(app: &AppHandle, s: Source) -> AccountInfo {
+pub(crate) fn emit_card(app: &AppHandle, s: Source) -> AccountInfo {
     let c = card(app, s);
     let _ = app.emit(EVENT_ACCOUNT_CHANGED, c.clone());
     c
@@ -849,7 +849,7 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
 
 #[tauri::command(async)]
 pub fn open_store_download(app: AppHandle, source: Source) -> Result<(), String> {
-    let url = Accounts::download_url(source).ok_or("no download page for this source")?;
+    let url = crate::getlauncher::page(&app, source).ok_or("no download page for this source")?;
     app.state::<AppState>().launch.run_untracked(&LaunchCmd::uri(url)).map_err(|e| e.to_string())
 }
 
@@ -879,8 +879,12 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
     if crate::commands::client_missing(&state, game.source, &cmd) {
         return Err(hex_core::SourceError::NotInstalled.to_string());
     }
+    let galaxy = crate::gogstart::Install::new(app, &game, &cmd);
     crate::prompts::expect(app, game.source, Some(id), crate::prompts::watch::Why::Install);
     state.launch.run_untracked(&cmd).map_err(|e| e.to_string())?;
+    if let Some(g) = galaxy {
+        g.follow(app);
+    }
     Ok(kind)
 }
 

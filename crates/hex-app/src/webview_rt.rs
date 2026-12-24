@@ -289,18 +289,7 @@ fn repair_inner() -> Result<(), String> {
     })?;
     TOTAL.store(0, Ordering::SeqCst);
     // run only Microsoft-signed code
-    let sig = std::process::Command::new(hex_store::sysdir::powershell())
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "$s = Get-AuthenticodeSignature -LiteralPath $env:HEX_SIG_FILE; \"$($s.Status)|$($s.SignerCertificate.Subject)\"",
-        ])
-        .env("HEX_SIG_FILE", &exe)
-        .creation_flags_no_window()
-        .output()
-        .map_err(|e| e.to_string())?;
-    let sig = String::from_utf8_lossy(&sig.stdout).trim().to_string();
+    let sig = crate::platform::get().setups().signature(&exe).map_err(|e| e.to_string())?;
     if !signature_ok(&sig) {
         let _ = std::fs::remove_file(&exe);
         return Err(format!("WebView2 installer signature check failed: {sig}"));

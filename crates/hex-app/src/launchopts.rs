@@ -302,7 +302,7 @@ fn safe_id(s: &str) -> bool {
 }
 
 /// Launcher URI for verify / uninstall, where the launcher has one. Steam does both directly; GOG Galaxy opens the game's
-/// own page (its "Manage installation" menu has both). Other launchers have no such link.
+/// own page (its "Manage installation" menu has both). The others: `manage_cmd`.
 pub fn manage_uri(source: Source, native_id: &str, what: Manage) -> Option<String> {
     if !safe_id(native_id) {
         return None;
@@ -319,12 +319,18 @@ pub fn manage_uri(source: Source, native_id: &str, what: Manage) -> Option<Strin
 
 /// The client asks right away and removes the game itself; the others open a page with the button.
 pub(crate) fn asks_itself(s: Source) -> bool {
-    matches!(s, Source::Steam | Source::Ubisoft | Source::Rockstar | Source::VkPlay | Source::Wargaming | Source::Lesta | Source::Humble)
+    matches!(s, Source::Steam | Source::Epic | Source::Ubisoft | Source::Rockstar | Source::VkPlay | Source::Wargaming | Source::Lesta | Source::Humble)
 }
 
-/// The command behind verify / uninstall: a launcher link, or the game's page in Windows settings for an Xbox / Store game.
-pub(crate) fn manage_cmd(source: Source, native_id: &str, what: Manage) -> Option<LaunchCmd> {
+/// The command behind verify / uninstall: a launcher link, the store's own uninstaller, or the game's page in Windows settings for an
+/// Xbox / Store game.
+pub(crate) fn manage_cmd(g: &Game, what: Manage) -> Option<LaunchCmd> {
+    let (source, native_id) = (g.source, g.native_id());
     match (source, what) {
+        (Source::Epic, Manage::Uninstall) => hex_sources::epic::uninstall_cmd(g),
+        (Source::Riot, Manage::Uninstall) => hex_sources::riot::uninstall_cmd(native_id),
+        (Source::BattleNet, Manage::Uninstall) => hex_sources::battlenet::uninstall_cmd(native_id),
+        (Source::Ea, Manage::Uninstall) => hex_sources::ea::uninstall_cmd(g.install_dir.as_deref()?),
         (Source::Xbox, Manage::Uninstall) => hex_sources::xbox::uninstall_cmd(native_id),
         // without Galaxy its links open nothing: the game's own uninstaller, and no file check
         (Source::Gog, _) if !hex_sources::gog::GogSource::galaxy_installed() => match what {
@@ -341,8 +347,10 @@ pub(crate) fn manage_cmd(source: Source, native_id: &str, what: Manage) -> Optio
     }
 }
 
+/// A program that only uninstalls is opened, not the client.
 pub(crate) fn own_uninstaller(source: Source) -> bool {
-    source == Source::Legacy || source == Source::Gog && !hex_sources::gog::GogSource::galaxy_installed()
+    matches!(source, Source::Legacy | Source::Riot | Source::BattleNet | Source::Ea)
+        || source == Source::Gog && !hex_sources::gog::GogSource::galaxy_installed()
 }
 
 #[derive(Debug, Serialize)]
@@ -358,11 +366,13 @@ pub struct LaunchInfo {
     pub can_uninstall: bool,
     /// The launcher opens the game's own page instead of doing it at once.
     pub manage_opens_page: bool,
-    /// The game's own uninstaller does it (a GOG game without Galaxy).
+    /// An uninstaller does it (a GOG game without Galaxy, Riot, Battle.net, EA).
     pub own_uninstaller: bool,
     /// The game has a pre-launcher that can be skipped with this argument, and arguments reach it.
     pub skip_arg: Option<String>,
     pub skip_launcher: bool,
+    /// GOG Galaxy is here and could start this game (the switch `gogGalaxy` makes sense).
+    pub galaxy: bool,
 }
 
 fn game_of(state: &AppState, id: &str) -> CmdResult<Game> {
@@ -390,7 +400,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         );
         let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && !g.away && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = args_direct(&state, &g);
-        let uninstall = manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some();
+        let uninstall = manage_cmd(&g, Manage::Uninstall).is_some();
         let skip = g.install_dir.as_deref().filter(|_| direct && !own_file).and_then(skip_arg).map(str::to_string);
         Ok(LaunchInfo {
             skip_arg: skip,
@@ -399,10 +409,11 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             exe: o.exe,
             exes,
             args_direct: direct,
-            can_verify: g.is_ready() && manage_cmd(g.source, g.native_id(), Manage::Verify).is_some(),
+            can_verify: g.is_ready() && manage_cmd(&g, Manage::Verify).is_some(),
             can_uninstall: g.is_ready() && (uninstall || crate::itch::has(&app, &id)),
             manage_opens_page: !asks_itself(g.source),
             own_uninstaller: uninstall && own_uninstaller(g.source),
+            galaxy: crate::gogstart::can(&g).is_some(),
         })
     })
     .await
@@ -432,13 +443,30 @@ fn manage(app: &tauri::AppHandle, state: &AppState, id: &str, what: Manage) -> C
     if !g.is_ready() {
         return Err("game is not installed, or its drive is not connected".into());
     }
-    let cmd = manage_cmd(g.source, g.native_id(), what).ok_or("this launcher has no such link")?;
+    if what == Manage::Uninstall && state.launch.is_active(id) {
+        return Err("the game is running".into());
+    }
+    let cmd = manage_cmd(&g, what).ok_or("this launcher has no such link")?;
     let why = match what {
         Manage::Verify => crate::prompts::watch::Why::Verify,
         Manage::Uninstall => crate::prompts::watch::Why::Uninstall,
     };
     crate::prompts::expect(app, g.source, Some(id), why);
     state.launch.run_untracked(&cmd).map_err(|e| e.to_string())
+}
+
+/// Steam's own window for one game: its branch, language and add-ons. The page name is in Steam's program, the link is not documented.
+fn properties_uri(g: &Game) -> Option<String> {
+    let id = g.native_id();
+    (g.source == Source::Steam && (1..=10).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())).then(|| format!("steam://gameproperties/{id}"))
+}
+
+#[tauri::command(async)]
+pub fn steam_properties(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let g = game_of(&state, &id)?;
+    let uri = properties_uri(&g).filter(|_| g.is_ready()).ok_or("not an installed Steam game")?;
+    crate::prompts::expect(&app, g.source, Some(&id), crate::prompts::watch::Why::Open);
+    state.launch.run_untracked(&LaunchCmd::uri(uri)).map_err(|e| e.to_string())
 }
 
 /// Asks the game's launcher to verify the game files.
@@ -587,8 +615,17 @@ mod tests {
         assert_eq!(manage_uri(Source::Steam, "7 30&x", Manage::Verify), None);
         assert_eq!(manage_uri(Source::Steam, "abc", Manage::Verify), None);
         assert_eq!(manage_uri(Source::Epic, "Sugar", Manage::Verify), None);
-        assert_eq!(manage_cmd(Source::Ubisoft, "5059", Manage::Uninstall), Some(LaunchCmd::uri("uplay://uninstall/5059")));
-        assert_eq!(manage_cmd(Source::Ubisoft, "5059", Manage::Verify), None);
+        assert_eq!(manage_cmd(&game(Source::Ubisoft, "5059", None), Manage::Uninstall), Some(LaunchCmd::uri("uplay://uninstall/5059")));
+        assert_eq!(manage_cmd(&game(Source::Ubisoft, "5059", None), Manage::Verify), None);
+    }
+
+    #[test]
+    fn steams_window_opens_for_steam_games_only() {
+        assert_eq!(properties_uri(&game(Source::Steam, "730", None)).as_deref(), Some("steam://gameproperties/730"));
+        for bad in ["", "73a", "730/x", "12345678901"] {
+            assert_eq!(properties_uri(&game(Source::Steam, bad, None)), None, "{bad}");
+        }
+        assert_eq!(properties_uri(&game(Source::Gog, "730", None)), None);
     }
 
     #[test]

@@ -13,7 +13,7 @@ import { screenLine } from '../gamescreen.js';
 import { createProtonRow } from '../parts/protonrow.js';
 import { openGameScreen } from './gamescreen.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, canUninstall, isHexItch, hasLauncherApp, openLauncher, openFolder } from '../actions.js';
+import { verifyGame, uninstallGame, canManage, canUninstall, isHexItch, hasLauncherApp, openLauncher, openFolder, patchSettings } from '../actions.js';
 import { canMove, moveMenu } from '../downloads.js';
 import { openArtEdit } from './artedit.js';
 import { openCopies, copyNames } from './copies.js';
@@ -119,6 +119,10 @@ export function mountManage(root) {
   const canCut = (g) => feature('shortcuts') && isReady(g) && !g.addon && !g.hidden && /^[\w:.!+{}-]{3,160}$/.test(g.id);
   const cutRow = (g) => ({ key: 'cut', kind: 'action', label: t('cut.row'), desc: t('cut.hint'), run: () => makeShortcut(g) });
 
+  async function steamProps(g) {
+    try { await api.steamProperties(g.id); } catch (e) { console.error(e); toast(t('mg.steamPropsFail')); }
+  }
+
   /** What Hex passes to the game when it starts it. */
   function launchRows(g) {
     const rows = [];
@@ -130,7 +134,10 @@ export function mountManage(root) {
         rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
           on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
       }
+      if (info.galaxy) rows.push({ key: 'galaxy', kind: 'toggle', label: t('mg.galaxy'), desc: t('mg.galaxyHint'), on: !!state.settings.gogGalaxy,
+        run: async () => { await patchSettings({ gogGalaxy: !state.settings.gogGalaxy }); render(); } });
       rows.push(...proton.rows());
+      if (/^steam:\d+$/.test(g.id)) rows.push({ key: 'sprops', kind: 'action', mark: 'steam', label: t('mg.steamProps'), desc: t('mg.steamPropsHint'), run: () => steamProps(g) });
       if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
     } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
     else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });

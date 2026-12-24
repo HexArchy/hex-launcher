@@ -10,6 +10,7 @@ import { lostRows } from '../parts/lost.js';
 import { allDownloads, describe, downloadMenu, retryAction, isBusy, readDownloads, reloadStores } from '../downloads.js';
 import { promptTitle, showLabel, showPrompt } from '../prompts.js';
 import { clearStoreDownloads } from '../addonstores.js';
+import { cancelSetup } from '../getlauncher.js';
 
 export function mountDownloads(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
@@ -46,7 +47,7 @@ export function mountDownloads(root) {
     section('now', t('dl.now'), now);
     section('next', t('dl.next'), next);
     section('recent', t('dl.recent'), recent);
-    if (recent.length) out.push({ key: 'clear', kind: 'action', icon: 'close', label: t('dl.clear'), run: () => { clearStoreDownloads(); api.downloadsClear().catch((e) => console.error(e)); } });
+    if (recent.length) out.push({ key: 'clear', kind: 'action', icon: 'close', label: t('dl.clear'), run: () => { clearStoreDownloads(); if (recent.some((d) => d.own)) cancelSetup(); api.downloadsClear().catch((e) => console.error(e)); } });
     if (state.dlRead !== 'wait') lost = state.dlRead === 'lost';
     if (lost) out.unshift(...lostRows(t(out.length ? 'dl.old' : 'dl.lost'), retry, state.dlRead === 'wait'));
     else if (!out.length) out.push(state.dlRead === 'wait' ? { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') } : { key: 'none', kind: 'info', label: t('dl.none') });
@@ -60,7 +61,7 @@ export function mountDownloads(root) {
       root.hidden = !on;
       if (on) { if (state.dlRead === 'lost') { lost = true; retry(); } rl.fi = 0; rl.reset(); render(true); const at = takeOverlayAt(); if (at) ['now', 'next', 'recent'].forEach((s) => rl.focusKey(s + at)); requestAnimationFrame(() => root.classList.add('shown')); }
       else root.classList.remove('shown');
-    } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('dlRead') || keys.has('prompts') || keys.has('addonDownloads'))) render();
+    } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('dlRead') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('launcherSetup'))) render();
   });
 
   return {

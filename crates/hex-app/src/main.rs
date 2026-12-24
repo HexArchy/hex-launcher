@@ -30,6 +30,8 @@ mod fullscreen;
 mod gamehelp;
 mod gamelookup;
 mod gamereturn;
+mod getlauncher;
+mod gogstart;
 mod goodfor;
 mod haptics;
 mod hardware;
@@ -579,6 +581,7 @@ fn main() {
             commands::get_library,
             commands::refresh,
             commands::play,
+            gogstart::play_direct,
             commands::install,
             commands::open_launcher,
             commands::open_folder,
@@ -634,6 +637,11 @@ fn main() {
             accounts::sign_out,
             accounts::sync_account,
             accounts::open_store_download,
+            getlauncher::launcher_setup_info,
+            getlauncher::launcher_setup_view,
+            getlauncher::launcher_setup_start,
+            getlauncher::launcher_setup_open,
+            getlauncher::launcher_setup_cancel,
             shop::shop_home,
             shop::shop_search,
             shop::shop_title_art,
@@ -741,6 +749,7 @@ fn main() {
             launchopts::set_launch_options,
             launchopts::game_verify,
             launchopts::game_uninstall,
+            launchopts::steam_properties,
             storage::storage_overview,
             storage::storage_measure,
             storage::storage_cancel,

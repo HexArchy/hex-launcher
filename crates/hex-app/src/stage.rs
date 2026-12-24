@@ -26,6 +26,7 @@
 //! - `launcher`: a window that wants the user is above the screen (reason: `game` a pre-launcher, `steam` the launch arguments,
 //!   `store` a store window that stays, or a `prompts` kind such as `agreement` or `admin`), or it closed (`gone`)
 //! - `wake`: the client of a store is being started in the tray first (reason: which one, or empty when that is over)
+//! - `late`: GOG Galaxy was asked for the game and has not started it: the user is asked (`gogstart.rs`)
 //! - `front`: the game's minimised window is being restored, so the page must not start its return
 //!
 //! The page calls `stage_end` when its return animation is done or when the user leaves the launch screen.
@@ -593,7 +594,7 @@ pub fn is_store_or_shell(name: &str) -> bool {
     NOT_GAMES.contains(&n.as_str())
 }
 
-fn emit(app: &AppHandle, id: &str, phase: &'static str, reason: &'static str) {
+pub(crate) fn emit(app: &AppHandle, id: &str, phase: &'static str, reason: &'static str) {
     let _ = app.emit(EVENT_STAGE, StageEvent { id: id.to_string(), phase, reason });
 }
 

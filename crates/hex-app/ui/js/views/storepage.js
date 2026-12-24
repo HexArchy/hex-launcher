@@ -9,7 +9,7 @@ import { fillStoreFace, ownedText } from '../parts/storecard.js';
 import { priceHistory } from '../parts/pricehistory.js';
 import { priceLine, plainPrice, moneyText, ageText, dateYearText, dateText } from '../parts/priceline.js';
 import { releaseWords } from '../parts/release.js';
-import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey } from '../shop.js';
+import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey, onBought } from '../shop.js';
 import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
 import { onNetworkBack } from '../offline.js';
@@ -396,6 +396,16 @@ export function mountStorePage(root) {
   });
 
   onNetworkBack(() => { if (state.screen === 'storepage' && loadingFailed) load(); });
+  // bought meanwhile: the page stays as it is, only its first row becomes Install
+  onBought(async () => {
+    const my = token, was = page;
+    if (state.screen !== 'storepage' || !was || (was.ownership && was.ownership.owned)) return;
+    let p = null;
+    try { p = await api.shopPage(was.key, state.storePageTitle, lang()); } catch (e) { console.warn(e); }
+    if (my !== token || page !== was || !p || !p.ownership || !p.ownership.owned) return;
+    page = p;
+    paintHeader(); build(0); settleFirst();
+  });
 
   const self = {
     open: load,

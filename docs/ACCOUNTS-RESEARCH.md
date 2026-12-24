@@ -63,7 +63,7 @@ Sources: heroic-gogdl `gogdl/auth.py`, Heroic `WebView/index.tsx`, `storeManager
 * Owned games, alternative asked in the task: `GET https://embed.gog.com/user/data/games` -> `{"owned":[<ids>]}`. Without auth it 302s to `##openlogin` (VERIFIED); whether it accepts the Bearer token is UNVERIFIED (Galaxy plugins use it with the token). Use galaxy-library first, this as fallback.
 * Names/art: `GET https://api.gog.com/products/<id>?locale=<lang>` (200 without auth, VERIFIED; Heroic adds Bearer optionally). Playnite instead uses the web session: `https://menu.gog.com/v1/account/basic` (200, `isLoggedIn`, `username`) and `https://www.gog.com/u/<username>/games/stats?sort=recent_playtime&order=desc&page=<n>`, legacy `https://www.gog.com/account/getFilteredProducts?hiddenFlag=0&mediaType=1&page=<n>&sortBy=title`: not needed.
 * Account name: `GET https://users.gog.com/users/<user_id>` with Bearer (Heroic) -> `username`.
-* Install URI: `goggalaxy://openGameView/<id>` (task spec; UNVERIFIED here).
+* Install: `GalaxyClient.exe /gameId=<id> /command=installGame` on Windows (the call of Playnite's GOG plugin; not documented by GOG, UNVERIFIED here), the game's page `goggalaxy://openGameView/<id>` on macOS (UNVERIFIED here).
 * Rate limits: none documented; sync once per start/manual.
 * Download page: `https://www.gog.com/galaxy` (200).
 * Reliability: high; gogdl pushed 2026-12-10, only download-side issues open (login loop on IPv6 timeouts, closed).
