@@ -77,7 +77,7 @@ export function padCommand(cmd, run) {
   if (cmd === 'accept') setTimeout(() => { if (eventAt < t0) buzz(opened ? 'open' : 'select'); }, 0);
   else if (cmd === 'back') buzz('back');
   else if (MOVES.has(cmd)) buzz(opened ? 'open' : moved || state.screen !== screen || state.overlay !== overlay ? 'focus' : 'edge');
-  else if (cmd === 'prevTab' || cmd === 'nextTab') buzz('focus');
+  else if (cmd === 'prevTab' || cmd === 'nextTab') buzz(moved || state.screen !== screen ? 'focus' : 'edge');
   else if (res) buzz('select');
   return res;
 }

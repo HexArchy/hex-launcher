@@ -273,7 +273,7 @@ Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets codi
 | Back | `Esc` | B | ◯ |
 | Game menu | `Menu` | X | ▢ |
 | Search | `Ctrl F` | Y | △ |
-| Games ↔ Store | `Ctrl ←` `Ctrl →` | LB / RB | L1 / R1 |
+| Sections of the screen (Home: Games ↔ Store) | `Ctrl ←` `Ctrl →` | LB / RB | L1 / R1 |
 | Page left / right | | LT / RT | L2 / R2 |
 | What to play? (Home) · Filters (library) | `F2` | View | Create |
 | Menu and settings | `Ctrl ,` | Menu | Options |

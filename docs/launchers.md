@@ -7,6 +7,7 @@ empty Library. It names what the table below has for this system and what is not
 by itself. Nowhere else, and never unasked.
 
 1. Hex downloads the company's own setup. The address and every redirect must be https on the hosts below; at most 700 MB, at most eight answers.
+   The Play button of that game shows how far it is and leads to the row in Downloads. Without a network Hex says so instead of asking.
 2. It checks who signed the file. Windows: Authenticode must be `Valid`, and common name **and** organisation of the certificate must both be the name
    below, whole, not a part of it. The same Windows call checks the repair of WebView2. macOS: the image first gets
    the quarantine mark a browser would set, so macOS checks the program again when the person opens it; without the mark it is not opened. Beside the one
@@ -19,6 +20,12 @@ by itself. Nowhere else, and never unasked.
 
 The file lies in `<data>/launcher-setups` and goes at the end, on cancel, on every failure, and at the next start when Hex was closed in between. After a
 cancel with the setup's window still open it stays held until that window is gone.
+
+A failure stands on top of Downloads, and its first action is the one that helps: free up space, the official page when the address is gone, try again
+otherwise. After a wrong signature there is no "try again", only Close and the official page.
+
+The PC stays awake (and "sleep when everything is downloaded" waits) while a setup is downloaded and checked, and for at most an hour while its window is open.
+A setup that waits to be opened holds nothing.
 
 Code: table `crates/hex-downloads/src/clients/table.rs`, the way through it `service.rs` beside it, system part `crates/hex-platform/src/setups.rs`,
 commands `crates/hex-app/src/getlauncher.rs`, page `ui/js/getlauncher.js`. A child's profile and add-ons cannot do any of it.
