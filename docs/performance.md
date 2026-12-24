@@ -228,7 +228,7 @@ folder scan, add-ons, the phone page, preloading, and the commands only menus an
 
 * What is left is the number of files. The 27 `i18n<area>.js` files cost about 45 ms at 4x; they are separate only so that branches do not meet in one file.
 * An `<img>` whose `src` changes after it left the page is never freed by Chromium, and it keeps the elements around it: take the address away first, then the element. The gallery kept
-  208 nodes per opening that way; 26 other screens, 20 times each, keep nothing.
+  208 nodes per opening that way; 25 other screens, 20 times each, keep nothing that grows (15 nodes at most).
 * Tried and taken out: measuring the tiles of all pictures that arrive in one frame together. 18 % less layout under a held arrow, but the Library's first tiles came at 112 instead of 76 ms.
 * The browser's focus for screen readers follows a held arrow ten times a second instead of every frame: half its work on Home (96 -> 49 ms for 60 steps), no difference in the frames that
   could be told from the noise.
