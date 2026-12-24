@@ -10,13 +10,15 @@ import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
 import { fillFace, heroSrc, devW, analyze, brightness, CORS } from '../parts/art.js';
 import { fmtDur, fmtLastPlayed } from '../util.js';
+import { columns } from '../scale.js';
 import { nextGames } from '../playnext.js';
 import { undoLast } from '../undo.js';
 import { onNetworkBack } from '../offline.js';
 import { toast } from '../parts/toast.js';
 import { createNextPage } from './playnext.js';
 
-const SHOWN = 3;
+/** Cards in a row, as wide as in css/whatplay.css: three on a 16:9 screen, more on a wider one. The backend picks eight. */
+const shownMax = () => Math.min(8, columns(720, 60));
 const TIMES = [null, 30, 60, 120, 240], MODES = ['any', 'continue', 'new', 'together'];
 
 let from = null;   // 'settings' when opened from the menu
@@ -93,9 +95,8 @@ export function mountWhatPlay(root) {
     try { d = await api.suggestGames(ask, steamLang()); } catch (e) { console.error(e); failed = true; }
     if (my !== seq || state.overlay !== 'whatplay') return;
     data = d;
-    shown = d ? d.picks.filter(usable).slice(0, SHOWN) : [];
-    if (zone !== 'tab') { k = 0; b = 0; }
-    if (zone !== 'ask' && zone !== 'tab') zone = 'card';
+    shown = d ? d.picks.filter(usable).slice(0, shownMax()) : [];
+    if (zone === 'ask' || zone === 'tab') paint.cur = 0; else { zone = 'card'; k = b = 0; }   // an answered question keeps the mark
     if (tab === 'picks') render(true);
   }
 
@@ -126,7 +127,7 @@ export function mountWhatPlay(root) {
     const p = shown[i];
     if (!p) return;
     gone.add(p.id);
-    const next = data.picks.find((x) => usable(x) && !shown.includes(x));
+    const next = data.picks.find((x) => usable(x) && !shown.some((s) => s.id === x.id));   // by id: every refusal fetches the list again
     if (next) shown[i] = next; else shown.splice(i, 1);
     k = Math.max(0, Math.min(i, shown.length - 1));
     render();
@@ -137,11 +138,15 @@ export function mountWhatPlay(root) {
       const d = await api.suggestGames(null, steamLang());
       if (my !== seq || state.overlay !== 'whatplay') return;
       data = d;   // more games to swap in; the cards on screen stay
-      if (shown.length < SHOWN) {
-        const more = d.picks.filter((x) => usable(x) && !shown.some((s) => s.id === x.id)).slice(0, SHOWN - shown.length);
-        if (more.length || !shown.length) { shown.push(...more); render(); }
-      }
+      if (shown.length < shownMax() && (fill() || !shown.length)) render();
     } catch (e) { console.error(e); }
+  }
+
+  /** Puts more games beside those on the screen while there is room; how many came. */
+  function fill() {
+    const more = data.picks.filter((x) => usable(x) && !shown.some((s) => s.id === x.id)).slice(0, Math.max(0, shownMax() - shown.length));
+    shown.push(...more);
+    return more.length;
   }
 
   async function forget() {
@@ -151,12 +156,13 @@ export function mountWhatPlay(root) {
   }
 
   // ---- pieces
-  function paintAsks() {
+  /** `hide`: nothing is narrowed and nothing is there, so there is nothing to ask. */
+  function paintAsks(hide = false) {
     const mk = (i, label, value) => {
       const el = h('button', { class: 'wp-ask', type: 'button', 'aria-haspopup': 'menu', onclick: () => { zone = 'ask'; k = i; paint(); askMenu(i, el); } }, h('span', null, label), h('b', null, value), ico('chevron'));
       return el;
     };
-    askEls = data && data.library ? [mk(0, t('wp.time'), t('wp.time.' + (TIMES.includes(data.minutes) && data.minutes || 'any'))), mk(1, t('wp.mode'), t('wp.mode.' + data.mode))] : [];
+    askEls = data && data.library && !hide ? [mk(0, t('wp.time'), t('wp.time.' + (TIMES.includes(data.minutes) && data.minutes || 'any'))), mk(1, t('wp.mode'), t('wp.mode.' + data.mode))] : [];
     asks.replaceChildren(...askEls);
   }
 
@@ -184,8 +190,10 @@ export function mountWhatPlay(root) {
   }
 
   function render(animate = false) {
-    paintAsks();
+    paintAsks(!shown.length && !!data && !data.minutes && data.mode === 'any');
+    if (zone === 'ask' && !askEls.length && data) { zone = 'card'; k = 0; }
     cards = shown.map(card);
+    row.classList.toggle('full', cards.length >= shownMax());
     emptyBtn = null;
     if (cards.length) {
       row.replaceChildren(...cards.map((c) => c.el));
@@ -204,6 +212,7 @@ export function mountWhatPlay(root) {
   const TEXTS = { all: [0, 0, 1, 0.8, 160] };   // the texts stand all over the page; its scrim does the rest
   function backdrop(g) {
     const src = g ? heroSrc(g) || imgUrl(g.square || g.cover, devW()) : null;
+    root.classList.toggle('plain', !src);
     if (src === bgSrc) return;
     bgSrc = src;
     const old = [...bg.children];
@@ -264,6 +273,14 @@ export function mountWhatPlay(root) {
     }
   });
 
+  window.addEventListener('resize', () => {   // a window of another shape has room for another number
+    if (state.overlay !== 'whatplay' || !data || tab !== 'picks') return;
+    const n = shown.length;
+    if (n > shownMax()) shown.length = shownMax();
+    if (!fill() && shown.length === n) { row.classList.toggle('full', n >= shownMax()); return; }
+    if (zone === 'card' || zone === 'btn') k = Math.min(k, shown.length - 1);
+    render();
+  });
   // the cards stay as they are; an empty screen looks again
   onNetworkBack(() => { if (state.overlay !== 'whatplay' || !data || !data.offline) return; if (!shown.length && !gone.size) load(); else { data.offline = null; if (tab === 'picks') render(); } });
 

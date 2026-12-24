@@ -2,6 +2,7 @@
 // acts; this only shows it). Whatever is pressed, moved or touched stops it and does nothing else.
 import { h } from '../dom.js';
 import { api } from '../ipc.js';
+import { set } from '../state.js';
 import { t } from '../i18n.js';
 import { guardInput, stopIdle } from './idle.js';
 import { toast } from './toast.js';
@@ -76,4 +77,4 @@ function stop() {
   hideNight();
   off(was);
 }
-const off = (what) => api.couchLater(null).then(() => toast(t('night.off.' + what))).catch((e) => { console.error(e); toast(t('couch.powerFail')); });
+const off = (what) => api.couchLater(null).then(() => { set({ dlAfter: null }); toast(t('night.off.' + what)); }).catch((e) => { console.error(e); toast(t('couch.powerFail')); });
