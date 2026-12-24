@@ -2644,6 +2644,7 @@ export const texts = {
   'mg.optsHint': 'Argumentos, arquivo do jogo, atalho',
   'mg.optsOwn': 'Próprias',
   'lf.more': 'Mais filtros',
+  'sv.all': 'Todos os backups',
   'set.d.clear': 'Limpar o cache',
   'set.d.clearHint': 'Será baixado de novo. A lista de desejos e suas imagens ficam',
   'set.d.cStore': 'Loja',
