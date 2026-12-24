@@ -31,6 +31,7 @@ test('state and size in the line, the time or the part at the right', () => {
 });
 
 test('an update and a move are called so', () => {
+  assert.equal(plain(describe(row({ kind: 'update', state: 'downloading', bytesDone: 2.1 * GB, bytesTotal: 6 * GB }))), 'Обновление скачивается · 2,1 из 6,0 ГБ');
   assert.equal(plain(describe(row({ kind: 'update', state: 'paused', bytesDone: 2.1 * GB, bytesTotal: 6 * GB }))), 'Обновление на паузе · 2,1 из 6,0 ГБ');
   assert.equal(describe(row({ kind: 'update', state: 'queued', wait: 'storeQueue', source: 'riot' })), 'Обновление начнёт Riot Client');
   assert.equal(describe(row({ kind: 'move', state: 'queued', wait: 'gameRunning' })), 'Перенос начнётся, когда вы закроете игру');

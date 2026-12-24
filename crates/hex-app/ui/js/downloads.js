@@ -120,7 +120,7 @@ export function topDownloads() {
 const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 
 /** States that say what they are about, for the row of an update or a move does not look different from an install. */
-const OWN_WORDS = { update: ['paused', 'installing', 'next', 'gameRunning', 'otherDownload', 'storeQueue'], move: ['next', 'gameRunning', 'otherDownload'] };
+const OWN_WORDS = { update: ['downloading', 'paused', 'installing', 'next', 'gameRunning', 'otherDownload', 'storeQueue'], move: ['next', 'gameRunning', 'otherDownload'] };
 function stateText(d) {
   const app = appOf(d);
   if (d.wait === 'yourAnswer') return t('dl.wait.yourAnswer', { app });

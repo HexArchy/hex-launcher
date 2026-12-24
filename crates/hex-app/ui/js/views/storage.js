@@ -211,6 +211,7 @@ export function mountStorage(root) {
     driveList.replaceChildren(...els.drives);
     const small = (data.small || []).filter((s) => !only || s.drive === only), n = small.reduce((a, s) => a + s.count, 0);
     const rest = n ? [h('p', { class: 'stt-none' }, t('emu.small', { n, w: plural('u.game', n), s: fmtSize(small.reduce((a, s) => a + s.bytes, 0)) }))] : [];
+    head.hidden = !els.games.length && !n;   // the empty list says it itself
     if (els.games.length || n) gameList.replaceChildren(...els.games, ...rest);
     else {
       const e = emptyState(only ? { title: t('dsk.noneHere'), acts: [{ label: t('lib.showAll'), run: () => { only = null; render(); } }] } : { title: t('dsk.none'), hint: t('lib.emptyScanHint'), acts: [{ label: t('lib.rescan'), run: () => refresh() }] });
