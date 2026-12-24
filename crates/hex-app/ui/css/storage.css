@@ -33,3 +33,5 @@ html.kbd :is(.dsk-drive, .dsk-game).on::after { opacity: .9 !important; }
 .dsk-gi em { font-style: normal; }
 /* a large game nobody played for half a year: its date is the bright one */
 .dsk-game.dsk-old .dsk-gi em { color: #fff; }
+/* what Hex keeps for itself, under the drives: a row, not a card */
+.dsk-temp:not(.on) { background: none; }

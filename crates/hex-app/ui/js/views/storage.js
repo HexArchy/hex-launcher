@@ -10,12 +10,14 @@ import { openMenu } from '../parts/menu.js';
 import { emptyPage, emptyState } from '../parts/empty.js';
 import { askUninstall } from '../parts/uninstallask.js';
 import { toast } from '../parts/toast.js';
-import { refresh, openLauncher, hasLauncherApp } from '../actions.js';
+import { refresh, openLauncher, hasLauncherApp, loadComponents, removeComponent } from '../actions.js';
 import { canMove, moveMenu, moveOf, allDownloads, describe, openDownloads } from '../downloads.js';
 import { reveal } from '../nav.js';
 
 let from = null, back = null;     // the screen Back returns to, and its row
 let want = null, preset = null;   // the drive asked for by name, then its id: the list began with it
+/** The row of the temporary files. */
+export const openTemp = () => { from = back = want = preset = null; set({ overlay: 'storage', overlayAt: { temp: true } }); };
 /** `id`: the game to stand on. `drive`: the name of the drive whose games are shown. `at`: the row of `origin` to return to. */
 export const openStorage = (origin = null, id = null, { drive = null, at = null } = {}) => {
   // Downloads was opened from here: it goes back to where this screen came from, or the two would lead to each other for ever
@@ -34,6 +36,8 @@ const short = (s, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 export function mountStorage(root) {
   const backBtn = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => goBack() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('dsk.title'));
+  // the last row under the drives: what Hex itself keeps and can fetch again
+  const temp = h('button', { class: 'dsk-drive dsk-temp ringable', type: 'button', 'aria-haspopup': 'menu', onclick: () => tempMenu(), onpointerenter: () => focus('drives', els.drives.length - 1, false) });
   const driveList = h('div', { class: 'dsk-drives' });
   const head = h('h2', { class: 'dsk-h' });
   const gameList = h('div', { class: 'dsk-games' });
@@ -46,6 +50,8 @@ export function mountStorage(root) {
   let again = null;                       // { id, only }: where the user was before a game's page
   let only = null;                        // drive id: the list shows its games
   let zone = 'games', at = { drives: 0, games: 0 };
+  let cache = null;                       // how much the temporary files of Hex take
+  let wantTemp = false;                   // the search asked for them
   let els = { drives: [], games: [] };
   let shown = [];                         // games of the list, as drawn
   const waiting = new Map();              // id -> { title, drive } handed to a launcher from this screen
@@ -91,6 +97,20 @@ export function mountStorage(root) {
   }
 
   const retry = () => { failed = false; render(); load({ measure: true, animate: true }); };
+
+  // ---- the temporary files of Hex: pages of the store and covers, fetched again when they are needed
+  const tempSize = (b) => (b > 0 ? fmtSize(b) : t('set.d.empty'));
+  const loadCache = async () => { try { cache = await api.cacheInfo(); } catch (e) { console.error(e); cache = null; } if (visible()) renderTemp(); };
+  /** The neural network for the pictures, once nobody uses it any more. */
+  const network = () => { const c = state.components.realesrgan; return c && c.state === 'ready' && !state.settings.aiUpscale ? c : null; };
+  function tempMenu() {
+    const row = (kind, name, key) => ({ label: t(name) + (cache ? '  ·  ' + tempSize(cache[key]) : ''), run: async () => {
+      try { cache = await api.clearCache(kind); toast(t('set.d.cleared')); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
+      renderTemp();
+    } });
+    openMenu(temp, [{ label: t('ask.cancel'), run: () => {} }, row('store', 'set.d.cStore', 'storeBytes'), row('art', 'set.d.cArt', 'artBytes'),
+      ...(network() ? [{ label: t('set.p.net') + (network().sizeBytes ? '  ·  ' + fmtSize(network().sizeBytes) : ''), run: async () => { await removeComponent('realesrgan'); toast(t(network() ? 'toast.saveFail' : 'set.d.cleared')); } }] : [])], { title: t('set.d.clear'), note: t('set.d.clearHint') });
+  }
 
   // ---- one game
 
@@ -169,6 +189,8 @@ export function mountStorage(root) {
     shown.forEach((g, i) => { const el = els.games[i], line = el && el.querySelector('.dsk-gi'); if (line) { line.replaceChildren(...lineOf(g)); el.setAttribute('aria-label', nameOf(g)); } });
   }
 
+  const renderTemp = () => temp.replaceChildren(h('span', { class: 'dsk-top' }, h('span', { class: 'dsk-name' }, h('span', null, t('dsk.temp'))), h('span', { class: 'dsk-free' }, cache ? tempSize(cache.storeBytes + cache.artBytes) : '')));
+
   function render(animate = false) {
     title.textContent = t('dsk.title');
     const keepId = shown[at.games] && shown[at.games].id, top = gameList.scrollTop;
@@ -181,7 +203,8 @@ export function mountStorage(root) {
     if (only && !data.drives.some((d) => d.id === only)) only = null;
     const fresh = !els.drives.length && !els.games.length;
     shown = data.games.filter((g) => !only || g.drive === only);
-    els.drives = data.drives.map(driveCard);
+    renderTemp();
+    els.drives = [...data.drives.map(driveCard), temp];
     els.games = shown.map(gameRow);
     const od = only && data.drives.find((d) => d.id === only);
     head.textContent = od ? t('dsk.gamesOn', { d: od.name === '/' ? t('dsk.system') : od.name }) : t('dsk.allGames');
@@ -199,8 +222,9 @@ export function mountStorage(root) {
     const k = keepId ? shown.findIndex((g) => g.id === keepId) : -1;
     if (k >= 0) at.games = k;
     if (again && fresh) { at.games = Math.max(0, shown.findIndex((g) => g.id === again.id)); again = null; }
-    if (fresh) zone = els.games.length ? 'games' : 'drives';
-    paint(fresh && at.games > 0);
+    if (fresh) zone = wantTemp || !els.games.length ? 'drives' : 'games';
+    if (fresh && wantTemp) { wantTemp = false; at.drives = els.drives.length - 1; }
+    paint(fresh && (at.games > 0 || zone === 'drives'));
     if (animate) enter([driveList, gameList.parentElement], 0);
   }
 
@@ -231,9 +255,11 @@ export function mountStorage(root) {
         root.hidden = false;
         data = null; failed = false; only = null; els = { drives: [], games: [] }; at = { drives: 0, games: 0 }; shown = [];
         again = takeOverlayAt();   // back from a game's page
+        if (again && again.temp) { wantTemp = true; again = null; }
         if (again) only = again.only;
         render();
         load({ measure: true, animate: true });
+        loadCache(); loadComponents();
         requestAnimationFrame(() => root.classList.add('shown'));
       } else if (!on && !root.hidden) {
         root.hidden = true;

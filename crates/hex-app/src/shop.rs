@@ -140,9 +140,17 @@ pub async fn shop_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreIte
 }
 
 #[tauri::command]
-pub async fn shop_page(app: AppHandle, key: String, title: Option<String>, lang: Option<String>) -> CmdResult<StorePage> {
+pub async fn shop_page(app: AppHandle, key: String, title: Option<String>, lang: Option<String>, cached: Option<bool>) -> CmdResult<StorePage> {
+    // `cached`: what is on disk is enough, for the first frame. Until the shop can tell the two apart, both get the full answer.
+    let _ = cached;
     let lang = lang.unwrap_or_else(|| "ru".into());
     blocking(move || shop(&app).game_page_lang(&key, title.as_deref(), &lang, &owned_snapshot(&app))).await?
+}
+
+/// What the game costs in other regions, for the folded row of its store page.
+#[tauri::command]
+pub async fn shop_page_regions(app: AppHandle, key: String) -> CmdResult<Vec<hex_shop::RegionPrice>> {
+    blocking(move || shop(&app).game_page(&key, None, &owned_snapshot(&app)).map(|p| p.regions)).await?
 }
 
 /// One page of the catalogue (filters, sort, paging by `start`). The filters are validated: bad values are an `Err`.
