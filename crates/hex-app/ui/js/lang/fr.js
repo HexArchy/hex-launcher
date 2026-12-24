@@ -1396,7 +1396,7 @@ export const texts = {
   'dl.issue.toolFailed': 'Impossible d’obtenir ou de lancer butler, l’outil d’itch.io. Vérifiez la connexion Internet et réessayez',
   'acc.signingInWeb': 'En attente de connexion dans le navigateur…',
   'acc.itchNote': 'La connexion s’ouvre dans votre navigateur, sur le site d’itch.io. Pour installer des jeux, Hex télécharge une seule fois butler, l’outil d’itch.io (environ 10 Mo).',
-  'acc.itchPlain': 'Exception : la clé d’itch.io n’est pas chiffrée, dans le dossier de données de Hex.',
+  'acc.itchPlain': 'Exception : la clé d’itch.io est stockée sans chiffrement dans le dossier de données de Hex.',
   'acc.itchKey': 'butler, l’outil d’itch.io, installe les jeux. Il conserve lui-même la clé d’accès, non chiffrée, dans le dossier de données de Hex.',
   'acc.err.butler': 'Impossible de télécharger ou de lancer butler. Vérifiez la connexion Internet et réessayez',
   'mg.uninstallHex': 'Hex supprime lui-même les fichiers du jeu',

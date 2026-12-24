@@ -41,7 +41,7 @@ export async function showPrompt(p) {
 export const dropPrompt = (p) => api.promptDismiss(p.source).catch((e) => console.error(e));
 
 /** The licence of an itch.io game, once, before its first start. True: nothing to ask, or the user has accepted. */
-export async function licenceGate(g) {
+export async function licenceGate(g, still = () => true) {
   if (g.source !== 'itch') return true;
   const slow = setTimeout(() => toast(t('pr.lic.asking'), 6000), 500);
   let text;
@@ -49,6 +49,7 @@ export async function licenceGate(g) {
   catch (e) { console.error(e); toast(t('pr.lic.fail'), 5000); return false; }
   finally { clearTimeout(slow); }
   if (text == null) return true;
+  if (!still()) return false;   // given up meanwhile
   const { askLicence } = await import('./parts/prompt.js');
   const yes = await askLicence(g.title, text);
   try {
