@@ -70,7 +70,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | command | args | returns |
 |---|---|---|
 | `get_library` | none | `LibraryPayload` |
-| `refresh` | none | `LibraryPayload` (rescans all launchers off the UI thread, emits `library-changed`) |
+| `refresh` | none | `null \| true \| LibraryPayload` (rescans all launchers off the UI thread; `null`: nothing new, `true`: the library went out as `library-changed`, `LibraryPayload`: the same for a page that does not listen yet) |
 | `library_heard` | none | `null` (called once per load of the page, after its `listen('library-changed')` has resolved: events sent before that were lost) |
 | `game_end_now` | `{id}` | `boolean` (Play was pressed while the last run of this game is only waited out: `true` when that run was ended now, `false` when nothing was ended) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
@@ -195,8 +195,8 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 
 | command | args | returns |
 |---|---|---|
-| `shop_page` | also `cached?: boolean` | the same `StorePage`; `true`: what is on disk is enough, for the first frame |
-| `shop_page_regions` | `{key}` | `RegionPrice[]`: the same game in other regions |
+| `shop_page` | also `cached?: boolean` | `StorePage`, see "A store page in three questions" |
+| `shop_page_regions` | `{key}` | `RegionPrice[]`: the same game in other regions, up to five calls to Steam; empty for a game of another store and with Steam prices off |
 | `redeem_open` (`src/redeem.rs`) | `{source}` | opens the place where this store takes a game key. The key is never an argument: `ui/js/redeem.js` puts it in the clipboard |
 | `shop_front` | `{lang}` | `{topSellers, newReleases, comingSoon, genres, updatedAt, offline}` |
 | `shop_catalog` | `{query: CatalogQuery}` | `{items, nextStart, hasMore, total, offline, stale}` |
@@ -213,6 +213,38 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_refresh` | `{force?}` | `null` |
 | `shop_title_art` | `{title}` | a `data:` URL or `null` |
 | `shop_art_search` | `{term}` | `StoreItem[]` |
+
+**A store page in three questions.** Steam lets us ask 150 times in five minutes, 200 ms apart, so a page asks only for what it shows.
+
+| `cached` | what comes | what it costs |
+|---|---|---|
+| left out | everything in one answer, `regions` too; `pending` is empty. Nothing in the UI asks it | up to nine calls to Steam, and the slowest shop |
+| `true` | what is on disk, however old (`price.stale`, `price.fetchedAt`). Without a page on disk: `title` as handed over, `steam`, `best`, `info` are `null` | no request, a few ms; "recently viewed", wishlist and price history stay as they are |
+| `false` | the full answer but `regions` (always empty) | up to four calls to Steam; three seconds at most for GOG, Epic and plati.ru |
+
+`pending` names the shops (`steam`, `gog`, `epic`, `plati`) whose answer is not in the page: one row "comparing" stands for them instead of "no data" (whatever
+`plati.note` and `official[].note` say), and `best` is only the best so far. The page asks in this order:
+
+1. At once, without a question: the tile it was opened from (`title`, `image`, `hero`, `price` or `priceNow`, `ownership`, `inWishlist`; `tilePage` in `ui/js/storeoffers.js`). A tile
+   without `ownership` or `inWishlist` is not enough for a page.
+2. `shop_page {key, title, lang, cached: true}` and `shop_page {key, title, lang, cached: false}` together. The first is painted only while the second is not
+   there; the second replaces it, the focus stays on the row with the same key (`steam`, `gog`, `epic`, `plati:<url>`, `fold`, `target`, `req`). The row "comparing" stands on
+   top while plati.ru is pending (mostly the cheapest) and below the prices for the other shops, so an answer takes the place that waited for it. What was changed by hand meanwhile
+   (wishlist, target price, not interested) wins over an answer asked for before.
+3. With `pending` in the second answer: on `shop-changed {what: "page", key}` once more with `cached: true`. What is `pending` in that answer did not answer
+   and is shown as "no data"; it is not asked for again until the page is opened anew. The event may come before the second answer is painted: remember it.
+
+The page shows no prices of other regions any more, so nothing asks `shop_page_regions`; the command stays for a screen that wants them, once per opened page.
+
+A page asked again after a purchase (`onBought`) uses `cached: false`. `shop-changed` with `page` or `rates` needs no `shop_home`; on `rates` the page drops
+`state.shopRates` and asks `shop_rates`, which waits two seconds at most.
+
+`shop_wishlist_add` answers once the game is saved: `priceNow` is `null` unless its price was known. `shop-changed {what: "wishlist"}` comes twice, at once
+and with the price. Until the second one a tile without a price must not say that the game is not sold here.
+
+The catalogue and the arrow keys need no new question. `shop_catalog` gives the next page for `query.start = nextStart`; items of earlier pages do not
+change with it, so cells are appended. A cell is drawn anew when one of these differs: `price`, `free`, `ownership`, `inWishlist`, `ignored`, `score`, `comingSoon`;
+all of them after `libVer`. Cards (`.scard`, `.tile`, `.wtile`, `.pcard`) never scroll, so a scan for scrolling areas may leave them out with all they hold.
 
 MCP server settings (`src/mcp.rs`, `docs/mcp.md`): `mcp_get`, `mcp_set_enabled {enabled}`, `mcp_revoke` (new token) and `mcp_forget_clients` return
 `{enabled, running, error, protocol, exe, claudeDesktop, claudeCode, generic, trusted[]}`; `mcp_audit {limit?}` returns `{at, client, tool, outcome, note}[]`, `mcp_audit_clear` empties it;
@@ -272,7 +304,7 @@ Events (Tauri `listen`):
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
 | `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action: "sleep", left: 0, ask: true}`: the sleep timer ran out over a game and asks; `{action: null}`: it is over |
 | `play-asked` | none: a second start named a game, `get_launch_mode` has it |
-| `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
+| `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed; `{what: "rates"}`: `shop_rates` has new ones; `{what: "page", key}`: the shops that were `pending` on this page are through / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
 | `phone-changed` | `{active, paired}`: the state of Settings > Phone and other PCs > Phone; `paired` = the name of a phone just let in |
@@ -687,7 +719,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 - `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
 - `i18n.js` has `i18nGaps()` (ru and en must have the same keys; `node tools/i18n.mjs` for the other languages) and `setSystemLang()` (system language from `get_environment`).
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size and position are restored otherwise.
-- Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage).
+- Hero and logo choice, tint, crop analysis and the place of a picture in the window (`framing`) live in `parts/art.js` (cached in localStorage); `parts/nextup.js` loads the neighbours' ahead.
 - Bright backgrounds: `analyze` also keeps how light the picture is in 12 x 8 cells; `brightness` turns the part in the window into three strengths (left, bottom, top) before the layer is shown, and `.s-bright` in `css/base.css` darkens only those edges. Below 130 of 255 there is no such layer. "What to play?" (`TEXTS` in `js/views/whatplay.js`) darkens its whole background, the viewer of the gallery (`js/parts/mediaviewer.js`) only a narrow edge under its texts, by the picture as it is zoomed or the frame of the clip, and it fades away with them. Mock: `&brightart`; check: `node tools/legible.mjs --contrast --low`.
 - `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy it to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.
 
@@ -842,15 +874,15 @@ Steam achievements shown the console way. Pure logic (parsing, tiers, joining, t
 * **Sources, best first**: (1) the signed-in Steam access token (`access_token=` on `ISteamUserStats/GetPlayerAchievements` + `GetSchemaForGame`), which also reads private profiles; (2) the optional Web API key of the extras (`key=`, same two calls); (3) the public community XML `steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1` (public profiles only: names, descriptions, icons, unlock time). A refused or unknown token falls through to the next source; nothing is an error on screen. Rarity: `GetGlobalAchievementPercentagesForApp` (public, no key).
   Without the key's schema, names, both pictures and the hidden flags come from the public page of the game (`trophypage.rs`): `steamcommunity.com/achievements/<appid>`, since December 2026 JSON in the page (`valve-ssr-data`), or the older `/stats/<appid>/achievements/` rows. Redirects are followed by hand, three at most, on steamcommunity.com only; a page in neither form is "ask again", never "no pictures".
   **What rests on pages Steam is moving:** source (3). Games with a list under a name (Portal, CS2) already redirect; Hex asks for the named XML then. When the XML goes (a redirect elsewhere, 410, or a page that is no XML), the game shows what is cached or in the Steam client's files, Steam is not treated as down, and after three such games in a row the overview says in one line that a sign-in is needed (`publicGone`). **Not verified with a real account** (rule: nobody signs in during development): that Steam accepts `access_token` on these two methods; the fallbacks exist for that reason. Epic: no documented achievements endpoint is reachable with the launcher token, so there are no Epic trophies yet.
-* **Tiers** (`tier_of`): < 5 % ultraRare (Ультраредкий), < 15 % veryRare, < 50 % rare, otherwise common; no figure = common. Glyph metal: common bronze, rare silver, very rare gold, ultra rare and the 100 % badge platinum (the only colour in the UI, muted tones in `css/trophies.css`).
+* **Tiers** (`tier_of`): < 5 % ultraRare (Ультраредкий), < 15 % veryRare, < 50 % rare, otherwise common; no figure = common. The UI says them in words. A cup in a metal (the only colour in the UI, muted tones in `css/trophies.css`) stands only for what it is: the grade a PlayStation game gave its trophy (`graded`), and platinum for a finished game.
 * **Commands** (camelCase): `get_trophies(id, lang) -> GameTrophies | null` (`{ appid, unlocked, total, percent, platinum, source: token|key|public|local|retro|rpcs3, items[{ id, name, desc, icon, hidden, unlocked, at, rarity, tier, graded? }] }`; earned first, latest first, then locked: easy ones, hidden last; a locked hidden trophy has an empty name and description) and `trophies_overview(lang, mode: view|scan|rescan) -> { publicGone, available, scanning, scanDone, scanTotal, totals{ultraRare,veryRare,rare,common}, earned, platinums, recent[], games[] }`. Event `trophies-changed`: `{ scan }` while the library is read, `{ gameId, title, gained[], count }` after a play session.
 * **Cache and limits**: `store-cache/trophy-<appid>-<steamid>-<lang>.json` (6 h for a game page, 24 h for the overview scan) and `trophy-meta-<appid>-<lang>.json` (schema + rarity, 7 days, so a refresh is one call). One rate gate for all of it (400 ms apart, 120 calls per 5 minutes); a failure pauses trophy requests for 10 minutes and the old cache is shown. Icons are accepted only as Steam image paths and rebuilt on one steamstatic host. The overview scan reads played Steam games only (at most 150 per run), best played first, in the background, and stops at the first failure.
 * **Pinned trophies**: `get_trophy_pins(id) -> string[]`, `set_trophy_pins(id, pins)` (five at most, kept per tile in `UserState::trophy_pins`, synced and in backups). Pinned ones still to earn stand first in the game's list, in every order; the first with a name is on the trophy line of the game page. An earned one is no longer shown as pinned. A trophy that is still secret cannot be pinned, and one that became secret is never named.
-* **RPCS3** (`hex-accounts::ps3trophy`, `hex-app/src/emutrophies.rs`): `TROPCONF.SFM`, `TROP_<nn>.SFM`, `TROPUSR.DAT` and the pictures in `<dev_hdd0>/home/<user>/trophy/<set>/`, read only. The set is the one the game's own `TROPDIR` names; of several users the one who played last. The metal is the game's own (`graded`), so it is not in the rarity tiles. The format is described in the head of `ps3trophy.rs`.
+* **RPCS3** (`hex-accounts::ps3trophy`, `hex-app/src/emutrophies.rs`): `TROPCONF.SFM`, `TROP_<nn>.SFM`, `TROPUSR.DAT` and the pictures in `<dev_hdd0>/home/<user>/trophy/<set>/`, read only. The set is the one the game's own `TROPDIR` names; of several users the one who played last. The metal is the game's own (`graded`), so it is not in `totals`. The format is described in the head of `ps3trophy.rs`.
 * **RetroAchievements** (`hex-accounts::retroach`): `retro_account() -> { user, refused, possible }`, `set_retro_account(user, key)` (rejects with `user`, `key`, `network`; an empty name removes it). The name and web API key are in the vault. A game is matched by the MD5 their emulators use, for consoles whose games are one file (also alone in a `.zip`); no discs, no `.7z`, no title matching. `store-cache/ra-list-<console>.json` 30 days, `ra-game-<user>-<game>.json` 6 h (24 h for the overview, 40 games per visit). One call a second, 60 in five minutes. The logic of their achievements is never asked for.
 * **After a game**: when a play session ends the game is read again after 12 s (Steam syncs late); new unlocks come as a quiet toast ("Трофей: ..."). The first read of a game never toasts old trophies.
 * **Limits and failure rules**: one Steam account is read (the launcher keeps one Steam sign-in; no multi-account merge). A refused token (401/403, or a 400 that is not "no stats") with nothing from the public profile is "could not ask": nothing is cached as "no trophies" and the scan waits 10 min. Our own call cap never marks Steam as failed. The library scan reads one game per 12 s so game pages keep headroom. Without the schema, locked trophies stay secret and the game is not cached. Games with no rarity data are asked once per meta TTL.
-* **UI**: one line under the game's details ("23/50 · 46%", cup, thin bar; the platinum badge at 100 %), a Trophies row on the details screen, the overview screen from Settings -> Трофеи (not a tab). Design-time: `#trophies&tmock`, `#page/<n>&tmock` (the mock inside the real app), flags `&notroacct`, `&tropins`, `&trops3`, `&trogone`, `&ranokey`, `&rabad`, `&troempty`, `&tscan`, `&notrophy`.
+* **UI**: one line under the game's details ("23/50 · 46%", cup, thin bar; the platinum badge at 100 %), a Trophies row on the details screen, the overview screen from Settings -> Трофеи (not a tab): the games on the left, the last trophies on the right (`parts/twocols.js` says where the arrows lead), X reads the library again. Design-time: `#trophies&tmock`, `#page/<n>&tmock` (the mock inside the real app), flags `&notroacct`, `&tropins`, `&trops3`, `&trogone`, `&ranokey`, `&rabad`, `&troempty`, `&tscan`, `&notrophy`.
 
 ## Steam account switcher
 Quick switching between the Steam accounts remembered on this PC; no password is ever read or typed (Steam shows its own sign-in if it needs one).

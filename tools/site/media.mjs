@@ -16,15 +16,13 @@ const DIST = path.resolve(process.argv[2] || 'site/dist');
 const want = new Set(process.argv.slice(3).length ? process.argv.slice(3) : ['icons', 'og', 'views', 'video']);
 const ASSETS = path.join(ROOT, 'site', 'src', 'assets');
 const MEDIA = path.join(ROOT, 'docs', 'media');
-const PORT = 8797;
-const SITE = `http://127.0.0.1:${PORT}/hex-launcher/`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hexmedia-'));
 const ff = (...a) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...a], { stdio: 'inherit' });
 const logo = fs.readFileSync(path.join(ASSETS, 'logo.svg'), 'utf8');
 const logoUrl = 'data:image/svg+xml;base64,' + Buffer.from(logo).toString('base64');
 
-const srv = await serve(DIST, { port: PORT });
-const b = await launch({ port: 9352, width: 1920, height: 1080, args: ['--lang=en-US', '--accept-lang=en-US'] });
+const srv = await serve(DIST), SITE = `http://127.0.0.1:${srv.address().port}/hex-launcher/`;
+const b = await launch({ width: 1920, height: 1080, args: ['--lang=en-US', '--accept-lang=en-US'] });
 await b.send('Emulation.setLocaleOverride', { locale: 'en-US' });
 const size = (w, h, scale = 1) => b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: scale, mobile: false });
 const html = async (w, h, body, { transparent = false } = {}) => {

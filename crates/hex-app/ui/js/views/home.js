@@ -177,7 +177,15 @@ export function mountHome(root) {
   let pinSig = '';
   const pinsNow = () => (state.settings.homePins || []).join('|');
 
+  // Off screen Home is not drawn: a change of the library or of what runs only marks it stale, and it is drawn on the way in. Whoever moves its
+  // focus from elsewhere needs the tiles of now.
+  let stale = false, staleRows = false, staleInfo = false;
+  function catchUp() {
+    if (staleRows) { staleRows = false; refreshRows(); }
+    if (stale) { stale = staleInfo = false; rebuild(); } else if (staleInfo) { staleInfo = false; if (!state.homeRows) fillInfo(); }
+  }
   subscribe((keys) => {
+    if (keys.has('homeJump') && state.homeJump || keys.has('focusId')) catchUp();
     if (keys.has('homeJump') && state.homeJump) {
       const j = state.homeJump;
       set({ homeJump: null });
@@ -186,16 +194,17 @@ export function mountHome(root) {
     } else if (keys.has('focusId') && state.pageOver && 'focus' in state.pageOver && state.pageOver.focus !== state.focusId) state.pageOver = null;   // moved on: Back is Home's own again
     if (state.homeMove && ((keys.has('screen') && state.screen !== 'home') || (keys.has('overlay') && state.overlay))) endPinMove();
     if (keys.has('homeRows')) paintMode();
-    if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) refreshRows();
-    const order = keys.has('libVer') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
-    if (order) { pinSig = pinsNow(); rebuild(); }
+    if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) staleRows = true;
+    const order = keys.has('libVer') || keys.has('startedAt') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
+    if (order) { pinSig = pinsNow(); stale = true; }
+    if (keys.has('settings') || keys.has('running') || keys.has('downloads') || keys.has('launcherSetup')) staleInfo = true;
+    // the rows are open or closed by whoever stands on Home: their state is never left behind
+    if (state.screen === 'home' || keys.has('homeRows')) catchUp();
     if (state.homeRows || order) return;
-    if (keys.has('settings')) fillInfo();
     if (keys.has('focusId') || keys.has('homeRows')) {
       row.layout(idx());
       fillInfo();
     }
-    if (keys.has('running') || keys.has('downloads') || keys.has('launcherSetup')) fillInfo();
   });
   paintMode();
   pinSig = pinsNow();

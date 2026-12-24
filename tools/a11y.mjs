@@ -65,7 +65,7 @@ function inPage() {
       const own = ae && ae !== document.body && ae.id !== 'app' ? ae : null;
       const ref = own && own.getAttribute('aria-activedescendant'), f = ref ? document.getElementById(ref) : own;
       const mark = marks[0] || null, inTop = f && t && (t.contains(f) || own && t.contains(own));
-      const zone = f && f.closest('#topbar, #lib-head, #store-tabs, #store-hero');
+      const zone = f && f.closest('#topbar, #lib-head, #store-tabs');
       const row = f && f.matches('button'), sw = row && f.querySelector('.sw'), ck = row && f.querySelector('.st-ck'), check = f && f.getAttribute('aria-checked');
       const wrong = [];
       if (sw && !sw.hidden && seen(sw) && String(sw.classList.contains('on')) !== check) wrong.push(`the switch shows ${sw.classList.contains('on')} and says ${check}`);
@@ -228,14 +228,14 @@ async function walk(b, open, route, lang, put) {
 }
 
 async function main() {
-  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = SAY ? 1 : +arg('jobs', 2), port = +arg('port', 9050), t0 = Date.now();
-  const srv = await serve(arg('ui', path.join(ROOT, 'crates/hex-app/ui')), { port, base: '/' });
+  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = SAY ? 1 : +arg('jobs', 2), at = +arg('port', 0), t0 = Date.now();
+  const srv = await serve(arg('ui', path.join(ROOT, 'crates/hex-app/ui')), { port: at, base: '/' }), port = srv.address().port;
   const todo = routes.map((route, i) => ({ route, lang: langs[i % langs.length] })), report = new Map();
   let nr = 0, steps = 0;
   const browsers = new Set();   // a run that is stopped leaves no browser behind
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const b of browsers) b.close(); process.exit(1); });
   const worker = async (n) => {
-    const b = await launch({ port: port + 1 + n, browser: 'edge', width: 1920, height: 1080 });
+    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: 1920, height: 1080 });
     browsers.add(b);
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });

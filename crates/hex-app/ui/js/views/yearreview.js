@@ -1,5 +1,6 @@
 // "Your year in games": full-screen pages with one fact each over the art of the game it is about, and a picture to keep at the end.
-// A layer of the statistics screen (stats.js opens it and hands it the commands). Left / right turn the pages, Back leaves.
+// A layer of the statistics screen (stats.js opens it and hands it the commands). Left / right turn the pages, OK acts on the last one only
+// (whoever taps it through the pages must not save a picture), Back leaves.
 import { h, ico, reducedMotion } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { gameById, isChild } from '../state.js';
@@ -181,8 +182,8 @@ export function openYear(root, period, onClose) {
   }
 
   // ---- the last page: a picture to keep
+  const opt = { shape: 'tall', names: true, time: true };   // what was chosen stays while one turns the pages
   function keepPage() {
-    const opt = { shape: 'tall', names: true, time: true };
     const view = h('div', { class: 'yr-view', role: 'img', 'aria-label': t('yr.preview') });
     let saved = null, seq = 0, canvas = null, art, fi = 0, busy = false;
     const btn = (label, run) => h('button', { class: 'cbtn ringable yr-act', type: 'button', onclick: run }, label);
@@ -190,7 +191,8 @@ export function openYear(root, period, onClose) {
     const save = btn(t('yr.save'), () => doSave()), copy = btn(t('yr.copy'), () => doCopy());
     const sw = (k) => h('i', { class: 'sw', 'aria-hidden': 'true' }, h('i'));
     const shape = h('b'), names = row(t('yr.names'), sw(), () => flip('names')), time = row(t('yr.time'), sw(), () => flip('time'));
-    const form = row(t('yr.shape'), shape, () => { opt.shape = opt.shape === 'tall' ? 'wide' : 'tall'; sync(); });
+    const reshape = () => { opt.shape = opt.shape === 'tall' ? 'wide' : 'tall'; sync(); };
+    const form = row(t('yr.shape'), shape, reshape);
     names.setAttribute('role', 'switch'); time.setAttribute('role', 'switch');
     copy.hidden = true;
     api.yearCanCopy().then((ok) => { copy.hidden = !ok; }).catch(() => {});
@@ -263,6 +265,7 @@ export function openYear(root, period, onClose) {
       command(cmd) {
         const list = items(), acts = copy.hidden ? 1 : 2;
         if (cmd === 'accept') { list[fi].click(); return true; }
+        if ((cmd === 'left' || cmd === 'right') && fi >= acts) { if (list[fi] === form) reshape(); return true; }   // only the buttons lead on to the page beside
         if (cmd === 'right' && fi === 0 && acts === 2) fi = 1;
         else if (cmd === 'left' && fi === 1 && acts === 2) fi = 0;
         else if (cmd === 'down') fi = fi < acts ? acts : Math.min(fi + 1, list.length - 1);
@@ -280,7 +283,7 @@ export function openYear(root, period, onClose) {
       if (cmd === 'back' || cmd === 'settings') { close(); return true; }
       if (keep && keep.command(cmd)) return true;
       if (cmd === 'left' || cmd === 'pageLeft') go(at - 1);
-      else if (cmd === 'right' || cmd === 'pageRight' || cmd === 'accept') go(at + 1);
+      else if (cmd === 'right' || cmd === 'pageRight') go(at + 1);
       else if (cmd === 'first') go(0);
       else if (cmd === 'last') go(pages.length - 1);
       return true;

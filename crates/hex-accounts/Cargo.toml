@@ -15,7 +15,7 @@ thiserror.workspace = true
 base64 = "0.22"
 url = "2"
 # Blocking HTTPS over the Windows TLS stack, same as hex-store. Redirects are switched off in code.
-ureq = { version = "2", default-features = false, features = ["native-tls"] }
+ureq = { version = "2", default-features = false, features = ["native-tls", "gzip"] }
 native-tls = "0.2"
 hpke = { version = "0.15", default-features = false, features = ["alloc", "x25519", "chacha", "getrandom"] }
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }

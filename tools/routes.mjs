@@ -12,7 +12,7 @@ export const MORE = [
   'page/0&away&tmock', 'page/0&room', 'page/1&away&info', 'page/1&help&helpfail', 'page/1&help&helpwait', 'page/1&keys=ContextMenu', 'page/1&news=1',
   'page/1&tmock&trolist&phonehere', 'page/1&tropins', 'page/7&updbare', 'page/8&artedit&edited', 'page/gog:1207658924&saves&syncon', 'search/an', 'stats',
   'stats&histp&kbd&keys=ArrowDown.ContextMenu', 'stats&keys=ArrowRight', 'stats&month=2026-11', 'stats&year=2026&yp=2', 'stats&year=2026&yp=8', 'storage',
-  'storage&dskpaused', 'store/catalog/grid&catmany', 'store/catalog/sheet', 'store/free', 'store/wishlist/ask',
+  'storage&dskpaused', 'store/catalog/grid&catmany', 'store/catalog/sheet', 'store/free', 'store/free&keys=Enter', 'store/wishlist/ask',
   'storepage/steam:1245620&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown', 'trophies&tmock', 'whatplay', 'whatplay&childnone', 'whatplay&offline',
   'whatplay&wpnone',
 ];

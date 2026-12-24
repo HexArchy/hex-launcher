@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged, onStage } from './ipc.js';
-import { installHere, downloadOf, launcherOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
+import { installHere, downloadOf, launcherOf, updateNow, playButton, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
@@ -26,7 +26,7 @@ const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
 // ---- launch status: the Play button shows starting -> waiting for the launcher -> stuck
 const WAIT_S = 8, STUCK_S = 60;
-const launchInfo = new Map();   // id -> { at, timers }
+const launchInfo = new Map();   // id -> { at, timers, again }
 /** '' (not launching), 'start', 'wait' (a launcher is starting it), 'stuck' (a minute and still no game: the button offers help). */
 export function launchPhase(id) {
   const i = launchInfo.get(id);
@@ -34,11 +34,12 @@ export function launchPhase(id) {
   const s = (Date.now() - i.at) / 1000;
   return s >= STUCK_S || late.has(id) ? 'stuck' : s >= WAIT_S ? 'wait' : 'start';
 }
-function trackLaunch(id) {
+/** `again`: the same start once more (which copy, which launcher), for "Try again". */
+function trackLaunch(id, again = (launchInfo.get(id) || {}).again) {
   untrackLaunch(id);
   // a fresh `running` object repaints the Play buttons with the next phase
   const bump = () => { if (state.running[id] === 'launching') set({ running: { ...state.running } }); };
-  launchInfo.set(id, { at: Date.now(), timers: [setTimeout(bump, WAIT_S * 1000 + 50), setTimeout(bump, STUCK_S * 1000 + 50)] });
+  launchInfo.set(id, { at: Date.now(), again, timers: [setTimeout(bump, WAIT_S * 1000 + 50), setTimeout(bump, STUCK_S * 1000 + 50)] });
 }
 function untrackLaunch(id) {
   const i = launchInfo.get(id);
@@ -46,6 +47,37 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
   late.delete(id);
   if (lateAsk === id || helpFor === id) closeMenu();
+}
+/** The press on Play that is not answered yet: { id, word }. `word`: the button says "Launching" by now, at first it is only lit. */
+let press = null;
+/** Lights the button of the game before anything is asked. `after`: when the word comes; an answer within that time needs none. */
+function hold(id, after = 150) {
+  const my = { id, word: after === 0 };
+  if (press) clearTimeout(press.timer);
+  press = my;   // a press on another game takes the place of this one
+  // a fresh `running` object repaints the Play buttons
+  if (after > 0 && after < Infinity) my.timer = setTimeout(() => { my.word = true; set({ running: { ...state.running } }); }, after);
+  set({ pressed: id, running: { ...state.running } });
+  return my;
+}
+function letGo(my) {
+  if (!my || press !== my) return;
+  clearTimeout(my.timer);
+  press = null;
+  set({ pressed: null, running: { ...state.running } });
+}
+/** '' (no press waits), 'lit', 'word' (the button says that the game is starting). */
+export const pressOf = (id) => (press && press.id === id ? (press.word ? 'word' : 'lit') : '');
+/** On its way to run, so that it can be given up: the press is being looked at, or the game is starting. */
+export const isStarting = (id) => state.running[id] === 'launching' || (pressOf(id) === 'word' && [undefined, 'closing'].includes(state.running[id]));
+/** Hex stops waiting for a game that is only starting. What was already asked of its store may still start it. */
+export function stopWaiting(id) {
+  if (press && press.id === id) letGo(press);
+  if (state.running[id] !== 'launching') return;
+  untrackLaunch(id);
+  const r = { ...state.running };
+  delete r[id];
+  set({ running: r });
 }
 let helpFor = null;   // the help menu of a start that is still on its way is open for this one: it goes when the start is over
 /** What the Play button says while a start is on its way. */
@@ -61,7 +93,7 @@ async function galaxyLate(copy) {
   await leaveStage('cancel');   // the question hangs on the Play button, so the launch screen goes first
   if (!late.has(id)) return;
   if (helpBusy()) { toast(t('gog.late')); return; }   // the Play button keeps the choice
-  const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
+  const anchor = playButton();
   lateAsk = id;
   openMenu(anchor, [{ label: t('launch.close'), run: () => {} }, withoutGalaxy(id)],
     { byItself: true, title: t('gog.late'), onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
@@ -94,23 +126,28 @@ function launchReason(e) {
   return '';
 }
 
-/** Help when a game did not start: again, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
+/** Help when a game did not start: again, check its files, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
 export function launchHelp(id, failed = false, error = null, copy = null, pressedAt = null) {
   const g = copy || gameById(id);
   if (!g) return;
   const waits = !failed && ['start', 'wait'].includes(launchPhase(id));   // too early to say that the game never came
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : waits ? waitText(g) : t('launch.never', { t: g.title })); return; }
-  const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
+  const anchor = playButton();
   const list = !failed && late.has(id) ? [withoutGalaxy(id)] : [];
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
   if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }, pressedAt ?? undefined); return; }
-  if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
+  const anew = (launchInfo.get(id) || {}).again || ((retry) => begin(id, null, null, null, '', retry));
+  const again = { label: t('err.retry'), run: failed ? () => play(id, null, copy) : () => { stopWaiting(id); anew(true); } };
+  if (!waits) list.push(again);
+  // Galaxy that has not started the game yet has a way of its own on top, and the files are not to blame
+  if (!failed && !waits && !late.has(id) && canManage(g) && !isChild()) list.push({ label: t('menu.verify'), run: () => verifyGame(id) });
   if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (!waits && !isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
-  if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
-  list.push({ label: t('launch.close'), run: () => {} });
+  // too early to say it will not come: its launcher is still at work, so that comes first and nobody needs a report
+  if (waits) list.push(again);
+  else if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
+  list.push(failed ? { label: t('launch.close'), run: () => {} } : { label: t('launch.stopWaiting'), run: () => stopWaiting(id) });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
   const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : waits ? waitText(g) : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
@@ -166,14 +203,27 @@ const retry = (run) => ({ label: t('err.retry'), run });
 /** The same for what goes over the internet: without a network the reason is known, and there is nothing to report. */
 const netHelp = (title, action, pressedAt) => (state.offline ? toast(t('ap.offline')) : errorHelp(title, action, pressedAt));
 
-/** Waits (up to 12 s) until a game that is closing has stopped. */
-function settled(id) {
+/** Waits so long at most until a game that is closing has stopped. */
+function settled(id, ms) {
+  if (state.running[id] !== 'closing') return Promise.resolve();
   return new Promise((done) => {
-    let off = () => {};
-    const end = (ok) => { off(); clearTimeout(timer); done(ok); };
-    const timer = setTimeout(() => end(false), 12000);
-    off = subscribe(() => { if (state.running[id] !== 'closing') end(!state.running[id]); });
+    const end = () => { off(); clearTimeout(timer); done(); };
+    const timer = setTimeout(end, ms);
+    const off = subscribe(() => { if (state.running[id] !== 'closing') end(); });
   });
+}
+const CLOSING_MS = 12000;
+/** Ends the last run of a game before the next one: the backend looks at once instead of at its next round, and tells the session first.
+ *  False: there is no start now, and the button or a message says why. `retry`: the start that never came is asked once more. */
+async function runOver(id, my, retry) {
+  const from = performance.now();
+  const ended = await api.gameEndNow(started.get(id) || id).catch((e) => { console.error(e); return false; });
+  if (retry) { if (ended) await sleep(150); return true; }   // its last `stopped` may come a moment after the answer
+  await settled(id, ended ? 500 : Math.max(3000, CLOSING_MS - (performance.now() - from)));
+  if (state.running[id] !== 'closing') return !state.running[id];   // it runs again by itself: the button says so
+  if (ended) { const r = { ...state.running }; delete r[id]; set({ running: r }); return true; }
+  if (press === my) toast(t('play.stillCloses', { t: (gameById(id) || {}).title || '' }), 5000);
+  return false;
 }
 
 /** "Play this copy once": starts one copy of a tile, whichever is the tile's own. */
@@ -182,44 +232,63 @@ export function playCopy(id, copy) {
   if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, away: !!copy.away, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
-/** A game whose drive was not connected at the last look: it may be by now. */
+/** A game whose drive was not connected at the last look: it may be by now. Answers with the start, if there is one. */
 async function playAway(g, copy) {
   if (!isChild()) { toast(t('emu.looking')); await refresh({ silent: true }); }   // a look at the whole library takes a moment
   const now = gameById(g.id), one = now && copy && (now.copies || []).find((c) => c.id === copy.id);
-  if (one && isReady(one)) return playCopy(now.id, { ...copy, installed: true, away: false });
-  if (now && !copy && isReady(now)) return play(now.id);
+  if (one && isReady(one)) return () => playCopy(now.id, { ...copy, installed: true, away: false });
+  if (now && !copy && isReady(now)) return () => play(now.id);
   toast(t('emu.awayHint', { t: g.title }), 5000);
+  return null;
 }
 
 /** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. `from`: the name of the PC the game runs on (parts/streamplay.js). */
-export async function play(id, via = null, copy = null, start = null, from = '') {
+export const play = (id, via = null, copy = null, start = null, from = '') => begin(id, via, copy, start, from);
+
+/** `retry`: the last start is given up and asked once more ("Try again" of the help menu). */
+async function begin(id, via, copy, start, from, retry = false) {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
   const tile = gameById(id), g = copy || tile, pressedAt = performance.now();
   if (!tile) return;
   id = tile.id;
+  if (press && press.id === id) return;   // the first press is being looked at
   const asks = promptOfGame(id);
   if (asks) return showPrompt(asks);   // the button says "needs your answer"
-  if (isAway(g)) return playAway(tile, copy);
+  if (isAway(g)) {
+    const my = hold(id, Infinity);   // the button goes on saying that the drive is away
+    let next, mine;
+    try { next = await playAway(tile, copy); } finally { mine = press === my; letGo(my); }
+    return mine && next ? next() : undefined;
+  }
   const setup = !via && !from && !state.running[id] && launcherOf(g);
   if (setup) return setup.run();   // its launcher is on the way: the button says how far
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
-  // the game just closed but the tracker has not said so yet: start again once it has
-  if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (isQuitting(id)) return;   // an impatient press does not go back into it
-  if (state.running[id]) { if (['wait', 'stuck'].includes(launchPhase(id))) launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
-  if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
-  const fam = isChild() ? await import('./family.js') : null;
-  const again = () => play(id, via, copy, start);
-  if (fam && !(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
-  if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
-  if (!(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
-  // newer saves on another PC come first (off unless the user turned it on)
-  if (['steam', 'epic', 'gog'].includes(g.source) && !from && !fam && !(await import('./savesgate.js').then((m) => m.savesGate(g)))) return;
-  if (state.running[id]) return;
-  buzz('launch');
-  started.set(id, g.id);
-  set({ running: { ...state.running, [id]: 'launching' } });
-  trackLaunch(id);
+  const closes = state.running[id] === 'closing';   // the game just closed and the tracker has not said so yet
+  if (state.running[id] && !closes) { if (['wait', 'stuck'].includes(launchPhase(id))) launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
+  const update = () => { const d = !closes && !start && !from && updateNow(g); if (d) openDownloads(d.id); return !!d; };
+  if (update()) return;   // the store finishes it first: the button says how far it is
+  const my = hold(id, closes || retry ? 0 : 150);
+  let fam, again;
+  try {
+    const on = (ok) => ok && press === my;   // given up, or another game was pressed meanwhile
+    if (closes) buzz('launch');   // the answer to the press: the start itself is still a moment away
+    if ((closes || retry) && !on(await runOver(id, my, retry))) return;
+    if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!on(via)) return; }   // no launcher chosen yet: the picker calls play again
+    fam = isChild() ? await import('./family.js') : null;
+    again = () => play(id, via, copy, start, from);
+    if (fam && !on(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
+    if (!on(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
+    if (!on(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
+    // newer saves on another PC come first (off unless the user turned it on)
+    if (['steam', 'epic', 'gog'].includes(g.source) && !from && !fam && !on(await import('./savesgate.js').then((m) => m.savesGate(g)))) return;
+    if (state.running[id] || press !== my) return;
+    if (!closes) buzz('launch');
+    started.set(id, g.id);
+    quitting.delete(id);   // the run that was being closed is over
+    set({ running: { ...state.running, [id]: 'launching' } });
+    trackLaunch(id, (r) => begin(id, via, copy, start, from, r));
+  } finally { letGo(my); }
   // the launch screen covers the store windows until the game is in front
   if (!via) openStage(g, { phase: () => launchPhase(id), from });
   try {
@@ -230,7 +299,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
     // still starting in the backend (the launcher may be busy after "Stop waiting"): keep showing that
-    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id); leaveStage('cancel'); return; }
+    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id, (r) => begin(id, via, copy, start, from, r)); leaveStage('cancel'); return; }
     untrackLaunch(id);
     const r = { ...state.running }; delete r[id]; set({ running: r });
     if (e === 'cancelled') return;   // the launch screen was left while the store's client was still starting (wakeup.rs)
@@ -248,6 +317,7 @@ export async function install(id, { anyway = false } = {}) {
   if (!g) return;
   const going = downloadOf(g);
   if (going) { openDownloads(going.id); return; }
+  if (state.offline) return toast(t('ap.offline'));   // before a drive is asked for: nothing would come of it
   if (launcherMissing(g.source) && storeInfo(g.source)?.level !== 'full') return openDownload(g.source, { id: g.id, act: 'install' });
   if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   const lack = anyway ? null : shortageOf(id);
@@ -256,7 +326,7 @@ export async function install(id, { anyway = false } = {}) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) },
       { label: t('dsk.installAnyway'), run: () => install(id, { anyway: true }) },
-    ], { title: shortageText(lack), index: 1, pressedAt });
+    ], { title: shortageText(lack), index: lack.room.fits ? 2 : 1, pressedAt });
     return;
   }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
@@ -294,11 +364,25 @@ export async function setHidden(id, hidden) {
   } catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
+/** What `refresh` answers: nothing new, the library itself, or `true` when it comes as an event. Whoever waited wants it in place. */
+async function putLibrary(lib, before) {
+  if (lib && lib !== true) return setLibrary(lib);
+  for (let i = 0; lib && libEvents === before && i < 100; i++) await new Promise((r) => { setTimeout(r, 20); });
+}
+let libEvents = 0;
+
+/** "Look for games again" of the settings: the launchers too. Answers once the new library is there. */
+export async function rescanLaunchers() {
+  if (state.refreshing) return false;
+  set({ refreshing: true });
+  try { await api.detectLaunchers(); return true; } finally { set({ refreshing: false }); }
+}
+
 export async function refresh({ silent = false } = {}) {
   if (state.refreshing) return;
-  const pressedAt = performance.now();
+  const pressedAt = performance.now(), before = libEvents;
   set({ refreshing: true });
-  try { const lib = await api.refresh(); if (lib) setLibrary(lib); if (!silent) toast(t(state.games.length ? 'toast.refreshed' : 'home.empty')); return true; }
+  try { await putLibrary(await api.refresh(), before); if (!silent) toast(t(state.games.length ? 'toast.refreshed' : 'home.empty')); return true; }
   catch (e) { console.error(e); if (!silent) errorHelp(t('toast.refreshFail'), retry(() => refresh()), pressedAt); return false; }
   finally { set({ refreshing: false }); }
 }
@@ -333,7 +417,7 @@ export async function removeComponent(id) {
 }
 
 export function bindBackendEvents() {
-  onLibraryChanged((p) => { setLibrary(p); loadHexItch(); });
+  onLibraryChanged((p) => { libEvents++; setLibrary(p); loadHexItch(); });
   onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
   onBackendEvent('sync-password', () => toast(t('sync.askToast'), 9000));
   bindStage();
@@ -358,7 +442,7 @@ function gameState({ id: copy, state: st, outside: far }) {
   if (st !== 'launching') untrackLaunch(id);
   const r = { ...state.running };
   if (st === 'stopped') delete r[id]; else r[id] = st;
-  set({ running: r });
+  set({ running: r, ...(st === 'running' && !far ? { startedAt: { ...state.startedAt, [id]: Math.floor(Date.now() / 1000) } } : {}) });
 }
 
 /** What ran before this page was there (Hex was in the tray, or the page was loaded again). */
@@ -427,19 +511,20 @@ export const openDownload = (source, wanted = null, pressedAt = performance.now(
 // ---- quit a running game: a polite close first, a force only after 5 s and the user's yes
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const quitting = new Set();
+const quitting = new Map();   // tile id -> the one attempt that is on its way
 /** Being closed on the user's wish: the button says so and does not lead back into the game. */
 export const isQuitting = (id) => quitting.has(id) && !!state.running[id] && state.running[id] !== 'closing';
-function markQuit(id, on) {
-  if (on) quitting.add(id); else quitting.delete(id);
+/** `my`: this attempt; without `on` it ends, unless another one has taken its place. */
+function markQuit(id, my, on) {
+  if (on) quitting.set(id, my); else if (quitting.get(id) === my) quitting.delete(id);
   if (state.running[id]) set({ running: { ...state.running } });   // repaints the Play buttons
 }
 
 export async function quitGame(id) {
   const g = gameById(id);
   if (!g || quitting.has(id) || !state.running[id] || isOutside(id)) return;
-  markQuit(id, true);
-  const copy = started.get(id) || id;
+  const copy = started.get(id) || id, my = {};
+  markQuit(id, my, true);
   try {
     let n;
     try { n = await api.quitGame(copy, false); } catch (e) { console.error(e); toast(t('toast.quitFail')); return; }
@@ -454,23 +539,23 @@ export async function quitGame(id) {
       await sleep(500);
       let left = 1;
       try { left = await api.gameProcessCount(copy); } catch { /* keep waiting */ }
-      if (!left || !state.running[id]) return;
+      if (!left || !state.running[id] || quitting.get(id) !== my) return;   // closed, or even started again meanwhile
     }
     openMenu(null, [
       { label: t('ask.cancel'), run: () => {} },
       { label: t('quit.force'), run: () => forceQuit(id) },
-    ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask'), byItself: true });
-  } finally { markQuit(id, false); }
+    ], { title: t('quit.ask'), byItself: true });
+  } finally { markQuit(id, my, false); }
 }
 
 async function forceQuit(id) {
-  const copy = started.get(id) || id;
-  markQuit(id, true);
+  const copy = started.get(id) || id, my = {};
+  markQuit(id, my, true);
   try {
     await api.quitGame(copy, true);
     await sleep(1500);
     if (state.running[id] && (await api.gameProcessCount(copy).catch(() => 1)) > 0) toast(t('toast.quitStill'));
-  } catch (e) { console.error(e); toast(t('toast.quitFail')); } finally { markQuit(id, false); }
+  } catch (e) { console.error(e); toast(t('toast.quitFail')); } finally { markQuit(id, my, false); }
 }
 
 // ---- play status and collections

@@ -81,6 +81,7 @@ impl Cache {
         let _ = self.try_put(key, value, now);
     }
 
+    /// Not forced onto the disk (3 ms a file, and a page writes many): what a power cut leaves unfinished reads as a miss.
     fn try_put<T: Serialize>(&self, key: &str, value: &T, now: i64) -> std::io::Result<()> {
         let path = self.path(key);
         if let Some(d) = path.parent() {
@@ -91,18 +92,26 @@ impl Cache {
         {
             let mut f = fs::File::create(&tmp)?;
             f.write_all(&bytes)?;
-            f.sync_all()?;
         }
         fs::rename(&tmp, &path).inspect_err(|_| {
             let _ = fs::remove_file(&tmp);
         })
     }
 
-    /// Keep the newest `max` files of a cache directory (`search/`).
+    /// Keep the newest `max` files of a cache directory (`search`), those of the folders in it (`rel/<country>/<language>`) together.
     pub fn prune(&self, dir: &str, max: usize) {
-        let d = self.root.join(dir);
-        let Ok(rd) = fs::read_dir(&d) else { return };
-        let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+        let mut files: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+        let mut dirs = vec![self.root.join(dir)];
+        while let Some(rd) = dirs.pop().map(fs::read_dir) {
+            for e in rd.into_iter().flatten().flatten() {
+                // of the entry itself: a link is not followed
+                match e.metadata() {
+                    Ok(m) if m.is_dir() => dirs.push(e.path()),
+                    Ok(m) => files.extend(m.modified().ok().map(|t| (t, e.path()))),
+                    Err(_) => {}
+                }
+            }
+        }
         if files.len() <= max {
             return;
         }
@@ -167,6 +176,22 @@ mod tests {
         }
         c.prune("search", 2);
         assert_eq!(fs::read_dir(c.root.join("search")).unwrap().count(), 2);
+        let _ = fs::remove_dir_all(&c.root);
+    }
+
+    #[test]
+    fn prune_counts_the_folders_below_together() {
+        let c = temp_cache("cache4");
+        for i in 0..6 {
+            c.put(&format!("rel/{}/english/{i}", if i % 2 == 0 { "ru" } else { "kz" }), &i, 1);
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        c.put("related/1", &1, 1);
+        c.prune("rel", 3);
+        let left: Vec<bool> = (0..6).map(|i| c.path(&format!("rel/{}/english/{i}", if i % 2 == 0 { "ru" } else { "kz" })).exists()).collect();
+        assert_eq!(left, [false, false, false, true, true, true]);
+        assert!(c.path("related/1").exists());
+        c.prune("nothing-here", 0);
         let _ = fs::remove_dir_all(&c.root);
     }
 

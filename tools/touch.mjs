@@ -8,13 +8,13 @@ import { serve, launch } from './site/cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return a ? a.split('=').slice(1).join('=') || true : d; };
-const SHOTS = arg('shots', ''), MOUSE = !!arg('mouse', false), SIZES = !!arg('sizes', false), port = +arg('port', 8970);
+const SHOTS = arg('shots', ''), MOUSE = !!arg('mouse', false), SIZES = !!arg('sizes', false), asked = +arg('port', 0);
 const W = 1280, H = 800, MM = 25.4 * 7 / Math.hypot(W, H);   // a 7 inch panel: millimetres per pixel
 const FINGER = 7;   // mm: the least a thumb hits every time
 
 let failed = 0, nr = 0;
-const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
-const b = await launch({ port: port + 1, browser: 'edge', width: W, height: H });
+const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: asked, base: '/' }), port = srv.address().port;
+const b = await launch({ port: asked && asked + 1, browser: 'edge', width: W, height: H });
 const ok = (name, yes, note = '') => { if (!yes) failed++; console.log(`${yes ? 'ok  ' : 'FAIL'} ${name}${note ? '  ' + note : ''}`); };
 const open = (route, settle = 1200) => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&lang=en${MOUSE ? '&deck' : ''}`, settle);
 
@@ -105,7 +105,9 @@ try {
   ok('Game page: a swipe up shows the details', await info(), await place());
   await shot('page-details');
   await swipe(4, 400, 420, 410);
-  ok('Game page: a swipe from the left edge leads back', await place() === 'library', await place());
+  ok('Game page: a swipe from the left edge leads from the details to Play', await place() === 'page' && !(await info()), await place());
+  await swipe(4, 400, 420, 410);
+  ok('Game page: another one leads back', await place() === 'library', await place());
 
   // Rows and overlays
   await open('settings/stores');
@@ -115,7 +117,7 @@ try {
   await swipe(4, 400, 420, 410);
   await swipe(4, 400, 420, 410);
   ok('Settings: swipe back leaves', await place() === 'home', await place());
-  await open('store/deals', 1800);
+  await open('store/catalog', 1800);
   await swipe(640, 650, 640, 150);
   ok('Store: a flick scrolls', await b.js(`Math.max(...[...document.querySelectorAll('#store *')].map((e) => e.scrollTop))`) > 100);
   await open('storepage/steam:1145350', 1800);

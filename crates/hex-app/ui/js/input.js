@@ -17,14 +17,14 @@ import { t, IS_MAC } from './i18n.js';
 import { wheelSteps } from './wheel.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand, heard } from './haptics.js';
-import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
+import { snapshot, changedSince, edgeScroll, cachedScrollers, MARK } from './nav.js';
 import { mountTouch } from './touch.js';
 import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
 
-const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
+const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
 /** Something lies over the screen or the overlay and has the keys. */
 const layerOpen = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isPinOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen();
@@ -350,7 +350,7 @@ export function mountInput(v) {   // v: the mounted views by name
     scrollerAt = now;
     const layer = isSheetOpen() ? document.getElementById('fsheet') : state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
     // the scroll area around the focus first, else the tallest
-    const all = layer ? scrollersIn(layer).filter((e) => e.scrollHeight > e.clientHeight + 4) : [];
+    const all = layer ? cachedScrollers(layer).filter((e) => e.scrollHeight > e.clientHeight + 4) : [];
     const mark = layer ? layer.querySelector(MARK) : null;
     scroller = all.filter((e) => mark && e.contains(mark)).pop() || all.sort((a, b) => b.clientHeight - a.clientHeight)[0] || null;
     return scroller;

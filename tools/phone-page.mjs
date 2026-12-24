@@ -17,7 +17,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hexphone-'));
 let bad = 0;
 const check = (name, ok, more = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  ' + more)); if (!ok) bad++; };
 
-const b = await launch({ port: 9360 + (process.pid % 200), width: W, height: H, scale: 3, browser: process.platform === 'win32' ? 'edge' : 'chrome', mobile: true });
+const b = await launch({ width: W, height: H, scale: 3, browser: process.platform === 'win32' ? 'edge' : 'chrome', mobile: true });
 await b.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', acceptLanguage: LANG });
 // covers to look at
 for (let i = 0; i < 9; i++) {

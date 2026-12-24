@@ -10,8 +10,6 @@
 .big-text .lib-head { gap: calc(36 * var(--u)); }
 .big-text .ldrops { gap: calc(14 * var(--u)); }
 .big-text .lib-head .cbtn:not(.cbtn-more) { padding: 0 calc(24 * var(--u)); }
-.big-text .stt-tile { padding-left: calc(20 * var(--u)); padding-right: calc(20 * var(--u)); }
-.big-text .stt-big { font-size: min(var(--fs-head), calc(52 * var(--u))); }
 /* the wizard steps do not scroll: they start higher and stand closer together */
 .big-text .wz-body { top: calc(64 * var(--u)); width: calc(2100 * var(--u)); }
 .big-text .wz-step { margin-bottom: calc(10 * var(--u)); }
@@ -74,6 +72,6 @@ html.hc .pline.stale, html.hc .stale, html.hc .gtro-n, html.hc .osk-hint, html.h
   html:not(.hc) .sw i { background: CanvasText; }
   html:not(.hc) .sw.on { background: Highlight; }
   html:not(.hc) .sw.on i { background: HighlightText; }
-  html:not(.hc) :is(.st-bar, .tbar, .stt-bar, .dsk-bar, .wz-bar, .vtrack, .stage-bar, .upd-bar) { border: 1px solid CanvasText; }
-  html:not(.hc) :is(.st-bar, .tbar, .stt-bar, .dsk-bar, .wz-bar, .vtrack, .stage-bar, .upd-bar) > i { forced-color-adjust: none; background: CanvasText; }
+  html:not(.hc) :is(.st-bar, .tbar, .dsk-bar, .wz-bar, .vtrack, .stage-bar, .upd-bar) { border: 1px solid CanvasText; }
+  html:not(.hc) :is(.st-bar, .tbar, .dsk-bar, .wz-bar, .vtrack, .stage-bar, .upd-bar) > i { forced-color-adjust: none; background: CanvasText; }
 }

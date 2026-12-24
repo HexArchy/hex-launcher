@@ -15,8 +15,8 @@ const MIME = {
   '.xml': 'application/xml', '.webmanifest': 'application/manifest+json',
 };
 
-/** Serves `root` under `/<base>/` (like GitHub Pages serves the project site under /hex-launcher/). */
-export function serve(root, { port = 8790, base = '/hex-launcher/' } = {}) {
+/** Serves `root` under `/<base>/` (like GitHub Pages serves the project site under /hex-launcher/), on a free port unless one is given: `srv.address().port`. */
+export function serve(root, { port = 0, base = '/hex-launcher/' } = {}) {
   const top = path.resolve(root);
   const srv = http.createServer((q, r) => {
     let p;
@@ -33,7 +33,7 @@ export function serve(root, { port = 8790, base = '/hex-launcher/' } = {}) {
     r.setHeader('cache-control', 'no-cache');
     fs.createReadStream(f).pipe(r);
   });
-  return new Promise((ok) => srv.listen(port, '127.0.0.1', () => ok(srv)));
+  return new Promise((ok, no) => srv.once('error', no).listen(port, '127.0.0.1', () => ok(srv)));
 }
 
 export const BROWSERS = {
@@ -41,19 +41,33 @@ export const BROWSERS = {
   chrome: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
 };
 
-/** Starts a headless browser with its own throw-away profile and connects to its first page. */
-export async function launch({ port = 9340, width = 1920, height = 1080, scale = 1, browser = 'chrome', mobile = false, args = [] } = {}) {
+/** Is the browser that answers on this port the process started here? Somebody else's may have been there first, and steering that one spoils their run. */
+async function isOurs(port, pid) {
+  const ws = new WebSocket((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl);
+  try {
+    const m = await new Promise((ok, no) => { ws.onerror = no; ws.onopen = () => ws.send('{"id":1,"method":"SystemInfo.getProcessInfo"}'); ws.onmessage = (e) => ok(JSON.parse(e.data)); });
+    return m.result.processInfo.some((x) => x.type === 'browser' && x.id === pid);
+  } finally { ws.close(); }
+}
+
+/** Starts a headless browser with its own throw-away profile and connects to its first page. It takes a free port unless one is given, and only ever talks to the browser started here. */
+export async function launch({ port = 0, width = 1920, height = 1080, scale = 1, browser = 'chrome', mobile = false, args = [] } = {}) {
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'hexsite-prof-'));
   const ch = spawn(BROWSERS[browser] || browser, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check',
     // a clean throw-away browser: no sign-in, no sync, no extensions (Edge otherwise signs in with the Windows account and syncs them)
     '--disable-sync', '--disable-extensions', '--disable-component-extensions-with-background-pages', '--disable-background-networking', '--disable-features=msImplicitSignin,msEdgeSync,EdgeFirstRunExperience',
     '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', `--window-size=${width},${height}`, ...args, 'about:blank'], { stdio: 'ignore', windowsHide: true });   // never a window on the desktop
-  let list;
-  for (let i = 0; i < 80; i++) {
-    try { list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); if (list.length) break; } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 250));
+  let failed = null, t = null;
+  ch.once('error', (e) => { failed = e; });
+  for (let i = 0; i < 80 && !t && !failed; i++) {
+    try {
+      const at = port || +fs.readFileSync(path.join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0];   // without a port the browser takes a free one and writes it there
+      if (port && !await isOurs(port, ch.pid)) failed = new Error(`port ${port} belongs to another browser`);
+      else t = (await (await fetch(`http://127.0.0.1:${at}/json/list`)).json()).find((x) => x.type === 'page');
+    } catch { /* not up yet */ }
+    if (!t && !failed) await new Promise((r) => setTimeout(r, 250));
   }
-  const t = list.find((x) => x.type === 'page');
+  if (!t) { ch.kill(); throw failed || new Error('the browser did not start'); }
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => { ws.onopen = r; });
   let id = 0;
