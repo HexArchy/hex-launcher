@@ -60,11 +60,11 @@ export function warmHome(prio = 0) {
   const top = recentlyPlayed(LIMITS.home);
   top.forEach((g) => add(g, true));
   for (const r of rows) r.games.slice(0, LIMITS.home).forEach((g) => add(g, false));
-  warm(urls, prio);
+  warm(urls, prio, { owner: 'home' });
   // window-sized heroes of the games most likely to be focused next, decoded once and not kept
   const heroes = top.slice(0, LIMITS.heroes).map(heroSrc).filter(Boolean);
   const covers = top.slice(0, LIMITS.heroes).map((g) => imgUrl(g.cover, Math.round(innerWidth * (devicePixelRatio || 1) * 0.35))).filter(Boolean);
-  warm([...heroes, ...covers], 0, { hold: false });
+  warm([...heroes, ...covers], 0, { hold: false, owner: 'home' });
   return urls.length + heroes.length;
 }
 

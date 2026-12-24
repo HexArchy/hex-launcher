@@ -263,6 +263,8 @@ function candidates(game, square, wide) {
 export function fillFace(face, game, { lazy = true, square = false, wide = false, ratio = 0 } = {}) {
   face.textContent = '';
   const list = candidates(game, square, wide);
+  let there = false;   // decoded before: shown in the same frame, no fade
+  const shown = (img) => { if (!there) img.classList.add('fade-in'); };
   const next = (i) => {
     face.classList.remove('fit');
     for (const el of [...face.children]) if (el.matches('img, .fit-bg, .ph')) el.remove();   // the caller's ring and marks stay
@@ -272,7 +274,7 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
     img.addEventListener('error', () => next(i + 1), { once: true });
     img.addEventListener('load', () => {
-      if (own) { img.classList.add('fade-in'); return; }
+      if (own) { shown(img); return; }
       const ar = img.naturalWidth / img.naturalHeight;
       const box = ratio ? null : face.getBoundingClientRect();   // measuring makes the browser lay the page out once per picture
       const boxAr = ratio || (box.height > 0 ? box.width / box.height : 1);
@@ -281,7 +283,7 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
         // only a wide Steam header in a portrait tile is shown whole over its blurred copy; blurred side bars
         // look broken in a square tile, so a portrait cover there is cropped instead
         face.classList.add('fit');
-        const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
+        const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true', crossorigin: CORS ? 'anonymous' : null });
         bg.src = src;
         face.insertBefore(bg, img);
       } else if (crop && Math.abs(ar - boxAr) > 0.02) {
@@ -292,11 +294,12 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
       }
       // a cover that says nothing (blank, or a lone glyph on flat colour) falls through to the next candidate
       const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
-      if (isEdited(game, 'cover') && kind === 'cover') { img.classList.add('fade-in'); return; }   // the user chose it: shown as it is
+      if (isEdited(game, 'cover') && kind === 'cover') { shown(img); return; }   // the user chose it: shown as it is
       if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { next(i + 1); return; }
-      img.classList.add('fade-in');
+      shown(img);
     }, { once: true });
     img.src = src;
+    there = img.complete && img.naturalWidth > 0;
     face.prepend(img);
   };
   next(0);

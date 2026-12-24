@@ -7,7 +7,7 @@ import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js'
 import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, loadImg, analyze, focusPos, brightness, devW, rotationArt } from '../parts/art.js';
+import { pickHero, loadImg, analyze, focusPos, brightness, devW, rotationArt, CORS } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 import { onBattery } from '../power.js';
@@ -22,7 +22,7 @@ export const goodBackdrop = (img) => {
 };
 
 export function mountBackground(root) {
-  let key = null, gen = 0, latest = null;
+  let key = null, gen = 0, latest = null, missed = null;   // missed: the hero of this key could not be read, its stand-in is shown
   let rot = { id: null, list: null, i: 0, timer: 0, src: null };
   const app = document.getElementById('app');
   // a custom wallpaper is a layer under the art; with one set, only the game page shows art
@@ -63,10 +63,10 @@ export function mountBackground(root) {
     const heroSrc = alt || imgUrl(path, devW());
     const coverSrc = game ? imgUrl(game.cover, devW(0.35)) : null;
     const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square, devW())}|${state.screen === "store" || state.screen === "storepage"}|${innerWidth}` : '';
-    if (k === key) return;
-    key = k;
+    if (k === key || k === missed) return;
+    key = k; missed = null;
     const my = ++gen;
-    const layer = h('div', { class: 'bg-layer' });
+    const layer = h('div', { class: 'bg-layer' + (latest ? '' : ' first') });
     const finish = (tint, light) => {
       if (my !== gen) return;
       layer.style.setProperty('--tint', tint);
@@ -103,7 +103,7 @@ export function mountBackground(root) {
       }
       if (!layer.firstChild) layer.classList.add('plain');
       if (floatSrc) {
-        const c = h('img', { class: 'cover-only', alt: '', draggable: 'false' });
+        const c = h('img', { class: 'cover-only', alt: '', draggable: 'false', crossorigin: CORS ? 'anonymous' : null });
         c.onerror = () => c.remove();
         c.src = floatSrc;
         layer.append(c);
@@ -111,9 +111,16 @@ export function mountBackground(root) {
       finish(tint || defaultTint(), light);
     };
     if (!heroSrc) return fallback();
-    let img;
-    // a missing file can leave the request pending: after 4 s the art counts as absent
-    try { img = await Promise.race([loadImg(heroSrc), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), alt ? 8000 : 4000))]); } catch { if (alt) return false; if (my === gen) fallback(); return; }
+    // a missing file can leave the request pending: after 4 s the stand-in is shown, and the picture still comes when it arrives
+    const pending = loadImg(heroSrc);
+    let img, late = false;
+    try { img = await Promise.race([pending, new Promise((_, rej) => setTimeout(() => { late = true; rej(new Error('timeout')); }, alt ? 8000 : 4000))]); } catch {
+      if (alt) return false;
+      if (my !== gen) return;
+      if (late) pending.then(() => { if (my === gen) { key = null; show(game); } }, () => { if (my === gen) { missed = k; key = null; } });
+      else { missed = k; key = null; }
+      return fallback();
+    }
     if (my !== gen) return;
     // a weak rotation picture (small, a strip, a wordmark) is skipped and the current backdrop stays
     if (alt && !goodBackdrop(img)) return false;
