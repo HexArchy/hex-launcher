@@ -3,9 +3,12 @@ import { sayAloud } from './a11y.js';
 import { hintNode } from './glyphs.js';
 import { state } from '../state.js';
 
+/** Long enough to read: 3 to 7 s after the length, a character of Chinese, Japanese or Korean counts for more. */
+export const readMs = (s) => Math.min(7000, Math.max(3000, 1500 + 55 * s.length + 90 * (s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g) || []).length));
+
 let timer = 0, onGone = null;
 const ended = () => { const f = onGone; onGone = null; if (f) f(); };
-export function toast(text, ms = 3200, { pop = false, action = null, gone = null } = {}) {
+export function toast(text, ms = readMs(String(text)), { pop = false, action = null, gone = null } = {}) {
   const el = document.getElementById('toast');
   if (!el) return;
   ended();

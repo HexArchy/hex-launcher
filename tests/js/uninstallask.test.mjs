@@ -24,7 +24,7 @@ const game = state.games.find((g) => g.title === 'ELDEN RING');
 test('drive, room and what comes next, the same from both screens', async () => {
   await uninstallGame(game.id, null);
   const a = shown();
-  assert.match(a.title, /^Удалить «ELDEN RING» с диска D:\? Освободится около /);
+  assert.match(a.title, /^Освободится около .* Удалить «ELDEN RING» с диска D:\? /);
   assert.match(a.title, /Steam попросит подтверждение\.$/);
   assert.deepEqual(a.items, ['Отмена', 'Удалить игру'], 'the harmless one is in focus');
   askUninstall(game.id, { how: 'client', run() {}, disk: { title: game.title, source: 'steam', drive: 'D:', bytes: game.sizeBytes, shared: null } });
@@ -33,5 +33,5 @@ test('drive, room and what comes next, the same from both screens', async () => 
 
 test('a shared folder frees nothing, an unknown drive is not named', () => {
   askUninstall(game.id, { how: 'hex', run() {}, disk: { title: 'X', source: 'itch', drive: '', bytes: 5e9, shared: 'Y' } });
-  assert.match(shown().title, /^Удалить «ELDEN RING»\? Папка общая с «Y».*Файлы игры не вернуть\.$/);
+  assert.match(shown().title, /^Папка общая с «Y».* Удалить «ELDEN RING»\? Файлы игры не вернуть\.$/);
 });

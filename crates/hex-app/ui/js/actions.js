@@ -60,7 +60,7 @@ async function galaxyLate(copy) {
   if (helpBusy()) { toast(t('gog.late')); return; }   // the Play button keeps the choice
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
   lateAsk = id;
-  openMenu(anchor, [{ label: t('gog.wait'), run: () => {} }, withoutGalaxy(id)],
+  openMenu(anchor, [{ label: t('launch.close'), run: () => {} }, withoutGalaxy(id)],
     { title: t('gog.late'), onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
 }
 const withoutGalaxy = (id) => ({ label: t('gog.direct'), run: async () => {
@@ -91,7 +91,7 @@ function launchReason(e) {
   return '';
 }
 
-/** Help when a game did not start: open its launcher, save diagnostics, stop waiting. `failed`: the start itself failed. */
+/** Help when a game did not start: again, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
 export function launchHelp(id, failed = false, error = null, copy = null) {
   const g = copy || gameById(id);
   if (!g) return;
@@ -104,10 +104,7 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }); return; }
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
   if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (!isChild()) {
-    list.push({ label: t('bug.report'), run: () => reportBug() });
-    list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
-  }
+  if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
   if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
   list.push({ label: t('launch.close'), run: () => {} });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
@@ -116,13 +113,10 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   openMenu(anchor || null, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
 }
 
-/** Save the diagnostics file, then offer to send it to the developer (the file stays on disk either way). */
-export async function saveDiag(anchor = null) {
+/** Saves the diagnostics as a file and shows it in its folder. */
+export async function saveDiag() {
   try { await api.exportDiagnostics(); } catch (e) { console.error(e); toast(t('toast.saveFail')); return; }
   toast(t('set.d.diagDone'));
-  if (helpBusy()) return;
-  const at = anchor ? undefined : { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 };
-  openMenu(anchor, [{ label: t('bug.notNow'), run: () => {} }, { label: t('bug.sendIt'), run: () => reportBug() }], { title: t('bug.offer'), at });
 }
 
 let reporting = false;
@@ -145,20 +139,18 @@ export async function reportBug(typed = '') {
     toast(t('bug.sent', { id: id ? '#' + id.slice(-6) : '' }));
   } catch (e) {
     console.error(e);
-    toast(String(e && e.message || e).includes('too many') ? t('bug.tooMany') : t('bug.fail'));
+    if (String(e && e.message || e).includes('too many')) toast(t('bug.tooMany'));
+    else toast(t(await api.exportDiagnostics().then(() => 'bug.fail', () => 'toast.saveFail')));   // not sent: the report is not lost
   } finally { reporting = false; }
 }
 
-/** An error with a way out: a menu titled with what went wrong, its one clear action first, then Save diagnostics and Close. */
+/** An error with a way out: a menu titled with what went wrong, its one clear action first, then the report and Close. */
 export function errorHelp(title, action = null) {
   if (helpBusy()) { toast(title); return; }
   const anchor = focusedButton();
   const list = [];
   if (action) list.push(action);
-  if (!isChild()) {
-    list.push({ label: t('bug.report'), run: () => reportBug() });
-    list.push({ label: t('launch.diag'), run: () => saveDiag(anchor) });
-  }
+  if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
   list.push({ label: t('launch.close'), run: () => {} });
   buzz('error');
   openMenu(anchor, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
@@ -290,7 +282,7 @@ export async function setHidden(id, hidden) {
   try {
     await api.setHidden(id, hidden);
     toast(t(hidden ? 'toast.hidden' : 'toast.unhidden', { t: g.title }));
-  } catch (e) { console.error(e); toast(t('toast.hideFail')); }
+  } catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
 export async function refresh({ silent = false } = {}) {
@@ -402,7 +394,7 @@ export async function accountSignIn(source) {
     putAccount(a);
     if (source === 'itch') reloadStores();
     if (a && a.state === 'signedIn') toast(t('toast.signedIn', { name: sourceName(source) }));
-  } catch (e) { console.error(e); if (cur) putAccount(cur); netHelp(t('toast.accFail'), retry(() => accountSignIn(source))); }
+  } catch (e) { console.error(e); if (cur) putAccount(cur); netHelp(t('acc.err.other'), retry(() => accountSignIn(source))); }
 }
 export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }
 export async function accountSignOut(source) {
@@ -410,7 +402,7 @@ export async function accountSignOut(source) {
   catch (e) { console.error(e); toast(t('toast.accFail')); }
 }
 export async function accountSync(source) {
-  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); netHelp(t('toast.accFail'), retry(() => accountSync(source))); }
+  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); netHelp(t('acc.err.sync'), retry(() => accountSync(source))); }
 }
 /** The network is back: the stores that did not answer are asked once more, one after the other and without a word. */
 export async function syncMissed() {
@@ -448,7 +440,7 @@ export async function quitGame(id) {
       if (!left || !state.running[id]) return;
     }
     openMenu(null, [
-      { label: t('quit.wait'), run: () => {} },
+      { label: t('ask.cancel'), run: () => {} },
       { label: t('quit.force'), run: () => forceQuit(id) },
     ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask') });
   } finally { quitting.delete(id); }
@@ -480,7 +472,7 @@ export async function setStatus(id, status) {
     if (next) offerUndo(t('nx.then', { n: next.title, s: t('st.done') }), null, next.id);
     else toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title }));
   }
-  catch (e) { console.error(e); toast(t('toast.collFail')); }
+  catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
 /** The user's own rating, 1 to 5; null removes it. */
@@ -488,7 +480,7 @@ export async function setRating(id, rating) {
   const g = gameById(id);
   if (!g) return;
   try { await api.setRating(id, rating); toast(rating ? t('my.rated', { t: g.title, n: rating }) : t('my.unrated', { t: g.title })); }
-  catch (e) { console.error(e); toast(t('my.fail')); }
+  catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
 export async function toggleCollection(id, name, on) {

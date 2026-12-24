@@ -44,7 +44,7 @@ export function showNight(p) {
   paint();
   el = h('div', { class: 'goodnight', id: 'goodnight', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'gn-title' },
     h('h1', { id: 'gn-title', class: 'gn-title' }, t(p.timer ? 'night.timer' : 'night.title')), line,
-    h('button', { class: 'gn-stop on', type: 'button', onclick: stop }, t(p.timer ? 'night.no' : 'night.stop')), h('p', { class: 'gn-any' }, t('night.any')));
+    h('button', { class: 'gn-stop on', type: 'button', onclick: stop }, t('night.no')), h('p', { class: 'gn-any' }, t('night.any')));
   const app = document.getElementById('app');
   back = document.activeElement;
   under = [...app.children].filter((e) => !e.inert && e.id !== 'toast');

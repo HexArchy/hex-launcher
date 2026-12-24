@@ -1142,6 +1142,28 @@ mod tests {
         assert_eq!(s.library_value().unwrap()["user"]["steam:1"]["playtimeSecs"], 3677);
     }
 
+    /// Which games have their saves copied or carried is for the folders of this PC: it is in no backup file, and none changes it.
+    #[test]
+    fn the_choices_about_saves_stay_on_this_pc() {
+        let a = Pc::filled("saves");
+        std::fs::create_dir_all(a.root.join("save-backups")).unwrap();
+        let files = [
+            ("save-backups/config.json", r#"{"autoAll":true,"games":{"steam:1":{"auto":false}}}"#),
+            ("save-travel.json", r#"{"all":true,"games":{"steam:1":{"on":false}}}"#),
+        ];
+        for (f, text) in files {
+            std::fs::write(a.root.join(f), text).unwrap();
+        }
+        let mut file = parse(&collect(&a.data(), 7, &Whose::default(), false).unwrap()).unwrap();
+        let text = Value::Object(file.clone()).to_string();
+        assert!(!text.contains("autoAll") && !text.contains("save-travel"));
+        file.insert("saves".into(), json!({ "autoAll": false })); // a file that claims to know
+        apply(&a.data(), &file, &all_parts(), true).unwrap();
+        for (f, text) in files {
+            assert_eq!(std::fs::read_to_string(a.root.join(f)).unwrap(), text);
+        }
+    }
+
     #[test]
     fn only_the_chosen_parts_are_touched() {
         let a = Pc::filled("parts-a");

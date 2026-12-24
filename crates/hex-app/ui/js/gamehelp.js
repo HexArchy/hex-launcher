@@ -14,7 +14,7 @@ async function go(id, kind, achievement, to, host) {
   try {
     await api.helpOpen(id, kind, achievement, to, tlang());
     if (to === 'phone') toast(t('help.sent'), 5000);
-  } catch (e) { console.error(e); toast(t(to === 'phone' ? 'help.phoneFail' : 'help.openFail')); }
+  } catch (e) { console.error(e); toast(t(to === 'phone' ? 'help.phoneFail' : 'store.openFail')); }
 }
 
 /** A phone has the page open, and may know of this game. */

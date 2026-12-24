@@ -6,7 +6,7 @@ export const ru = {
   'help.walkthrough': 'Прохождение', 'help.fixes': 'Если игра не работает', 'help.discord': 'Discord игры', 'help.site': 'Сайт игры', 'help.search': 'Искать в интернете',
   'help.steamRu': 'Steam · {n} {w} на русском', 'help.steamEn': 'Steam · {n} {w} на английском', 'u.guide': 'гайд|гайда|гайдов',
   'help.toPhone': 'Открыть на телефоне', 'help.here': 'Открыть в браузере', 'help.opening': 'Открываю в браузере: {host}', 'help.sent': 'Ссылка на телефоне. Коснитесь её там',
-  'help.openFail': 'Не удалось открыть', 'help.phoneFail': 'Телефон не отвечает. Откройте на нём страницу Hex',
+  'help.phoneFail': 'Телефон не отвечает. Откройте на нём страницу Hex',
   'help.trophy': 'Найти, как получить', 'help.trophyPhone': 'Найти на телефоне, как получить',
 };
 export const en = {
@@ -16,6 +16,6 @@ export const en = {
   'help.walkthrough': 'Walkthrough', 'help.fixes': 'If the game does not work', 'help.discord': 'Discord of the game', 'help.site': 'Website of the game', 'help.search': 'Search the web',
   'help.steamRu': 'Steam · {n} {w} in Russian', 'help.steamEn': 'Steam · {n} {w}', 'u.guide': 'guide|guides',
   'help.toPhone': 'Open on the phone', 'help.here': 'Open in the browser', 'help.opening': 'Opening in the browser: {host}', 'help.sent': 'The link is on the phone. Tap it there',
-  'help.openFail': 'Could not open it', 'help.phoneFail': 'The phone does not answer. Open the page of Hex on it',
+  'help.phoneFail': 'The phone does not answer. Open the page of Hex on it',
   'help.trophy': 'Find out how to get it', 'help.trophyPhone': 'Find out on the phone',
 };

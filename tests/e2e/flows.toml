@@ -219,6 +219,8 @@ steps = [
   { key = "ctrl+ArrowRight" },
   { wait = "#store.active", screen = "store" },
   { key = "ctrl+ArrowLeft" },
+  { screen = "store" },
+  { key = "Escape" },
   { screen = "home" },
 ]
 

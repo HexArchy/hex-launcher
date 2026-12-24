@@ -71,7 +71,7 @@ export async function xboxSignIn() {
     set({ friendsCfg: c });
     const now = c.platforms.find((p) => p.platform === 'xbox');
     if (now && now.connected && !(was && was.connected)) { toast(t('toast.signedIn', { name: 'Xbox' })); await setFriendsCfg({ platform: 'xbox', on: true }); await autoEnable(wasAny); }
-  } catch (e) { console.error(e); toast(t('toast.accFail')); await loadFriendsCfg(); }
+  } catch (e) { console.error(e); toast(t('acc.err.other')); await loadFriendsCfg(); }
   xboxBusy = false;
   await loadFriendsCount();
 }

@@ -67,10 +67,10 @@ function sync() {
   ]);
 }
 
-/** A card another part of Hex holds up until it closes it: `{ title, text, buttons: [label, run][], back, pair }` (`pair`: two equal cards) -> `{ add(node), close() }`. */
-export function holdCard({ title, text = '', buttons, back, pair = false }) {
+/** A card another part of Hex holds up until it closes it: `{ title, text, buttons: [label, run][], back, pair, focus }` (`pair`: two equal cards, `focus`: the button to start on) -> `{ add(node), close() }`. */
+export function holdCard({ title, text = '', buttons, back, pair = false, focus = 0 }) {
   if (done) done(false);
-  f = 0;
+  f = focus;
   const card = { kind: 'held', held: true, key: 'held-' + title, btns: buttons.map(([label, run], i) => button(label, run, i || pair || buttons.length < 2 ? 'ghost' : '')), back };
   const body = h('div', null, h('h2', null, title), text ? h('p', null, text) : null);
   open(card, title, [body]);

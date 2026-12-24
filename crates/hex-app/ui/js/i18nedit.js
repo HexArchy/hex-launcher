@@ -12,7 +12,7 @@ export const ru = {
   'ed.saved': 'Сохранено', 'ed.resetDone': 'Исходное возвращено',
   'ed.e.not-image': 'Нужна картинка PNG или JPG либо иконка ICO или ICNS', 'ed.e.too-big': 'Картинка слишком большая: до 40 МБ и 16 384 точек по стороне', 'ed.e.too-small': 'Картинка слишком маленькая',
   'ed.e.network': 'Скопируйте картинку на этот компьютер: сетевые папки Hex не открывает', 'ed.e.full': 'Своих картинок уже на 1 ГБ. Верните часть исходных', 'ed.e.none': 'У этой игры в Steam нет такой картинки',
-  'ed.e.offline': 'Нет сети. Попробуйте позже', 'ed.e.other': 'Не удалось сохранить',
+  'ed.e.offline': 'Нет сети. Попробуйте позже',
 };
 export const en = {
   'ed.title': 'Name and pictures', 'ed.rowHint': 'How the game looks in Hex',
@@ -27,5 +27,5 @@ export const en = {
   'ed.saved': 'Saved', 'ed.resetDone': 'The original is back',
   'ed.e.not-image': 'Choose a PNG or JPG picture, or an ICO or ICNS icon', 'ed.e.too-big': 'The picture is too big: at most 40 MB and 16,384 pixels a side', 'ed.e.too-small': 'The picture is too small',
   'ed.e.network': 'Copy the picture to this computer: Hex does not open network folders', 'ed.e.full': 'Your pictures already take 1 GB. Bring some originals back', 'ed.e.none': 'This game has no such picture on Steam',
-  'ed.e.offline': 'No network. Try again later', 'ed.e.other': 'Could not save',
+  'ed.e.offline': 'No network. Try again later',
 };

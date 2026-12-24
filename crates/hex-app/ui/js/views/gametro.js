@@ -7,6 +7,7 @@ import { TIERS, tierName, gradeName, pinsOf, pinnedOf, togglePinned, cup, lineTe
 import { openMenu } from '../parts/menu.js';
 import { openTrophyHelp } from '../gamehelp.js';
 import { reveal } from '../nav.js';
+import { beside } from '../sections.js';
 
 const CATS = ['all', 'earned', 'locked'];
 const SORTS = ['default', 'rare', 'common', 'name'];
@@ -85,10 +86,11 @@ export function mountGameTrophies(root) {
     if (i >= 0) ri = i;
     render(); paint(true);
   }
-  function setCat(k) { cat = k; ri = 0; render(); }
-  function setTier(k) { tier = tier === k ? null : k; ri = 0; render(); }
+  let places = {};   // category -> the row one was on
+  function setCat(k) { places[cat] = ri; cat = k; ri = places[k] || 0; render(); }
+  function setTier(k) { tier = tier === k ? null : k; ri = 0; places = {}; render(); }
   function openSort(anchor) {
-    openMenu(anchor, SORTS.map((k) => ({ label: t('gtro.sort.' + k), check: k === sort, run: () => { sort = k; ri = 0; render(); } })), { title: t('gtro.sortTitle') });
+    openMenu(anchor, SORTS.map((k) => ({ label: t('gtro.sort.' + k), check: k === sort, run: () => { sort = k; ri = 0; places = {}; render(); } })), { title: t('gtro.sortTitle') });
   }
 
   function drawTools() {
@@ -182,7 +184,7 @@ export function mountGameTrophies(root) {
       const on = state.overlay === 'gametro';
       if (on && prev !== 'gametro') {
         root.hidden = false;
-        cat = 'all'; tier = null; sort = 'default'; zone = 'list'; ti = 0; ri = 0; scroller.scrollTop = 0;
+        cat = 'all'; tier = null; sort = 'default'; zone = 'list'; ti = 0; ri = 0; places = {}; scroller.scrollTop = 0;
         load();
         requestAnimationFrame(() => root.classList.add('shown'));
       } else if (!on) { root.hidden = true; root.classList.remove('shown'); }
@@ -195,7 +197,7 @@ export function mountGameTrophies(root) {
 
   // the list is a grid of two columns (one for the single empty-state action)
   const cols = () => (rows.length && rows[0].el.classList.contains('gtro-r') ? 2 : 1);
-  const step = (d) => { const i = CATS.indexOf(cat); setCat(CATS[(i + d + CATS.length) % CATS.length]); };
+  const step = (d) => { const k = beside(CATS, cat, d); if (k) { setCat(k); if (rows.length) zone = 'list'; paint(true); } };
 
   return {
     command(cmd) {

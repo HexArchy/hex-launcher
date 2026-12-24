@@ -60,7 +60,7 @@ export function makeFriendPages(ui) {
     return { title: t('soc.ask'), sub: '', kids: [
       ui.note(t('soc.askText'), true), ui.note(t('soc.askData'), true),
       ui.row(t('soc.askOn'), '', async () => { if (await setSocial({ on: true })) { await ui.reload(); ui.back(); invite(p); } }, { main: true, key: 'on' }),
-      ui.row(t('soc.askLater'), '', () => ui.back(), { key: 'later' }),
+      ui.row(t('gl.later'), '', () => ui.back(), { key: 'later' }),
     ] };
   }
 

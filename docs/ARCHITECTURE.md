@@ -620,7 +620,7 @@ itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` 
 
 ## Design rules (UI)
 
-The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings). What the buttons and sticks of each pad mean (dead zone, "yes" on the bottom or the right, faster repeat, pads without a standard mapping, a stick that never rested) is `ui/js/padlogic.js`, without the browser in it; `input.js` only decides when they count: a button held while Hex gets the focus back has to be let go first.
+The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB sections of the screen, Options settings). What the buttons and sticks of each pad mean (dead zone, "yes" on the bottom or the right, faster repeat, pads without a standard mapping, a stick that never rested) is `ui/js/padlogic.js`, without the browser in it; `input.js` only decides when they count: a button held while Hex gets the focus back has to be let go first.
 
 Screens live in `ui/js/views` (Home, Game page, Library, Store, Search, Settings, wizard, ...), shared pieces in `ui/js/parts`.
 Design-time only: without `window.__TAURI__` the UI uses the mocks and understands a URL hash for screenshots; the routes and flags are listed at the top of `ui/js/hashstate.js`.
@@ -986,11 +986,11 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 
 | Command | Args | Returns |
 |---|---|---|
-| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, auto, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { on, no, error, maxBytes, maxFiles } or null }` |
+| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, autoOwn: bool or null, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { own: bool or null, all, no, error, maxBytes, maxFiles } or null }` |
 | `saves_backup` | `id, allowLarge` | `{ status: "done" / "unchanged" / "large", bytes, files }`; on `large` ask, then call again with `allowLarge` |
 | `saves_restore` | `id, backup` | bool: true when the current saves were kept as a safety backup, false when there were none |
 | `saves_delete` | `id, backup` | - |
-| `saves_set` | `id?, auto?, autoAll?, keep?, travel?, travelAll?` | - |
+| `saves_set` | `id?, auto?, autoAll?, keep?, travel?, travelAll?`; `auto` and `travel` are the answer of one game: `"all"` (as for all games), `"yes"` or `"no"` | - |
 | `saves_settings` | - | `{ autoAll, travelAll: bool or null }` (null: the library is not synced) |
 | `saves_ready` | `id` | before Play: `{ state: "go" / "ask" / "wait", label, why, cards: [{ here, label, at, secs, bytes }], token }`; puts newer saves of another PC in place when that is safe |
 | `saves_choose` | `id, token, second` | bool; false: the question is an old one, call `saves_ready` again |

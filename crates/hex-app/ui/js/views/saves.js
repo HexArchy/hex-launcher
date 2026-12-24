@@ -57,7 +57,7 @@ export function mountSaves(root) {
     await load();
     if (shown()) render();
   }
-  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label: t('ask.cancel'), run: () => {} }, { label, run }], { title });
+  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label: t('ask.cancel'), run: () => {} }, { label, run }], { title, full: true });
 
   const backup = (id, large = false) => act('backup', async () => {
     const r = await api.savesBackup(id, large);
@@ -70,7 +70,7 @@ export function mountSaves(root) {
     if (!shown() || !info) return;
     if (info.running) { toast(t('sv.e.running'), 5000); return; }
     const c = info.cloud;
-    ask('b-' + b.id, t('sv.restoreAsk', { when: whenIn(b.at) }) + (c && c.sure ? ' ' + t('sv.cloudAsk', { name: c.name }) : ''), t('sv.restoreYes'), () => act('restore', async () => {
+    ask('b-' + b.id, (c && c.sure ? t('sv.cloudAsk', { name: c.name }) + ' ' : '') + t('sv.restoreAsk', { when: whenIn(b.at) }), t('sv.restoreYes'), () => act('restore', async () => {
       const kept = await api.savesRestore(id, b.id);
       toast(t(kept ? 'sv.restored' : 'sv.restoredNew'), 6000);
     }));
@@ -89,9 +89,22 @@ export function mountSaves(root) {
   const pick = (id) => act('pick', async () => { if (await api.savesPickFolder(id, t('sv.pickTitle'))) toast(t('sv.added')); });
 
   function placeDesc(p) {
-    if (p.excluded) return t('sv.excluded');
-    if (p.error) return t('sv.e.' + (CODES.includes(p.error) ? p.error : 'io'));
-    return (p.files ? amount(p) : t('sv.noFiles')) + ' · ' + t('sv.by.' + p.by);
+    const what = p.excluded ? [t('sv.excluded')] : p.error ? [t('sv.e.' + (CODES.includes(p.error) ? p.error : 'io'))] : [p.files ? amount(p) : t('sv.noFiles'), p.by === 'wiki' ? '' : t('sv.by.' + p.by)];
+    return [...what, shortPath(p.key, 48)].filter(Boolean).join(' · ');
+  }
+
+  /** A switch that is there for all games, answered for this one: as for all, yes or no. `own`: true, false or null. */
+  function ownRow(id, key, own, all, row, keep) {
+    const yes = (on) => t(on ? 'sheet.on' : 'sheet.off');
+    const choose = async (v) => {
+      keep(v); render();
+      try { await api.savesSet({ id, [key]: v == null ? 'all' : v ? 'yes' : 'no' }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); }
+    };
+    const item = (v, label) => ({ label, check: v === own, run: () => choose(v) });
+    const asAll = t('svo.all', { v: midSentence(yes(all)) });
+    const items = [item(null, asAll), item(true, yes(true)), item(false, yes(false))];
+    return { key, kind: 'action', chev: true, value: own == null ? asAll : yes(own), ...row,
+      run: () => openMenu(rl.el(key), items, { title: row.label, index: items.findIndex((i) => i.check) }) };
   }
 
   const copyRow = (id, b) => ({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b), run: () => backupMenu(id, b) });
@@ -109,19 +122,17 @@ export function mountSaves(root) {
       rows.push({ key: 'now', kind: 'action', label: t('sv.now'), desc: last ? t('sv.last', { when: whenIn(last.at) }) : t('sv.never'),
         value: work === 'backup' ? t('sv.copying') : work === 'restore' ? t('sv.restoring') : '', run: () => backup(id) });
     }
-    if (info.places.length) {
-      rows.push({ key: 'auto', kind: 'toggle', label: t('sv.auto'), on: info.auto,
-        desc: info.lastError ? t('sv.autoFail', { why: errText(info.lastError.code) }) : t('sv.autoHint'),
-        run: async () => { info.auto = !info.auto; render(); try { await api.savesSet({ id, auto: info.auto }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } });
+    if (info.places.length && !id.startsWith('emulators:')) {   // an emulator keeps its own saves: nothing is copied by itself there
+      rows.push(ownRow(id, 'auto', info.autoOwn, info.autoAll,
+        { label: t('sv.auto'), desc: info.lastError ? t('sv.autoFail', { why: errText(info.lastError.code) }) : t('sv.autoHint') }, (v) => { info.autoOwn = v; }));
     }
     const tr = info.travel;   // only while the library is synced
     if (tr && !tr.no) {
-      rows.push({ key: 'travel', kind: 'toggle', label: t('svt.row'), on: tr.on, desc: tr.on && tr.error ? sendErr(tr.error) : t('svt.rowHint'),
-        run: async () => { tr.on = !tr.on; render(); try { await api.savesSet({ id, travel: tr.on }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } });
+      rows.push(ownRow(id, 'travel', tr.own, tr.all, { label: t('svt.row'), desc: (tr.own ?? tr.all) && tr.error ? sendErr(tr.error) : t('svt.rowHint') }, (v) => { tr.own = v; }));
     } else if (tr && info.places.length && !(tr.no === 'cloud' && info.cloud && info.backups.length)) rows.push({ key: 'travel', kind: 'info', quiet: true, label: t('svt.no.' + (tr.no === 'cloud' && id.startsWith('gog:') && !state.settings.gogGalaxy ? 'cloudOwn' : NO.includes(tr.no) ? tr.no : 'any'), { size: size(tr.maxBytes) }) });
     rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });
-    for (const p of info.places) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: shortPath(p.key), desc: placeDesc(p), run: () => placeMenu(id, p) });
-    if (!info.places.length) rows.push({ key: 'none', kind: 'info', label: info.expected ? t('sv.noneExpected', { path: info.expected }) : t('sv.none') });
+    for (const [i, p] of info.places.entries()) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: t('sv.folder', { n: i + 1 }), desc: placeDesc(p), run: () => placeMenu(id, p) });
+    if (!info.places.length) rows.push({ key: 'none', kind: 'info', label: t(info.expected ? 'svt.none' : 'sv.none') });
     rows.push(add);
     if (info.registry) rows.push({ key: 'reg', kind: 'info', quiet: true, label: t('sv.registry') });
     if (info.backups.length) {

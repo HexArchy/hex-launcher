@@ -78,14 +78,15 @@ export function mountInput(v) {   // v: the mounted views by name
     return false;
   }
 
-  /** LB / RB (Ctrl+Left / Right): Games <-> Store from any list screen. */
-  const TOP = isChild() ? ['home'] : ['home', 'store'];
+  /** LB / RB (Ctrl+Left / Right): the sections of this screen (js/sections.js). Those of Home are the top tabs; Back leads from the Store to Home. */
   function cycleTab(d) {
-    const cur = state.screen === 'library' ? 'home' : state.screen;
-    const i = TOP.indexOf(cur);
-    if (i < 0) return false;   // game pages: Back first
-    const next = TOP[(i + d + TOP.length) % TOP.length];
-    if (next !== state.screen) set({ screen: next });
+    if (state.screen === 'home') {
+      if (d < 0 || state.homeMove || isChild()) return false;
+      set({ screen: 'store' });
+      return true;
+    }
+    if (!['library', 'store'].includes(state.screen) || !v[state.screen].cycle(d)) return false;
+    leaveZone();   // the focus goes into the section
     return true;
   }
 
@@ -97,17 +98,17 @@ export function mountInput(v) {   // v: the mounted views by name
     const at = r ? { x: r.right, y: r.bottom + 14 * unitPx(), right: true } : { x: innerWidth - 40 * unitPx(), y: 120 * unitPx(), right: true };
     if (state.launchBig) {   // no window to fall back to: Back offers to leave the mode
       openMenu(null, [
+        { label: t('ask.cancel'), run: () => {} },
         { label: t('exit.leaveMode'), run: () => api.quitApp().catch(() => {}) },
-        { label: t('exit.stay'), run: () => {} },
-      ], { at, title: t('exit.title') });
+      ], { at, title: t('exit.title'), index: 1 });
       return;
     }
     openMenu(null, [
+      { label: t('ask.cancel'), run: () => {} },
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
       { label: inTray() ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
       ...(inTray() ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
-      { label: t('exit.stay'), run: () => {} },
-    ], { at, title: t('exit.title') });
+    ], { at, title: t('exit.title'), index: 1 });
   }
 
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */

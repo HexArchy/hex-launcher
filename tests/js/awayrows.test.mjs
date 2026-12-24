@@ -49,8 +49,8 @@ function parts(list) {
 }
 // an answer that does nothing: the No of a question
 const NO = /\brun: \(\) => (?:\{\}|(?:resolve|end|done|finish|answer)\((?:false|null|'cancel')?\)) \}$|^\[.*, (?:false|null)\]$/s;
-// not a question with a yes: a choice of drives, the choice that is set now, ways out of trouble ending in "Close", what to do with Hex itself
-const CHOICE = /\bsep: true|\bcheck: |t\('(?:launch\.close|exit\.stay)'\)/;
+// not a question with a yes: a choice of drives, the choice that is set now, ways out of trouble ending in "Close"
+const CHOICE = /\bsep: true|\bcheck: |t\('launch\.close'\)/;
 /** The questions of a file in which No stands below another answer. */
 function late(s) {
   const bad = [];

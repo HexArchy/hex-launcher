@@ -50,15 +50,17 @@ function card(opts, run) {
   });
 }
 
-function side(c) {
+/** `newer`: the later one of the two. */
+function side(c, newer) {
   const lines = c.bytes
-    ? [c.at ? saveWhen(c.at) : t('svt.noTime'), c.secs >= 60 ? t('svt.played', { d: fmtDur(c.secs) }) : '', saveSize(c.bytes)]
+    ? [(c.at ? saveWhen(c.at) : t('svt.noTime')) + (newer ? ' · ' + t('svt.newer') : ''), c.secs >= 60 ? t('svt.played', { d: fmtDur(c.secs) }) : '', saveSize(c.bytes)]
     : [t('svt.none')];
   return h('span', { class: 'sv-side' }, h('b', null, c.here ? t('svt.here') : c.label || t('svt.other')), lines.filter(Boolean).map((l) => h('span', null, l)));
 }
 
 async function choose(g, r) {
-  const v = await card({ title: t('svt.askTitle'), text: t('svt.askText'), pair: true, buttons: [[side(r.cards[0]), 1], [side(r.cards[1]), 2]] });
+  const [a, b] = r.cards.map((c) => (c.bytes && c.at) || 0), last = a && b && a !== b ? (b > a ? 1 : 0) : -1;
+  const v = await card({ title: t('svt.askTitle'), text: t('svt.askText'), pair: true, focus: Math.max(0, last), buttons: r.cards.slice(0, 2).map((c, i) => [side(c, i === last), i + 1]) });
   if (!v) return false;
   const slow = setTimeout(() => toast(t('svt.putting')), 700);
   try { await api.savesChoose(g.id, r.token, v === 2); } catch (e) { console.error(e); clearTimeout(slow); return { state: 'wait', why: String(e), label: '' }; }

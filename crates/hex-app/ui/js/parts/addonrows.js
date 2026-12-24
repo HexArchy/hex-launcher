@@ -40,7 +40,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
     return setEnabled(a.id, true).catch(fail);
   }
 
-  function fail(e) { console.error(e); toast(t('addon.saveFail')); }
+  function fail(e) { console.error(e); toast(t('toast.saveFail')); }
   function installFail(e) {
     const why = String(e && e.message ? e.message : e);
     toast(why.startsWith('stopped:') ? stopText(why.slice(8)) : t('addon.installFail', { e: why.slice(0, 140) }), 7000);
@@ -175,7 +175,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
         const s = await askText({ title: base.label, hint: base.desc, okLabel: t('lo.save'), kind: 'number', maxLength: 20, value: String(v) });
         if (s == null) return;
         const n = parseFloat(s.replace(',', '.'));
-        if (!Number.isFinite(n)) return toast(t('addon.saveFail'));
+        if (!Number.isFinite(n)) return toast(t('toast.saveFail'));
         save(n);
       } };
     }
