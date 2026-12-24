@@ -10,6 +10,7 @@ import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts, usesStore } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
+import { say } from '../parts/a11y.js';
 import { facetMark } from '../parts/mark.js';
 import { createBring } from '../parts/wizbring.js';
 import { toggleFullscreen } from '../parts/topbar.js';
@@ -357,6 +358,7 @@ export function mountWizard(root) {
   }
 
   // ---- rendering
+  let told = null;   // the title a reader knows: the focus is on "Next" again after every step and says nothing of it
   function render(animate = true) {
     rebuildOrder();
     if (!order.includes(step)) step = order[0];
@@ -375,6 +377,8 @@ export function mountWizard(root) {
     collect(keyBefore, animate);
     if (animate) enter(kids);
     lastSig = sig();
+    if (told !== null && told !== c.title) say([c.title, c.text].filter(Boolean).join('. '));
+    told = c.title;
   }
 
   function collect(keepKey, animate) {
@@ -422,7 +426,7 @@ export function mountWizard(root) {
 
   function open() {
     const s = state.settings;
-    bootLang = lang();
+    bootLang = lang(); told = null;
     draft.language = null; draft.disabled = new Set(s.disabledSources || []); draft.downloadArt = s.downloadArt !== false;
     draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.winPicked = false; draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false;

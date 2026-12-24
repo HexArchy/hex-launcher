@@ -37,7 +37,7 @@ export function mountHome(root) {
   const card = createInfoCard();
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const more = h('button', { class: 'hr-open ringable', type: 'button', hidden: true, onclick: () => openRows() }, ico('chevron'), h('span', null, t('hint.rows')));
-  const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t(isChild() ? 'fam.empty' : 'home.empty')), h('span', null, t(isChild() ? 'fam.emptyHint' : 'home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', onclick: () => findGames() }, t(isChild() ? 'fam.emptyAct' : 'home.emptyAct')));
+  const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t(isChild() ? 'fam.empty' : 'home.empty')), h('span', null, t(isChild() ? 'fam.emptyHint' : 'home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', 'aria-description': t(isChild() ? 'fam.empty' : 'home.empty'), onclick: () => findGames() }, t(isChild() ? 'fam.emptyAct' : 'home.emptyAct')));
   const emptyBtn = empty.lastChild;
   let onEmpty = true;   // no games yet: the button has the focus, Up goes to the library tile
   const findGames = () => set(isChild() ? { overlay: 'settings', settingsPage: 'profiles' } : { overlay: 'wizard', wizardFrom: 'home' });

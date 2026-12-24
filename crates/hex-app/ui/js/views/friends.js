@@ -209,7 +209,7 @@ export function mountFriends(root) {
     lines.replaceChildren(...(v && v.enabled ? platformLines(v).map((s) => h('p', { class: 'fr-line' }, s)) : []));
     const kids = [];
     if (loading) kids.push(message(t('fr.loading'), ''));
-    else if (failed && !v) kids.push(message(t('fr.failed'), t('fr.failedHint'), action(t('fr.retry'), () => load(true))));
+    else if (failed && !v) kids.push(message(t('fr.failed'), t('fr.failedHint'), action(t('fr.retry'), () => { untouched = true; load(true); })));
     else if (!v || !v.enabled) kids.push(message(t('fr.off'), t('fr.offHint'), action(t('fr.open.settings'), openSettings)));
     else if (!connectedAny()) kids.push(message(t('fr.noAcc'), t('fr.noAccHint'), action(t('fr.open.settings'), openSettings)));
     else if (!v.people.length) kids.push(message(t('fr.none'), t('fr.noneHint'), action(t('fr.refresh'), () => load(true))));

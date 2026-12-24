@@ -34,7 +34,7 @@ const MAX_ROWS = +arg('rows', 40);
 // ---- runs in the page
 /* eslint-disable no-undef -- browser globals */
 function inPage() {
-  const seen = (e) => e.isConnected && !e.closest('[inert],[hidden]') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const LAYERS = ['.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown', '.upd-full.shown', '.fsheet.shown', '#menu:not([hidden])', '.mv:not([hidden])', '.pview:not([hidden])'];
   const top = () => {
