@@ -57,6 +57,9 @@ fn own_name(lang: &str) -> Option<&'static str> {
         Lang::Pl => "polski",
         Lang::Tr => "türkçe",
         Lang::Uk => "українська",
+        Lang::ZhCn => "简体中文",
+        Lang::Ja => "日本語",
+        Lang::Ko => "한국어",
     })
 }
 
@@ -117,6 +120,9 @@ mod tests {
             ("polish", "Angielski<strong>*</strong>, Polski", "języki z pełnym udźwiękowieniem"),
             ("turkish", "İngilizce<strong>*</strong>, Türkçe", "seslendirme destekli diller"),
             ("ukrainian", "англійська<strong>*</strong>, українська", "повністю озвучено цими мовами"),
+            ("schinese", "英语<strong>*</strong>, 简体中文", "具有完全音频支持的语言"),
+            ("japanese", "英語<strong>*</strong>, 日本語", "フル音声対応言語"),
+            ("koreana", "영어<strong>*</strong>, 한국어", "음성이 지원되는 언어"),
         ] {
             let ask = |list: &str| read(&json!({ "supported_languages": format!("{list}{end}{foot}") }), lang).lang;
             assert_eq!(ask(list), Some(true), "{lang}");

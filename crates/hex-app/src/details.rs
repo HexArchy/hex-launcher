@@ -209,7 +209,7 @@ pub(crate) fn number_with_unit(s: &str) -> Option<u64> {
             while k < chars.len() && chars[k] == ' ' {
                 k += 1;
             }
-            let unit: String = chars[k..].iter().take_while(|c| c.is_alphabetic()).collect();
+            let unit: String = chars[k..].iter().take_while(|c| c.is_alphabetic() && !matches!(c, '\u{3040}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}')).collect();
             if let Some(b) = num.parse::<f64>().ok().and_then(|v| to_bytes(v, &unit)) {
                 return Some(b);
             }
@@ -223,7 +223,7 @@ pub(crate) fn number_with_unit(s: &str) -> Option<u64> {
 
 /// "Storage: 50 GB available space" and friends (English and Russian labels) -> bytes.
 pub fn storage_bytes(html: &str) -> Option<u64> {
-    const LABELS: [&str; 19] = [
+    const LABELS: [&str; 23] = [
         "miejsce na dysku",
         "depolama",
         "\u{43c}\u{456}\u{441}\u{446}\u{435} \u{43d}\u{430} \u{434}\u{438}\u{441}\u{43a}\u{443}", // місце на диску
@@ -231,6 +231,10 @@ pub fn storage_bytes(html: &str) -> Option<u64> {
         "espace disque",
         "almacenamiento",
         "armazenamento",
+        "存储空间",
+        "ストレージ",
+        "저장 공간",
+        "저장공간",
         "storage",
         "hard drive",
         "hard disk space",
@@ -1026,6 +1030,8 @@ mod tests {
         assert_eq!(storage_bytes("<li>Место на диске: 12,5 Гб свободного места</li>"), Some((12.5 * 1024f64.powi(3)) as u64));
         assert_eq!(storage_bytes("<li>Memory: 8 GB RAM</li><li>Graphics: GTX</li>"), None);
         assert_eq!(storage_bytes("Storage: lots"), None);
+        assert_eq!(storage_bytes("<li>存储空间: 需要 50 GB 可用空间</li>"), Some(50 << 30));
+        assert_eq!(storage_bytes("<li>ストレージ: 50 GBの空き容量</li>"), Some(50 << 30));
     }
 
     #[test]

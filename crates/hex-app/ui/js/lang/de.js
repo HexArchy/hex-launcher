@@ -824,6 +824,7 @@ export const texts = {
   'osk.shift': 'Groß',
   'osk.abcRu': 'АБВ',
   'osk.abcEn': 'ABC',
+  'osk.ime': 'Für die Zeichen deiner Sprache nimm eine Tastatur oder dein Handy (Einstellungen, Handy).',
   'osk.hType': 'Eingeben',
   'osk.hDel': 'Löschen',
   'osk.hSpace': 'Leerzeichen',
