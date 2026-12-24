@@ -84,6 +84,13 @@ pub fn is_on(root: &Path) -> bool {
     persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).is_some_and(|c| c.enabled)
 }
 
+/// The shared folder and the id of this PC in it, while the library is synced. The id is only good after the first run here.
+pub(crate) fn link(root: &Path) -> Option<(PathBuf, String)> {
+    let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).filter(|c| c.enabled)?;
+    let known = c.device == load_config(root).device;
+    Some((c.folder?, c.device)).filter(|_| known)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {

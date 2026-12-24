@@ -416,7 +416,7 @@ impl Backend for AppBackend {
         if !installed {
             return Err("the game is not installed (installing is not something an assistant can start)".into());
         }
-        crate::commands::play_impl(&self.state(), id)
+        crate::saves::travel::play_asked(&self.app, id)
     }
 }
 

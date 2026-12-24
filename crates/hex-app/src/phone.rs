@@ -25,6 +25,11 @@ const EVENT_CHANGED: &str = "phone-changed";
 const EVENT_STEP: &str = "phone-step";
 const EVENT_TEXT: &str = "phone-text";
 const EVENT_PLAY: &str = "phone-play";
+
+/// The page presses Play itself, with every question that belongs to it.
+pub fn press_play(app: &AppHandle, id: &str) -> bool {
+    app.emit_to("main", EVENT_PLAY, id).is_ok()
+}
 /// The note of this game was written on the phone.
 const EVENT_NOTE: &str = "phone-note";
 /// How often the networks are looked at while the switch is on.
@@ -469,10 +474,10 @@ impl Backend for Shared {
         crate::diag::note("phone: play");
         if !crate::sysmod::WEBVIEW_HIDDEN.load(Ordering::SeqCst) {
             // the same way as the Play button: a licence, another Steam account or a chosen launcher is asked for on the TV
-            return self.app.emit_to("main", EVENT_PLAY, id).is_ok();
+            return press_play(&self.app, id);
         }
         // Hex sits in the tray and its page sleeps
-        crate::commands::play_impl(&self.app.state::<AppState>(), id).is_ok()
+        crate::saves::travel::play_asked(&self.app, id).is_ok()
     }
 
     fn place(&self, id: &str, on: bool, before: Option<&str>) -> Result<(), Refusal> {

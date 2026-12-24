@@ -200,7 +200,7 @@ fn run_switch(app: &AppHandle, steam_id: &str, play_id: Option<&str>) -> CmdResu
         if status == "switched" {
             std::thread::sleep(Duration::from_secs(3));
         }
-        played = crate::commands::play_impl(&app.state::<AppState>(), id).is_ok();
+        played = crate::saves::travel::play_asked(app, id).is_ok();
     }
     Ok(SwitchReply { status, played })
 }

@@ -55,7 +55,7 @@ Hex looks every 10 seconds, but runs at most every 30: a change is written after
 ## Game saves
 
 Off by default. On for one game (Manage game, Saves) or for every game it is safe for (Settings, Sync between PCs). The wish: stop on one PC, press Play on the other, go on.
-The engine is `hex-store/src/saves/travel` (no Tauri, tested with pairs of made-up PCs), the app side `hex-app/src/savetravel.rs`. Losing a save is the worst thing Hex can do, so everything below prefers a question to a guess.
+The engine is `hex-store/src/saves/travel` (no Tauri, tested with pairs of made-up PCs), the app side `hex-app/src/saves/travel.rs`, the cards `ui/js/savesgate.js`. Losing a save is the worst thing Hex can do, so everything below prefers a question to a guess.
 
 ### Words
 
@@ -91,9 +91,10 @@ A look happens when Play is pressed, when a game has ended, and in the backgroun
 | no files, never had any | one | **take** |
 | files, the line is in the past of the head | one | **take** |
 | files, the line is not in its past | one | **ask**: this PC or the other |
-| no files, but there were some (game deleted, folder emptied) | one, or a head with the state that was here | **ask**. A deletion is never sent |
-| files that every head follows | two or more | **ask** between the two PCs, the rest at the next look |
-| files | two or more | **ask**: this PC or the other, the rest at the next look |
+| no files, but there were some (game deleted, folder emptied) | one, or a head with the state that was here | **ask**. A deletion is never sent. Nobody has them any more: the line is forgotten, a new beginning follows nothing |
+| files, the line is in the past of the head, but the head has less than half of the bytes or files that are here | one | **ask**: it looks like a game begun anew where the old saves were missing |
+| the line here is in the past of one of them, but not of all | two or more | **ask** between the two PCs, the rest at the next look |
+| files, the line is in the past of none | two or more | **ask**: this PC or the other, the rest at the next look |
 | any | one that cannot be read, has not fully arrived, does not fit or is too large | **say so** in one line; the user may start anyway |
 
 Taking happens only when Play is pressed. In the background Hex just asks the cloud program for the files, so that they are here in time.
@@ -104,7 +105,11 @@ A failure or a crash is undone. The copy is in the list of backups ("Before the 
 **Ask**: the chosen side gets a new id whose past is both sides, so the question is answered for every PC. The other side is kept as a backup of its own kind ("Not chosen", the last ten, not pushed out by anything else), here and on the PC it came from.
 Two PCs that answer differently at the same moment make two new lines, and are asked again.
 
-**Start anyway**: that head is not mentioned again until it has arrived. Playing on makes a second line, and then the question comes.
+**Start anyway**: that head is not mentioned again until it has arrived. Playing on makes a second line, and then the question comes. A PC whose saves do not fit here at all is mentioned once, not after every evening.
+
+**A start from elsewhere** (the phone while Hex sits in the tray, an assistant, after a switch of the Steam account): what is safe is taken; for a question Hex comes to the front and presses Play itself.
+
+Profiles: each has its own switch and its own line, the files on the PC are the same for all. What somebody else played on this PC is a new state here like any other. A child's profile neither looks nor sends.
 
 ### When it goes wrong
 
@@ -146,3 +151,5 @@ Not checked: the version of the game. A save of a newer version can be refused b
 
 Everything in the folder is untrusted: `state.json` up to 4 MB with a checksum, 16 PCs per game, 8 files that call themselves a state per PC, names checked against the rules of Windows and of this system, no two names that differ only in case,
 every file read up to its announced size and compared with its SHA-256, no links, no program by name or by content. What does not pass is not taken in part.
+
+Who can write into the folder can claim that his state follows ours and so replace the saves of that game, as he could with the user's own files there. More he cannot: only files inside the known places of that game, never a program, and what was here is in the list of backups.
