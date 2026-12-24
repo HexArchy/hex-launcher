@@ -59,6 +59,16 @@ async function ask(cmd) {
 const LONGEST = 10000; // for one try, whatever hangs
 let tries = 0;
 let again = 0;
+let going = ''; // the PC was sent to sleep or shut down from here: its silence is no fault
+
+/** Nothing of Hex to be seen: why, and what helps. */
+function offPage(title, text, button) {
+  $('offTitle').textContent = t(title);
+  $('offText').textContent = text ? t(text) : '';
+  show('offText', !!text);
+  show('retry', button);
+  screen('off');
+}
 
 /** Tries at once a second time, then says what is wrong and goes on trying by itself, less and less often. */
 function lost(e) {
@@ -66,6 +76,7 @@ function lost(e) {
   clearTimeout(again);
   if (e instanceof LinkError && e.message === 'pair') {
     tries = 0;
+    going = '';
     screen('pair');
     return;
   }
@@ -76,10 +87,7 @@ function lost(e) {
     return;
   }
   // the PC closes the page after an answer: that is how it ends, not a fault. And nobody is interrupted in the middle of a note.
-  if (!told && !isWriting()) {
-    $('offText').textContent = t(tries > 5 ? 'offLong' : 'offText');
-    screen('off');
-  }
+  if (!told && !going && !isWriting()) offPage('offTitle', tries > 5 ? 'offLong' : 'offText', true);
   again = setTimeout(connect, Math.min(15000, 1000 * 2 ** (tries - 1)));
 }
 
@@ -134,6 +142,7 @@ async function watch(me) {
     if (s.rev === rev && Date.now() - asked < 1000) await new Promise((r) => setTimeout(r, 1000));
     rev = s.rev;
     tries = 0;
+    going = '';
     if (s.child) {
       if (s.lang !== lang() && await setLang(s.lang)) label();
       child(s.child);
@@ -394,7 +403,7 @@ function step(d) {
 pad.addEventListener('pointerdown', (e) => {
   if (touch) return;
   pad.setPointerCapture(e.pointerId);
-  touch = { id: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now(), moved: false };
+  touch = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
   follow(e);
   dot.classList.add('on');
   if (state?.zone === 'open') pad.classList.add('quiet');
@@ -412,7 +421,7 @@ pad.addEventListener('pointermove', (e) => {
 });
 const lift = (e) => {
   if (!touch || e.pointerId !== touch.id) return;
-  const tap = e.type === 'pointerup' && !touch.moved && Date.now() - touch.at < 400 && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < 14;
+  const tap = e.type === 'pointerup' && !touch.moved && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < 14;
   touch = null;
   dot.classList.remove('on');
   if (tap) step('ok');
@@ -457,7 +466,8 @@ function field() {
   input.setAttribute('autocapitalize', state.zone === 'open' ? 'sentences' : 'none');
   input.setAttribute('autocorrect', state.zone === 'open' ? 'on' : 'off');
   input.setAttribute('autocomplete', 'off');
-  if (typing !== f.id) {
+  const fresh = typing !== f.id;
+  if (fresh) {
     typing = f.id;
     mine = false;
     input.value = f.value;
@@ -465,6 +475,11 @@ function field() {
     input.value = f.value;
   }
   grow();
+  // it was opened on the TV just now: the phone is its keyboard, unless something is being done here
+  if (!fresh || tab === 'remote' || !$('sheet').hidden || document.activeElement === $('query')) return;
+  tab = 'remote';
+  scrollTo(0, 0);
+  paint();
 }
 function grow() {
   input.style.height = 'auto';
@@ -633,7 +648,7 @@ async function openGame(g) {
   const parts = [cross(), pic, el('h1', '', g.title), el('p', '', g.minutes ? t('played', { t: span(g.minutes * 60) }) : t('never')), note];
   const queued = state.next.includes(g.id);
   if (!g.installed) parts.push(el('p', '', t(g.away ? 'driveOff' : 'notInstalled')));
-  else if (state.zone === 'game') parts.push(el('p', '', t('no.game')));
+  else if (state.zone === 'game') parts.push(el('p', '', t(state.now[0]?.id === g.id ? 'playing' : 'closeFirst')));
   else {
     const play = el('button', 'main', t('play'));
     play.addEventListener('click', async () => {
@@ -670,16 +685,19 @@ async function openGame(g) {
 
 // ---------- power ----------
 
-const question = (title, text, yes) =>
-  openSheet([el('h1', '', t(title)), ...(text ? [el('p', '', t(text))] : []), button('main', 'yes', yes), button('plain', 'no', closeSheet)], t(title));
+/** `does`: the word on the button, what a yes does. */
+const question = (title, text, does, yes) =>
+  openSheet([el('h1', '', t(title)), ...(text ? [el('p', '', t(text))] : []), button('main', does, yes), button('plain', 'cancel', closeSheet)], t(title));
 
 async function power(a) {
   const r = await ask({ c: 'power', a });
   if (r.e) return closeSheet();
   const what = a === 'sleep' ? 'Sleep' : 'Shutdown';
-  question('ask' + what, r.game ? 'askGame' + what : '', async () => {
+  question('ask' + what, r.game ? 'askGame' + what : '', 'do' + what, async () => {
     closeSheet();
-    await ask({ c: 'power', a, yes: r.ask });
+    if ((await ask({ c: 'power', a, yes: r.ask })).e) return;
+    going = 'going' + what; // until the PC says something again
+    offPage(going, '', false);
   });
 }
 $('powerButton').addEventListener('click', () => {
@@ -688,7 +706,7 @@ $('powerButton').addEventListener('click', () => {
   if (state.power.shutdown) list.push(button('plain', 'shutdown', () => power('shutdown')));
   list.push(
     button('quiet', 'leave', () =>
-      question('askLeave', 'leaveText', async () => {
+      question('askLeave', 'leaveText', 'doLeave', async () => {
         run++;
         await leave().catch(() => {});
         screen('pair');
