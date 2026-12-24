@@ -106,7 +106,7 @@ test('messages come first and are read once they are seen, but stay marked until
   api.notesRead = async (id) => { asked.push(id); items.forEach((n) => { n.read = true; }); };
   api.notesList = async () => ({ items: items.map((n) => ({ ...n })), unread: items.filter((n) => !n.read).length });
   const rows = await rowsOf('notifications');
-  assert.deepEqual(rows.map((r) => r.key), ['note-2', 'note-1', 'clear', 'toast', 'updates']);
+  assert.deepEqual(rows.map((r) => r.key), ['note-2', 'note-1', 'toast', 'updates', 'clear']);
   assert.deepEqual(asked, [null], 'once');
   assert.equal(state.notes.unread, 0);
   const mark = () => root.querySelectorAll('.st-row')[0].querySelector('.st-v').textContent;

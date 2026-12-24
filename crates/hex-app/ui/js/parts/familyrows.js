@@ -4,6 +4,7 @@ import { api } from '../ipc.js';
 import { state, set, isChild, feature } from '../state.js';
 import { clockText, fmtDur } from '../util.js';
 import { openMenu } from './menu.js';
+import { awayRows } from './rows.js';
 import { askText } from './ask.js';
 import { askPin, askNewPin } from './pinpad.js';
 import { toast } from './toast.js';
@@ -70,7 +71,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
 
   const switchRow = (p) => ({ key: 'switch', kind: 'action', label: t('prof.switch'), desc: t('pin.switchHint'), run: () => switchTo(p, 'switch') });
   const switchTo = (p, key) => switchProfile(p, (go) => confirm(rl.el(key), t('prof.switchAsk', { name: profileName(p) }), t('prof.switchDo'), go));
-  const deleteRow = (p) => ({ key: 'delete', kind: 'action', label: t('prof.delete'), run: () => confirm(rl.el('delete'), t('prof.deleteAsk', { name: profileName(p) }), t('prof.deleteDo'), async () => {
+  const deleteRow = (p) => ({ key: 'delete', label: t('prof.deleteIt', { name: profileName(p) }), run: () => confirm(rl.el('delete'), t('prof.deleteAsk', { name: profileName(p) }), t('prof.deleteDo'), async () => {
     try {
       const own = !isKid(p.id) && fam().pins.includes(p.id);
       const l = own ? await askPin({ title: t('pin.enter', { name: profileName(p) }), run: (pin) => api.profileDelete(p.id, pin) }) : await asParent(() => api.profileDelete(p.id, null));
@@ -125,14 +126,14 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
       limitRow(p, 'until'),
       ...(k.left != null || k.used ? [{ key: k.left == null ? 'played' : 'today', kind: k.left == null ? 'info' : 'action', chev: true, quiet: true, label: k.left == null ? usedText(k) : t('fam.today'), desc: usedText(k), run: () => moreTime(rl.el('today'), rerender, p.id) }] : []),
       pinRow(p, t('fam.childPin'), t('fam.childPinHint')),
-      { key: 'end', kind: 'action', label: t('fam.end'), desc: t('fam.endHint'), run: () => confirm(rl.el('end'), t('fam.endAsk', { name: profileName(p) }), t('fam.endDo'), () => act(() => asParent(() => api.familyChildEnd(p.id)))) },
-      deleteRow(p),
       { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') + ' ' + t('fam.calm') + (feature('phone') ? ' ' + t('fam.byPhone') : '') },
       ...(k.ahead ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.ahead', { d: day(k.ahead) }) }]
         : k.backAt && now - k.backAt < RECENT ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.back', { d: day(k.backAt) }) }] : []),
       ...(k.cutAt && now - k.cutAt < RECENT ? [{ key: 'cut', kind: 'info', quiet: true, label: t('fam.cut', { d: day(k.cutAt) }) }] : []),
       ...(k.lateAt && now - k.lateAt < RECENT ? [{ key: 'late', kind: 'info', quiet: true, label: t('fam.late', { d: day(k.lateAt), n: k.late }) }] : []),
       ...(k.zoneAt && now - k.zoneAt < RECENT ? [{ key: 'zone', kind: 'info', quiet: true, label: t('fam.zone', { d: day(k.zoneAt) }) }] : []),
+      ...awayRows([{ key: 'end', label: t('fam.endIt', { name: profileName(p) }), desc: t('fam.endHint'), run: () => confirm(rl.el('end'), t('fam.endAsk', { name: profileName(p) }), t('fam.endDo'), () => act(() => asParent(() => api.familyChildEnd(p.id)))) },
+        deleteRow(p)]),
     ];
   }
 
@@ -158,7 +159,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     switchRow(p),
     ...(p.id === 'default' ? [] : [{ key: 'make', kind: 'action', label: t('fam.make'), desc: t('fam.makeHint'), run: () => confirm(rl.el('make'), t('fam.makeAsk', { name: profileName(p) }), t('fam.makeDo'), async () => {
       try { if (await becomeParent()) { if (await act(() => asParent(() => api.familyChildSet(p.id, { games: [] })))) { await load(); rl.focusKey('games'); } } } catch (e) { failed(e); }
-    }) }, deleteRow(p)]),
+    }) }, ...awayRows([deleteRow(p)])]),
   ];
 
   return {

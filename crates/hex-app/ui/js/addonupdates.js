@@ -63,9 +63,9 @@ export function update(r, permLabel) {
   const alone = (p) => p.key === 'override' || p.name === 'launch.exe';   // these keep their own switches on the add-on's page
   const can = r.asks.filter((p) => !alone(p));
   openMenu(null, [
+    { label: t('ask.cancel'), run: () => {} },
     ...(can.length ? [{ label: t('adu.allow'), run: () => go(true) }] : []),
     { label: t(can.length ? 'adu.without' : 'adu.do'), run: () => go(false) },
-    { label: t('ask.cancel'), run: () => {} },
   ], { full: true, title: t('adu.asks', { n: loc(r.name), v: r.to }) + '\n\n' + r.asks.map((p) => '· ' + permLabel(p)).join('\n') + (r.asks.some(alone) ? '\n\n' + t('adu.alone') : '') });
 }
 

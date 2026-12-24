@@ -109,7 +109,7 @@ export async function askParent(anchor, again = null, game = null) {
   try { waits = await api.familyAsk(game, lang()); } catch (e) { console.error(e); toast(t(game ? 'fam.no.game' : 'toast.saveFail')); return; }
   if (!waits) { here(); return; }
   const mine = asked = { again, game };
-  openMenu(null, [{ label: t('fam.pinHere'), run: here }, { label: t('ask.cancel'), run: () => {} }], { title: t('fam.asked'), full: true,
+  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('fam.pinHere'), run: here }], { title: t('fam.asked'), full: true, index: 1,
     onclose: () => { if (asked === mine) { asked = null; api.familyAskEnd().catch((e) => console.error(e)); } } });
 }
 

@@ -10,6 +10,7 @@ import { accountSignIn, accountCancel, accountSync, accountSignOut, openLauncher
 import { xboxSignIn, xboxCancel, xboxSignOut } from '../friends.js';
 import { accountModel, accountError } from './accounts.js';
 import { openMenu } from './menu.js';
+import { awayRows } from './rows.js';
 
 /** The platforms of the page, in the one launcher order. */
 export const ACC_PLATFORMS = byLauncherOrder(['steam', 'ea', 'epic', 'gog', 'ubisoft', 'battlenet', 'xbox', 'riot', 'itch'], (p) => p);
@@ -112,7 +113,7 @@ export function accountDetailRows(p, acc, ctl) {
   if (acc.steam && !acc.active && feature('steamSwitch')) rows.push({ key: 'act-active', kind: 'action', label: t('acc.makeActive'), run: () => switchSteam(acc.steam) });
   if (p === 'xbox') {
     rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.reLogin'), run: () => xboxSignIn() });
-    rows.push({ key: 'act-remove', kind: 'action', label: t('acc.remove'), run: () => confirm(ctl.anchor('act-remove'), t('set.f.xboxOutAsk'), t('acc.remove'), () => { xboxSignOut(); ctl.done(); }) });
+    rows.push(...awayRows([{ key: 'act-remove', label: t('acc.removeIt', { name: acc.name }), run: () => confirm(ctl.anchor('act-remove'), t('set.f.xboxOutAsk'), t('acc.removeDo'), () => { xboxSignOut(); ctl.done(); }) }]));
     return rows;
   }
   const w = acc.web;
@@ -120,12 +121,12 @@ export function accountDetailRows(p, acc, ctl) {
   else if (!w || w.state !== 'syncing') rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.reLogin'), desc: acc.steam && !w ? t('acc.reLoginStore') : '', run: () => accountSignIn(p) });
   if (w && w.state === 'signedIn') rows.push({ key: 'act-refresh', kind: 'action', label: t('acc.refresh'), run: () => accountSync(p) });
   if (w || (acc.steam && !acc.active)) {
-    rows.push({ key: 'act-remove', kind: 'action', label: t('acc.remove'),
-      run: () => confirm(ctl.anchor('act-remove'), acc.steam ? t('acc.removeSteamAsk', { name: acc.name }) : t('acc.removeAsk', { name: sourceName(p) }), t('acc.remove'), async () => {
+    rows.push(...awayRows([{ key: 'act-remove', label: t('acc.removeIt', { name: acc.name }),
+      run: () => confirm(ctl.anchor('act-remove'), acc.steam ? t('acc.removeSteamAsk', { name: acc.name }) : t('acc.removeAsk', { name: sourceName(p) }), t('acc.removeDo'), async () => {
         if (w) await accountSignOut(p);
         if (acc.steam && !acc.active) await forgetSteam(acc.steam);
         ctl.done();
-      }) });
+      }) }]));
   }
   return rows;
 }

@@ -99,10 +99,10 @@ export function mountCopies(root) {
 
   function joinAsk(g, x) {
     const name = (y) => short(y.title, 30) + (g.title === x.title ? ` (${sourceShort(y.source)})` : '');
-    openMenu(rl.el('j-' + x.id), [{ label: t('cp.joinDo'), run: async () => {
+    openMenu(rl.el('j-' + x.id), [{ label: t('ask.cancel'), run: () => {} }, { label: t('cp.joinDo'), run: async () => {
       if (!(await change(() => api.joinGames(g.id, x.id), t('cp.joined'))) || state.overlay !== 'copies') return;
       start = 'list'; copies = null; show('list'); load();   // one tile now: show its copies
-    } }, { label: t('ask.cancel'), run: () => {} }], { title: t('cp.joinAsk', { a: name(g), b: name(x) }), align: 'right' });
+    } }], { title: t('cp.joinAsk', { a: name(g), b: name(x) }), align: 'right' });
   }
 
   function joinRows(g) {

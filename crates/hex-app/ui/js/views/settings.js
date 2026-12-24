@@ -9,7 +9,7 @@ import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { updateRows } from '../parts/update.js';
 import { lostRows } from '../parts/lost.js';
-import { createRows } from '../parts/rows.js';
+import { awayRows, createRows } from '../parts/rows.js';
 import { saveShopSettings, loadRates, shopSources } from '../shop.js';
 import { REGION_CURRENCY } from '../regions.js';
 import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, NOT_A_STORE, byLauncherOrder, gamesCountText, normalize } from '../util.js';
@@ -450,9 +450,9 @@ export function mountSettings(root) {
       seen(n.items);
       return [
         ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'action', chev: true }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
-        { key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) },
         { key: 'h-tell', kind: 'head', label: t('set.title') },
         ...tell,
+        ...awayRows([{ key: 'clear', label: t('set.n.clearIt'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) }]),
       ];
     },
 
@@ -494,9 +494,9 @@ export function mountSettings(root) {
         rows.push({ key: 'copy', kind: 'action', chev: true, label: t('set.mcp.copy'), desc: t('set.mcp.copyHint'), run: () => mcpCopyMenu(m) });
         rows.push({ key: 'log', kind: 'nav', label: t('set.mcp.log'), desc: t('set.mcp.logHint'), run: () => open('mcplog') });
         if (m.trusted.length) rows.push({ key: 'forget', kind: 'action', label: t('set.mcp.forget'), desc: t('set.mcp.trusted', { names: m.trusted.join(', ') }), run: () => mcpSet({ forget: true }) });
-        rows.push({ key: 'revoke', kind: 'action', label: t('set.mcp.revoke'), desc: t('set.mcp.revokeHint'), run: () => confirm(rl.el('revoke'), t('set.mcp.revokeAsk'), t('set.mcp.revokeDo'), () => mcpSet({ revoke: true })) });
       }
       rows.push({ key: 'note', kind: 'info', quiet: true, label: t('set.mcp.note', { v: m.protocol }) });
+      if (m.enabled) rows.push(...awayRows([{ key: 'revoke', label: t('set.mcp.revokeAll'), desc: t('set.mcp.revokeHint'), run: () => confirm(rl.el('revoke'), t('set.mcp.revokeAsk'), t('set.mcp.revokeDo'), () => mcpSet({ revoke: true })) }], t('set.mcp.off2')));
       return rows;
     },
 
@@ -504,7 +504,7 @@ export function mountSettings(root) {
       const rows = [];
       if (!data.mcpLog.length) rows.push({ key: 'none', kind: 'info', label: t('set.mcp.logEmpty') });
       data.mcpLog.forEach((e, i) => rows.push({ key: 'e-' + i, kind: 'info', label: t('mcp.t.' + e.tool) === 'mcp.t.' + e.tool ? e.tool : t('mcp.t.' + e.tool), desc: noteAge({ at: e.at }) + ' · ' + e.client + (e.note ? ' · ' + e.note : ''), value: e.tool.startsWith('mcp_') || e.tool === 'revoke' ? '' : t('mcp.o.' + e.outcome) }));
-      if (data.mcpLog.length) rows.push({ key: 'clear', kind: 'action', label: t('set.mcp.logClear'), run: () => confirm(rl.el('clear'), t('set.mcp.logClearAsk'), t('set.mcp.logClear'), async () => { try { await api.mcpAuditClear(); data.mcpLog = []; } catch (e) { console.error(e); } render(); }) });
+      if (data.mcpLog.length) rows.push(...awayRows([{ key: 'clear', label: t('set.mcp.logClear'), run: () => confirm(rl.el('clear'), t('set.mcp.logClearAsk'), t('set.mcp.logClear'), async () => { try { await api.mcpAuditClear(); data.mcpLog = []; } catch (e) { console.error(e); } render(); }) }]));
       return rows;
     },
   };
