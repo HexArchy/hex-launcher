@@ -2367,8 +2367,8 @@ ui:phone.fireWin 582de3
 ui:phone.fireMac 8bff7c
 ui:phone.fireLinux 123714
 ui:phone.safe 3e2db6
-ui:phone.public d48f77
-ui:phone.netOpen 56f54d
+ui:phone.public f26178 de=d48f77 es=d48f77 fr=d48f77 pl=d48f77 pt-BR=d48f77 tr=d48f77 uk=d48f77
+ui:phone.netOpen b3a82e de=56f54d es=56f54d fr=56f54d pl=56f54d pt-BR=56f54d tr=56f54d uk=56f54d
 ui:phone.netOpenHint b6bcba
 ui:phone.netFail 35163d
 ui:phone.none 4353e6
@@ -2567,7 +2567,7 @@ ui:fam.games 58a1ea
 ui:fam.gamesHint 4bfeb0
 ui:fam.gamesNone 98ca0d
 ui:fam.day 07b00f
-ui:fam.dayHint 7a80eb
+ui:fam.dayHint 8a18cc de=7a80eb es=7a80eb fr=7a80eb pl=7a80eb pt-BR=7a80eb tr=7a80eb uk=7a80eb
 ui:fam.until 6cd8f0
 ui:fam.untilHint c64916
 ui:fam.noLimit b53557
@@ -2886,7 +2886,7 @@ ui:sync.act.wait 3f41b9
 ui:sync.act.new 5028f3
 ui:sync.act.folder 859578
 ui:sync.act.again 3f77b8
-ui:sync.note f76ad2
+ui:sync.note 3649a5 de=f76ad2 es=f76ad2 fr=f76ad2 pl=f76ad2 pt-BR=f76ad2 tr=f76ad2 uk=f76ad2
 ui:sync.e.noFolder 77c800
 ui:sync.e.noWrite 2fbc72
 ui:sync.e.safety fd893a
@@ -2899,7 +2899,7 @@ ui:sync.switchLocked be256e
 ui:sync.forgot f964cf
 ui:sync.lostHint 909177
 ui:sync.lostTitle 7ac700
-ui:sync.lostText be305d
+ui:sync.lostText 5e82be pl=be305d tr=be305d uk=be305d
 ui:sync.p.enter 6fed2d
 ui:sync.p.enterHint ec7814
 ui:sync.p.go ed077f
