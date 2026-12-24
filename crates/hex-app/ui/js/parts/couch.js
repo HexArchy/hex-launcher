@@ -4,7 +4,7 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { t, locale } from '../i18n.js';
-import { state, subscribe, gameById, isChild } from '../state.js';
+import { state, set, subscribe, gameById, isChild } from '../state.js';
 import { clockText, fmtDur, percent } from '../util.js';
 import { closeMenu } from './menu.js';
 import { isStageOpen } from './stage.js';
@@ -90,7 +90,7 @@ async function power(action) {
 async function later(action) {
   if (performance.now() < armedAt) return;
   const from = view;
-  try { await api.couchLater(action); if (status) status.later = { ...status.later, action, at: null }; show('main', from); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
+  try { await api.couchLater(action); set({ dlAfter: action }); if (status) status.later = { ...status.later, action, at: null }; show('main', from); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
 }
 
 // ---- the running game: its name on top leads back to it, what else can be done with it is behind that row
@@ -132,7 +132,7 @@ function timerRow() {
 }
 async function setTimer() {
   if (performance.now() < armedAt) return;
-  try { await api.couchTimer(minutes); if (status) status.later = { ...status.later, action: 'sleep', at: Date.now() / 1000 + minutes * 60 }; show('main', 'sleep'); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
+  try { await api.couchTimer(minutes); set({ dlAfter: null }); if (status) status.later = { ...status.later, action: 'sleep', at: Date.now() / 1000 + minutes * 60 }; show('main', 'sleep'); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
 }
 
 // ---- rows

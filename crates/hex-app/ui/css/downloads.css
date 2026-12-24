@@ -6,3 +6,10 @@
 .dl-btn .ico { transform: translateY(calc(-5 * var(--u))); }
 /* room for the progress line under the text */
 .downloads .st-row:has(.st-bar:not([hidden])) { padding-bottom: calc(26 * var(--u)); }
+/* a paused one: how far it got, but nothing moves */
+.downloads .st-row.held .st-bar i { background: rgba(255, 255, 255, .5); }
+/* the game's own picture in front; the mark of a launcher takes the same room */
+.downloads .st-list { --lead: 88; }
+.downloads .st-thumb[data-shape="game"], .downloads .st-lead .lmark { width: calc(88 * var(--u)); height: calc(88 * var(--u)); border-radius: var(--r-pic); }
+/* the sign of a row's own menu only where one is */
+.downloads .st-row:not(.on) .st-more { opacity: 0; }

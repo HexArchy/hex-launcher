@@ -79,7 +79,8 @@ export const state = {
   prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
   updCheck: { phase: 'none', version: '' },   // the last look for a newer Hex (src/updater.rs, Check)
   card: null,          // the card of parts/prompt.js on screen
-  downloadsFrom: null, // overlay to go back to from Downloads
+  downloadsFrom: null, // { overlay, at }: what Downloads goes back to
+  dlAfter: null,       // 'sleep' | 'shutdown': what the PC does when everything is downloaded (parts/whendone.js)
   artPickId: null,     // the game of the "Картинки игры" screen
   artEditId: null,     // the game of the "Название и картинки" screen
   manageId: null,      // the game of the "Управление игрой" screen
