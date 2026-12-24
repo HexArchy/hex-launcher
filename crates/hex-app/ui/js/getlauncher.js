@@ -62,12 +62,24 @@ async function openPage(source, app) {
 }
 
 async function openSetup() {
+  const v = state.launcherSetup;
+  try {
+    // it came another way while its setup was waiting for a press: nothing is left to open
+    if (v && (await api.launcherSetupInfo(v.source))?.here) return void came(v.source, v.app);
+  } catch (e) { console.error(e); }
   try { await api.launcherSetupOpen(); } catch (e) { console.error(e); toast(t('gl.i.other')); }
 }
 
 export async function cancelSetup() {
   want = null;
   try { await api.launcherSetupCancel(); } catch (e) { console.error(e); }
+}
+
+/** The launcher is there, and not through the setup Hex holds: that one goes, or its row and its Play button would wait for ever. */
+function came(source, app) {
+  const v = state.launcherSetup;
+  arrived(source, app);   // takes the game that waits before the setup is forgotten
+  if (v && v.source === source && v.phase === 'ready') api.launcherSetupCancel().catch((e) => console.error(e));
 }
 
 /** The launcher is there: the library is read again, then one press goes on with the game. */
@@ -169,6 +181,6 @@ export function bindLauncherSetup() {
   addEventListener('focus', async () => {
     const p = page;
     if (!p) return;
-    try { if ((await api.launcherSetupInfo(p.source))?.here && page === p) arrived(p.source, p.app); } catch (e) { console.error(e); }
+    try { if ((await api.launcherSetupInfo(p.source))?.here && page === p) came(p.source, p.app); } catch (e) { console.error(e); }
   });
 }

@@ -5,7 +5,8 @@ import { t } from '../i18n.js';
 import { LAUNCHER_ORDER, OPTIONAL_LAUNCHERS } from '../util.js';
 import { askLauncher } from '../getlauncher.js';
 import { addGameFlow } from '../custom.js';
-import { openMenu } from './menu.js';
+import { state } from '../state.js';
+import { openMenu, isMenuOpen } from './menu.js';
 import { toast } from './toast.js';
 
 /** What Hex can install or open on this system and is not here yet: [{ source, app }], the known stores first, Steam on top. */
@@ -16,7 +17,9 @@ export async function launcherOffers() {
 }
 
 export async function installLauncher() {
+  const place = () => state.screen + '/' + state.overlay, from = place();
   const { main, rest } = await launcherOffers();
+  if (place() !== from || isMenuOpen()) return;   // every store was asked: the person has gone on, or pressed twice
   const items = (list) => list.map((o) => ({ label: o.app, run: () => askLauncher(o.source) }));
   const show = (list) => openMenu(null, list, { title: t('nl.which') });
   if (!main.length && !rest.length) toast(t('nl.nothing'));
