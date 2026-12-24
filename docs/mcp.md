@@ -65,7 +65,7 @@ Starting a game: the app shows a menu "«Claude Desktop» просит запу�
 
 Rate limits (per assistant, sliding window): 60 local reads / minute, 12 network calls / minute, 4 launches / 10 minutes. Over the limit the call returns a tool error with the wait time and never reaches the app.
 
-Audit: every call (also refused, limited and invalid ones) is one line in `mcp-audit.jsonl` in the data root (last 300 kept): time, assistant, tool, outcome, a short summary of the arguments (a game id or search text, never a token or path). Shown in Settings > AI assistants > Activity log, with "Clear".
+Audit: every call (also refused, limited and invalid ones) is one line in `mcp-audit.jsonl` in the data root (last 300 kept): time, assistant, tool, outcome, a short summary of the arguments (a game id or search text, never a token or path). Shown in Settings > Connections and add-ons > AI assistants (MCP) > Activity log, with "Clear".
 
 "Отозвать доступ" (Revoke access): stops the pipe, writes a new token, forgets "always allow", reopens the pipe. Every open session ends and every copy of the old token stops working. Assistants simply read the new token the next time they start `hex-launcher.exe --mcp`.
 

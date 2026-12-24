@@ -89,7 +89,7 @@ Hex looks every 10 seconds, but runs at most every 30: a change is written after
 
 ## Game saves
 
-Off by default. On for one game (Manage game, Saves) or for every game it is safe for (Settings, Sync between PCs). The wish: stop on one PC, press Play on the other, go on.
+Off by default. On for one game (Manage game, Saves) or for every game it is safe for (Settings, Data and backup, Sync between PCs). The wish: stop on one PC, press Play on the other, go on.
 The engine is `hex-store/src/saves/travel` (no Tauri, tested with pairs of made-up PCs), the app side `hex-app/src/saves/travel.rs`, the cards `ui/js/savesgate.js`. Losing a save is the worst thing Hex can do, so everything below prefers a question to a guess.
 
 ### Words
