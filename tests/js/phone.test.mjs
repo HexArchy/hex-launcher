@@ -26,13 +26,14 @@ test('what people type instead of the code', async () => {
   const { cleanCode } = await import(WEB + 'secure.js');
   assert.equal(cleanCode(' k7m2-xq4d '), 'K7M2XQ4D');
   assert.equal(cleanCode('OIL0 1234'), '01101234');
+  assert.equal(cleanCode('oıİ0 1234'), '01101234', 'a Turkish keyboard');
   for (const bad of ['', 'K7M2XQ4', 'K7M2XQ4DD', 'K7M2XQ4U', 'К7М2ХQ4D']) assert.equal(cleanCode(bad), '', bad);
 });
 
 test('both languages of the phone page say the same things, and every text it asks for is there', async () => {
   const { ALL, setLang, span } = await import(WEB + 'texts.js');
   assert.deepEqual(Object.keys(ALL.ru), Object.keys(ALL.en));
-  for (const l of ['de', 'fr', 'es', 'pt-BR']) assert.deepEqual(Object.keys((await import(WEB + `lang/${l}.js`)).default).sort(), Object.keys(ALL.en).sort(), l);
+  for (const l of ['de', 'fr', 'es', 'pt-BR', 'pl', 'tr', 'uk']) assert.deepEqual(Object.keys((await import(WEB + `lang/${l}.js`)).default).sort(), Object.keys(ALL.en).sort(), l);
   const page = ['app.js', 'back.js', 'note.js', 'page.js', 'queue.js', 'sent.js', 'index.html'].map((f) => fs.readFileSync(new URL(WEB + f, import.meta.url), 'utf8')).join('\n');
   for (const [, k] of page.matchAll(/data-(?:t|label|hint)="(\w+)"|\bt\('([\w.]+)'[,)]/g)) if (k) assert.ok(ALL.en[k], k);
   await setLang('en');

@@ -47,7 +47,7 @@ pub(crate) fn format_date(time: &str, precision: u64, lang: Lang) -> String {
     let d: u32 = d.and_then(|d| d.parse().ok()).unwrap_or(0);
     // "18.11.2011" and "18/11/2011" need no names of months
     if lang.is_newer() {
-        let sep = if lang == Lang::De { '.' } else { '/' };
+        let sep = if matches!(lang, Lang::De | Lang::Pl | Lang::Tr | Lang::Uk) { '.' } else { '/' };
         return match (precision, m, d) {
             (11.., 1.., 1..) => format!("{d:02}{sep}{m:02}{sep}{y}"),
             (10.., 1.., _) => format!("{m:02}/{y}"),

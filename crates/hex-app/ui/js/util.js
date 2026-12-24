@@ -63,7 +63,8 @@ export function fmtSize(bytes) {
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t('size.mb')}`;
 }
 
-export const normalize = (s) => (s || '').toLowerCase().replace(/ё/g, 'е');
+/** For comparing what somebody typed. Turkish has a dotted and a dotless i: "İ", "I" and "ı" all count as "i". */
+export const normalize = (s) => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/ı/g, 'i').replace(/i\u0307/g, 'i');
 
 export function debounce(fn, ms) {
   let tm;

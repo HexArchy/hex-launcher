@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Ponowne uruchamianie i wyłączanie z menu systemowego odbywa się przez System Events w macOS.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher czyta tylko wybrany przez ciebie folder: gry, zapisy lub kopie zapasowe w nim.";
+"NSDocumentsFolderUsageDescription" = "Wiele gier trzyma zapisy w folderze Dokumenty. Hex Launcher pokazuje zapisy twoich gier i tworzy ich kopie zapasowe.";
+"NSDownloadsFolderUsageDescription" = "Hex Launcher czyta tylko wybrany przez ciebie folder: gry, zapisy lub kopie zapasowe w nim.";
+"NSRemovableVolumesUsageDescription" = "Twoje gry z tego dysku są widoczne w Hex Launcher.";
+"NSNetworkVolumesUsageDescription" = "Hex Launcher czyta tylko wybrany przez ciebie folder na tym dysku sieciowym.";
+"NSFileProviderDomainUsageDescription" = "Hex Launcher synchronizuje twoją bibliotekę przez wybrany przez ciebie folder w chmurze.";

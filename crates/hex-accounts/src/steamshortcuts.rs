@@ -176,7 +176,7 @@ impl Shortcuts {
 
     /// The number a new entry gets: made from path and name as other tools do, moved on when it is taken.
     pub fn free_id(&self, name: &str, exe: &str) -> u32 {
-        let taken: Vec<u32> = (0..self.len()).filter_map(|i| self.app_id(i)).collect();
+        let taken: std::collections::HashSet<u32> = (0..self.len()).filter_map(|i| self.app_id(i)).collect();
         let mut id = crc32(format!("\"{exe}\"{name}").as_bytes()) | HIGH;
         while taken.contains(&id) {
             id = id.wrapping_add(1) | HIGH;
