@@ -26,6 +26,7 @@ const ROUTES = [
 ];
 /** Rows that start a game, leave Hex or repeat the same screen in another language. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в Windows|Same as Windows|As in Windows|Выключить|Shut down|Сон|Sleep|Закрыть Hex|Close Hex|Lock now|Заблокировать)/;
+const SKIP_CJK = /^(开始游戏|立即锁定|退出|重新启动|重启|关机|睡眠|关闭 Hex|与 .*相同|プレイ|今すぐロック|.*を終了$|再起動|シャットダウン|スリープ|.*と同じ|플레이|지금 잠그기|.*종료$|다시 시작|절전|.*동일|Deutsch|Français|Español|Português|简体中文|日本語|한국어)/;   // the same in Chinese, Japanese and Korean
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
 /** Rows that are gone once they were used: nothing to come back to. */
 const ONCE = /^(Закончить настройку|Finish setup)/;
@@ -191,7 +192,7 @@ async function walk(b, open, route, lang, put) {
   const tiles = /home\/\d|library|media|store\/|whatplay|search/.test(route);
   for (let i = 0; i < MAX_ROWS; i++) {
     const at = `"${(s.name || s.mark || '').slice(0, 44)}"`;
-    if (!done.has(s.sig) && s.f && !SKIP.test(s.name) && !/^(textbox|combobox)$/.test(s.me?.role?.value || '') && (s.me?.role?.value !== 'option' || !/^home/.test(route) && !options++)) {
+    if (!done.has(s.sig) && s.f && !SKIP.test(s.name) && !SKIP_CJK.test(s.name) && !/^(textbox|combobox)$/.test(s.me?.role?.value || '') && (s.me?.role?.value !== 'option' || !/^home/.test(route) && !options++)) {
       const from = s;
       await press('Enter');
       const a = await check(b, put, `Enter on ${at}`, lang);
