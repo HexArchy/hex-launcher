@@ -3,6 +3,7 @@
 // #stats&lastplay=<days> (nothing played for that long),
 // #whatplay&next[=<n>] (n games in "Play next"), #page/<n>&away (last played two months earlier),
 // #whatplay&wpalone (no games for several), #whatplay&wpnone (nothing fits), &wpempty (empty library), &wpfew (two games only).
+// #page/<n>&frames[=<word or reason of crates/hex-frames>] (how the game ran the last time), #settings/net&framesask (Windows does not allow it yet).
 import { playLog } from './mockextras.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,6 +25,24 @@ export function placeNext(games, id, on, before = null) {
 const played = (r) => ({ copy: r.id, title: r.title, start: r.start, secs: r.secs, full: r.full || r.secs });
 const counted = () => playLog().filter((r) => r.secs > 0);
 const removed = () => playLog().filter((r) => !r.secs).sort((a, b) => b.start - a.start).map(played);
+
+/** "How games run" (src/frames.rs). */
+function makeFrames() {
+  const kind = () => (/[&#]frames(?:=(\w+))?(?=&|$)/.exec(location.hash) || [])[1], asked = () => /[&#]frames(?=[=&]|$)/.test(location.hash);
+  let on = null;
+  const isOn = () => on ?? asked();
+  const view = () => ({ available: true, on: isOn(), access: /[&#]framesask/.test(location.hash) ? 'missing' : 'given' });
+  const RAN = { smooth: [60, 56, 1, 0.0002], slow: [22, 20, 0, 0], sometimes: [58.4, 41, 14, 0.0062], often: [47, 19, 163, 0.034] };
+  return {
+    frames_view: async () => view(),
+    frames_set: async ({ on: to }) => { on = to; return view(); },
+    frames_last: async () => {
+      if (!isOn()) return null;
+      const k = kind() || 'sometimes', at = Math.floor(Date.now() / 1000) - 3600, r = RAN[k];
+      return r ? { at, secs: 4320, word: k, fps: r[0], low: r[1], stutters: r[2], lost: r[3] } : { at, secs: 120, why: k, stutters: 0, lost: 0 };
+    },
+  };
+}
 
 export function makePlayCommands({ games, emit, library, goodFor }) {
   const flag = (f) => location.hash.includes(f);
@@ -83,6 +102,7 @@ export function makePlayCommands({ games, emit, library, goodFor }) {
       const upTo = 60 + (to ? days.filter((d) => d >= to).length : 0);
       return { removed: removed().slice(0, 20), more: days.length > upTo, days: days.slice(0, upTo).map((date) => { const items = by.get(date).sort((a, b) => b.start - a.start); return { date, secs: items.reduce((a, x) => a + x.secs, 0), items }; }) };
     },
+    ...makeFrames(),
     game_sessions: async ({ id }) => {
       await sleep(200);
       if (flag('&away')) { const g = games.find((x) => x.id === id), start = g && g.lastPlayed; return { count: 1, secs: 4800, sessions: start ? [played({ ...g, start, secs: 4800 })] : [], removed: [] }; }

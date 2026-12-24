@@ -2,7 +2,7 @@
 // what the page reports (errors of the console, blocked content, the checks of hex-e2e, the place of every element) next to it.
 // Needs only the command line tools. No window is seen, nothing is asked: the pictures come from WKWebView, not from the screen.
 //   swiftc -O tools/mac/shots.swift -o <temp>/shots && <temp>/shots --out=<dir> --routes-file=<file>     (node tools/legible.mjs --list > <file>)
-//   <temp>/shots --out=<dir> --routes=home/0,settings/window --langs=ru --sizes=1280x800 --text=standard,largest
+//   <temp>/shots --out=<dir> --routes=home/0,settings/start --langs=ru --sizes=1280x800 --text=standard,largest
 //   --js=<file>  a script that runs in every page after it has settled; what it returns goes to the "js" field of the .json
 //   --jpg  smaller files  --wait=1700  --jobs=6  --scale=1 (2: every pixel of a Retina screen)  --live (animations on)  --no-csp
 // Compare with Chromium on another computer: tools/mac/pair.mjs. Guide: docs/testing.md.

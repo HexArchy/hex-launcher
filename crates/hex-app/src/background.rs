@@ -53,6 +53,11 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// Every event of the main window, on the UI thread and before anything else handles it.
+pub fn window_event(w: &tauri::WebviewWindow, ev: &tauri::WindowEvent) {
+    let _ = (w, ev);
+}
+
 /// Leave background mode at once (the launch screen comes back when a game closes): the supervisor would only notice within 2 s.
 pub fn leave_now(app: &AppHandle) {
     if !is_background() {

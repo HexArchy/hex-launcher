@@ -90,7 +90,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
         capabilities: [],
         // #linux&deck: Game Mode of a Steam Deck
-        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
+        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), frames: win, streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
       };
     },
     // design-time: #screens = two displays, #screenaway = the chosen one is switched off, #oddscreens = displays without names
