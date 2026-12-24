@@ -32,7 +32,7 @@ const OLD = {
   setup: 'nav-setup',
 };
 /** Rows that are gone on purpose. */
-const GONE = new Set(['launchers/hidden', 'root/quit', 'setup/nav-setup', 'data/nav-setup']);
+const GONE = new Set(['launchers/hidden', 'root/quit', 'launchers/lib-start', 'data/nav-setup', 'setup/nav-setup']);
 
 test('every old way arrives at its row', async () => {
   const lost = [];
@@ -50,7 +50,7 @@ test('an old page alone arrives as well', async () => {
     if (page === 'root') continue;
     await open(page);
     const to = arrive(page);
-    if (to.page !== 'root') assert.equal(title(), t('set.cat.' + to.page), page);
+    assert.equal(title(), to.page === 'root' ? '' : t('set.cat.' + to.page), page);   // the first screen has its two sections there
     if (to.key) assert.equal(focused(), to.key, page);
   }
 });

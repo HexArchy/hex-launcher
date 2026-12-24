@@ -17,4 +17,4 @@
 .padtest .pt-say { position: absolute; left: 0; right: 0; top: calc(1090 * var(--u)); margin: 0; padding: 0 calc(120 * var(--u)); text-align: center; font-size: var(--fs-row); font-weight: 500; line-height: 1.3; }
 .padtest .pt-note { font-size: var(--fs-text); font-weight: 400; color: var(--text-quiet); }
 .padtest .pt-note:empty { display: none; }
-.padtest .pt-do { position: absolute; left: 50%; top: calc(1226 * var(--u)); translate: -50% 0; }
+.padtest .pt-acts { position: absolute; left: 0; right: 0; top: calc(1226 * var(--u)); display: flex; justify-content: center; gap: calc(20 * var(--u)); }

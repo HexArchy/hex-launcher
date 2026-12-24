@@ -3,7 +3,7 @@
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
 import { state, set, subscribe, launcherFound, launcherGameCount, feature, takeOverlayAt, isChild } from '../state.js';
-import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, loadComponents, openThirdParty } from '../actions.js';
+import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, loadComponents, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { lacksRow } from '../getlauncher.js';
 import { openMenu } from '../parts/menu.js';
@@ -18,7 +18,6 @@ import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
 import { placeTiles, offerRows, offerSeen } from '../parts/places.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
-import { UI_SCALES, TEXT_SIZES } from '../scale.js';
 import { loadMedia } from '../media.js';
 import { openPadTest } from '../open.js';
 import { openEdges, edgeText } from './edges.js';
@@ -44,6 +43,7 @@ import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
 import { applyAddonTheme } from '../addontheme.js';
 import { named } from '../settingsindex.js';
+import { beside } from '../sections.js';
 import { TOPS, parentOf, split, arrive } from '../ways.js';
 import { createStorePages } from '../parts/storepages.js';
 import { createSystemPages } from '../parts/systempages.js';
@@ -141,7 +141,7 @@ export function mountSettings(root) {
     },
     stream: () => away.load(),
     devices: async () => { if (!isChild()) await Promise.all([sync.load(), signins.load()]); },
-    window: async () => { await askDisplays(); render(); },
+    screen: async () => { await askDisplays(); render(); },
     shots: async () => { try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     data: async () => {
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
@@ -287,7 +287,6 @@ export function mountSettings(root) {
       const cfg = state.settings;
       rows.push({ key: 'h-lib', kind: 'head', label: t('set.cat.library') },
         { key: 'lib-now', kind: 'action', value: scanning || state.refreshing ? t('set.lib.scanning') : '', run: rescan },
-        { key: 'lib-start', kind: 'toggle', on: !!cfg.rescanOnStart, run: () => patchSettings({ rescanOnStart: !cfg.rescanOnStart }) },
         { key: 'outside', kind: 'toggle', desc: t('set.d.outsideHint'), on: cfg.noticeOutside, run: () => patchSettings({ noticeOutside: !cfg.noticeOutside }) });   // with a PIN on them they show only in their own tab
       const x = data.extras;
       if (x) rows.push({ key: 'hltb', kind: 'toggle', desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) });
@@ -337,13 +336,13 @@ export function mountSettings(root) {
       const wp = s.wallpaper ? (data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
       const rows = [
         { key: 'nav-home', kind: 'nav', desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
-        { key: 'theme', kind: 'action', chev: true, desc: t('set.p.themeHint'), value: data.activeTheme ? loc(data.activeTheme.name) : t('theme.' + (s.theme || 'dark')),
+        { key: 'theme', kind: 'action', chev: true, value: data.activeTheme ? loc(data.activeTheme.name) : t('theme.' + (s.theme || 'dark')),
           run: () => openMenu(rl.el('theme'), [...THEMES.map((x) => ({ check: !data.activeTheme && (s.theme || 'dark') === x, label: t('theme.' + x), run: () => pickTheme(x) })),
             ...data.themes.map((th) => ({ check: !!data.activeTheme && data.activeTheme.addon === th.addon && data.activeTheme.id === th.id, label: loc(th.addonName) + '  ·  ' + loc(th.name), run: () => pickAddonTheme(th) }))], { title: t('set.p.theme') }) },
         ...partRow('pictures', 'themes', t('set.p.addonThemes')),
-        { key: 'accent', kind: 'action', chev: true, desc: t('set.p.accentHint'), value: t('accent.' + (s.accent || 'white')),
+        { key: 'accent', kind: 'action', chev: true, value: t('accent.' + (s.accent || 'white')),
           run: () => openMenu(rl.el('accent'), ACCENTS.map((x) => ({ check: (s.accent || 'white') === x, label: t('accent.' + x), run: () => patchSettings({ accent: x }) })), { title: t('set.p.accent') }) },
-        { key: 'wall', kind: 'action', chev: true, desc: t('set.p.wallHint'), value: wp, run: () => wallpaperMenu() },
+        { key: 'wall', kind: 'action', chev: true, value: wp, run: () => wallpaperMenu() },
         { key: 'idle', kind: 'action', chev: true, desc: t('set.w.idleHint'), value: idleText(state.settings.idleScreen || 0),
           run: () => openMenu(rl.el('idle'), [...[0, 3, 5, 10].map((n) => ({ label: idleText(n), check: (state.settings.idleScreen || 0) === n, run: () => patchSettings({ idleScreen: n }) })),
             ...(state.settings.idleScreen && data.hasShots ? [{ label: t('set.w.idleShots'), sep: true, check: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots, idleFavs: false }) }] : []),
@@ -351,7 +350,9 @@ export function mountSettings(root) {
         ...partRow('pictures', 'walls', t('set.p.wallList')),
         { key: 'steam', kind: 'toggle', desc: t('set.p.steamHint'), on: s.downloadArt !== false, run: () => patchSettings({ downloadArt: !(s.downloadArt !== false) }) },
         ...(s.downloadArt === false ? [] : [{ key: 'bytitle', kind: 'toggle', desc: t('set.p.titleHint'), on: s.artByTitle !== false, run: () => patchSettings({ artByTitle: s.artByTitle === false }) }]),
-        { key: 'ai', kind: 'toggle', desc: noVulkan ? t('set.p.noVulkan') : t('set.p.aiHint'), on: aiOn && !noVulkan,
+        // one switch: it downloads the network by itself and stops the download when it is turned off again
+        { key: 'ai', kind: 'toggle', on: aiOn && !noVulkan, bar: busy ? c.progress : null,
+          desc: noVulkan ? t('set.p.noVulkan') : busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : failed ? plainError(c.error) : t(ready ? 'set.p.aiHint' : 'set.p.aiGet', { mb }),
           run: () => {
             if (noVulkan) return;
             if (busy) cancelComponent(AI);
@@ -359,12 +360,9 @@ export function mountSettings(root) {
             else if (ready) patchSettings({ aiUpscale: true });
             else installComponent(AI);
           } },
+        ...partRow('pictures', 'comp', t('set.p.ai')),
+        { key: 'sounds', kind: 'toggle', on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } },
       ];
-      if (!c && parts.has('comp')) return [...rows, ...partRow('pictures', 'comp', t('set.p.net'))];
-      const status = busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : ready ? t('set.p.ready') : failed ? t('set.p.retry') : t('set.p.netGet', { mb });
-      rows.push({ key: 'comp', kind: 'action', value: status, bar: busy ? c.progress : null,
-        desc: failed ? plainError(c.error) : ready ? t('set.p.removeHint') : busy ? t('set.p.cancelHint') : '',
-        run: () => (busy ? cancelComponent(AI) : failed ? installComponent(AI) : ready ? removeComponent(AI) : installComponent(AI)) });
       return rows;
     },
 
@@ -405,10 +403,9 @@ export function mountSettings(root) {
     ],
 
     screen: () => [
-      { key: 'scale', kind: 'action', chev: true, value: (state.settings.uiScale || 100) + '%',
-        run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
-      { key: 'text', kind: 'action', chev: true, desc: t('set.w.textHint'), value: wordOf('set.w.text.', state.settings.textSize || 'auto'),
-        run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ check: (state.settings.textSize || 'auto') === x, label: wordOf('set.w.text.', x), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
+      fullScreenRow(),
+      { key: 'size', kind: 'action', chev: true, desc: t('set.w.sizeHint'), value: sizeWord(),
+        run: () => openMenu(rl.el('size'), Object.keys(SIZES).map((x) => ({ check: sizeNow() === x, label: sizeName(x), run: () => patchSettings(SIZES[x]) })), { title: t('set.w.size') }) },
       { key: 'contrast', kind: 'action', chev: true, value: wordOf('set.w.contrast.', state.settings.contrast || 'auto'),
         run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ check: (state.settings.contrast || 'auto') === x, label: wordOf('set.w.contrast.', x), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
       { key: 'motion', kind: 'toggle', on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
@@ -417,8 +414,6 @@ export function mountSettings(root) {
     ],
 
     window: () => [
-      { key: 'fs', kind: 'toggle', on: !!state.fullscreen, run: () => toggleFullscreen() },
-      { key: 'screen', kind: 'action', chev: true, desc: state.settings.fullScreenOn ? t('set.w.whereHint') : '', value: whereText(), run: whereMenu },
       { key: 'auto', kind: 'toggle', on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
       // the two ways to come up exclude each other, so they are one choice
       { key: 'start', kind: 'action', chev: true, desc: t('set.w.startHint'), value: t('set.w.start.' + startMode()),
@@ -429,18 +424,15 @@ export function mountSettings(root) {
 
     gamepad: () => {
       const s = state.settings, v = s.vibration || 'soft', lb = s.lightBar || 'keep', yes = s.padConfirm || 'auto';
-      const DEAD = { small: 8, standard: 15, large: 25 }, zone = Object.keys(DEAD).find((k) => s.padDeadZone <= DEAD[k]) || 'large';
       const choice = (key, label, desc, now, list, name, save) => ({ key, kind: 'action', chev: true, label: t(label), desc: desc && t(desc), value: name(now),
         run: () => openMenu(rl.el(key), list.map((x) => ({ check: now === x, label: name(x), run: () => save(x) })), { title: t(label) }) });
-      const rows = [], here = anyPad(data.pads);
-      if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: data.pads.list.map((p) => [p.name, p.charge].filter(Boolean).join('  ·  ')).join(',   ') || t('set.g.none') });
-      if (here) rows.push({ key: 'try', kind: 'nav', desc: t('ctl.tryHint'), run: () => openPadTest('settings') });
+      const here = anyPad(data.pads);
       // the page of the system leads to all its other settings: not for a child
-      rows.push({ key: 'pair', kind: 'action', chev: true, desc: t('pp.rowHint'), run: () => import('../parts/padpair.js').then((m) => m.choosePad(rl.el('pair'))) });
-      const sounds = { key: 'sounds', kind: 'toggle', desc: t('snd.hint'), on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } };
-      if (!here) return [...rows, sounds];   // the sounds are heard with a keyboard too, the rest needs a pad
+      const rows = [{ key: 'pair', kind: 'action', chev: true, desc: t('pp.rowHint'), run: () => import('../parts/padpair.js').then((m) => m.choosePad(rl.el('pair'))) }];
+      if (data.pads && !here) rows.push({ key: 'pads', kind: 'info', quiet: true, label: t('set.g.none') });
+      if (!here) return rows;
+      rows.push({ key: 'try', kind: 'nav', desc: t('ctl.tryHint'), value: data.pads.list.map((p) => [p.name, p.charge].filter(Boolean).join('  ·  ')).join(',   '), run: () => openPadTest('settings') });
       rows.push(choice('confirm', 'ctl.confirm', 'ctl.c.autoWhat', yes, ['auto', 'bottom', 'right'], (x) => t('ctl.c.' + x), (x) => patchSettings({ padConfirm: x })));
-      rows.push(choice('dead', 'ctl.dead', 'ctl.deadHint', zone, Object.keys(DEAD), (x) => t('ctl.d.' + x), (x) => patchSettings({ padDeadZone: DEAD[x] })));
       const pm = data.padMouse;
       if (pm && pm.usable) {
         // macOS: on only with the system's permission; the row asks for it
@@ -448,8 +440,7 @@ export function mountSettings(root) {
           async (x) => { await patchSettings(x === 'off' ? { padMouse: false } : { padMouse: true, padMouseSpeed: x }); if (x !== 'off' && !pm.allowed) await api.padMouseAsk(); data.padMouse = await askPadMouse(); render(); }));
       }
       rows.push(choice('vib', 'set.g.vib', 'set.g.vibHint', v, ['off', 'soft', 'normal', 'strong'], (x) => t('set.g.v.' + x), (x) => { patchSettings({ vibration: x }).then(() => { if (x !== 'off') buzz('preview', true); }); }));
-      rows.push(sounds);
-      rows.push(choice('light', 'set.g.light', 'set.g.lightHint', lb, ['keep', 'dim', 'off'], (x) => t('set.g.l.' + x), (x) => patchSettings({ lightBar: x })));
+      rows.push(choice('light', 'set.g.light', '', lb, ['keep', 'dim', 'off'], (x) => t('set.g.l.' + x), (x) => patchSettings({ lightBar: x })));
       return rows;
     },
 
@@ -479,7 +470,6 @@ export function mountSettings(root) {
         ...(data.saves && !parts.has('saves') ? [{ key: 'saves', kind: 'toggle', desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
         ...partRow('data', 'saves', t('set.d.saves')),
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
-        { key: 'nav-setup', kind: 'nav', desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
         { key: 'cache', kind: 'action', chev: true, desc: t('set.d.clearHint'), value: c ? sizeText(c.storeBytes + c.artBytes) : '', run: cacheMenu },
         ...partRow('data', 'cache', t('set.d.cacheSize')),
         { key: 'bug', kind: 'action', chev: true, desc: t('bug.rowHint'), value: data.busy === 'diag' ? t('set.d.working') : '',
@@ -606,12 +596,29 @@ export function mountSettings(root) {
     const now = state.settings.fullScreenOn, i = now ? fullScreenChoice().screens.findIndex((s) => s.id === now.id) : -1;
     return !now ? t('set.w.where.here') : i < 0 ? t('set.w.where.away', { name: now.name || t('set.w.where.other') }) : fullScreenChoice().screens[i].name || t('set.w.where.n', { n: i + 1 });
   }
-  function whereMenu() {
-    const now = state.settings.fullScreenOn, { screens } = fullScreenChoice(), away = now && !screens.some((s) => s.id === now.id);
-    openMenu(rl.el('screen'), [{ label: t('set.w.where.here'), check: !now, run: () => patchSettings({ fullScreenOn: null }) },
-      ...screens.map((s, i) => ({ label: screenText(s, i), check: !!now && now.id === s.id, run: () => patchSettings({ fullScreenOn: { id: s.id, name: s.name } }) })),
-      ...(away ? [{ label: whereText(), check: true, run: () => {} }] : [])], { title: t('set.w.where') });
+  /** With one display there is only yes and no; with several the choice says on which. */
+  function fullScreenRow() {
+    const { offered } = fullScreenChoice();
+    if (!offered) return { key: 'fs', kind: 'toggle', on: !!state.fullscreen, run: () => toggleFullscreen() };
+    return { key: 'fs', kind: 'action', chev: true, desc: state.fullscreen && state.settings.fullScreenOn ? t('set.w.whereHint') : '', value: state.fullscreen ? whereText() : t('set.w.where.none'), run: whereMenu };
   }
+  function whereMenu() {
+    const full = !!state.fullscreen, now = state.settings.fullScreenOn, { screens } = fullScreenChoice(), away = now && !screens.some((s) => s.id === now.id);
+    const go = (on) => async () => { await patchSettings({ fullScreenOn: on }); if (!state.fullscreen) toggleFullscreen(true); };   // a window that is full screen already moves by itself
+    openMenu(rl.el('fs'), [{ label: t('set.w.where.none'), check: !full, run: () => { if (full) toggleFullscreen(false); } },
+      { label: t('set.w.where.here'), check: full && !now, run: go(null) },
+      ...screens.map((s, i) => ({ label: screenText(s, i), check: full && !!now && now.id === s.id, run: go({ id: s.id, name: s.name }) })),
+      ...(away && full ? [{ label: whereText(), check: true, run: () => {} }] : [])], { title: t('set.w.fullscreen') });
+  }
+  /** "Size" stands for two settings. A pair an older Hex left behind is shown as it is and stays until another size is chosen. */
+  const SIZES = { auto: { uiScale: 100, textSize: 'auto' }, smaller: { uiScale: 90, textSize: 'standard' }, standard: { uiScale: 100, textSize: 'standard' }, large: { uiScale: 100, textSize: 'large' }, largest: { uiScale: 100, textSize: 'largest' } };
+  const sizeName = (x) => (x === 'smaller' ? t('set.w.size.smaller') : ['large', 'largest'].includes(x) ? t('set.w.size.' + x) : wordOf('set.w.text.', x));
+  function sizeNow() {
+    const scale = state.settings.uiScale || 100, text = state.settings.textSize || 'auto';
+    if (scale < 100) return text === 'auto' || text === 'standard' ? 'smaller' : null;
+    return SIZES[text] ? text : 'auto';
+  }
+  const sizeWord = () => (sizeNow() ? sizeName(sizeNow()) : t('set.w.size.smaller') + '  ·  ' + sizeName(state.settings.textSize));
   const startMode = () => (state.settings.bigScreen ? 'big' : state.settings.startMinimized ? 'mini' : 'same');
   const idleText = (n) => (n ? t('set.w.idle.n', { n }) : t('set.w.idle.0'));
   function wallpaperMenu() {
@@ -685,7 +692,7 @@ export function mountSettings(root) {
     command(cmd) {
       wantKey = null;
       if (rl.command(cmd)) return true;
-      if ((cmd === 'prevTab' || cmd === 'nextTab') && !page) { showTop(top === 'menu' ? 'root' : 'menu'); return true; }
+      if ((cmd === 'prevTab' || cmd === 'nextTab') && !page) { const to = beside(TOPS, top, cmd === 'nextTab' ? 1 : -1); if (to) showTop(to); return true; }
       if (cmd === 'back') goBack();
       else if (cmd === 'settings') set({ overlay: null });
       return true;

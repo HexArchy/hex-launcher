@@ -1,6 +1,7 @@
 // What the search finds besides settings: the screens of the menu, the tabs of the library and the store, the system menu, and what can be
 // done with one game. Each opens the place where it is done; nothing here installs, deletes or switches anything by itself.
 // Names are the names of the places (i18n), the words people use for them are in searchwords.js.
+import { api } from './ipc.js';
 import { state, set, isChild, isReady, hiddenCount, persistView, pageFromOverlay } from './state.js';
 import { hiddenWaiting, openHidden } from './family.js';
 import { openWhatPlay, openStats, openTrophies, openStorage, openTemp, openManage, openGameHelp, openGameTrophies } from './open.js';
@@ -14,6 +15,10 @@ import { NOT_A_STORE } from './util.js';
 import { canSwitchSteam } from './steam.js';
 
 const adult = () => !isChild();
+/** Whether Playnite is on this PC: asked once, when the search opens. */
+let playnite = null;
+export async function lookForPlaynite() { if (playnite == null && adult()) { playnite = false; const p = await api.detectPlaynite(); playnite = !!(p && p.found); } }
+const playniteFound = () => !!playnite;
 const tab = (segment) => async () => {
   if (segment === 'hidden' && !(await openHidden())) return;   // they may ask for the PIN first
   set({ overlay: null, screen: 'library', segment, libFocusId: null });
@@ -50,6 +55,7 @@ export const PLACES = {
   volume: ['couch.volume', () => openCouch(), null, 'couch.title'],
   output: ['couch.output', () => openCouch(), null, 'couch.title'],
   // a build that updates itself has a row for it
+  playnite: ['wz.p.title', () => set({ overlay: 'wizard', wizardMore: true }), () => adult() && playniteFound(), 'set.title'],
   update: ['upd.place', { page: 'system', key: 'about' }, () => adult() && state.updCheck.phase === 'none', 'set.cat.system'],
 };
 

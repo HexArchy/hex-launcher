@@ -68,7 +68,7 @@ const startMode = () => (state.settings.bigScreen ? 'big' : state.settings.start
 export function createSystemPages(s) {
   const { rl, show, rerender, part, partRow } = s;
   const bk = createBackupPages({ rl, show, isPage: (p) => s.current() === p, rerender });
-  let extras = null, saves = null, busy = false, pn = null;   // pn: the library of Playnite on this PC, { phase, n }
+  let extras = null, saves = null, busy = false;
   const loadExtras = () => part('net-extras', async () => { extras = await api.getExtrasSettings(); });
   const loadFriends = () => part('net-friends', async () => { await loadFriendsCfg(); return !!state.friendsCfg; });
 
@@ -103,14 +103,6 @@ export function createSystemPages(s) {
     saves.autoAll = on; rerender();
     try { await api.savesSet({ autoAll: on }); } catch (e) { console.error(e); saves.autoAll = !on; toast(t('toast.saveFail')); rerender(); }
   }
-
-  async function importPlaynite() {
-    if (pn.phase === 'busy') return;
-    pn = { phase: 'busy' }; rerender();
-    try { const r = await api.importPlaynite(); pn = { phase: 'done', n: (r && r.imported) || 0 }; } catch (e) { console.error(e); pn = { phase: 'fail' }; }
-    rerender();
-  }
-  const playniteText = () => (pn.phase === 'done' ? t('wz.p.done', { n: pn.n }) : t({ busy: 'wz.p.busy', fail: 'wz.p.fail' }[pn.phase] || 'wz.p.safe'));
 
   const pages = {
     system: () => [
@@ -162,7 +154,6 @@ export function createSystemPages(s) {
     backups: () => bk.rows([
       ...(saves ? [{ key: 'saves', kind: 'toggle', desc: t('set.d.savesHint'), on: saves.autoAll, run: () => setSaves(!saves.autoAll) }] : []),
       ...partRow('backups', 'saves', t('set.d.saves')),
-      ...(pn ? [{ key: 'playnite', kind: 'action', label: t('wz.p.title'), desc: playniteText(), value: pn.phase === 'fail' ? t('wz.p.retry') : '', run: importPlaynite }] : []),
     ]),
 
     net: () => {
@@ -184,8 +175,7 @@ export function createSystemPages(s) {
     title: (id) => (id === 'restoreone' ? bk.title() : id === 'region' && isChild() ? t('set.cat.language') : ''),
     load: {
       system: () => (isChild() ? null : bk.load()),
-      backups: () => Promise.all([bk.load(), part('saves', async () => { saves = await api.savesSettings(); }),
-        api.detectPlaynite().then((p) => { if (p && p.found && !pn) pn = { phase: '' }; }).catch(() => {})]),
+      backups: () => Promise.all([bk.load(), part('saves', async () => { saves = await api.savesSettings(); })]),
       net: () => Promise.all([loadFriends(), loadExtras()]),
     },
   };

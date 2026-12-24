@@ -33,7 +33,7 @@ async function rowsOf(page) {
 /** Rows that are no setting with a name of its own: what a PC happens to have, or a step that only makes sense on the page. */
 const ELSEWHERE = {
   system: /^(about|sandbox)$/,
-  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|retro)$/, profiles: /./, backups: /^(b-.*|playnite|again|none|note)$/, net: /^note$/,
+  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|retro)$/, profiles: /./, backups: /^(b-.*|again|none|note)$/, net: /^note$/,
   addons: /^(ad-.*|bad-.*|int-.*|upd|cat|install|steamentry|dev|none)$/,
 };
 
@@ -58,10 +58,10 @@ test('names and words exist in Russian and English', () => {
 const found = (q) => findSettings(q).map((x) => x.page + '/' + x.key);
 
 test('the words people type lead to the setting', () => {
-  assert.deepEqual(found('шрифт'), ['screen/text']);
-  assert.deepEqual(found('font'), ['screen/text']);
+  assert.deepEqual(found('шрифт'), ['screen/size']);
+  assert.deepEqual(found('font'), ['screen/size']);
   assert.ok(found('мышь').includes('gamepad/mouse'));
-  assert.ok(found('Размер т').includes('screen/text'), 'a word that is not finished');
+  assert.ok(found('Размер т').includes('screen/size'), 'a word that is not finished');
   assert.equal(found('автозапуск')[0], 'start/auto');
   assert.equal(found('overscan')[0], 'screen/edges');
   assert.ok(findSettings('экран').length <= 5);
@@ -87,8 +87,7 @@ test('what this system or a child profile does not have is not found', async () 
   assert.deepEqual(found('автозапуск'), []);
   assert.deepEqual(found('валюта'), []);
   assert.deepEqual(found('трофеи'), []);
-  assert.deepEqual(found('шрифт'), ['screen/text']);
-  assert.deepEqual((await rowsOf('window')).map((r) => r.key), ['fs']);
+  assert.deepEqual(found('шрифт'), ['screen/size']);
   assert.deepEqual((await rowsOf('start')).map((r) => r.key), ['start']);
   assert.deepEqual((await rowsOf('region')).map((r) => r.key), ['lang']);
   api.familyState = ask;
@@ -102,7 +101,7 @@ test('links to a page that was dissolved lead to its rows', async () => {
 });
 
 test('at most seven rows a page', async () => {
-  for (const page of ['screen', 'window', 'system', 'region', 'start', 'net']) assert.ok((await rowsOf(page)).length <= 7, page);
+  for (const page of ['screen', 'system', 'region', 'start', 'net']) assert.ok((await rowsOf(page)).length <= 7, page);
 });
 
 test('messages come first and are read once they are seen, but stay marked until the page is left', async () => {
@@ -116,16 +115,16 @@ test('messages come first and are read once they are seen, but stay marked until
   assert.equal(state.notes.unread, 0);
   const mark = () => root.querySelectorAll('.st-row')[0].querySelector('.st-v').textContent;
   assert.equal(mark(), t('set.n.new'));
-  await rowsOf('window'); await rowsOf('notifications');
+  await rowsOf('start'); await rowsOf('notifications');
   assert.equal(mark(), '');
   Object.assign(api, { notesRead: read, notesList: list });
 });
 
-test('without a pad its page has pairing and the sounds, and the search still leads there', async () => {
+test('without a pad its page has pairing, and the search still leads there', async () => {
   const old = { hapticStatus: api.hapticStatus, couchStatus: api.couchStatus, macPads: api.macPads };
   Object.assign(api, { hapticStatus: async () => [], couchStatus: async () => ({ pads: [] }), macPads: async () => [] });
   await rowsOf('gamepad');   // the first answer is on its way while the page is drawn
-  assert.deepEqual((await rowsOf('gamepad')).map((r) => r.key), ['pair', 'sounds']);
+  assert.deepEqual((await rowsOf('gamepad')).map((r) => r.key), ['pair']);
   assert.ok(found('вибрация').includes('gamepad/vib'));
   Object.assign(api, old);
   await rowsOf('gamepad');

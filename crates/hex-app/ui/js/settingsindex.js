@@ -6,11 +6,10 @@ import { t, lang } from './i18n.js';
 import { normalize } from './util.js';
 import { swapLayout } from './searchindex.js';
 import { WORDS, FILLER } from './searchwords.js';
-import { PLACES, ACTIONS } from './searchplaces.js';
+import { PLACES, ACTIONS, lookForPlaynite } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
 import { streamUsed } from './stream.js';
-import { askDisplays, fullScreenChoice } from './displays.js';
 import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
 
 const friendsOn = () => !!(state.friendsCfg && state.friendsCfg.enabled);
@@ -82,7 +81,6 @@ export const ROWS = {
   },
   launchers: {
     'lib-now': ['set.lib.now'],
-    'lib-start': ['set.lib.rescan'],
     outside: ['set.d.outside', moved],
     hltb: ['set.x.hltb', moved],
     report: ['set.l.report', moved],
@@ -106,18 +104,11 @@ export const ROWS = {
     steam: ['set.p.steam', moved],
     bytitle: ['set.p.title', moved],
     ai: ['set.p.ai'],
-    comp: ['set.p.net'],
-  },
-  window: {
-    fs: ['set.w.fullscreen', () => feature('windowed')],
-    screen: ['set.w.where', () => feature('windowed') && fullScreenChoice().offered],
-    auto: ['set.w.autostart', moved],
-    start: ['set.w.start', moved],
-    tray: ['set.w.tray', moved],
+    sounds: ['snd.row'],
   },
   screen: {
-    scale: ['set.w.scale'],
-    text: ['set.w.text'],
+    fs: ['set.w.fullscreen', () => feature('windowed')],
+    size: ['set.w.size'],
     contrast: ['set.w.contrast'],
     motion: ['set.w.motion'],
     read: ['set.w.read'],
@@ -127,10 +118,8 @@ export const ROWS = {
     try: ['ctl.try'],
     pair: ['pp.row', () => feature('bluetooth')],
     confirm: ['ctl.confirm'],
-    dead: ['ctl.dead'],
     mouse: ['ctl.mouse', padMouseUsable],
     vib: ['set.g.vib', () => feature('haptics')],
-    sounds: ['snd.row'],
     light: ['set.g.light', () => lightBarPad() || (state.settings.lightBar || 'keep') !== 'keep'],
   },
   notifications: {
@@ -148,7 +137,7 @@ const CHILD_KEEPS = {
   // nothing of these pages is a child's; a page that comes from one of them has to say here what a child keeps of it
   stores: [], store: [], region: ['lang'], start: ['start'], backups: [], net: [],
 };
-const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'screen'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
+const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
 const childKeeps = (page, key) => (CHILD_KEEPS[page] ? CHILD_KEEPS[page].includes(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
 
 const entry = (page, key) => (ROWS[page] || {})[key];
@@ -161,7 +150,7 @@ export function has(page, key) {
 export const named = (page, rows) => rows.filter((r) => r.kind === 'head' || has(page, r.key)).map((r) => (r.label == null && entry(page, r.key) ? { ...r, label: t(entry(page, r.key)[0]) } : r));
 
 /** What the conditions above need to know about this PC and nobody has asked yet. The pages ask for themselves. */
-export const learn = () => Promise.all([askDisplays(), readPads(), isChild() ? null : askPadMouse()]).catch((e) => console.error(e));
+export const learn = () => Promise.all([readPads(), isChild() ? null : askPadMouse(), lookForPlaynite()]).catch((e) => console.error(e));
 
 // ---- finding: what was typed against the names of the rows, screens and actions and the words of searchwords.js
 

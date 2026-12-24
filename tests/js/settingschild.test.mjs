@@ -36,11 +36,11 @@ test('every page of a child has its rows and no other', async () => {
     (want[to.page] ||= []).push(to.key);
   }
   for (const page of [...Object.keys(SAW), ...NEW]) {
-    if (SAW[page] === null) continue;
+    if (SAW[page] === null || arrive(page).page !== page) continue;
     await open(page);
     const k = keys().filter((x) => !x.startsWith('note-') && !WAYS.includes(x) && !(page === 'region' && x === 'lang'));   // the list of the languages, now one row
     if (k.length) have[page] = k.sort();
   }
-  for (const k in want) want[k].sort();
+  for (const k in want) want[k] = [...new Set(want[k])].sort();   // two old rows may be one now
   assert.deepEqual(have, want);
 });
