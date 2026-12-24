@@ -117,8 +117,10 @@ impl LaunchSink for Sink {
         }
         crate::haptics::on_game_state(&event.id, event.state);
         crate::phone::on_game_state(&event.id, event.state);
-        if event.state == hex_core::GameRunState::Stopped {
-            crate::family::game_over(&self.app);
+        match event.state {
+            hex_core::GameRunState::Launching => crate::family::game_begun(),
+            hex_core::GameRunState::Running => {}
+            hex_core::GameRunState::Stopped => crate::family::game_over(&self.app),
         }
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }

@@ -21,7 +21,7 @@ use hex_core::{Game, GameRunState, GameStateEvent, LaunchCmd, LibraryPayload, Se
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, thiserror::Error)]
@@ -79,11 +79,50 @@ impl Default for LaunchOptions {
     }
 }
 
+/// The games that were started and have not ended. One that ended counts as over at once, but keeps its place until the sink has heard
+/// everything about that run: the next start waits for it, or the old `Stopped` would be taken for the new game's.
+#[derive(Default)]
+struct Active {
+    /// `true`: over, the sink is being told.
+    games: Mutex<HashMap<String, bool>>,
+    told: Condvar,
+}
+
+impl Active {
+    /// The sink writes one session to the disk; longer than this is a fault.
+    const PATIENCE: Duration = Duration::from_secs(5);
+
+    fn begin(&self, id: &str) -> bool {
+        let g = lock(&self.games);
+        let (mut g, _) = self.told.wait_timeout_while(g, Self::PATIENCE, |g| g.get(id) == Some(&true)).unwrap_or_else(|e| e.into_inner());
+        if g.contains_key(id) {
+            return false;
+        }
+        g.insert(id.to_string(), false);
+        true
+    }
+
+    fn over(&self, id: &str) {
+        if let Some(over) = lock(&self.games).get_mut(id) {
+            *over = true;
+        }
+    }
+
+    fn remove(&self, id: &str) {
+        lock(&self.games).remove(id);
+        self.told.notify_all();
+    }
+
+    fn ids(&self) -> Vec<String> {
+        lock(&self.games).iter().filter(|(_, over)| !**over).map(|(id, _)| id.clone()).collect()
+    }
+}
+
 pub struct LaunchService {
     sink: Arc<dyn LaunchSink>,
     procs: Arc<dyn ProcessSource>,
     opts: LaunchOptions,
-    active: Arc<Mutex<HashSet<String>>>,
+    active: Arc<Active>,
     /// Matcher of every game started by `play` (used by `quit_game` only while the game is active).
     matchers: Arc<Mutex<HashMap<String, Matcher>>>,
     pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
@@ -143,24 +182,20 @@ impl LaunchService {
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(LaunchError::Start("the launcher is closing".into()));
         }
-        {
-            let mut a = lock(&self.active);
-            if !a.insert(id.to_string()) {
-                return Err(LaunchError::AlreadyRunning(id.to_string()));
-            }
-            let mut away = lock(&self.away);
-            if through.is_some() {
-                away.insert(id.to_string());
-            } else {
-                away.remove(id);
-            }
+        if !self.active.begin(id) {
+            return Err(LaunchError::AlreadyRunning(id.to_string()));
+        }
+        if through.is_some() {
+            lock(&self.away).insert(id.to_string());
+        } else {
+            lock(&self.away).remove(id);
         }
         let pres = Arc::new(Pres::before(&matcher, &self.procs.snapshot()));
         if through.is_none() {
             self.sink.before_start(id, matcher.can_track());
         }
         if let Err(e) = self.execute(cmd) {
-            lock(&self.active).remove(id);
+            self.active.remove(id);
             if through.is_none() {
                 self.sink.not_started(id);
             }
@@ -194,7 +229,7 @@ impl LaunchService {
             t.push(h);
         });
         if let Err(e) = spawned {
-            lock(&self.active).remove(id);
+            self.active.remove(id);
             self.sink.state(GameStateEvent { id: id.to_string(), state: GameRunState::Stopped });
             return Err(LaunchError::Start(format!("cannot start tracker thread: {e}")));
         }
@@ -237,7 +272,7 @@ impl LaunchService {
 
     /// Whether a game is currently launching/running.
     pub fn is_active(&self, game_id: &str) -> bool {
-        lock(&self.active).contains(game_id)
+        lock(&self.active.games).get(game_id) == Some(&false)
     }
 
     /// The games that are launching or running.
@@ -264,13 +299,12 @@ impl LaunchService {
 
     /// Whether any game is currently launching or running (background work pauses then).
     pub fn any_active(&self) -> bool {
-        !lock(&self.active).is_empty()
+        lock(&self.active.games).values().any(|over| !over)
     }
 
     /// Whether a launched game's own processes run right now (a launch that still waits for its store is not a running game).
     pub fn any_running(&self) -> bool {
-        let ids: Vec<String> = lock(&self.active).iter().cloned().collect();
-        ids.iter().any(|id| !self.game_pids(id).is_empty())
+        self.active.ids().iter().any(|id| !self.game_pids(id).is_empty())
     }
 
     /// Pids of the processes `quit_game` would touch right now (empty when the game is not active).
@@ -850,7 +884,7 @@ struct Job {
     sink: Arc<dyn LaunchSink>,
     procs: Arc<dyn ProcessSource>,
     opts: LaunchOptions,
-    active: Arc<Mutex<HashSet<String>>>,
+    active: Arc<Active>,
     matchers: Arc<Mutex<HashMap<String, Matcher>>>,
     all_pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
     shutdown: Arc<AtomicBool>,
@@ -874,7 +908,14 @@ impl Job {
     }
 
     fn finish(&self, session: Option<Session>) {
-        lock(&self.active).remove(&self.id);
+        struct Told<'a>(&'a Job);
+        impl Drop for Told<'_> {
+            fn drop(&mut self) {
+                self.0.active.remove(&self.0.id);
+            }
+        }
+        self.active.over(&self.id);
+        let _told = Told(self); // also when the sink panics
         lock(&self.matchers).remove(&self.id);
         lock(&self.all_pres).remove(&self.id);
         self.session(session);
@@ -1312,6 +1353,39 @@ mod tests {
         drop(s);
         // can be played again afterwards
         svc.play(&g, &cmd).unwrap();
+    }
+
+    /// The end of a run is told slowly (a session is written to the disk); somebody presses Play meanwhile.
+    #[test]
+    fn a_game_started_again_at_once_does_not_get_the_end_of_the_last_run() {
+        #[derive(Default)]
+        struct Slow(Mutex<Vec<String>>);
+        impl LaunchSink for Slow {
+            fn before_start(&self, _: &str, _: bool) {
+                self.0.lock().unwrap().push("before".into());
+            }
+            fn state(&self, e: GameStateEvent) {
+                self.0.lock().unwrap().push(format!("{:?}", e.state));
+            }
+            fn session(&self, _: &str, _: Session) {
+                std::thread::sleep(Duration::from_millis(150));
+                self.0.lock().unwrap().push("session".into());
+            }
+        }
+        let rec = Arc::new(Slow::default());
+        let foo = || proc(11, p("C:\\Games\\Foo\\foo.exe"));
+        let procs = Arc::new(Fake(Mutex::new(vec![foo()])));
+        let svc = LaunchService::with_options(rec.clone(), fast(), procs.clone());
+        let g = game("1", Some(p("C:\\Games\\Foo")), Some("foo.exe"));
+        let cmd = LaunchCmd::exe(p("C:\\x.exe"), vec![]);
+        svc.play(&g, &cmd).unwrap();
+        wait_for(|| rec.0.lock().unwrap().iter().any(|e| e == "Running"));
+        procs.0.lock().unwrap().clear();
+        wait_for(|| !svc.is_active("steam:1"));
+        assert!(!svc.any_active(), "over, although not everybody knows yet");
+        svc.play(&g, &cmd).unwrap();
+        assert!(svc.is_active("steam:1"));
+        assert_eq!(*rec.0.lock().unwrap(), ["before", "Launching", "Running", "session", "Stopped", "before", "Launching"]);
     }
 
     /// Moonlight stands for the game of the other PC; one that was open before is nobody's game, and only one PC counts.

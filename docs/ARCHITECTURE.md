@@ -400,6 +400,11 @@ Additive store API (hex-store, implemented):
   `state::open_data`, the function the app starts with. A new part of the data folder is opened there too. Launchers that 0.4.9 does not know are kept
   under `laterLaunchers` in the library, the settings and a backup. When an adapter learns to find games it used to miss, raise `SCAN_RULES` (`store.rs`,
   `scanRules` in the library): the next scan of each launcher then brings them in without announcing them. A new copy of a hidden game is hidden too.
+  Back to 0.4.x and forward again: that release keeps what it does not know in the library and the settings and never opens the files it has no name
+  for, but writes two files anew without the parts it does not know. `profiles.json` (a profile created, deleted or switched there): the `tag` of the
+  backups, so those made before no longer ask for the PIN of their profile, and the `child` mark, which `family.json` still holds. `launch-options.json`
+  (any launch option changed there): `mods`, so every game starts the plain way until its way is chosen again. And while 0.4.x runs there are no PINs, no
+  child profiles and no lock: it does not know them.
 * `SharedStore = Arc<Mutex<Store>>`; `launch::StoreSink::new(store, on_state, on_changed)` is a ready `LaunchSink` that records sessions and calls back (store lock released first).
 * `LaunchService::with_options(sink, LaunchOptions{dry_run, poll, start_timeout, exit_grace, min_session_secs, ..}, Arc<dyn ProcessSource>)`; `dry_run` executes nothing.
 * `playnite::import_export_file(&mut Store, &Path, &ImportOptions)`: imports the JSON written by `tools\export-playnite.ps1`; `import_playnite(store, path)` accepts
@@ -1093,7 +1098,7 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 - Order of a run: settings and wishlist, then the replica, then the library. A crash in between repeats, it loses nothing. A settings or wishlist file that was missing or damaged at the start is only filled (`settings_doubtful`, `Wishlist::doubtful`).
 - Pictures the user gave to games: `<chosen folder>/Hex Launcher/Pictures/<sha256>.jpg|png`, written once by whoever has them. Taken in only with the right checksum and after decoding; until then the game keeps its look. One that no file names is deleted after 30 days, and only when every file could be read.
 - A game added by hand elsewhere has the folder `<other-pc>` (`custom::AWAY`): not installed until the user picks its file. Removing such an entry stays local; a file of this PC is never dropped because of another.
-- Runs 8 s after the start, within 40 s of a change here or in the folder, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
+- Runs 8 s after the start, within 40 s of a change here or in the folder, every five minutes, on exit (2 s at most), never while a game runs. While nobody looks at Hex the folder is not asked: only changes made here go out (within a minute), else one run an hour, and one look at the folder as soon as Hex is looked at again. A safety backup is made when it is turned on and at most daily before foreign changes.
 
 | Command | Args | Returns |
 |---|---|---|
