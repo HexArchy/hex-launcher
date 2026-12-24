@@ -1,0 +1,142 @@
+// The pages below "Manage game" on the mocks: where a menu starts, what stands first, what is said while Hex works.
+// Run: npm test (node only, no browser).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { app } from './helpers/dom.mjs';
+
+const { setInterval: every } = globalThis;
+globalThis.setInterval = (...a) => every(...a).unref();
+const ui = '../../crates/hex-app/ui/';
+location.hash = '#home/0&mods=warn&syncon';
+const { api, onLibraryChanged } = await import(ui + 'js/ipc.js');
+const { state, set, setLibrary } = await import(ui + 'js/state.js');
+const { t } = await import(ui + 'js/i18n.js');
+const { closeMenu, menuCommand } = await import(ui + 'js/parts/menu.js');
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+Object.getPrototypeOf(app).animate = () => ({});
+Object.assign(state, { settings: await api.getSettings(), platform: await api.platformCapabilities(), env: await api.getEnvironment(), steamAcc: await api.steamAccounts() });
+setLibrary(await api.getLibrary());
+const menu = document.createElement('div');
+menu.setAttribute('id', 'menu');
+menu.after = () => {};
+app.append(menu);
+
+/** One page of its own; `command` is what a key does there. */
+async function page(name, mount) {
+  const root = document.createElement('div');
+  app.append(root);
+  const view = (await import(`${ui}js/views/${name}.js`))[mount](root);
+  const row = (key) => root.querySelectorAll('.st-row').find((r) => r.dataset.key === key);
+  return {
+    root, row, command: view.command,
+    keys: () => root.querySelectorAll('.st-row').map((r) => r.dataset.key),
+    lines: () => [...root.querySelectorAll('.st-info'), ...root.querySelectorAll('.st-head')].map((r) => r.textContent),
+    focused: () => root.querySelectorAll('.st-row').find((r) => r.classList.contains('on'))?.dataset.key,
+    text: (key, cls) => { const e = row(key).querySelector(cls); return e.hidden ? '' : e.textContent; },
+    open: async (id, ms = 500) => { closeMenu(); set({ overlay: null }); set({ manageId: id, overlay: name }); await wait(ms); },
+  };
+}
+const item = () => menu.querySelectorAll('.menu-item').find((r) => r.classList.contains('on'));
+const steam = state.games.find((g) => g.source === 'steam' && g.installed && !g.away);
+const saves = await page('saves', 'mountSaves'), manage = await page('manage', 'mountManage');
+
+test('a menu that shows a choice starts on it: a second press changes nothing', async () => {
+  await saves.open(steam.id);
+  saves.row('keep').click();
+  assert.equal(item().getAttribute('aria-checked'), 'true');
+  assert.equal(item().textContent.replace('✓', ''), '5');
+  await manage.open(state.games.find((g) => g.rating && g.rating < 5 || !g.rating).id, 100);
+  manage.row('rating').click();
+  assert.equal(item().getAttribute('aria-checked'), 'true');
+  closeMenu();
+});
+
+test('the warning about mods does not open on the row that removes it for good', async () => {
+  const mods = await page('mods', 'mountMods');
+  await mods.open(steam.id, 700);
+  assert.equal(mods.focused(), 'play');
+  assert.equal(mods.keys().at(-1), 'seen');
+});
+
+test('saves: the copies stand before the folders, and a restore shows on its copy', async () => {
+  await saves.open('gog:1207658924');
+  assert.deepEqual(saves.keys().slice(0, 4), ['now', 'auto', 'travel', 'b-3-auto']);
+  const at = (k) => saves.keys().findIndex((x) => x.startsWith(k));
+  assert.ok(at('dir') < at('p-') && saves.keys().at(-1) === 'add', String(saves.keys()));
+  for (const all of [false, true]) {
+    if (all) saves.row('all').click();
+    saves.row('b-3-auto').click();
+    menuCommand('accept');   // Restore
+    menu.querySelectorAll('.menu-item')[1].click();   // Yes
+    await wait(50);
+    assert.equal(saves.text('b-3-auto', '.st-v'), t('sv.restoring'));
+    if (!all) assert.equal(saves.text('now', '.st-v'), '');
+    await wait(1500);
+    assert.equal(saves.text('b-3-auto', '.st-v'), '', 'over');
+  }
+});
+
+test('screen and sound: what is worth turning on stands in its own row', async () => {
+  const screen = await page('gamescreen', 'mountGameScreen');
+  await screen.open(steam.id, 100);
+  assert.deepEqual(screen.lines(), [t('gs.about')]);
+  assert.deepEqual(screen.keys(), ['screen', 'mode', 'hdr', 'sound', 'plan']);
+  assert.equal(screen.text('hdr', '.st-d'), t('gs.tip.hdrHint'));
+  screen.row('hdr').click();
+  await wait(50);
+  assert.equal(screen.text('hdr', '.st-d'), t('gs.hdrHint'));
+  assert.deepEqual(screen.lines(), [t('gs.about')]);
+});
+
+test('launch arguments are cleared where they are typed', async () => {
+  const { isAskOpen } = await import(ui + 'js/parts/ask.js');
+  await manage.open(steam.id, 300);
+  manage.row('opts').click();
+  const type = async (text) => {
+    manage.row('args').click();
+    await wait(20);
+    const field = app.querySelector('input');
+    field.value = text;
+    app.querySelector('.ask-ok').click();
+    await wait(300);
+    assert.equal(isAskOpen(), false);
+  };
+  await type('-windowed');
+  assert.equal(manage.text('args', '.st-v'), '-windowed');
+  assert.equal(manage.row('reset'), undefined);
+  await type('');
+  assert.equal(manage.text('args', '.st-v'), t('lo.none'));
+});
+
+test('a game with two versions says so in "More...", and the menu starts there', async () => {
+  await manage.open(state.games.find((g) => g.copies && g.installed).id, 300);
+  assert.ok(manage.text('more', '.st-d').startsWith(t('cp.row')));
+  manage.row('more').click();
+  assert.equal(item().textContent, t('cp.row'));
+  await manage.open(steam.id, 300);
+  assert.ok(!manage.text('more', '.st-d').startsWith(t('cp.join').slice(0, 5)));
+});
+
+test('a version shown as a game of its own comes back with one key, and the chosen one still starts', async () => {
+  const copies = await page('copies', 'mountCopies');
+  onLibraryChanged(setLibrary);
+  const tile = state.games.find((g) => g.copies && g.installed && g.copies.every((c) => c.installed));
+  const [front, other] = tile.copies.map((c) => c.id);
+  const now = async () => (await api.gameCopies(front)).map((c) => [c.id, c.front, c.preferred]);
+  for (const [chosen, leaves] of [[null, front], [null, other], [other, other], [other, front]]) {
+    if (chosen) await api.setPreferredCopy(chosen, true);
+    await copies.open(front, 100);
+    const was = await now(), n = state.games.length;
+    copies.row('c-' + leaves).querySelector('.st-more').click();
+    menu.querySelectorAll('.menu-item').find((r) => r.textContent === t('cp.separate')).click();
+    await wait(50);
+    assert.equal(state.games.length, n + 1);
+    assert.equal(state.overlay, 'manage', 'nothing to choose from any more');
+    assert.ok(state.undo);
+    manage.command('undo');
+    await wait(50);
+    assert.equal(state.games.length, n);
+    assert.deepEqual(await now(), was);
+  }
+});

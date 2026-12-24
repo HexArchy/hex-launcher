@@ -51,7 +51,7 @@ const srv = http.createServer((q, r) => {
   if (url.startsWith('/__art/')) {
     const send = () => { r.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' }); r.end(picture(url.slice(7))); };
     arts.push([host, url]);
-    if (mode === 'art' && url.startsWith('/__art/1')) setTimeout(send, +(opt.delay || 120)); else send();   // the backend makes the copy first
+    if ((mode === 'art' || opt.delay) && url.startsWith('/__art/1')) setTimeout(send, +(opt.delay || 120)); else send();   // the backend makes the copy first
     return;
   }
   const f = path.join(root, url);
@@ -85,7 +85,7 @@ function library(rec, n) {
   return { ...rec, games: list, launchers: rec.launchers.map((l) => { const m = list.filter((g) => g.source === l.source); return { ...l, gameCount: m.length, installedCount: m.filter((g) => g.installed).length }; }) };
 }
 const STUB = (answers) => `(() => {
-  const A = ${JSON.stringify(answers)}, REC = ${answers ? 'null' : '{}'}, P = window.__p = { calls: [], ready: 0, home: 0, rec: REC, intervals: new Map(), long: [] };
+  const A = ${JSON.stringify(answers)}, IPC = ${+(opt.ipc || 0)}, REC = ${answers ? 'null' : '{}'}, P = window.__p = { calls: [], ready: 0, home: 0, rec: REC, intervals: new Map(), long: [] };
   const si = window.setInterval, ci = window.clearInterval;
   window.setInterval = (f, ms, ...a) => { const id = si(f, ms, ...a); P.intervals.set(id, ms); return id; };
   window.clearInterval = (id) => { P.intervals.delete(id); ci(id); };
@@ -95,12 +95,18 @@ const STUB = (answers) => `(() => {
     P.calls.push([c, performance.now()]);
     if (c === 'ui_log') { if (a.kind === 'ready') P.ready = performance.now(); else console.error(a.message); return null; }
     if (REC) { const r = await mock(c, a); REC[c] = JSON.stringify(r) ?? 'null'; return r; }
+    if (c in A && IPC) await new Promise((r) => setTimeout(r, IPC));   // --ipc=<ms>: the way to the backend and back
     if (c in A) return JSON.parse(A[c].replaceAll('http://ORIGIN', location.origin));
     return mock(c, a);
   };
   window.__TAURI__ = { core: { invoke }, event: { listen: async () => () => {} } };
   const look = () => { if (document.querySelector('#home.active .tile')) requestAnimationFrame(() => { P.home = performance.now(); }); else requestAnimationFrame(look); };
   requestAnimationFrame(look);
+  // the start before this one noted its first backdrop (preload.js)
+  if (A) localStorage.setItem('hex.hero0', JSON.stringify({ url: location.origin + '/__art/1280x720-1.png', vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio }));
+  let quiet = 0;
+  const still = () => { const now = performance.now(); if (P.home && document.querySelector('.bg-layer.in') && !document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.target.closest('.screen, .bg') && !a.effect.target.closest('.ring, .ico'))) { quiet ||= now; if (now - quiet > 150) { P.still = quiet; return; } } else quiet = 0; requestAnimationFrame(still); };
+  requestAnimationFrame(still);
 })();`;
 
 const errors = [];
@@ -133,7 +139,7 @@ async function start(answers) {
     const v = i % 2 ? uis.length - 1 - u : u, host = await open(v, answers[v], cpu);
     await page.sleep(300);
     const m = await metrics(), p = await page.js('({ ready: __p.ready, home: __p.home, calls: __p.calls.length, fcp: performance.getEntriesByName("first-contentful-paint")[0]?.startTime || 0, long: __p.long.reduce((a, b) => a + b, 0) })'), f = asked.get(host);
-    if (i) rows[v].push({ 'ready, ms': p.ready, 'first Home, ms': p.home, 'first paint, ms': p.fcp, 'script, ms': m.ScriptDuration * 1000, 'style, ms': m.RecalcStyleDuration * 1000, 'layout, ms': m.LayoutDuration * 1000, 'long tasks, ms': p.long,
+    if (i) rows[v].push({ 'ready, ms': p.ready, 'first Home, ms': p.home, 'nothing moves any more, ms': await page.js('new Promise((ok) => { const l = () => (__p.still ? ok(__p.still) : setTimeout(l, 50)); l(); })'), 'first backdrop asked for': arts.filter(([h, a]) => h === host && a.endsWith('1280x720-1.png')).length, 'first paint, ms': p.fcp, 'script, ms': m.ScriptDuration * 1000, 'style, ms': m.RecalcStyleDuration * 1000, 'layout, ms': m.LayoutDuration * 1000, 'long tasks, ms': p.long,
       'scripts': f['.js'][0], 'scripts, KB': f['.js'][1] / 1024, 'styles': f['.css'][0], 'styles, KB': f['.css'][1] / 1024, 'backend calls': p.calls, 'nodes': m.Nodes, 'listeners': m.JSEventListeners, 'heap, MB': m.JSHeapUsedSize / 1048576 });
   }
   console.log(`start, ${games} games, CPU / ${cpu}, median of ${runs} (min-max)\n`);

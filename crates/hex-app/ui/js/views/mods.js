@@ -91,7 +91,10 @@ export function mountMods(root) {
         desc: m.id === 'redmod' ? t('mods.redmodHint') : t('mods.playVia', { name: wayName(m) }), run: () => choose(info.chosen === m.id ? plain.id : m.id) };
     }
     return { key: 'play', kind: 'action', chev: true, label: t('mods.start'), desc: gone ? t('mods.gone') : t('mods.startHint'), value: on && !gone ? wayName(on) : '',
-      run: () => openMenu(rl.el('play'), ways.map((w) => ({ label: wayName(w), check: !gone && w.id === info.chosen, run: () => choose(w.id) })), { title: t('mods.start') }) };
+      run: () => {
+        const items = ways.map((w) => ({ label: wayName(w), check: !gone && w.id === info.chosen, run: () => choose(w.id) }));
+        openMenu(rl.el('play'), items, { title: t('mods.start'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
+      } };
   }
 
   function amount(g) {
@@ -108,10 +111,7 @@ export function mountMods(root) {
 
   function gameRows() {
     const rows = [], w = info.warning, play = playRow();
-    if (w) {
-      rows.push({ key: 'warn', kind: 'info', label: w.kind === 'anticheat' ? t('mods.w.anticheat', { a: w.anticheat, l: w.loader }) : t('mods.w.older', { l: w.loader, g: day(w.gameAt), o: day(w.loaderAt) }) });
-      rows.push({ key: 'seen', kind: 'action', label: t('mods.seen'), run: () => seen(w) });
-    }
+    if (w) rows.push({ key: 'warn', kind: 'info', label: w.kind === 'anticheat' ? t('mods.w.anticheat', { a: w.anticheat, l: w.loader }) : t('mods.w.older', { l: w.loader, g: day(w.gameAt), o: day(w.loaderAt) }) });
     if (play) rows.push(play);
     const always = info.groups.filter((g) => g.always && g.on);
     if (play && always.length) rows.push({ key: 'always', kind: 'info', quiet: true, label: t('mods.always', { names: always.map(groupName).join(', ') }) });
@@ -119,6 +119,7 @@ export function mountMods(root) {
     for (const g of info.groups) {
       rows.push({ key: 'g-' + g.id, kind: 'nav', label: groupName(g), desc: [g.detail, amount(g)].filter(Boolean).join(' · '), value: g.bytes ? fmtSize(g.bytes) : '', run: () => openGroup(g.id) });
     }
+    if (w) rows.push({ key: 'seen', kind: 'action', label: t('mods.hideWarn'), run: () => seen(w) });   // last: it takes the warning away for good, so the page does not start on it
     return rows;
   }
 

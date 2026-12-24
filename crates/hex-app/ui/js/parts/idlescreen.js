@@ -44,7 +44,7 @@ export async function createIdleScreen({ shots, favs = false, still }) {
   if (favs || (shots && !isChild())) { try { files = (await loadMedia()).items.filter((x) => !x.clip && x.game && canShow(x) && (!favs || x.fav)).map((x) => ({ path: x.path, game: gameById(x.game) })); } catch (e) { console.warn('idle', e); } }
   let deck = pictures(state.games, current(), files, favs);
   const el = h('div', { class: 'idle', id: 'idle', 'aria-hidden': 'true' });
-  let n = -1, slides = 0, timer = 0, clockTimer = 0, cur = null, gone = false;
+  let n = -1, slides = 0, timer = 0, clockTimer = 0, clock = null, gone = false;
 
   /** The next good picture as a slide, or null when there is none. Weak ones leave the list. */
   async function next() {
@@ -59,7 +59,7 @@ export async function createIdleScreen({ shots, favs = false, still }) {
       const f = framing(img, a, heroEntry(g, it.src));
       img.style.objectPosition = `${f.x}% ${f.y}%`;
       await img.decode?.().catch(() => {});
-      return { id: it.id, title: g.title, img };
+      return { title: g.title, img };
     }
     return null;
   }
@@ -68,7 +68,7 @@ export async function createIdleScreen({ shots, favs = false, still }) {
     const box = h('div', { class: 'idle-slide c' + slides % 4 + (s ? '' : ' bare') }, s && s.img, h('div', { class: 'idle-text' }, time, s && h('span', null, s.title)));
     const old = [...el.children];
     el.append(box);
-    cur = { id: s && slides ? s.id : null, time };   // the first picture is where the user already was
+    clock = time;
     slides++;
     void box.offsetWidth;   // commits opacity 0, so the fade runs
     box.classList.add('in');
@@ -80,13 +80,11 @@ export async function createIdleScreen({ shots, favs = false, still }) {
     if (s || !deck.length) put(s);
     queue();
   }, HOLD_MS); };
-  const tick = () => { clockTimer = setTimeout(() => { cur.time.textContent = clockText(); tick(); }, 60000 - Date.now() % 60000 + 50); };
+  const tick = () => { clockTimer = setTimeout(() => { clock.textContent = clockText(); tick(); }, 60000 - Date.now() % 60000 + 50); };
 
   put(await next());   // without any picture: the time alone on black, moving from corner to corner
 
   return {
-    /** The game in the picture, or null when confirm has nothing to open. */
-    game: () => cur.id,
     show() {
       document.body.append(el);
       void el.offsetWidth;

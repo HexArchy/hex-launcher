@@ -2,12 +2,11 @@
 // Staying on one game rotates the backdrop through its other good pictures (key art, full-size Steam screenshots), one every
 // ROTATE_MS; never with reduced motion, a running game or a hidden window. Weak pictures are skipped after loading.
 import { h } from '../dom.js';
-import { imgUrl, api } from '../ipc.js';
+import { imgUrl } from '../ipc.js';
 import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js';
-import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, heroSrc, loadImg, takeHero, analyze, brightness, devW, fullSrc, framing, heroEntry, rotationArt, CORS } from '../parts/art.js';
+import { pickHero, heroSrc, loadImg, takeHero, analyze, brightness, devW, fullSrc, heroEntry, frameHero, rotationArt, CORS } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 import { onBattery } from '../power.js';
@@ -71,8 +70,7 @@ export function mountBackground(root) {
   /** Puts a picture where it belongs in the window; what was measured, or null. */
   function place(img, game, src) {
     img.className = 'hero'; img.alt = ''; img.draggable = false;
-    const a = analyze(img, 'h:' + src), f = framing(img, a, heroEntry(game, src));
-    img.style.objectPosition = `${f.x}% ${f.y}%`;
+    const { a, f } = frameHero(img, src, heroEntry(game, src));
     img.style.transformOrigin = f.origin;
     return { a, light: a && brightness(a.g, f.view) };
   }
@@ -178,7 +176,7 @@ export function mountBackground(root) {
     let shots = [];
     if (state.settings.downloadArt === false || navigator.connection?.saveData) return local.map((u) => [u]);
     try {
-      const d = await api.getGameDetails(game.id, steamLang());
+      const d = await import('./details.js').then((m) => m.prefetchDetails(game.id));   // kept for the page: opened from here, it has its words at once
       // Steam's path_full is a 1920x1080 copy (`ss_<hash>.1920x1080.jpg`); the upload without the size suffix is usually 4K.
       // On a big or dense screen the original goes first and the 1080p copy is its fallback (some games only have that).
       const big = Math.max(devW() / 1920, (innerHeight * devicePixelRatio) / 1080) > 1.5;   // up to there the 1080p copy looks the same and takes a quarter of the memory

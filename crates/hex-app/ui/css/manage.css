@@ -8,12 +8,15 @@
 .st-row.open[data-end] .st-go .ico { transform: rotate(180deg); opacity: .9; }
 .st-lead .swav { width: calc(68 * var(--u)); height: calc(68 * var(--u)); }
 .st-thumb { display: block; width: calc(210 * var(--u)); height: calc(79 * var(--u)); object-fit: cover; border-radius: calc(12 * var(--u)); background: rgba(255, 255, 255, .08); }
-/* "Название и картинки": every picture whole in a box of one size, so the labels line up */
+/* "Название и картинки": every picture in its own shape, 140 high, in the middle of one column, so the labels line up */
 .artpick { --lead: 210; }
-.artedit { --lead: 168; }
-.artedit .st-thumb { width: calc(168 * var(--u)); height: calc(94 * var(--u)); object-fit: contain; }
-.artedit .st-thumb[data-shape="hero"] { object-fit: cover; }
-.artedit .st-thumb[data-shape="logo"] { padding: calc(8 * var(--u)); box-sizing: border-box; }
+.artedit { --lead: 249; }
+.artedit .st-lead { display: grid; place-items: center; width: calc(var(--lead) * var(--u)); }
+.artedit .st-thumb { width: calc(var(--lead) * var(--u)); height: calc(140 * var(--u)); background: none; }
+.artedit .st-thumb[data-shape="cover"] { width: calc(93 * var(--u)); }
+.artedit .st-thumb[data-shape="icon"] { width: calc(140 * var(--u)); }
+.artedit .st-thumb[data-shape="logo"] { height: calc(100 * var(--u)); object-fit: contain; }
+.artedit .st-thumb.ph { width: calc(76 * var(--u)); height: calc(76 * var(--u)); background: rgba(255, 255, 255, .08); }
 /* a game's icon before its name in a list (parts/art.js) */
 .gicon { display: inline-block; width: calc(40 * var(--u)); height: calc(40 * var(--u)); margin-right: calc(16 * var(--u)); vertical-align: calc(-8 * var(--u)); border-radius: calc(8 * var(--u)); overflow: hidden; background: rgba(255, 255, 255, .08); }
 .gicon img { display: block; width: 100%; height: 100%; object-fit: contain; }
