@@ -8,14 +8,16 @@ import { state } from '../state.js';
 let el = null, open = false, done = null;
 let input = null, items = [], f = 0;   // items: the field (or the text to read), then the buttons; f = the focused one
 let reading = false;
-let kindNow = 'text', emptyOk = false;
+let kindNow = 'text', emptyOk = false, quick = false;
 
-/** The on-screen keyboard types into the field; its Done key moves to OK. */
+/** The on-screen keyboard types into the field; its Done key moves to OK, or is OK already (`quick`). */
 function openKeys(press = true) {
-  openOsk(input, { kind: kindNow, press, ondone: () => { f = 1; if (document.activeElement === input) input.blur(); paint(); } });
+  openOsk(input, { kind: kindNow, press, ondone: () => { if (quick) { submit(); return; } f = 1; if (document.activeElement === input) input.blur(); paint(); } });
 }
 
 export const isAskOpen = () => open;
+/** A text to read before saying yes, not a line to type. */
+export const isReviewOpen = () => open && reading;
 
 function paint() {
   items.forEach((e, i) => e.classList.toggle('focus', i === f));
@@ -73,10 +75,10 @@ function scrollText(dir) {
   return true;
 }
 
-/** Resolves with the trimmed text, or null when cancelled / left empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). */
-export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false } = {}) {
+/** Resolves with the trimmed text, or null when cancelled / left empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). `oneStep`: Done on the on-screen keyboard is OK. */
+export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false, oneStep = false } = {}) {
   prepare();
-  emptyOk = empty; reading = false;
+  emptyOk = empty; reading = false; quick = oneStep;
   input = lines > 1 ? h('textarea', { class: 'ask-input area', rows: String(lines), spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder })
     : h('input', { class: 'ask-input', type: 'text', spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, inputmode: kind === 'number' ? 'decimal' : null });
   input.value = value;

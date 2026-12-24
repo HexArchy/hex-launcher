@@ -32,6 +32,16 @@ fn programs(s: Source) -> (&'static [&'static str], &'static [&'static str]) {
         Source::Itch => (&["itch.exe", "itch"], &["itch", ".itch", "itch.app"]),
         Source::Amazon => (&["amazon games.exe", "amazon games ui.exe"], &["amazon games"]),
         Source::Rockstar => (&["launcher.exe", "launcherpatcher.exe", "socialclubhelper.exe"], &["rockstar games"]),
+        Source::VkPlay => (&["gamecenter.exe"], &["gamecenter"]),
+        Source::Wargaming => (&["wgc.exe", "wgc_api.exe"], &["wargaming.net"]),
+        Source::Lesta => (&["lgc.exe", "lgc_api.exe"], &["lesta"]),
+        Source::Hoyoplay => (&["launcher.exe"], &["hoyoplay"]),
+        Source::Humble => (&["humble app.exe"], &["humble app"]),
+        Source::Indiegala => (&["igclient.exe"], &["igclient"]),
+        Source::Gamejolt => (&["gamejoltclient.exe"], &["gamejoltclient", "game-jolt-client"]),
+        Source::Legacy => (&["legacy games launcher.exe"], &["legacy games launcher"]),
+        // the launcher shows the start of the game in its own window, which is never in the way for long
+        Source::Prism => (&[], &[]),
         // other launchers' libraries and the user's own files have no client that could ask
         Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Emulators | Source::Custom => (&[], &[]),
     }

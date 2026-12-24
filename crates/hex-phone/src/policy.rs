@@ -46,7 +46,7 @@ pub enum Zone {
 
 const SCREENS: [&str; 5] = ["home", "library", "page", "store", "storepage"];
 const OVERLAYS: [&str; 7] = ["", "search", "stats", "trophies", "gametro", "whatplay", "patchnotes"];
-/// The question for a line of text is as open as the screen it came from. Filters only change what a list shows.
+/// The question for a line of text is as open as the screen it came from; "review", a text to agree to, is not in the list on purpose. Filters only change what a list shows.
 const LAYERS: [&str; 4] = ["", "ask", "keys", "filters"];
 /// Not even Back: these ask for a decision, and Back is one.
 const DECISIONS: [&str; 3] = ["prompt", "update", "stage"];
@@ -124,6 +124,7 @@ mod tests {
             ("new", "", ""),
             ("home", "", "couch"),
             ("home", "settings", "ask"),
+            ("home", "", "review"),
         ] {
             let u = ui(s, o, l);
             assert_eq!(zone(&u, false), Zone::Closed, "{s} {o} {l}");

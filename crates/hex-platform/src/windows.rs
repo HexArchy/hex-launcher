@@ -16,6 +16,7 @@ pub mod display;
 pub mod elevation;
 pub mod folders;
 pub mod gamepad;
+mod hardware;
 pub mod lan;
 pub mod moonlight;
 mod padbattery;
@@ -224,6 +225,9 @@ impl Paths for WinPaths {
 
 pub struct WinLauncher;
 
+/// The program's manifest asks for administrator rights.
+const ERROR_ELEVATION_REQUIRED: i32 = 740;
+
 /// `rundll32 url.dll,FileProtocolHandler <uri>`: hands the URI to the registered handler without cmd.exe parsing `&`, `^`, `%`.
 fn rundll32(uri: &str) -> Result<()> {
     let mut c = std::process::Command::new(sysdir::sys32("rundll32.exe"));
@@ -272,7 +276,13 @@ impl ProcessLauncher for WinLauncher {
             let line =
                 std::iter::once(exe.to_string_lossy().into_owned()).chain(args.iter().cloned()).map(|a| quiet::quote_arg(&a)).collect::<Vec<_>>().join(" ");
             let dir = cwd.or_else(|| exe.parent().filter(|p| !p.as_os_str().is_empty()));
-            return quiet::spawn(&line, dir).map_err(Into::into);
+            return match quiet::spawn(&line, dir) {
+                Err(e) if e.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) => {
+                    let args = args.iter().map(|a| quiet::quote_arg(a)).collect::<Vec<_>>().join(" ");
+                    elevation::start_asking(exe, &args, dir).map_err(Into::into)
+                }
+                r => r.map_err(Into::into),
+            };
         }
         let mut c = std::process::Command::new(exe);
         c.args(args).creation_flags(CREATE_NO_WINDOW);
@@ -413,6 +423,10 @@ impl SystemInfo for WinSystem {
             return Err(std::io::Error::last_os_error().into());
         }
         Ok(m.ullTotalPhys)
+    }
+
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        Ok(hardware::read(self.total_ram_bytes().ok()))
     }
 
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {

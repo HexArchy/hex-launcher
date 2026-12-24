@@ -487,7 +487,9 @@ fn merge_user(cur: &mut Obj, new: &Obj) {
             names.push(n);
         }
     }
-    for (k, v) in new {
+    // finished here since the backup was made: it does not go back into "Play next"
+    let over = crate::playnext::is_over(cur.get("status").and_then(Value::as_str));
+    for (k, v) in new.iter().filter(|(k, _)| !(over && *k == "playNext")) {
         if cur.get(k).is_none_or(is_blank) {
             cur.insert(k.clone(), v.clone());
         }
@@ -742,6 +744,18 @@ mod tests {
         assert!(r["custom"].get("custom:bb").is_none() && r["scanned"].get("custom:bb").is_none());
         let e = effect(&now, &r);
         assert_eq!((e.games_losing, e.collections_removed, e.custom_removed), (2, 1, 1));
+    }
+
+    #[test]
+    fn the_play_next_list_comes_back_but_not_a_game_that_was_finished_since() {
+        let was = json!({ "user": { "steam:1": { "playNext": 100 }, "steam:2": { "playNext": 200 }, "steam:3": { "playNext": 300 } } });
+        let part = export(&was, &here());
+        let mut now = json!({ "user": { "steam:1": { "status": "done" }, "steam:2": { "playNext": -7 } } });
+        restore(&mut now, &part, false, &here());
+        let place = |l: &Value, id: &str| l["user"][id]["playNext"].as_i64();
+        assert_eq!((place(&now, "steam:1"), place(&now, "steam:2"), place(&now, "steam:3")), (None, Some(-7), Some(300)));
+        restore(&mut now, &part, true, &here());
+        assert_eq!((place(&now, "steam:1"), place(&now, "steam:2")), (Some(100), Some(200)), "made like the backup");
     }
 
     #[test]

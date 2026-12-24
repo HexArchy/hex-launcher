@@ -559,15 +559,27 @@ pub struct Genre {
     pub name: String,
 }
 
-type GenreMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Vec<Genre>>)>;
+/// What the picker and the filters need of a cached `appdetails` answer.
+#[derive(Debug, Clone, PartialEq)]
+struct Facts {
+    genres: Option<Vec<Genre>>,
+    /// Several players and no way to play alone.
+    online: bool,
+}
+
+type GenreMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Facts>)>;
 static GENRE_MEMO: std::sync::Mutex<Option<GenreMemo>> = std::sync::Mutex::new(None);
 
 /// Genres from an already cached `appdetails` answer (any age), never from the network. A file is parsed again only when
 /// its modification time or size changed.
 pub(crate) fn cached_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Genre>> {
+    cached_facts(dir, appid, lang)?.genres
+}
+
+fn cached_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     let path = dir.join(format!("{appid}-{lang}.json"));
     let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
-    let Some(key) = key else { return parse_genres(dir, appid, lang) };
+    let Some(key) = key else { return parse_facts(dir, appid, lang) };
     if let Ok(g) = GENRE_MEMO.lock() {
         if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {
             if *k == key {
@@ -575,25 +587,31 @@ pub(crate) fn cached_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Ge
             }
         }
     }
-    let v = parse_genres(dir, appid, lang);
+    let v = parse_facts(dir, appid, lang);
     if let Ok(mut g) = GENRE_MEMO.lock() {
         g.get_or_insert_with(Default::default).insert(path, (key, v.clone()));
     }
     v
 }
 
-fn parse_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Genre>> {
+fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     let body = read_cache(&dir.join(format!("{appid}-{lang}.json")), 0, true)?;
-    let list = body.get(appid.to_string())?.get("data")?.get("genres")?.as_array()?;
-    Some(
-        list.iter()
+    let data = body.get(appid.to_string())?.get("data")?;
+    let list = data.get("genres").and_then(Value::as_array);
+    let genres = list.map(|l| {
+        l.iter()
             .filter_map(|g| {
                 let id = g.get("id").and_then(|x| x.as_str().and_then(|s| s.parse().ok()).or_else(|| x.as_u64().map(|n| n as u32)))?;
                 let name = g.get("description").and_then(Value::as_str)?.trim().to_string();
                 (!name.is_empty()).then_some(Genre { id, name })
             })
-            .collect(),
-    )
+            .collect()
+    });
+    // categories: 1 multiplayer, 20 MMO, 36 and 49 PvP; 2 single player
+    let has = |ids: &[u64]| {
+        data.get("categories").and_then(Value::as_array).into_iter().flatten().any(|c| c.get("id").and_then(Value::as_u64).is_some_and(|i| ids.contains(&i)))
+    };
+    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]) })
 }
 
 /// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
@@ -612,6 +630,13 @@ pub(crate) fn genres_by_id(app: &AppHandle, lang: &str) -> std::collections::BTr
         }
     }
     out
+}
+
+/// Library games that are played only with others, as far as the disk cache tells.
+pub(crate) fn online_only(app: &AppHandle, lang: &str) -> std::collections::BTreeSet<String> {
+    let Some(dir) = cache_dir(app) else { return Default::default() };
+    let lang = safe_lang(lang);
+    library_appids(app).into_iter().filter(|a| cached_facts(&dir, a.appid, lang).is_some_and(|f| f.online)).map(|a| a.id).collect()
 }
 
 /// Which systems a Steam app runs on (`appdetails.platforms`), plus how well its Windows build runs under Wine
@@ -883,6 +908,11 @@ mod tests {
         assert_eq!(cached_genres(&d, 7, "english"), Some(vec![Genre { id: 1, name: "Action".into() }, Genre { id: 3, name: "RPG".into() }]));
         assert_eq!(cached_genres(&d, 7, "russian"), None);
         assert_eq!(cached_genres(&d, 8, "english"), None);
+        for (cats, online) in [(json!([{ "id": 1 }, { "id": 36 }]), true), (json!([{ "id": 2 }, { "id": 1 }]), false), (json!([]), false)] {
+            let body = json!({"9": {"success": true, "data": {"categories": cats}}});
+            std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
+            assert_eq!(parse_facts(&d, 9, "english"), Some(Facts { genres: None, online }));
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

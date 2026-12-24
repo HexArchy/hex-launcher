@@ -1,5 +1,5 @@
 // Mock of the system menu commands, see crates/hex-app/src/couch.rs. Nothing real is ever changed.
-// Design-time: #nosound, #onesound (one output, nothing to switch), #laptop (battery), #offline, #nopad, #xpad, #nosleep, #powerfail, #gamerun (a game is running).
+// Design-time: #nosound, #onesound (one output, nothing to switch), #laptop (battery), #lowbattery, #offline, #nopad, #xpad, #nosleep, #powerfail, #gamerun (a game is running).
 
 const flag = (f) => location.hash.includes(f);
 
@@ -12,7 +12,7 @@ export function makeCouchCommands() {
   return {
     couch_status: async () => ({
       audio: audio(),
-      battery: flag('laptop') ? { percent: 62, charging: true } : null,
+      battery: flag('laptop') ? { percent: 62, charging: true } : flag('lowbattery') ? { percent: 22, charging: false } : null,
       network: flag('offline') ? { kind: 'offline', internet: false } : { kind: 'wifi', internet: true },
       pads: flag('nopad') ? [] : flag('xpad') ? [{ name: 'Xbox', percent: null, level: 'low', charging: false }] : [{ name: 'DualSense', percent: 45, level: null, charging: false }],
       power: { sleep: !flag('nosleep'), restart: true, shutdown: true },

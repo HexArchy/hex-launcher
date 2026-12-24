@@ -14,6 +14,15 @@ fn is_test_run(identifier: &str, debug: bool, offscreen: bool) -> bool {
     debug || offscreen || identifier.starts_with("local.hex.selftest")
 }
 
+/// The web engine behind the window, for the log.
+pub fn engine(os: hex_platform::Os) -> &'static str {
+    match os {
+        hex_platform::Os::Windows => "WebView2",
+        hex_platform::Os::Macos => "WKWebView",
+        hex_platform::Os::Linux => "WebKitGTK",
+    }
+}
+
 /// Why this process must not download, install or repair a runtime, nor ask anything. `None` = it may.
 pub fn forbidden() -> Option<&'static str> {
     reason(*TEST_RUN.get().unwrap_or(&true), interactive_desktop())

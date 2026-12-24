@@ -29,7 +29,7 @@ is on; and when you open the game's page.
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
 | "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `*.steamstatic.com` (pictures inside the notes) | app number |
 | "Guides and maps" of a game, only when you open it; kept for 14 days (Steam) and 30 days (Wikidata) | `www.wikidata.org`, `steamcommunity.com`, `store.steampowered.com` | app number, or the number of the game in Wikidata (for a game of another store, the title first, as on its game page); no account, no cookies |
-| macOS: "On Mac" label | `www.protondb.com` | app number |
+| macOS: "On Mac" label. macOS and Linux: "Will it run here" for a game without a version for the system (what your PC is made of is compared on it and never sent) | `www.protondb.com` | app number |
 | Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist and, once a week, of up to 30 games you played most (to choose discounts; hidden games excluded), search text, title |
 | Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |
 | Wishlist import, when you ask for it | `api.steampowered.com`, `steamcommunity.com` | the Steam profile |
@@ -88,6 +88,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   computer and overwrites the key when you sign out. A program running as you can read it.
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes and the names of your computers.
+* "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.
 * "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and
   no hidden games: a game you hide later leaves the list the next time the file is written. Games you added yourself are in it, by their id. (The library data in the same file still
   covers hidden games, as said above.) Hidden games are not offered for the list of a streaming program either; one that is on it already goes when you next save that list.

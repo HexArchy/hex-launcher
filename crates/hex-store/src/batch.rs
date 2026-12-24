@@ -39,7 +39,8 @@ pub struct BatchResult {
 enum Old {
     Favorite(bool),
     Hidden(bool),
-    Status(Option<String>),
+    /// With the place in "Play next", which a finished game loses.
+    Status(Option<String>, Option<i64>),
     InCollection(bool),
 }
 
@@ -98,7 +99,11 @@ impl Store {
                 match change {
                     BatchChange::Favorite { on } => Old::Favorite(std::mem::replace(&mut u.favorite, *on)),
                     BatchChange::Hidden { on } => Old::Hidden(std::mem::replace(&mut u.hidden, *on)),
-                    BatchChange::Status { status } => Old::Status(std::mem::replace(&mut u.status, status.clone())),
+                    BatchChange::Status { status } => {
+                        let place = u.play_next;
+                        crate::playnext::status_changes(u, status.as_deref());
+                        Old::Status(std::mem::replace(&mut u.status, status.clone()), place)
+                    }
                     BatchChange::Collection { on, .. } => {
                         let name = collection.as_deref().unwrap_or_default();
                         let was = u.collections.iter().any(|c| c == name);
@@ -129,7 +134,7 @@ impl Store {
             match v {
                 Old::Favorite(x) => u.favorite = x,
                 Old::Hidden(x) => u.hidden = x,
-                Old::Status(x) => u.status = x,
+                Old::Status(x, place) => (u.status, u.play_next) = (x, place),
                 Old::InCollection(x) => put(&mut u.collections, collection.as_deref().unwrap_or_default(), x && live),
             }
         }
@@ -174,6 +179,15 @@ mod tests {
         assert_eq!(st.game("steam:1").unwrap().status, None);
         assert!(st.game("steam:2").unwrap().favorite, "a later edit of another field stays");
         assert!(st.undo_batch(r.token).is_err(), "only once");
+
+        // finished games leave "Play next" together and come back to their places together
+        st.set_play_next("steam:3", true, None).unwrap();
+        st.set_play_next("steam:1", true, Some("steam:3")).unwrap();
+        let place = st.tile("steam:1").unwrap().play_next;
+        let r = st.apply_batch(&["steam:1".into(), "steam:3".into()], &BatchChange::Status { status: Some("done".into()) }).unwrap();
+        assert!(st.play_next().is_empty());
+        st.undo_batch(r.token).unwrap();
+        assert_eq!((st.play_next(), st.tile("epic:a").unwrap().play_next), (vec!["steam:1".to_string(), "steam:3".into()], place));
 
         let add = BatchChange::Collection { name: "New  one".into(), on: true };
         let r2 = st.apply_batch(&ids, &add).unwrap();
