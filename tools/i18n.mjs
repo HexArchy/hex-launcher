@@ -60,13 +60,15 @@ export async function language(id) {
   };
 }
 /** What a language has to have: a text that is empty in English stays empty everywhere. */
-const wanted = (src, area) => Object.entries(src[area].en).filter(([, en]) => en);
+// texts only some languages show: the others need not translate them
+const ONLY = { 'ui:osk.ime': ['zh-CN', 'ja', 'ko'] };
+const wanted = (src, area, id) => Object.entries(src[area].en).filter(([k, en]) => en && (!id || !ONLY[`${area}:${k}`] || ONLY[`${area}:${k}`].includes(id)));
 const AREAS = ['ui', 'mac', 'linux', 'phone', 'app', 'setup', 'nsis'];
 const quote = (s) => "'" + JSON.stringify(s).slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'") + "'";
 const name = (k) => (/^[A-Za-z_]\w*$/.test(k) ? k : quote(k));
 function save(id, own, src) {
   const f = files(id), info = LANGS.find((l) => l.id === id);
-  const keys = (area) => wanted(src, area).map(([k]) => k).filter((k) => own[area][k] != null);
+  const keys = (area) => wanted(src, area, id).map(([k]) => k).filter((k) => own[area][k] != null);
   const obj = (area) => '{\n' + keys(area).map((k) => `  ${name(k)}: ${quote(own[area][k])},\n`).join('') + '}';
   const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); const crlf = fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('\r\n'); fs.writeFileSync(file, crlf ? text.replaceAll('\n', '\r\n') : text); };
   const fix = own.macFix.map(([re, to]) => `  [${re}, ${quote(to)}],\n`).join('');
@@ -121,7 +123,7 @@ export function faults(id, area, key, en, text) {
 export async function check(id, src) {
   const own = await language(id), seen = readSeen(), r = { id, own, missing: [], changed: [], unknown: [], faults: [], count: 0 };
   for (const area of AREAS) {
-    for (const [k, en] of wanted(src, area)) {
+    for (const [k, en] of wanted(src, area, id)) {
       r.count++;
       const text = own[area][k];
       if (text == null) { r.missing.push([area, k]); continue; }
@@ -182,7 +184,7 @@ async function main(args) {
   }
   if (id) {
     const r = await check(id, src), where = placesInCode(), old = new Set(r.changed.map((x) => x.join(':')));
-    const open = flag('all') ? AREAS.flatMap((a) => wanted(src, a).map(([k]) => [a, k])) : [...r.missing, ...r.changed];
+    const open = flag('all') ? AREAS.flatMap((a) => wanted(src, a, id).map(([k]) => [a, k])) : [...r.missing, ...r.changed];
     const entries = open.map(([area, key]) => ({ area, key, en: src[area].en[key], ru: src[area].ru[key], place: where(area, key), ...(old.has(`${area}:${key}`) && { note: 'the English changed' }), text: old.has(`${area}:${key}`) || flag('all') ? r.own[area][key] || '' : '' }));
     if (flag('export')) { fs.writeFileSync(value('export'), JSON.stringify(entries, null, 1)); console.log(`${entries.length} texts written`); return 0; }
     for (const e of entries) console.log(`${e.area}:${e.key}   ${e.place}${e.note ? '   (' + e.note + ')' : ''}\n    en  ${e.en}\n    ru  ${e.ru}${e.text ? `\n    ${id}  ${e.text}` : ''}`);
