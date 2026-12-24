@@ -4,6 +4,10 @@
 :root { --t: env(safe-area-inset-top, 0px); --b: env(safe-area-inset-bottom, 0px); --l: max(20px, env(safe-area-inset-left, 0px)); --r: max(20px, env(safe-area-inset-right, 0px)); --dim: rgba(255, 255, 255, .72); --line: rgba(255, 255, 255, .16); }
 html { height: 100%; background: #000; -webkit-text-size-adjust: 100%; }
 body { min-height: 100%; background: #000; color: #fff; font: 400 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+[lang="zh-CN"] body { font-family: -apple-system, Roboto, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif; line-break: strict; }
+[lang="ja"] body { font-family: -apple-system, Roboto, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif; line-break: strict; }
+[lang="ko"] body { font-family: -apple-system, Roboto, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+:is([lang="zh-CN"], [lang="ja"], [lang="ko"]) h1 { letter-spacing: 0; font-weight: 400; }
 button, input, textarea { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; outline: 0; appearance: none; -webkit-appearance: none; }
 button { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 :focus-visible { box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff; }

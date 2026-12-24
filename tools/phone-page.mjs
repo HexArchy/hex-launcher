@@ -119,7 +119,7 @@ try {
   await b.sleep(300); await fits('note of the PC'); await shot('notepc');
   await press('#sheetBody .plain'); check('and what was typed is not lost', (await b.js(`document.querySelector('#sheetBody textarea').value`)) === 'моё');
   show('down'); await b.sleep(400); await press('#sheetBody .main');
-  check('without the PC the text stays', await until(() => b.js(`document.querySelector('#sheetBody [role=status]').textContent.length > 20`), 15000) && (await seen('sheet')));
+  check('without the PC the text stays', await until(() => b.js(`document.querySelector('#sheetBody [role=status]').textContent.length > 12`), 15000) && (await seen('sheet')));
   show('up'); await b.sleep(300); lines.length = 0;
   await press('#sheetBody .main'); check('and is saved once it is back', await said('note demo:0 "моё" true', 20000));
   await until(async () => !(await seen('sheet')));
@@ -178,7 +178,7 @@ try {
   await b.sleep(400); check('no arrows until they are asked for', !(await b.js(`!!document.querySelector('#queue [data-dir]')`)));
   await tap('#queue li:nth-child(3) .grip'); await fits('arrows'); await shot('arrows');
   await tap('#queue [data-dir=up]'); check('one up', await said('place demo:2 true demo:1') && (await order()) === "Hades II|Balatro|Baldur's Gate 3", await order());
-  check('the focus goes along, and it is said where the game is', await b.js(`document.activeElement.dataset.dir === 'up' && /Balatro.*2.*3/.test(document.getElementById('say').textContent)`));
+  check('the focus goes along, and it is said where the game is', await b.js(`document.activeElement.dataset.dir === 'up' && /Balatro.*(2.*3|3.*2)/.test(document.getElementById('say').textContent)`));
   await tap('#queue [data-dir=down]'); check('one down', await said('place demo:2 true last'));
   await b.sleep(400); check('the PC agrees', (await order()) === "Hades II|Baldur's Gate 3|Balatro", await order());
   for (const id of [0, 1, 2]) { await tap('#queue .open'); await tap('#sheetBody .plain'); check('taken off', await said(`place demo:${id} false`)); await b.sleep(400); }
@@ -189,7 +189,7 @@ try {
   await tap('#sheetBody .main'); check('play', await said('play demo:0'));
   show('game');
   check('a running game takes the place of the pad', await until(async () => (await seen('playing')) && !(await seen('pad'))));
-  check('with its clock', /1\s.*13\s/.test(await text('playTime')), await text('playTime'));
+  check('with its clock', /1\D.*13\D/.test(await text('playTime')), await text('playTime'));
   await fits('playing');
   await tap('#playNote'); check('the note of the running game opens too', await b.js(`document.querySelector('#sheetBody textarea')?.value === 'моё'`)); await tap('#sheetBody .top .icon');
   await b.sleep(500); await shot('playing');
@@ -246,7 +246,7 @@ try {
   await fits('childgame'); await shot('childgame');
   await tap('#childAnswers .quiet'); check('not now', await said('reply No true'));
   show('childshut');
-  check('a phone that may not answer has no buttons', await until(async () => (await b.js(`!document.querySelector('#childAnswers button')`)) && (await text('childText')).length > 60));
+  check('a phone that may not answer has no buttons', await until(async () => (await b.js(`!document.querySelector('#childAnswers button')`)) && (await text('childText')).length > 25));
   await shot('childshut');
   show('grown');
   check('the remote is back in a grown-up profile', await until(() => seen('remote')));

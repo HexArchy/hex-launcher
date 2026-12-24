@@ -236,7 +236,7 @@ const TEXTS = {
 let now = 'en';
 export const ALL = TEXTS;
 export const lang = () => now;
-const MORE = ['de', 'fr', 'es', 'pt-BR', 'pl', 'tr', 'uk'];
+const MORE = ['de', 'fr', 'es', 'pt-BR', 'pl', 'tr', 'uk', 'zh-CN', 'ja', 'ko'];
 /** True when the words are other ones now. A language that does not load leaves English. */
 export async function setLang(l) {
   let next = MORE.includes(l) || l === 'ru' ? l : 'en';

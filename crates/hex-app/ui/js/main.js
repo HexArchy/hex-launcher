@@ -25,6 +25,7 @@ import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { lazyView, afterPicture, mountSoon } from './lazy.js';
 import { mountInput } from './input.js';
+import { mountIme } from './ime.js';
 import { mountUpdate, loadUpdate } from './parts/update.js';
 import { mountHints } from './parts/hints.js';
 import { mountA11y } from './parts/a11y.js';
@@ -39,6 +40,7 @@ import { loadAddonTheme } from './addontheme.js';
 const $ = (id) => document.getElementById(id);
 
 async function boot() {
+  mountIme();
   warmLang();
   let refused = null;   // a locked profile gives out no library
   const [settings, lib, env, platform, family] = await Promise.all([api.getSettings(), api.getLibrary().catch((e) => { refused = e; }), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null), api.familyState().catch(() => null)]);
