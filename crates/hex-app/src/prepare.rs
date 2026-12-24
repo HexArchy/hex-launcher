@@ -88,6 +88,7 @@ fn run(app: &AppHandle) {
         let pass = hex_store::steamart::spawn_pass_progress(
             state.store.clone(),
             root,
+            hex_store::steamart::Manners::default(), // the setup screen waits for it
             move || {
                 crate::commands::emit_library_if_changed(&h1);
             },
