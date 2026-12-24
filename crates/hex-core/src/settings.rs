@@ -91,6 +91,8 @@ pub struct Settings {
     pub pad_dead_zone: u32,
     /// The pad works as a mouse in a store's window that Hex has brought to the front.
     pub pad_mouse: bool,
+    /// How fast the pointer moves then: "slow", "standard" or "fast".
+    pub pad_mouse_speed: String,
     /// Its short explanation was shown.
     pub pad_mouse_hint: bool,
     /// DualSense / DualShock 4 light bar and player LED: "keep" (do not touch), "dim" (dim white) or "off".
@@ -161,6 +163,7 @@ impl Default for Settings {
             pad_confirm: "auto".into(),
             pad_dead_zone: 15,
             pad_mouse: true,
+            pad_mouse_speed: "standard".into(),
             pad_mouse_hint: false,
             light_bar: "keep".into(),
             theme: "dark".into(),
@@ -213,6 +216,9 @@ impl Settings {
         }
         if !matches!(self.pad_confirm.as_str(), "auto" | "bottom" | "right") {
             self.pad_confirm = "auto".into();
+        }
+        if !matches!(self.pad_mouse_speed.as_str(), "slow" | "standard" | "fast") {
+            self.pad_mouse_speed = "standard".into();
         }
         self.pad_dead_zone = self.pad_dead_zone.clamp(Self::DEAD_ZONE_MIN, Self::DEAD_ZONE_MAX);
         if !matches!(self.vibration.as_str(), "off" | "soft" | "normal" | "strong") {
@@ -306,6 +312,7 @@ mod tests {
             "padConfirm",
             "padDeadZone",
             "padMouse",
+            "padMouseSpeed",
             "padMouseHint",
             "lightBar",
             "theme",
@@ -401,9 +408,9 @@ mod tests {
     fn pad_settings_are_validated() {
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!((old.pad_confirm.as_str(), old.pad_dead_zone, old.pad_mouse, old.pad_mouse_hint), ("auto", 15, true, false));
-        let s: Settings = serde_json::from_str(r#"{"padConfirm":"left","padDeadZone":90}"#).unwrap();
+        let s: Settings = serde_json::from_str(r#"{"padConfirm":"left","padDeadZone":90,"padMouseSpeed":"warp"}"#).unwrap();
         let s = s.clamped();
-        assert_eq!((s.pad_confirm.as_str(), s.pad_dead_zone), ("auto", 40));
+        assert_eq!((s.pad_confirm.as_str(), s.pad_dead_zone, s.pad_mouse_speed.as_str()), ("auto", 40, "standard"));
         assert_eq!(Settings { pad_confirm: "right".into(), pad_dead_zone: 0, ..Default::default() }.clamped().pad_dead_zone, 5);
     }
 

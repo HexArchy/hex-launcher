@@ -13,6 +13,8 @@ pub struct Wish {
     pub confirm: Confirm,
     /// 0..1
     pub dead: f32,
+    /// Times the usual speed of the pointer.
+    pub speed: f32,
 }
 
 /// What the tick leaves to the caller, because it takes long or belongs to Hex's own window.
@@ -94,7 +96,7 @@ impl<'a> Driver<'a> {
             }
         };
         let mut moved = false;
-        for a in self.hands.step(now, dt, window, pads, wish.confirm, wish.dead) {
+        for a in self.hands.step(now, dt, window, pads, wish.confirm, wish.dead, wish.speed) {
             match a {
                 // letting go is never refused: a button that stays down would be worse
                 Act::Up(b) => self.hand.button(b, false),
@@ -221,7 +223,7 @@ impl<'a> Driver<'a> {
 
     /// Lets go of every button.
     pub fn finish(&mut self) {
-        for a in self.hands.step(Instant::now(), 0.0, None, &[], Confirm::Auto, 0.5) {
+        for a in self.hands.step(Instant::now(), 0.0, None, &[], Confirm::Auto, 0.5, 1.0) {
             if let Act::Up(b) = a {
                 self.hand.button(b, false);
             }
@@ -249,7 +251,7 @@ mod tests {
     const INSTALLER: u32 = 11;
     const KEYS: u32 = 20;
     const GAME: u32 = 30;
-    const WISH: Wish = Wish { confirm: Confirm::Auto, dead: 0.15 };
+    const WISH: Wish = Wish { confirm: Confirm::Auto, dead: 0.15, speed: 1.0 };
 
     fn f(pid: u32) -> Option<Front> {
         Some(Front { id: u64::from(pid) * 100, pid })
