@@ -3,7 +3,7 @@
 import { h, ico } from '../dom.js';
 import { api, onFolderScan, onFolderDrop } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
-import { t, plural } from '../i18n.js';
+import { t, plural, midSentence } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { askText } from '../parts/ask.js';
 import { openMenu } from '../parts/menu.js';
@@ -176,7 +176,7 @@ export function mountFolderScan(root) {
       rows.push({ key: 'h', kind: 'head', label: t('fs.mine') });
       for (const f of folders) {
         rows.push({
-          key: 'f-' + f.path, kind: 'action', chev: !f.missing, label: f.path, desc: f.missing ? t('fs.missing') : t('fs.looked', { when: fmtLastPlayed(f.lastScan) }),
+          key: 'f-' + f.path, kind: 'action', chev: !f.missing, label: f.path, desc: f.missing ? t('fs.missing') : t('fs.looked', { when: midSentence(fmtLastPlayed(f.lastScan)) }),
           value: f.fresh && !f.missing ? t('fs.fresh', { n: f.fresh }) : '', run: () => begin(f.path),
           more: () => openMenu(rl.el('f-' + f.path), [{ label: t('fs.again'), run: () => begin(f.path) }, { label: t('fs.forget'), run: () => forget(f) }], { title: f.path, align: 'right' }),
         });

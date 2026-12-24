@@ -3,13 +3,12 @@
 import { api } from './ipc.js';
 import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, knownSystems, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames } from './state.js';
 import { sourceShort } from './util.js';
-import { lang, t, plural } from './i18n.js';
+import { steamLang as storeLang, t, plural, quoted } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openFilters, closeFilters } from './parts/filtersheet.js';
 import { askText } from './parts/ask.js';
 import { rulesOf, needsData } from './rules.js';
 
-const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
 /** Same games with the same genre ids (cheap: no serialising of the whole map). */
 const sameGenres = (a, b) => {
@@ -80,7 +79,7 @@ const genreName = (id) => (knownGenres().find((x) => x.id === id) || { name: '#'
 /** A rule set in words, one part per rule. */
 function parts(r) {
   const out = [];
-  if (r.text) out.push('«' + r.text + '»');   // the query first: it is what gets cut last
+  if (r.text) out.push(quoted(r.text));   // the query first: it is what gets cut last
   if (r.source) out.push(sourceShort(r.source));
   if (r.system) out.push(r.system);
   if (r.genre != null) out.push(genreName(r.genre));
@@ -128,7 +127,7 @@ function sheetRows(draft, choice, edit) {
     row('played', 'lf.played', PLAYED, playedText),
     row('size', 'lf.size', SIZES, (v) => rangeText(v, 'size.gb')),
     ...(edit ? [{ id: 'favorite', label: t('lf.favOnly'), kind: 'toggle', value: () => '', on: () => draft.favorite === true, flip: () => { draft.favorite = draft.favorite ? null : true; } }] : []),
-    { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? '«' + draft.text.trim() + '»' : t('lf.unset')),
+    { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? quoted(draft.text.trim()) : t('lf.unset')),
       edit: async (refresh) => { const v = await askText({ title: t('lf.textAsk'), placeholder: draft.text, okLabel: t('ask.ok'), maxLength: 60 }); if (v != null) { draft.text = v; refresh(); } } },
   ];
 }

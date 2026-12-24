@@ -3,7 +3,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api, onStorageChanged } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
-import { t, plural } from '../i18n.js';
+import { t, plural, midSentence } from '../i18n.js';
 import { fmtSize, fmtLast, neverKnown, originName, sourceApp } from '../util.js';
 import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
@@ -17,7 +17,7 @@ export const openStorage = (origin = null) => { from = origin; set({ overlay: 's
 const DAY = 86400, GB = 1024 ** 3;
 const STALE_AFTER = 180 * DAY, STALE_FROM = 10 * GB;
 const isStale = (g) => (g.sizeBytes || 0) >= STALE_FROM && !neverKnown(g) && (g.lastPlayed ? Date.now() / 1000 - g.lastPlayed > STALE_AFTER : g.playtimeSecs < 60);
-const playedText = (g) => (neverKnown(g) ? t('dsk.noDate') : g.lastPlayed ? t('dsk.played', { w: fmtLast(g).toLowerCase() }) : fmtLast(g));
+const playedText = (g) => (neverKnown(g) ? t('dsk.noDate') : g.lastPlayed ? t('dsk.played', { w: midSentence(fmtLast(g)) }) : fmtLast(g));
 const sizeText = (g) => (g.sizeBytes == null ? '' : (g.partial ? '> ' : '') + fmtSize(g.sizeBytes));
 const short = (s, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 

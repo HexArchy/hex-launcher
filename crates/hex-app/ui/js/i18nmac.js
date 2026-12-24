@@ -44,6 +44,11 @@ const FIX = [
   [/ПК с этой/g, 'Компьютеры с этой'], [/между ПК/g, 'между компьютерами'], [/ругой ПК/g, 'ругой компьютер'], [/ругого ПК/g, 'ругого компьютера'], [/(ругом|втором) ПК/g, '$1 компьютере'],
   [/ругих ПК/g, 'ругих компьютеров'], [/ругие ПК/g, 'ругие компьютеры'], [/всех ваших ПК/g, 'всех ваших компьютерах'], [/ваших ПК/g, 'ваших компьютеров'],
   [/^PCs\b/g, 'Computers'], [/\bPCs\b/g, 'computers'], [/\bPC\b/g, 'computer'],
+];
+const KEYS = [
   [/\bF11\b/g, '⌃⌘F'], [/\bF2\b/g, '⌥⌘F'], [/\bF10\b/g, '⇧⌘M'], [/\bCtrl ?\+ ?/g, '⌘'],
 ];
-export const fix = (dict) => { for (const k of Object.keys(dict)) for (const [re, to] of FIX) dict[k] = dict[k].replace(re, to); };
+const run = (dict, list) => { for (const k of Object.keys(dict)) for (const [re, to] of list) dict[k] = dict[k].replace(re, to); };
+export const fix = (dict) => run(dict, [...FIX, ...KEYS]);
+/** For the languages in lang/: the keys, and that language's own words for the computer. */
+export const fixKeys = (dict, words = []) => run(dict, [...words, ...KEYS]);

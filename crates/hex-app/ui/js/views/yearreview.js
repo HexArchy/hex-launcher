@@ -26,12 +26,13 @@ export function gapText(days) {
   return `${n} ${plural('u.month', n)}`;
 }
 
-/** The words of a period: { year, month: null | "Ноябрь", title }. */
+/** The words of a period: { year, month: null | "Ноябрь", inside: the month as it stands within a sentence, title }. */
 export function periodWords(period) {
   const [y, m] = period.split('-').map(Number);
   if (!m) return { year: String(y), month: null, title: t('yr.title', { y }) };
-  const month = cap(new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long' }));
-  return { year: String(y), month, title: t('yr.titleM', { m: `${month} ${y}` }) };
+  const first = new Date(y, m - 1, 1), inside = first.toLocaleDateString(locale(), { month: 'long' });
+  const both = first.toLocaleDateString(locale(), { month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');
+  return { year: String(y), month: cap(inside), inside, title: t('yr.titleM', { m: cap(both) }) };
 }
 
 /** Pages with the trophies in their place; the least telling page gives way when there are too many. */
@@ -44,13 +45,13 @@ export function withTrophies(pages, trophies) {
 
 /** What one page says: { over, big, unit, sub, note }. `name`: the fact is the name of a game, set smaller. */
 export function pageWords(p, r) {
-  const { year, month } = periodWords(r.period), M = month ? 'M' : '';
+  const { year, month, inside: monthIn } = periodWords(r.period), M = month ? 'M' : '';
   const date = (iso) => { const d = day(iso); return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(String(d.getFullYear()) === year ? {} : { year: 'numeric' }) }); };
   const hours = (secs) => { const n = Math.floor(secs / 3600); return n >= 1 ? { big: num(n), unit: plural('u.hour', n) } : { big: num(Math.floor(secs / 60)), unit: t('stats.min') }; };
   switch (p.kind) {
     case 'hours': {
-      const inside = r.since.startsWith(r.period);
-      return { over: t('yr.hours' + M, { y: year, m: month && month.toLocaleLowerCase(locale()) }), ...hours(p.secs), sub: t('yr.hoursSub', many('u.day', p.count)), note: inside ? t('yr.since', { d: date(r.since) }) : t('yr.sinceOnly') };
+      const sinceThen = r.since.startsWith(r.period);
+      return { over: t('yr.hours' + M, { y: year, m: monthIn }), ...hours(p.secs), sub: t('yr.hoursSub', many('u.day', p.count)), note: sinceThen ? t('yr.since', { d: date(r.since) }) : t('yr.sinceOnly') };
     }
     case 'top': return { over: t('yr.top' + M), big: p.title, name: true, sub: t('yr.topSub', { h: hoursText(p.secs), ...many('u.day', p.count) }) };
     case 'month': {

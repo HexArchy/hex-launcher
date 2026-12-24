@@ -33,8 +33,8 @@ const SKEY = 'hexdemo.settings.v1';
 
 // the language before the interface has set it: names of the example collections, labels of the made-up disks
 const ru = () => {
-  const forced = (/[&#]lang=(en|ru)/.exec(location.hash) || [])[1] || read(SKEY).language;
-  return (forced === 'ru' || forced === 'en' ? forced : (navigator.languages && navigator.languages[0]) || navigator.language || 'en').startsWith('ru');
+  const forced = (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || read(SKEY).language;
+  return (forced && forced !== 'auto' ? forced : (navigator.languages && navigator.languages[0]) || navigator.language || 'en').startsWith('ru');
 };
 const isRu = (lang) => lang === 'russian' || lang === 'ru';
 

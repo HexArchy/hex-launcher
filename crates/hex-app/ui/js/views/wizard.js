@@ -15,11 +15,11 @@ import { createBring } from '../parts/wizbring.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { sourceName, plainError, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, byLauncherOrder, gamesCountText } from '../util.js';
-import { t, setLang, lang } from '../i18n.js';
+import { t, loadLang, lang } from '../i18n.js';
+import { LANGS } from '../langs.js';
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
-const LANG_OPTS = [['ru', 'Русский'], ['en', 'English']];   // endonyms, never translated
 const NS = 'http://www.w3.org/2000/svg';
 
 function svg(inner, view = '0 0 100 100', cls = '') {
@@ -91,9 +91,9 @@ export function mountWizard(root) {
       return {
         mark: true, title: t('wz.w.title'), text: t(mode === 'first' ? 'wz.w.short' : 'wz.w.text'),
         body: [h('div', { class: 'wz-sub' }, t('wz.w.lang')),
-          h('div', { class: 'wz-langs', role: 'radiogroup' }, LANG_OPTS.map(([k, name]) => h('button', {
-            class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang', 'data-k': 'lang-' + k,
-            onclick: () => { draft.language = k; setLang(k); render(false); },
+          h('div', { class: 'wz-langs', role: 'radiogroup' }, LANGS.map(({ id: k, name }, i) => h('button', {
+            class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang' + (i < 3 ? '' : 2), 'data-k': 'lang-' + k,
+            onclick: () => { draft.language = k; loadLang(k).then(() => { if (draft.language === k && state.overlay === 'wizard') render(false); }); },
           }, h('span', null, name), cur === k ? ico('check') : null)))],
         foot: [mode === 'first' ? null : btn(t('wz.skipAll'), { on: () => go('prepare'), cls: 'quiet', k: 'skipall' }), nextBtn()],
       };

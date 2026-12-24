@@ -43,7 +43,7 @@ Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` r
 
 ## Text and data
 
-- Every string in Russian and English in `ui/js/i18n.js`; `i18nGaps()` must be empty.
+- Every string in Russian and English in `ui/js/i18n.js` or `i18n<area>.js`; `i18nGaps()` must be empty. Other languages are translated from these ([languages.md](languages.md)): leave room, German is about a third longer.
 - Every backend command has an answer with realistic data in `ui/mock*.js`.
 - Nothing shipped by default needs an API key or a login. Anything that does (the Steam Web API key) is optional, off by default and typed by the user in Settings.
 - Public no-key endpoints only; cache on disk, rate limit, back off, work offline from the cache.

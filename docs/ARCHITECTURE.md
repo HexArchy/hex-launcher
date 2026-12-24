@@ -1,6 +1,6 @@
 # Hex Launcher architecture and contracts
 
-Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module.
+Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module, German, French, Spanish and Brazilian Portuguese in files of their own ([languages.md](languages.md)).
 This document holds the contracts between the crates, the backend and the UI. Build and test commands are in `AGENTS.md`.
 
 ## Workspace
@@ -234,7 +234,7 @@ When `window.__TAURI__` is absent it uses `ui/mock.js` (same commands and shapes
 ## Distribution backend (wizard, setup, installer) - contract
 
 Hex Launcher is installed by other people on their own computers. Nothing may depend on one machine: no fixed drive, user name or game id. A launcher that
-is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.js` (ru, en); the backend only returns data and English diagnostics.
+is absent only means fewer sources. The text of the interface lives in `ui/js/` (`i18n*.js`: ru, en; `lang/`: the others), what the native side says itself in `src/texts.rs` and `lang/`; else the backend only returns data and English diagnostics.
 
 ### Settings added (hex-core `Settings`, camelCase, every field optional on read)
 
@@ -557,7 +557,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 ## UI, wizard, i18n (current)
 
 - UI is plain ES modules in `crates/hex-app/ui`. `api.js` is the only Tauri touchpoint (falls back to `mock.js` in a plain browser).
-- All strings go through `js/i18n.js` (ru, en; `settings.language` = auto/ru/en, change reloads the page).
+- All strings go through `js/i18n.js` (`settings.language` = auto or a language of `js/langs.js`, change reloads the page). Other languages than ru and en are loaded when used: [languages.md](languages.md).
 - The background art pass starts only when `downloadArt && setupDone`.
 - First run (`!setupDone`) shows three steps of the setup wizard (`views/wizard.js`): welcome, launchers, preparing. The others wait behind one row of the menu ("Finish setup",
   `parts/places.js`, `setupOffer`). Settings > Setup runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
@@ -568,7 +568,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   screenshots, downloads, disk space, notifications), then the settings. A new screen gets a tile there and passes `settings` as the way back; Back lands on `nav-<id>`.
 - Settings (`views/settings.js`): rows are updated in place (switches animate, focus survives live progress).
 - `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
-- `i18n.js` has `i18nGaps()` (both languages must have the same keys) and `setSystemLang()` (system language from `get_environment`).
+- `i18n.js` has `i18nGaps()` (ru and en must have the same keys; `node tools/i18n.mjs` for the other languages) and `setSystemLang()` (system language from `get_environment`).
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size and position are restored otherwise.
 - Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage).
 - `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy it to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.

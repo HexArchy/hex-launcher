@@ -3,7 +3,7 @@
 // Navigation is row based: up/down between rows, left/right inside a row.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { t, lang, locale } from '../i18n.js';
+import { t, lang, steamLang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
@@ -20,7 +20,9 @@ import { storeTitle } from '../edits.js';
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
 
-export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
+export const storeLang = steamLang;
+/** An English text on a page in another language: Russian shows it by the letters, the others by the small words. */
+const isForeign = (s) => (lang() === 'ru' ? !/[Ѐ-ӿ]/.test(s) : lang() !== 'en' && (s.match(/\b(the|and|of|with|your|you|is)\b/gi) || []).length > Math.max(2, s.split(' ').length / 20));
 
 const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
@@ -122,7 +124,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const parts = [heading(t('det.about'))];
     if (short) parts.push(h('p', { class: 'pshort' }, short));
     // Steam answers l=russian in English for some games: say so instead of mixing languages silently
-    if (short && lang() === 'ru' && !/[Ѐ-ӿ]/.test(short + d.about.join(''))) parts.push(h('p', { class: 'pdim' }, t(d.source === 'wikipedia' ? 'det.enOnlyWiki' : d.source === 'epic' || d.source === 'gog' ? 'det.enOnlyStore' : 'det.enOnly')));
+    if (short && isForeign(short + ' ' + d.about.join(' '))) parts.push(h('p', { class: 'pdim' }, t(d.source === 'wikipedia' ? 'det.enOnlyWiki' : d.source === 'epic' || d.source === 'gog' ? 'det.enOnlyStore' : 'det.enOnly')));
     const rest = d.about.filter((p) => p !== short);
     const hasMore = rest.join('').length > 60;
     if (hasMore) {

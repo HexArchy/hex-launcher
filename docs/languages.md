@@ -1,0 +1,84 @@
+# Languages
+
+Hex speaks English, Russian, German, French, Spanish and Brazilian Portuguese. Settings, Language: "same as the system" first, then every
+language by its own name. The first start takes the language of the system; a system language Hex does not speak gives English.
+
+## Where the texts are
+
+| Texts | Russian and English | other languages |
+|---|---|---|
+| interface | `crates/hex-app/ui/js/i18n.js` and `i18n<area>.js` | `ui/js/lang/<id>.js`: `texts`, `mac`, `linux`, `macFix` |
+| phone page | `crates/hex-phone/web/texts.js` | `web/lang/<id>.js` |
+| tray, notifications, message boxes | `crates/hex-app/src/texts.rs` | `crates/hex-app/lang/<id>.txt` |
+| setup program | `crates/hex-setup/src/text.rs` | `crates/hex-setup/lang/<id>.txt` |
+| NSIS installer | `crates/hex-app/installer/{Russian,English}.nsh` | `installer/<Language>.nsh` |
+| macOS permission questions, Linux menu entry and store page | `macos/{ru,en}.lproj`, `linux/` | the same places |
+
+Whoever writes a feature writes Russian and English, as before, and nothing else. A text a language does not have yet is shown in English
+(with the English plural rule), so a feature never waits for a translation. `node tools/i18n.mjs` says what is open.
+
+Release notes ("In short") are written in Russian and English; the other languages show the English ones.
+
+## How it works
+
+* `ui/js/langs.js` is the list: id, own name, `Intl` locale, name in Steam's addresses, quotation marks. `crates/hex-core/src/lang.rs` is the
+  same list for Rust (`Lang::from_tag`, `from_langid`, `choose`); `hex-setup` compiles that file itself, it does not link `hex-core`.
+* `loadLang(setting)` in `i18n.js` imports `lang/<id>.js` only for the language in use. English and Russian cost nothing more than before.
+* `plural('u.game', n)` takes the forms from `Intl.PluralRules`. They stand in the order zero, one, two, few, many, other, only those the
+  language has, joined by `|`. The last one serves the forms that are not written.
+* Dates, numbers and money: `Intl` with `locale()`. For German, French and Spanish that is the country of the system when it speaks the language.
+* Wording per system: what `i18nmac.js` / `i18nlinux.js` say otherwise has a twin in `mac` / `linux` of the language file. If it is missing the
+  English one for that system is shown, never the Windows text. `macFix` turns "this PC" into "this Mac" in all other texts.
+* The keys `sheet.ru*` and `sp.ru*` are about the language whose support the store filters and shows: Russian in Russian and English, the
+  player's own in every newer language (`wanted_language` in `hex-shop`).
+* Names of games and facts from Steam, Epic, Riot, Wikipedia are asked for in the language of the interface.
+
+## The tool
+
+```
+node tools/i18n.mjs                       per language: how many texts, missing, changed English, faults (--strict for a script)
+node tools/i18n.mjs de                    each open text with its English, its Russian and the place in the code
+node tools/i18n.mjs de --export de.json   the same as a file; fill in "text" (--all: also the finished ones, for a review)
+node tools/i18n.mjs de --apply de.json    checks and writes them; a .txt with lines "area:key = text" works too
+node tools/i18n.mjs --accept de           the English changed, the translation still fits
+node tools/i18n.mjs --format              every file in the order of the English one, without texts that are gone
+```
+
+It refuses a text that lost a `{place}`, has the wrong number of forms, Cyrillic letters or spaces at its ends. `tools/i18n-seen.txt` remembers from
+which English a text was made, so a later change of the English shows up as open. On a merge conflict in it take either side and run `--format`.
+
+## Tone
+
+| | address | words |
+|---|---|---|
+| German | du | Bibliothek, Shop, Wunschliste, Trophäen, Controller, Erweiterung, Spielstände |
+| French | vous | bibliothèque, boutique, liste de souhaits, trophées, manette, extension, sauvegardes |
+| Spanish | tú | biblioteca, tienda, deseados, trofeos, mando, complemento, partidas guardadas |
+| Portuguese (Brazil) | você | biblioteca, loja, lista de desejos, troféus, controle, complemento, saves |
+
+Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
+`node tools/legible.mjs --langs=de`.
+
+## Adding a language
+
+1. `ui/js/langs.js`: one line. `crates/hex-core/src/lang.rs`: the variant in `ALL`, `code`, `steam`, `from_langid`, and its file in `lang_texts!`.
+   The compiler names the other places (`riotinfo.rs`, `gamelookup.rs`); `wanted_language` in `hex-shop` needs Steam's number of it.
+2. `tools/i18n.mjs`: its NSIS name in `NSIS`. Then `node tools/i18n.mjs --format` makes the empty files.
+3. `node tools/i18n.mjs <id> --export <id>.json`, translate, `--apply`. Write `macFix` by hand.
+4. `tauri.conf.json` (`languages`, `customLanguageFiles`), `crates/hex-phone/src/files.rs` and `MORE` in `web/texts.js`, `macos/<id>.lproj` with its line in
+   `tauri.macos.conf.json`, `linux/`, the Yes / No of `macos.rs`, the few words in `guard.js`.
+5. `parts/osk.js`: the letters of its keyboard. `hardware.rs` and `details.rs`: how Steam names memory, processor, graphics, storage in it.
+6. `npm test`, `node tools/legible.mjs --langs=<id> --contrast`, and look at the screens.
+
+What the next ones need beyond that:
+
+* **Polish, Ukrainian**: nothing but the texts and a keyboard row for ą ć ę ł ń ó ś ź ż, or і ї є ґ. Four plural forms (one, few, many, other). The fonts have
+  the letters. A Ukrainian or Belarusian system gets Russian today (`langOfTag`); that line goes when Ukrainian comes.
+* **Turkish**: `toUpperCase()` makes I from i; every place that changes case has to use `toLocaleUpperCase(locale())`, CSS `text-transform` follows
+  `<html lang>`. Keyboard with ı ğ ş ç ö ü.
+* **Japanese, Korean, Chinese**: Hex brings no font of its own. Windows has Yu Gothic UI, Malgun Gothic and Microsoft YaHei UI, macOS its own; a Linux without
+  Noto Sans CJK shows boxes, and bringing that font costs about 15 to 20 MB per language and weight range. The font of the system must be named before the
+  Latin one per language, because Chinese and Japanese draw the same character differently (`<html lang>` decides). Lines break between any two characters:
+  `word-break: keep-all` for Korean, `line-break: strict` for Japanese. Letters need more height and no weight under 400. The keyboard is the real work:
+  Korean puts syllables together from 33 letters (a small table), Japanese (kana to kanji) and Chinese (pinyin) need a dictionary, so there the
+  keyboard of the system is the way.

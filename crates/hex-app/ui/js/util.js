@@ -55,9 +55,9 @@ export function fmtLastPlayed(ts, now = Date.now() / 1000) {
 export function fmtSize(bytes) {
   if (bytes == null) return null;
   const gb = bytes / 1024 ** 3;
-  const dec = (v) => String(v).replace('.', locale() === 'ru-RU' ? ',' : '.');
+  const dec = (v, digits) => v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
   if (gb >= 100) return `${Math.round(gb)} ${t('size.gb')}`;
-  if (gb >= 1) return `${dec(gb.toFixed(gb < 10 ? 1 : 0))} ${t('size.gb')}`;
+  if (gb >= 1) return `${dec(gb, gb < 10 ? 1 : 0)} ${t('size.gb')}`;
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t('size.mb')}`;
 }
 
