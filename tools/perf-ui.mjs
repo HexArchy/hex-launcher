@@ -1,6 +1,7 @@
 // The cost of the UI in numbers, in a headless Edge: the start, and moving around in a very large library.
 //
 //   node tools/perf-ui.mjs start [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=7] [--cpu=4]
+//   node tools/perf-ui.mjs screens [the same]      the ways from Home: Store, Settings, one move, a library that changed
 //   node tools/perf-ui.mjs load  [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=3] [--cpu=1] [--minutes=0]
 //
 // The page runs as in the app (`window.__TAURI__` is there, so no mock is part of the start); the answers were recorded from the
@@ -17,7 +18,7 @@ const [mode = 'start', ...rest] = process.argv.slice(2);
 const opt = Object.fromEntries(rest.map((a) => { const [k, v = '1'] = a.replace(/^--/, '').split(/=(.*)/s); return [k, v]; }));
 const uis = [['new', path.resolve(opt.ui || path.join(here, '../crates/hex-app/ui'))]];
 if (opt.base) uis.unshift(['base', path.resolve(opt.base)]);
-const games = +(opt.games || 3000), runs = +(opt.runs || (mode === 'start' ? 7 : 3)), cpu = +(opt.cpu || (mode === 'start' ? 4 : 1));
+const games = +(opt.games || 3000), runs = +(opt.runs || (mode === 'load' ? 3 : 7)), cpu = +(opt.cpu || (mode === 'load' ? 1 : 4));
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const at = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
 
@@ -135,6 +136,33 @@ const opened = (act, sel) => page.js(`new Promise((ok) => { const t = performanc
 const go = (patch) => page.js(`__s().then((m) => m.set(${JSON.stringify(patch)}))`);
 const heap = async () => { await page.send('HeapProfiler.collectGarbage'); await page.sleep(200); await page.send('HeapProfiler.collectGarbage'); const m = await metrics(); return { nodes: m.Nodes, listeners: m.JSEventListeners, heap: m.JSHeapUsedSize / 1048576, intervals: await page.js('__p.intervals.size') }; };
 
+/** The first and the second way to a screen, one move, and the library sent again. Dropped = frames of 60 Hz missing from the recording. */
+async function screens(answers) {
+  const rows = uis.map(() => []);
+  for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u, r = {};
+    await open(v, answers[v], cpu);
+    await page.js(HOOK); await page.sleep(12000);   // the idle work after the start is over, slowed CPU included
+    const idle = await heap();
+    const way = async (name, act) => {
+      const m0 = await metrics(), t = await frames(async () => { await act(); await page.sleep(1300); }), m1 = await metrics();
+      r[name + ', dropped'] = t.reduce((n, x) => n + Math.max(0, Math.round(x / 16.67) - 1), 0); r[name + ', longest ms'] = Math.max(...t);
+      r[name + ', work ms'] = (m1.TaskDuration - m0.TaskDuration) * 1000;
+    };
+    await way('one move', () => page.key('ArrowRight', 0));
+    for (const n of ['1st', '2nd']) {
+      await way('Store ' + n, () => go({ screen: 'store' })); await go({ screen: 'home' }); await page.sleep(1200);
+      await way('Settings ' + n, () => go({ overlay: 'settings' })); await go({ overlay: null }); await page.sleep(1200);
+    }
+    await page.js(`(async () => { window.__lib = await window.__TAURI__.core.invoke('get_library'); })()`);
+    await way('library sent again', () => page.js(`__s().then((m) => m.setLibrary(window.__lib))`));
+    r['nodes at rest'] = idle.nodes; r['listeners at rest'] = idle.listeners; r['heap at rest, MB'] = idle.heap;
+    rows[v].push(r);
+  }
+  console.log(`screens, ${games} games, CPU / ${cpu}, median of ${runs} (min-max)\n`);
+  table(rows);
+}
+
 async function load(answers) {
   const rows = uis.map(() => []);
   for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
@@ -147,7 +175,6 @@ async function load(answers) {
     put('Home right', await frames(() => hold('ArrowRight', 60)));
     const m1 = await metrics();
     r['Home right, script ms'] = (m1.ScriptDuration - m0.ScriptDuration) * 1000; r['Home right, style ms'] = (m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000;
-    put('Home rows', await frames(async () => { await hold('ArrowDown', 8); await hold('ArrowUp', 8); }));
     r['library opens, ms'] = await opened(`(await __s()).set({ screen: 'library' })`, '#library.active .grid .tile, #library.active .card, #library.active [data-id]');
     await page.sleep(700); await page.key('ArrowDown', 300);
     const m2 = await metrics();
@@ -200,7 +227,7 @@ try {
     answers.push(rec);
   }
   errors.length = 0;
-  await (mode === 'load' ? load : start)(answers);
+  await ({ load, screens }[mode] || start)(answers);
   if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
 } finally { page?.close(); srv.close(); }
 setTimeout(() => process.exit(code), 2500);
