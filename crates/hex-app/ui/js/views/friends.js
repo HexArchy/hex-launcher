@@ -3,7 +3,7 @@
 // Refreshes on open and every 2.5 minutes while open.
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
-import { state, set, subscribe, takeOverlayAt } from '../state.js';
+import { state, set, settingsFrom, subscribe, takeOverlayAt } from '../state.js';
 import { t, midSentence, locale } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
@@ -240,13 +240,13 @@ export function mountFriends(root) {
   }
 
   // ---- menus
-  function openSettings() { set({ overlay: 'settings', settingsPage: 'friends' }); }
+  const openSettings = () => settingsFrom('friends');
 
   function moreMenu() {
     openMenu(more, [
       { label: t('fr.refresh'), run: () => load(true) },
       { label: t('fr.open.settings'), run: openSettings },
-      { label: t('fr.open.accounts'), run: () => set({ overlay: 'settings', settingsPage: 'accounts' }) },
+      { label: t('fr.open.accounts'), run: () => settingsFrom('accounts') },
     ], { title: t('fr.title') });
   }
 

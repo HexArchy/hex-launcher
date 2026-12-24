@@ -2,7 +2,7 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { unitPx } from '../scale.js';
-import { state, set, feature, isChild } from '../state.js';
+import { state, settingsFrom, set, feature, isChild } from '../state.js';
 import { clockText } from '../util.js';
 import { t } from '../i18n.js';
 import { openFriends } from '../friends.js';
@@ -25,7 +25,7 @@ export function mountTopbar(root) {
   const clock = h('button', { class: 'clock', type: 'button', title: t('couch.title'), onclick: () => openCouch() }, clockText());
   const fsBtn = h('button', { class: 'round-btn', type: 'button', onclick: () => toggleFullscreen() }, ico('fullscreen'));
   const fr = h('button', { class: 'round-btn friends-btn', type: 'button', hidden: true, onclick: () => openFriends() }, ico('friends'), h('b', { class: 'cnt', hidden: true }));
-  const bell = h('button', { class: 'round-btn bell', type: 'button', hidden: true, onclick: () => set({ settingsPage: 'notifications', overlay: 'settings' }) }, ico('bell'), h('i', { class: 'dot', 'aria-hidden': 'true' }));
+  const bell = h('button', { class: 'round-btn bell', type: 'button', hidden: true, onclick: () => settingsFrom('notifications') }, ico('bell'), h('i', { class: 'dot', 'aria-hidden': 'true' }));
   const dlBar = h('i');
   const dlLine = h('span', { class: 'dl-line', 'aria-hidden': 'true' }, dlBar);
   const dl = h('button', { class: 'round-btn dl-btn', type: 'button', hidden: true, onclick: () => openDownloads() }, ico('download'), dlLine, h('span', { class: 'dot', hidden: true }));
