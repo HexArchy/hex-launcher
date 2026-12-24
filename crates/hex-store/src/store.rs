@@ -1122,7 +1122,10 @@ impl Store {
     pub fn apply_scan(&mut self, reports: Vec<ScanReport>) -> Result<(), StoreError> {
         self.rev += 1;
         let mut fresh: Vec<String> = Vec::new();
+        // most scans find what the last one found: then there is nothing to write
+        let mut changed = false;
         for r in reports {
+            changed |= !self.lib.launchers.contains(&(r.source, r.info.clone()));
             let client = self.lib.launchers.iter().position(|(s, _)| *s == r.source).map(|i| self.lib.launchers.remove(i).1);
             let found = r.info.installed;
             self.lib.launchers.push((r.source, r.info));
@@ -1132,28 +1135,38 @@ impl Store {
                     self.errors.remove(&r.source);
                     let prefix = format!("{}:", r.source.as_str());
                     let rules = self.lib.scan_rules.insert(r.source.as_str().into(), SCAN_RULES);
+                    changed |= rules != Some(SCAN_RULES);
                     if rules != Some(SCAN_RULES) || !self.lib.scanned.keys().any(|id| id.starts_with(&prefix)) {
                         fresh.push(prefix.clone());
                     }
                     let away = if r.source == Source::Emulators { self.on_missing_drives(&prefix) } else { Vec::new() };
-                    self.lib.scanned.retain(|id, _| !id.starts_with(&prefix));
-                    for mut g in away {
-                        g.installed = false;
-                        self.lib.scanned.insert(g.id(), g);
-                    }
-                    for g in games {
-                        self.lib.scanned.insert(g.id(), g);
-                    }
+                    let mut before = BTreeMap::new();
+                    self.lib.scanned.retain(|id, g| {
+                        let keep = !id.starts_with(&prefix);
+                        if !keep {
+                            before.insert(id.clone(), g.clone());
+                        }
+                        keep
+                    });
+                    let mut now: BTreeMap<String, ScannedGame> = away.into_iter().map(|g| (g.id(), ScannedGame { installed: false, ..g })).collect();
+                    now.extend(games.into_iter().map(|g| (g.id(), g)));
+                    changed |= now != before;
+                    self.lib.scanned.append(&mut now);
                 }
                 Err(e) => {
                     self.errors.insert(r.source, e.to_string());
-                    self.look_for_drives(r.source);
+                    changed |= self.look_for_drives(r.source);
                 }
             }
         }
         self.drop_second_reports();
+        let seen = self.lib.first_seen.len();
         self.note_seen(&fresh);
-        self.save_library()
+        // the file is written for the first scan too, however little it found
+        if changed || self.lib.first_seen.len() != seen || self.is_dirty() || !self.paths.library().is_file() {
+            return self.save_library();
+        }
+        Ok(())
     }
 
     /// Emulated games whose file or emulator lies on a drive that is not connected now: they are not gone, only out of reach.
@@ -2869,6 +2882,31 @@ mod tests {
         assert!(st.art_cache_files().is_empty() && st.art("steam:1").is_none() && st.art_failed_at("1:hero").is_none());
         let again = Store::open(Paths::new(&d)).unwrap();
         assert!(again.art("steam:1").is_none(), "persisted");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_scan_that_finds_nothing_new_writes_nothing() {
+        let d = tmp("samescan");
+        let file = Paths::new(&d).library();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let game = |title: &str| ScannedGame::new(Source::Steam, "1", title, true);
+        let scan = |games: Vec<ScannedGame>| vec![report(Source::Steam, Ok(games)), report(Source::Gog, Ok(vec![]))];
+        st.apply_scan(scan(vec![game("A")])).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        st.apply_scan(scan(vec![game("A")])).unwrap();
+        assert!(file.is_file(), "a missing file is written again");
+        std::fs::write(&file, "untouched").unwrap();
+        let untouched = || std::fs::read_to_string(&file).unwrap() == "untouched";
+        st.apply_scan(scan(vec![game("A")])).unwrap();
+        assert!(untouched(), "the same games");
+        st.apply_scan(vec![report(Source::Steam, Err(hex_core::SourceError::Other("away".into())))]).unwrap();
+        assert!(untouched(), "a launcher that failed keeps its games");
+        for games in [vec![game("B")], vec![], vec![game("B")]] {
+            std::fs::write(&file, "untouched").unwrap();
+            st.apply_scan(scan(games)).unwrap();
+            assert!(!untouched(), "another title, a game gone, a game back");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

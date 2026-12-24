@@ -93,21 +93,25 @@ impl Store {
         settle(source, &old, games, no_client, &is_away, now_unix())
     }
 
-    /// The source could not be read: its games stay as they are, only their drives are looked at.
-    pub(super) fn look_for_drives(&mut self, source: Source) {
+    /// The source could not be read: its games stay as they are, only their drives are looked at. Says whether anything changed.
+    pub(super) fn look_for_drives(&mut self, source: Source) -> bool {
+        let mut changed = false;
         if source == Source::Emulators {
-            return;
+            return changed;
         }
         let ids: Vec<String> = self.games_of(source).filter(|g| g.installed || g.away.is_some()).map(ScannedGame::id).collect();
         for id in ids {
             let Some(g) = self.lib.scanned.get_mut(&id) else { continue };
-            (g.away, g.installed) = if g.install_dir.as_deref().is_some_and(is_away) {
+            let state = if g.install_dir.as_deref().is_some_and(is_away) {
                 let (t, installed) = since(g.away, now_unix());
                 (Some(t), installed)
             } else {
                 (None, true)
             };
+            changed |= state != (g.away, g.installed);
+            (g.away, g.installed) = state;
         }
+        changed
     }
 
     /// A publisher's client also lists the copies bought on Steam or Epic. Their adapters see that in the game's folder; with the drive
