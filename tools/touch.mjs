@@ -225,7 +225,7 @@ try {
   ok('First start: a swipe from the edge goes one step back', (await place()).includes('wizard') && await step() !== w0, await step());
 
   // Hex in the Steam library
-  await open('settings/window&steam', 1500);
+  await open('settings/links&steam', 1500);
   const entry = () => b.js(`document.querySelector('#settings [data-key=steamentry]')?.getAttribute('aria-checked') ?? document.querySelector('#settings [data-key=steamentry] .sw')?.className`);
   await b.js(`document.querySelector('#settings [data-key=steamentry]')?.scrollIntoView({ block: 'center' })`); await b.sleep(400);
   p = await at('#settings [data-key=steamentry]');

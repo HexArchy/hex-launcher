@@ -480,7 +480,7 @@ and reports a `Session{start, secs}` to the sink, which records it and emits `li
 ### Games started elsewhere (`hex_store::outside`, `hex-app/src/outside.rs`)
 
 A game started from Steam, a shortcut or another launcher while Hex runs or waits in the tray is counted like one started here: history, the year, the copy of its saves, "Now playing", a child's time.
-The switch is `Settings.noticeOutside` (Settings, Data; on by default: without it the numbers Hex shows are wrong without a word, and it reads nothing Hex does not read anyway). A child's profile always notices.
+The switch is `Settings.noticeOutside` (Settings, Launchers and library; on by default: without it the numbers Hex shows are wrong without a word, and it reads nothing Hex does not read anyway). A child's profile always notices.
 
 * **Reading.** The same process list as above, nothing else. Only names and paths inside the install folder of a known, installed game matter; the rest is forgotten at once, written nowhere and not logged.
 * **Doubt means no.** Not matched: helpers, launchers, anti-cheat, updaters and crash reporters (the rules of the launch service), a folder that two games share, a folder that is a drive, a system or a launcher folder, emulators, the instances of other launchers, own games that start a general program or need arguments.

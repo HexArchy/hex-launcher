@@ -40,13 +40,13 @@ export function mountPage(root) {
   const colHltb = col(t('info.hltb'), v.hltb);
   colHltb.hidden = true;
   const colSize = col(t('info.size'), v.size), colFrom = col(t('info.launcher'), v.launcher);
-  const ownName = h('b'), ownNote = h('em', { hidden: true });
-  const colOwner = h('div', { class: 'k own', hidden: true }, h('span', null, t('info.account')), ownName, ownNote);
+  const ownNote = h('em', { class: 'kn', hidden: true });   // the account stands with its launcher
+  colFrom.append(ownNote);
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
   const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
     h('div', { class: 'cols' },
       colTime, colLast, colSize, colHltb,
-      colFrom, colOwner));
+      colFrom));
   // one compact trophy line: cup, "23/50 · 46%" and a thin bar; hidden when the account has no trophies for the game
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
@@ -203,15 +203,15 @@ export function mountPage(root) {
   // who owns an installed Steam game; only with two or more Steam accounts on this PC
   let ownFor = null;
   function fillOwner(g) {
-    if (ownFor !== g.id) colOwner.hidden = true;
+    const plain = () => { v.launcher.textContent = originName(g); ownNote.hidden = true; };
+    if (ownFor !== g.id) plain();
     ownFor = g.id;
-    if (g.source !== 'steam' || !g.installed || isChild()) { colOwner.hidden = true; return; }
+    if (g.source !== 'steam' || !g.installed || isChild()) { plain(); return; }
     (steamList().length ? Promise.resolve() : loadSteamAccounts()).then(() => (steamList().length > 1 ? ownerOf(g.id) : null)).then((o) => {
       if (ownFor !== g.id) return;
       const acc = o ? steamList().find((a) => a.steamId === o.steamId) : null;
-      colOwner.hidden = !acc;
-      if (!acc) return;
-      ownName.replaceChildren(...(acc.avatar ? [ownAvatar(acc.avatar)] : []), acc.name);
+      if (!acc) { plain(); return; }
+      v.launcher.replaceChildren(originName(g) + ' · ', ...(acc.avatar ? [ownAvatar(acc.avatar)] : []), acc.name);
       // where Steam cannot be restarted there is no question either (steamPlayGate)
       const asks = !acc.active && canSwitchSteam();
       ownNote.textContent = asks ? t('sw.ownerAway') : '';
@@ -242,7 +242,6 @@ export function mountPage(root) {
     fillUpdated(g);
     fillSize(g);
     colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');
-    v.launcher.textContent = originName(g);
     colSize.hidden = !!g.system && g.sizeBytes == null;   // the files belong to the emulator's own folders
     note.fill(g);
     fillTro(g);

@@ -1,7 +1,7 @@
 // Strings of games started elsewhere (src/outside.rs) and of correcting a session (js/parts/sessionfix.js); i18n.js adds them to its two dictionaries.
 export const ru = {
   'set.d.outside': 'Замечать игры, запущенные не из Hex',
-  'set.d.outsideHint': 'Пока Hex открыт или в трее, считает и их время: из Steam, с ярлыка, из другого лаунчера. Узнаёт только игры вашей библиотеки, о других программах ничего не запоминает',
+  'set.d.outsideHint': 'Считает и их время, пока Hex открыт или в трее. Другие программы не запоминает',
   'sf.short': 'Сократить', 'sf.shortTo': 'Сколько вы играли на самом деле?', 'sf.out': 'Убрать сеанс', 'sf.whole': 'Вернуть настоящую длину: {d}', 'sf.was': 'На самом деле {d}',
   'sf.open': 'Страница игры', 'sf.shortened': '«{t}»: теперь {d}', 'sf.gone': '«{t}»: сеанс убран', 'sf.back': '«{t}»: сеанс снова {d}', 'sf.fail': 'Не удалось исправить сеанс',
   'sf.removed': 'Убранные сеансы', 'sf.removedAsk': 'Какой сеанс вернуть?', 'sf.pin': 'Исправить время может только взрослый', 'sf.more': 'Исправить сеанс',
@@ -11,7 +11,7 @@ export const ru = {
 };
 export const en = {
   'set.d.outside': 'Notice games started outside Hex',
-  'set.d.outsideHint': 'While Hex is open or in the tray, their time counts too: from Steam, a shortcut, another launcher. It only knows the games of your library and keeps nothing about other programs',
+  'set.d.outsideHint': 'Counts their time too while Hex is open or in the tray. Remembers no other programs',
   'sf.short': 'Shorten', 'sf.shortTo': 'How long did you really play?', 'sf.out': 'Remove session', 'sf.whole': 'Back to its real length: {d}', 'sf.was': 'It was {d}',
   'sf.open': 'Game page', 'sf.shortened': '"{t}": {d} now', 'sf.gone': '"{t}": session removed', 'sf.back': '"{t}": the session is {d} again', 'sf.fail': 'Could not correct the session',
   'sf.removed': 'Removed sessions', 'sf.removedAsk': 'Which session to bring back?', 'sf.pin': 'Only a grown-up can correct the time', 'sf.more': 'Correct session',

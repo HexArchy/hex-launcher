@@ -262,7 +262,7 @@ read again (`drives-changed`); while a game is in front or Hex is hidden, that w
 stand between Hex and what it needs: `/proc` of other programs, `hidraw`, Steam and Heroic as programs to start.
 The AppImage also updates itself. Not possible to say from here: whether its bundled libraries get along with the graphics driver of SteamOS (step 2 below).
 
-**Into Steam**, in Desktop Mode: Settings > Window > "Hex in your Steam library" adds Hex with its cover, wide picture, background, logo and icon (docs/ARCHITECTURE.md, "Hex in
+**Into Steam**, in Desktop Mode: Settings > Connections and add-ons > "Hex in your Steam library" adds Hex with its cover, wide picture, background, logo and icon (docs/ARCHITECTURE.md, "Hex in
 the Steam library"). In Game Mode the row is not there: Steam reads its list only when it starts, and there it runs the session. A Steam from Flatpak or Snap cannot start
 programs outside of it, so the row is missing there too. By hand: Steam > Games > "Add a Non-Steam Game to My Library" > Browse.
 
