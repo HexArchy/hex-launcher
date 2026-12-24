@@ -2935,7 +2935,7 @@ export const texts = {
   'sync.e.failed': 'Die Synchronisierung hat nicht geklappt',
   'lf.good': 'Geeignet für',
   'lf.good.pad': 'Controller',
-  'lf.good.sofa': 'Gemeinsam an einem Bildschirm',
+  'lf.good.sofa': 'An einem Bildschirm',
   'lf.good.online': 'Gemeinsam online',
   'lf.good.lang': 'Meine Sprache',
   'lf.goodUnknown': 'Spiele, bei denen das noch unbekannt ist: {n}. Sie werden nicht angezeigt',
