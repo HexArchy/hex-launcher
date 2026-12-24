@@ -224,10 +224,15 @@ export const api = {
   familyParent: (pin) => call('family_parent', { pin }),
   familyParentEnd: () => call('family_parent_end'),
   familyChildNew: (name) => call('family_child_new', { name }),
-  familyChildSet: (profile, games, minutes, until) => call('family_child_set', { profile, games, minutes: minutes || null, until: until || null }),
+  // rules: { games, minutes, until, freeMinutes, freeUntil (null: as on other days, 0: no limit), freeDays (bit 0 is Monday) }
+  familyChildSet: (profile, rules) => call('family_child_set', { profile, rules }),
   familyChildEnd: (profile) => call('family_child_end', { profile }),
   familyMore: (minutes, profile, pin) => call('family_more', { minutes, profile: profile || null, pin: pin || null }),
   displayInfo: (id) => call('display_info', { id }),
+  // a child's question (src/family/ask.rs); true: it waits on a parent's phone and `family-answer` { a } tells the end
+  familyAsk: (game, lang) => call('family_ask', { game: game || null, lang }),
+  familyAskEnd: () => call('family_ask_end'),
+  familyAllow: (game, pin) => call('family_allow', { game, pin }),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   displayTry: (screen, mode) => call('display_try', { screen, mode }),
   displayTryEnd: (keep) => call('display_try_end', { keep }),
@@ -361,11 +366,12 @@ export const api = {
   mcpAudit: (limit) => call('mcp_audit', { limit: limit || 50 }),
   mcpAuditClear: () => call('mcp_audit_clear'),
   mcpAnswer: (id, decision) => call('mcp_answer', { id, decision }),
-  // Hex on the phone (Settings > Phone, js/phone.js): { enabled, active, net: off|on|public|none|busy, knowsPublic, networkSettings, addresses, code: { code, left }|null, devices: [{ id, name, seen, here }], full }
+  // Hex on the phone (Settings > Phone, js/phone.js): { enabled, active, net: off|on|public|none|busy, knowsPublic, networkSettings, addresses, code: { code, left }|null, devices: [{ id, name, seen, here, answers }], full }
   phoneStatus: () => call('phone_status'),
   phoneSetEnabled: (enabled) => call('phone_set_enabled', { enabled: !!enabled }),
   phoneCode: (show) => call('phone_code', { show: !!show }),
   phoneRemove: (id) => call('phone_remove', { id }),
+  phoneAnswers: (id, on) => call('phone_answers', { id, on: !!on }),
   phoneReport: (report, lang) => call('phone_report', { report, lang }),
   phoneNetworkSettings: () => call('phone_network_settings'),
   getExtrasSettings: () => call('get_extras_settings'),

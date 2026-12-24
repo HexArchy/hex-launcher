@@ -2,7 +2,7 @@
 import { api, onNotesChanged, onBigScreen, onLibrarySave, onBackendEvent } from './ipc.js';
 import { isStageOpen } from './parts/stage.js';
 import { closeMenu } from './parts/menu.js';
-import { state, set, screenFromOverlay, gameById } from './state.js';
+import { state, set, screenFromOverlay, gameById, isChild } from './state.js';
 import { toast } from './parts/toast.js';
 import { openStorePage } from './shop.js';
 import { fmtLastPlayed } from './util.js';
@@ -60,7 +60,8 @@ export function bindBigScreen() {
 /** The start came from a game's own entry in Moonlight on another screen (hex-app/src/stream/host.rs). */
 function playAsked(id) {
   const g = gameById(id);
-  if (!g || state.overlay === 'wizard') return;
+  if (state.overlay === 'wizard') return;
+  if (!g) { if (isChild()) import('./family.js').then((m) => m.refused('family:game', () => playAsked(id), id)); return; }   // a shortcut to a game a parent has not allowed
   set({ focusId: g.id, lastGameId: g.id });
   setTimeout(() => import('./actions.js').then((m) => m.play(g.id)), 600);   // Home is in place, so the launch screen has something to grow from
 }

@@ -49,6 +49,10 @@ pub const LOCKED: &[&str] = &[
 /// What a child profile may do besides [`LOCKED`].
 pub const CHILD: &[(&str, Arg)] = &[
     ("family_more", Arg::Free),
+    // the question to a parent, and its answer with the PIN: they name a game that is not allowed
+    ("family_ask", Arg::Free),
+    ("family_ask_end", Arg::Free),
+    ("family_allow", Arg::Free),
     ("family_lock", Arg::Free),
     ("get_library", Arg::Free),
     ("refresh", Arg::Free),
@@ -301,6 +305,8 @@ mod tests {
         "phone_set_enabled",
         "phone_code",
         "phone_remove",
+        // who may answer a child is not for the child to say
+        "phone_answers",
         "phone_report",
         "phone_network_settings",
         "mcp_get",

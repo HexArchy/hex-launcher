@@ -19,6 +19,7 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 .center { position: relative; min-height: 100vh; min-height: 100dvh; display: grid; align-content: center; padding: calc(24px + var(--t)) var(--r) calc(24px + var(--b)) var(--l); }
 .center > * { display: grid; gap: 18px; width: 100%; max-width: 420px; margin: auto; }
 #wait p { text-align: center; }
+#childAnswers { display: grid; gap: 12px; margin-top: 12px; }
 .main { min-height: 56px; border-radius: 28px; background: #fff; color: #000; font-weight: 600; padding: 0 28px; width: 100%; }
 .main:active { opacity: .8; }
 .plain { min-height: 56px; border-radius: 28px; background: rgba(255, 255, 255, .12); width: 100%; padding: 0 28px; }

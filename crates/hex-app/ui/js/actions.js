@@ -187,7 +187,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     if (e && e.said) { toast(e.said, 6000); return; }
-    if (fam && fam.refused(e, again)) return;
+    if (fam && fam.refused(e, again, g.id)) return;
     if (from) { toast(t('sm.e.failed', { pc: from }), 6000); return; }
     launchHelp(id, true, e, copy);
   }
