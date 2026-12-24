@@ -81,6 +81,7 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 * The Store's catalogue appends tiles, it does not draw anew. An arrow press looks for what it can scroll without the insides of tiles (`CARDS` in `js/nav.js`); a new kind of tile is added there.
 * Titles are compared with one `Intl.Collator`; `localeCompare` with options sets one up per call (5000 titles: 330 instead of 8 ms).
 * The browser's focus for screen readers follows a held arrow ten times a second, not every frame.
+* A game page asks each command once per opening. The page of the store is asked for 0.3 s after the first screen opens (`prefetchDetails`); a kept answer up to 30 days old is shown at once, and `details-updated` follows only if it reads differently. Rows that arrive never move the focus ring.
 
 ### Questions to the backend
 
@@ -97,6 +98,8 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 * The page subscribes to events after its first `get_library` and then says so (`library_heard`); if a library was sent in between and differs from the one the page has, it is sent once more.
 * One scan shares one reading of the list of installed programs (`reg::UninstallList`).
 * `cover-checks.json` is a cache of the Steam stand-in verdicts; deleting it costs one full check.
+* `library.json`: the text is made under the store lock, the disk is waited for without it (`Store::save_later`, `flush_later`, `PendingSave`). Writers take turns, and a sequence number keeps an older state from coming last. Sessions, sync, restore and exit write under the lock. Lock held: 3.65 -> 0.34 ms with 400 games, 16.9 -> 11.9 ms with 6000 (`bench_core`).
+* The launch screen reads one list of programs per 250 ms for the game, its pre-launcher and the questions of the store, and none while the window of the game is shown. By the code 11 -> 4.5 lists a second while covering and 1.5 -> 0.5 while playing, 3.3 ms each with 327 processes. The play time has its own list every 2 s.
 
 ## Numbers
 
