@@ -11,6 +11,7 @@ use crate::cache::{hash_key, Cached, TTL_PRICE};
 use crate::net::enc;
 use crate::offers::{country, expected_currency, steam_cc};
 use crate::types::{CatalogQuery, CatalogSort, DeckFilter, RuLang, Tag};
+use hex_core::Lang;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -38,8 +39,16 @@ pub const TAG_FREE_TO_PLAY: u32 = 113;
 /// Category "Full controller support" (18 = partial).
 pub const CAT_FULL_CONTROLLER: u32 = 28;
 pub const CAT_PARTIAL_CONTROLLER: u32 = 18;
-/// Steam `elanguage` of Russian.
-pub const LANG_RUSSIAN: i64 = 8;
+/// The language whose support is filtered and shown (Steam `elanguage`): that of the interface, Russian in Russian and in English.
+pub fn wanted_language(lang: &str) -> i64 {
+    match Lang::from_tag(lang) {
+        Some(Lang::De) => 1,
+        Some(Lang::Fr) => 2,
+        Some(Lang::Es) => 5,
+        Some(Lang::PtBr) => 22,
+        _ => 8,
+    }
+}
 /// Adult tags the catalogue never shows (Sexual Content, Hentai, NSFW, Nudity).
 pub const HIDDEN_TAGS: [u32; 4] = [12095, 9130, 24904, 6650];
 /// Content descriptors dropped as well: 3 = adult-only sexual content, 4 = frequent nudity.
@@ -76,6 +85,7 @@ pub struct RawGame {
     pub release_text: Option<String>,
     pub release_by: Option<String>,
     pub coming_soon: bool,
+    /// Support of [`wanted_language`], Russian unless the interface speaks one of the newer languages.
     pub ru_interface: bool,
     pub ru_voice: bool,
     pub ru_subs: bool,
@@ -130,7 +140,7 @@ fn ids(v: Option<&Value>) -> Vec<u32> {
 }
 
 /// One `store_items[]` element (Query and GetItems share the shape). `None` without an id or a name.
-pub fn parse_game(i: &Value, currency: &str, idx: u32) -> Option<RawGame> {
+pub fn parse_game(i: &Value, currency: &str, idx: u32, wanted: i64) -> Option<RawGame> {
     let id = u32::try_from(num(i.get("appid").or_else(|| i.get("id"))?)?).ok()?;
     let name = i.get("name")?.as_str()?.trim().to_string();
     if name.is_empty() {
@@ -148,7 +158,7 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32) -> Option<RawGame> {
     let coming_soon =
         i.get("is_coming_soon").and_then(Value::as_bool).unwrap_or(false) || i.pointer("/release/is_coming_soon").and_then(Value::as_bool).unwrap_or(false);
     let langs = i.get("supported_languages").and_then(Value::as_array).cloned().unwrap_or_default();
-    let ru = langs.iter().find(|l| l.get("elanguage").and_then(num) == Some(LANG_RUSSIAN));
+    let ru = langs.iter().find(|l| l.get("elanguage").and_then(num) == Some(wanted));
     let flag = |l: Option<&Value>, k: &str| l.and_then(|l| l.get(k)).and_then(Value::as_bool).unwrap_or(false);
     let controllers = ids(i.pointer("/categories/controller_categoryids"));
     Some(RawGame {
@@ -201,13 +211,13 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32) -> Option<RawGame> {
 }
 
 /// A Query / GetItems answer: the games, the number of raw entries read, the service's total.
-pub fn parse_items(bytes: &[u8], currency: &str, base: u32) -> Option<(Vec<RawGame>, u32, u64)> {
+pub fn parse_items(bytes: &[u8], currency: &str, base: u32, wanted: i64) -> Option<(Vec<RawGame>, u32, u64)> {
     let v: Value = serde_json::from_slice(bytes).ok()?;
     let r = v.get("response")?;
     let items = r.get("store_items").and_then(Value::as_array).cloned().unwrap_or_default();
     let raw_count = r.get("ids").and_then(Value::as_array).map(Vec::len).unwrap_or(items.len()) as u32;
     let total = r.pointer("/metadata/total_matching_records").and_then(num).unwrap_or(0).max(0) as u64;
-    let games = items.iter().enumerate().filter_map(|(n, i)| parse_game(i, currency, base + n as u32)).collect();
+    let games = items.iter().enumerate().filter_map(|(n, i)| parse_game(i, currency, base + n as u32, wanted)).collect();
     Some((games, raw_count, total))
 }
 
@@ -255,11 +265,7 @@ pub fn passes(g: &RawGame, q: &CatalogQuery, currency: &str, hidden: &dyn Fn(&Ra
 // -- Query --
 
 pub fn lang_name(lang: &str) -> &'static str {
-    if lang.eq_ignore_ascii_case("en") {
-        "english"
-    } else {
-        "russian"
-    }
+    Lang::from_tag(lang).unwrap_or(Lang::Ru).steam()
 }
 
 pub fn currency_of(region: &str) -> &'static str {
@@ -314,7 +320,7 @@ fn batch(ctx: &Ctx, q: &CatalogQuery, region: &str, start: u32, network: bool) -
         return c;
     }
     let url = format!("https://api.steampowered.com/IStoreQueryService/Query/v1/?input_json={}", enc(&input));
-    match ctx.http.get(&url).ok().and_then(|b| parse_items(&b, currency_of(region), start)) {
+    match ctx.http.get(&url).ok().and_then(|b| parse_items(&b, currency_of(region), start, wanted_language(&q.lang))) {
         Some((games, raw_count, total)) => {
             let b = Batch { games, raw_count, total };
             ctx.cache.put(&key, &b, ctx.now);
@@ -518,7 +524,7 @@ pub fn game_info(ctx: &Ctx, appid: u32, region: &str, lang: &str, network: bool)
     }
     let ask = |region: &str| {
         let bytes = ctx.http.get(&items_url(&[appid], region, lang, false)).ok()?;
-        parse_items(&bytes, currency_of(region), 0)?.0.into_iter().find(|g| g.id == appid)
+        parse_items(&bytes, currency_of(region), 0, wanted_language(lang))?.0.into_iter().find(|g| g.id == appid)
     };
     let Some(mut g) = ask(region) else { return c };
     // not sold in this country: Steam sends only the name, the facts are the same everywhere
@@ -551,7 +557,9 @@ pub fn games_by_id(ctx: &Ctx, wanted: &[u32], region: &str, lang: &str, network:
     }
     if network && !need.is_empty() {
         need.truncate(40);
-        if let Some((games, _, _)) = ctx.http.get(&items_url(&need, region, lang, true)).ok().and_then(|b| parse_items(&b, currency_of(region), 0)) {
+        if let Some((games, _, _)) =
+            ctx.http.get(&items_url(&need, region, lang, true)).ok().and_then(|b| parse_items(&b, currency_of(region), 0, wanted_language(lang)))
+        {
             for g in games {
                 ctx.cache.put(&format!("rel/{cc}/{}/{}", lang_name(lang), g.id), &g, ctx.now);
                 ctx.cache.prune("rel", 600);
@@ -700,7 +708,8 @@ pub fn rank_makers(game: Option<&RawGame>, mut found: Vec<RawGame>) -> Vec<RawGa
     found.into_iter().filter(|g| seen.insert(series_name(&g.name))).take(12).collect()
 }
 
-/// Names of Steam's interface languages (ids as in `elanguage`; only the well known ones).
+/// Names of Steam's interface languages (ids as in `elanguage`; only the well known ones), Russian or English: for other languages the
+/// page translates them itself (`langs.js`).
 pub fn language_name(id: u16, lang: &str) -> Option<&'static str> {
     const NAMES: [(&str, &str); 23] = [
         ("English", "Английский"),
@@ -728,7 +737,7 @@ pub fn language_name(id: u16, lang: &str) -> Option<&'static str> {
         ("Portuguese (Brazil)", "Португальский (Бразилия)"),
     ];
     let (en, ru) = NAMES.get(usize::from(id))?;
-    Some(if lang.eq_ignore_ascii_case("en") { en } else { ru })
+    Some(if lang.eq_ignore_ascii_case("ru") { ru } else { en })
 }
 
 #[cfg(test)]
@@ -794,7 +803,7 @@ mod tests {
 
     #[test]
     fn query_items_parse_with_prices_scores_languages_and_deck() {
-        let (games, raw, total) = parse_items(&fx("steam_query.json"), "RUB", 100).unwrap();
+        let (games, raw, total) = parse_items(&fx("steam_query.json"), "RUB", 100, 8).unwrap();
         assert_eq!((raw, total), (6, 6));
         // the unnamed entry is dropped, the others keep their raw position
         assert_eq!(games.len(), 5);
@@ -812,12 +821,12 @@ mod tests {
         let soon = games.iter().find(|g| g.id == 3665180).unwrap();
         assert!(soon.coming_soon && soon.score.is_none());
         assert_eq!(soon.demos, vec![3730120]);
-        assert!(parse_items(b"nope", "RUB", 0).is_none());
+        assert!(parse_items(b"nope", "RUB", 0, 8).is_none());
     }
 
     #[test]
     fn filters_apply_to_what_the_service_cannot_do() {
-        let (games, _, _) = parse_items(&fx("steam_query.json"), "RUB", 0).unwrap();
+        let (games, _, _) = parse_items(&fx("steam_query.json"), "RUB", 0, 8).unwrap();
         let by = |id| games.iter().find(|g| g.id == id).unwrap();
         let q = |f: &dyn Fn(&mut CatalogQuery)| {
             let mut q = CatalogQuery::default();
@@ -927,9 +936,9 @@ mod tests {
     #[test]
     fn addon_keeps_its_base_game() {
         let i = json!({"appid": 3655690, "name": "ELDEN RING Tarnished Pack", "related_items": {"parent_appid": 1245620}});
-        let g = parse_game(&i, "RUB", 0).unwrap();
+        let g = parse_game(&i, "RUB", 0, 8).unwrap();
         assert_eq!((g.parent_appid, g.art.is_empty()), (Some(1245620), true));
-        assert_eq!(parse_game(&json!({"appid": 5, "name": "X"}), "RUB", 0).unwrap().parent_appid, None);
+        assert_eq!(parse_game(&json!({"appid": 5, "name": "X"}), "RUB", 0, 8).unwrap().parent_appid, None);
     }
 
     #[test]

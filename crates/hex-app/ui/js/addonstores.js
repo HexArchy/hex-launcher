@@ -6,7 +6,7 @@
 import { api } from './ipc.js';
 import { state, set, gameById } from './state.js';
 import { lang, t } from './i18n.js';
-import { fmtSize } from './util.js';
+import { fmtSize, percent } from './util.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
 import { invoke, loc, addonById, hasPerm, assetUrl, follow, speaker, whyNot, refreshContent, note } from './addons.js';
@@ -185,7 +185,7 @@ function confirmUninstall(g) {
 
 /** "Downloading · 42% · 12 MB/s" for a download. */
 export function downloadText(d) {
-  const pct = d.bytesTotal && d.bytesDone != null ? Math.floor((d.bytesDone / d.bytesTotal) * 100) + '%' : '';
+  const pct = d.bytesTotal && d.bytesDone != null ? percent(Math.floor((d.bytesDone / d.bytesTotal) * 100)) : '';
   return [t('addon.store.s.' + d.state), OVER.includes(d.state) ? '' : pct, d.speedBps ? t('addon.store.speed', { s: fmtSize(d.speedBps) }) : ''].filter(Boolean).join(' · ');
 }
 

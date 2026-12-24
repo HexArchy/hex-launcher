@@ -1,12 +1,12 @@
 // "Will it run here?" (shop_hardware): the judgement as one sentence, and the published requirements it was made from.
 import { h } from '../dom.js';
 import { onMac } from '../state.js';
-import { t, lang } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 
 const TIER = { platinum: 'good', gold: 'good', silver: 'mixed', bronze: 'mixed', borked: 'bad' };
 // "12.05" is macOS 12.5, "10.15" is 10.15
 const macVersion = (v) => { const minor = Math.round((v % 1) * 100); return Math.floor(v) + (minor ? '.' + minor : ''); };
-const gb = (n) => new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: n < 10 ? 1 : 0 }).format(n);
+const gb = (n) => new Intl.NumberFormat(locale(), { maximumFractionDigits: n < 10 ? 1 : 0 }).format(n);
 
 export const fitTitle = () => t(onMac() ? 'fit.titleMac' : 'fit.title');
 

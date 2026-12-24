@@ -40,7 +40,7 @@ pub fn activate(dir: &std::path::Path) {
 
 fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     let b = base();
-    set_phase(if ru() { "Скачивание…" } else { "Downloading…" });
+    set_phase(word(T::wv_get));
     std::fs::create_dir_all(&b).map_err(|e| e.to_string())?;
     let cab = b.join("runtime.cab.part");
     let mut last = 0u64;
@@ -59,7 +59,7 @@ fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
         return Err(format!("WebView2 file check failed (sha256 {sum})"));
     }
     log("WebView2 download verified, unpacking");
-    set_phase(if ru() { "Распаковка (около минуты)…" } else { "Unpacking (about a minute)…" });
+    set_phase(word(T::wv_unpack));
     TOTAL.store(0, Ordering::SeqCst);
     let out = std::process::Command::new(hex_store::sysdir::sys32("expand.exe"))
         .arg(&cab)
@@ -133,6 +133,7 @@ pub fn latin_profile_dir(dev: bool) -> Option<PathBuf> {
 
 // ---- download with a native progress window (the web window cannot be shown yet) ----
 
+use crate::texts::{self, t, T};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -144,8 +145,8 @@ static FINISHED: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 static PHASE: Mutex<String> = Mutex::new(String::new());
 
-fn ru() -> bool {
-    crate::setup::system_language() == "ru"
+fn word(key: T) -> &'static str {
+    t(texts::system(), key)
 }
 
 fn set_phase(s: &str) {
@@ -162,15 +163,13 @@ fn may_install() -> Result<(), String> {
 /// Downloads the Fixed Version runtime with a progress window.
 pub fn install_with_progress() -> Result<PathBuf, String> {
     may_install()?;
-    with_progress(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" }, || {
-        install_inner(&|s| crate::diag::step(s))
-    })
+    with_progress(word(T::wv_download), || install_inner(&|s| crate::diag::step(s)))
 }
 
 /// Installs or repairs the system (Evergreen) WebView2 Runtime with Microsoft's bootstrapper, with a progress window.
 pub fn repair_with_progress() -> Result<(), String> {
     may_install()?;
-    with_progress(if ru() { "Установка WebView2 от Microsoft" } else { "Installing WebView2 from Microsoft" }, repair_inner)
+    with_progress(word(T::wv_install), repair_inner)
 }
 
 static TITLE: Mutex<String> = Mutex::new(String::new());
@@ -184,7 +183,7 @@ fn with_progress<T: Send + 'static>(title: &str, job: impl FnOnce() -> Result<T,
     TOTAL.store(0, Ordering::SeqCst);
     FINISHED.store(false, Ordering::SeqCst);
     CANCEL.store(false, Ordering::SeqCst);
-    set_phase(if ru() { "Подключение к серверу Microsoft…" } else { "Connecting to Microsoft's server…" });
+    set_phase(word(texts::T::wv_connect));
     let worker = std::thread::spawn(move || {
         let r = job();
         FINISHED.store(true, Ordering::SeqCst);
@@ -215,7 +214,7 @@ fn show_progress_dialog() {
             let pct = (got * 100).checked_div(total).map_or(0, |v| v.min(100));
             SendMessageW(hwnd, TDM_SET_PROGRESS_BAR_POS as u32, pct as usize, 0);
             let phase = PHASE.lock().map(|p| p.clone()).unwrap_or_default();
-            let text = if total > 0 && got < total { format!("{phase}\n{} / {} {}", got >> 20, total >> 20, if ru() { "МБ" } else { "MB" }) } else { phase };
+            let text = if total > 0 && got < total { format!("{phase}\n{} / {} {}", got >> 20, total >> 20, word(T::megabyte)) } else { phase };
             let w: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
             SendMessageW(hwnd, TDM_SET_ELEMENT_TEXT as u32, TDE_CONTENT as usize, w.as_ptr() as isize);
         }
@@ -280,7 +279,7 @@ pub fn system_version() -> Option<String> {
 fn repair_inner() -> Result<(), String> {
     let b = base();
     std::fs::create_dir_all(&b).map_err(|e| e.to_string())?;
-    set_phase(if ru() { "Скачивание установщика…" } else { "Downloading the installer…" });
+    set_phase(word(T::wv_get_setup));
     let exe = b.join("MicrosoftEdgeWebview2Setup.exe");
     let _ = std::fs::remove_file(&exe);
     HttpDownloader.download(BOOTSTRAPPER_URL, &exe, 20 * 1024 * 1024, &mut |got, total| {
@@ -307,7 +306,7 @@ fn repair_inner() -> Result<(), String> {
         return Err(format!("WebView2 installer signature check failed: {sig}"));
     }
     crate::diag::step("WebView2 bootstrapper downloaded and signed by Microsoft, installing");
-    set_phase(if ru() { "Установка (1–3 минуты)…" } else { "Installing (1–3 minutes)…" });
+    set_phase(word(T::wv_run));
     let mut child = std::process::Command::new(&exe).args(["/silent", "/install"]).spawn().map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
     let status = loop {

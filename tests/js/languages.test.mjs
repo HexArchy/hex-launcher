@@ -1,0 +1,54 @@
+// Languages beside Russian and English: choice, plural forms, what a missing text does, wording per system, and the state of the files.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const ROOT = new URL('../../', import.meta.url), UI = new URL('crates/hex-app/ui/js/', ROOT);
+globalThis.document ||= { documentElement: {} };
+const i18n = await import(new URL('i18n.js', UI)), { LANGS, langOfTag } = await import(new URL('langs.js', UI)), tool = await import(new URL('tools/i18n.mjs', ROOT));
+
+test('the system language, also a neighbour of one Hex speaks', () => {
+  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'ja', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'ru', 'en', null, null, null]);
+  i18n.setSystemLang('ja');
+  assert.ok(LANGS.some((l) => l.id === i18n.resolveLang('auto')));
+  i18n.setSystemLang('fr');
+  assert.equal(i18n.resolveLang('auto'), 'fr');
+  assert.equal(i18n.resolveLang('de'), 'de');
+});
+
+test('plural forms follow the language', async () => {
+  const words = async (l) => { await i18n.loadLang(l); return [0, 1, 2, 5, 21, 1e6].map((n) => i18n.plural('u.game', n)).join(' '); };
+  assert.equal(await words('ru'), 'игр игра игры игр игра игр');
+  assert.equal(await words('en'), 'games game games games games games');
+  assert.equal(await words('de'), 'Spiele Spiel Spiele Spiele Spiele Spiele');
+  assert.equal(await words('fr'), 'jeu jeu jeux jeux jeux jeux', 'nought is singular in French');
+  assert.equal(await words('pt-BR'), 'jogo jogo jogos jogos jogos jogos');
+});
+
+test('a text a language lacks is English, with English plural rules; a missing key shows itself', async () => {
+  const { en } = i18n.i18nTables();
+  en['test.only'] = 'thing|things'; en['test.hello'] = 'Hello {n}';
+  await i18n.loadLang('fr');
+  assert.equal(i18n.plural('test.only', 0), 'things');
+  assert.equal(i18n.t('test.hello', { n: 'A' }), 'Hello A');
+  assert.equal(i18n.t('test.nowhere'), 'test.nowhere');
+  delete en['test.only']; delete en['test.hello'];
+});
+
+test('every language file is sound', async () => {
+  const src = await tool.originals();
+  for (const id of tool.IDS) {
+    const r = await tool.check(id, src);
+    assert.deepEqual(r.faults, [], id);
+    assert.ok(r.count > 2900 && r.missing.length < 200, `${id}: ${r.missing.length} missing; node tools/i18n.mjs ${id}`);
+  }
+});
+
+test('on a Mac no text says "this PC"', async () => {
+  const mac = await import(new URL('i18nmac.js', UI)), src = await tool.originals();
+  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i]]) {
+    const own = await tool.language(id), dict = { ...own.ui, ...own.mac };
+    mac.fixKeys(dict, own.macFix);
+    for (const [k, v] of Object.entries(dict)) assert.ok(!wrong.test(v), `${id} ${k}: ${v}`);
+    assert.ok(Object.keys(src.mac.en).every((k) => own.mac[k]), id);
+  }
+});

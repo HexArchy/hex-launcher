@@ -108,7 +108,7 @@ pub fn open(app: &AppHandle, roots: Vec<PathBuf>, lang: &str) -> bool {
         p.poke();
         return true;
     }
-    let lang = if lang == "ru" { "ru" } else { "en" };
+    let lang = hex_core::Lang::from_tag(lang).unwrap_or_default().code();
     let found = roots.iter().find_map(|root| {
         let cfg = read_cfg(root);
         if !cfg.enabled || cfg.place.is_empty() || !root.join(DEVICES_FILE).exists() {

@@ -175,10 +175,7 @@ pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
 /// `ru` when the locale says Russian, else `en` (LC_ALL > LC_MESSAGES > LANG > LANGUAGE).
 pub(crate) fn language_from_env(get: impl Fn(&str) -> Option<String>) -> &'static str {
     let v = ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"].iter().find_map(|k| get(k).filter(|v| !v.is_empty() && v != "C" && v != "POSIX"));
-    match v {
-        Some(v) if v.to_ascii_lowercase().starts_with("ru") => "ru",
-        _ => "en",
-    }
+    v.and_then(|v| hex_core::Lang::from_tag(&v)).unwrap_or_default().code()
 }
 
 #[cfg(test)]
