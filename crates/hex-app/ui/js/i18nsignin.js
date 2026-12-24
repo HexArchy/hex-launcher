@@ -22,10 +22,10 @@ export const ru = {
   'sg.e.clock': 'Часы на компьютерах расходятся больше чем на день. Проверьте дату', 'sg.e.gone': 'На этот запрос уже ответили, или его отменили. Начните перенос заново', 'sg.e.newer': 'На другом компьютере более новый Hex. Обновите лаунчер здесь',
   'sg.e.nothing': 'Здесь нет входов, которые можно перенести', 'sg.e.network': 'Магазин не ответил. Ничего не отправлено, попробуйте позже', 'sg.e.inHex': 'Это папка самого Hex. Выберите другую', 'sg.e.otherProfile': 'Эту папку использует другой профиль. Выберите другую', 'sg.e.failed': 'Не получилось. Попробуйте ещё раз',
   'wz.b.title': 'Ваш Hex уже есть на {name}', 'wz.b.text': 'Его библиотека лежит в вашей папке {folder}. Перенести её сюда?',
-  'wz.b.lib': 'Библиотека', 'wz.b.libHint': 'Избранное, статусы, коллекции и время в играх станут общими', 'wz.b.sign': 'Входы в магазины', 'wz.b.signHint': 'Покажу код для другого компьютера. Пароли не переносятся',
+  'wz.b.lib': 'Библиотека и настройки', 'wz.b.libHint': 'Избранное, коллекции, время в играх, желаемое и главный экран станут общими', 'wz.b.sign': 'Входы в магазины', 'wz.b.signHint': 'Покажу код для другого компьютера. Пароли не переносятся',
   'wz.b.go': 'Перенести', 'wz.b.no': 'Не сейчас', 'wz.b.busy': 'Переношу...', 'wz.b.codeTitle': 'Введите этот код на {name}',
   'wz.b.codeText': 'Там откройте Hex: Настройки, Аккаунты, Перенос входов. Включите перенос и ответьте на запрос. Ждать не обязательно: код действует три дня и есть в настройках.',
-  'wz.b.doneTitle': 'Готово', 'wz.b.doneText': 'Библиотека теперь общая.', 'wz.b.todo': 'В остальные магазины нужно войти вручную: Настройки, Аккаунты.',
+  'wz.b.doneTitle': 'Готово', 'wz.b.doneText': 'Теперь здесь всё как там, и так и останется.', 'wz.b.todo': 'В остальные магазины нужно войти вручную: Настройки, Аккаунты.',
 };
 export const en = {
   'set.cat.signins': 'Sign-in transfer', 'sg.rowHint': 'Sign in to your stores on a second computer without the extra steps', 'sg.on': 'On', 'sg.off': 'Off', 'sg.asksN': 'Waiting for you',
@@ -50,8 +50,8 @@ export const en = {
   'sg.e.clock': 'The clocks of the computers are more than a day apart. Check the date', 'sg.e.gone': 'This request was answered already or taken back. Start the transfer again', 'sg.e.newer': 'The other computer has a newer Hex. Update the launcher here',
   'sg.e.nothing': 'There are no sign-ins here to transfer', 'sg.e.network': 'A store did not answer. Nothing was sent, try again later', 'sg.e.inHex': 'This is a folder of Hex itself. Choose another one', 'sg.e.otherProfile': 'Another profile uses this folder. Choose another one', 'sg.e.failed': 'That did not work. Try again',
   'wz.b.title': 'Your Hex is already on {name}', 'wz.b.text': 'Its library is in your folder {folder}. Bring it here?',
-  'wz.b.lib': 'Library', 'wz.b.libHint': 'Favourites, statuses, collections and play time become shared', 'wz.b.sign': 'Store sign-ins', 'wz.b.signHint': 'Shows a code for the other computer. Passwords are not moved',
+  'wz.b.lib': 'Library and settings', 'wz.b.libHint': 'Favourites, collections, play time, wishlist and Home become shared', 'wz.b.sign': 'Store sign-ins', 'wz.b.signHint': 'Shows a code for the other computer. Passwords are not moved',
   'wz.b.go': 'Bring over', 'wz.b.no': 'Not now', 'wz.b.busy': 'Bringing it over...', 'wz.b.codeTitle': 'Type this code on {name}',
   'wz.b.codeText': 'Open Hex there: Settings, Accounts, Sign-in transfer. Turn it on and answer the request. No need to wait: the code is valid for three days and stays in the settings.',
-  'wz.b.doneTitle': 'Done', 'wz.b.doneText': 'The library is shared now.', 'wz.b.todo': 'Sign in to the other stores by hand: Settings, Accounts.',
+  'wz.b.doneTitle': 'Done', 'wz.b.doneText': 'It is all here now, and stays the same on both.', 'wz.b.todo': 'Sign in to the other stores by hand: Settings, Accounts.',
 };

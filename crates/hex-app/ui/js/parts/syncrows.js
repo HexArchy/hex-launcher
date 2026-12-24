@@ -5,8 +5,9 @@ import { folderName, pickCloud } from './cloudpick.js';
 import { lostRows } from './lost.js';
 import { toast } from './toast.js';
 import { dateText } from './backuprows.js';
+import { fmtLastPlayed } from '../util.js';
 
-const ERRORS = ['noFolder', 'noWrite', 'safety', 'inHex', 'otherProfile', 'failed'];
+const ERRORS = ['noFolder', 'noWrite', 'safety', 'full', 'inHex', 'otherProfile', 'failed'];
 const errorText = (e) => { const k = String((e && e.message) || e); return t('sync.e.' + (ERRORS.includes(k) ? k : 'failed')); };
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
@@ -41,7 +42,16 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
   const chooseMenu = (key) => pickCloud({ at: rl.el(key), offers: offers(), folder: s.folder, title: t('sync.pick'), choose });
   const flip = () => (s.enabled ? act(() => api.syncEnable(false)) : s.folder ? act(() => api.syncEnable(true)) : chooseMenu('on'));
 
-  const stateText = () => (busy || (s.running && !lost) ? t('set.d.working') : s.lastOk ? t('sync.last', { d: dateText(s.lastOk) }) : '');
+  /** One line for the whole state: what is, since when, and the one thing that helps when something is wrong. */
+  function stateRow() {
+    const again = () => act(() => api.syncNow());
+    const row = (label, desc, run = again) => ({ key: 'now', kind: 'action', label, desc, value: s.lastOk ? fmtLastPlayed(s.lastOk) : '', run });
+    if (busy || (s.running && !lost)) return { ...row(t('sync.st.run'), ''), value: '' };
+    if (s.error) return ['noFolder', 'inHex', 'otherProfile'].includes(s.error) ? row(errorText(s.error), t('sync.act.folder'), () => chooseMenu('now')) : row(errorText(s.error), t('sync.act.again'));
+    if (s.newer) return row(t('sync.st.new'), t('sync.act.new'), () => show('about'));
+    if (s.away || s.waiting) return row(t('sync.st.wait'), t('sync.act.wait'));
+    return row(t(s.lastOk ? 'sync.st.ok' : 'sync.st.soon'), t('sync.act.now'));
+  }
 
   return {
     load,
@@ -53,14 +63,11 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
         { key: 'intro', kind: 'info', label: t('sync.intro') },
         ...bad,
         { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t('sync.switchHint'), on: s.enabled, run: flip },
+        ...(s.enabled ? [stateRow()] : []),
       ];
       if (!s.folder && adviceText()) rows.push({ key: 'advice', kind: 'info', quiet: true, label: adviceText() });
       if (s.folder) rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sync.folder'), desc: folderName(offers(), s.folder), run: () => chooseMenu('folder') });
       if (s.enabled) {
-        rows.push({ key: 'now', kind: 'action', label: t('sync.now'), desc: s.error ? errorText(s.error) : t('sync.nowHint'), value: stateText(), run: () => act(() => api.syncNow()) });
-        if (s.away) rows.push({ key: 'away', kind: 'info', quiet: true, label: t('sync.away', { n: s.away }) });
-        if (s.waiting) rows.push({ key: 'waiting', kind: 'info', quiet: true, label: t('sync.waiting', { n: s.waiting }) });
-        if (s.newer) rows.push({ key: 'newer', kind: 'info', quiet: true, label: t('sync.newer') });
         if (s.devices.length) {
           rows.push({ key: 'h-pcs', kind: 'head', label: t('sync.pcs') });
           s.devices.forEach((d, i) => rows.push({ key: 'pc-' + i, kind: 'status', label: d.label || 'PC', desc: d.here ? t('sync.here') : t('sync.seen', { d: dateText(d.at) }) }));

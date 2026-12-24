@@ -1,5 +1,5 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
-import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
+import { api, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo } from './state.js';
@@ -274,6 +274,7 @@ export async function removeComponent(id) {
 
 export function bindBackendEvents() {
   onLibraryChanged((p) => { setLibrary(p); loadHexItch(); });
+  onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
   bindStage();
   onPrepareProgress((p) => set({ prepare: p }));
   onAccountChanged((a) => putAccount(a));
