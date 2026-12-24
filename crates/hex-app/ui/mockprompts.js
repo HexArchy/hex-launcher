@@ -1,5 +1,5 @@
 // Mock of the stores' own questions (crates/hex-app/src/prompts) and of the itch.io licence. Design-time flags:
-// &prompt=<kind>[:<source>[:<game id>]] a question is open (kinds: see i18nprompts.js), &refused its window cannot be raised, &died the client closes 2 s later,
+// &prompt=<kind>[:<source>[:<game id>]] a question is open (kinds: see "prompts" in js/i18n.js), &refused its window cannot be raised, &died the client closes 2 s later,
 // &licence itch.io games have a licence that was not accepted yet (#library/installed ... &licence, or &play=itch:1001).
 const H = typeof location === 'undefined' ? '' : decodeURIComponent(location.hash);
 

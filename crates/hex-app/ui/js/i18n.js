@@ -1,47 +1,1549 @@
-// The only place with user-visible strings. t('key', {n: 3}) -> text in the current language. Features write Russian and English, here or in
-// i18n<area>.js; the other languages are in lang/ and loaded when used (langs.js), a text they lack is shown in English.
+// The only place with user-visible strings. t('key', {n: 3}) -> text in the current language. Features write Russian and English in the block
+// of their area below; the other languages are in lang/ and loaded when used (langs.js), a text they lack is shown in English.
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
-import * as media from './i18nmedia.js';
-import * as prompts from './i18nprompts.js';
-import * as update from './i18nupdate.js';
-import * as mods from './i18nmods.js';
-import * as gamescreen from './i18ngamescreen.js';
-import * as addons from './i18naddons.js';
-import * as signin from './i18nsignin.js';
-import * as places from './i18nplaces.js';
-import * as patchnotes from './i18npatchnotes.js';
-import * as social from './i18nsocial.js';
-import * as edits from './i18nedit.js';
-import * as mac from './i18nmac.js';
-import * as linux from './i18nlinux.js';
-import * as access from './i18naccess.js';
-import * as family from './i18nfamily.js';
-import * as ambient from './i18nambient.js';
-import * as stores from './i18nstores.js';
-import * as stream from './i18nstream.js';
-import * as emulators from './i18nemulators.js';
-import * as controller from './i18ncontroller.js';
-import * as cloudpad from './i18ncloudpad.js';
-import * as phone from './i18nphone.js';
-import * as year from './i18nyear.js';
+// ==== media
+export const media = (() => {
+// Strings of the screenshots and clips gallery; i18n.js adds them to its two dictionaries.
+const ru = {
+  'md.title': 'Скриншоты и клипы',
+  'md.count': 'Всего: {n}', 'md.scanning': 'Ищу новые...', 'md.first': 'Ищу скриншоты и клипы...', 'md.truncated': 'показаны первые 50 000',
+  'md.byMonth': 'По месяцам', 'md.byGame': 'По играм', 'md.other': 'Другое',
+  'md.empty': 'Пока ничего нет', 'md.emptyHint': 'Сделайте снимок в игре кнопками Steam, Xbox Game Bar или видеокарты: он появится здесь сам', 'md.emptyGame': 'В этой игре снимков пока нет', 'md.all': 'Показать все', 'md.allN': 'Все: {n}',
+  'md.fail': 'Не удалось открыть галерею', 'md.rescan': 'Обновить',
+  'md.useBg': 'Сделать фоном игры', 'md.pick': 'Выберите фон', 'md.reveal': 'Показать в папке', 'md.copy': 'Скопировать',
+  'md.copied': 'Скопировано', 'md.copyFail': 'Не удалось скопировать', 'md.revealFail': 'Не удалось открыть папку', 'md.bgSet': 'Фон игры изменён',
+  'md.broken': 'Этот файл не открывается', 'md.brokenVideo': 'Это видео здесь не воспроизводится. Его можно открыть из папки', 'md.prev': 'Предыдущий', 'md.next': 'Следующий', 'md.seek': 'Перемотка',
+  'md.brokenHdr': 'Это снимок HDR. Здесь его не показать, но можно открыть из папки',
+  'md.favs': 'Избранное', 'md.fav': 'В избранное', 'md.unfav': 'Убрать из избранного',
+  'md.delete': 'Удалить', 'md.deleteAsk': 'Убрать этот файл в корзину?', 'md.deleteAskMac': 'Убрать этот файл в корзину?', 'md.deleteDo': 'В корзину', 'md.deleted': 'Файл в корзине', 'md.deleteFail': 'Не удалось убрать файл в корзину. Он остался на месте',
+  'md.trim': 'Обрезать', 'md.piece': 'обрезан', 'tr.title': 'Обрезать клип', 'tr.length': 'Новый клип: {n}', 'tr.start': 'Начало', 'tr.end': 'Конец', 'tr.save': 'Сохранить как новый клип', 'tr.saving': 'Сохраняю...', 'tr.saved': 'Новый клип сохранён. Прежний остался как был',
+  'tr.full': 'На диске не хватает места', 'tr.folder': 'В папку этого клипа нельзя записывать', 'tr.fail': 'Не удалось сохранить клип', 'tr.h.move': 'Сдвинуть', 'tr.h.ends': 'Начало и конец', 'tr.h.play': 'Посмотреть', 'tr.h.stop': 'Стоп',
+  'md.toPhone': 'На телефон', 'md.sent': 'Отправлено на {name}', 'md.send.big': 'Файл слишком большой для телефона: снимок до 8 МБ, клип до 200 МБ', 'md.send.kind': 'Телефон не откроет файл такого вида', 'md.send.recording': 'Записи Steam на телефон не отправить. Сначала сохраните её в Steam как MP4', 'md.send.away': 'Телефон отключился. Откройте на нём страницу Hex', 'md.send.other': 'Не удалось отправить на телефон',
+  'md.new': '{n} {w}', 'md.newW': 'новый снимок|новых снимка|новых снимков',
+  'hint.month': 'Месяц', 'hint.zoom': 'Масштаб', 'hint.playPause': 'Пауза', 'hint.flip': 'Листать',
+};
+const en = {
+  'md.title': 'Screenshots and clips',
+  'md.count': 'Total: {n}', 'md.scanning': 'Looking for new ones...', 'md.first': 'Looking for screenshots and clips...', 'md.truncated': 'the first 50,000 are shown',
+  'md.byMonth': 'By month', 'md.byGame': 'By game', 'md.other': 'Other',
+  'md.empty': 'Nothing here yet', 'md.emptyHint': 'Take a screenshot in a game with the keys of Steam, Xbox Game Bar or your graphics card. It shows up here by itself', 'md.emptyGame': 'No captures of this game yet', 'md.all': 'Show all', 'md.allN': 'All: {n}',
+  'md.fail': 'Could not open the gallery', 'md.rescan': 'Refresh',
+  'md.useBg': 'Use as game background', 'md.pick': 'Choose a background', 'md.reveal': 'Show in folder', 'md.copy': 'Copy',
+  'md.copied': 'Copied', 'md.copyFail': 'Could not copy', 'md.revealFail': 'Could not open the folder', 'md.bgSet': 'Game background changed',
+  'md.broken': 'This file cannot be shown', 'md.brokenVideo': 'This video cannot be played here. You can open it from its folder', 'md.prev': 'Previous', 'md.next': 'Next', 'md.seek': 'Seek',
+  'md.brokenHdr': 'This is an HDR screenshot. It cannot be shown here, but you can open it from its folder',
+  'md.favs': 'Favourites', 'md.fav': 'Add to favourites', 'md.unfav': 'Remove from favourites',
+  'md.delete': 'Delete', 'md.deleteAsk': 'Move this file to the recycle bin?', 'md.deleteAskMac': 'Move this file to the Trash?', 'md.deleteDo': 'Move', 'md.deleted': 'The file is in the bin', 'md.deleteFail': 'The file could not be moved to the bin. It is still where it was',
+  'md.trim': 'Trim', 'md.piece': 'trimmed', 'tr.title': 'Trim the clip', 'tr.length': 'New clip: {n}', 'tr.start': 'Start', 'tr.end': 'End', 'tr.save': 'Save as a new clip', 'tr.saving': 'Saving...', 'tr.saved': 'The new clip is saved. The old one stays as it was',
+  'tr.full': 'There is not enough space on the disk', 'tr.folder': 'The folder of this clip cannot be written to', 'tr.fail': 'The clip could not be saved', 'tr.h.move': 'Move', 'tr.h.ends': 'Start and end', 'tr.h.play': 'Play', 'tr.h.stop': 'Stop',
+  'md.toPhone': 'To the phone', 'md.sent': 'Sent to {name}', 'md.send.big': 'Too big for the phone: a picture may have 8 MB, a clip 200 MB', 'md.send.kind': 'The phone cannot open a file of this kind', 'md.send.recording': 'Steam recordings cannot be sent. Save it as an MP4 in Steam first', 'md.send.away': 'The phone is no longer connected. Open the Hex page on it', 'md.send.other': 'Could not send it to the phone',
+  'md.new': '{n} {w}', 'md.newW': 'new picture|new pictures',
+  'hint.month': 'Month', 'hint.zoom': 'Zoom', 'hint.playPause': 'Pause', 'hint.flip': 'Browse',
+};
+return { ru, en };
+})();
+
+// ==== prompts
+export const prompts = (() => {
+// Strings of the stores' own questions (js/prompts.js, js/parts/prompt.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'pr.k.agreement': '{app} просит принять соглашение', 'pr.k.install': '{app} спрашивает, как установить игру', 'pr.k.uninstall': '{app} просит подтвердить удаление',
+  'pr.k.signIn': '{app} просит войти в аккаунт', 'pr.k.cloud': '{app} спрашивает о сохранениях в облаке', 'pr.k.launchChoice': '{app} спрашивает, что запустить',
+  'pr.k.arguments': 'Подтвердите запуск в окне {app}', 'pr.k.installer': 'Открылся установщик от {app}', 'pr.k.admin': 'Система просит разрешения администратора',
+  'pr.k.window': '{app} ждёт вашего ответа', 'pr.k.silent': '{app} пока ничего не показывает',
+  'pr.h.window': 'Ответьте в этом окне. Потом Hex вернётся сам.', 'pr.h.agreement': 'Прочитайте и решите в этом окне. Потом Hex вернётся сам.',
+  'pr.h.signIn': 'Войдите в этом окне. Пароль и код видит только {app}.', 'pr.h.admin': 'Решаете только вы. Если окна разрешения не видно, оно мигает среди открытых программ.',
+  'pr.h.silent': 'Откройте {app} и проверьте, не нужно ли что-то выбрать.',
+  'pr.pad': 'Для этого окна нужны мышь или клавиатура: геймпад в нём не работает.',
+  'pr.show': 'Показать окно', 'pr.open': 'Открыть {app}', 'pr.stop': 'Не ждать', 'pr.play': 'Нужен ваш ответ',
+  'pr.refused': 'Не получилось поднять окно {app}. Переключитесь на него сами', 'pr.died': '{app} закрылся, не дождавшись ответа', 'pr.top': 'Загрузки: магазин ждёт вашего ответа',
+  'dl.wait.yourAnswer': 'Нужен ваш ответ в {app}',
+  'pr.lic.title': 'Лицензия: {t}', 'pr.lic.hint': 'Автор игры просит принять эти условия перед запуском.', 'pr.lic.yes': 'Принимаю', 'pr.lic.no': 'Не принимаю',
+  'pr.lic.asking': 'Открываю лицензию...', 'pr.lic.fail': 'Не удалось показать лицензию, игра не запущена', 'hint.read': 'Читать', 'pr.lic.declined': 'Без согласия с лицензией игра не запустится',
+};
+const en = {
+  'pr.k.agreement': '{app} is asking you to accept an agreement', 'pr.k.install': '{app} is asking how to install the game', 'pr.k.uninstall': '{app} is asking you to confirm the removal',
+  'pr.k.signIn': '{app} is asking you to sign in', 'pr.k.cloud': '{app} has a question about your cloud saves', 'pr.k.launchChoice': '{app} is asking what to start',
+  'pr.k.arguments': 'Confirm the launch in the {app} window', 'pr.k.installer': 'An installer from {app} is open', 'pr.k.admin': 'The system is asking for administrator permission',
+  'pr.k.window': '{app} needs your answer', 'pr.k.silent': '{app} has not shown anything yet',
+  'pr.h.window': 'Answer in that window. Hex comes back by itself.', 'pr.h.agreement': 'Read it and decide in that window. Hex comes back by itself.',
+  'pr.h.signIn': 'Sign in in that window. Only {app} sees your password and code.', 'pr.h.admin': 'Only you decide. If you cannot see the permission window, it is blinking among the open programs.',
+  'pr.h.silent': 'Open {app} and see whether it wants you to choose something.',
+  'pr.pad': 'That window needs a mouse or keyboard: a controller does not work in it.',
+  'pr.show': 'Show the window', 'pr.open': 'Open {app}', 'pr.stop': 'Stop waiting', 'pr.play': 'Needs your answer',
+  'pr.refused': 'Could not bring the {app} window forward. Switch to it yourself', 'pr.died': '{app} closed before it got an answer', 'pr.top': 'Downloads: a store needs your answer',
+  'dl.wait.yourAnswer': 'Needs your answer in {app}',
+  'pr.lic.title': 'Licence: {t}', 'pr.lic.hint': 'The author of the game asks you to accept these terms before it starts.', 'pr.lic.yes': 'I accept', 'pr.lic.no': 'I do not accept',
+  'pr.lic.asking': 'Opening the licence...', 'pr.lic.fail': 'Could not show the licence, the game was not started', 'hint.read': 'Read', 'pr.lic.declined': 'The game does not start unless you accept its licence',
+};
+return { ru, en };
+})();
+
+// ==== update
+export const update = (() => {
+// Strings of the program's own update (js/parts/update.js) and of the opening before the very first screen (js/parts/opening.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'upd.title': 'Вышел Hex {v}', 'upd.sub': 'У вас {v}. Hex закроется, обновится и откроется сам.',
+  'upd.yes': 'Обновить', 'upd.no': 'Позже', 'upd.later': 'Обновление ждёт в уведомлениях',
+  'upd.now': 'Обновляем Hex', 'upd.download': 'Версия {v}. Загружаем.', 'upd.wait': 'Версия {v} готова. Установим, когда закончится игра или перенос.',
+  'upd.install': 'Версия {v}. Hex откроется сам.', 'upd.admin': 'Windows один раз спросит разрешение.', 'upd.away': 'Когда версия загрузится, Hex закроется и откроется сам', 'upd.hide': 'Скрыть',
+  'upd.refused': 'Обновление отложено', 'upd.refusedText': 'Без разрешения Windows версию {v} не поставить. У вас остался Hex {c}, он работает как раньше.',
+  'upd.failed': 'Обновить не получилось', 'upd.failedText': 'У вас остался Hex {c}, он работает как раньше.',
+  'upd.again': 'Повторить', 'upd.close': 'Закрыть', 'upd.done': 'Hex обновлён до {v}', 'upd.more': 'И ещё: {n}',
+  'upd.elsewhere': 'Что изменилось, написано на странице этой версии.', 'upd.page': 'Открыть страницу',
+  'upd.undone': 'Установщик не закончил работу. У вас остался прежний Hex, он работает как раньше.',
+  'open.skip': 'Нажмите любую кнопку, чтобы пропустить',
+};
+const en = {
+  'upd.title': 'Hex {v} is out', 'upd.sub': 'You have {v}. Hex closes, updates and opens again by itself.',
+  'upd.yes': 'Update', 'upd.no': 'Later', 'upd.later': 'The update waits in the notifications',
+  'upd.now': 'Updating Hex', 'upd.download': 'Version {v}. Downloading.', 'upd.wait': 'Version {v} is ready. It installs when the game or the move is over.',
+  'upd.install': 'Version {v}. Hex opens by itself.', 'upd.admin': 'Windows asks for permission once.', 'upd.away': 'When it is downloaded, Hex closes and opens again by itself', 'upd.hide': 'Hide',
+  'upd.refused': 'The update was put off', 'upd.refusedText': 'Version {v} needs the permission of Windows. You still have Hex {c} and it works as before.',
+  'upd.failed': 'The update did not work', 'upd.failedText': 'You still have Hex {c} and it works as before.',
+  'upd.again': 'Try again', 'upd.close': 'Close', 'upd.done': 'Hex is updated to {v}', 'upd.more': 'And {n} more',
+  'upd.elsewhere': 'What changed is on the page of this version.', 'upd.page': 'Open the page',
+  'upd.undone': 'The installer did not finish. You still have the Hex you had and it works as before.',
+  'open.skip': 'Press any button to skip',
+};
+return { ru, en };
+})();
+
+// ==== mods
+export const mods = (() => {
+// Strings of "Моды" of a game (js/views/mods.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'mods.title': 'Моды', 'u.mod': 'мод|мода|модов', 'mods.searching': 'Ищу моды...', 'mods.loadFail': 'Не удалось прочитать моды',
+  'mods.paused': 'Закройте игру, чтобы увидеть моды', 'mods.nothing': 'Модов у этой игры больше нет', 'mods.nothingHint': 'Поставьте моды снова, и они появятся здесь',
+  'mods.with': 'С модами', 'mods.without': 'Без модов', 'mods.play': 'Играть с модами', 'mods.playVia': 'Через {name}. Файлы игры не меняются',
+  'mods.start': 'Как запускать', 'mods.startHint': 'Hex запомнит выбор для этой игры. Файлы игры не меняются',
+  'mods.redmodHint': 'REDmod. После установки новых модов один раз запустите игру через её лаунчер',
+  'mods.gone': 'Выбранной сборки модов больше нет. Выберите, как запускать игру', 'mods.goneShort': 'Выбранной сборки больше нет',
+  'mods.always': 'Загружаются при любом запуске: {names}', 'mods.elsewhere': 'С этими модами игра запускается из {name}',
+  'mods.found': 'Установлено', 'mods.workshop': 'Мастерская Steam', 'mods.folderMods': 'В папке игры', 'mods.none': 'Модов пока нет', 'mods.onOf': 'включено: {n}',
+  'mods.openWorkshop': 'Открыть Мастерскую', 'mods.toSteam': 'Открываю в Steam: {name}', 'mods.openFolder': 'Открыть папку с модами',
+  'mods.item': 'Предмет {n}', 'mods.itemGone': 'Удалён из Мастерской или скрыт автором', 'mods.off': 'выключен', 'mods.more': 'И ещё {n}',
+  'mods.w.anticheat': 'В папке игры есть и античит {a}, и загрузчик модов {l}. В сетевой игре за моды могут заблокировать аккаунт',
+  'mods.w.older': 'Игра обновилась {g}, а {l} не менялся с {o}. Если она не запускается, обновите {l}', 'mods.hideWarn': 'Больше не показывать предупреждение',
+  'launch.why.mods': 'Выбранных модов нет на месте', 'mods.sizeIn': 'из них моды: {s}',
+};
+const en = {
+  'mods.title': 'Mods', 'u.mod': 'mod|mods', 'mods.searching': 'Looking for mods...', 'mods.loadFail': 'Could not read the mods',
+  'mods.paused': 'Close the game to see its mods', 'mods.nothing': 'This game has no mods any more', 'mods.nothingHint': 'Install mods again and they show up here',
+  'mods.with': 'With mods', 'mods.without': 'Without mods', 'mods.play': 'Play with mods', 'mods.playVia': 'Through {name}. The game\'s files stay as they are',
+  'mods.start': 'How to start', 'mods.startHint': 'Hex remembers this for the game. The game\'s files stay as they are',
+  'mods.redmodHint': 'REDmod. After installing new mods, start the game once from its own launcher',
+  'mods.gone': 'The mod setup you chose is gone. Choose how to start the game', 'mods.goneShort': 'The setup you chose is gone',
+  'mods.always': 'Loaded on every start: {names}', 'mods.elsewhere': 'With these mods the game starts from {name}',
+  'mods.found': 'Installed', 'mods.workshop': 'Steam Workshop', 'mods.folderMods': 'In the game\'s folder', 'mods.none': 'No mods yet', 'mods.onOf': '{n} on',
+  'mods.openWorkshop': 'Open the Workshop', 'mods.toSteam': 'Opening in Steam: {name}', 'mods.openFolder': 'Open the mods folder',
+  'mods.item': 'Item {n}', 'mods.itemGone': 'Removed from the Workshop or hidden by its author', 'mods.off': 'off', 'mods.more': 'And {n} more',
+  'mods.w.anticheat': '{a} and the mod loader {l} are both in the game\'s folder. Playing online with mods can get an account banned',
+  'mods.w.older': 'The game was updated on {g}, {l} has not changed since {o}. If the game does not start, update {l}', 'mods.hideWarn': 'Do not show the warning again',
+  'launch.why.mods': 'The mods you chose are not there', 'mods.sizeIn': 'mods: {s} of it',
+};
+return { ru, en };
+})();
+
+// ==== gamescreen
+export const gamescreen = (() => {
+// Strings of "Экран и звук" of a game (js/views/gamescreen.js, js/gamescreen.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'gs.title': 'Экран и звук', 'gs.asis': 'Не менять', 'gs.hz': 'Гц',
+  'gs.about': 'То, что вы выберете здесь, включится перед игрой и вернётся обратно после неё.',
+  'gs.s.screen': 'дисплей «{n}»', 'gs.s.sound': 'звук: {n}', 'gs.s.plan': 'питание: {n}',
+  'gs.screen': 'Дисплей', 'gs.screenHint': 'Игра откроется на нём', 'gs.screenMain': 'Основной', 'gs.screenN': 'Дисплей {n}',
+  'gs.mode': 'Разрешение и частота', 'gs.modeNow': 'Сейчас {m}', 'gs.more': 'Другие режимы…',
+  'gs.hdr': 'HDR', 'gs.hdrHint': 'Включится перед игрой', 'gs.hdrOn': 'Сейчас и так включён',
+  'gs.sound': 'Звук', 'gs.soundHint': 'Куда выводить звук', 'gs.plan': 'Производительность на время игры',
+  'gs.p.performance': 'Производительность', 'gs.p.balanced': 'Сбалансированный', 'gs.p.power-saver': 'Экономия энергии',
+  'gs.tip.hdrHint': 'Дисплей умеет HDR, и игра его поддерживает',
+  'gs.tip.hzHint': 'Дисплей умеет {hz} Гц, а сейчас работает на {now}',
+  'gs.same': 'Как у другой игры', 'gs.sameHint': 'Взять то, что вы уже выбрали для неё',
+  'gs.reset': 'Ничего не менять', 'gs.streaming': 'Сейчас с этого компьютера играют на другом устройстве. Экраном и звуком управляет программа трансляции, Hex их не меняет.',
+  'gs.gone': 'Не подключено, пока ничего не меняется', 'gs.otherScreen': 'Это разрешение выбрано для другого дисплея и сейчас не включится. Выберите его заново.',
+  'gs.ask': 'Через {n} секунд всё вернётся. Видно картинку?', 'gs.askOn': 'Через {n} секунд всё вернётся. Видно картинку на «{d}»?', 'gs.keep': 'Да, выбрать этот режим', 'gs.revert': 'Вернуть как было',
+  'gs.back': 'Режим не выбран, экран вернулся как был', 'gs.saved': 'Сохранено', 'gs.off': 'Экран и звук не будут меняться',
+  'gs.e.busy': 'Сейчас экраном пользуется игра. Попробуйте после неё', 'gs.e.streaming': 'Сейчас идёт трансляция на другое устройство', 'gs.e.gone': 'Дисплей сейчас этого не предлагает', 'gs.e.failed': 'Этот режим не включился',
+  'gs.loadFail': 'Не удалось узнать, что умеет этот компьютер', 'gs.none': 'Выбирать здесь пока нечего', 'gs.noneHint': 'Подключите другой экран или колонки и обновите',
+};
+const en = {
+  'gs.title': 'Screen and sound', 'gs.asis': 'Leave as is', 'gs.hz': 'Hz',
+  'gs.about': 'What you choose here is set before the game and put back after it.',
+  'gs.s.screen': 'on {n}', 'gs.s.sound': 'sound on {n}', 'gs.s.plan': 'power: {n}',
+  'gs.screen': 'Display', 'gs.screenHint': 'The game opens on it', 'gs.screenMain': 'The main one', 'gs.screenN': 'Display {n}',
+  'gs.mode': 'Resolution and refresh rate', 'gs.modeNow': 'Now {m}', 'gs.more': 'Other modes…',
+  'gs.hdr': 'HDR', 'gs.hdrHint': 'Turned on before the game', 'gs.hdrOn': 'It is on now anyway',
+  'gs.sound': 'Sound', 'gs.soundHint': 'Where the sound goes', 'gs.plan': 'Performance while playing',
+  'gs.p.performance': 'Performance', 'gs.p.balanced': 'Balanced', 'gs.p.power-saver': 'Power saver',
+  'gs.tip.hdrHint': 'This display can do HDR and the game supports it',
+  'gs.tip.hzHint': 'This display can do {hz} Hz and runs at {now} now',
+  'gs.same': 'Same as another game', 'gs.sameHint': 'Take what you already chose for it',
+  'gs.reset': 'Change nothing', 'gs.streaming': 'Somebody is playing from this PC on another device. The streaming program controls the screen and sound, so Hex leaves them alone.',
+  'gs.gone': 'Not connected, nothing is changed until it is', 'gs.otherScreen': 'This resolution was chosen for another display and will not be used now. Choose it again.',
+  'gs.ask': 'It goes back in {n} seconds. Can you see the picture?', 'gs.askOn': 'It goes back in {n} seconds. Can you see the picture on {d}?', 'gs.keep': 'Yes, use this mode', 'gs.revert': 'Go back',
+  'gs.back': 'The mode was not chosen, the screen is as it was', 'gs.saved': 'Saved', 'gs.off': 'The screen and sound will not be changed',
+  'gs.e.busy': 'A game is using the screen. Try again after it', 'gs.e.streaming': 'This PC is streaming to another device now', 'gs.e.gone': 'The display does not offer this now', 'gs.e.failed': 'This mode could not be turned on',
+  'gs.loadFail': 'Could not read what this PC can do', 'gs.none': 'There is nothing to choose here yet', 'gs.noneHint': 'Connect another display or speakers and refresh',
+};
+return { ru, en };
+})();
+
+// ==== addons
+export const addons = (() => {
+// Strings of updates, signatures and the catalog of add-ons (js/addonupdates.js, js/parts/addonrows.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'set.cat.addonupd': 'Обновления', 'set.cat.addoncat': 'Каталог', 'set.cat.addonmore': 'Подробности',
+  'adu.rowHint': 'Новые версии ваших дополнений', 'adu.has': 'Есть версия {v}', 'adu.nothing': 'Новых версий нет.',
+  'adu.all': 'Обновить всё', 'adu.do': 'Обновить', 'adu.to': 'Обновить до {v}', 'adu.wants': 'Нужно разрешение', 'adu.working': 'Обновляю…',
+  'adu.look': 'Проверить сейчас', 'adu.looking': 'Проверяю…', 'adu.daily': 'Искать раз в день', 'adu.dailyHint': 'Hex спрашивает сайты авторов только о том, есть ли новая версия. О вас не передаётся ничего, а сами обновления ставите вы',
+  'adu.none': 'Новых версий нет', 'adu.offline': 'Не удалось узнать о новых версиях: {n}', 'adu.refused': 'Обновление не прошло проверку, Hex его не взял: {n}',
+  'adu.fail': 'Не удалось обновить «{n}». Осталась прежняя версия', 'adu.back': '«{n}»: новая версия не запустилась. Вернули {v}, данные на месте', 'adu.allDone': 'Обновлено дополнений: {n}',
+  'adu.asks': 'Обновить «{n}» до {v} и разрешить новое?', 'adu.allow': 'Обновить и разрешить', 'adu.without': 'Обновить без этого', 'adu.alone': 'Запуск программ и замена интеграции включаются отдельно, на странице дополнения.',
+  'adu.other': 'Заменить дополнение на другое?\n\nОно называет себя так же, как «{n}», но сделал его не тот автор, которого знает Hex. Если продолжить, установленное дополнение удалится вместе с данными и разрешениями, и новое начнёт с нуля.', 'adu.otherDo': 'Удалить старое и установить',
+  'adu.older': 'Установить старую версию?\n\nСейчас стоит «{n}» {v}, а в файле версия старше.', 'adu.olderDo': 'Установить старую',
+  'adu.new': 'Что нового', 'adu.by': '{a} · версия {v}',
+  'adu.more': 'Подробности', 'adu.moreHint': 'Версия, автор, подпись',
+  'adu.authorHint': 'Так автор назвал себя сам. Hex этого не проверяет', 'adu.sign': 'Подпись автора', 'adu.signHint': 'По ней Hex узнаёт, что обновление прислал тот же автор', 'adu.unsigned': 'Нет', 'adu.unsignedHint': 'Hex не сможет отличить обновление от чужого файла и не ищет новые версии сам',
+  'adu.unsignedWarn': 'Автор не подписал это дополнение. Кто его сделал, Hex подтвердить не может.', 'adu.from': 'Обновления', 'adu.fromNone': 'Только из файла', 'adu.fromCat': 'Из каталога',
+  'adu.catHint': 'Дополнения, которые можно установить отсюда', 'adu.catEmpty': 'В каталоге пока пусто.', 'adu.catLost': 'Каталог не открылся.', 'adu.newLost': 'Дополнение не открылось.', 'adu.catHave': 'Установлено', 'adu.install': 'Установить', 'adu.installHint': 'Сначала оно выключено: разрешения вы дадите на следующем шаге', 'adu.openIt': 'Открыть', 'adu.needs': 'Попросит разрешения',
+  'adu.key': 'Подпись автора', 'adu.keyMake': 'Создать подпись автора', 'adu.keyMakeHint': 'Одна на все ваши дополнения. С ней Hex узнаёт ваши обновления', 'adu.keyFile': 'Сделайте копию этого файла и никому его не показывайте: {p}', 'adu.keyMade': 'Подпись создана. Сохраните копию файла в надёжном месте',
+  'adu.stop.stolen-key': 'Остановлено: ключ автора украден', 'adu.stop.harmful': 'Остановлено: дополнение вредит', 'adu.stop.unsafe': 'Остановлено: в этой версии опасная ошибка', 'adu.stop.other': 'Остановлено владельцем каталога',
+  'adu.stopHint': 'Включить его нельзя. Данные на месте, а удалить его можете только вы.',
+  'adu.dailyCat': 'Hex спрашивает сайты авторов и каталог, есть ли новая версия и не остановлено ли дополнение. О вас не передаётся ничего, а сами обновления ставите вы',
+  'adu.packed': 'Готово, с подписью: {p}', 'adu.packedBare': 'Готово, без подписи: {p}',
+  'addon.state.otherAuthor': 'В папке дополнений одно из них заменили чужим. Оно выключено и начнёт с нуля',
+};
+const en = {
+  'set.cat.addonupd': 'Updates', 'set.cat.addoncat': 'Catalog', 'set.cat.addonmore': 'Details',
+  'adu.rowHint': 'New versions of your add-ons', 'adu.has': 'Version {v} is ready', 'adu.nothing': 'No new versions.',
+  'adu.all': 'Update all', 'adu.do': 'Update', 'adu.to': 'Update to {v}', 'adu.wants': 'Needs permission', 'adu.working': 'Updating…',
+  'adu.look': 'Check now', 'adu.looking': 'Checking…', 'adu.daily': 'Look once a day', 'adu.dailyHint': 'Hex asks the authors\' sites only whether there is a new version. Nothing about you is sent, and you install the updates yourself',
+  'adu.none': 'No new versions', 'adu.offline': 'Could not find out about new versions: {n}', 'adu.refused': 'An update did not pass the check and Hex did not take it: {n}',
+  'adu.fail': '"{n}" could not be updated. The version before is still there', 'adu.back': '"{n}": the new version did not start. {v} is back, with its data', 'adu.allDone': 'Add-ons updated: {n}',
+  'adu.asks': 'Update "{n}" to {v} and allow more?', 'adu.allow': 'Update and allow', 'adu.without': 'Update without it', 'adu.alone': 'Starting programs and replacing an integration have their own switches on the add-on\'s page.',
+  'adu.other': 'Replace the add-on with another one?\n\nIt goes by the same identifier as "{n}", but it is not made by the author Hex knows. If you go on, the installed add-on is removed with its data and permissions, and the new one starts from nothing.', 'adu.otherDo': 'Remove the old one and install',
+  'adu.older': 'Install the older version?\n\n"{n}" {v} is installed, and the file holds an older one.', 'adu.olderDo': 'Install the older one',
+  'adu.new': 'What\'s new', 'adu.by': '{a} · version {v}',
+  'adu.more': 'Details', 'adu.moreHint': 'Version, author, signature',
+  'adu.authorHint': 'The name the author chose. Hex does not check it', 'adu.sign': 'Author\'s signature', 'adu.signHint': 'It tells Hex that an update comes from the same author', 'adu.unsigned': 'None', 'adu.unsignedHint': 'Hex cannot tell an update from somebody else\'s file and does not look for new versions',
+  'adu.unsignedWarn': 'The author did not sign this add-on. Hex cannot confirm who made it.', 'adu.from': 'Updates', 'adu.fromNone': 'From a file only', 'adu.fromCat': 'From the catalog',
+  'adu.catHint': 'Add-ons you can install from here', 'adu.catEmpty': 'The catalog is empty so far.', 'adu.catLost': 'The catalog did not open.', 'adu.newLost': 'The add-on did not open.', 'adu.catHave': 'Installed', 'adu.install': 'Install', 'adu.installHint': 'It is off at first: you allow what it needs in the next step', 'adu.openIt': 'Open', 'adu.needs': 'Will ask for',
+  'adu.key': 'Author\'s signature', 'adu.keyMake': 'Create your author\'s signature', 'adu.keyMakeHint': 'One for all your add-ons. With it Hex recognises your updates', 'adu.keyFile': 'Keep a copy of this file and show it to nobody: {p}', 'adu.keyMade': 'The signature is ready. Keep a copy of the file in a safe place',
+  'adu.stop.stolen-key': 'Stopped: the author\'s key was stolen', 'adu.stop.harmful': 'Stopped: this add-on does harm', 'adu.stop.unsafe': 'Stopped: this version has a dangerous flaw', 'adu.stop.other': 'Stopped by the owner of the catalog',
+  'adu.stopHint': 'It cannot be switched on. Its data is still there, and only you can remove it.',
+  'adu.dailyCat': 'Hex asks the authors\' sites and the catalog whether there is a new version and whether an add-on was stopped. Nothing about you is sent, and you install the updates yourself',
+  'adu.packed': 'Done, signed: {p}', 'adu.packedBare': 'Done, not signed: {p}',
+  'addon.state.otherAuthor': 'One of the add-ons in the add-ons folder was replaced by somebody else\'s. It is off and starts from nothing',
+};
+return { ru, en };
+})();
+
+// ==== signin
+export const signin = (() => {
+// Strings of the sign-in transfer between the user's computers; i18n.js adds them to its two dictionaries.
+const ru = {
+  'set.cat.signins': 'Перенос входов', 'sg.rowHint': 'Войти в свои магазины на втором компьютере без лишних шагов', 'sg.on': 'Вкл', 'sg.off': 'Выкл', 'sg.asksN': 'Ждёт ответа',
+  'sg.intro': 'Новый компьютер показывает код, вы вводите его на том, где уже вошли в магазины, и входы переходят зашифрованными через вашу общую папку. Без кода ничего не отправляется.',
+  'sg.switch': 'Переносить входы между моими компьютерами', 'sg.switchHint': 'Включите на обоих. Отдельно от синхронизации библиотеки',
+  'sg.folder': 'Общая папка', 'sg.pick': 'Папка, общая для ваших компьютеров', 'sg.folderNone': 'Не выбрана',
+  'sg.ask': 'Перенести входы сюда', 'sg.askHint': 'Покажу код. Его нужно ввести в Hex на компьютере, где вы уже вошли',
+  'sg.codeHint': 'Введите этот код на другом компьютере, в разделе «Перенос входов». Действует до {d}', 'sg.cancel': 'Отменить перенос',
+  'sg.req': '{name} просит входы', 'sg.reqHint': 'Нажмите, чтобы ввести код с его экрана', 'sg.enter': 'Ввести код', 'sg.ignore': 'Не отвечать',
+  'sg.codeTitle': 'Код с экрана {name}', 'sg.codeAsk': 'Вводите код только с компьютера, который стоит перед вами: он получит доступ к вашим аккаунтам.', 'sg.send': 'Отправить',
+  'sg.sending': 'Прошу магазины об отдельном входе для другого компьютера. Это может занять минуту...',
+  'sg.auto': 'Перейдут сами: {list}.', 'sg.hand': 'Там нужно войти вручную: {list}.', 'sg.offer': 'Отсюда на другой компьютер. {text} Если магазин не даст второй отдельный вход, он тоже окажется в списке ручных.', 'sg.sent': 'Отправлено.', 'sg.none': 'Здесь вы пока не вошли ни в один магазин.',
+  'sg.got': 'Входы перенесены: {list}', 'sg.gotNone': 'Перенос закончен. Осталось войти вручную, список на странице переноса',
+  'sg.todo': 'Осталось войти здесь', 'sg.todoAll': 'Убрать этот список', 'sg.toastReq': '{name} просит входы в магазины. Ответить: раздел «Перенос входов» в настройках',
+  'sg.links': 'Связанные компьютеры', 'sg.gave': 'Отправлено туда: {list}  ·  {d}', 'sg.took': 'Получено оттуда: {list}  ·  {d}', 'sg.nothing': 'только список', 'sg.leaving': 'Выйдет из магазинов, когда там откроют Hex',
+  'sg.unlink': 'Выйти там из магазинов', 'sg.forget': 'Убрать из списка',
+  'sg.unlinkAsk': 'Hex на {name} выйдет, когда его там откроют. Если компьютер украден, смените пароли магазинов. Выйти там?',
+  'sg.forgetAsk': 'Входы останутся. Убрать {name} из списка?',
+  'sg.note': 'Steam и другие программы магазинов хранят свой вход сами: в них на новом компьютере нужно войти отдельно. Пароли Hex не видит и не переносит.',
+  'sg.e.noFolder': 'Папка сейчас недоступна, попробую позже', 'sg.e.noWrite': 'Не получается записать в папку. Проверьте права и свободное место', 'sg.e.noVault': 'Система не даёт сохранить ключи в защищённом хранилище. Разблокируйте его и попробуйте ещё раз',
+  'sg.e.wrongCode': 'Код не подходит. Проверьте его и введите ещё раз', 'sg.e.damaged': 'Ответ ещё копируется или повреждён. Жду целый файл', 'sg.e.expired': 'Время вышло, код больше не действует. Начните перенос заново',
+  'sg.e.clock': 'Часы на компьютерах расходятся больше чем на день. Проверьте дату', 'sg.e.gone': 'На этот запрос уже ответили, или его отменили. Начните перенос заново', 'sg.e.newer': 'На другом компьютере более новый Hex. Обновите лаунчер здесь',
+  'sg.e.nothing': 'Здесь нет входов, которые можно перенести', 'sg.e.network': 'Магазин не ответил. Ничего не отправлено, попробуйте позже', 'sg.e.inHex': 'Это папка самого Hex. Выберите другую', 'sg.e.otherProfile': 'Эту папку использует другой профиль. Выберите другую', 'sg.e.failed': 'Не получилось. Попробуйте ещё раз',
+  'wz.b.title': 'Ваш Hex уже есть на {name}', 'wz.b.text': 'Его библиотека лежит в вашей папке {folder}. Перенести её сюда?',
+  'wz.b.lib': 'Библиотека и настройки', 'wz.b.libHint': 'Избранное, коллекции, время в играх, желаемое и главный экран станут общими', 'wz.b.sign': 'Входы в магазины', 'wz.b.signHint': 'Покажу код для другого компьютера. Пароли не переносятся',
+  'wz.b.go': 'Перенести', 'wz.b.busy': 'Переношу...', 'wz.b.codeTitle': 'Введите этот код на {name}',
+  'wz.b.codeText': 'Там откройте в настройках Hex раздел «Перенос входов»: его найдёт и поиск. Включите перенос и ответьте на запрос. Ждать не обязательно: код действует три дня и есть в настройках.',
+  'wz.b.doneTitle': 'Готово', 'wz.b.doneText': 'Теперь здесь всё как там, и так и останется.', 'wz.b.todo': 'В остальные магазины нужно войти вручную, в разделе «Лаунчеры и аккаунты».',
+};
+const en = {
+  'set.cat.signins': 'Sign-in transfer', 'sg.rowHint': 'Sign in to your stores on a second computer without the extra steps', 'sg.on': 'On', 'sg.off': 'Off', 'sg.asksN': 'Waiting for you',
+  'sg.intro': 'The new computer shows a code, you type it on the one where you are signed in, and the store sign-ins move encrypted through your shared folder. Nothing is sent without the code.',
+  'sg.switch': 'Transfer sign-ins between my computers', 'sg.switchHint': 'Turn it on on both. Separate from the library sync',
+  'sg.folder': 'Shared folder', 'sg.pick': 'A folder your computers share', 'sg.folderNone': 'Not chosen',
+  'sg.ask': 'Bring sign-ins here', 'sg.askHint': 'Shows a code to type in Hex on the computer where you are signed in',
+  'sg.codeHint': 'Type this code on the other computer, under "Sign-in transfer". Valid until {d}', 'sg.cancel': 'Cancel the transfer',
+  'sg.req': '{name} asks for your sign-ins', 'sg.reqHint': 'Press to type the code from its screen', 'sg.enter': 'Type the code', 'sg.ignore': 'Do not answer',
+  'sg.codeTitle': 'Code on the screen of {name}', 'sg.codeAsk': 'Only type a code from a computer in front of you: it gets access to your accounts.', 'sg.send': 'Send',
+  'sg.sending': 'Asking the stores for a separate sign-in for the other computer. This can take a minute...',
+  'sg.auto': 'Go by themselves: {list}.', 'sg.hand': 'Sign in there by hand: {list}.', 'sg.offer': 'From here to another computer. {text} A store that refuses a second separate sign-in joins the ones by hand.', 'sg.sent': 'Sent.', 'sg.none': 'You are not signed in to any store here yet.',
+  'sg.got': 'Sign-ins brought over: {list}', 'sg.gotNone': 'The transfer is done. The stores left to sign in to are on the transfer page',
+  'sg.todo': 'Left to sign in to here', 'sg.todoAll': 'Clear this list', 'sg.toastReq': '{name} asks for your store sign-ins. Answer under "Sign-in transfer" in the settings',
+  'sg.links': 'Linked computers', 'sg.gave': 'Sent there: {list}  ·  {d}', 'sg.took': 'Received from it: {list}  ·  {d}', 'sg.nothing': 'only the list', 'sg.leaving': 'Signs out of the stores when Hex is next opened there',
+  'sg.unlink': 'Sign out of the stores there', 'sg.forget': 'Remove from the list',
+  'sg.unlinkAsk': 'Hex on {name} signs out when it is next opened there. If the computer was stolen, change the store passwords. Sign out there?',
+  'sg.forgetAsk': 'The sign-ins stay. Remove {name} from the list?',
+  'sg.note': 'Steam and the other store apps keep their own sign-in: on a new computer you sign in to them separately. Hex never sees or moves passwords.',
+  'sg.e.noFolder': 'The folder is not available now, Hex tries again later', 'sg.e.noWrite': 'Cannot write to the folder. Check the permissions and the free space', 'sg.e.noVault': 'The system does not let Hex keep keys in its protected storage. Unlock it and try again',
+  'sg.e.wrongCode': 'The code does not fit. Check it and type it again', 'sg.e.damaged': 'The answer is still being copied or is damaged. Waiting for the whole file', 'sg.e.expired': 'Time is up, the code is no longer valid. Start the transfer again',
+  'sg.e.clock': 'The clocks of the computers are more than a day apart. Check the date', 'sg.e.gone': 'This request was answered already or taken back. Start the transfer again', 'sg.e.newer': 'The other computer has a newer Hex. Update the launcher here',
+  'sg.e.nothing': 'There are no sign-ins here to transfer', 'sg.e.network': 'A store did not answer. Nothing was sent, try again later', 'sg.e.inHex': 'This is a folder of Hex itself. Choose another one', 'sg.e.otherProfile': 'Another profile uses this folder. Choose another one', 'sg.e.failed': 'That did not work. Try again',
+  'wz.b.title': 'Your Hex is already on {name}', 'wz.b.text': 'Its library is in your folder {folder}. Bring it here?',
+  'wz.b.lib': 'Library and settings', 'wz.b.libHint': 'Favourites, collections, play time, wishlist and Home become shared', 'wz.b.sign': 'Store sign-ins', 'wz.b.signHint': 'Shows a code for the other computer. Passwords are not moved',
+  'wz.b.go': 'Bring over', 'wz.b.busy': 'Bringing it over...', 'wz.b.codeTitle': 'Type this code on {name}',
+  'wz.b.codeText': 'Open "Sign-in transfer" in the settings of Hex there; the search finds it too. Turn it on and answer the request. No need to wait: the code is valid for three days and stays in the settings.',
+  'wz.b.doneTitle': 'Done', 'wz.b.doneText': 'It is all here now, and stays the same on both.', 'wz.b.todo': 'Sign in to the other stores by hand, under "Launchers and accounts".',
+};
+return { ru, en };
+})();
+
+// ==== places
+export const places = (() => {
+// Strings of the menu (settings root), the first start in two parts, and the user's own rating and note; i18n.js adds them to its two dictionaries.
+const ru = {
+  'upd.place': 'Обновление Hex Launcher', 'rk.place': 'Активировать ключ игры', 'rk.placeHint': 'Вставьте ключ сюда, в строку поиска',
+  'pl.shots': 'Скриншоты',
+  'wz.w.short': 'Hex Launcher собирает игры из всех ваших лаунчеров на одном экране. Настройка займёт минуту.',
+  'wz.r.later': 'Вход в магазины и друзья ждут в меню (шестерёнка наверху), когда захотите.',
+  'wz.finish': 'Готово',
+  'wz.f.need': 'Сначала войдите хотя бы в один аккаунт на прошлом шаге', 'wz.f.short': 'Список хранится на этом ПК. Чьих друзей показывать, выбирают в настройках.',
+  'wz.r.kids': 'Для детей есть отдельный профиль: раздел «Кто играет» в меню.',
+  'nl.install': 'Установить лаунчер', 'nl.which': 'Какой лаунчер установить?', 'nl.others': 'Другие лаунчеры', 'nl.nothing': 'Для этой системы Hex не может ничего установить', 'nl.have': 'В библиотеке: {n}',
+  'so.title': 'Закончить настройку', 'so.hint': 'Вход в магазины и друзья', 'so.never': 'Больше не предлагать',
+  'my.rating': 'Моя оценка', 'my.of': '{n} из 5', 'my.none': 'Без оценки', 'my.rated': 'Моя оценка «{t}»: {n} из 5', 'my.unrated': 'Оценка «{t}» убрана',
+  'my.note': 'Заметка', 'my.noteAsk': 'Заметка об игре', 'my.noteHint': 'Видна только в Hex. Дополнения и ИИ-ассистенты её не получают. Если включена синхронизация, заметка лежит и в вашей общей папке',
+  'my.noteSaved': 'Заметка сохранена', 'my.noteGone': 'Заметка удалена', 'my.noteFail': 'Не удалось прочитать заметку',
+  'my.moveHint': 'Выбрать место среди закреплённых игр',
+  'lf.rating': 'Моя оценка', 'lf.rateIs': 'Оценка {n}', 'lf.rateFrom': 'Оценка от {n}', 'lf.rateTo': 'Оценка до {n}', 'lf.rateSpan': 'Оценка {a}–{b}',
+};
+const en = {
+  'upd.place': 'Update Hex Launcher', 'rk.place': 'Redeem a game key', 'rk.placeHint': 'Paste the key here, into the search',
+  'pl.shots': 'Screenshots',
+  'wz.w.short': 'Hex Launcher puts the games from all your launchers on one screen. Setup takes a minute.',
+  'wz.r.later': 'Store sign-in and friends wait in the menu (the gear at the top) for when you want them.',
+  'wz.finish': 'Done',
+  'wz.f.need': 'Sign in to at least one account on the step before', 'wz.f.short': 'The list is kept on this PC. Whose friends to show is chosen in Settings.',
+  'wz.r.kids': 'Children get a profile of their own: "Who is playing" in the menu.',
+  'nl.install': 'Install a launcher', 'nl.which': 'Which launcher?', 'nl.others': 'Other launchers', 'nl.nothing': 'There is nothing Hex can install on this system', 'nl.have': 'In the library: {n}',
+  'so.title': 'Finish setup', 'so.hint': 'Store sign-in and friends', 'so.never': 'Do not offer again',
+  'my.rating': 'My rating', 'my.of': '{n} of 5', 'my.none': 'Not rated', 'my.rated': 'My rating of "{t}": {n} of 5', 'my.unrated': 'Rating of "{t}" removed',
+  'my.note': 'Note', 'my.noteAsk': 'Note about the game', 'my.noteHint': 'Seen only in Hex. Add-ons and AI assistants never get it. With sync on, the note is in your shared folder too',
+  'my.noteSaved': 'Note saved', 'my.noteGone': 'Note removed', 'my.noteFail': 'Could not read the note',
+  'my.moveHint': 'Choose its place among the pinned games',
+  'lf.rating': 'My rating', 'lf.rateIs': 'Rated {n}', 'lf.rateFrom': 'Rated {n} or more', 'lf.rateTo': 'Rated up to {n}', 'lf.rateSpan': 'Rated {a}–{b}',
+};
+return { ru, en };
+})();
+
+// ==== patchnotes
+export const patchnotes = (() => {
+// Strings of the update notes on a game's page and of the release dates in the wishlist; i18n.js adds them to its two dictionaries.
+const ru = {
+  'news.title': 'Что изменилось', 'news.updated': 'обновлена {date}', 'news.cut': 'Это начало длинной заметки. Целиком она есть на странице Steam.',
+  'news.steam': 'Открыть в Steam', 'news.steamCopy': 'Это заметки к версии игры в Steam. В другом магазине обновление может выйти в другой день.',
+  'news.newer': 'Новее', 'news.older': 'Раньше', 'news.hint': 'Листать',
+  'rd.today': 'сегодня', 'rd.tomorrow': 'завтра', 'rd.days': 'через {n} {u}', 'rd.year': 'в {y} году', 'rd.quarter': 'в {q} квартале {y}', 'rd.month': '{m} {y}',
+  'rd.months': 'в январе|в феврале|в марте|в апреле|в мае|в июне|в июле|в августе|в сентябре|в октябре|в ноябре|в декабре',
+  'store.wsort.best': 'сначала выгодные', 'store.wsort.release': 'по дате выхода',
+  'news.since': '{n} {u} с вашей последней игры', 'news.sinceMany': 'Больше {n} {u} с вашей последней игры', 'news.sinceU': 'обновление|обновления|обновлений', 'news.here': 'Здесь вы играли в последний раз, {date}',
+  'left.title': 'На чём вы остановились', 'left.last': 'Последний сеанс: {date}, {d}',
+  'note.release': 'Вышла игра из желаемого: {title}',
+};
+const en = {
+  'news.title': 'What changed', 'news.updated': 'updated {date}', 'news.cut': 'This is the start of a long post. The whole of it is on its Steam page.',
+  'news.steam': 'Open in Steam', 'news.steamCopy': 'These notes are for the Steam version. Another store may get the update on another day.',
+  'news.newer': 'Newer', 'news.older': 'Older', 'news.hint': 'Browse',
+  'rd.today': 'today', 'rd.tomorrow': 'tomorrow', 'rd.days': 'in {n} {u}', 'rd.year': 'in {y}', 'rd.quarter': 'in Q{q} {y}', 'rd.month': '{m} {y}',
+  'rd.months': 'in January|in February|in March|in April|in May|in June|in July|in August|in September|in October|in November|in December',
+  'store.wsort.best': 'best offers first', 'store.wsort.release': 'by release date',
+  'news.since': '{n} {u} since you last played', 'news.sinceMany': 'More than {n} {u} since you last played', 'news.sinceU': 'update|updates', 'news.here': 'You last played here, {date}',
+  'left.title': 'Where you left off', 'left.last': 'Last session: {date}, {d}',
+  'note.release': 'A wished game is out: {title}',
+};
+return { ru, en };
+})();
+
+// ==== social
+export const social = (() => {
+// Strings of writing to a friend, invitations and joining; i18n.js adds them to its two dictionaries. {n} is a friend's name: no word about them may depend on gender.
+const ru = {
+  'soc.invite': 'Пригласить в игру', 'soc.plays': 'Играет в {g}',
+  'soc.writeIn': 'Написать в {p}', 'soc.appOf': 'Открыть {p}', 'soc.appChat': 'Чат внутри приложения',
+  'soc.noWrite': 'Написать отсюда нельзя: нет приложения {p}', 'soc.profileIn': 'Профиль в {p}',
+  'soc.join': 'Присоединиться', 'soc.can': 'Можно присоединиться · {g}',
+  'soc.mute': 'Не говорить, когда можно присоединиться',
+  'soc.ask': 'Приглашения', 'soc.askText': 'Hex подготовит текст и откроет чат, а отправите его вы сами.',
+  'soc.askData': 'Hex спросит у Steam, какие игры есть у друга и открыта ли сессия для друзей, а у PCGamingWiki, есть ли кроссплей: туда уходит только название или номер игры.',
+  'soc.askOn': 'Включить',
+  'soc.games': 'Во что позвать', 'soc.for': 'Для: {n}', 'soc.find': 'Найти игру', 'soc.findNow': 'Поиск: {q}', 'soc.findAll': 'Показать все игры',
+  'soc.now': 'Сейчас играет', 'soc.both': 'Есть у вас обоих', 'soc.mine': 'Ваши игры', 'soc.loading': 'Смотрю общие игры...', 'soc.none': 'Подходящих игр нет', 'soc.noneHint': 'Нужна игра из магазина, где есть друзья: своих игр и itch.io здесь нет',
+  'soc.private': 'Steam не показывает игры этого друга, поэтому общие отметить не получилось', 'soc.moreGames': 'Показаны последние {n}. Остальные найдёт поиск',
+  'soc.checking': 'Проверяю, получится ли играть вместе...',
+  'soc.v.together': 'Можно играть вместе', 'soc.v.sameStore': 'Только если у обоих игра в {p}', 'soc.v.noConsole': 'С консолью Xbox не получится', 'soc.v.limited': 'Вместе получится не всегда', 'soc.v.noOnline': 'В этой игре нет игры по сети', 'soc.v.unknown': 'Неизвестно, получится ли вместе',
+  'soc.d.noConsole': 'Если друг играет в версию для ПК, ответ может быть другим.', 'soc.d.unknown': 'PCGamingWiki об этом не пишет. Лучше уточнить на странице игры.', 'soc.d.noData': 'Данных об этой игре нет или сейчас их не получить.',
+  'soc.d.note': 'Условие, как в PCGamingWiki: {s}', 'soc.d.more': 'PCGamingWiki добавляет: {s}', 'soc.d.account': 'Понадобится аккаунт {a}.', 'soc.d.accountAny': 'Игра попросит отдельный аккаунт издателя.',
+  'soc.d.better': 'Запустите версию из {p}: с ней получится вместе.', 'soc.d.has': 'Игра есть у вас обоих.', 'soc.d.hasNot': 'Среди игр друга в Steam её не видно.',
+  'soc.d.src': 'Источник: PCGamingWiki, CC BY-NC-SA',
+  'soc.copyOpen': 'Скопировать и открыть чат {p}', 'soc.copyApp': 'Скопировать и открыть {p}', 'soc.copyOnly': 'Скопировать текст', 'soc.sendHint': 'Вставьте текст в чат и отправьте',
+  'soc.edit': 'Изменить текст', 'soc.editAsk': 'Текст приглашения', 'soc.session': 'Добавить ссылку на мою игру', 'soc.sessionHint': 'По ней можно сразу попасть к вам, пока игра идёт',
+  'soc.noSession': 'Steam не видит сессии, открытой для друзей. Начните сетевую игру и попробуйте ещё раз', 'soc.sessionOk': 'Ссылка добавлена', 'soc.play': 'Запустить игру', 'soc.playHint': 'Версия из {p}',
+  'soc.copied': 'Текст скопирован', 'soc.copiedOpen': 'Текст скопирован: вставьте его в чат', 'soc.copyFail': 'Не удалось скопировать текст', 'soc.checkFail': 'Не удалось проверить игру',
+  'soc.m.same': 'Приглашаю поиграть в {g} в {a}.', 'soc.m.cross': 'Приглашаю поиграть в {g}. У меня игра в {a}, играть вместе можно и из {b}.', 'soc.m.store': 'Приглашаю поиграть в {g}. Чтобы играть вместе, игра нужна в {p}.', 'soc.m.plain': 'Приглашаю поиграть в {g}. У меня игра в {a}.', 'soc.m.account': 'Понадобится аккаунт {a}.', 'soc.m.join': 'Присоединиться ко мне: {l}',
+  'soc.j.now': 'Играет в {g}. Можно присоединиться', 'soc.j.later': 'Позже', 'soc.j.focus': 'К карточке',
+  'soc.e.gone': 'Присоединиться уже нельзя: сессия закрыта или закончилась', 'soc.e.busy': 'Сначала закройте игру, которая сейчас запущена', 'soc.e.install': 'Сначала установите игру из Steam', 'soc.e.steam': 'Steam сейчас не отвечает. Попробуйте позже', 'soc.e.expired': 'Войдите в Steam снова', 'soc.e.any': 'Не удалось присоединиться',
+  'soc.set': 'Приглашения и совместная игра',
+  'soc.setCardHint': 'Карточка, когда друг в Steam открыл сессию в игре, которая у вас есть. Не во время игры',
+  'soc.setNote': 'Сами приглашения платформы другим программам не отдают: они приходят в приложение Steam, Epic Games, EA или Xbox. Открытую сессию друга Hex видит только в Steam.',
+};
+const en = {
+  'soc.invite': 'Invite to a game', 'soc.plays': 'Playing {g}',
+  'soc.writeIn': 'Message on {p}', 'soc.appOf': 'Open {p}', 'soc.appChat': 'The chat is inside the app',
+  'soc.noWrite': 'No way to write from here: there is no {p} app', 'soc.profileIn': 'Profile on {p}',
+  'soc.join': 'Join', 'soc.can': 'You can join · {g}',
+  'soc.mute': 'Do not tell me when I can join',
+  'soc.ask': 'Invitations', 'soc.askText': 'Hex prepares the text and opens the chat, you send it yourself.',
+  'soc.askData': 'Hex asks Steam which games your friend has and whether their session is open to friends, and PCGamingWiki whether there is crossplay: only the title or number of the game goes there.',
+  'soc.askOn': 'Turn on',
+  'soc.games': 'Which game', 'soc.for': 'For: {n}', 'soc.find': 'Find a game', 'soc.findNow': 'Search: {q}', 'soc.findAll': 'Show all games',
+  'soc.now': 'Playing now', 'soc.both': 'You both have', 'soc.mine': 'Your games', 'soc.loading': 'Looking at the games you share...', 'soc.none': 'No game fits', 'soc.noneHint': 'It has to come from a store that has friends: your own games and itch.io are not listed here',
+  'soc.private': 'Steam does not show the games of this friend, so shared ones could not be marked', 'soc.moreGames': 'The last {n} are shown. Search finds the rest',
+  'soc.checking': 'Checking whether you can play together...',
+  'soc.v.together': 'You can play together', 'soc.v.sameStore': 'Only if you both have it on {p}', 'soc.v.noConsole': 'Not with an Xbox console', 'soc.v.limited': 'Together only in some cases', 'soc.v.noOnline': 'This game has no online play', 'soc.v.unknown': 'Unknown whether you can play together',
+  'soc.d.noConsole': 'If your friend plays the PC version, the answer can be different.', 'soc.d.unknown': 'PCGamingWiki does not say. The game\'s own page is the place to check.', 'soc.d.noData': 'There is no data about this game, or it cannot be read right now.',
+  'soc.d.note': 'The condition, as PCGamingWiki puts it: {s}', 'soc.d.more': 'PCGamingWiki adds: {s}', 'soc.d.account': 'You will need a {a} account.', 'soc.d.accountAny': 'The game asks for an account of its publisher.',
+  'soc.d.better': 'Start the {p} version: that one works together.', 'soc.d.has': 'You both have the game.', 'soc.d.hasNot': 'It is not among your friend\'s games on Steam.',
+  'soc.d.src': 'Source: PCGamingWiki, CC BY-NC-SA',
+  'soc.copyOpen': 'Copy and open the {p} chat', 'soc.copyApp': 'Copy and open {p}', 'soc.copyOnly': 'Copy the text', 'soc.sendHint': 'Paste the text into the chat and send it',
+  'soc.edit': 'Change the text', 'soc.editAsk': 'Text of the invitation', 'soc.session': 'Add a link to my game', 'soc.sessionHint': 'It leads straight to you while the game runs',
+  'soc.noSession': 'Steam sees no session open to friends. Start an online game and try again', 'soc.sessionOk': 'Link added', 'soc.play': 'Start the game', 'soc.playHint': 'The {p} version',
+  'soc.copied': 'Text copied', 'soc.copiedOpen': 'Text copied: paste it into the chat', 'soc.copyFail': 'Could not copy the text', 'soc.checkFail': 'Could not check the game',
+  'soc.m.same': 'I invite you to play {g} on {a}.', 'soc.m.cross': 'I invite you to play {g}. I have it on {a}, and we can play together from {b} too.', 'soc.m.store': 'I invite you to play {g}. To play together we need it on {p}.', 'soc.m.plain': 'I invite you to play {g}. I have it on {a}.', 'soc.m.account': 'You will need a {a} account.', 'soc.m.join': 'Join me: {l}',
+  'soc.j.now': 'Playing {g}. You can join', 'soc.j.later': 'Later', 'soc.j.focus': 'To the card',
+  'soc.e.gone': 'It is too late to join: the session is closed or over', 'soc.e.busy': 'Close the game that is running first', 'soc.e.install': 'Install the game from Steam first', 'soc.e.steam': 'Steam does not answer right now. Try again later', 'soc.e.expired': 'Sign in to Steam again', 'soc.e.any': 'Could not join',
+  'soc.set': 'Invitations and playing together',
+  'soc.setCardHint': 'A card when a Steam friend opens a session in a game you have. Not while you play',
+  'soc.setNote': 'Platforms do not hand invitations to other programs: they arrive in the Steam, Epic Games, EA or Xbox app. Hex can see a friend\'s open session on Steam only.',
+};
+return { ru, en };
+})();
+
+// ==== edits
+export const edits = (() => {
+// Strings of the "Name and pictures" screen; i18n.js adds them to its two dictionaries.
+const ru = {
+  'ed.title': 'Название и картинки',
+  'ed.name': 'Название', 'ed.cover': 'Обложка', 'ed.hero': 'Фон', 'ed.logo': 'Логотип', 'ed.icon': 'Иконка',
+  'ed.nameHint': 'Поиск найдёт игру и по прежнему названию: {t}', 'ed.was': 'Исходное: {t}',
+  'ed.d.cover': 'Плитка на главной и в библиотеке', 'ed.d.hero': 'За страницей игры', 'ed.d.logo': 'Вместо названия на странице игры', 'ed.d.icon': 'В статистике и на экране дисков',
+  'ed.changed': 'Своя картинка', 'ed.rename': 'Изменить…', 'ed.file': 'Выбрать файл…', 'ed.steam': 'Взять у игры из Steam…', 'ed.shots': 'Из моих скриншотов…', 'ed.reset': 'Вернуть исходное',
+  'ed.all': 'Вернуть всё исходное', 'ed.allHint': 'Название и все картинки', 'ed.allAsk': 'Вернуть название и все картинки?', 'ed.allYes': 'Вернуть',
+  'ed.set': 'Набор картинок', 'ed.setHint': 'Все картинки сразу от одной игры из Steam',
+  'ed.pick': 'Выберите картинку', 'ed.pickFilter': 'Картинки', 'ed.working': 'Готовим картинку…',
+  'ed.from': 'Выберите игру, у которой взять картинку', 'ed.fromTitle': '{f} из Steam',
+  'ed.saved': 'Сохранено', 'ed.resetDone': 'Исходное возвращено',
+  'ed.e.not-image': 'Нужна картинка PNG или JPG либо иконка ICO или ICNS', 'ed.e.too-big': 'Картинка слишком большая: до 40 МБ и 16 384 точек по стороне', 'ed.e.too-small': 'Картинка слишком маленькая',
+  'ed.e.network': 'Скопируйте картинку на этот компьютер: сетевые папки Hex не открывает', 'ed.e.full': 'Своих картинок уже на 1 ГБ. Верните часть исходных', 'ed.e.none': 'У этой игры в Steam нет такой картинки',
+  'ed.e.offline': 'Нет сети. Попробуйте позже',
+};
+const en = {
+  'ed.title': 'Name and pictures',
+  'ed.name': 'Name', 'ed.cover': 'Cover', 'ed.hero': 'Background', 'ed.logo': 'Logo', 'ed.icon': 'Icon',
+  'ed.nameHint': 'Search still finds the game by its old name: {t}', 'ed.was': 'Original: {t}',
+  'ed.d.cover': 'The tile on Home and in the library', 'ed.d.hero': 'Behind the game page', 'ed.d.logo': 'In place of the name on the game page', 'ed.d.icon': 'In statistics and on the disk space screen',
+  'ed.changed': 'Your picture', 'ed.rename': 'Change…', 'ed.file': 'Choose a file…', 'ed.steam': 'From a Steam game…', 'ed.shots': 'From my screenshots…', 'ed.reset': 'Back to the original',
+  'ed.all': 'Everything back to the original', 'ed.allHint': 'The name and all pictures', 'ed.allAsk': 'Bring back the name and all pictures?', 'ed.allYes': 'Bring back',
+  'ed.set': 'Set of pictures', 'ed.setHint': 'All pictures at once from one Steam game',
+  'ed.pick': 'Choose a picture', 'ed.pickFilter': 'Pictures', 'ed.working': 'Preparing the picture…',
+  'ed.from': 'Choose the game to take the picture from', 'ed.fromTitle': '{f} from Steam',
+  'ed.saved': 'Saved', 'ed.resetDone': 'The original is back',
+  'ed.e.not-image': 'Choose a PNG or JPG picture, or an ICO or ICNS icon', 'ed.e.too-big': 'The picture is too big: at most 40 MB and 16,384 pixels a side', 'ed.e.too-small': 'The picture is too small',
+  'ed.e.network': 'Copy the picture to this computer: Hex does not open network folders', 'ed.e.full': 'Your pictures already take 1 GB. Bring some originals back', 'ed.e.none': 'This game has no such picture on Steam',
+  'ed.e.offline': 'No network. Try again later',
+};
+return { ru, en };
+})();
+
+// ==== mac
+export const mac = (() => {
+// macOS: what the texts must say there. `ru` / `en` replace whole strings; `fix` then renames what is left in any string, also in
+// ones written later for Windows: the computer and the keys.
+const ru = {
+  'launch.why.denied': 'macOS не разрешила запуск',
+  'exit.toTray': 'Скрыть в строку меню', 'set.w.tray': 'Значок в строке меню', 'set.w.trayHint': 'Закрытое окно остаётся в строке меню; выйти можно из меню значка',
+  'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно скрыто',
+  'dl.restartNote': '{app} закроется на несколько секунд',
+  'cg.dropRejected': 'Перетащите приложение (.app) или ссылку на игру', 'cg.pickFilter': 'Приложения и ссылки',
+  'home.moving': 'Двигайте влево и вправо, ⏎ или A — готово',
+  'wz.r.doneText': 'Стрелки и ⏎, Esc назад. Чтобы найти игру, просто начните печатать.',
+  'fs.err.file': 'Этот файл не подходит: нужно приложение игры (.app)', 'addon.dev.linkHint': 'Папка, где лежит hexaddon.json. В Finder выделите её и нажмите ⌥⌘C.',
+  'md.emptyHint': 'Снимки и записи из игр появятся здесь сами. Из общей папки снимков Hex берёт только сделанные во время игры',
+  'sync.rowHint': 'Hex одинаковый на всех ваших ПК, через вашу папку: iCloud Drive, OneDrive, Syncthing, сетевой диск',
+  'dl.pauseNote': 'На время паузы {app} закрыт',
+  'pr.h.admin': 'Решаете только вы, в окне macOS. Оно открыто поверх остальных.',
+  'md.reveal': 'Показать в Finder',
+};
+const en = {
+  'launch.why.denied': 'macOS did not allow the start',
+  'exit.toTray': 'Hide to the menu bar', 'set.w.tray': 'Icon in the menu bar', 'set.w.trayHint': 'A closed window stays in the menu bar; quit from the icon menu',
+  'set.w.bigPadHint': 'The window opens full screen, even when it is hidden',
+  'dl.restartNote': '{app} will close for a few seconds',
+  'cg.dropRejected': 'Drop an application (.app) or a game link', 'cg.pickFilter': 'Applications and links',
+  'home.moving': 'Move left and right, ⏎ or A when done',
+  'wz.r.doneText': 'Arrows and ⏎, Esc to go back. To find a game, just start typing.',
+  'fs.err.file': 'This file does not fit: pick the application of the game (.app)', 'addon.dev.linkHint': 'The folder with hexaddon.json. In the Finder select it and press ⌥⌘C.',
+  'md.emptyHint': 'Captures from games show up here by themselves. From the system\'s screenshot folder Hex takes only those made during a game',
+  'sync.rowHint': 'The same Hex on all your PCs, through your own folder: iCloud Drive, OneDrive, Syncthing, a network drive',
+  'dl.pauseNote': '{app} stays closed while paused',
+  'pr.h.admin': 'Only you decide, in the window of macOS. It is above all the others.',
+  'md.reveal': 'Show in Finder',
+};
+// this computer is a Mac, another one may be anything
+const FIX = [
+  [/((?:^|[^А-Яа-яЁё])(?:[Ээ]тот|[Ээ]том|[Ээ]того|одном|на|моём) )ПК(?![А-Яа-яЁё])/g, '$1Mac'], [/\b([Tt]his|[Mm]y|one|the) PC\b/g, '$1 Mac'],
+  [/ПК с этой/g, 'Компьютеры с этой'], [/между ПК/g, 'между компьютерами'], [/ругой ПК/g, 'ругой компьютер'], [/ругого ПК/g, 'ругого компьютера'], [/(ругом|втором) ПК/g, '$1 компьютере'],
+  [/ругих ПК/g, 'ругих компьютеров'], [/ругие ПК/g, 'ругие компьютеры'], [/всех ваших ПК/g, 'всех ваших компьютерах'], [/ваших ПК/g, 'ваших компьютеров'],
+  [/^PCs\b/g, 'Computers'], [/\bPCs\b/g, 'computers'], [/\bPC\b/g, 'computer'],
+];
+const KEYS = [
+  [/\bF11\b/g, '⌃⌘F'], [/\bF2\b/g, '⌥⌘F'], [/\bF10\b/g, '⇧⌘M'], [/\bCtrl ?\+ ?/g, '⌘'],
+];
+const run = (dict, list) => { for (const k of Object.keys(dict)) for (const [re, to] of list) dict[k] = dict[k].replace(re, to); };
+const fix = (dict) => run(dict, [...FIX, ...KEYS]);
+/** For the languages in lang/: the keys, and that language's own words for the computer. */
+const fixKeys = (dict, words = []) => run(dict, [...words, ...KEYS]);
+return { ru, en, fix, fixKeys };
+})();
+
+// ==== linux
+export const linux = (() => {
+// Linux: what the texts must say there. `ru` / `en` replace whole strings of i18n.js.
+const ru = {
+  'set.lang.auto': 'Как в системе', 'set.w.autostart': 'Запускать вместе с системой', 'wz.win.auto': 'Запускать вместе с системой',
+  'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа в хранилище секретов системы на этом ПК.',
+  'set.n.toast': 'Системные уведомления',
+  'launch.why.denied': 'Система не разрешила запуск: проверьте права файла на выполнение',
+  'dl.restartNote': '{app} закроется на несколько секунд',
+  'dl.pauseNote': 'На время паузы {app} закрыт',
+  'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно скрыто',
+  'cg.pickFilter': 'Программы и ярлыки', 'cg.dropRejected': 'Перетащите программу, AppImage или ярлык (.desktop)',
+  'cg.err.kind': 'нужна программа, AppImage, скрипт или ярлык (.desktop) с правом на выполнение. Игры для Windows (.exe) добавьте в Steam, Heroic или Lutris: Hex возьмёт их оттуда',
+  'fs.err.file': 'Этот файл не подходит: нужна программа игры с правом на выполнение',
+  'addon.dev.linkHint': 'Папка, где лежит hexaddon.json',
+  'md.emptyHint': 'Снимки и записи из игр появятся здесь сами. Из общей папки снимков Hex берёт только сделанные во время игры', 'md.reveal': 'Показать в папке',
+  'sv.registry': 'Часть сохранений эта игра держит в реестре Wine. Их Hex не копирует.', 'sv.regOnlyHint': 'Игра держит их в реестре Wine',
+  'pr.h.admin': 'Решаете только вы. Если окна разрешения не видно, оно под окном Hex: «Показать окно» свернёт Hex.',
+  'sync.rowHint': 'Hex одинаковый на всех ваших ПК, через вашу папку: Nextcloud, Syncthing, Dropbox, сетевой диск',
+};
+const en = {
+  'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
+  'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, in the system secret store on this PC.',
+  'set.n.toast': 'System notifications',
+  'launch.why.denied': 'The system did not allow the start: check that the file may be executed',
+  'dl.restartNote': '{app} will close for a few seconds',
+  'dl.pauseNote': '{app} stays closed while paused',
+  'set.w.bigPadHint': 'The window opens full screen, even when it is hidden',
+  'cg.pickFilter': 'Programs and shortcuts', 'cg.dropRejected': 'Drop a program, an AppImage or a shortcut (.desktop)',
+  'cg.err.kind': 'pick a program, an AppImage, a script or a shortcut (.desktop) that may be executed. Add Windows games (.exe) to Steam, Heroic or Lutris: Hex takes them from there',
+  'fs.err.file': 'This file does not fit: pick the program of the game, it must be executable',
+  'addon.dev.linkHint': 'The folder with hexaddon.json',
+  'md.emptyHint': 'Captures from games show up here by themselves. From the system\'s screenshot folder Hex takes only those made during a game', 'md.reveal': 'Show in folder',
+  'sv.registry': 'This game keeps some of its saves in the Wine registry. Hex does not back those up.', 'sv.regOnlyHint': 'The game keeps them in the Wine registry',
+  'pr.h.admin': 'Only you decide. If you cannot see the permission window, it is behind Hex: "Show the window" minimises Hex.',
+  'sync.rowHint': 'The same Hex on all your PCs, through your own folder: Nextcloud, Syncthing, Dropbox, a network drive',
+};
+return { ru, en };
+})();
+
+// ==== access
+export const access = (() => {
+// Strings for screen readers and the built-in speech (js/parts/a11y.js, js/parts/speak.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'a11y.app': 'Hex Launcher', 'a11y.of': '{i} из {n}', 'a11y.notInstalled': 'не установлена', 'a11y.on': 'включено', 'a11y.off': 'выключено', 'a11y.chosen': 'выбрано', 'a11y.disabled': 'недоступно',
+  'a11y.open': 'раскрыто', 'a11y.closed': 'свёрнуто', 'a11y.join': '{t}. Ответить: {k}', 'a11y.undo': 'Отменить последнее изменение',
+  'set.w.read': 'Озвучивать экран', 'set.w.readHint': 'Голос системы говорит, что выбрано',
+  'sort.added': 'Недавно добавленные', 'lib.signs': 'Цифры и знаки', 'lib.ideographs': 'Иероглифы', 'home.libMore': 'И ещё {m} · открыть библиотеку',
+  'set.w.readNone': 'В системе нет голоса для русского языка. Его можно добавить в настройках речи',
+};
+const en = {
+  'a11y.app': 'Hex Launcher', 'a11y.of': '{i} of {n}', 'a11y.notInstalled': 'not installed', 'a11y.on': 'on', 'a11y.off': 'off', 'a11y.chosen': 'selected', 'a11y.disabled': 'unavailable',
+  'a11y.open': 'expanded', 'a11y.closed': 'collapsed', 'a11y.join': '{t}. To answer: {k}', 'a11y.undo': 'Undo the last change',
+  'set.w.read': 'Read the screen aloud', 'set.w.readHint': 'The voice of the system says what is selected',
+  'sort.added': 'Recently added', 'lib.signs': 'Digits and signs', 'lib.ideographs': 'Chinese characters', 'home.libMore': 'And {m} more · open the library',
+  'set.w.readNone': 'The system has no English voice. You can add one in its speech settings',
+};
+return { ru, en };
+})();
+
+// ==== family
+export const family = (() => {
+// Strings of PINs and child profiles (js/family.js, js/parts/pinpad.js, js/parts/familyrows.js, js/views/kidgames.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'pin.enter': 'PIN профиля «{name}»', 'pin.parent': 'PIN родителя', 'pin.parentHint': 'Подойдёт PIN любого взрослого профиля.',
+  'pin.new': 'Придумайте PIN', 'pin.newHint': 'От 4 до 6 цифр.', 'pin.again': 'Ещё раз', 'pin.againHint': 'Повторите PIN, чтобы не ошибиться.', 'pin.old': 'Нынешний PIN',
+  'pin.mismatch': 'PIN не совпали. Начнём сначала.', 'pin.wrong': 'Неверный PIN', 'pin.wait': 'Слишком много попыток. Подождите {t}', 'pin.switchHint': 'Hex Launcher перезапустится.',
+  'pin.erase': 'Стереть', 'pin.ok': 'Готово', 'pin.dots': 'Введено цифр: {n}', 'pin.none': 'Ни у одного взрослого профиля нет PIN',
+  'pin.forgot': 'Забыли PIN?', 'pin.other': 'Другой профиль', 'pin.broken': 'Файл с PIN повреждён',
+  'pin.forgotTitle': 'Как сбросить PIN',
+  'pin.forgotText': 'Закройте Hex Launcher, удалите pins.json из этой папки и откройте Hex снова:\n\n{dir}\n\nПропадут только PIN всех профилей. Игры, время, настройки и правила детских профилей останутся.',
+  'pin.honest': 'PIN не пускает к экрану Hex, но не защищает файлы: кто умеет удалять файлы на этом компьютере, тот сможет его сбросить.',
+  'pin.hidden': 'PIN для скрытых игр',
+  'fam.pin': 'PIN', 'fam.pinHint': 'Не пускает в профиль без вас', 'fam.on': 'Включён', 'fam.off': 'Нет',
+  'fam.change': 'Сменить PIN', 'fam.remove': 'Убрать PIN', 'fam.saved': 'PIN сохранён', 'fam.removed': 'PIN убран',
+  'fam.last': 'Пока есть детский профиль, хотя бы у одного взрослого должен быть PIN',
+  'fam.enter': 'Спрашивать при входе', 'fam.enterHint': 'При запуске Hex и при переходе в этот профиль',
+  'fam.hidden': 'Спрашивать для скрытых игр', 'fam.hiddenHint': 'Без PIN их не видно ни в поиске, ни в статистике',
+  'fam.lock': 'Заблокировать сейчас', 'fam.reset': 'PIN были сброшены {d}: кто-то удалил файл pins.json. Если это не вы, задайте новый PIN.',
+  'fam.broken': 'Файл с PIN или правилами повреждён. Детские профили остались закрыты. {dir}',
+  'fam.d.child': 'Детский профиль', 'fam.d.pin': 'С PIN',
+  'fam.nameTitle': 'Профиль ребёнка', 'fam.first': 'Придумайте PIN родителя',
+  'fam.firstHint': 'Hex спросит его при запуске и перед изменением правил. От 4 до 6 цифр.',
+  'fam.make': 'Сделать детским', 'fam.makeHint': 'Только выбранные игры и время, которое вы разрешите',
+  'fam.makeAsk': 'Останутся только игры, которые вы выберете. Сделать профиль «{name}» детским?', 'fam.makeDo': 'Сделать детским',
+  'fam.rules': 'Игры и время', 'fam.rulesHint': 'Нужен PIN родителя',
+  'fam.intro': 'Здесь видны только разрешённые игры. Магазина, друзей, дополнений и помощников нет.',
+  'fam.games': 'Разрешённые игры', 'fam.gamesNone': 'Не выбраны',
+  'fam.day': 'Время в день', 'fam.dayEnd': 'Когда время выйдет, новая игра не запустится. Начатую Hex не закроет', 'fam.until': 'Не запускать игры после',
+  'fam.noLimit': 'Без ограничения',
+  'fam.dayFree': 'Время в выходные', 'fam.untilFree': 'В выходные не запускать после', 'fam.freeOther': 'В выходные иначе', 'fam.freeIs': 'В выходные: {v}', 'fam.freeSame': 'Как в будни', 'fam.freeDays': 'Какие дни выходные', 'fam.freeWhich': 'Выходные: {d}', 'fam.freeBoth': '{a}, в выходные {b}',
+  'fam.today': 'Добавить время сегодня', 'fam.played': 'Сыграно {u}', 'fam.playedLeft': 'Сыграно {u}, осталось {l}', 'fam.over': 'Сыграно {u}, время вышло',
+  'fam.calm': 'Когда время выходит, Hex не закрывает игру. Он только не запускает новую.',
+  'fam.childPin': 'Свой PIN ребёнка', 'fam.childPinHint': 'Чтобы сюда не заходили братья и сёстры. PIN родителя тоже подходит',
+  'fam.endHint': 'Правила пропадут, всё остальное останется', 'fam.endAsk': 'Снять все ограничения с профиля «{name}»?', 'fam.endDo': 'Снять', 'fam.ended': 'Ограничения сняты',
+  'fam.back': 'Часы переводили назад {d}. Времени это не добавило.', 'fam.zone': 'Часовой пояс менялся {d}.',
+  'fam.created': 'Профиль создан. Осталось выбрать игры',
+  'fam.ahead': 'Часы переводили, и для Hex уже наступило {d}. Если сейчас они верны, добавьте время: счёт дней пойдёт по ним.', 'fam.cut': 'Hex закрылся посреди игры {d}. Сколько играли после этого, он не знает.',
+  'fam.ask': 'Попросить родителя', 'fam.asked': 'Ждём ответа родителя. Пусть откроет Hex на своём телефоне', 'fam.pinHere': 'Ввести PIN здесь', 'fam.saidNo': 'Родитель ответил: не сейчас', 'fam.noAnswer': 'Никто не ответил',
+  'fam.allowHint': 'Игра станет разрешённой и останется здесь.', 'fam.allowed': 'Игра разрешена',
+  'phone.answers': 'Отвечает на просьбы ребёнка', 'phone.answersOn': 'отвечает ребёнку',
+  'fam.more': 'Ещё время', 'fam.moreAsk': 'Попросить ещё время', 'fam.moreHint': 'Решает родитель', 'fam.more.15': 'Ещё 15 минут', 'fam.more.30': 'Ещё 30 минут', 'fam.given': 'Добавлено {m} мин',
+  'fam.no.day': 'Время на сегодня вышло', 'fam.no.evening': 'Вечернее время вышло', 'fam.no.game': 'Игра, которую вы открыли, ещё не разрешена', 'fam.no.child': 'В детском профиле это недоступно',
+  'fam.empty': 'Игры ещё не выбраны', 'fam.emptyHint': 'Их выбирает взрослый в своём профиле.', 'fam.emptyGo': 'Перейти в профиль взрослого',
+  'kg.title': 'Игры для «{name}»', 'kg.none': 'Пока ни одной', 'kg.n': 'Выбрано: {n}', 'kg.all': 'Все', 'kg.clear': 'Ни одной', 'kg.empty': 'На этом компьютере пока нет игр', 'kg.saved': 'Сохранено',
+  'kg.upTo': 'До {n}', 'kg.anyAge': 'Для любого возраста', 'kg.noAge': 'нет оценки', 'kg.choose': 'Выбрать…', 'kg.which': 'Отметить игры', 'kg.byAgeNote': 'Выбор по возрасту не трогает игры без оценки.',
+  'kg.ageBy': 'Возраст: {board}', 'kg.ageLoads': 'узнаём ещё для {n}', 'kg.ageMissed': 'не удалось узнать для {n}',
+  'kg.ask': 'Разрешить выбранные игры ({n})?', 'kg.askNone': 'Не разрешать ни одной игры?', 'kg.save': 'Сохранить', 'kg.drop': 'Не сохранять',
+  'note.time.day': 'Осталось {n} мин на сегодня', 'note.time.evening': 'До конца вечера {n} мин',
+  'bk.pinHint': 'Эта копия сделана в профиле с PIN.', 'bk.pinNeed': 'Эта копия сделана в профиле с PIN. Без него она не откроется.', 'bk.pinGive': 'Ввести PIN',
+  'bk.lockPin': 'У этого профиля был PIN. В копии его нет: задайте новый в разделе «Кто играет».', 'bk.lockChild': 'Это копия детского профиля. Правил в ней нет: задайте их в разделе «Кто играет».',
+};
+const en = {
+  'pin.enter': 'PIN of "{name}"', 'pin.parent': 'A parent\'s PIN', 'pin.parentHint': 'The PIN of any grown-up profile works.',
+  'pin.new': 'Choose a PIN', 'pin.newHint': '4 to 6 digits.', 'pin.again': 'Once more', 'pin.againHint': 'Repeat the PIN, just to be sure.', 'pin.old': 'The PIN you have now',
+  'pin.mismatch': 'The two PINs differ. Let us start again.', 'pin.wrong': 'Wrong PIN', 'pin.wait': 'Too many tries. Wait {t}', 'pin.switchHint': 'Hex Launcher restarts.',
+  'pin.erase': 'Erase', 'pin.ok': 'Done', 'pin.dots': 'Digits entered: {n}', 'pin.none': 'No grown-up profile has a PIN',
+  'pin.forgot': 'Forgot the PIN?', 'pin.other': 'Another profile', 'pin.broken': 'The file with the PINs is damaged',
+  'pin.forgotTitle': 'How to reset the PIN',
+  'pin.forgotText': 'Close Hex Launcher, delete pins.json in this folder and open Hex again:\n\n{dir}\n\nOnly the PINs of all profiles go. Games, play time, settings and the rules of child profiles stay.',
+  'pin.honest': 'A PIN keeps people out of the screen, not out of the files: whoever can delete files on this computer can reset it.',
+  'pin.hidden': 'PIN for hidden games',
+  'fam.pin': 'PIN', 'fam.pinHint': 'Nobody opens the profile without you', 'fam.on': 'On', 'fam.off': 'None',
+  'fam.change': 'Change the PIN', 'fam.remove': 'Remove the PIN', 'fam.saved': 'PIN saved', 'fam.removed': 'PIN removed',
+  'fam.last': 'While there is a child profile, at least one grown-up needs a PIN',
+  'fam.enter': 'Ask when it opens', 'fam.enterHint': 'When Hex starts and when somebody switches to this profile',
+  'fam.hidden': 'Ask for hidden games', 'fam.hiddenHint': 'Without the PIN they are not in search or statistics either',
+  'fam.lock': 'Lock now', 'fam.reset': 'The PINs were reset on {d}: somebody deleted the file pins.json. If it was not you, set a new PIN.',
+  'fam.broken': 'The file with the PINs or the rules is damaged. Child profiles stay closed. {dir}',
+  'fam.d.child': 'Child profile', 'fam.d.pin': 'With a PIN',
+  'fam.nameTitle': 'The child\'s profile', 'fam.first': 'Choose a parent\'s PIN',
+  'fam.firstHint': 'Hex asks for it when it starts and before the rules change. 4 to 6 digits.',
+  'fam.make': 'Make it a child profile', 'fam.makeHint': 'Only the games you choose and the time you allow',
+  'fam.makeAsk': 'Only the games you choose stay. Make "{name}" a child profile?', 'fam.makeDo': 'Make it a child profile',
+  'fam.rules': 'Games and time', 'fam.rulesHint': 'Needs a parent\'s PIN',
+  'fam.intro': 'Only the allowed games are here. No store, friends, add-ons or assistants.',
+  'fam.games': 'Allowed games', 'fam.gamesNone': 'None yet',
+  'fam.day': 'Time per day', 'fam.dayEnd': 'When the time is over, no new game starts. Hex does not close a running one', 'fam.until': 'No new games after',
+  'fam.noLimit': 'No limit',
+  'fam.dayFree': 'Time on free days', 'fam.untilFree': 'On free days, no new games after', 'fam.freeOther': 'Different on free days', 'fam.freeIs': 'Free days: {v}', 'fam.freeSame': 'As on school days', 'fam.freeDays': 'Which days are free', 'fam.freeWhich': 'Free days: {d}', 'fam.freeBoth': '{a}, free days {b}',
+  'fam.today': 'Give more time today', 'fam.played': 'Played {u}', 'fam.playedLeft': 'Played {u}, {l} left', 'fam.over': 'Played {u}, the time is over',
+  'fam.calm': 'When the time is over, Hex does not close the game. It only starts no new one.',
+  'fam.childPin': 'The child\'s own PIN', 'fam.childPinHint': 'Keeps brothers and sisters out. A parent\'s PIN works too',
+  'fam.endHint': 'The rules go, everything else stays', 'fam.endAsk': 'Remove all limits from "{name}"?', 'fam.endDo': 'Remove', 'fam.ended': 'The limits are gone',
+  'fam.back': 'The clock was set back on {d}. That gave no extra time.', 'fam.zone': 'The time zone changed on {d}.',
+  'fam.created': 'Profile created. Now choose the games',
+  'fam.ahead': 'The clock was changed, and for Hex it is already {d}. If the clock is right now, give more time: the days are then counted by it.', 'fam.cut': 'Hex was closed in the middle of a game on {d}. It does not know how long the game went on.',
+  'fam.ask': 'Ask a parent', 'fam.asked': 'Waiting for a parent. They answer in Hex on their phone', 'fam.pinHere': 'Enter the PIN here', 'fam.saidNo': 'The parent said: not now', 'fam.noAnswer': 'Nobody answered',
+  'fam.allowHint': 'The game becomes an allowed one and stays here.', 'fam.allowed': 'The game is allowed',
+  'phone.answers': 'Answers the child', 'phone.answersOn': 'answers the child',
+  'fam.more': 'More time', 'fam.moreAsk': 'Ask for more time', 'fam.moreHint': 'A parent decides', 'fam.more.15': '15 more minutes', 'fam.more.30': '30 more minutes', 'fam.given': '{m} minutes added',
+  'fam.no.day': 'Today\'s time is over', 'fam.no.evening': 'Evening time is over', 'fam.no.game': 'The game you opened is not allowed yet', 'fam.no.child': 'Not available in a child profile',
+  'fam.empty': 'No games chosen yet', 'fam.emptyHint': 'A grown-up chooses them in their own profile.', 'fam.emptyGo': 'Go to a grown-up\'s profile',
+  'kg.title': 'Games for "{name}"', 'kg.none': 'None yet', 'kg.n': 'Chosen: {n}', 'kg.all': 'All', 'kg.clear': 'None', 'kg.empty': 'There are no games on this computer yet', 'kg.saved': 'Saved',
+  'kg.upTo': 'Up to {n}', 'kg.anyAge': 'For all ages', 'kg.noAge': 'no rating', 'kg.choose': 'Choose…', 'kg.which': 'Choose games', 'kg.byAgeNote': 'Choosing by age leaves games without a rating alone.',
+  'kg.ageBy': 'Age: {board}', 'kg.ageLoads': 'still looking up {n}', 'kg.ageMissed': 'could not look up {n}',
+  'kg.ask': 'Allow the chosen games ({n})?', 'kg.askNone': 'Allow no games at all?', 'kg.save': 'Save', 'kg.drop': 'Do not save',
+  'note.time.day': '{n} min left today', 'note.time.evening': '{n} min until the evening ends',
+  'bk.pinHint': 'This backup was made in a profile with a PIN.', 'bk.pinNeed': 'This backup was made in a profile with a PIN. It does not open without it.', 'bk.pinGive': 'Enter the PIN',
+  'bk.lockPin': 'This profile had a PIN. The backup does not contain it: set a new one under "Who is playing".', 'bk.lockChild': 'This is a backup of a child profile. It does not contain the rules: set them under "Who is playing".',
+};
+return { ru, en };
+})();
+
+// ==== ambient
+export const ambient = (() => {
+// Strings of the idle screen (js/parts/idle.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'set.w.idle': 'Заставка', 'set.w.idleHint': 'Картинки ваших игр, пока никто не играет',
+  'set.w.idle.0': 'Выключена', 'set.w.idle.n': 'Через {n} мин', 'set.w.idleShots': 'И мои скриншоты', 'set.w.idleFavs': 'Только избранное из галереи',
+};
+const en = {
+  'set.w.idle': 'Screen saver', 'set.w.idleHint': 'Pictures of your games while nobody plays',
+  'set.w.idle.0': 'Off', 'set.w.idle.n': 'After {n} min', 'set.w.idleShots': 'My screenshots too', 'set.w.idleFavs': 'Only favourites from the gallery',
+};
+return { ru, en };
+})();
+
+// ==== stores
+export const stores = (() => {
+// Launchers of hex-sources::more. Their brand names are not translated (util.js).
+const ru = {
+  'play.waking': 'Запускаю {app} в фоне...',
+  // a game key in the search (redeem.js)
+  'rk.head': 'Ключ игры', 'rk.row': 'Активировать этот ключ', 'rk.hint': 'Hex скопирует ключ и откроет нужное место в магазине', 'rk.where': 'Для какого магазина ключ?',
+  'rk.copied': 'Ключ скопирован. Вставьте его в {s} и подтвердите там', 'rk.noCopy': 'Не удалось скопировать ключ', 'rk.noOpen': 'Ключ скопирован, но {s} открыть не удалось',
+  'src.prism': 'Сборки Minecraft',
+  'mg.galaxy': 'Запускать игры GOG через Galaxy', 'mg.galaxyHint': 'Galaxy синхронизирует их сохранения, кроме игр с модами и своими параметрами',
+  'gog.late': 'Galaxy пока не запустил игру', 'gog.direct': 'Запустить без Galaxy',
+  'svt.no.cloudOwn': 'На другой ПК не переносятся: у магазина есть своё облако для этой игры',
+  'mg.steamProps': 'Ветка, язык и DLC', 'mg.steamPropsHint': 'Откроет свойства игры в Steam', 'mg.steamPropsFail': 'Не удалось открыть свойства игры в Steam',
+};
+const en = {
+  'play.waking': 'Waking up {app}...',
+  // a game key in the search (redeem.js)
+  'rk.head': 'Game key', 'rk.row': 'Redeem this key', 'rk.hint': 'Hex copies the key and opens the right place in the store', 'rk.where': 'Which store is the key for?',
+  'rk.copied': 'Copied. Paste it in {s} and confirm there', 'rk.noCopy': 'Could not copy the key', 'rk.noOpen': 'The key is copied, but {s} did not open',
+  'src.prism': 'Minecraft instances',
+  'mg.galaxy': 'Start GOG games through Galaxy', 'mg.galaxyHint': 'Galaxy then syncs their saves, except for games with mods or launch options of their own',
+  'gog.late': 'Galaxy has not started the game yet', 'gog.direct': 'Start without Galaxy',
+  'svt.no.cloudOwn': 'Not carried to another PC: the store has a cloud of its own for this game',
+  'mg.steamProps': 'Branch, language and DLC', 'mg.steamPropsHint': 'Opens the game\'s properties in Steam', 'mg.steamPropsFail': 'Could not open the game\'s properties in Steam',
+};
+return { ru, en };
+})();
+
+// ==== stream
+export const stream = (() => {
+// Strings of playing from another PC (js/stream.js, parts/streamrows.js, parts/streamplay.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'set.cat.stream': 'Игра с другого ПК', 'set.cat.streamHint': 'Игра идёт на одном компьютере, а играете за другим',
+  'set.cat.streamgames': 'Отдельные игры',
+  'sm.from.game': 'Играть с {pc}', 'sm.from.hex': 'Играть с {pc} через Hex', 'sm.from.desktop': 'Открыть рабочий стол {pc}', 'sm.from.steam': 'Играть с {pc} через Steam',
+  'sm.fromAny': 'Играть с другого ПК',
+  'sm.stage': 'Подключаюсь к {pc}...',
+  'sm.look': 'Ищу {pc}', 'sm.wake': 'Бужу {pc}', 'sm.wakeHint': 'Обычно это занимает меньше минуты. Как только ПК ответит, подключение начнётся само.', 'sm.stop': 'Не ждать',
+  'sm.silent': '{pc} не отвечает', 'sm.lateHint': 'Две минуты прошли, а ответа нет. Проверьте, что ПК включён, подключён к той же сети и что на нём разрешено пробуждение по сети.',
+  'sm.silentHint': 'Включите его сами. Чтобы Hex мог будить этот ПК, укажите адрес его сетевой карты в разделе «Игра с другого ПК».', 'sm.try': 'Всё равно подключиться',
+  'sm.steamHint': 'Открываю игру в Steam. Нажмите там «Транслировать» и выберите {pc}', 'sm.opening': 'Открываю {pc}', 'sm.openingApp': 'Открываю Moonlight',
+  'sm.e.noMoonlight': 'Moonlight на этом компьютере не найден', 'sm.e.notPaired': 'Moonlight ещё не связан с {pc}. Откройте Moonlight и выберите этот ПК',
+  'sm.e.gone': '{pc} больше не предлагает это. Откройте Moonlight, чтобы обновить его список', 'sm.e.failed': 'Не удалось подключиться к {pc}',
+  'sm.intro': 'Игра работает на мощном ПК, а картинка, звук и управление здесь. На том ПК нужны Sunshine, Apollo или Vibepollo.',
+  'sm.here': 'Играть здесь', 'sm.site': 'Открыть сайт Moonlight', 'sm.siteHint': 'Для игры с другого ПК нужна эта бесплатная программа. Здесь её пока нет',
+  'sm.pair': 'Moonlight пока не связан ни с одним ПК. Откройте его, выберите свой ПК и введите на нём код с экрана.',
+  'sm.openApp': 'Открыть Moonlight', 'sm.openAppHint': 'Добавить ПК, обновить список игр, изменить качество',
+  'sm.pc.hex': 'Есть Hex Launcher', 'sm.pc.desktop': 'Есть рабочий стол', 'sm.pc.apps': 'Только отдельные игры', 'sm.pc.wake': 'Hex разбудит его, если он спит', 'sm.pc.noWake': 'Включать придётся самому',
+  'sm.openHex': 'Открыть там Hex', 'sm.openDesktop': 'Открыть рабочий стол', 'sm.mac': 'Адрес для пробуждения',
+  'sm.macTitle': 'Сетевая карта {pc}', 'sm.macHint': 'MAC-адрес: шесть пар букв и цифр. На том ПК он есть в свойствах подключения к сети. По нему Hex будит ПК, и только в домашней сети.',
+  'sm.macSaved': 'Адрес сохранён', 'sm.macGone': 'Адрес удалён', 'sm.macBad': 'Это не адрес сетевой карты. Нужны шесть пар: 1C:83:41:00:0E:FF',
+  'sm.host': 'Играть с этого ПК', 'sm.hex': 'Hex на других экранах', 'sm.hexHint': 'Hex Launcher в списке {name}: на телефоне, ноутбуке или ТВ с Moonlight откроется вся консоль',
+  'sm.doneAdd': 'Hex добавлен. Если его не видно в Moonlight, перезапустите {name}.', 'sm.doneDel': 'Hex убран из списка. Если он ещё виден в Moonlight, перезапустите {name}.',
+  'sm.removeAsk': 'Убрать из списка Hex и отдельные игры?', 'sm.removeDo': 'Убрать',
+  'sm.ownList': '{name} хранит свой список приложений в другом файле. Hex его не меняет.',
+  'sm.gamesHint': 'Показывать их в Moonlight рядом с Hex', 'sm.gamesIntro': 'Отмеченные игры появятся в Moonlight отдельными обложками и запустятся через Hex.',
+  'sm.gamesNone': 'На этом ПК нет установленных игр', 'sm.gamesDone': 'Список игр обновлён. Если в Moonlight он прежний, перезапустите {name}.',
+  'sm.save': 'Готово', 'sm.saveNone': 'Ничего не изменено', 'sm.tooMany': 'Можно выбрать до {n} игр',
+  'sm.know': 'Какие игры где стоят', 'sm.tell': 'Сообщать другим ПК, что установлено здесь', 'sm.tellHint': 'В вашу папку синхронизации попадёт список номеров установленных игр. Без папок, файлов и паролей',
+  'sm.noSync': 'Чтобы Hex знал, какие игры стоят на другом ПК, откройте на обоих «Синхронизация между ПК» и включите её.',
+};
+const en = {
+  'set.cat.stream': 'Playing from another PC', 'set.cat.streamHint': 'The game runs on one computer, you play at another',
+  'set.cat.streamgames': 'Single games',
+  'sm.from.game': 'Play from {pc}', 'sm.from.hex': 'Play from {pc} through Hex', 'sm.from.desktop': 'Open the desktop of {pc}', 'sm.from.steam': 'Play from {pc} through Steam',
+  'sm.fromAny': 'Play from another PC',
+  'sm.stage': 'Connecting to {pc}...',
+  'sm.look': 'Looking for {pc}', 'sm.wake': 'Waking {pc}', 'sm.wakeHint': 'This usually takes less than a minute. It connects by itself as soon as the PC answers.', 'sm.stop': 'Stop waiting',
+  'sm.silent': '{pc} does not answer', 'sm.lateHint': 'Two minutes have passed without an answer. Check that the PC has power, is on the same network and may be woken over the network.',
+  'sm.silentHint': 'Turn it on yourself. To let Hex wake this PC, enter the address of its network card under "Playing from another PC".', 'sm.try': 'Connect anyway',
+  'sm.steamHint': 'Opening the game in Steam. Press Stream there and choose {pc}', 'sm.opening': 'Opening {pc}', 'sm.openingApp': 'Opening Moonlight',
+  'sm.e.noMoonlight': 'Moonlight was not found on this computer', 'sm.e.notPaired': 'Moonlight is not paired with {pc} yet. Open Moonlight and choose this PC',
+  'sm.e.gone': '{pc} does not offer this any more. Open Moonlight to refresh its list', 'sm.e.failed': 'Could not connect to {pc}',
+  'sm.intro': 'The game runs on a strong PC; picture, sound and controls are here. That PC needs Sunshine, Apollo or Vibepollo.',
+  'sm.here': 'Play here', 'sm.site': 'Open the Moonlight site', 'sm.siteHint': 'Playing from another PC needs this free program. It is not installed here yet',
+  'sm.pair': 'Moonlight is not paired with any PC yet. Open it, choose your PC and enter the code it shows on that PC.',
+  'sm.openApp': 'Open Moonlight', 'sm.openAppHint': 'Add a PC, refresh its games, change the quality',
+  'sm.pc.hex': 'Has Hex Launcher', 'sm.pc.desktop': 'Has its desktop', 'sm.pc.apps': 'Single games only', 'sm.pc.wake': 'Hex wakes it when it sleeps', 'sm.pc.noWake': 'You turn it on yourself',
+  'sm.openHex': 'Open Hex there', 'sm.openDesktop': 'Open its desktop', 'sm.mac': 'Wake-up address',
+  'sm.macTitle': 'Network card of {pc}', 'sm.macHint': 'The MAC address: six pairs of letters and digits. That PC shows it in the properties of its network connection. Hex wakes the PC with it, only in your home network.',
+  'sm.macSaved': 'Address saved', 'sm.macGone': 'Address removed', 'sm.macBad': 'This is not a network card address. It has six pairs: 1C:83:41:00:0E:FF',
+  'sm.host': 'Play from this PC', 'sm.hex': 'Hex on other screens', 'sm.hexHint': 'Hex Launcher on the list of {name}: a phone, laptop or TV with Moonlight then opens the whole console',
+  'sm.doneAdd': 'Hex was added. If Moonlight does not show it, restart {name}.', 'sm.doneDel': 'Hex was taken off the list. If Moonlight still shows it, restart {name}.',
+  'sm.removeAsk': 'Take Hex and the single games off the list?', 'sm.removeDo': 'Remove',
+  'sm.ownList': '{name} keeps its list of apps in another file. Hex does not change it.',
+  'sm.gamesHint': 'Show them in Moonlight beside Hex', 'sm.gamesIntro': 'The chosen games appear in Moonlight with covers of their own and start through Hex.',
+  'sm.gamesNone': 'No games are installed on this PC', 'sm.gamesDone': 'The list of games was updated. If Moonlight shows the old one, restart {name}.',
+  'sm.save': 'Done', 'sm.saveNone': 'Nothing changed', 'sm.tooMany': 'You can choose up to {n} games',
+  'sm.know': 'Which games are where', 'sm.tell': 'Tell my other PCs what is installed here', 'sm.tellHint': 'Your sync folder gets a list with the numbers of the installed games. No folders, files or passwords',
+  'sm.noSync': 'To let Hex know which games another PC has, open "Sync between PCs" on both and turn it on.',
+};
+return { ru, en };
+})();
+
+// ==== emulators
+export const emulators = (() => {
+// Strings of games run by console emulators (Settings > Launchers and accounts, the game page, the library filter); i18n.js adds them to its two dictionaries.
+const ru = {
+  'src.emulators': 'Эмуляторы', 'emu.waiting': 'Ещё {n} {w}: сначала выберите для их списка ядро в RetroArch',
+  'emu.system': 'Платформа', 'u.gameWait': 'игра ждёт|игры ждут|игр ждут',
+  'emu.away': 'Диск отключён', 'emu.looking': 'Проверяем, подключён ли диск…', 'emu.awayHint': '«{t}» лежит на диске, который сейчас не подключён. Подключите его и запустите ещё раз', 'emu.joins': 'Его игры появятся в библиотеке',
+  'emu.u.emus': 'эмулятор|эмулятора|эмуляторов', 'emu.and': '{a} и {b}', 'emu.doneGames': 'Добавили {n}. Игры появятся через несколько секунд',
+  'emu.undoHint': 'Игры эмулятора тоже уйдут из библиотеки. Файлы, время и заметки останутся', 'emu.forgotten': 'Папка забыта. Игры её эмуляторов убраны, время и заметки сохранены',
+  'emu.small': 'И ещё {n} {w} поменьше, для эмуляторов: {s}',
+};
+const en = {
+  'src.emulators': 'Emulators', 'emu.waiting': '{n} more {w}: first choose a core for their list in RetroArch',
+  'emu.system': 'Platform', 'u.gameWait': 'game waits|games wait|games wait',
+  'emu.away': 'Drive offline', 'emu.looking': 'Checking whether the drive is connected…', 'emu.awayHint': '"{t}" is on a drive that is not connected now. Connect it and start the game again', 'emu.joins': 'Its games will join the library',
+  'emu.u.emus': 'emulator|emulators', 'emu.and': '{a} and {b}', 'emu.doneGames': 'Added {n}. The games appear in a few seconds',
+  'emu.undoHint': 'The emulator\'s games leave the library too. Files, times and notes stay', 'emu.forgotten': 'Folder forgotten. The games of its emulators are out of the library, their times and notes are kept',
+  'emu.small': 'And {n} smaller {w} for emulators: {s}',
+};
+return { ru, en };
+})();
+
+// ==== controller
+export const controller = (() => {
+// Settings > Controller, the page to try a pad, and the pad as a mouse in a store's window.
+const ru = {
+  'set.cat.gamepadHint': 'Подключить, проверить, вибрация',
+  'ctl.try': 'Проверить геймпад', 'ctl.tryHint': 'Кнопки, стики, вибрация',
+  'ctl.confirm': 'Кнопка подтверждения',
+  'ctl.c.auto': 'Авто', 'ctl.c.bottom': 'Нижняя', 'ctl.c.right': 'Правая', 'ctl.c.autoWhat': 'Авто: правая на Nintendo, нижняя на остальных',
+  'ctl.dead': 'Не замечать лёгкие сдвиги стиков', 'ctl.d.small': 'Меньше', 'ctl.d.standard': 'Обычно', 'ctl.d.large': 'Больше',
+  'ctl.mouse': 'Геймпад вместо мыши', 'ctl.mouseHint': 'В окнах магазинов',
+  'ctl.mouseAsk': 'macOS спросит разрешение: Конфиденциальность → Универсальный доступ',
+  'ctl.title': 'Проверка геймпада', 'ctl.buzz': 'Проверить вибрацию', 'ctl.buzzShort': 'Вибрация',
+  'ctl.none': 'Подключите геймпад и нажмите любую кнопку',
+  'ctl.driftL': 'Левый стик не возвращается в центр. Увеличьте «Не замечать лёгкие сдвиги стиков»', 'ctl.driftR': 'Правый стик не возвращается в центр. Увеличьте «Не замечать лёгкие сдвиги стиков»',
+  'ctl.level.full': 'заряжен', 'ctl.level.medium': 'заряда достаточно', 'ctl.level.low': 'заряд низкий', 'ctl.level.empty': 'почти разряжен',
+  'pr.padMouse': 'Правый стик двигает указатель, триггер нажимает, {b} закрывает, {x} открывает клавиатуру.',
+};
+const en = {
+  'set.cat.gamepadHint': 'Connect, test, vibration',
+  'ctl.try': 'Try the controller', 'ctl.tryHint': 'Buttons, sticks, vibration',
+  'ctl.confirm': 'Confirm button',
+  'ctl.c.auto': 'Automatic', 'ctl.c.bottom': 'Bottom', 'ctl.c.right': 'Right', 'ctl.c.autoWhat': 'Automatic: right on Nintendo, bottom on others',
+  'ctl.dead': 'Ignore small stick movements', 'ctl.d.small': 'Small', 'ctl.d.standard': 'Standard', 'ctl.d.large': 'Large',
+  'ctl.mouse': 'Controller instead of a mouse', 'ctl.mouseHint': 'In store windows',
+  'ctl.mouseAsk': 'macOS will ask for permission: Privacy → Accessibility',
+  'ctl.title': 'Try the controller', 'ctl.buzz': 'Test vibration', 'ctl.buzzShort': 'Vibration',
+  'ctl.none': 'Connect a controller and press any button',
+  'ctl.driftL': 'The left stick does not return to the middle. Raise "Ignore small stick movements"', 'ctl.driftR': 'The right stick does not return to the middle. Raise "Ignore small stick movements"',
+  'ctl.level.full': 'charged', 'ctl.level.medium': 'charge is fine', 'ctl.level.low': 'charge is low', 'ctl.level.empty': 'almost empty',
+  'pr.padMouse': 'The right stick moves the pointer, the trigger clicks, {b} closes, {x} opens the keyboard.',
+};
+return { ru, en };
+})();
+
+// ==== cloudpad
+export const cloudpad = (() => {
+// Strings of GeForce NOW in a game's menu (js/stream.js), of connecting a game pad (js/parts/padpair.js) and of the interface sounds
+// (js/sounds.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'gfn.any': 'Играть не на этом ПК', 'gfn.play': 'Играть через GeForce NOW', 'gfn.open': 'Открыть GeForce NOW', 'gfn.playHint': 'По вашему ярлыку. Время игры Hex не увидит', 'gfn.openHint': 'Игру выберете там. Время игры Hex не увидит',
+  'gfn.starting': 'Запускаю в GeForce NOW', 'gfn.opened': 'Найдите игру в GeForce NOW', 'gfn.openedTip': 'Найдите игру в GeForce NOW. Если создать там её ярлык, Hex будет запускать её сразу',
+  'gfn.gone': 'GeForce NOW на этом компьютере не найден', 'gfn.fail': 'Не удалось открыть GeForce NOW', 'gfn.fit': '{fit}. Возможно, она есть в GeForce NOW', 'gfn.fitHas': '{fit}. Можно играть через GeForce NOW',
+  'pp.row': 'Подключить геймпад', 'pp.rowHint': 'Без провода, по Bluetooth', 'pp.which': 'Какой у вас геймпад?', 'pp.8bitdo': '8BitDo и похожие',
+  'pp.how.dualsense': 'Держите PS и Create слева от сенсорной панели, пока подсветка не начнёт часто мигать.', 'pp.how.dualshock4': 'Держите PS и SHARE слева от сенсорной панели, пока подсветка не начнёт часто мигать.',
+  'pp.how.xbox': 'Включите геймпад кнопкой Xbox. Затем держите кнопку сопряжения на верхнем торце, пока кнопка Xbox не замигает часто.',
+  'pp.how.switch': 'Держите маленькую кнопку сверху, рядом с разъёмом, пока огоньки не побегут.',
+  'pp.how.8bitdo': 'Включите геймпад и держите кнопку сопряжения три секунды, пока огоньки не замигают часто. Если есть переключатель режимов, поставьте X.', 'pp.how.8bitdoMac': 'Включите геймпад и держите кнопку сопряжения три секунды, пока огоньки не замигают часто. Если есть переключатель режимов, поставьте A.',
+  'pp.then': 'Потом выберите геймпад в списке Bluetooth, вернитесь в Hex и нажмите на нём любую кнопку.', 'pp.open': 'Открыть Bluetooth', 'pp.fail': 'Не удалось открыть настройки Bluetooth', 'pp.came': 'Геймпад подключён: {name}', 'pp.cameAny': 'Геймпад подключён',
+  'snd.row': 'Звуки меню',
+};
+const en = {
+  'gfn.any': 'Play from elsewhere', 'gfn.play': 'Play through GeForce NOW', 'gfn.open': 'Open GeForce NOW', 'gfn.playHint': 'With your shortcut. Hex cannot count the play time', 'gfn.openHint': 'You choose the game there. Hex cannot count the play time',
+  'gfn.starting': 'Starting in GeForce NOW', 'gfn.opened': 'Find the game in GeForce NOW', 'gfn.openedTip': 'Find the game in GeForce NOW. Create a shortcut to it there, and Hex will start it directly',
+  'gfn.gone': 'GeForce NOW was not found on this computer', 'gfn.fail': 'Could not open GeForce NOW', 'gfn.fit': '{fit}. GeForce NOW may have it', 'gfn.fitHas': '{fit}. You can play it through GeForce NOW',
+  'pp.row': 'Connect a controller', 'pp.rowHint': 'Without a cable, over Bluetooth', 'pp.which': 'Which controller do you have?', 'pp.8bitdo': '8BitDo and similar',
+  'pp.how.dualsense': 'Hold PS and Create, left of the touchpad, until the light flashes quickly.', 'pp.how.dualshock4': 'Hold PS and SHARE, left of the touchpad, until the light flashes quickly.',
+  'pp.how.xbox': 'Turn the controller on with the Xbox button. Then hold the pair button on its top edge until the Xbox button flashes quickly.',
+  'pp.how.switch': 'Hold the small button on the top, next to the port, until the lights run back and forth.',
+  'pp.how.8bitdo': 'Turn the controller on and hold the pair button for three seconds until the lights flash quickly. If it has a mode switch, set it to X.', 'pp.how.8bitdoMac': 'Turn the controller on and hold the pair button for three seconds until the lights flash quickly. If it has a mode switch, set it to A.',
+  'pp.then': 'Then choose it in the Bluetooth list, come back to Hex and press any button on it.', 'pp.open': 'Open Bluetooth', 'pp.fail': 'Could not open the Bluetooth settings', 'pp.came': 'Controller connected: {name}', 'pp.cameAny': 'Controller connected',
+  'snd.row': 'Menu sounds',
+};
+return { ru, en };
+})();
+
+// ==== phone
+export const phone = (() => {
+// Settings > Phone (js/parts/phonerows.js) and what the TV says about a phone. The phone's own page has its texts in crates/hex-phone/web/texts.js.
+const ru = {
+  'set.cat.phone': 'Телефон', 'set.cat.phoneHint': 'Пульт, клавиатура и библиотека на экране телефона',
+  'phone.intro': 'Телефон станет пультом и клавиатурой для Hex. Приложение не нужно: страница открывается камерой, по домашней сети.',
+  'phone.switch': 'Hex на телефоне', 'phone.offHint': 'Пока выключено, к Hex нельзя подключиться по сети',
+  'phone.fireWin': 'Windows спросит про сеть: оставьте «Частные сети» и нажмите «Разрешить».',
+  'phone.fireMac': 'macOS может спросить, принимать ли входящие подключения. Нажмите «Разрешить», иначе телефон не найдёт Mac.',
+  'phone.fireLinux': 'Если в системе включён брандмауэр, разрешите в нём Hex. Сам Hex его не меняет.',
+  'phone.safe': 'Пользуйтесь этим дома, а не в чужой сети: её хозяин может подменить страницу.',
+  'phone.public': 'Телефон не найдёт этот компьютер, пока Windows считает вашу домашнюю сеть общедоступной.',
+  'phone.netOpen': 'Сделать сеть частной в параметрах Windows', 'phone.netOpenHint': 'Свойства сети, затем «Частная сеть». Hex заметит это сам',
+  'phone.netFail': 'Параметры не открылись. «Параметры», «Сеть и Интернет», «Свойства».',
+  'phone.none': 'ПК сейчас не в домашней сети. Подключите его к тому же Wi-Fi или роутеру, что и телефон.',
+  'phone.busy': 'Не получилось открыть порт: он занят другой программой. Перезапустите Hex.',
+  'phone.qr': 'QR-код для телефона', 'phone.scan': 'Наведите камеру телефона на код. Телефон должен быть в той же сети.',
+  'phone.orType': 'Или откройте на телефоне адрес и введите код:', 'phone.life': 'Код на три минуты и для одного телефона.',
+  'phone.showCode': 'Показать код', 'phone.add': 'Добавить телефон', 'phone.addHint': 'QR-код на три минуты',
+  'phone.full': 'Подключено восемь телефонов, больше нельзя. Удалите тот, что не нужен.',
+  'phone.devices': 'Телефоны', 'phone.here': 'На связи', 'phone.seen': 'Был на связи: {d}', 'phone.unnamed': 'Телефон',
+  'phone.remove': 'Удалить', 'phone.removeAsk': 'Удалить «{name}»?',
+  'phone.helpWin': 'Телефон не открывает страницу? «Безопасность Windows», «Брандмауэр», «Разрешить работу с приложением»: у Hex должна стоять отметка «Частная».',
+  'phone.help': 'Телефон не открывает страницу? Проверьте, что он в той же сети и что брандмауэр пропускает Hex.',
+  'phone.unknown': 'Эта система не сообщает, общедоступна ли сеть: выключайте телефон в чужих сетях.',
+  'phone.paired': 'Телефон подключён: {name}',
+};
+const en = {
+  'set.cat.phone': 'Phone', 'set.cat.phoneHint': 'A remote, a keyboard and the library on your phone',
+  'phone.intro': 'Your phone becomes a remote and a keyboard for Hex. No app needed: the camera opens a page over your home network.',
+  'phone.switch': 'Hex on the phone', 'phone.offHint': 'While this is off, nothing can connect to Hex over the network',
+  'phone.fireWin': 'Windows will ask about the network: keep "Private networks" ticked and choose "Allow".',
+  'phone.fireMac': 'macOS may ask whether to accept incoming connections. Choose "Allow", or the phone cannot find the Mac.',
+  'phone.fireLinux': 'If a firewall is on, allow Hex in it. Hex never changes it itself.',
+  'phone.safe': 'Use it at home, not in other people\'s networks: whoever runs one could replace the page.',
+  'phone.public': 'A phone cannot find this computer while Windows calls your home network public.',
+  'phone.netOpen': 'Make it private in Windows settings', 'phone.netOpenHint': 'Network properties, then "Private network". Hex notices by itself',
+  'phone.netFail': 'The settings did not open. Look in Settings, Network & internet, Properties.',
+  'phone.none': 'This PC is not in a home network right now. Connect it to the same Wi-Fi or router as the phone.',
+  'phone.busy': 'The port could not be opened: another program uses it. Restart Hex.',
+  'phone.qr': 'QR code for the phone', 'phone.scan': 'Point the phone\'s camera at the code. The phone must be in the same network.',
+  'phone.orType': 'Or open this address on the phone and type the code:', 'phone.life': 'The code lasts three minutes and works for one phone.',
+  'phone.showCode': 'Show the code', 'phone.add': 'Add a phone', 'phone.addHint': 'A QR code for three minutes',
+  'phone.full': 'Eight phones are connected, that is the limit. Remove one you do not need.',
+  'phone.devices': 'Phones', 'phone.here': 'Connected', 'phone.seen': 'Last connected: {d}', 'phone.unnamed': 'Phone',
+  'phone.remove': 'Remove', 'phone.removeAsk': 'Remove "{name}"?',
+  'phone.helpWin': 'The phone does not open the page? Windows Security, Firewall, "Allow an app through firewall": Hex needs the "Private" tick.',
+  'phone.help': 'The phone does not open the page? Check that it is in the same network and that the firewall lets Hex through.',
+  'phone.unknown': 'This system does not say whether a network is public: switch this off in networks that are not yours.',
+  'phone.paired': 'Phone connected: {name}',
+};
+return { ru, en };
+})();
+
+// ==== year
+export const year = (() => {
+// Strings of "Your year in games" (js/views/yearreview.js) and of the calmer statistics pages; i18n.js adds them to its two dictionaries.
+const ru = {
+  'stats.dayPlayed': '{d}: {t}', 'stats.dayNone': '{d}: не играли', 'stats.h.day': 'День',
+  'stats.idle': 'За последние 30 дней вы не играли', 'stats.idleLast': 'Последний раз: {g}, {d}', 'stats.toHistory': 'Открыть историю',
+  'hist.earlier': 'Более ранние дни', 'hist.first': 'С этого дня Hex считает время. В магазине часов может быть больше',
+  'stats.last30': 'За 30 дней', 'stats.lineToday': 'Сегодня {a}', 'stats.lineWeek': 'за 7 дней {b}', 'stats.often': 'Чаще всего',
+  'stats.daysPlayed': '{n} {w} с играми', 'stats.gamesPlayed': '{n} {w}', 'hist.gone': 'Игра, которой больше нет в библиотеке',
+  'yr.title': 'Ваш {y} год в играх', 'yr.titleM': '{m} в играх',
+  'yr.hours': 'В {y} году вы играли', 'yr.hoursM': 'За {m} вы сыграли', 'yr.hoursSub': '{n} {w} с играми',
+  'yr.top': 'Игра года', 'yr.topM': 'Игра месяца', 'yr.topSub': '{h} за {n} {w}', 'yr.month': 'Самый игровой месяц', 'yr.monthSub': '{h}, чаще всего {g}',
+  'yr.evening': 'Самый долгий вечер', 'yr.day': 'Самый долгий день', 'yr.find': 'Новая находка', 'yr.findSub': 'Впервые запущена {d}. С тех пор {h}',
+  'yr.back': 'Возвращение', 'yr.backSub': 'Вы не запускали её {gap} и вернулись {d}', 'yr.done': 'Пройдено', 'yr.doneSub': 'Последний раз вы играли {d}. Всего {h}',
+  'yr.doneMore': 'Отмечено пройденными ещё: {n}', 'yr.trophies': 'Трофеи', 'yr.trophiesSub': 'Самый редкий: «{t}», {g}', 'yr.trophiesPct': 'Он есть у {p} % игроков',
+  'yr.games': 'Разных игр', 'yr.gamesSub': 'Чаще всего: {g}', 'yr.and': '{a} и {b}',
+  'yr.since': 'Считал Hex с {d}', 'yr.sinceOnly': 'По подсчёту Hex',
+  'yr.dated': 'Трофеи Steam, дата которых известна',
+  'yr.keep': 'На память', 'yr.save': 'Сохранить', 'yr.show': 'Показать в папке', 'yr.copy': 'Копировать', 'yr.saved': 'Сохранено: {f}', 'yr.copied': 'Картинка скопирована',
+  'yr.saveFail': 'Не удалось сохранить картинку', 'yr.copyFail': 'Не удалось скопировать картинку', 'yr.showFail': 'Не удалось открыть папку',
+  'yr.shape': 'Форма', 'yr.tall': 'Высокая', 'yr.wide': 'Широкая', 'yr.names': 'Названия игр', 'yr.time': 'Часы',
+  'yr.private': 'Картинка остаётся у вас: Hex никуда её не отправляет', 'yr.preview': 'Картинка на память',
+  'yr.prev': 'Предыдущая страница', 'yr.next': 'Следующая страница', 'yr.close': 'Закрыть', 'yr.page': 'Страница {n} из {m}', 'yr.h.page': 'Листать', 'yr.fail': 'Не удалось собрать итоги',
+  'yr.c.year': 'Мой год в играх', 'yr.c.month': 'Мой месяц в играх', 'yr.c.trophies': '{n} {w}', 'yr.c.since': 'считает с {d}', 'u.trophy': 'трофей|трофея|трофеев',
+};
+const en = {
+  'stats.dayPlayed': '{d}: {t}', 'stats.dayNone': '{d}: not played', 'stats.h.day': 'Day',
+  'stats.idle': 'You have not played in the last 30 days', 'stats.idleLast': 'Last time: {g}, {d}', 'stats.toHistory': 'Open the history',
+  'hist.earlier': 'Earlier days', 'hist.first': 'Hex has counted since this day. The store may show more hours',
+  'stats.last30': 'Last 30 days', 'stats.lineToday': 'Today {a}', 'stats.lineWeek': 'last 7 days {b}', 'stats.often': 'Most played',
+  'stats.daysPlayed': '{n} {w} with games', 'stats.gamesPlayed': '{n} {w}', 'hist.gone': 'A game that is no longer in the library',
+  'yr.title': 'Your {y} in games', 'yr.titleM': '{m} in games',
+  'yr.hours': 'In {y} you played for', 'yr.hoursM': 'In {m} you played for', 'yr.hoursSub': '{n} {w} with games',
+  'yr.top': 'Game of the year', 'yr.topM': 'Game of the month', 'yr.topSub': '{h} on {n} {w}', 'yr.month': 'Your biggest month', 'yr.monthSub': '{h}, mostly {g}',
+  'yr.evening': 'The longest evening', 'yr.day': 'The longest day', 'yr.find': 'A new find', 'yr.findSub': 'First started on {d}. {h} since then',
+  'yr.back': 'Welcome back', 'yr.backSub': 'You had not started it for {gap} and came back on {d}', 'yr.done': 'Completed', 'yr.doneSub': 'You last played it on {d}. {h} in all',
+  'yr.doneMore': 'Also marked as completed: {n}', 'yr.trophies': 'Trophies', 'yr.trophiesSub': 'The rarest: "{t}", {g}', 'yr.trophiesPct': '{p}% of players have it',
+  'yr.games': 'Different games', 'yr.gamesSub': 'Most of all: {g}', 'yr.and': '{a} and {b}',
+  'yr.since': 'Counted by Hex since {d}', 'yr.sinceOnly': 'Counted by Hex',
+  'yr.dated': 'Steam trophies with a known date',
+  'yr.keep': 'To keep', 'yr.save': 'Save', 'yr.show': 'Show in folder', 'yr.copy': 'Copy', 'yr.saved': 'Saved: {f}', 'yr.copied': 'The picture is copied',
+  'yr.saveFail': 'Could not save the picture', 'yr.copyFail': 'Could not copy the picture', 'yr.showFail': 'Could not open the folder',
+  'yr.shape': 'Shape', 'yr.tall': 'Tall', 'yr.wide': 'Wide', 'yr.names': 'Names of games', 'yr.time': 'Hours',
+  'yr.private': 'The picture stays with you: Hex sends it nowhere', 'yr.preview': 'The picture to keep',
+  'yr.prev': 'Previous page', 'yr.next': 'Next page', 'yr.close': 'Close', 'yr.page': 'Page {n} of {m}', 'yr.h.page': 'Turn pages', 'yr.fail': 'Could not put the year together',
+  'yr.c.year': 'My year in games', 'yr.c.month': 'My month in games', 'yr.c.trophies': '{n} {w}', 'yr.c.since': 'counting since {d}', 'u.trophy': 'trophy|trophies|trophies',
+};
+return { ru, en };
+})();
+
+// ==== gamehelp
+export const gamehelp = (() => {
+// Strings of "Гайды и карты" of a game (js/views/gamehelp.js) and of the help with one trophy; i18n.js adds them to its two dictionaries.
+const ru = {
+  'help.title': 'Гайды и карты', 'help.wait': 'Смотрю, что есть для этой игры...', 'help.fail': 'Не удалось узнать, что есть для этой игры',
+  'help.none': 'Точных ссылок для этой игры нет', 'help.noneHint': 'Гайды и карты найдёт обычный поиск', 'help.partial': 'Ответили не все сайты. Позже здесь может быть больше',
+  'help.guides': 'Гайды игроков', 'help.wiki': 'Вики', 'help.wikiRu': 'Вики на русском', 'help.maps': 'Карты', 'help.achievements': 'Как получить трофеи',
+  'help.walkthrough': 'Прохождение', 'help.fixes': 'Если игра не работает', 'help.discord': 'Discord игры', 'help.site': 'Сайт игры', 'help.search': 'Искать в интернете',
+  'help.steamRu': 'Steam · {n} {w} на русском', 'help.steamEn': 'Steam · {n} {w} на английском', 'u.guide': 'гайд|гайда|гайдов',
+  'help.toPhone': 'Открыть на телефоне', 'help.here': 'Открыть в браузере', 'help.opening': 'Открываю в браузере: {host}', 'help.sent': 'Ссылка на телефоне. Коснитесь её там',
+  'help.phoneFail': 'Телефон не отвечает. Откройте на нём страницу Hex',
+  'help.trophy': 'Найти, как получить', 'help.trophyPhone': 'Найти на телефоне, как получить',
+};
+const en = {
+  'help.title': 'Guides and maps', 'help.wait': 'Looking for what there is for this game...', 'help.fail': 'Could not find out what there is for this game',
+  'help.none': 'There are no certain links for this game', 'help.noneHint': 'A plain search finds guides and maps', 'help.partial': 'Not every site has answered. There may be more here later',
+  'help.guides': 'Player guides', 'help.wiki': 'Wiki', 'help.wikiRu': 'Wiki in Russian', 'help.maps': 'Maps', 'help.achievements': 'How to get the trophies',
+  'help.walkthrough': 'Walkthrough', 'help.fixes': 'If the game does not work', 'help.discord': 'Discord of the game', 'help.site': 'Website of the game', 'help.search': 'Search the web',
+  'help.steamRu': 'Steam · {n} {w} in Russian', 'help.steamEn': 'Steam · {n} {w}', 'u.guide': 'guide|guides',
+  'help.toPhone': 'Open on the phone', 'help.here': 'Open in the browser', 'help.opening': 'Opening in the browser: {host}', 'help.sent': 'The link is on the phone. Tap it there',
+  'help.phoneFail': 'The phone does not answer. Open the page of Hex on it',
+  'help.trophy': 'Find out how to get it', 'help.trophyPhone': 'Find out on the phone',
+};
+return { ru, en };
+})();
+
+// ==== trophywords
+export const trophywords = (() => {
+// Strings of the marked trophies, RetroAchievements and the trophies of RPCS3 (js/trophies.js, views/gametro.js, parts/retrorow.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'tro.pin': 'Закрепить', 'tro.unpin': 'Открепить', 'tro.pinned': 'Закреплён', 'tro.next': 'Дальше: {n}', 'tro.pinsFull': 'Закрепить можно пять трофеев игры. Сначала открепите один',
+  'tro.grade.ultraRare': 'Платина', 'tro.grade.veryRare': 'Золото', 'tro.grade.rare': 'Серебро', 'tro.grade.common': 'Бронза',
+  'tro.gone': 'Чтобы видеть новые трофеи, войдите в Steam', 'u.platinum': 'платина|платины|платин',
+  'ra.key': 'Мой ключ RetroAchievements', 'ra.keyHint': 'Трофеи игр эмуляторов. Ключ остаётся на этом ПК', 'ra.on': 'Трофеи игр эмуляторов: {u}', 'ra.bad': 'Сайт больше не принимает этот ключ. Введите новый',
+  'ra.name': 'Имя на RetroAchievements', 'ra.nameHint': 'Как в вашем профиле на retroachievements.org', 'ra.ask': 'Ключ Web API', 'ra.askHint': 'Он есть в настройках retroachievements.org, раздел Keys',
+  'ra.enter': 'Ввести ключ', 'ra.change': 'Ввести другой ключ', 'ra.clear': 'Удалить ключ', 'ra.how': 'Где взять ключ', 'ra.wait': 'Проверяю ключ...', 'ra.done': 'Готово. Трофеи появятся на страницах игр',
+  'ra.err.user': 'На RetroAchievements нет такого имени', 'ra.err.key': 'Ключ не подошёл. Скопируйте его ещё раз', 'ra.err.network': 'RetroAchievements не отвечает. Попробуйте позже',
+};
+const en = {
+  'tro.pin': 'Pin', 'tro.unpin': 'Unpin', 'tro.pinned': 'Pinned', 'tro.next': 'Next: {n}', 'tro.pinsFull': 'You can pin five trophies of a game. Unpin one first',
+  'tro.grade.ultraRare': 'Platinum', 'tro.grade.veryRare': 'Gold', 'tro.grade.rare': 'Silver', 'tro.grade.common': 'Bronze',
+  'tro.gone': 'Sign in to Steam to see new trophies', 'u.platinum': 'platinum|platinums|platinums',
+  'ra.key': 'My RetroAchievements key', 'ra.keyHint': 'Trophies of emulated games. The key stays on this PC', 'ra.on': 'Trophies of emulated games: {u}', 'ra.bad': 'The site no longer accepts this key. Enter a new one',
+  'ra.name': 'Your name on RetroAchievements', 'ra.nameHint': 'As in your profile on retroachievements.org', 'ra.ask': 'Web API key', 'ra.askHint': 'It is in the settings of retroachievements.org, under Keys',
+  'ra.enter': 'Enter the key', 'ra.change': 'Enter another key', 'ra.clear': 'Remove the key', 'ra.how': 'Where to get the key', 'ra.wait': 'Checking the key...', 'ra.done': 'Done. The trophies appear on the pages of the games',
+  'ra.err.user': 'Nobody on RetroAchievements has this name', 'ra.err.key': 'The key was not accepted. Copy it again', 'ra.err.network': 'RetroAchievements does not answer. Try again later',
+};
+return { ru, en };
+})();
+
+// ==== willrun
+export const willrun = (() => {
+// Strings of "will it run here?" (js/parts/willrun.js); i18n.js adds them to its two dictionaries. {pc} is one of the fit.pc* words.
+const ru = {
+  'fit.title': 'Пойдёт ли на этом ПК', 'fit.pc': 'на этом ПК', 'fit.pcMac': 'на этом Mac',
+  'fit.well': 'Хорошо пойдёт {pc}', 'fit.enough': 'Должна пойти: минимальные требования выполнены',
+  'fit.below.graphics': 'Пойдёт, но видеокарта слабее рекомендуемой', 'fit.below.processor': 'Пойдёт, но процессор слабее рекомендуемого',
+  'fit.below.memory': 'Пойдёт, но рекомендуют {need} ГБ памяти, а здесь {have}', 'fit.below.videoMemory': 'Пойдёт, но видеопамяти меньше, чем рекомендуют',
+  'fit.below.many': 'Пойдёт, но до рекомендуемых требований не дотягивает',
+  'fit.no.memory': 'Нужно {need} ГБ памяти, а здесь {have}', 'fit.no.graphics': 'Видеокарта слабее минимальных требований', 'fit.no.processor': 'Процессор слабее минимальных требований',
+  'fit.no.videoMemory': 'Видеопамяти меньше, чем нужно как минимум', 'fit.no.disk': 'Не хватит места ни на одном диске: нужно {need} ГБ',
+  'fit.no.system': 'Нужна Windows {need}', 'fit.no.systemMac': 'Нужна macOS {need}, а здесь {have}',
+  'fit.partly.graphics': 'Остальное подходит, но видеокарту точно не сравнить', 'fit.partly.processor': 'Остальное подходит, но процессор точно не сравнить',
+  'fit.partly.many': 'Точно не сказать: сравнить можно не всё', 'fit.strange.graphics': 'Остальное подходит, но эту видеокарту Hex не знает', 'fit.strange.processor': 'Остальное подходит, но этот процессор Hex не знает',
+  'fit.newer.graphics': 'Скорее всего пойдёт: видеокарта новее, чем список Hex', 'fit.newer.processor': 'Скорее всего пойдёт: процессор новее, чем список Hex',
+  'fit.unsure': 'Точно не сказать: требования слишком общие', 'fit.unsure.system': 'Сделана для других процессоров: как пойдёт здесь, неизвестно', 'fit.unsure.systemMac': 'Сделана для старых версий macOS: пойдёт ли здесь, неизвестно',
+  'fit.crossover': 'Нужна Windows: {pc} только через CrossOver', 'fit.crossover.good': 'Нужна Windows, но через CrossOver должна пойти хорошо', 'fit.crossover.mixed': 'Нужна Windows, а через CrossOver пойдёт с оговорками', 'fit.crossover.bad': 'Нужна Windows, и через CrossOver, скорее всего, не пойдёт',
+  'fit.proton': 'Игра для Windows: здесь только через Proton', 'fit.proton.good': 'Игра для Windows, но через Proton идёт хорошо', 'fit.proton.mixed': 'Игра для Windows, через Proton идёт с оговорками', 'fit.proton.bad': 'Игра для Windows, и через Proton не идёт',
+  'fit.deck.3': 'Проверена для Steam Deck', 'fit.deck.2': 'На Steam Deck играть можно, но с оговорками', 'fit.deck.1': 'На Steam Deck не поддерживается',
+  'fit.min': 'Минимальные', 'fit.rec': 'Рекомендуемые', 'fit.wish': 'Здесь вряд ли пойдёт',
+};
+const en = {
+  'fit.title': 'Will it run on this PC', 'fit.pc': 'this PC', 'fit.pcMac': 'this Mac',
+  'fit.well': 'Runs well on {pc}', 'fit.enough': 'Should run: the minimum requirements are met',
+  'fit.below.graphics': 'Runs, but the graphics card is below the recommended one', 'fit.below.processor': 'Runs, but the processor is below the recommended one',
+  'fit.below.memory': 'Runs, but {need} GB of memory is recommended, {pc} has {have}', 'fit.below.videoMemory': 'Runs, but with less video memory than recommended',
+  'fit.below.many': 'Runs, but below the recommended requirements',
+  'fit.no.memory': 'Needs {need} GB of memory, {pc} has {have}', 'fit.no.graphics': 'The graphics card is below the minimum requirements', 'fit.no.processor': 'The processor is below the minimum requirements',
+  'fit.no.videoMemory': 'Less video memory than the minimum', 'fit.no.disk': 'Not enough space on any drive: {need} GB needed',
+  'fit.no.system': 'Needs Windows {need}', 'fit.no.systemMac': 'Needs macOS {need}, {pc} has {have}',
+  'fit.partly.graphics': 'The rest is enough, but the graphics card is hard to compare', 'fit.partly.processor': 'The rest is enough, but the processor is hard to compare',
+  'fit.partly.many': 'Not sure: only some of it can be compared', 'fit.strange.graphics': 'The rest is enough, but Hex does not know this graphics card', 'fit.strange.processor': 'The rest is enough, but Hex does not know this processor',
+  'fit.newer.graphics': 'Probably runs: the graphics card is newer than the list in Hex', 'fit.newer.processor': 'Probably runs: the processor is newer than the list in Hex',
+  'fit.unsure': 'Not sure: the requirements are too vague', 'fit.unsure.system': 'Made for other processors: how it runs here is not known', 'fit.unsure.systemMac': 'Made for old versions of macOS: not known if it runs here',
+  'fit.crossover': 'Needs Windows; on {pc} only through CrossOver', 'fit.crossover.good': 'Needs Windows, but should run well through CrossOver', 'fit.crossover.mixed': 'Needs Windows; through CrossOver it runs with issues', 'fit.crossover.bad': 'Needs Windows, and is unlikely to run through CrossOver',
+  'fit.proton': 'Made for Windows; here only through Proton', 'fit.proton.good': 'Made for Windows, but runs well through Proton', 'fit.proton.mixed': 'Made for Windows; through Proton it runs with issues', 'fit.proton.bad': 'Made for Windows, and does not run through Proton',
+  'fit.deck.3': 'Verified for Steam Deck', 'fit.deck.2': 'Playable on Steam Deck, with some limits', 'fit.deck.1': 'Not supported on Steam Deck',
+  'fit.min': 'Minimum', 'fit.rec': 'Recommended', 'fit.wish': 'Unlikely to run here',
+};
+return { ru, en };
+})();
+
+// ==== next
+export const next = (() => {
+// Strings of "Play next" (js/playnext.js, js/views/playnext.js), of the note on the game page and of what the picker learns; i18n.js adds them to its two dictionaries.
+const ru = {
+  'nx.title': 'На очереди', 'nx.at': '{n} из {m}', 'nx.move': 'Переместить', 'nx.remove': 'Убрать', 'nx.moving': 'Выберите место стрелками',
+  'nx.added': '«{t}» на очереди. Список там же, где «Во что поиграть?»', 'nx.removed': '«{t}» больше не на очереди', 'nx.over': '{s}: «{t}». Игра ушла из очереди',
+  'nx.full': 'На очереди уже {n} игр. Уберите одну, чтобы добавить эту', 'nx.then': '{s}. Дальше «{n}»', 'nx.go': 'Открыть', 'nx.goHint': 'Следующая игра',
+  'nx.fail': 'Не удалось изменить очередь', 'nx.back': '«{t}» снова на очереди', 'nx.never': 'Ещё не запускали',
+  'wp.why.added': 'Недавно в библиотеке', 'wp.forget': 'Забыть мои отказы', 'wp.forgot': 'Hex забыл, что вы откладывали',
+  'wp.time.60': 'час', 'wp.mode.together': 'поиграть с друзьями', 'wp.none.together': 'Нет игр на нескольких игроков',
+  'wp.why.with.local': 'Можно играть за одним экраном', 'wp.why.with.coop': 'Есть совместное прохождение', 'wp.why.with.online': 'Игра по сети',
+};
+const en = {
+  'nx.title': 'Play next', 'nx.at': '{n} of {m}', 'nx.move': 'Move', 'nx.remove': 'Remove', 'nx.moving': 'Choose a place with the arrows',
+  'nx.added': '"{t}" is up next. The list is where "What to play?" is', 'nx.removed': '"{t}" is no longer up next', 'nx.over': '{s}: "{t}". It left Play next',
+  'nx.full': 'Play next has {n} games already. Remove one to add this', 'nx.then': '{s}. Next is "{n}"', 'nx.go': 'Open', 'nx.goHint': 'Next game',
+  'nx.fail': 'Could not change Play next', 'nx.back': '"{t}" is up next again', 'nx.never': 'Not started yet',
+  'wp.why.added': 'New in your library', 'wp.forget': 'Forget what I skipped', 'wp.forgot': 'Hex forgot what you had put off',
+  'wp.time.60': 'an hour', 'wp.mode.together': 'play with friends', 'wp.none.together': 'No games for several players',
+  'wp.why.with.local': 'Plays on one screen together', 'wp.why.with.coop': 'Has co-op', 'wp.why.with.online': 'Online multiplayer',
+};
+return { ru, en };
+})();
+
+// ==== pcsync
+export const pcsync = (() => {
+// Strings of Settings > Sync between PCs; i18n.js adds them to its two dictionaries.
+const ru = {
+  'sync.rowHint': 'Hex одинаковый на всех ваших ПК, через вашу папку: OneDrive, Syncthing, сетевой диск',
+  'sync.intro': 'Библиотека, главный экран, желаемое и ваши настройки будут одинаковыми на всех ваших ПК. Выберите на каждом одну и ту же общую папку.',
+  'sync.switch': 'Синхронизация', 'sync.switchHint': 'Без сервера: данные лежат только в вашей папке. Кто может её открыть, увидит ваши игры (и скрытые), заметки, картинки и имена ваших ПК',
+  'sync.st.ok': 'Всё синхронизировано', 'sync.st.run': 'Синхронизирую...', 'sync.st.wait': 'Жду файлы другого ПК из облака', 'sync.st.new': 'На другом ПК более новый Hex', 'sync.st.soon': 'Скоро начну', 'sync.st.last': 'Последний раз: {d}',
+  'sync.act.now': 'Нажмите, чтобы синхронизировать сейчас. Обычно Hex делает это сам', 'sync.act.wait': 'Продолжу сам, когда они появятся. Нажмите, чтобы проверить сейчас', 'sync.act.new': 'Закройте Hex и запустите снова: он предложит обновление',
+  'sync.act.folder': 'Данные здесь целы. Нажмите, чтобы выбрать папку', 'sync.act.again': 'Данные здесь целы. Нажмите, чтобы попробовать ещё раз',
+  'sync.note': 'Свои у каждого ПК: папки, окно, размер текста, язык, обои, моды, дополнения и параметры запуска. Пароли, входы в магазины и список установленных игр здесь не передаются.',
+  'sync.e.noFolder': 'Папка сейчас недоступна', 'sync.e.noWrite': 'Не получается записать в папку: проверьте права и место', 'sync.e.safety': 'Не удалось сделать резервную копию перед синхронизацией',
+  'sync.lock': 'Защитить паролем', 'sync.lockHint': 'Без пароля всё в папке, и скрытые игры тоже, прочитает любой, кто может её открыть',
+  'sync.lockOn': 'Файлы в папке зашифрованы. Нажмите, чтобы сменить или убрать пароль', 'sync.lockAgain': 'Файлы зашифрованы. В этой системе нет хранилища паролей, поэтому Hex спросит пароль после каждого запуска',
+  'sync.lockDone': 'Папка защищена. Другие ваши ПК спросят пароль. Старые версии файлов могут ещё какое-то время лежать в корзине облака',
+  'sync.switchLocked': 'Без сервера: данные лежат только в вашей папке и зашифрованы паролем',
+  'sync.forgot': 'Не помню пароль', 'sync.lostHint': 'Начать папку заново с тем, что есть на этом ПК', 'sync.lostTitle': 'Начать папку заново',
+  'sync.lostText': 'Файлы Hex в папке удалятся, и резервные копии и сохранения игр в ней тоже. Библиотеки на ваших ПК останутся целы: этот ПК запишет свою, остальные добавят свои с новым паролем. Придумайте новый пароль.',
+  'sync.p.enter': 'Пароль папки', 'sync.p.enterHint': 'Тот, что вы задали на другом ПК. Он нужен один раз.', 'sync.p.go': 'Открыть', 'sync.p.wrong': 'Этот пароль не подходит. Попробуйте ещё раз.',
+  'sync.p.newHint': 'Восстановить забытый пароль нельзя. Тогда папку можно начать заново с любого ПК, где всё есть: на самих ПК ничего не пропадёт.',
+  'sync.p.next': 'Дальше', 'sync.p.again': 'Пароль ещё раз', 'sync.p.againHint': 'Чтобы не было опечатки.', 'sync.p.set': 'Защитить',
+  'sync.p.short': 'Слишком коротко: нужно хотя бы {n} знаков. Хорошо подходят несколько слов.', 'sync.p.differ': 'Пароли не совпали. Введите новый пароль ещё раз.',
+  'sync.p.change': 'Сменить пароль', 'sync.p.changeHint': 'Старый пароль больше не откроет папку. Каждый ваш ПК один раз спросит новый.',
+  'sync.p.off': 'Убрать пароль', 'sync.p.offTitle': 'Убрать пароль папки?', 'sync.p.offNote': 'Файлы снова сможет прочитать каждый, кто может открыть папку.',
+  'sync.p.goneNote': 'Если пароль убрали не вы, папку изменил кто-то другой. Тогда не продолжайте и выберите другую папку.', 'sync.p.goneGo': 'Продолжить без пароля',
+  'sync.act.enter': 'Данные здесь целы. Нажмите, чтобы ввести пароль', 'sync.act.enterNew': 'Не вводите здесь старый пароль. Нажмите, чтобы ввести новый', 'sync.act.gone': 'Данные здесь целы. Нажмите, чтобы решить, что дальше', 'sync.act.open': 'В папке есть файл без защиты, Hex его не читает. Возможно, на другом ПК старый Hex',
+  'sync.askToast': 'Синхронизация ждёт пароль папки: раздел «Синхронизация между ПК» в настройках',
+  'sync.e.askPassword': 'Папка защищена паролем', 'sync.e.passwordChanged': 'Пароль папки сменили', 'sync.e.passwordGone': 'У папки больше нет пароля', 'sync.e.notYet': 'Ещё не все файлы других ПК пришли. Попробуйте, когда всё синхронизируется',
+  'sync.e.full': 'На диске этого ПК нет места', 'sync.e.failed': 'Не получилось синхронизировать',
+};
+const en = {
+  'sync.rowHint': 'The same Hex on all your PCs, through your own folder: OneDrive, Syncthing, a network drive',
+  'sync.intro': 'Your library, Home, wishlist and settings stay the same on all your PCs. Choose the same shared folder on each of them.',
+  'sync.switch': 'Sync', 'sync.switchHint': 'No server: the data is only in your folder. Whoever can open it sees your games (hidden ones too), your notes, pictures and the names of your PCs',
+  'sync.st.ok': 'Up to date', 'sync.st.run': 'Syncing...', 'sync.st.wait': 'Waiting for files of another PC from the cloud', 'sync.st.new': 'Another PC has a newer Hex', 'sync.st.soon': 'Starts soon', 'sync.st.last': 'Last time: {d}',
+  'sync.act.now': 'Select to sync now. Hex usually does it by itself', 'sync.act.wait': 'Goes on by itself when they arrive. Select to check now', 'sync.act.new': 'Close Hex and start it again: it will offer the update',
+  'sync.act.folder': 'Your data here is fine. Select to choose the folder', 'sync.act.again': 'Your data here is fine. Select to try again',
+  'sync.note': 'Each PC keeps its own folders, window, text size, language, wallpaper, mods, add-ons and launch options. Passwords, store sign-ins and the list of installed games are not shared here.',
+  'sync.e.noFolder': 'The folder is not available now', 'sync.e.noWrite': 'Cannot write to the folder: check the permissions and the space', 'sync.e.safety': 'Could not make a backup before the sync',
+  'sync.lock': 'Protect with a password', 'sync.lockHint': 'Without one, whoever can open the folder reads everything in it, hidden games too',
+  'sync.lockOn': 'The files in the folder are encrypted. Select to change or remove the password', 'sync.lockAgain': 'The files are encrypted. This system has no store for passwords, so Hex asks after each start',
+  'sync.lockDone': 'The folder is protected. Your other PCs will ask for the password. Older versions of the files may stay in the bin of the cloud for a while',
+  'sync.switchLocked': 'No server: the data is only in your folder, encrypted with a password',
+  'sync.forgot': 'I do not know the password', 'sync.lostHint': 'Start the folder anew with what is on this PC', 'sync.lostTitle': 'Start the folder anew',
+  'sync.lostText': 'The files of Hex in the folder are deleted, the backups and game saves in it too. The libraries on your PCs stay as they are: this PC writes its own, the others add theirs with the new password. Choose a new password.',
+  'sync.p.enter': 'Password of the folder', 'sync.p.enterHint': 'The one you set on another PC. It is needed once.', 'sync.p.go': 'Open', 'sync.p.wrong': 'This is not the password. Try again.',
+  'sync.p.newHint': 'A lost password cannot be brought back. The folder can then be started anew from any PC that still has everything: nothing on your PCs is lost.',
+  'sync.p.next': 'Next', 'sync.p.again': 'The password again', 'sync.p.againHint': 'So that no typing mistake gets in.', 'sync.p.set': 'Protect',
+  'sync.p.short': 'Too short: it needs at least {n} characters. A few words work well.', 'sync.p.differ': 'The two were not the same. Type the new password again.',
+  'sync.p.change': 'Change the password', 'sync.p.changeHint': 'The old password will no longer open the folder. Each of your PCs asks for the new one once.',
+  'sync.p.off': 'Remove the password', 'sync.p.offTitle': 'Remove the password of the folder?', 'sync.p.offNote': 'Everybody who can open the folder can read the files again.',
+  'sync.p.goneNote': 'If you did not remove it, somebody else changed the folder. Do not go on then, and choose another folder.', 'sync.p.goneGo': 'Go on without a password',
+  'sync.act.enter': 'Your data here is fine. Select to enter the password', 'sync.act.enterNew': 'Do not type an old password here. Select to enter the new one', 'sync.act.gone': 'Your data here is fine. Select to decide what to do', 'sync.act.open': 'A file in the folder is not protected, and Hex does not read it. Another PC may have an older Hex',
+  'sync.askToast': 'Sync waits for the password of the folder: "Sync between PCs" in the settings',
+  'sync.e.askPassword': 'The folder has a password', 'sync.e.passwordChanged': 'The password of the folder was changed', 'sync.e.passwordGone': 'The folder has no password any more', 'sync.e.notYet': 'Not all files of your other PCs have arrived. Try again when everything is synced',
+  'sync.e.full': 'The disk of this PC is full', 'sync.e.failed': 'The sync did not work',
+};
+return { ru, en };
+})();
+
+// ==== pcsaves
+export const pcsaves = (() => {
+// Strings of game saves that go on on another PC (savesgate.js, views/saves.js, parts/syncrows.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'svt.row': 'Продолжать на другом ПК', 'svt.rowHint': 'Когда вы нажмёте «Играть» на другом ПК, прогресс уже будет там',
+  'svt.all': 'Передавать сохранения на другие ПК', 'svt.allHint': 'Продолжайте с того же места на любом ПК. Кроме игр, которые переносит сам магазин', 'svo.all': 'Как для всех игр: {v}',
+  'svt.look': 'Проверяю сохранения...', 'svt.putting': 'Переношу сохранения...', 'svt.took': 'Продолжаем с того места, где вы были на «{pc}»',
+  'svt.away': 'Общая папка не отвечает. Игра начнётся с сохранений этого ПК',
+  'svt.askTitle': 'Откуда продолжить?', 'svt.askText': 'На двух ПК разные сохранения. Второй вариант останется в копиях сохранений этой игры.',
+  'svt.here': 'Этот ПК', 'svt.newer': 'Новее', 'svt.other': 'Другой ПК', 'svt.played': 'Сыграно {d}', 'svt.none': 'Сохранений нет', 'svt.noTime': 'Время неизвестно',
+  'svt.coming': 'Подождать сохранения с «{pc}»?', 'svt.comingText': 'Игра запустится сама, как только они придут.', 'svt.busyText': 'Игра запустится сама, как только он закончит.', 'svt.anyway': 'Начать без них',
+  'svt.cannot': 'Начать без сохранений с «{pc}»?', 'svt.newerText': 'Там более новый Hex. Обновите его и здесь.', 'svt.foreignText': 'Там другая версия игры, и её сохранения сюда не подходят. Ваши остаются на месте.',
+  'svt.no.cloud': 'Между вашими ПК сохранения этой игры переносит сам магазин', 'svt.no.store': 'Hex переносит на другой ПК только сохранения игр Steam, Epic и GOG',
+  'svt.no.synced': 'Папку с этими сохранениями уже переносит ваше облако', 'svt.no.large': 'Сохранения больше {size}: на другой ПК Hex их не переносит',
+  'svt.no.own': 'На другой ПК не переносятся: папки для этой игры выбраны вручную', 'svt.no.registry': 'На другой ПК не переносятся: часть сохранений лежит в реестре',
+  'svt.no.any': 'На другой ПК не переносятся: Hex не уверен, где эта игра хранит всё нужное',
+  'svt.e.away': 'Общая папка сейчас недоступна. Отправлю позже', 'svt.e.password': 'Чтобы сохранения переносились, введите пароль общей папки в разделе «Синхронизация между ПК»', 'svt.e.program': 'Среди сохранений есть программа. Такие Hex не переносит', 'svt.e.names': 'Имена некоторых файлов подходят не для всех систем',
+  'sv.k.before': 'До сохранений с другого ПК', 'sv.k.choice': 'Вариант, который вы не выбрали',
+};
+const en = {
+  'svt.row': 'Continue on another PC', 'svt.rowHint': 'When you press Play on another PC, your progress is already there',
+  'svt.all': 'Carry game saves to other PCs', 'svt.allHint': 'Go on from the same place on any PC. Except games whose store does it itself', 'svo.all': 'As for all games: {v}',
+  'svt.look': 'Checking the saves...', 'svt.putting': 'Bringing the saves over...', 'svt.took': 'Continuing from where you were on "{pc}"',
+  'svt.away': 'The shared folder does not answer. The game starts with the saves of this PC',
+  'svt.askTitle': 'Where to continue from?', 'svt.askText': 'The saves on the two PCs differ. The other one stays in the backups of this game\'s saves.',
+  'svt.here': 'This PC', 'svt.newer': 'Newer', 'svt.other': 'Another PC', 'svt.played': 'Played {d}', 'svt.none': 'No saves', 'svt.noTime': 'Time unknown',
+  'svt.coming': 'Wait for the saves from "{pc}"?', 'svt.comingText': 'The game starts by itself as soon as they arrive.', 'svt.busyText': 'The game starts by itself when that is done.', 'svt.anyway': 'Start without them',
+  'svt.cannot': 'Start without the saves from "{pc}"?', 'svt.newerText': 'That PC has a newer Hex. Update it here too.', 'svt.foreignText': 'That PC has another version of the game, and its saves do not fit here. Yours stay as they are.',
+  'svt.no.cloud': 'The store itself carries the saves of this game between your PCs', 'svt.no.store': 'Hex carries only the saves of Steam, Epic and GOG games to another PC',
+  'svt.no.synced': 'Your cloud already carries the folder with these saves', 'svt.no.large': 'The saves are larger than {size}: Hex does not carry them to another PC',
+  'svt.no.own': 'Not carried to another PC: the folders of this game were chosen by hand', 'svt.no.registry': 'Not carried to another PC: some of the saves are in the registry',
+  'svt.no.any': 'Not carried to another PC: Hex is not sure where this game keeps everything',
+  'svt.e.away': 'The shared folder is not available now. Hex will send them later', 'svt.e.password': 'To bring saves over, enter the password of the shared folder under "Sync between PCs"', 'svt.e.program': 'There is a program among the saves. Hex does not carry those', 'svt.e.names': 'Some file names do not work on every system',
+  'sv.k.before': 'Before the saves of another PC', 'sv.k.choice': 'The one you did not choose',
+};
+return { ru, en };
+})();
+
+// ==== steamentry
+export const steamentry = (() => {
+// Strings of the row "Hex in your Steam library"; i18n.js adds them to its two dictionaries.
+const ru = {
+  'se.row': 'Hex в библиотеке Steam', 'se.hint': 'Со своей обложкой: для Big Picture и Steam Deck',
+  'se.ask': 'Перезапустить Steam?', 'se.add': 'Добавить', 'se.remove': 'Убрать',
+  'se.added': 'Hex теперь в библиотеке Steam', 'se.removed': 'Hex убран из библиотеки Steam',
+  'se.err.busy': 'Steam уже перезапускается', 'se.err.file': 'Список программ Steam не читается. Hex его не менял', 'se.err.other': 'Не удалось изменить библиотеку Steam',
+};
+const en = {
+  'se.row': 'Hex in your Steam library', 'se.hint': 'With its own cover, for Big Picture and Steam Deck',
+  'se.ask': 'Restart Steam?', 'se.add': 'Add', 'se.remove': 'Remove',
+  'se.added': 'Hex is now in your Steam library', 'se.removed': 'Hex is no longer in your Steam library',
+  'se.err.busy': 'Steam is already restarting', 'se.err.file': 'Steam\'s list of programs cannot be read. Hex did not change it', 'se.err.other': 'Could not change the Steam library',
+};
+return { ru, en };
+})();
+
+// ==== calm
+export const calm = (() => {
+// Strings of the rows that were joined when the screens were made calmer; i18n.js adds them to its two dictionaries.
+const ru = {
+  'set.cat.devices': 'Телефон и другие ПК', 'set.cat.devicesHint': 'Пульт, игра с другого ПК, синхронизация', 'addon.h.more': 'Ещё',
+  'lib.hiddenMoved': 'Скрытые игры теперь только в библиотеке, во вкладке «Скрытые»',
+  'set.w.size': 'Размер', 'set.w.sizeHint': 'Надписи крупнее или весь интерфейс мельче', 'set.w.size.smaller': 'Мельче', 'set.w.size.large': 'Крупный текст', 'set.w.size.largest': 'Самый крупный текст', 'set.w.where.none': 'Нет',
+  'set.p.aiGet': 'Скачает {mb} МБ, работает на вашей видеокарте', 'store.region': 'Регион и цены', 'ctl.deadShort': 'Сдвиги стиков',
+  'set.cat.stores': 'Лаунчеры и аккаунты', 'set.cat.storesHint': 'Чьи игры показывать, вход в магазины', 'set.cat.system': 'Система', 'set.cat.systemHint': 'Язык, цены, запуск, копии, приватность, обновление',
+  'set.cat.screen': 'Экран и текст', 'set.cat.screenHint': 'Во весь экран, крупный текст, чтение вслух',
+  'set.lib.now': 'Найти игры заново',
+  'set.w.start': 'Открывать Hex', 'set.w.start.same': 'Как в прошлый раз', 'set.w.start.big': 'На весь экран', 'set.w.start.mini': 'Свёрнутым',
+  'mg.opts': 'Параметры запуска', 'mg.optsOwn': 'Свои',
+  'mg.more': 'Ещё…', 'mg.opening': 'Открываю {app}',
+  'lf.more': 'Ещё фильтры',
+  'sv.all': 'Все копии',
+  'set.d.clear': 'Удалить временные файлы', 'set.d.clearHint': 'Загрузится заново. Желаемое и ваши картинки останутся', 'set.d.cStore': 'Магазин', 'set.d.cArt': 'Обложки и фоны',
+  'sync.switchOn': 'Без сервера: данные лежат только в вашей папке',
+  'bug.write': 'Описать и отправить', 'bug.file': 'Сохранить отчёт в файл, не отправляя',
+  'fit.titleMac': 'Пойдёт ли на этом Mac',
+  'set.w.whereHint': 'Если он выключен, Hex откроется там, где окно', 'set.w.where.here': 'На этом экране',
+  'set.w.where.n': 'Экран {n}', 'set.w.where.other': 'Другой экран', 'set.w.where.away': '{name} (не подключён)',
+  'set.w.edges': 'Края экрана', 'set.w.edgesHint': 'Если телевизор обрезает края картинки', 'set.w.edges.off': 'Без отступа',
+  'ed.text': 'Сдвиньте углы внутрь, если телевизор их обрезает. Все четыре должны быть видны целиком.', 'ed.in': 'Углы внутрь', 'ed.out': 'Углы наружу',
+  'acc.removeIt': 'Убрать «{name}» из Hex', 'acc.removeDo': 'Убрать', 'prof.deleteIt': 'Удалить профиль «{name}»', 'fam.endIt': 'Снять ограничения с профиля «{name}»',
+  'addon.removeIt': 'Удалить дополнение «{n}»', 'addon.menu.on': 'Включить', 'addon.menu.off': 'Выключить', 'set.n.clearIt': 'Очистить список уведомлений', 'set.mcp.revokeAll': 'Отозвать доступ у всех ассистентов', 'set.mcp.off2': 'Закрыть доступ',
+  'fam.add.kid': 'Добавить детский профиль…', 'fam.add.kidHint': 'Родительский контроль: какие игры видны, сколько времени и до какого часа',
+  'upd.check': 'Проверить обновления', 'upd.checking': 'Проверяем…', 'upd.to': 'Обновить до {v}', 'upd.is.newest': 'самая новая версия', 'upd.is.offline': 'нет сети',
+  'upd.is.failed': 'проверить не получилось', 'upd.afterGame': 'Спросим, когда закончится игра', 'upd.none': 'эта сборка не обновляется сама',
+  'ed.move': 'Сдвинуть углы', 'search.inSettings': 'Настройки и действия',
+};
+const en = {
+  'set.cat.devices': 'Phone and other PCs', 'set.cat.devicesHint': 'Remote control, playing from another PC, sync', 'addon.h.more': 'More',
+  'lib.hiddenMoved': 'Hidden games are now only in the library, in the "Hidden" tab',
+  'set.w.size': 'Size', 'set.w.sizeHint': 'Larger text, or the whole interface smaller', 'set.w.size.smaller': 'Smaller', 'set.w.size.large': 'Large text', 'set.w.size.largest': 'Largest text', 'set.w.where.none': 'Off',
+  'set.p.aiGet': 'Downloads {mb} MB, runs on your graphics card', 'store.region': 'Region and prices', 'ctl.deadShort': 'Stick movements',
+  'set.cat.stores': 'Launchers and accounts', 'set.cat.storesHint': 'Whose games to show, signing in to stores', 'set.cat.system': 'System', 'set.cat.systemHint': 'Language, prices, startup, backups, privacy, updates',
+  'set.cat.screen': 'Screen and text', 'set.cat.screenHint': 'Full screen, larger text, reading aloud',
+  'set.lib.now': 'Look for games again',
+  'set.w.start': 'Open Hex', 'set.w.start.same': 'As last time', 'set.w.start.big': 'Full screen', 'set.w.start.mini': 'Minimised',
+  'mg.opts': 'Launch options', 'mg.optsOwn': 'Your own',
+  'mg.more': 'More…', 'mg.opening': 'Opening {app}',
+  'lf.more': 'More filters',
+  'sv.all': 'All backups',
+  'set.d.clear': 'Delete temporary files', 'set.d.clearHint': 'It is fetched again. Your wishlist and your own pictures stay', 'set.d.cStore': 'Store', 'set.d.cArt': 'Covers and backgrounds',
+  'sync.switchOn': 'No server: the data is only in your folder',
+  'bug.write': 'Describe and send', 'bug.file': 'Save the report to a file, send nothing',
+  'fit.titleMac': 'Will it run on this Mac',
+  'set.w.whereHint': 'When it is off, Hex opens where the window is', 'set.w.where.here': 'On this screen',
+  'set.w.where.n': 'Screen {n}', 'set.w.where.other': 'Another screen', 'set.w.where.away': '{name} (not connected)',
+  'set.w.edges': 'Screen edges', 'set.w.edgesHint': 'If the TV cuts off the border of the picture', 'set.w.edges.off': 'No margin',
+  'ed.text': 'Move the corners in if the TV cuts them off. All four should be fully visible.', 'ed.in': 'Corners in', 'ed.out': 'Corners out',
+  'acc.removeIt': 'Remove "{name}" from Hex', 'acc.removeDo': 'Remove', 'prof.deleteIt': 'Delete the profile "{name}"', 'fam.endIt': 'Remove the limits of "{name}"',
+  'addon.removeIt': 'Remove the add-on "{n}"', 'addon.menu.on': 'Turn on', 'addon.menu.off': 'Turn off', 'set.n.clearIt': 'Clear the list of notifications', 'set.mcp.revokeAll': 'Revoke access for all assistants', 'set.mcp.off2': 'Close the access',
+  'fam.add.kid': 'Add a child profile…', 'fam.add.kidHint': 'Parental controls: which games are shown, how long and until what hour',
+  'upd.check': 'Check for updates', 'upd.checking': 'Checking…', 'upd.to': 'Update to {v}', 'upd.is.newest': 'the newest version', 'upd.is.offline': 'no network',
+  'upd.is.failed': 'the check did not work', 'upd.afterGame': 'Hex asks when the game has ended', 'upd.none': 'this build does not update itself',
+  'ed.move': 'Move the corners', 'search.inSettings': 'Settings and actions',
+};
+return { ru, en };
+})();
+
+// ==== fresh
+export const fresh = (() => {
+// Strings of the places a stranger could not find or read; i18n.js adds them to its two dictionaries.
+const ru = {
+  'sw.as': 'Играть как {name}',
+  'set.p.wallShots': 'Выбрать из моих снимков…', 'set.p.wallShot': 'Мой снимок',
+  'fam.report': 'Сколько сыграно', 'fam.week': 'За 7 дней: {w}', 'fam.weekNone': 'За 7 дней не играли',
+  'trb.row': 'Игра не работает',
+};
+const en = {
+  'sw.as': 'Play as {name}',
+  'set.p.wallShots': 'Choose from my screenshots…', 'set.p.wallShot': 'My screenshot',
+  'fam.report': 'Time played', 'fam.week': 'Last 7 days: {w}', 'fam.weekNone': 'Nothing played in the last 7 days',
+  'trb.row': 'The game does not work',
+};
+return { ru, en };
+})();
+
+// ==== system
+export const system = (() => {
+// Strings of Settings > System and its pages (parts/systempages.js) and of the temporary files on "Disk space"; i18n.js adds them to its two dictionaries.
+const ru = {
+  'set.cat.system': 'Система', 'set.cat.region': 'Язык, регион и цены', 'set.cat.start': 'Запуск Hex', 'set.cat.backups': 'Резервные копии', 'set.cat.net': 'Приватность',
+  'sys.startHint': 'Автозапуск, закрытие окна, уведомления', 'sys.backupsHint': 'Библиотека, картинки, желаемое', 'sys.netHint': 'Что Hex берёт из интернета и что считает',
+  'sys.toast.off': 'Выключены', 'sys.toast.some': 'Только важные', 'sys.toast.all': 'И обновления игр', 'sys.toast.someHint': 'Цена из желаемого, бесплатная игра, конец загрузки, новый Hex',
+  'sys.gog': 'Игры и цены GOG', 'sys.epic': 'Игры и цены Epic Games', 'sys.epicHint': 'Неофициальный источник', 'sys.half.prices': 'Сейчас только цены, без ряда игр', 'sys.half.games': 'Сейчас только ряд игр, без цен',
+  'sys.plati': 'Ключи с plati.ru', 'sys.plati.off': 'Выключены', 'sys.plati.safe': 'Надёжные продавцы', 'sys.plati.all': 'Все продавцы',
+  'sys.copies': 'Восстановить из копии',
+  'sys.friendsHint': 'Кто в сети и во что играет. Список остаётся на этом ПК',
+  'sys.socialHint': 'Hex читает игры друзей в Steam, а сам ничего не отправляет', 'sys.social.off': 'Выключены', 'sys.social.on': 'Включены', 'sys.social.card': 'И говорить, когда можно присоединиться',
+  'sys.art': 'Обложки из интернета', 'sys.artHint': 'Без аккаунта. О скрытых играх не спрашивает никогда',
+  'sys.art.title': 'По номеру и названию', 'sys.art.number': 'Только по номеру', 'sys.art.off': 'Не брать',
+  'sys.art.titleHint': 'Названия уходят в поиск Steam, Microsoft Store и PlayStation Store', 'sys.art.numberHint': 'Steam узнаёт номер игры, itch.io адрес картинки',
+  'sys.hltbHint': 'Названия игр уходят на неофициальный сайт HowLongToBeat',
+  'sys.netNote': 'Hex не следит за вами и не показывает рекламу.',
+  'sys.reportHint': 'Названия игр и папки, без имён аккаунтов', 'dsk.temp': 'Временные файлы', 'soc.mutedMenu': 'Снова говорить обо всех, к кому можно присоединиться ({n})',
+};
+const en = {
+  'set.cat.system': 'System', 'set.cat.region': 'Language, region and prices', 'set.cat.start': 'Starting Hex', 'set.cat.backups': 'Backups', 'set.cat.net': 'Privacy',
+  'sys.startHint': 'Autostart, closing the window, notifications', 'sys.backupsHint': 'Library, pictures, wishlist', 'sys.netHint': 'What Hex takes from the internet and what it counts',
+  'sys.toast.off': 'Off', 'sys.toast.some': 'Only what matters', 'sys.toast.all': 'Game updates too', 'sys.toast.someHint': 'A wishlist price, a free game, a finished download, a new Hex',
+  'sys.gog': 'Games and prices of GOG', 'sys.epic': 'Games and prices of Epic Games', 'sys.epicHint': 'An unofficial source', 'sys.half.prices': 'Only prices now, no row of games', 'sys.half.games': 'Only the row of games now, no prices',
+  'sys.plati': 'Keys from plati.ru', 'sys.plati.off': 'Off', 'sys.plati.safe': 'Reliable sellers', 'sys.plati.all': 'All sellers',
+  'sys.copies': 'Restore from a backup',
+  'sys.friendsHint': 'Who is online and what they play. The list stays on this PC',
+  'sys.socialHint': 'Hex reads the games of your Steam friends and sends nothing by itself', 'sys.social.off': 'Off', 'sys.social.on': 'On', 'sys.social.card': 'Also tell me when I can join',
+  'sys.art': 'Covers from the internet', 'sys.artHint': 'Without an account. Hidden games are never asked about',
+  'sys.art.title': 'By number and title', 'sys.art.number': 'Only by number', 'sys.art.off': 'None',
+  'sys.art.titleHint': 'Titles go to the search of Steam, the Microsoft Store and the PlayStation Store', 'sys.art.numberHint': 'Steam gets the number of the game, itch.io the address of the picture',
+  'sys.hltbHint': 'The titles of your games go to HowLongToBeat, an unofficial site',
+  'sys.netNote': 'Hex does not track you and shows no ads.',
+  'sys.reportHint': 'Game titles and folders, no account names', 'dsk.temp': 'Temporary files', 'soc.mutedMenu': 'Tell me about everybody I can join again ({n})',
+};
+return { ru, en };
+})();
+
+// ==== goodfor
+export const goodfor = (() => {
+// "Good for" in the library filter, anti-cheat in "will it run here" and the Proton version of a game; i18n.js adds them to its two dictionaries.
+const ru = {
+  'lf.good': 'Подходит для', 'lf.good.pad': 'Геймпад', 'lf.good.sofa': 'Один экран на всех', 'lf.good.online': 'Вместе по сети', 'lf.good.lang': 'Мой язык',
+  'lf.goodUnknown': 'Игр, о которых это пока неизвестно: {n}. В списке их нет',
+  'fit.anti.all': 'Игра для Windows, и её античит не работает на Linux', 'fit.anti.online': 'Игра для Windows. По сети с Linux не поиграть: не пускает античит',
+  'fit.anti.deck': 'На Steam Deck не поддерживается: античит не пускает с Linux', 'fit.antiSrc': 'Об античите: список AreWeAntiCheatYet, {d}',
+  'pt.row': 'Версия Proton', 'pt.hint': 'Если игра не запускается, попробуйте другую', 'pt.steam': 'Авто', 'pt.inSteam': 'Меняется в Steam: Свойства > Совместимость',
+  'pt.note': 'С защитой Denuvo меняйте редко: каждая версия считается новым ПК, а их в день всего несколько', 'pt.ask': 'Перезапустить Steam?', 'pt.do': 'Сменить версию',
+  'pt.working': 'Копирую сохранения и меняю версию...', 'pt.saved': 'Версия изменена. Копия сохранений сделана', 'pt.done': 'Версия изменена. Сохранений Hex не нашёл, копии нет',
+  'pt.noCopy': 'Сохранения не скопировались. Сменить без копии?', 'pt.anyway': 'Сменить без копии', 'pt.err.gone': 'Этой версии уже нет в Steam', 'pt.err.file': 'Настройки Steam не читаются. Hex их не менял', 'pt.err.other': 'Не удалось сменить версию Proton',
+};
+const en = {
+  'lf.good': 'Good for', 'lf.good.pad': 'Controller', 'lf.good.sofa': 'One screen together', 'lf.good.online': 'Together online', 'lf.good.lang': 'My language',
+  'lf.goodUnknown': 'Games this is not known about yet: {n}. They are not listed',
+  'fit.anti.all': 'Made for Windows, and its anti-cheat does not work on Linux', 'fit.anti.online': 'Made for Windows. No online play from Linux: its anti-cheat blocks it',
+  'fit.anti.deck': 'Not supported on Steam Deck: its anti-cheat blocks Linux', 'fit.antiSrc': 'About anti-cheat: the AreWeAntiCheatYet list, {d}',
+  'pt.row': 'Proton version', 'pt.hint': 'Try another one when the game does not start', 'pt.steam': 'Automatic', 'pt.inSteam': 'Changed in Steam: Properties > Compatibility',
+  'pt.note': 'With Denuvo, change rarely: each version counts as a new PC, and only a few are allowed a day', 'pt.ask': 'Restart Steam?', 'pt.do': 'Change the version',
+  'pt.working': 'Backing up the saves and changing the version...', 'pt.saved': 'Version changed. The saves were backed up first', 'pt.done': 'Version changed. Hex found no saves, so there is no backup',
+  'pt.noCopy': 'The saves could not be backed up. Change anyway?', 'pt.anyway': 'Change without a backup', 'pt.err.gone': 'Steam no longer has this version', 'pt.err.file': 'Steam\'s settings cannot be read. Hex did not change them', 'pt.err.other': 'Could not change the Proton version',
+};
+return { ru, en };
+})();
+
+// ==== offline
+export const offline = (() => {
+// Without a network (offline.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'off.works': 'должна работать без сети', 'off.needs': 'Нужен интернет', 'lf.good.offline': 'Без сети', 'wp.none.offline': 'Нет сети, и подходящих установленных игр не нашлось',
+  'fr.line.offlineAt': 'Нет сети. Обновлено: {when}',
+};
+const en = {
+  'off.works': 'should work without network', 'off.needs': 'Needs the internet', 'lf.good.offline': 'Without network', 'wp.none.offline': 'No network, and no installed game fits',
+  'fr.line.offlineAt': 'No network. Updated: {when}',
+};
+return { ru, en };
+})();
+
+// ==== outside
+export const outside = (() => {
+// Strings of games started elsewhere (src/outside.rs), of how games run (src/frames.rs, js/parts/framesline.js) and of correcting a session (js/parts/sessionfix.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'ran.row': 'Смотреть, плавно ли идут игры', 'ran.rowHint': 'После игры скажет об этом одной строкой на её странице. Саму игру не трогает',
+  'ran.rowSoon': 'Заработает после следующего входа в Windows',
+  'ran.noRight': 'Windows пока не разрешает этой учётной записи видеть кадры игр',
+  'ran.w.smooth': 'В прошлый раз шла плавно', 'ran.w.slow': 'В прошлый раз шла ровно, но медленно', 'ran.w.sometimes': 'В прошлый раз иногда дёргалась', 'ran.w.often': 'В прошлый раз заметно дёргалась',
+  'ran.w.unknown': 'Плавно ли шла, неизвестно',
+  'ran.none': 'Без рывков', 'ran.lost': 'Рывки заняли {p} % времени', 'ran.lostLess': 'Рывки заняли меньше {p} % времени', 'ran.less': 'Меньше {p} %', 'ran.p': '{p} %',
+  'ran.y.short': 'Слишком мало игры', 'ran.y.away': 'Игра почти всё время была не на экране', 'ran.y.noFrames': 'Windows не показала кадры этой игры', 'ran.y.generated': 'Часть кадров дорисована',
+  'ran.y.lost': 'Часть данных потерялась', 'ran.y.noRight': 'Windows не разрешает видеть кадры', 'ran.y.guarded': 'В игре есть защита от читов', 'ran.y.failed': 'Не получилось посмотреть',
+  'ran.why.short': 'Нужно хотя бы пять минут самой игры. Загрузки, паузы и первые полминуты не считаются.',
+  'ran.why.away': 'Hex считает только время, когда игра на экране, а не другое окно.',
+  'ran.why.noFrames': 'Так бывает с некоторыми играми. С ними всё в порядке, просто Hex не может сказать, как они шли.',
+  'ran.why.generated': 'Видеокарта вставляла свои кадры между кадрами игры. Плавность самой игры по ним не видна.',
+  'ran.why.lost': 'Компьютер был слишком занят, и часть кадров до Hex не дошла. Гадать он не станет.',
+  'ran.why.noRight': 'Windows показывает кадры игр не каждой учётной записи, и ваша пока не из таких.',
+  'ran.why.guarded': 'Рядом с защитой от читов Hex ничего не измеряет, чтобы не рисковать вашей учётной записью.',
+  'ran.why.failed': 'Измерение прервалось. В следующий раз Hex попробует снова.',
+  'ran.title': 'Как шла в прошлый раз', 'ran.avg': 'В среднем', 'ran.low': 'В самые медленные моменты', 'ran.fps': '{n} кадр/с', 'ran.stutters': 'Рывки за {d}', 'ran.stutter': 'рывок|рывка|рывков', 'ran.time': 'Время на рывки',
+  'ran.howText': 'Рывок: кадр, который заметно дольше соседних. Самые медленные моменты: худший кадр из ста. Загрузки и паузы не считаются. Кадры, которые игра дорисовывает сама (DLSS, FSR), могут входить в число.',
+  'set.d.outside': 'Считать время и для игр, запущенных без Hex',
+  'set.d.outsideHint': 'Считает и их время, пока Hex открыт или в трее. Другие программы не запоминает',
+  'sf.short': 'Сократить', 'sf.shortTo': 'Сколько вы играли на самом деле?', 'sf.out': 'Убрать сеанс', 'sf.whole': 'Вернуть настоящую длину: {d}', 'sf.was': 'На самом деле {d}',
+  'sf.open': 'Страница игры', 'sf.shortened': '«{t}»: теперь {d}', 'sf.gone': '«{t}»: сеанс убран', 'sf.back': '«{t}»: сеанс снова {d}', 'sf.fail': 'Не удалось исправить сеанс',
+  'sf.removed': 'Убранные сеансы', 'sf.removedAsk': 'Какой сеанс вернуть?', 'sf.pin': 'Исправить время может только взрослый', 'sf.more': 'Исправить сеанс',
+  'sf.none': 'Сеансов нет, все убраны',
+  'note.time.over': 'Время на сегодня вышло. Сохранитесь и закройте игру',
+  'fam.late': '{d} игру запустили не из Hex, когда время уже вышло. Всего так сыграно {n} мин. Hex это считает, но не может помешать: игры он не закрывает.',
+};
+const en = {
+  'ran.row': 'Watch how smoothly games run', 'ran.rowHint': 'After playing, one line on the game\'s page says so. The game itself is not touched',
+  'ran.rowSoon': 'Works after the next sign-in to Windows',
+  'ran.noRight': 'Windows does not let this account see the frames of games yet',
+  'ran.w.smooth': 'Ran smoothly last time', 'ran.w.slow': 'Ran evenly but slowly last time', 'ran.w.sometimes': 'Stuttered now and then last time', 'ran.w.often': 'Stuttered noticeably last time',
+  'ran.w.unknown': 'Not known how smoothly it ran',
+  'ran.none': 'No stutters', 'ran.lost': 'Stutters took {p}% of the time', 'ran.lostLess': 'Stutters took less than {p}% of the time', 'ran.less': 'Less than {p}%', 'ran.p': '{p}%',
+  'ran.y.short': 'Too little play', 'ran.y.away': 'The game was hardly on the screen', 'ran.y.noFrames': 'Windows did not show the frames of this game', 'ran.y.generated': 'Some frames were drawn in between',
+  'ran.y.lost': 'Some of the data was lost', 'ran.y.noRight': 'Windows does not allow seeing frames', 'ran.y.guarded': 'The game has a protection against cheating', 'ran.y.failed': 'Could not look',
+  'ran.why.short': 'It takes at least five minutes of play. Loading, pauses and the first half minute do not count.',
+  'ran.why.away': 'Hex counts only the time when the game is on the screen and not another window.',
+  'ran.why.noFrames': 'That happens with some games. Nothing is wrong with them, Hex just cannot tell how they ran.',
+  'ran.why.generated': 'The graphics card put its own frames between those of the game. They do not tell how smoothly the game itself ran.',
+  'ran.why.lost': 'The computer was too busy and some frames never reached Hex. It does not guess.',
+  'ran.why.noRight': 'Windows does not show the frames of games to every account, and yours is not one of them yet.',
+  'ran.why.guarded': 'Beside a protection against cheating Hex measures nothing, so that your account is not at risk.',
+  'ran.why.failed': 'The measuring broke off. Hex tries again next time.',
+  'ran.title': 'How it ran last time', 'ran.avg': 'On average', 'ran.low': 'In the slowest moments', 'ran.fps': '{n} FPS', 'ran.stutters': 'Stutters in {d}', 'ran.stutter': 'stutter|stutters', 'ran.time': 'Time spent in stutters',
+  'ran.howText': 'Stutter: a frame that takes much longer than the ones around it. Slowest moments: the worst frame in a hundred. Loading and pauses do not count. Frames the game draws in between by itself (DLSS, FSR) may be part of the number.',
+  'set.d.outside': 'Count time for games started without Hex',
+  'set.d.outsideHint': 'Counts their time too while Hex is open or in the tray. Remembers no other programs',
+  'sf.short': 'Shorten', 'sf.shortTo': 'How long did you really play?', 'sf.out': 'Remove session', 'sf.whole': 'Back to its real length: {d}', 'sf.was': 'It was {d}',
+  'sf.open': 'Game page', 'sf.shortened': '"{t}": {d} now', 'sf.gone': '"{t}": session removed', 'sf.back': '"{t}": the session is {d} again', 'sf.fail': 'Could not correct the session',
+  'sf.removed': 'Removed sessions', 'sf.removedAsk': 'Which session to bring back?', 'sf.pin': 'Only a grown-up can correct the time', 'sf.more': 'Correct session',
+  'sf.none': 'No sessions, all of them were removed',
+  'note.time.over': 'Time is up for today. Save and close the game',
+  'fam.late': 'On {d} a game was started outside Hex after the time was up. {n} min were played like that. Hex counts it but cannot prevent it: it never closes a game.',
+};
+return { ru, en };
+})();
+
+// ==== overlay
+export const overlay = (() => {
+// Strings of "Steam's overlay off for this game" (src/overlay/others.rs, js/parts/overlayrow.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'ov.off': 'Выключить оверлей Steam', 'ov.offHint': 'Только для этой игры. Она ничего не продаёт и рассчитана на одного',
+  'ov.back': 'Вернуть оверлей Steam', 'ov.done': 'Готово. Подействует при следующем запуске игры',
+  'ov.err.open': 'Сначала выйдите из Steam: иначе он вернёт свою настройку', 'ov.err.other': 'Не получилось. Hex ничего не менял в Steam',
+};
+const en = {
+  'ov.off': 'Turn off the Steam overlay', 'ov.offHint': 'For this game only. It sells nothing and is made for one player',
+  'ov.back': 'Bring back the Steam overlay', 'ov.done': 'Done. It counts from the next start of the game',
+  'ov.err.open': 'Quit Steam first, or it will put its own setting back', 'ov.err.other': 'That did not work. Hex changed nothing in Steam',
+};
+return { ru, en };
+})();
+
+// ==== dlwake
+export const dlwake = (() => {
+// Strings of "install the launcher", "sleep when the downloads are done", the sleep timer, "download finished", the way back to a running game, an update before the game
+// and the shortcut on the desktop; i18n.js adds them to its two dictionaries.
+const ru = {
+  // Settings > Launchers and accounts (parts/storepages.js)
+  'st.show': 'Показывать игры из {app}', 'st.off': 'Скрыты в Hex. Игры и лаунчер остаются на месте', 'st.hide': 'Скрыть игры в Hex', 'st.unhide': 'Показывать игры', 'st.emus': 'Показывать игры эмуляторов', 'st.prism': 'Показывать сборки Prism Launcher',
+  'st.launchers': 'Лаунчеры', 'st.friends': 'Друзья из {app}', 'st.friendsHint': 'В списке друзей Hex',
+  'st.closed': 'Закрытый профиль', 'st.closedHint': 'Если друзья и трофеи не видны', 'st.closedNone': 'Не настроен', 'st.closedOn': 'Настроен',
+  'st.add': 'Добавить лаунчер…', 'st.addHint': 'Установить или войти в магазин', 'st.which': 'Какой лаунчер добавить?', 'st.wait': 'Жду вход…',
+  'st.forGames': 'Чтобы видеть купленные игры', 'st.forFriends': 'Чтобы видеть купленные игры и друзей',
+  'dl.after': 'Когда всё скачается', 'dl.after.nothing': 'Ничего не делать', 'dl.after.sleep': 'Уснуть', 'dl.after.shutdown': 'Выключить компьютер', 'dl.after.none': 'Сейчас ничего не скачивается', 'dl.after.set.sleep': 'Компьютер уснёт, когда всё скачается', 'dl.after.set.shutdown': 'Компьютер выключится, когда всё скачается',
+  'couch.later.sleep': 'Уснуть после загрузок', 'couch.later.shutdown': 'Выключить после загрузок', 'couch.later.off.sleep': 'Не засыпать после них', 'couch.later.off.shutdown': 'Не выключать после них', 'couch.later.on': 'после загрузок',
+  'couch.timer': 'Уснуть через', 'couch.timer.at': 'в {t}', 'couch.timer.off': 'Отменить таймер сна', 'night.timer': 'Таймер сна', 'night.no': 'Не сейчас', 'night.game': 'Идёт игра. Всё равно уснуть?',
+  'note.stayed.sleep': 'Компьютер не уснул: {why}', 'note.stayed.shutdown': 'Компьютер не выключился: {why}', 'note.why.game': 'была запущена игра', 'note.why.step': 'загрузка так и не закончила установку', 'note.why.writing': 'Hex Launcher ещё записывал файлы', 'note.why.refused': 'система не разрешила',
+  'play.back': 'Вернуться в игру', 'play.backFail': 'Не удалось перейти в игру. Выберите её окно сами', 'play.stillCloses': '«{t}» ещё закрывается. Попробуйте через несколько секунд',
+  'upn.first': 'Сначала обновление', 'upn.now': 'Обновляется', 'upn.part': 'Обновление {p}%', 'upn.left': 'Ещё {t}', 'upn.label': 'Обновление', 'upn.before': 'Перед игрой',
+  'left.today': 'Сегодня осталось {t}',
+  'night.title': 'Больше ничего не загружается', 'night.sleep': 'Компьютер уснёт через {n} с', 'night.shutdown': 'Компьютер выключится через {n} с', 'night.any': 'Любая кнопка отменит это',
+  'night.off.sleep': 'Компьютер не уснёт', 'night.off.shutdown': 'Компьютер не выключится',
+  'note.done': 'Загружено, можно играть: {title}', 'note.doneMore': 'Загружено, можно играть: {title} и ещё {n}', 'note.doneOne': 'Загружено, можно играть', 'note.doneMany': 'Загружено несколько игр, можно играть',
+  'set.n.updates': 'Сообщать и об обновлениях игр',
+  'cut.row': 'Ярлык на рабочем столе', 'cut.hint': 'Запускает игру через Hex Launcher', 'cut.made': 'На рабочем столе появился ярлык «{name}»', 'cut.fail': 'Не удалось создать ярлык', 'cut.gone': 'Этой игры больше нет в библиотеке',
+  // "install the launcher of this store" (getlauncher.js)
+  'gl.need': 'Для этой игры нужен {app}. Установить?', 'gl.ask': 'Установить {app}?', 'gl.needPage': 'Нужен {app}. Открыть его сайт?',
+  'gl.playWait': 'Ждём лаунчер…', 'gl.playPart': 'Лаунчер: {p}%', 'gl.playGo': 'Продолжить', 'gl.comes': 'Игры появляются вместе с лаунчером, вход не нужен',
+  'gl.about': 'Hex скачает установщик с сайта разработчика, примерно {s}, и откроет его', 'gl.small': 'Hex скачает установщик с сайта разработчика и откроет его. Остальное он загрузит сам',
+  'gl.pageOnly': 'Hex не может проверить установщик этого лаунчера, поэтому откроет официальную страницу. Скачайте его там',
+  'gl.pageSystem': 'Hex откроет официальную страницу, установить можно оттуда',
+  'gl.via': 'На этой системе игры {store} запускаются через него. Hex откроет официальную страницу',
+  'gl.install': 'Установить {app}', 'gl.go': 'Установить', 'gl.page': 'Официальная страница', 'gl.openPage': 'Открыть сайт', 'gl.site': 'Открыть сайт {app}', 'gl.missing': 'Лаунчер не установлен',
+  'gl.none': 'Для этой системы лаунчера {app} нет', 'gl.start': 'Скачиваю {app}. Ход виден в загрузках', 'gl.busy': 'Сначала закончите с {app}',
+  'gl.s.downloading': 'Скачиваю установщик', 'gl.s.checking': 'Проверяю подпись', 'gl.s.ready': 'Установщик скачан и ждёт вас', 'gl.s.open': 'Установщик открыт, продолжите в его окне', 'gl.s.openMac': 'Перетащите программу в «Программы»', 'gl.s.done': 'Установлено',
+  'gl.open': 'Открыть установщик', 'gl.again': 'Открыть ещё раз', 'gl.stop': 'Отменить установку', 'gl.wait': 'Больше не ждать',
+  'gl.i.network': 'Не удалось скачать установщик. Проверьте интернет', 'gl.i.address': 'По прежнему адресу установщика больше нет. Скачайте его на официальной странице',
+  'gl.i.signature': 'Файл не от разработчика. Hex удалил его, ничего не запускалось', 'gl.i.space': 'На диске не хватает места для установщика',
+  'gl.i.denied': 'Система не получила разрешения на установку', 'gl.i.notFinished': 'Установщик закрыт, а лаунчер не появился', 'gl.i.other': 'Не удалось открыть установщик',
+  'gl.done': '{app} готов', 'gl.signIn': 'Если он попросит войти, сначала войдите в нём', 'gl.playNow': 'Играть в {t}', 'gl.installNow': 'Установить {t}', 'gl.later': 'Позже',
+};
+const en = {
+  'st.show': 'Show games from {app}', 'st.off': 'Hidden in Hex. The games and the launcher stay where they are', 'st.hide': 'Hide its games in Hex', 'st.unhide': 'Show its games', 'st.emus': 'Show games of emulators', 'st.prism': 'Show instances of Prism Launcher',
+  'st.launchers': 'Launchers', 'st.friends': 'Friends from {app}', 'st.friendsHint': 'In the friends list of Hex',
+  'st.closed': 'Private profile', 'st.closedHint': 'When friends and trophies do not show', 'st.closedNone': 'Not set up', 'st.closedOn': 'Set up',
+  'st.add': 'Add a launcher…', 'st.addHint': 'Install one or sign in to a store', 'st.which': 'Which launcher to add?', 'st.wait': 'Signing in…',
+  'st.forGames': 'To see the games you own', 'st.forFriends': 'To see the games you own and your friends',
+  'dl.after': 'When everything is downloaded', 'dl.after.nothing': 'Do nothing', 'dl.after.sleep': 'Sleep', 'dl.after.shutdown': 'Shut down the computer', 'dl.after.none': 'Nothing is downloading now', 'dl.after.set.sleep': 'The computer sleeps when everything is downloaded', 'dl.after.set.shutdown': 'The computer shuts down when everything is downloaded',
+  'couch.later.sleep': 'Sleep when downloads are done', 'couch.later.shutdown': 'Shut down when downloads are done', 'couch.later.off.sleep': 'Do not sleep afterwards', 'couch.later.off.shutdown': 'Do not shut down afterwards', 'couch.later.on': 'after downloads',
+  'couch.timer': 'Sleep in', 'couch.timer.at': 'at {t}', 'couch.timer.off': 'Turn off the sleep timer', 'night.timer': 'Sleep timer', 'night.no': 'Not now', 'night.game': 'A game is running. Sleep anyway?',
+  'note.stayed.sleep': 'The PC stayed awake because {why}', 'note.stayed.shutdown': 'The PC stayed on because {why}', 'note.why.game': 'a game was running', 'note.why.step': 'a download never finished installing', 'note.why.writing': 'Hex Launcher was still writing files', 'note.why.refused': 'the system did not allow it',
+  'play.back': 'Back to game', 'play.backFail': 'Could not switch to the game. Choose its window yourself', 'play.stillCloses': '"{t}" is still closing. Try again in a few seconds',
+  'upn.first': 'Update first', 'upn.now': 'Updating', 'upn.part': 'Updating {p}%', 'upn.left': '{t} left', 'upn.label': 'Update', 'upn.before': 'Before you play',
+  'left.today': '{t} left today',
+  'night.title': 'Nothing is downloading any more', 'night.sleep': 'The computer sleeps in {n} s', 'night.shutdown': 'The computer shuts down in {n} s', 'night.any': 'Any button stops it',
+  'night.off.sleep': 'The computer stays awake', 'night.off.shutdown': 'The computer stays on',
+  'note.done': 'Ready to play: {title}', 'note.doneMore': 'Ready to play: {title} and {n} more', 'note.doneOne': 'A download is finished, ready to play', 'note.doneMany': 'Several games are ready to play',
+  'set.n.updates': 'Tell me about game updates too',
+  'cut.row': 'Shortcut on the desktop', 'cut.hint': 'Starts the game through Hex Launcher', 'cut.made': 'The shortcut "{name}" is on the desktop', 'cut.fail': 'Could not make the shortcut', 'cut.gone': 'This game is no longer in the library',
+  // "install the launcher of this store" (getlauncher.js)
+  'gl.need': '{app} is needed for this game. Install it?', 'gl.ask': 'Install {app}?', 'gl.needPage': '{app} is needed. Open its site?',
+  'gl.playWait': 'Launcher on its way', 'gl.playPart': 'Launcher: {p}%', 'gl.playGo': 'Continue', 'gl.comes': 'Games come with the launcher, no sign-in needed',
+  'gl.about': 'Hex downloads the setup from its maker, about {s}, and opens it', 'gl.small': 'Hex downloads the setup from its maker and opens it. The setup loads the rest itself',
+  'gl.pageOnly': 'Hex cannot check the setup of this launcher, so it opens the official page. Download it there',
+  'gl.pageSystem': 'Hex opens the official page, you can install it from there',
+  'gl.via': 'On this system {store} games start through it. Hex opens the official page',
+  'gl.install': 'Install {app}', 'gl.go': 'Install', 'gl.page': 'Official page', 'gl.openPage': 'Open the site', 'gl.site': 'Open the {app} site', 'gl.missing': 'Launcher not installed',
+  'gl.none': 'There is no {app} launcher for this system', 'gl.start': 'Downloading {app}. You can follow it in Downloads', 'gl.busy': 'Finish with {app} first',
+  'gl.s.downloading': 'Downloading the setup', 'gl.s.checking': 'Checking the signature', 'gl.s.ready': 'The setup is ready for you', 'gl.s.open': 'The setup is open, continue in its window', 'gl.s.openMac': 'Drag the app to Applications', 'gl.s.done': 'Installed',
+  'gl.open': 'Open the setup', 'gl.again': 'Open it again', 'gl.stop': 'Cancel the installation', 'gl.wait': 'Stop waiting',
+  'gl.i.network': 'Could not download the setup. Check the internet connection', 'gl.i.address': 'The setup is no longer at its address. Download it from the official page',
+  'gl.i.signature': 'The file is not from the maker. Hex deleted it, nothing was started', 'gl.i.space': 'There is not enough space on the drive for the setup',
+  'gl.i.denied': 'The system was not allowed to install it', 'gl.i.notFinished': 'The setup was closed, but the launcher is not there', 'gl.i.other': 'Could not open the setup',
+  'gl.done': '{app} is ready', 'gl.signIn': 'If it asks you to sign in, do that first', 'gl.playNow': 'Play {t}', 'gl.installNow': 'Install {t}', 'gl.later': 'Later',
+};
+return { ru, en };
+})();
+
+// ==== leftovers
+export const leftovers = (() => {
+// Strings of small additions to pages that were there: "Your year in games" against the year before, a word about a new password, the speed of the pad as a mouse; i18n.js adds them to its two dictionaries.
+const ru = {
+  'yr.vsMore': 'На {n} больше, чем в {y} году', 'yr.vsLess': 'На {n} меньше, чем в {y} году', 'yr.vsFewer': 'На {n} меньше, чем в {y} году', 'yr.vsSame': 'Столько же, сколько в {y} году',
+  'pw.short': 'Слишком короткий', 'pw.known': 'Легко угадать', 'pw.weak': 'Слабый', 'pw.good': 'Хороший', 'pw.strong': 'Надёжный',
+  'ctl.m.off': 'Выкл', 'ctl.m.slow': 'Медленный курсор', 'ctl.m.standard': 'Обычный курсор', 'ctl.m.fast': 'Быстрый курсор',
+};
+const en = {
+  'yr.vsMore': '{n} more than in {y}', 'yr.vsLess': '{n} less than in {y}', 'yr.vsFewer': '{n} fewer than in {y}', 'yr.vsSame': 'As much as in {y}',
+  'pw.short': 'Too short', 'pw.known': 'Easy to guess', 'pw.weak': 'Weak', 'pw.good': 'Good', 'pw.strong': 'Strong',
+  'ctl.m.off': 'Off', 'ctl.m.slow': 'Slow pointer', 'ctl.m.standard': 'Normal pointer', 'ctl.m.fast': 'Fast pointer',
+};
+return { ru, en };
+})();
+
+// ==== everything else
 import { langInfo, langOfTag } from './langs.js';
-import * as gamehelp from './i18ngamehelp.js';
-import * as trophywords from './i18ntrophies.js';
-import * as willrun from './i18nwillrun.js';
-import * as next from './i18nnext.js';
-import * as pcsync from './i18nsync.js';
-import * as pcsaves from './i18nsaves.js';
-import * as steamentry from './i18nsteamentry.js';
-import * as calm from './i18ncalm.js';
-import * as fresh from './i18nfresh.js';
-import * as system from './i18nsystem.js';
-import * as goodfor from './i18ngoodfor.js';
-import * as offline from './i18noffline.js';
-import * as outside from './i18noutside.js';
-import * as overlay from './i18noverlay.js';
-import * as dlwake from './i18ndlwake.js';
-import * as leftovers from './i18nleftovers.js';
 const ru = {
   // top bar / tabs
   'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',

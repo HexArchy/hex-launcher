@@ -7,7 +7,7 @@ Object.assign(globalThis, { devicePixelRatio: 1, innerWidth: 1280, innerHeight: 
 
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
 const { pictures } = await import('../../crates/hex-app/ui/js/parts/idlescreen.js');
-const words = await import('../../crates/hex-app/ui/js/i18nambient.js');
+const words = (await import('../../crates/hex-app/ui/js/i18n.js')).ambient;
 
 const game = (id, more = {}) => ({ id, title: id, source: 'steam', installed: true, hero: `https://x/${id}.jpg`, heroes: [], ...more });
 

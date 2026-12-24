@@ -10,7 +10,7 @@ const { canReturn } = await import('../../crates/hex-app/ui/js/gamereturn.js');
 const { leftText } = await import('../../crates/hex-app/ui/js/parts/timeleft.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
 const { t } = await import('../../crates/hex-app/ui/js/i18n.js');
-const words = await import('../../crates/hex-app/ui/js/i18ndlwake.js');
+const words = (await import('../../crates/hex-app/ui/js/i18n.js')).dlwake;
 
 test('an input that stops the countdown does nothing else, the next one is free again', () => {
   let stopped = 0;

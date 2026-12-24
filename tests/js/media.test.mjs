@@ -15,7 +15,7 @@ registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && ctx.parentURL.endsWith('
 const { whenText, madeText, isPiece, mediaMenu, loadMedia } = await import('../../crates/hex-app/ui/js/media.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
 const { t } = await import('../../crates/hex-app/ui/js/i18n.js');
-const words = await import('../../crates/hex-app/ui/js/i18nmedia.js');
+const words = (await import('../../crates/hex-app/ui/js/i18n.js')).media;
 
 test('the year stands only in the date of another one', () => {
   const y = new Date().getFullYear(), at = (d) => d.getTime() / 1000;

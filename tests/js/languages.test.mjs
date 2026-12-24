@@ -75,7 +75,7 @@ test('every language file is sound', async () => {
 });
 
 test('on a Mac no text says "this PC"', async () => {
-  const mac = await import(new URL('i18nmac.js', UI)), src = await tool.originals();
+  const mac = (await import(new URL('i18n.js', UI))).mac, src = await tool.originals();
   for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i],
     ['pl', /\bt(en|ym|ego) PC\b/i], ['tr', /\bbu (bilgisayar|PC\b)/i], ['uk', /це(й|ого|ому) ПК/i],
     ['zh-CN', /这台(电脑|PC)/],

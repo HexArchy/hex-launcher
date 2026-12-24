@@ -182,7 +182,7 @@ scan of Steam and CrossOver, Home, a clean exit. Nothing in the third column has
 | Permission texts, `ru.lproj` | `plutil -lint`, present in the bundle | how the questions look |
 
 Keys on a Mac: ⌘F or ⌘K search, ⌘, settings, ⌘← ⌘→ Games and Store, ⌘⏎ menu of the selected game, ⌥⌘F filters, ⇧⌘M system menu, ⌃⌘F full screen,
-⌘Z undo. The Windows keys work too. Strings for macOS are in `ui/js/i18nmac.js`, which also renames "PC" and the key names in every other string.
+⌘Z undo. The Windows keys work too. Strings for macOS are in the block `mac` of `ui/js/i18n.js`, which also renames "PC" and the key names in every other string.
 
 ### Linux: what is confirmed and what is only read in code
 
@@ -211,7 +211,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | Packages | names of the packages | installing them |
 
 Without a system dialog (`dialogs` unsupported) `src/dialogs.rs` asks the page (`pick-path`), and so it does for an add-on chosen with a controller; it can list folders only while such a question is open.
-Strings for Linux are in `ui/js/i18nlinux.js`.
+Strings for Linux are in the block `linux` of `ui/js/i18n.js`.
 
 ### How the UI hides what is missing
 

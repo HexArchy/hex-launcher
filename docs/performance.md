@@ -22,7 +22,7 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 | RSS / dedicated GPU memory, app + all WebView2 processes, Home with 250 games | below 700 / 400 MB | `idle-*`, start |
 | pictures | decoded at most 1.4x wider than the slot they fill | `snapshot.oversize` |
 | trailers | `<video>`, buffers and fetches are freed on close, a second open and close adds at most 60 MB; the external opener is never called | `trailer` |
-| the modules of the start | fewer than 130, below 720 KB without texts | `tests/js/startfiles.test.mjs` |
+| the modules of the start | fewer than 95, below 720 KB without texts | `tests/js/startfiles.test.mjs` |
 | timers | each one is named in "At rest" | `tests/js/atrest.test.mjs` |
 
 ## How to measure
@@ -211,15 +211,9 @@ finds a function that asks for itself again with `setTimeout`.
 
 ## The texts in one file
 
-The `i18n<area>.js` files are separate only so that branches do not meet in one file; 27 of them cost about 45 ms of the start at 4x, now there are 37. `node tools/fold-i18n.mjs` puts them all into
-`i18n.js`, changes the tests that read an area by itself and removes the area files. To do when no open branch adds texts any more:
-
-1. `--check` says what will happen; `--out <dir>` writes a folded copy to measure.
-2. The command itself.
-3. `npx eslint . && npm test && node tools/i18n.mjs && node tools/site/check-demo.mjs`
-4. In `docs/languages.md` and the first lines of `i18n.js`: new texts go into the block of their area.
-
-A branch that still has an `i18n<area>.js` can run the same command again after its merge: it takes what `i18n.js` imports.
+All Russian and English texts are in `i18n.js`, one block per area (`// ==== <area>`). While many branches write texts at once, an area may have its own
+`i18n<area>.js`, so that they do not meet in one file; every such file is one more to ask for at the start (27 of them cost about 45 ms at 4x). Afterwards
+`node tools/fold-i18n.mjs` puts them back (`--check` says what will happen), then `npx eslint . && npm test && node tools/i18n.mjs && node tools/site/check-demo.mjs`.
 
 ## Tried and left out
 

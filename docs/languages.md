@@ -7,7 +7,7 @@ language by its own name. The first start takes the language of the system; a sy
 
 | Texts | Russian and English | other languages |
 |---|---|---|
-| interface | `crates/hex-app/ui/js/i18n.js` and `i18n<area>.js` | `ui/js/lang/<id>.js`: `texts`, `mac`, `linux`, `macFix` |
+| interface | `crates/hex-app/ui/js/i18n.js`, in the block of their area | `ui/js/lang/<id>.js`: `texts`, `mac`, `linux`, `macFix` |
 | phone page | `crates/hex-phone/web/texts.js` | `web/lang/<id>.js` |
 | tray, notifications, message boxes | `crates/hex-app/src/texts.rs` | `crates/hex-app/lang/<id>.txt` |
 | setup program | `crates/hex-setup/src/text.rs` | `crates/hex-setup/lang/<id>.txt` |
@@ -27,7 +27,7 @@ Release notes ("In short") are written in Russian and English; the other languag
 * `plural('u.game', n)` takes the forms from `Intl.PluralRules`. They stand in the order zero, one, two, few, many, other, only those the
   language has, joined by `|`. The last one serves the forms that are not written.
 * Dates, numbers and money: `Intl` with `locale()`. For German, French and Spanish that is the country of the system when it speaks the language.
-* Wording per system: what `i18nmac.js` / `i18nlinux.js` say otherwise has a twin in `mac` / `linux` of the language file. If it is missing the
+* Wording per system: what the blocks `mac` / `linux` of `i18n.js` say otherwise has a twin in `mac` / `linux` of the language file. If it is missing the
   English one for that system is shown, never the Windows text. `macFix` turns "this PC" into "this Mac" in all other texts.
 * Upper and lower case: words of the interface through `cap()` or `midSentence()` in `i18n.js`, keys of the on-screen keyboard through `capital()` in
   `langs.js`, so that Turkish gets İ from i. Names of games and people keep the plain `toUpperCase()`: they are mostly English. What somebody typed is

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import './helpers/dom.mjs';
 const { setInterval: every } = globalThis; globalThis.setInterval = (...a) => every(...a).unref();
 
-const words = await import('../../crates/hex-app/ui/js/i18ndlwake.js');
+const words = (await import('../../crates/hex-app/ui/js/i18n.js')).dlwake;
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
 const { setupRow, lacksLauncher, askLauncher } = await import('../../crates/hex-app/ui/js/getlauncher.js');
 const { topDownloads, describe, setSetupRow, retryAction, launcherOf } = await import('../../crates/hex-app/ui/js/downloads.js');
