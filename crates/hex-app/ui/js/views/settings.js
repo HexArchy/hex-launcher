@@ -431,7 +431,7 @@ export function mountSettings(root) {
       const rows = [{ key: 'pair', kind: 'action', chev: true, desc: t('pp.rowHint'), run: () => import('../parts/padpair.js').then((m) => m.choosePad(rl.el('pair'))) }];
       if (data.pads && !here) rows.push({ key: 'pads', kind: 'info', quiet: true, label: t('set.g.none') });
       if (!here) return rows;
-      rows.push({ key: 'try', kind: 'nav', desc: t('ctl.tryHint'), value: data.pads.list.map((p) => [p.name, p.charge].filter(Boolean).join('  ·  ')).join(',   '), run: () => openPadTest('settings') });
+      rows.push({ key: 'try', kind: 'nav', desc: t('ctl.tryHint'), value: (data.pads ? data.pads.list : []).map((p) => [p.name, p.charge].filter(Boolean).join('  ·  ')).join(',   '), run: () => openPadTest('settings') });
       rows.push(choice('confirm', 'ctl.confirm', 'ctl.c.autoWhat', yes, ['auto', 'bottom', 'right'], (x) => t('ctl.c.' + x), (x) => patchSettings({ padConfirm: x })));
       const pm = data.padMouse;
       if (pm && pm.usable) {
@@ -654,9 +654,9 @@ export function mountSettings(root) {
     if (page === 'profile' && fp.loaded() && fp.gone()) page = 'profiles';
     const [id, one] = split(page || top);
     for (const m of modules) if (page && m.pages[id] && m.gone && m.gone(id, one)) { goBack(); return; }
-    tabBar.hidden = !!page; title.hidden = !page;
+    tabBar.hidden = !!page; title.classList.toggle('sr-only', !page);   // the two sections stand there; who listens still hears where they are
     for (const x of TOPS) { tabs[x].classList.toggle('active', x === top); tabs[x].setAttribute('aria-current', String(x === top)); }
-    title.textContent = page ? titleOf(page) : '';
+    title.textContent = page ? titleOf(page) : t(top === 'menu' ? 'hint.menu' : 'set.title');
     const up = page && (page === 'addon' ? 'addons' : DEV_UP[page] || parentOf(page));
     over.hidden = !up || TOPS.includes(up);   // a page below a page says whose it is
     over.textContent = over.hidden ? '' : titleOf(up);

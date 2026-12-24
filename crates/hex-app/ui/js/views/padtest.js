@@ -2,7 +2,6 @@
 // the charge. "Yes" plays the vibration, "back" leaves; every other button only lights.
 import { h, ico } from '../dom.js';
 import { patchSettings } from '../actions.js';
-import { openMenu } from '../parts/menu.js';
 import { state, set, subscribe } from '../state.js';
 import { buzz } from '../haptics.js';
 import { t } from '../i18n.js';
@@ -27,7 +26,7 @@ export function mountPadTest(root) {
   const name = h('span'), note = h('div', { class: 'pt-note' });
   const say = h('div', { class: 'pt-say', role: 'status' }, name, note);
   const go = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', onclick: () => buzz('preview', true) }, t('ctl.buzz'));
-  const zone = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', onclick: () => pickZone() });
+  const zone = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', onclick: () => nextZone() });
   const acts = h('div', { class: 'pt-acts' }, go, zone);
   const svg = el('svg', { viewBox: '0 0 1000 650', class: 'pt-pad', 'aria-hidden': 'true' });
   root.append(back, h('h1', { class: 'st-title' }, t('ctl.title')), svg, say, acts);
@@ -39,9 +38,7 @@ export function mountPadTest(root) {
 
   /** How far a stick moves before it counts: chosen here, where its ring shows it. */
   const zoneNow = () => Object.keys(ZONES).find((k) => (state.settings.padDeadZone || 15) <= ZONES[k]) || 'large';
-  function pickZone() {
-    openMenu(zone, Object.keys(ZONES).map((k) => ({ check: zoneNow() === k, label: t('ctl.d.' + k), run: () => patchSettings({ padDeadZone: ZONES[k] }) })), { title: t('ctl.dead') });
-  }
+  const nextZone = () => { const all = Object.keys(ZONES); patchSettings({ padDeadZone: ZONES[all[(all.indexOf(zoneNow()) + 1) % all.length]] }); };
 
   function draw() {
     parts = { keys: [], L: null, R: null, lt: null, rt: null };
@@ -110,14 +107,14 @@ export function mountPadTest(root) {
     if (saidAt !== text + more) { saidAt = text + more; name.textContent = text; note.textContent = more; }
     const held = !pad || state.input === 'pad', mute = held || state.settings.vibration === 'off';   // with the pad in the hand its buttons do it, see the hints
     if (go.hidden !== mute) go.hidden = mute;
-    if (zone.hidden !== held) zone.hidden = held;
+    if (zone.hidden !== !pad) zone.hidden = !pad;   // it says what is chosen, so it stays with the pad in the hand
     const says = t('ctl.dead') + ': ' + t('ctl.d.' + zoneNow());
     if (zone.textContent !== says) zone.textContent = says;
   }
 
   async function load() { const r = await readPads(); list = r.list; }
 
-  const leave = () => { set({ overlay: from ? 'settings' : null, ...(from ? { settingsPage: 'gamepad' } : {}) }); };
+  const leave = () => { set({ overlay: from ? 'settings' : null, ...(from ? { overlayAt: { page: 'gamepad', key: 'try' } } : {}) }); };
 
   subscribe((keys) => {
     if (!keys.has('overlay')) return;
@@ -137,7 +134,7 @@ export function mountPadTest(root) {
   return {
     command(cmd) {
       if (cmd === 'accept') buzz('preview', true);
-      else if (cmd === 'menu') pickZone();
+      else if (cmd === 'menu') nextZone();
       // the button lights first, then the page goes
       else if (cmd === 'back' && !leaving) { if (state.input === 'pad') leaving = setTimeout(leave, LEAVE_AFTER); else leave(); }
       return true;
