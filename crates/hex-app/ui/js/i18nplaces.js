@@ -10,9 +10,9 @@ export const ru = {
   'nl.install': 'Установить лаунчер', 'nl.which': 'Какой лаунчер установить?', 'nl.others': 'Другие лаунчеры', 'nl.nothing': 'Для этой системы Hex не может ничего установить', 'nl.have': 'В библиотеке: {n}',
   'so.title': 'Закончить настройку', 'so.hint': 'Вход в магазины и друзья', 'so.never': 'Больше не предлагать',
   'my.rating': 'Моя оценка', 'my.of': '{n} из 5', 'my.none': 'Без оценки', 'my.rated': 'Моя оценка «{t}»: {n} из 5', 'my.unrated': 'Оценка «{t}» убрана',
-  'my.note': 'Заметка', 'my.noteAdd': 'Для себя: где остановились, что попробовать', 'my.noteAsk': 'Заметка об игре', 'my.noteHint': 'Видна только в Hex. Дополнения и ИИ-ассистенты её не получают. Если включена синхронизация, заметка лежит и в вашей общей папке',
+  'my.note': 'Заметка', 'my.noteAsk': 'Заметка об игре', 'my.noteHint': 'Видна только в Hex. Дополнения и ИИ-ассистенты её не получают. Если включена синхронизация, заметка лежит и в вашей общей папке',
   'my.noteSaved': 'Заметка сохранена', 'my.noteGone': 'Заметка удалена', 'my.noteFail': 'Не удалось прочитать заметку',
-  'my.hideHint': 'Скрытые игры остаются в библиотеке, в разделе «Скрытые»', 'my.moveHint': 'Выбрать место среди закреплённых игр',
+  'my.moveHint': 'Выбрать место среди закреплённых игр',
   'lf.rating': 'Моя оценка', 'lf.rateIs': 'Оценка {n}', 'lf.rateFrom': 'Оценка от {n}', 'lf.rateTo': 'Оценка до {n}', 'lf.rateSpan': 'Оценка {a}–{b}',
 };
 export const en = {
@@ -26,8 +26,8 @@ export const en = {
   'nl.install': 'Install a launcher', 'nl.which': 'Which launcher?', 'nl.others': 'Other launchers', 'nl.nothing': 'There is nothing Hex can install on this system', 'nl.have': 'In the library: {n}',
   'so.title': 'Finish setup', 'so.hint': 'Store sign-in and friends', 'so.never': 'Do not offer again',
   'my.rating': 'My rating', 'my.of': '{n} of 5', 'my.none': 'Not rated', 'my.rated': 'My rating of "{t}": {n} of 5', 'my.unrated': 'Rating of "{t}" removed',
-  'my.note': 'Note', 'my.noteAdd': 'For yourself: where you stopped, what to try', 'my.noteAsk': 'Note about the game', 'my.noteHint': 'Seen only in Hex. Add-ons and AI assistants never get it. With sync on, the note is in your shared folder too',
+  'my.note': 'Note', 'my.noteAsk': 'Note about the game', 'my.noteHint': 'Seen only in Hex. Add-ons and AI assistants never get it. With sync on, the note is in your shared folder too',
   'my.noteSaved': 'Note saved', 'my.noteGone': 'Note removed', 'my.noteFail': 'Could not read the note',
-  'my.hideHint': 'Hidden games stay in the library, under Hidden', 'my.moveHint': 'Choose its place among the pinned games',
+  'my.moveHint': 'Choose its place among the pinned games',
   'lf.rating': 'My rating', 'lf.rateIs': 'Rated {n}', 'lf.rateFrom': 'Rated {n} or more', 'lf.rateTo': 'Rated up to {n}', 'lf.rateSpan': 'Rated {a}–{b}',
 };

@@ -1,6 +1,6 @@
 // Strings of the "Name and pictures" screen; i18n.js adds them to its two dictionaries.
 export const ru = {
-  'ed.title': 'Название и картинки', 'ed.rowHint': 'Как игра выглядит в Hex',
+  'ed.title': 'Название и картинки',
   'ed.name': 'Название', 'ed.cover': 'Обложка', 'ed.hero': 'Фон', 'ed.logo': 'Логотип', 'ed.icon': 'Иконка',
   'ed.nameHint': 'Поиск найдёт игру и по прежнему названию: {t}', 'ed.was': 'Исходное: {t}',
   'ed.d.cover': 'Плитка на главной и в библиотеке', 'ed.d.hero': 'За страницей игры', 'ed.d.logo': 'Вместо названия на странице игры', 'ed.d.icon': 'В статистике и на экране дисков',
@@ -15,7 +15,7 @@ export const ru = {
   'ed.e.offline': 'Нет сети. Попробуйте позже',
 };
 export const en = {
-  'ed.title': 'Name and pictures', 'ed.rowHint': 'How the game looks in Hex',
+  'ed.title': 'Name and pictures',
   'ed.name': 'Name', 'ed.cover': 'Cover', 'ed.hero': 'Background', 'ed.logo': 'Logo', 'ed.icon': 'Icon',
   'ed.nameHint': 'Search still finds the game by its old name: {t}', 'ed.was': 'Original: {t}',
   'ed.d.cover': 'The tile on Home and in the library', 'ed.d.hero': 'Behind the game page', 'ed.d.logo': 'In place of the name on the game page', 'ed.d.icon': 'In statistics and on the disk space screen',

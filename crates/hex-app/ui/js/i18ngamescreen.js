@@ -1,6 +1,6 @@
 // Strings of "Экран и звук" of a game (js/views/gamescreen.js, js/gamescreen.js); i18n.js adds them to its two dictionaries.
 export const ru = {
-  'gs.title': 'Экран и звук', 'gs.rowHint': 'Только на время этой игры', 'gs.asis': 'Не менять', 'gs.hz': 'Гц',
+  'gs.title': 'Экран и звук', 'gs.asis': 'Не менять', 'gs.hz': 'Гц',
   'gs.about': 'То, что вы выберете здесь, включится перед игрой и вернётся обратно после неё.',
   'gs.s.screen': 'дисплей «{n}»', 'gs.s.sound': 'звук: {n}', 'gs.s.plan': 'питание: {n}',
   'gs.screen': 'Дисплей', 'gs.screenHint': 'Игра откроется на нём', 'gs.screenMain': 'Основной', 'gs.screenN': 'Дисплей {n}',
@@ -19,7 +19,7 @@ export const ru = {
   'gs.loadFail': 'Не удалось узнать, что умеет этот компьютер', 'gs.none': 'Выбирать здесь пока нечего', 'gs.noneHint': 'Подключите другой экран или колонки и обновите',
 };
 export const en = {
-  'gs.title': 'Screen and sound', 'gs.rowHint': 'Only while this game runs', 'gs.asis': 'Leave as is', 'gs.hz': 'Hz',
+  'gs.title': 'Screen and sound', 'gs.asis': 'Leave as is', 'gs.hz': 'Hz',
   'gs.about': 'What you choose here is set before the game and put back after it.',
   'gs.s.screen': 'on {n}', 'gs.s.sound': 'sound on {n}', 'gs.s.plan': 'power: {n}',
   'gs.screen': 'Display', 'gs.screenHint': 'The game opens on it', 'gs.screenMain': 'The main one', 'gs.screenN': 'Display {n}',

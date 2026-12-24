@@ -182,21 +182,21 @@ export function mountManage(root) {
 
     // the game on the disk: what people come for. The first row is one that changes nothing
     const disk = [];
-    if (g.source !== 'thirdparty' && !g.system) disk.push({ key: 'saves', kind: 'nav', label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
+    if (g.source !== 'thirdparty' && !g.system) disk.push({ key: 'saves', kind: 'nav', label: t('sv.title'), run: () => { resume = 'saves'; openSaves(g.id); } });
     if (mods) disk.push({ key: 'mods', kind: 'nav', label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
     const going = moveOf(g.id);
     if (going) disk.push({ key: 'move', kind: 'nav', label: t('dl.move'), desc: t('dl.moveHint'), value: shortState(going), run: () => { resume = 'move'; openDownloads(going.id); } });
     else if (canMove(g)) disk.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => { resume = 'move'; moveMenu(g.id, rl.el('move')); } });
-    group('disk', isReady(g) ? t('mg.disk') : '', disk);
+    group('disk', '', disk);   // the first rows under the title need no heading
 
     const start = [];
     if (isReady(g) && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
       const few = own(g) ? launchRows(g) : [];
       if (few.length && few.length < 3) start.push(...few);   // only its arguments: not worth a page
-      else start.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t(own(g) ? 'mg.optsOwnHint' : 'mg.optsHint'), value: proton.own || (info && (info.args || info.exe || info.skipLauncher)) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
+      else start.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), value: proton.own || (info && (info.args || info.exe || info.skipLauncher)) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
     }
     if (g.source === 'custom') start.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
-    if (screen) start.push({ key: 'disp', kind: 'nav', label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
+    if (screen) start.push({ key: 'disp', kind: 'nav', label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
     if (g.source === 'steam' && canSwitchSteam()) {
       const cur = steamActive() || steamList()[0];
       start.push({ key: 'acc', kind: 'action', mark: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: accountMenu });
@@ -206,7 +206,7 @@ export function mountManage(root) {
 
     if (!g.addon) {
       group('game', t('cg.sec'), [
-        { key: 'look', kind: 'nav', label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } },
+        { key: 'look', kind: 'nav', label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : '', run: () => { resume = 'look'; openArtEdit(g.id); } },
         ...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }),
       ]);
     }

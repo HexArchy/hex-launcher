@@ -597,7 +597,7 @@ const ru = {
   'cp.noSimilar': 'Игр с похожим названием нет. Найдите нужную по названию', 'cp.none': 'По запросу «{q}» ничего не нашлось', 'cp.findRow': 'Найти по названию', 'cp.findTitle': 'Найти игру', 'cp.findHint': 'Название игры из вашей библиотеки', 'cp.find': 'Найти',
   'cp.joinAsk': 'Объединить «{a}» и «{b}»?', 'cp.joinDo': 'Объединить', 'cp.joined': 'Теперь это одна игра', 'cp.loadFail': 'Не удалось загрузить список версий',
   // game saves (views/saves.js)
-  'sv.title': 'Сохранения', 'sv.rowHint': 'Где лежат, резервные копии и восстановление', 'sv.kb': 'КБ', 'u.file': 'файл|файла|файлов',
+  'sv.title': 'Сохранения', 'sv.kb': 'КБ', 'u.file': 'файл|файла|файлов',
   'sv.today': 'Сегодня, {time}', 'sv.yesterday': 'Вчера, {time}', 'sv.searching': 'Ищу сохранения...', 'sv.loadFail': 'Не удалось найти сохранения',
   'sv.now': 'Сделать копию', 'sv.last': 'Последняя: {when}', 'sv.never': 'Копий пока нет', 'sv.copying': 'Копирую...', 'sv.restoring': 'Восстанавливаю...',
   'sv.auto': 'Копировать после игры', 'sv.autoHint': 'Hex сделает копию сам, когда вы выйдете из игры', 'sv.autoFail': 'В прошлый раз не вышло. {why}',
@@ -1180,7 +1180,7 @@ const en = {
   'cp.noSimilar': 'No games with a similar name. Find the one you need by name', 'cp.none': 'Nothing found for "{q}"', 'cp.findRow': 'Find by name', 'cp.findTitle': 'Find a game', 'cp.findHint': 'The name of a game in your library', 'cp.find': 'Find',
   'cp.joinAsk': 'Join "{a}" and "{b}"?', 'cp.joinDo': 'Join', 'cp.joined': 'This is one game now', 'cp.loadFail': 'Could not load the list of versions',
   // game saves (views/saves.js)
-  'sv.title': 'Saves', 'sv.rowHint': 'Where they are, backups and restore', 'sv.kb': 'KB', 'u.file': 'file|files',
+  'sv.title': 'Saves', 'sv.kb': 'KB', 'u.file': 'file|files',
   'sv.today': 'Today, {time}', 'sv.yesterday': 'Yesterday, {time}', 'sv.searching': 'Looking for saves...', 'sv.loadFail': 'Could not look for saves',
   'sv.now': 'Back up now', 'sv.last': 'Last one: {when}', 'sv.never': 'No backups yet', 'sv.copying': 'Copying...', 'sv.restoring': 'Restoring...',
   'sv.auto': 'Back up after playing', 'sv.autoHint': 'Hex makes a backup by itself when you leave the game', 'sv.autoFail': 'It did not work last time. {why}',
