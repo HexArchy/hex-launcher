@@ -822,7 +822,7 @@ ui:osk.bksp 292fff
 ui:osk.shift 1a1cf7
 ui:osk.abcRu 268417
 ui:osk.abcEn b5d404
-ui:osk.ime e232c2
+ui:osk.ime add885 ja=e232c2 ko=e232c2 zh-CN=e232c2
 ui:osk.hType baaddf
 ui:osk.hDel e2d0a5
 ui:osk.hSpace 20eac5
@@ -2586,7 +2586,7 @@ ui:fam.zone e61b44
 ui:fam.created 968506
 ui:fam.ahead 17d1f3
 ui:fam.cut 325b64
-ui:fam.byPhone dbb639
+ui:fam.byPhone f64d93 ja=dbb639 ko=dbb639 pl=dbb639 tr=dbb639 uk=dbb639 zh-CN=dbb639
 ui:fam.ask f28102
 ui:fam.asked 7a644e
 ui:fam.pinHere 6777bb
@@ -3155,7 +3155,7 @@ mac:addon.dev.linkHint c07730
 mac:addon.askHint 17cf4f
 mac:addon.askPh beb7cd
 mac:addon.exe.addPh 23f6c1
-mac:md.emptyHint ecee86
+mac:md.emptyHint 4d374f ja=ecee86 ko=ecee86 pl=ecee86 tr=ecee86 uk=ecee86 zh-CN=ecee86
 mac:sync.rowHint c8ea1a
 mac:dl.pauseNote e8677a
 mac:pr.h.admin 9f96e4
@@ -3177,14 +3177,14 @@ linux:addon.askHint 44ac13
 linux:addon.askPh b1233c
 linux:addon.dev.linkHint 941a6b
 linux:addon.exe.addPh bf4f56
-linux:md.emptyHint 5cf90d
+linux:md.emptyHint 4d374f ja=5cf90d ko=5cf90d pl=5cf90d tr=5cf90d uk=5cf90d zh-CN=5cf90d
 linux:md.reveal da4787
 linux:sv.registry c8ea70
 linux:pr.h.admin 991540
 linux:sync.rowHint 61ae2f
 phone:connecting 72021e
 phone:pairTitle b0f6d5
-phone:pairText 080397
+phone:pairText 343aea ja=080397 ko=080397 pl=080397 tr=080397 uk=080397 zh-CN=080397
 phone:connect 1a2303
 phone:err.code b82a8d
 phone:err.over 5b78bc
@@ -3206,7 +3206,7 @@ phone:notNow a0e63d
 phone:told 90570d
 phone:childOpen b8c4c2
 phone:noQuestion a6895c
-phone:mayNot 73f691
+phone:mayNot 1731a1 ja=73f691 ko=73f691 pl=73f691 tr=73f691 uk=73f691 zh-CN=73f691
 phone:remote ffa98e
 phone:games d9dae7
 phone:next 994ffa
@@ -3275,7 +3275,7 @@ phone:link.fixes ee132c
 phone:link.discord 053bc6
 phone:link.site 877799
 phone:link.search 49c266
-phone:offLong 216166
+phone:offLong 669427 ja=216166 ko=216166 pl=216166 tr=216166 uk=216166 zh-CN=216166
 phone:reorder 6ecc3d
 phone:nowAt 70e1c1
 phone:others 7c0acd
