@@ -338,7 +338,8 @@ impl Family {
         if !rules.games.contains(id) {
             return Err(gate::NO_GAME.into());
         }
-        self.pass_time(&mut i, now, clock, false);
+        let playing = i.time.children.get(&self.me).is_some_and(clock::Ledger::is_playing);
+        self.pass_time(&mut i, now, clock, playing);
         match i.time.children.get(&self.me).and_then(|l| l.left(rules.limits(l))) {
             Some((0, Why::Day)) => Err("family:day".into()),
             Some((0, Why::Evening)) => Err("family:evening".into()),
@@ -381,11 +382,19 @@ impl Family {
         tell
     }
 
-    fn game_ended(&self) {
+    /// A game started or ended; `playing`: one runs now. What passed until this moment is counted as it was.
+    fn games_changed(&self, now: Now, clock: Instant, playing: bool) {
         let mut i = lock(&self.inner);
-        if i.time.children.get_mut(&self.me).is_some_and(|l| l.set_playing(false)) {
-            self.save_time(&mut i, Instant::now());
+        if !i.is_child(&self.me) {
+            return;
         }
+        let was = i.time.children.get(&self.me).is_some_and(clock::Ledger::is_playing);
+        if was == playing {
+            return;
+        }
+        self.pass_time(&mut i, now, clock, was);
+        i.time.children.entry(self.me.clone()).or_default().set_playing(playing);
+        self.save_time(&mut i, clock);
     }
 
     /// The PIN of one of `of`.
@@ -537,6 +546,20 @@ impl Family {
         profiles::set_child(&self.base, profile, false)?;
         lock(&self.inner).marked.remove(profile);
         Ok(())
+    }
+
+    /// The profile was deleted. That is done whatever happens to the rest of its rules: an unreadable file is no reason to say it failed.
+    fn gone(&self, profile: &str) {
+        let has_pin = lock(&self.pins).get(profile).is_some();
+        let pin = if has_pin { lock(&self.pins).set(profile, None) } else { Ok(()) };
+        {
+            let mut i = lock(&self.inner);
+            i.all.retain(|p| p != profile);
+            i.marked.remove(profile);
+        }
+        for e in [pin, self.forget(profile)].into_iter().filter_map(Result::err) {
+            crate::diag::step(&format!("rules of a deleted profile stay in their file: {e}"));
+        }
     }
 
     fn forget(&self, profile: &str) -> CmdResult<()> {
@@ -839,17 +862,24 @@ pub fn put_away(app: &AppHandle) {
     }
 }
 
+/// A game was started.
+pub fn game_begun() {
+    if let Some(f) = FAMILY.get().filter(|f| f.is_child()) {
+        f.games_changed(wall(), Instant::now(), true);
+    }
+}
+
 /// The window went to the tray while a game ran: the lock comes with the end of the game, if the window is still away.
 pub fn game_over(app: &AppHandle) {
     if let Some(f) = FAMILY.get().filter(|f| f.is_child()) {
-        f.game_ended();
+        f.games_changed(wall(), Instant::now(), app.state::<AppState>().launch.any_active());
     }
     if !FAMILY.get().is_some_and(|f| !f.is_locked() && lock(&f.pins).ids().next().is_some()) {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        // the launch service takes the game off its list right after it has told
+        // the page hears of it first and may come back to the front
         std::thread::sleep(Duration::from_secs(2));
         if crate::sysmod::WEBVIEW_HIDDEN.load(std::sync::atomic::Ordering::SeqCst) {
             put_away(&app);
@@ -1011,19 +1041,15 @@ pub fn profile_views() -> Vec<profiles::ProfileView> {
 }
 
 pub fn delete_profile(id: &str, pin: Option<&str>) -> CmdResult<()> {
-    let f = get()?;
+    delete_with(get()?, id, pin)
+}
+
+fn delete_with(f: &Family, id: &str, pin: Option<&str>) -> CmdResult<()> {
     f.may_delete(id, pin, Instant::now())?;
     profiles::delete(&f.base, id)?;
     // the rules go last: what is left of a profile that could not be deleted keeps them
-    if lock(&f.pins).get(id).is_some() {
-        lock(&f.pins).set(id, None)?;
-    }
-    {
-        let mut i = lock(&f.inner);
-        i.all.retain(|p| p != id);
-        i.marked.remove(id);
-    }
-    f.forget(id)
+    f.gone(id);
+    Ok(())
 }
 
 pub fn created_profile(id: &str) {
