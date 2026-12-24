@@ -306,7 +306,10 @@ The page has no repeating timer while the window is hidden and nothing is going 
 15 s), `parts/hints.js` (2 s), `addons.js` (watchdog and tasks of add-ons, 60 s, only with such an add-on), `parts/couch.js` (system menu open), `parts/timeleft.js` (a child's profile only: the time
 left, 60 s). Others live only as long as what they
 belong to: `input.js` (a pad is there and the window is seen), `parts/goodnight.js` (the countdown), `parts/idle.js` (ambient picture on battery), `parts/opening.js`, `parts/phonerows.js`,
-`parts/pinpad.js`, `parts/streamplay.js`, `phone.js` (a phone is in use), `views/friends.js`, `views/padtest.js` (their screen is open).
+`parts/pinpad.js`, `parts/streamplay.js`, `phone.js` (a phone is in use), `views/friends.js`, `views/padtest.js`, `parts/addondevpages.js`
+(their screen is open), `searchindex.js` (titles taken apart, over in a second), `views/background.js` (the next picture of a game after 15 s; ends with the window and starts anew with it).
+`addonupdates.js` looks once an hour what is due (each add-on once a day), hidden too. The guard also finds a function that asks for itself again with `setTimeout`: three of those ran in the tray until December 2026, the background's picture every
+15 s, the warm-up of an app started hidden every 5 s and the ambient pictures every few minutes; they now wait for the window.
 
 ## Rust side: scan, store, art passes
 

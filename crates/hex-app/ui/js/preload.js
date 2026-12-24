@@ -68,6 +68,15 @@ export function warmHome(prio = 0) {
   return urls.length + heroes.length;
 }
 
+/** Once the window is looked at and no game is in front of it; no timer, Hex may lie in the tray for days. */
+function whenOk(fn) {
+  const events = [[document, 'visibilitychange'], [window, 'focus']];
+  const look = () => setTimeout(() => { if (!waiting || !ok()) return; waiting = false; off(); events.forEach(([e, n]) => e.removeEventListener(n, look)); fn(); }, 0);
+  let waiting = true;
+  events.forEach(([e, n]) => e.addEventListener(n, look));
+  const off = subscribe((keys) => { if (keys.has('running')) look(); });
+}
+
 let started = false, timer = 0;
 const debounced = (fn, ms) => () => { clearTimeout(timer); timer = setTimeout(() => idle(fn), ms); };
 
@@ -79,7 +88,7 @@ export function startPreload(prepare = () => {}) {
   // the user's own computer, no network and no pictures: the library list, the files of the other screens, the search index
   setTimeout(() => idle(() => { prepare(); warmScreens(idle); idle(warmSearch, 4000); }, 4000), LOCAL_DELAY);
   const run = async () => {
-    if (!ok()) { setTimeout(run, 5000); return; }
+    if (!ok()) { whenOk(() => idle(run, 4000)); return; }
     if (isChild()) { idle(() => { warmHome(); }, 3000); return; }   // no store there
     try { await loadStore(); } catch (e) { /* offline: the cached answer is what it is */ }
     warmStore();

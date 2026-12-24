@@ -161,6 +161,7 @@ export function mountBackground(root) {
     const id = game.id, chain = ++rotChain;   // re-arming (alt-tab back) retires the running chain
     rot.timer = setTimeout(async function tick() {
       if (rot.id !== id || chain !== rotChain) return;
+      if (document.hidden) return;   // armed again when the window is back
       if (!rotationAllowed()) { rot.timer = setTimeout(tick, rotateMs()); return; }
       if (!rot.list) rot.list = await rotationList(game);
       if (rot.id !== id || chain !== rotChain) return;
