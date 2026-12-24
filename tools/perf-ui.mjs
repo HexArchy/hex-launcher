@@ -243,8 +243,8 @@ async function soak(answers) {
 
 /** How each screen is opened: a patch of the state, or a function of js/open.js or of a view with its arguments (ID = an installed game). */
 const SCREENS = { page: { screen: 'page' }, library: { screen: 'library' }, store: { screen: 'store' }, storepage: null, search: { overlay: 'search' }, settings: { overlay: 'settings' }, downloads: { overlay: 'downloads' }, friends: { overlay: 'friends' }, media: { overlay: 'media' },
-  stats: ['open', 'openStats'], whatplay: ['open', 'openWhatPlay'], trophies: ['open', 'openTrophies'], arrange: ['open', 'openArrange'], padtest: ['open', 'openPadTest'], storage: ['open', 'openStorage'], folderscan: ['views/folderscan', 'openFolderScan'], copies: ['views/copies', 'openCopies'],
-  manage: ['open', 'openManage', 'ID'], gametro: ['open', 'openGameTrophies', 'ID'], gamehelp: ['open', 'openGameHelp', 'ID'], artpick: ['open', 'openArtPick', 'ID'], artedit: ['views/artedit', 'openArtEdit', 'ID'], saves: ['views/saves', 'openSaves', 'ID'], mods: ['views/mods', 'openMods', 'ID'], gamescreen: ['views/gamescreen', 'openGameScreen', 'ID'],
+  stats: ['open', 'openStats'], whatplay: ['open', 'openWhatPlay'], trophies: ['open', 'openTrophies'], arrange: ['open', 'openArrange'], padtest: ['open', 'openPadTest'], edges: ['open', 'openEdges'], storage: ['open', 'openStorage'], folderscan: ['views/folderscan', 'openFolderScan'], copies: ['views/copies', 'openCopies'],
+  manage: ['open', 'openManage', 'ID'], gametro: ['open', 'openGameTrophies', 'ID'], gamehelp: ['open', 'openGameHelp', 'ID'], patchnotes: ['open', 'openPatchNotes', 'ID'], artpick: ['open', 'openArtPick', 'ID'], artedit: ['views/artedit', 'openArtEdit', 'ID'], saves: ['views/saves', 'openSaves', 'ID'], mods: ['views/mods', 'openMods', 'ID'], gamescreen: ['views/gamescreen', 'openGameScreen', 'ID'],
   filters: ['libfilter', 'openLibraryFilters'], system: ['parts/couch', 'openCouch'] };
 async function leaks(answers) {
   const times = +(opt.times || 20), only = opt.only && opt.only.split(',');
@@ -327,6 +327,7 @@ try {
     const rec = await page.js('__p.rec');
     rec.get_settings = JSON.stringify({ ...JSON.parse(rec.get_settings), language: 'ru', rescanOnStart: false, onboarded: true, setupDone: true });
     rec.get_library = JSON.stringify(library(JSON.parse(rec.get_library), games));
+    rec.refresh = 'null';   // the scan at the start found nothing new; the mock would answer with its own few games
     answers.push(rec);
   }
   errors.length = 0;
