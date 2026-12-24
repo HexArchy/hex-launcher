@@ -71,7 +71,11 @@ export function currentHints() {
   if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
   if (isPromptOpen()) return promptHints();
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ...(state.wizardBack ? [['back', 'hint.back']] : [])];
-  if (state.overlay === 'search') return [...(document.querySelector('#search .s-none .empty') ? [] : [['accept', 'hint.open']]), ['back', 'hint.close']];
+  if (state.overlay === 'search') {
+    // a pad in the field: "yes" brings the keyboard back, also when nothing was found
+    const field = state.input === 'pad' && document.activeElement?.matches('#search input');
+    return [...(field ? [['accept', 'osk.title']] : $('#search .s-none .empty') ? [] : [['accept', 'hint.open']]), ['back', 'hint.close']];
+  }
   if (state.overlay === 'arrange') return $('#arrange.moving') ? [['move', 'set.h.move'], ['accept', 'hint.done']] : [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-tabs:not([hidden])')) return [['accept', 'hint.select'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
