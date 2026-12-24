@@ -433,6 +433,7 @@ ui:wz.step 96c84a
 ui:wz.w.title 0e2226
 ui:wz.w.text e1a794
 ui:wz.w.lang 8027f4
+ui:wz.w.other 8cc15d
 ui:wz.l.title f50cfb
 ui:wz.l.text 9b267d
 ui:wz.l.short 9346f3

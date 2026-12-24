@@ -16,7 +16,7 @@ import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { sourceName, plainError, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, byLauncherOrder, gamesCountText } from '../util.js';
 import { t, loadLang, lang } from '../i18n.js';
-import { LANGS } from '../langs.js';
+import { LANGS, langInfo } from '../langs.js';
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
@@ -88,13 +88,17 @@ export function mountWizard(root) {
   const steps = {
     welcome() {
       const cur = draft.language || lang();
+      // the language the wizard began with, then the picked one or English; all others wait in a menu, so the screen stays the same with any number
+      const shown = [...new Set([bootLang, cur !== bootLang ? cur : 'en'])];
+      const choose = (k) => { draft.language = k; loadLang(k).then(() => { if (draft.language !== k || state.overlay !== 'wizard') return; render(false); toKey('lang-' + k); }); };
+      const others = (e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu(null, LANGS.map(({ id: k, name }) => ({ label: name, check: cur === k, run: () => choose(k) })), { title: t('wz.w.lang'), at: { x: r.right + 14, y: r.top }, index: LANGS.findIndex((l) => l.id === cur) }); };
       return {
         mark: true, title: t('wz.w.title'), text: t(mode === 'first' ? 'wz.w.short' : 'wz.w.text'),
         body: [h('div', { class: 'wz-sub' }, t('wz.w.lang')),
-          h('div', { class: 'wz-langs', role: 'radiogroup' }, LANGS.map(({ id: k, name }, i) => h('button', {
-            class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang' + (i < 3 ? '' : 2), 'data-k': 'lang-' + k,
-            onclick: () => { draft.language = k; loadLang(k).then(() => { if (draft.language === k && state.overlay === 'wizard') render(false); }); },
-          }, h('span', null, name), cur === k ? ico('check') : null)))],
+          h('div', { class: 'wz-langs', role: 'radiogroup' }, shown.map((k) => h('button', {
+            class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang', 'data-k': 'lang-' + k, onclick: () => choose(k),
+          }, h('span', null, langInfo(k).name), cur === k ? ico('check') : null)),
+          h('button', { class: 'wz-lang other wz-f ringable', type: 'button', 'aria-haspopup': 'menu', 'data-r': 'lang', 'data-k': 'lang-other', onclick: others }, h('span', null, t('wz.w.other')), ico('chevron')))],
         foot: [mode === 'first' ? null : btn(t('wz.skipAll'), { on: () => go('prepare'), cls: 'quiet', k: 'skipall' }), nextBtn()],
       };
     },
@@ -391,6 +395,11 @@ export function mountWizard(root) {
     let found = false;
     if (!animate && keepKey) nav.forEach((row, r) => row.forEach((el, c) => { if (el.dataset.k === keepKey) { fr = r; fc = c; found = true; } }));
     if (!found) { fr = Math.max(0, nav.length - 1); const row = nav[fr] || []; fc = Math.max(0, row.findIndex((e) => e.classList.contains('primary'))); }
+    paint();
+  }
+  /** Moves the marked place to the control with this key. */
+  function toKey(key) {
+    nav.forEach((row, r) => row.forEach((el, c) => { if (el.dataset.k === key) { fr = r; fc = c; } }));
     paint();
   }
   function paint() {

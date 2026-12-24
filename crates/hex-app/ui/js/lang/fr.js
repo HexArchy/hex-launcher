@@ -436,6 +436,7 @@ export const texts = {
   'wz.w.title': 'Bienvenue',
   'wz.w.text': 'Hex Launcher réunit les jeux de tous vos launchers sur un seul écran. La configuration prend une minute et chaque étape peut être passée.',
   'wz.w.lang': 'Langue de l’interface',
+  'wz.w.other': 'Autre langue',
   'wz.l.title': 'Vos launchers',
   'wz.l.text': 'Hex Launcher lit les listes de jeux et ne lance rien sans votre accord. Si vous le souhaitez, vous pourrez vous connecter à vos comptes à l’étape suivante.',
   'wz.l.short': 'Hex Launcher lit les listes de jeux et ne lance rien sans votre accord. Désactivez les launchers inutiles.',

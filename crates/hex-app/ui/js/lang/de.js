@@ -436,6 +436,7 @@ export const texts = {
   'wz.w.title': 'Willkommen',
   'wz.w.text': 'Hex Launcher bringt die Spiele aus all deinen Launchern auf einen Bildschirm. Die Einrichtung dauert eine Minute, jeder Schritt lässt sich überspringen.',
   'wz.w.lang': 'Sprache der Oberfläche',
+  'wz.w.other': 'Andere Sprache',
   'wz.l.title': 'Deine Launcher',
   'wz.l.text': 'Hex Launcher liest Spielelisten und startet nichts ohne deinen Befehl. Im nächsten Schritt kannst du dich bei deinen Konten anmelden, wenn du möchtest.',
   'wz.l.short': 'Hex Launcher liest Spielelisten und startet nichts ohne deinen Befehl. Schalte aus, was du nicht brauchst.',
