@@ -21,7 +21,7 @@ const OLD = {
   gamepad: 'try pair confirm dead mouse vib sounds light',
   profiles: 'pf-default pf-p1 add addchild',
   data: 'bk-make bk-restore bk-sync saves nav-setup cache bug',
-  addons: 'ad-dev.hex.random-game ad-dev.hex.theme-dusk ad-dev.example.shortcuts ad-dev.hex.ea-fix upd int-ea install dev',
+  addons: 'ad-dev.hex.random-game ad-dev.hex.theme-dusk ad-dev.example.shortcuts ad-dev.hex.ea-fix install upd dev',
   mcp: 'master',
   phone: 'on',
   stream: 'moon hex',
