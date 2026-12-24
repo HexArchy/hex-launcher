@@ -10,7 +10,7 @@ import { beside } from '../sections.js';
 import { letterOf, jump, SIGNS, IDEOGRAPHS } from '../letters.js';
 import { say } from '../parts/a11y.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
-import { COLS } from './grid.js';
+import { COLS, repeated } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
@@ -143,7 +143,7 @@ export function mountLibrary(root) {
 
   function rebuild(top) {
     list = libraryGames();
-    vg.setList(list, { top });
+    vg.setList(list, { top, marked: repeated(list) });
     drawEmpty();
     // only what is on the screen can be chosen: nothing unseen is changed
     if (state.sel && state.sel.size) { const ids = new Set(list.map((g) => g.id)), kept = [...state.sel].filter((id) => ids.has(id)); if (kept.length < state.sel.size) setSelection(kept); }
