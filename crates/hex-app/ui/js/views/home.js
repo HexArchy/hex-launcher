@@ -30,10 +30,14 @@ export function mountHome(root) {
   const ttext = h('span', { class: 't' });
   const libLine = h('div', { class: 'home-libline', hidden: true });
   const titleline = h('div', { class: 'titleline' }, pinMark, badge, ttext);
+  let bigTitle = false;   // the block says the name in large letters (there is no logo): once is enough
   const block = createGameBlock({
+    onTitle: (on) => { bigTitle = on; paintName(); },
     onPlay: (id) => play(id),
     onMore: (g, anchor) => openMenu(anchor, menuOf(g)),
   });
+  const focusedGame = () => { const e = entries[idx()]; return (e && e.game) || null; };
+  function paintName() { ttext.hidden = bigTitle && !state.homeMove && !!focusedGame(); }
   const card = createInfoCard();
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const more = h('button', { class: 'hr-open ringable', type: 'button', hidden: true, onclick: () => openRows() }, ico('chevron'), h('span', null, t('hint.rows')));
@@ -143,6 +147,7 @@ export function mountHome(root) {
       const n = state.games.length, m = homeLeft();
       libLine.textContent = m ? t('home.libMore', { m }) : t('home.libLine', { n, w: plural('u.game', n) });
     }
+    paintName();
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);
     wp.hidden = !state.games.length;
@@ -227,6 +232,6 @@ export function mountHome(root) {
     },
     wheel(dir, e) { if (state.homeRows) rows.wheel(dir, e); else if (state.homeMove) stepPin(idx() + dir); else focusIndex(idx() + dir); },
     openPage,
-    focusedGame: () => (state.homeRows ? rows.focusedGame() : entries[idx()] && entries[idx()].game) || null,
+    focusedGame: () => (state.homeRows ? rows.focusedGame() : focusedGame()),
   };
 }

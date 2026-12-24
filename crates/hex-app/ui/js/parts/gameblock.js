@@ -27,7 +27,8 @@ export function playLabel(game) {
 
 const LOGO_MAX_W = 480, LOGO_MAX_H = 220;   // design px at 2560x1440
 
-export function createGameBlock({ onPlay, onMore }) {
+/** `onTitle(yes)`: whether the name stands here as text, told once it is known (a logo is looked at first). */
+export function createGameBlock({ onPlay, onMore, onTitle = () => {} }) {
   const art = h('div', { class: 'gart' });
   const play = h('button', { class: 'play ringable', type: 'button', onclick: () => cur && onPlay(cur.id) });
   const more = h('button', { class: 'more ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => cur && onMore(cur, more) }, ico('dots'));
@@ -35,7 +36,7 @@ export function createGameBlock({ onPlay, onMore }) {
   const el = h('div', { class: 'gblock' }, art, actions);
   let cur = null, token = 0, shownKey = '';
 
-  const titleEl = (g) => h('div', { class: 'gtitle' }, g.title);
+  const showTitle = (g) => { art.replaceChildren(h('div', { class: 'gtitle' }, g.title)); onTitle(true); };
 
   /** Logo at most 480x220 design px, never above its native pixels, cropped to its visible bounds; a missing or tiny one becomes a typographic title. */
   async function paintArt(game) {
@@ -43,10 +44,10 @@ export function createGameBlock({ onPlay, onMore }) {
     if (key === shownKey) return;
     shownKey = key;
     const my = ++token;
-    if (!game.logo) { art.replaceChildren(titleEl(game)); return; }
+    if (!game.logo) { showTitle(game); return; }
     const info = await logoInfo(game.logo);
     if (my !== token) return;
-    if (!info) { art.replaceChildren(titleEl(game)); return; }
+    if (!info) { showTitle(game); return; }
     const u = unitPx(), dpr = window.devicePixelRatio || 1;
     const maxW = LOGO_MAX_W * u, maxH = LOGO_MAX_H * u;
     const b = info.box;
@@ -54,20 +55,21 @@ export function createGameBlock({ onPlay, onMore }) {
     const scale = Math.min(1, maxW / bw, maxH / bh);
     const dw = bw * scale, dh = bh * scale;
     const tooSmall = scale >= 1 && dw < maxW * 0.42 && dh < maxH * 0.55;
-    if (tooSmall || b.w < 80 || b.h < 30) { art.replaceChildren(titleEl(game)); return; }
+    if (tooSmall || b.w < 80 || b.h < 30) { showTitle(game); return; }
     const img = h('img', { alt: game.title, draggable: 'false', src: info.src });
     const s = scale / dpr;
     Object.assign(img.style, { width: `${info.nw * s}px`, height: `${info.nh * s}px`, marginLeft: `${-b.x * s}px`, marginTop: `${-b.y * s}px` });
     const box = h('div', { class: 'logo' }, img);
     Object.assign(box.style, { width: `${dw}px`, height: `${dh}px` });
     art.replaceChildren(box);
+    onTitle(false);
   }
 
   function update(game, { animate = false } = {}) {
     if (!game) { cur = null; return; }
     const changed = !cur || cur.id !== game.id;
     cur = game;
-    if (changed) { shownKey = ''; art.replaceChildren(); }
+    if (changed) { shownKey = ''; art.replaceChildren(); onTitle(false); }
     paintArt(game);
     const label = playLabel(game);
     const ph = launchPhase(game.id);
