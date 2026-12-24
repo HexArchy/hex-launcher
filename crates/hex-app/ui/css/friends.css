@@ -82,7 +82,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .fr-page { padding-top: calc(12 * var(--u)); }
 .fr-do { min-height: var(--h-row); }
-.fr-do .fr-nm { white-space: normal; font-weight: 400; line-height: 1.25; }
+.fr-do .fr-nm { white-space: normal; overflow: visible; overflow-wrap: anywhere; font-weight: 400; line-height: 1.25; }
 .fr-do .fr-s { white-space: normal; }
 .fr-pic { flex: none; width: calc(80 * var(--u)); height: calc(80 * var(--u)); border-radius: var(--r-pic); overflow: hidden; background: rgba(255, 255, 255, .08); }
 .fr-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
