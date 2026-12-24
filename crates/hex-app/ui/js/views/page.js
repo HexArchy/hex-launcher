@@ -1,7 +1,7 @@
 // Game page: small tile and title on top, logo, Play, details. Down from the buttons opens the second screen
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, gameById, leavePage, isChild } from '../state.js';
+import { state, set, subscribe, gameById, leavePage, isChild, isAway } from '../state.js';
 import { play, quitGame, stopWaiting, isQuitting } from '../actions.js';
 import { api, onMediaChanged } from '../ipc.js';
 import { originName, playtimeInfo, fmtLast, fmtDur, fmtSizeOrApprox } from '../util.js';
@@ -10,7 +10,8 @@ import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
-import { askFit, updateFact } from '../downloads.js';
+import { askFit, updateFact, downloadOf, failedInstall, describe, openDownloads } from '../downloads.js';
+import { fitWarning } from '../parts/willrun.js';
 import { dateText } from '../parts/priceline.js';
 import { trophiesOf, pinsOf, pinnedOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
@@ -54,12 +55,12 @@ export function mountPage(root) {
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
   const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
-  // too little room for the install: says so before the button is pressed
-  const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => openStorage() });
+  // the gravest thing that stands in the way, before the button is pressed; without a way on it is plain text
+  let onWarn = null;
+  const rtext = h('b'), otext = h('b');
+  const rline = h('button', { class: 'ptro pwarn ringable', type: 'button', hidden: true, onclick: () => onWarn && onWarn() }, rtext);
+  const oline = h('p', { class: 'ptro pwarn', hidden: true }, otext);
   const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start) + ', ' + fmtDur(s.secs); }), nline = note.el;
-  // only while there is no network, and only when the game is known to be played over the internet alone
-  const oline = h('p', { class: 'ptro poff', hidden: true }, t('off.needs'));
-  const fillOffline = (g) => showLine(oline, !!state.offline && (state.goodFor[g.id] || {}).offline === false);
   const under = [rline, oline, tline, fline, nline];   // what is graver comes first
   sec.append(...under);
   const ptop = h('div', { class: 'ptop' }, tile, title);
@@ -114,28 +115,47 @@ export function mountPage(root) {
 
   // a game that is not installed shows the store's size from its system requirements, marked approximate
   const storeSize = new Map();   // id -> bytes | null
-  let roomFor = null;
-  function fillRoom(g) {
-    if (roomFor !== g.id) showLine(rline, false);
-    roomFor = g.id;
-    checkRoom(g, storeSize.get(g.id)).then((lack) => {
-      if (roomFor !== g.id) return;
-      showLine(rline, !!lack);
-      if (lack) rline.replaceChildren(h('b', null, shortageText(lack)));
-    });
+  const fitOf = new Map();   // id -> what is known about the game on this computer
+  let lack = null, roomFor = null;
+  /** [text, what a press opens], or null when all is well: the failed install, no room, no internet, a PC that is too weak. */
+  function warning(g) {
+    const failed = failedInstall(g), waits = !g.installed && !isChild() && !downloadOf(g);
+    if (failed) return [describe(failed), () => openDownloads(failed.id)];
+    if (lack && roomFor === g.id && waits) return [shortageText(lack), () => openStorage()];
+    // known to be played over the internet alone, or still to be downloaded
+    if (state.offline && ((state.goodFor[g.id] || {}).offline === false || (waits && !g.system && !g.addon && !isAway(g)))) return [t('off.needs'), null];
+    const weak = waits && fitOf.has(g.id) && fitWarning(fitOf.get(g.id));
+    return weak ? [weak, () => openDetails()] : null;
   }
-  function fillSize(g) {
-    fillRoom(g);
+  function fillWarn(g) {
+    const [text, run] = warning(g) || [''];
+    onWarn = run;
+    (run ? rtext : otext).textContent = text;
+    showLine(rline, !!text && !!run);
+    showLine(oline, !!text && !run);
+  }
+  function fillRoom(g) {
+    if (roomFor !== g.id) lack = null;
+    roomFor = g.id;
+    checkRoom(g, storeSize.get(g.id)).then((l) => { if (roomFor === g.id) { lack = l; fillWarn(gameById(g.id) || g); } });
+  }
+  const learnFit = (g) => askFit(g.id).then((f) => { fitOf.set(g.id, f); const cur = gameById(state.pageId); if (cur && cur.id === g.id) fillWarn(cur); }).catch(() => {});
+  function paintSize(g) {
     const upd = updateFact(g);
     colSize.firstChild.textContent = upd ? upd.label : t('info.size');
     v.size.textContent = upd ? upd.value : fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
+  }
+  function fillSize(g) {
+    fillRoom(g);
+    fillWarn(g);
+    paintSize(g);
     if (g.installed || g.system || isChild()) return;
-    if (g.sizeBytes != null) askFit(g.id).catch(() => {});
+    if (g.sizeBytes != null) learnFit(g);
     if (g.sizeBytes != null || storeSize.has(g.id)) return;
     storeSize.set(g.id, null);
     api.getStoreSize(g.id, storeLang()).then((b) => {
       storeSize.set(g.id, b || null);
-      askFit(g.id).catch(() => {});   // from the same page of the store, now on disk
+      learnFit(g);   // from the same page of the store, now on disk
       const cur = gameById(state.pageId);
       if (cur && cur.id === g.id) fillSize(cur);
     }).catch(() => storeSize.delete(g.id));
@@ -264,16 +284,15 @@ export function mountPage(root) {
     fillOwner(g);
     fillHltb(g);
     fillFriends(g);
-    fillOffline(g);
     if (animate) enter([sec], 0);
   }
   subscribe((keys) => {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
-    if ((keys.has('downloads') || keys.has('addonDownloads') || keys.has('launcherSetup')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); if (cg.installed) fillSize(cg); } }
+    if ((keys.has('downloads') || keys.has('addonDownloads') || keys.has('launcherSetup')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); paintSize(cg); fillWarn(cg); } }
     if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { note.fill(cg); fillUpdated(cg); } }   // back from "Manage game", where the note can change, or from its pictures
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
-    if (keys.has('offline') || keys.has('goodFor')) { const cg = gameById(state.pageId); if (cg) fillOffline(cg); }
+    if (keys.has('offline') || keys.has('goodFor')) { const cg = gameById(state.pageId); if (cg) fillWarn(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
     if (keys.has('screen')) {

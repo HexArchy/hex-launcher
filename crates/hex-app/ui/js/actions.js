@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged, onStage } from './ipc.js';
-import { installHere, downloadOf, launcherOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
+import { installHere, downloadOf, launcherOf, updateNow, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
@@ -213,6 +213,8 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (quitting.has(id)) return;
   if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
+  const upd = !start && !from && updateNow(g);
+  if (upd) return openDownloads(upd.id);   // the store finishes it first: the button says how far it is
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
   const fam = isChild() ? await import('./family.js') : null;
   const again = () => play(id, via, copy, start, from);
@@ -254,6 +256,7 @@ export async function install(id, { anyway = false } = {}) {
   if (!g) return;
   const going = downloadOf(g);
   if (going) { openDownloads(going.id); return; }
+  if (state.offline) return toast(t('ap.offline'));   // before a drive is asked for: nothing would come of it
   if (launcherMissing(g.source) && storeInfo(g.source)?.level !== 'full') return openDownload(g.source, { id: g.id, act: 'install' });
   if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   const lack = anyway ? null : shortageOf(id);

@@ -19,6 +19,7 @@
 /* the facts start at one height for every game; under them two lines at most */
 .psec { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(100% - 500 * var(--u)); }
 .psec > .over { display: none; }
+.psec .pwarn b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .psec .cols { display: flex; gap: calc(90 * var(--u)); align-items: flex-start; }
 .psec .k { min-width: 0; }
 .psec .k span { display: block; font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); line-height: 1.3; text-shadow: var(--shadow-text); }
