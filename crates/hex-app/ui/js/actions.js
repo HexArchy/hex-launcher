@@ -150,7 +150,7 @@ export function playCopy(id, copy) {
 
 /** An emulated game whose drive was not connected at the last look: it may be by now. */
 async function playAway(g) {
-  if (!isChild()) await refresh({ silent: true });
+  if (!isChild()) { toast(t('emu.looking')); await refresh({ silent: true }); }   // a look at the whole library takes a moment
   const now = gameById(g.id);
   if (now && now.installed) return play(now.id);
   toast(t('emu.awayHint', { t: g.title }), 5000);
