@@ -32,8 +32,8 @@ const TASKS = `
 сохранения cyberpunk -> cyberpunk/saves
 обложка elden ring -> elden/look
 войти в epic -> root/nav-accounts
-подключить телефон ~> root/nav-phone
-два компьютера ~> data/bk-sync
+подключить телефон ~> devices/nav-phone
+два компьютера ~> devices/nav-sync
 трофеи -> place/trophies
 освободить место -> place/storage
 параметры запуска cyberpunk -> cyberpunk/opts
@@ -75,8 +75,8 @@ bluetooth -> gamepad/pair
 профиль -> root/nav-profiles
 бэкап ~> data/bk-make
 резервная копия ~> data/bk-make
-синхронизация -> data/bk-sync
-облако -> data/bk-sync
+синхронизация -> devices/nav-sync
+облако -> devices/nav-sync
 очистить кэш -> data/cache
 сообщить об ошибке -> data/bug
 сон -> place/sleep
@@ -113,7 +113,7 @@ playnite -> data/nav-setup
 бесплатные игры ~> place/free
 желаемое -> place/wishlist
 уведомления -> root/nav-notifications
-телефон -> root/nav-phone
+телефон -> devices/nav-phone
 аккаунты -> root/nav-accounts
 войти в steam -> root/nav-accounts
 валюта -> shop/currency
@@ -148,7 +148,7 @@ rumble -> gamepad/vib
 parental controls -> root/nav-profiles
 kids -> root/nav-profiles
 backup ~> data/bk-make
-cloud sync -> data/bk-sync
+cloud sync -> devices/nav-sync
 clear cache -> data/cache
 report a bug -> data/bug
 sleep -> place/sleep

@@ -1,4 +1,4 @@
-// The one row "Hex in your Steam library" (Settings > Connections and add-ons). It is there only when Steam is, and asks before it closes a running Steam.
+// The one row "Hex in your Steam library" (Settings, "Add-ons"). It is there only when Steam is, and asks before it closes a running Steam.
 import { api } from '../ipc.js';
 import { t } from '../i18n.js';
 import { toast } from './toast.js';

@@ -61,3 +61,12 @@ test('the list of ways has no circle and leads to pages with a name', () => {
   for (const page of Object.keys(PARENT)) assert.ok(!MOVED[page], page + ' moved and is still a page');
   assert.equal(wayTo('mcplog').split(', ').at(-1), t('set.cat.mcplog'));
 });
+
+test('no text spells a way through the settings, it names the page', async () => {
+  const { ALL } = await import('../../crates/hex-phone/web/texts.js');
+  const { ru, en } = i18nTables(), bad = [];
+  for (const [table, way] of [[ru, /(Настройки|Меню)»?, «?[А-Я]|Настройки >/], [ALL.ru, /(Настройки|Меню)»?, «?[А-Я]/], [en, /(Settings|Menu)"?, "?[A-Z]|Settings >/], [ALL.en, /(Settings|Menu)"?, "?[A-Z]|Settings of Hex, /]]) {
+    for (const [k, v] of Object.entries(table)) if (way.test(String(v)) && !/^(phone\.netFail)$/.test(k)) bad.push(k + ': ' + v);   // that one is about the settings of Windows
+  }
+  assert.deepEqual(bad, []);
+});

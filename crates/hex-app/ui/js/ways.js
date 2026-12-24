@@ -4,11 +4,13 @@
 import { t } from './i18n.js';
 
 /** Page -> the page above it. A page that is not here hangs in the menu. */
-export const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', addons: 'links', mcp: 'links', phone: 'links', stream: 'links' };
+export const PARENT = { restore: 'data', restoreone: 'restore', sync: 'devices', signins: 'devices', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', mcp: 'addons', phone: 'devices', stream: 'devices' };
 
 /** What moved: 'page' or 'page/row' -> [page, row]. The page `root` is the menu. */
 export const MOVED = {
   library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'], extras: ['accounts', 'ach'],
+  links: ['devices', null], 'links/nav-addons': ['root', 'nav-addons'], 'links/nav-mcp': ['addons', 'nav-mcp'], 'links/steamentry': ['addons', 'steamentry'],
+  'root/nav-links': ['root', 'nav-devices'], 'data/bk-sync': ['devices', 'nav-sync'], 'accounts/signins': ['devices', 'nav-signins'], 'extras/signins': ['devices', 'nav-signins'],
   'window/scale': ['screen', 'scale'], 'window/text': ['screen', 'text'], 'window/contrast': ['screen', 'contrast'], 'window/motion': ['screen', 'motion'], 'window/read': ['screen', 'read'], 'window/edges': ['screen', 'edges'],
 };
 

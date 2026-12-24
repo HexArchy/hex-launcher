@@ -186,9 +186,10 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
   }
 
   return {
-    list() {
-      const rows = [];
-      if (!state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') + ' ' + t('addon.noneHint') });
+    /** `more`: rows of the settings that stand on this page too; `lost`: what stands for the add-ons when they could not be read. */
+    list(more, lost) {
+      const rows = [...(lost || [])];
+      if (!lost && !state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') + ' ' + t('addon.noneHint') });
       for (const a of state.addons) {
         rows.push({ key: 'ad-' + a.id, kind: 'nav', ...faceOf(a), label: loc(a.name), desc: stateText(a), value: a.stopped ? '' : t(a.enabled ? 'addon.state.on' : 'addon.state.off'), run: () => openDetail(a.id), more: () => rowMenu(a) });
       }
@@ -197,8 +198,8 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       if (state.addonBroken.length) rows.push({ key: 'h-broken', kind: 'head', label: t('addon.h.broken') });
       for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push(...providerRows());
-      rows.push({ key: 'install', kind: 'action', label: t('addon.install'), desc: t('addon.installHint'), run: install });
-      rows.push(devEntry());
+      rows.push({ key: 'h-more', kind: 'head', label: t('addon.h.more') });
+      rows.push({ key: 'install', kind: 'action', label: t('addon.install'), desc: t('addon.installHint'), run: install }, ...more, devEntry());
       return rows;
     },
 

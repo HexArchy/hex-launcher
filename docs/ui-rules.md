@@ -60,7 +60,7 @@ what may differ is in `TOLERATED` with its reason. `tests/js/grid.test.mjs` (in 
 
 ## Larger text and higher contrast
 
-Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. A screen follows both when:
+Settings > Screen and text has a text size (100, 112, 125 %) and a higher contrast mode. A screen follows both when:
 
 - `font-size` under 60u comes from the table above (they follow `--ut`), a number of its own is `calc(N * var(--ut))`, not `--u`; the same for a `line-height` or `height` given in units that has to follow the text. Titles of 60u and more, tiles, icons and margins stay in `--u`.
 - A box that holds text has `min-height` or room for 125 %; a row of text and controls may wrap or shorten its longest part with an ellipsis. A list scrolls, a screen without a scroll area leaves about 15 % of its height free.
@@ -92,7 +92,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 - Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game". That has twelve rows at most: the game on the disk (saves, mods, moving) first, then the launch, then the library, one row "More..." for what is rare, and what removes the game last (`tests/js/managerows.test.mjs`). A new action goes behind "More..."; the search opens that menu on it.
 - A switch that holds for all games is in Settings once. A game's page answers it with "As for all games", "Yes" or "No" and shows what "all" is now.
-- The first page of Settings is for what a player changes; connections, add-ons and tools go below "Connections and add-ons". Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
+- The first page of Settings is for what a player changes; what has to do with another device goes below "Phone and other PCs", add-ons and the other programs Hex is open to below "Add-ons". At most seven rows of its own on a page, and a second line only where the name of the row is not enough. Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
 - X and every "..." button are called "Действия" / "Actions" (`hint.actions`), Start is "Меню" / "Menu". Only a button that does one thing at once is called by that thing.
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
 - Back goes exactly one step back. A page of Settings that is opened from outside the menu (the bell, a panel, an empty screen) is opened with `settingsFrom()` (`js/state.js`), and Back returns there.

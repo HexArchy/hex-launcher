@@ -11,7 +11,6 @@ import { openCouch } from './parts/couch.js';
 import { openMenu, gameMenuItems } from './parts/menu.js';
 import { canManage, canUninstall } from './actions.js';
 import { NOT_A_STORE } from './util.js';
-import { streamUsed } from './stream.js';
 import { canSwitchSteam } from './steam.js';
 
 const adult = () => !isChild();
@@ -32,8 +31,6 @@ export const PLACES = {
   downloads: ['dl.title', () => openDownloads(), adult],
   storage: ['dsk.title', () => openStorage(), adult],
   notifications: ['set.cat.notifications', { page: 'root', key: 'nav-notifications' }],
-  stream: ['set.cat.stream', { page: 'root', key: 'nav-stream' }, () => adult() && streamUsed(), 'set.title'],
-  signins: ['set.cat.signins', { page: 'root', key: 'nav-signins' }, adult, 'set.cat.accounts'],
   installed: ['lib.installed', tab('installed'), null, 'lib.title'],
   owned: ['lib.all', tab('all'), () => state.games.some((g) => !g.installed), 'lib.title'],
   favorites: ['lib.favorites', tab('favorites'), null, 'lib.title'],

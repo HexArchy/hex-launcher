@@ -32,8 +32,9 @@ async function rowsOf(page) {
 
 /** Rows that are no setting with a name of its own: what a PC happens to have, or a step that only makes sense on the page. */
 const ELSEWHERE = {
-  root: /^(nav-(whatplay|stats|notifications|downloads|media|trophies|library|storage|friends-list|links)|offer.*|about|sandbox|tile-.*)$/,
-  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|signins|retro)$/, shop: /^src-/, profiles: /./,
+  root: /^(nav-(whatplay|stats|notifications|downloads|media|trophies|library|storage|friends-list)|offer.*|about|sandbox|tile-.*)$/,
+  launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|retro)$/, shop: /^src-/, profiles: /./,
+  addons: /^(ad-.*|bad-.*|int-.*|upd|cat|install|steamentry|dev|none)$/,
 };
 
 test('every row of a page is known to the search, under the same name, and nothing else is', async () => {
@@ -45,8 +46,7 @@ test('every row of a page is known to the search, under the same name, and nothi
       if (known[r.key]) assert.equal(r.label, t(known[r.key][0]), `${page}/${r.key}`);
       else assert.match(r.key, ELSEWHERE[page] || /^$/, `${page}/${r.key} is missing in js/settingsindex.js`);
     }
-    const links = page === 'root' ? await rowsOf('links') : [];
-    for (const key of Object.keys(known)) if (has(page, key)) assert.ok([...rows, ...links].some((r) => r.key === key), `${page}/${key} is not on its page`);
+    for (const key of Object.keys(known)) if (has(page, key)) assert.ok(rows.some((r) => r.key === key), `${page}/${key} is not on its page`);
   }
 });
 

@@ -10,6 +10,7 @@ import { PLACES, ACTIONS } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
 import { wayTo } from './ways.js';
 import { shopSources } from './shop.js';
+import { streamUsed } from './stream.js';
 import { askDisplays, fullScreenChoice } from './displays.js';
 import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
 
@@ -18,7 +19,7 @@ const shop = () => state.shopSettings || { region: 'RU' };
 const catalogue = (k) => (shop().sources || {})[k] !== false;
 
 /**
- * page -> row -> [label, condition]; words of its own may stand between the two. The rows of `root` that start with "nav-" are the pages. `condition`: whether this system has the row
+ * page -> row -> [label, condition]; words of its own may stand between the two. The rows that start with "nav-" are the pages. `condition`: whether this system has the row
  * right now.
  */
 export const ROWS = {
@@ -27,9 +28,8 @@ export const ROWS = {
     'nav-accounts': ['set.cat.accounts'],
     'nav-friends': ['set.cat.friends'],
     'nav-shop': ['set.cat.shop'],
+    'nav-devices': ['set.cat.devices'],
     'nav-addons': ['set.cat.addons'],
-    'nav-mcp': ['set.cat.mcp', () => feature('mcp')],
-    'nav-phone': ['set.cat.phone', () => feature('phone')],
     'nav-home': ['set.cat.home'],
     'nav-pictures': ['set.cat.pictures'],
     'nav-language': ['set.cat.language'],
@@ -40,6 +40,15 @@ export const ROWS = {
     'nav-data': ['set.cat.data'],
     update: ['upd.check', () => state.updCheck.phase !== 'none'],
     quit: ['set.cat.quit'],
+  },
+  devices: {
+    'nav-phone': ['set.cat.phone', () => feature('phone')],
+    'nav-stream': ['set.cat.stream', streamUsed],
+    'nav-sync': ['set.cat.sync'],
+    'nav-signins': ['set.cat.signins'],
+  },
+  addons: {
+    'nav-mcp': ['set.cat.mcp', () => feature('mcp')],
   },
   launchers: {
     'lib-now': ['set.lib.now'],
@@ -111,7 +120,6 @@ export const ROWS = {
   data: {
     'bk-make': ['bk.make'],
     'bk-restore': ['set.cat.restore'],
-    'bk-sync': ['set.cat.sync'],
     saves: ['set.d.saves'],
     'nav-setup': ['set.setup.run'],
     cache: ['set.d.clear'],

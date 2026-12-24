@@ -39,7 +39,6 @@ import { createBackupPages } from '../parts/backuprows.js';
 import { createFamilyPages } from '../parts/familyrows.js';
 import { createSyncPage } from '../parts/syncrows.js';
 import { createStreamPages } from '../parts/streamrows.js';
-import { streamUsed } from '../stream.js';
 import { createSigninPage } from '../parts/signinrows.js';
 import { retroRow } from '../parts/retrorow.js';
 import { createPhonePage } from '../parts/phonerows.js';
@@ -82,13 +81,12 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
   openMenu(anchor, [{ label: t('set.shop.find') + '…', run: find }, ...first.map((v, i) => ({ ...item(v), sep: i === 0 })), ...rest.map((v, i) => ({ ...item(v), sep: i === 0 }))], { title, align: 'right' });
 }
 
-/** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here is a row of the page "links". */
+/** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here is a row of another page (PARENT in js/ways.js). */
 const SECTIONS = [
   ['games', ['launchers', 'accounts', 'shop', 'friends']],
   ['look', ['home', 'pictures', 'screen', 'language', 'window', 'gamepad']],
-  ['app', ['profiles', 'links', 'data', 'update', 'quit', 'sandbox', 'about']],
+  ['app', ['profiles', 'devices', 'addons', 'data', 'update', 'quit', 'sandbox', 'about']],
 ];
-const LISTED = new Set(SECTIONS.flatMap(([, ids]) => ids));
 const pageOf = (r) => r.key.replace(/^nav-/, '');
 const sectioned = (rows) => SECTIONS.flatMap(([sec, ids]) => {
   const own = ids.map((k) => rows.find((r) => pageOf(r) === k)).filter(Boolean);
@@ -111,7 +109,7 @@ export function mountSettings(root) {
   const rl = createRows(list);
   let addonsFi = 0;
   const parentFi = {};   // page below another page -> the row Back returns to
-  const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
+  const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || page === 'devices' || PARENT[page]) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below), retro = retroRow(rl, below.rerender);
   const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
   const phone = createPhonePage({ rl, isPage: (p) => page === p, rerender: () => { if (page === 'phone') render(); } });
@@ -148,19 +146,18 @@ export function mountSettings(root) {
       await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
     stream: () => away.load(),
-    links: async () => { if (!isChild()) await steamRow.load(); },
+    devices: async () => { if (!isChild()) await Promise.all([sync.load(), signins.load()]); },
     window: async () => { await askDisplays(); render(); },
     shots: async () => { try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     data: async () => {
-      sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
     },
     profiles: () => fp.load(),
     launchers: async () => { await Promise.all([loadEmulators().then(() => render()), part('tp', loadThirdParty), part('extras', loadExtras)]); },
     notifications: () => loadNotes(),
     friends: () => loadFriendsCfg(),
-    accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); if (!isChild()) { retro.load(); part('extras', loadExtras); } await loadAccounts(); },
-    addons: () => loadAddons(),
+    accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); if (!isChild()) { retro.load(); part('extras', loadExtras); } await loadAccounts(); },
+    addons: () => { if (!isChild()) steamRow.load(); return loadAddons(); },
     pictures: async () => {
       if (isChild()) { await load.shots(); return; }
       await Promise.all([load.shots(), part('themes', async () => { [data.themes, data.activeTheme] = await Promise.all([api.addonsThemes(), api.addonsActiveTheme()]); }),
@@ -181,14 +178,14 @@ export function mountSettings(root) {
     if (state.overlay === 'settings' && page === p) render();
   }
   // pages that say nothing true before their data is there
-  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, phone: () => !phone.ready(), profiles: () => !fp.loaded(), addons: () => lost.has('addons') && !state.addons.length };
+  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, phone: () => !phone.ready(), profiles: () => !fp.loaded() };
   const pageLost = (p, text) => lostRows(text, () => read(p), reading.has(p));
   const blankRows = (p) => (reading.has(p) && !lost.has(p) ? [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }] : pageLost(p, t(p === 'accounts' ? 'acc.none' : 'set.loadFail')));
   // the assistant side changed something (a call was logged, "always allow" was stored): refresh the page that shows it
   onMcpChanged(() => { if (state.overlay === 'settings' && (page === 'mcp' || page === 'mcplog')) load[page](); });
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: t('ask.cancel'), run: () => {} }, { label: doLabel, run }], { title });
   const fp = createFamilyPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, confirm });
-  const steamRow = createSteamRow({ rl, rerender: () => { if (page === 'links') render(); }, confirm });
+  const steamRow = createSteamRow({ rl, rerender: () => { if (page === 'addons') render(); }, confirm });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
@@ -236,15 +233,13 @@ export function mountSettings(root) {
       nav('friends', 'set.cat.friends', 'set.cat.friendsSetHint'),
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
-      nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint'),
-      nav('phone', 'set.cat.phone', 'set.cat.phoneHint'),
+      nav('devices', 'set.cat.devices', 'set.cat.devicesHint'),
       { key: 'nav-home', kind: 'nav', desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('screen', 'set.cat.screen', 'set.cat.screenHint'),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
       nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint'),
-      ...(streamUsed() ? [nav('stream', 'set.cat.stream', 'set.cat.streamHint')] : []),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', fp.name()),
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
       { key: 'quit', kind: 'action', run: () => api.quitApp().catch(() => {}) },
@@ -255,12 +250,13 @@ export function mountSettings(root) {
 
   // ---- page definitions
   const pages = {
-    root: () => {
-      const all = settingsRows(), rest = all.filter((r) => !LISTED.has(pageOf(r)));
-      const links = rest.length ? [{ ...nav('links', 'set.cat.links', 'set.cat.links'), desc: rest.map((r) => r.label).join(', ') }] : [];
-      return shownRows([...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned([...all, ...links])]);
+    root: () => shownRows([...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned(settingsRows())]),
+
+    // what has to do with another device; the sign-ins come first while another computer waits for an answer
+    devices: () => {
+      const rows = [nav('phone', 'set.cat.phone', 'set.cat.phoneHint'), nav('stream', 'set.cat.stream', 'set.cat.streamHint'), sync.row()];
+      return signins.asked() ? [signins.row(), ...rows] : [...rows, signins.row()];
     },
-    links: () => [...settingsRows().filter((r) => !LISTED.has(pageOf(r))), ...steamRow.rows()],
 
     launchers: () => {
       const map = new Map(state.launchers.map((l) => [l.source, l]));
@@ -289,11 +285,11 @@ export function mountSettings(root) {
       return rows;
     },
 
-    accounts: () => signins.withRow([...accountRows(accOpen, {
+    accounts: () => [...accountRows(accOpen, {
       toggle: (p) => { accOpen = accOpen === p ? null : p; render(); rl.focusKey('plat-' + p); },
       anchor: (k) => rl.el(k),
       account: (p, acc) => { accFi = rl.fi; accDetail = { p, id: acc.id }; page = 'account'; rl.fi = 0; render(true); },
-    })]).concat(achievementRows()),
+    }), ...achievementRows()],
 
     account: () => {
       const acc = accDetail && platformAccounts(accDetail.p).find((a) => a.id === accDetail.id);
@@ -469,7 +465,6 @@ export function mountSettings(root) {
       const c = data.cache;
       return [
         ...bk.dataRows(),
-        sync.dataRow(),
         ...(data.saves && !parts.has('saves') ? [{ key: 'saves', kind: 'toggle', desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
         ...partRow('data', 'saves', t('set.d.saves')),
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
@@ -488,7 +483,10 @@ export function mountSettings(root) {
     signins: () => signins.page(),
     phone: () => phone.page(),
 
-    addons: () => ap.list(),
+    addons: () => {
+      const more = [nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint'), ...steamRow.rows()];   // the other programs Hex is open to
+      return ap.list(more, lost.has('addons') && !state.addons.length ? pageLost('addons', t('set.loadFail')) : null);
+    },
     addon: () => ap.detail(),
     ...ap.pages,
     ...dev.pages,
@@ -634,8 +632,7 @@ export function mountSettings(root) {
     const key = page || 'root';
     title.textContent = titleOf(page);
     const up = page && (page === 'account' ? 'accounts' : page === 'addon' ? 'addons' : PARENT[page] || DEV_UP[page]);
-    // a page below a page says whose it is; "Connections and add-ons" would say nothing about its pages
-    over.hidden = !up || up === 'links';
+    over.hidden = !up;   // a page below a page says whose it is
     over.textContent = over.hidden ? '' : titleOf(up);
     if (!page) offerSeen();
     const rows = blank[page] && blank[page]() ? blankRows(page) : pages[key]();

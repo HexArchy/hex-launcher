@@ -9,6 +9,7 @@ export const WORDS = {
   'set.cat.accounts': 'вход логин войти залогиниться авторизация учётная запись пароль выйти steam epic gog ubisoft battle net xbox itch amazon подключить login log in sign account out connect link password',
   'set.cat.friends': 'онлайн друг показывать online friend show',
   'set.cat.shop': 'скидки цены настройки магазина deals prices settings',
+  'set.cat.devices': 'подключения устройства connections devices',
   'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',
   'set.cat.mcp': 'claude chatgpt нейросеть ии ассистент помощник ai assistant',
   'set.cat.phone': 'смартфон мобильный пульт андроид айфон qr код приложение android iphone smartphone mobile remote control app',
