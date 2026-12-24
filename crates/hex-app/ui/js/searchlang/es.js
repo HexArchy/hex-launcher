@@ -194,5 +194,8 @@ export default {
     'help.title': 'guía solución mapa trucos wiki ayuda',
     'sw.row': 'cuenta cambiar otra',
     'cp.join': 'duplicado doble repetido juntar',
+    'lib.title': 'mis_juegos colección',
+    'set.title': 'opciones',
+    'trb.row': 'reparar roto no_arranca no_se_abre bloqueado cerrar_juego',
   },
 };

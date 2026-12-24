@@ -2627,7 +2627,7 @@ export const texts = {
   'sys.netNote': 'Hex cię nie śledzi i nie pokazuje reklam.',
   'sys.reportHint': 'Nazwy gier i foldery, bez nazw kont',
   'dsk.temp': 'Pliki tymczasowe',
-  'soc.mutedMenu': 'Znów pokazuj karty o wszystkich ({n})',
+  'soc.mutedMenu': 'Znów mów mi o wszystkich, do których można dołączyć ({n})',
   'ran.row': 'Sprawdzaj, jak płynnie działają gry',
   'ran.rowHint': 'Po grze powie o tym jedna linijka na stronie gry. Samej gry to nie rusza',
   'ran.rowSoon': 'Zadziała po następnym zalogowaniu do Windows',

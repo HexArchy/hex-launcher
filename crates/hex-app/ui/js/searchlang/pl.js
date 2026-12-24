@@ -194,5 +194,8 @@ export default {
     'help.title': 'poradnik solucja mapa porady wiki pomoc',
     'sw.row': 'konto zmienić inne przełączyć',
     'cp.join': 'duplikat podwójna powtórzona scalić',
+    'lib.title': 'moje_gry kolekcja',
+    'set.title': 'opcje',
+    'trb.row': 'naprawić zepsuta nie_uruchamia_się zawiesiła_się zamknij_grę',
   },
 };

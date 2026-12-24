@@ -2627,7 +2627,7 @@ export const texts = {
   'sys.netNote': 'O Hex não rastreia você nem mostra anúncios.',
   'sys.reportHint': 'Títulos de jogos e pastas, sem nomes de contas',
   'dsk.temp': 'Arquivos temporários',
-  'soc.mutedMenu': 'Mostrar de novo avisos de todos ({n})',
+  'soc.mutedMenu': 'Voltar a me avisar de todos quando eu puder participar ({n})',
   'ran.row': 'Observar a fluidez dos jogos',
   'ran.rowHint': 'Depois de jogar, uma linha na página do jogo diz isso. O jogo em si não é tocado',
   'ran.rowSoon': 'Funciona depois do próximo login no Windows',

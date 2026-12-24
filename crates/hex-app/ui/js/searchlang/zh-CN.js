@@ -172,5 +172,8 @@ export default {
     'help.title': '攻略 百科 技巧 卡关',
     'sw.row': '切换账号 换账号',
     'cp.join': '重复 两个 同一款游戏',
+    'lib.title': '我的游戏 合集',
+    'set.title': '选项 偏好',
+    'trb.row': '修复 坏了 打不开 启动不了 卡住 闪退 关闭游戏',
   },
 };

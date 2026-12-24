@@ -712,7 +712,7 @@ ui:sale.epicMega b92a76
 ui:sale.steamSummer 3399df
 ui:sale.steamAutumn 6f5698
 ui:sale.steamWinter27 4fd49a
-ui:exit.title 607608 ja=6a629f ko=6a629f tr=6a629f uk=6a629f zh-CN=6a629f
+ui:exit.title 607608
 ui:exit.minimize 20f082
 ui:exit.close 7d9eb7
 ui:hint.select 2a7802
@@ -1469,8 +1469,8 @@ ui:acc.replaceDo 88f233
 ui:set.cat.addons ccfc53
 ui:set.cat.addonsHint 18f44b
 ui:addon.none a0d94c
-ui:addon.install 3e9b4a ja=16e7c1 ko=16e7c1 tr=16e7c1 uk=16e7c1 zh-CN=16e7c1
-ui:addon.installHint d5e84b ja=d0fe0e ko=d0fe0e tr=d0fe0e uk=d0fe0e zh-CN=d0fe0e
+ui:addon.install 3e9b4a
+ui:addon.installHint d5e84b
 ui:addon.folder b37214
 ui:addon.folderHint 38c93f
 ui:addon.askTitle 394a7c
@@ -1483,7 +1483,7 @@ ui:addon.state.err 3cf69a
 ui:addon.menu.details 45989d
 ui:addon.menu.perms abccc7
 ui:addon.menu.remove c3812f
-ui:addon.enable f31ffd ja=130011 ko=130011 tr=130011 uk=130011 zh-CN=130011
+ui:addon.enable f31ffd
 ui:addon.allow e2fd5d
 ui:addon.allowHint 38a114
 ui:addon.h.perms abccc7
@@ -1536,12 +1536,12 @@ ui:addon.perm.commandsHint f3abb3
 ui:addon.perm.background 48eb1f
 ui:addon.perm.backgroundHint 32573f
 ui:addon.h.commands b269dc
-ui:addon.prov.use fef1a0 ja=041a5f ko=041a5f tr=041a5f uk=041a5f zh-CN=041a5f
-ui:addon.prov.useHint ad8b02 ja=d83076 ko=d83076 tr=d83076 uk=d83076 zh-CN=d83076
+ui:addon.prov.use fef1a0
+ui:addon.prov.useHint ad8b02
 ui:addon.prov.ask 531083
 ui:addon.prov.yes 95e154
 ui:addon.prov.fellBack e2ed6e
-ui:addon.prov.needOn 032ca7 ja=b677e5 ko=b677e5 tr=b677e5 uk=b677e5 zh-CN=b677e5
+ui:addon.prov.needOn 032ca7
 ui:addon.state.restored 59ee44
 ui:addon.state.reset de5f0a
 ui:addon.state.notSaved b47b92
@@ -2112,12 +2112,12 @@ ui:upd.download 0bf883
 ui:upd.wait f84391
 ui:upd.install 43c729
 ui:upd.admin 151cfe
-ui:upd.away 498566 ja=dee99b ko=dee99b tr=dee99b uk=dee99b zh-CN=dee99b
+ui:upd.away 498566
 ui:upd.hide ac20a5
 ui:upd.refused 5a1790
 ui:upd.refusedText 500f34
 ui:upd.failed 6982fd
-ui:upd.failedText 2c0f0d ja=dc4f51 ko=dc4f51 tr=dc4f51 uk=dc4f51 zh-CN=dc4f51
+ui:upd.failedText 2c0f0d
 ui:upd.again d8b839
 ui:upd.close 7d9eb7
 ui:upd.done c95485
@@ -2225,10 +2225,10 @@ ui:set.cat.phoneHint b5c6ba
 ui:phone.intro ab3137
 ui:phone.switch efda0e
 ui:phone.offHint 17a305
-ui:phone.fireWin b0c8ee ja=582de3 ko=582de3 tr=582de3 uk=582de3 zh-CN=582de3
+ui:phone.fireWin b0c8ee
 ui:phone.fireMac 8bff7c
 ui:phone.fireLinux 123714
-ui:phone.safe c621c8 ja=3e2db6 ko=3e2db6 tr=3e2db6 uk=3e2db6 zh-CN=3e2db6
+ui:phone.safe c621c8
 ui:phone.public f26178
 ui:phone.netOpen b3a82e
 ui:phone.netOpenHint b6bcba
@@ -2262,7 +2262,7 @@ ui:adu.nothing fb3992
 ui:adu.all 95e502
 ui:adu.do c1c100
 ui:adu.to 6d6ae7
-ui:adu.wants 679766 ja=56483b ko=56483b tr=56483b uk=56483b zh-CN=56483b
+ui:adu.wants 679766
 ui:adu.working dfe40e
 ui:adu.look 2937cf
 ui:adu.looking ec963f
@@ -2622,10 +2622,10 @@ ui:sys.art.off dc937b
 ui:sys.art.titleHint 9c716b
 ui:sys.art.numberHint 7420a0
 ui:sys.hltbHint 833d04
-ui:sys.netNote 0a0bc7 ja=962cca ko=962cca tr=962cca uk=962cca zh-CN=962cca
+ui:sys.netNote 0a0bc7
 ui:sys.reportHint 4755da
 ui:dsk.temp 5e55ac
-ui:soc.mutedMenu 2b703b de=6419ca es=6419ca fr=6419ca ja=6419ca ko=6419ca pl=6419ca pt-BR=6419ca tr=6419ca uk=6419ca zh-CN=6419ca
+ui:soc.mutedMenu 2b703b
 ui:ran.row c61969
 ui:ran.rowHint d0f40b
 ui:ran.rowSoon 9e947a
@@ -3198,9 +3198,9 @@ ui:pw.weak 8d6cea
 ui:pw.good c93932
 ui:pw.strong 30a04f
 ui:ctl.m.off ca7981
-ui:ctl.m.slow b2fd0e ja=4b2beb ko=4b2beb tr=4b2beb uk=4b2beb zh-CN=4b2beb
-ui:ctl.m.standard e71030 ja=ef6691 ko=ef6691 tr=ef6691 uk=ef6691 zh-CN=ef6691
-ui:ctl.m.fast 57a534 ja=6c582b ko=6c582b tr=6c582b uk=6c582b zh-CN=6c582b
+ui:ctl.m.slow b2fd0e
+ui:ctl.m.standard e71030
+ui:ctl.m.fast 57a534
 ui:set.cat.gamepadHint c60773
 ui:ctl.try 759ee0
 ui:ctl.tryHint f09dcc
@@ -3491,7 +3491,7 @@ setup:update_title d9d5b2
 setup:update_line 18897d
 setup:update c1c100
 setup:repair_title 98a6c2
-setup:repair_line 544880 ja=b739e3 ko=b739e3 tr=b739e3 uk=b739e3 zh-CN=b739e3
+setup:repair_line 544880
 setup:repair 1196b6
 setup:newer_title 75e117
 setup:newer_line c8ecfb
@@ -3540,17 +3540,17 @@ setup:space_folder af9e9d
 setup:net_title 3c2b1f
 setup:net_line cc14ca
 setup:damaged_title 774a62
-setup:damaged_line 4de3f2 ja=5abf0a ko=5abf0a tr=5abf0a uk=5abf0a zh-CN=5abf0a
+setup:damaged_line 4de3f2
 setup:download_again 54dde5
 setup:failed_title 9e26bb
 setup:failed_log 767d88
 setup:show_log 614bae
-setup:why_abort 7a857a ja=6d4de0 ko=6d4de0 tr=6d4de0 uk=6d4de0 zh-CN=6d4de0
+setup:why_abort 7a857a
 setup:why_locked 875edb
 setup:why_start 21bbfe
 setup:why_unpack a35b5c
 setup:why_full cc71a9
-setup:why_webview 23a0b0 ja=d2c8df ko=d2c8df tr=d2c8df uk=d2c8df zh-CN=d2c8df
+setup:why_webview 23a0b0
 setup:leave_title 8ea7b7
 setup:leave_line 7a945d
 setup:leave_stay 08fd1d
