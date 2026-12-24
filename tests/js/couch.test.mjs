@@ -11,6 +11,7 @@ const { api } = await import(ui + 'ipc.js');
 const { state } = await import(ui + 'state.js');
 const { setLang } = await import(ui + 'i18n.js');
 const { openCouch, couchCommand, couchHints, isCouchOpen, outputNames } = await import(ui + 'parts/couch.js');
+const { quitGame } = await import(ui + 'actions.js');
 const { createInfoCard } = await import(ui + 'parts/infocard.js');
 Object.assign(Object.getPrototypeOf(app), { animate: () => ({ cancel() {} }), scrollIntoView() {}, contains: () => false });
 Object.assign(state, { settings: await api.getSettings(), games: (await api.getLibrary()).games });
@@ -58,6 +59,25 @@ test('the volume says that Left and Right change it', async () => {
   assert.deepEqual(couchHints()[0], ['move', 'hint.change']);
   couchCommand('back');
   api.couchStatus = was;
+});
+
+test('a game that is being closed has no way back in the system menu', async () => {
+  const was = { couchStatus: api.couchStatus, quitGame: api.quitGame, gameWindow: api.gameWindow }, id = state.games[0].id;
+  let done;
+  Object.assign(api, { couchStatus: async () => ({ audio: null, power: {} }), gameWindow: async () => true, quitGame: () => new Promise((r) => { done = r; }) });
+  Object.assign(state, { running: { [id]: 'running' }, gameWindows: { [id]: true } });
+  openCouch();
+  await settle();
+  assert.equal(rows()[0], 'Вернуться в игру');
+  const quit = quitGame(id);
+  await settle();
+  assert.deepEqual(rows(), ['Выйти из Hex Launcher']);
+  state.running = {};
+  done(1);
+  await quit;
+  couchCommand('back');
+  Object.assign(api, was);
+  state.gameWindows = {};
 });
 
 test('an output is called by its device, the driver only where two would read the same', () => {

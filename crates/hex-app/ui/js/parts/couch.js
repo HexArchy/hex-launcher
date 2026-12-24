@@ -12,6 +12,7 @@ import { toast } from './toast.js';
 import { everySeen } from './quiet.js';
 import { gameNow, canReturn, returnToGame, lookForWindows } from '../gamereturn.js';
 import { isOutside } from '../copies.js';
+import { isQuitting } from '../actions.js';
 import { openGameHelp } from '../open.js';
 import { leftText, readLeft } from './timeleft.js';
 
@@ -119,7 +120,7 @@ function gameRows() {
 }
 function gameRow() {
   gameId = gameNow();
-  if (!gameId) return [];
+  if (!gameId || isQuitting(gameId)) return [];   // it is being closed: nothing leads back into it
   const there = canReturn(gameId), behind = gameRows().filter((r) => r.key !== 'back').length > 0, title = gameById(gameId).title;
   if (!there && !behind) return [];
   const more = () => show('game');
