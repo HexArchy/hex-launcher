@@ -18,7 +18,6 @@ import { wheelSteps } from './wheel.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
-import { beside } from './sections.js';
 import { mountTouch } from './touch.js';
 import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
@@ -82,9 +81,9 @@ export function mountInput(v) {   // v: the mounted views by name
   /** LB / RB (Ctrl+Left / Right): the sections of this screen (js/sections.js). Those of Home are the top tabs; Back leads from the Store to Home. */
   function cycleTab(d) {
     if (state.screen === 'home') {
-      const next = state.homeMove || isChild() ? null : beside(['home', 'store'], 'home', d);
-      if (next) set({ screen: next });
-      return !!next;
+      if (d < 0 || state.homeMove || isChild()) return false;
+      set({ screen: 'store' });
+      return true;
     }
     if (!['library', 'store'].includes(state.screen) || !v[state.screen].cycle(d)) return false;
     leaveZone();   // the focus goes into the section
