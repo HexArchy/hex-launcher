@@ -132,7 +132,7 @@ fn like_user_id(name: &str) -> bool {
     name.len() >= 4 && name.bytes().any(|b| b.is_ascii_digit()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn entries(dir: &Path) -> Vec<(String, bool)> {
+pub(super) fn entries(dir: &Path) -> Vec<(String, bool)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<(String, bool)> = rd.flatten().take(5000).filter_map(|e| Some((e.file_name().to_str()?.to_string(), e.path().is_dir()))).collect();
     v.sort();
@@ -140,7 +140,7 @@ fn entries(dir: &Path) -> Vec<(String, bool)> {
 }
 
 /// A child by name; ignoring case as Windows would (matters inside a Wine prefix).
-fn child(dir: &Path, name: &str) -> Option<PathBuf> {
+pub(super) fn child(dir: &Path, name: &str) -> Option<PathBuf> {
     let p = dir.join(name);
     if p.exists() {
         return Some(p);

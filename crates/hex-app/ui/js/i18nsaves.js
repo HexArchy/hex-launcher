@@ -1,0 +1,33 @@
+// Strings of game saves that go on on another PC (savesgate.js, views/saves.js, parts/syncrows.js); i18n.js adds them to its two dictionaries.
+export const ru = {
+  'svt.row': 'Продолжать на другом ПК', 'svt.rowHint': 'Когда вы нажмёте «Играть» на другом ПК, прогресс уже будет там',
+  'svt.all': 'Сохранения игр', 'svt.allHint': 'Продолжайте с того же места на любом ПК. Кроме игр, которые переносит сам магазин. Без пароля на общей папке их получит каждый, кто может её открыть',
+  'svt.look': 'Проверяю сохранения...', 'svt.putting': 'Переношу сохранения...', 'svt.took': 'Продолжаем с того места, где вы были на «{pc}»',
+  'svt.away': 'Общая папка не отвечает. Игра начнётся с сохранений этого ПК',
+  'svt.askTitle': 'Откуда продолжить?', 'svt.askText': 'На двух ПК разные сохранения. Второй вариант останется в копиях сохранений этой игры.',
+  'svt.here': 'Этот ПК', 'svt.other': 'Другой ПК', 'svt.played': 'Сыграно {d}', 'svt.none': 'Сохранений нет', 'svt.noTime': 'Время неизвестно',
+  'svt.coming': 'Сохранения с «{pc}» ещё в пути', 'svt.comingText': 'Игра запустится сама, как только они придут.', 'svt.busyText': 'Игра запустится сама, как только он закончит.', 'svt.anyway': 'Начать без них',
+  'svt.cannot': 'Не получилось взять сохранения с «{pc}»', 'svt.newerText': 'Там более новый Hex. Обновите его и здесь.', 'svt.foreignText': 'Там другая версия игры, и её сохранения сюда не подходят. Ваши остаются на месте.',
+  'svt.no.cloud': 'Между вашими ПК сохранения этой игры переносит сам магазин', 'svt.no.store': 'Hex переносит на другой ПК только сохранения игр Steam, Epic и GOG',
+  'svt.no.synced': 'Папку с этими сохранениями уже переносит ваше облако', 'svt.no.large': 'Сохранения больше {size}: на другой ПК Hex их не переносит',
+  'svt.no.own': 'На другой ПК не переносятся: папки для этой игры выбраны вручную', 'svt.no.registry': 'На другой ПК не переносятся: часть сохранений лежит в реестре',
+  'svt.no.any': 'На другой ПК не переносятся: Hex не уверен, где эта игра хранит всё нужное',
+  'svt.e.away': 'Общая папка сейчас недоступна. Отправлю позже', 'svt.e.password': 'Чтобы сохранения переносились, введите пароль общей папки: Настройки, Данные и резервные копии, Синхронизация', 'svt.e.program': 'Среди сохранений есть программа. Такие Hex не переносит', 'svt.e.names': 'Имена некоторых файлов подходят не для всех систем',
+  'sv.k.before': 'До сохранений с другого ПК', 'sv.k.choice': 'Вариант, который вы не выбрали',
+};
+export const en = {
+  'svt.row': 'Continue on another PC', 'svt.rowHint': 'When you press Play on another PC, your progress is already there',
+  'svt.all': 'Game saves', 'svt.allHint': 'Go on from the same place on any PC. Except games whose store does it itself. Without a password on the shared folder, whoever can open it gets them too',
+  'svt.look': 'Checking the saves...', 'svt.putting': 'Bringing the saves over...', 'svt.took': 'Continuing from where you were on “{pc}”',
+  'svt.away': 'The shared folder does not answer. The game starts with the saves of this PC',
+  'svt.askTitle': 'Where to continue from?', 'svt.askText': 'The saves on the two PCs differ. The other one stays in the backups of this game’s saves.',
+  'svt.here': 'This PC', 'svt.other': 'Another PC', 'svt.played': 'Played {d}', 'svt.none': 'No saves', 'svt.noTime': 'Time unknown',
+  'svt.coming': 'The saves from “{pc}” are still on their way', 'svt.comingText': 'The game starts by itself as soon as they arrive.', 'svt.busyText': 'The game starts by itself when that is done.', 'svt.anyway': 'Start without them',
+  'svt.cannot': 'Could not take the saves from “{pc}”', 'svt.newerText': 'That PC has a newer Hex. Update it here too.', 'svt.foreignText': 'That PC has another version of the game, and its saves do not fit here. Yours stay as they are.',
+  'svt.no.cloud': 'The store itself carries the saves of this game between your PCs', 'svt.no.store': 'Hex carries only the saves of Steam, Epic and GOG games to another PC',
+  'svt.no.synced': 'Your cloud already carries the folder with these saves', 'svt.no.large': 'The saves are larger than {size}: Hex does not carry them to another PC',
+  'svt.no.own': 'Not carried to another PC: the folders of this game were chosen by hand', 'svt.no.registry': 'Not carried to another PC: some of the saves are in the registry',
+  'svt.no.any': 'Not carried to another PC: Hex is not sure where this game keeps everything',
+  'svt.e.away': 'The shared folder is not available now. Hex will send them later', 'svt.e.password': 'To bring saves over, enter the password of the shared folder: Settings, Data and backup, Sync between PCs', 'svt.e.program': 'There is a program among the saves. Hex does not carry those', 'svt.e.names': 'Some file names do not work on every system',
+  'sv.k.before': 'Before the saves of another PC', 'sv.k.choice': 'The one you did not choose',
+};
