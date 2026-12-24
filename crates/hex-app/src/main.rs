@@ -303,8 +303,9 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
             } else {
                 // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
                 // without the main window nothing could reach the process any more
+                api.prevent_close();
                 let a = app.clone();
-                std::thread::spawn(move || sysmod::quit(&a));
+                std::thread::spawn(move || sysmod::quit_by_hand(&a));
             }
         }
         // An .exe, a shortcut or an Internet shortcut.
