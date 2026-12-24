@@ -572,7 +572,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       default: return false;
     }
   }
-  return { el, open, reset, command, setExtras, setPrices, get active() { return active; } };
+  return { el, open, reset, command, setExtras, setPrices, get active() { return active; }, get viewing() { return viewer.isOpen(); } };
 }
 
 /** The optional blocks depend on settings the user can change: forgets their (possibly empty) answers. */

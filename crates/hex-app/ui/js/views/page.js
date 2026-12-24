@@ -292,7 +292,9 @@ export function mountPage(root) {
     },
     command(cmd) {
       if (inDetails) {
-        if (cmd === 'back') { if (!det.command('back')) leavePage(); return true; }
+        if (cmd === 'back') { if (!det.command('back')) self.leaveInfo(); return true; }
+        // centred: the button it hangs on elsewhere is on the first screen
+        if (cmd === 'menu' && !det.viewing) { const g = gameById(state.pageId); if (g) openMenu(null, gameMenuItems(g, { onPage: true })); return true; }
         det.command(cmd);
         return true;
       }

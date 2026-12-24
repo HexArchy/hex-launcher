@@ -59,7 +59,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   // the menu ends at least 48u above it, a taller menu scrolls.
   const e = edgePx(), W = innerWidth - e.x, m = 12, left = e.x + m, top = e.y + m;
   let H = innerHeight - e.y - Math.round(150 * unitPx());
-  const info = state.screen === "page" && !state.overlay ? document.querySelector(".page") : null;
+  const info = state.screen === "page" && !state.overlay ? document.querySelector(".page:not(.det)") : null;
   const sec = info ? info.querySelector(".psec") : null;
   if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
   const gart0 = info ? info.querySelector('.gart') : null;
