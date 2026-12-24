@@ -41,7 +41,7 @@ export function mountFriends(root) {
   let stack = [], who = null;   // the open pages of one friend: [{ kind, at, fi, top }], and the friend's key
   const pages = makeFriendPages({
     row: pageRow, field, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), empty, head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
-    sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, friend, people: () => people(),
+    sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, menu: (items, title) => openHere(items, title), redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, friend, people: () => people(),
     social: () => !!(data && data.social), muted: () => (data && data.muted) || [],
   });
   function go(kind) {
@@ -51,16 +51,17 @@ export function mountFriends(root) {
     stack.push({ kind }); fi = -1; fresh = true;
     render();
   }
-  /** One step back. `from`: only when that page is still open (something was waited for). */
+  /** One step back. `from`: only when that page is still open (something was waited for); says whether it was. */
   function back(from = null) {
-    if (from && !(stack.length && stack[stack.length - 1].kind === from)) return;
-    if (!stack.length) { close(); return; }
+    if (from && !(stack.length && stack[stack.length - 1].kind === from)) return false;
+    if (!stack.length) { close(); return true; }
     stack.pop();
     const to = stack.length ? stack[stack.length - 1] : listAt;
     if (!stack.length) { who = null; pages.forget(); }
     render();
     const same = to.at ? rows.findIndex((r) => r.key === to.at) : -1;   // the page may have other rows by now
     fi = same >= 0 ? same : Math.max(first(), Math.min(to.fi || 0, rows.length - 1)); list.scrollTop = to.top || 0; paint();
+    return true;
   }
   let listAt = {}, fresh = false;
   /** Where the focus starts: on the first friend or the one button, not on the menu above or a sign-in that ran out. */
@@ -84,8 +85,8 @@ export function mountFriends(root) {
     if (!data.people.length) { untouched = true; data = null; return load(true); }   // the word for loading takes the place of the button
     saySub(t('fr.refreshing')); say(note);
     const ok = await load(true);
-    saySub(ok ? '' : t('fr.refreshFail'));
-    if (!ok) say(note);
+    saySub(ok || state.offline ? '' : t('fr.refreshFail'));   // without a network the line says so already
+    if (note) say(note);
   }
 
   /** False when the list could not be read. */
@@ -99,6 +100,7 @@ export function mountFriends(root) {
       const s = JSON.stringify(v, (k, x) => (k === 'updatedAt' ? undefined : x));   // every refresh stamps a new time: not a change
       const same = s === sig && !loading && !failed;
       data = v; failed = false; sig = s;
+      if (note === t('fr.refreshFail')) note = '';   // the timer had more luck
       if (same && stack.length) return true;
       if (same) { sub.textContent = topLine(); return true; }   // nothing changed: no rebuild, no jump
     } catch (e) { console.error(e); if (my !== ticket) return false; failed = true; }
@@ -110,7 +112,7 @@ export function mountFriends(root) {
   // ---- pieces
   const initials = (n) => (String(n).trim().match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
   function avatar(p) {
-    const el = h('span', { class: 'fr-av' }, h('span', { class: 'fr-ini' }, initials(p.name)));
+    const el = h('span', { class: 'fr-av', 'aria-hidden': 'true' }, h('span', { class: 'fr-ini' }, initials(p.name)));
     if (p.avatar) {
       const src = p.avatar;
       const img = h('img', { alt: '', draggable: 'false', referrerpolicy: 'no-referrer', decoding: 'async', class: seenAv.has(src) ? 'seen' : '' });
@@ -179,7 +181,7 @@ export function mountFriends(root) {
     const at = rows.findIndex((r) => r.key && r.key === (fresh ? page.start : was));
     fi = at >= 0 ? at : fresh || fi < 0 ? first() : Math.min(fi, rows.length - 1);
     list.scrollTop = fresh ? 0 : top;
-    if (rows.length) fresh = false;   // still loading: the first row gets the focus when it comes
+    fresh = !rows.length;   // still loading: the row the page starts on gets the focus when it comes
     paint();
   }
 
@@ -287,15 +289,19 @@ export function mountFriends(root) {
   const openSettings = () => settingsFrom('net');
   const openAccounts = () => settingsFrom('stores');
 
+  /** Opens from the "…" button, under the line below the title: it must not cut that line in half. */
+  function openHere(items, title) {
+    openMenu(more, items, { title, at: { x: more.getBoundingClientRect().right, y: head.getBoundingClientRect().bottom + 6, right: true } });
+  }
   function moreMenu() {
     const p = stack.length === 1 && person();
-    if (p) { openMenu(more, pages.menu(p), { title: p.name }); return; }
-    openMenu(more, [
+    if (p) { openHere(pages.menu(p), p.name); return; }
+    openHere([
       { label: t('fr.refresh'), run: refreshNow },
       { label: t('fr.open.settings'), run: openSettings },
       { label: t('fr.open.accounts'), run: openAccounts },
       ...(state.friendsCfg && state.friendsCfg.social && state.friendsCfg.muted ? [{ label: t('soc.mutedMenu', { n: state.friendsCfg.muted }), run: () => setSocial({ unmute: true }) }] : []),
-    ], { title: t('fr.title') });
+    ], t('fr.title'));
   }
 
   let sent = '', sentAt = 0;
@@ -336,6 +342,7 @@ export function mountFriends(root) {
       root.hidden = !on;
       if (on) onOpen(); else onClose();
     } else if (state.overlay === 'friends' && keys.has('offline')) {
+      note = '';
       if (state.offline) render(); else load(true);
     } else if (state.overlay === 'friends' && keys.has('friendsCfg')) {
       render();   // not on libVer: a library scan bumps it many times and every rebuild reloaded all the rows

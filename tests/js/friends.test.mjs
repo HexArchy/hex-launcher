@@ -6,7 +6,7 @@ import { app } from './helpers/dom.mjs';
 const ui = new URL('../../crates/hex-app/ui/js/', import.meta.url);
 const { h } = await import(new URL('dom.js', ui));
 const { likeliest, nowPlayed, makeFriendPages } = await import(new URL('parts/friendpages.js', ui));
-const { menuCommand, isMenuOpen, closeMenu } = await import(new URL('parts/menu.js', ui));
+const { openMenu, menuCommand, isMenuOpen, closeMenu } = await import(new URL('parts/menu.js', ui));
 const { loadLang } = await import(new URL('i18n.js', ui));
 await loadLang('en');
 document.documentElement.classList.add('reduce-motion');   // a closed menu is gone at once
@@ -33,7 +33,7 @@ function panel({ social = false } = {}) {
   const went = [], rows = [];
   const row = (label, desc, run, o = {}) => { rows.push({ label, desc, run, key: o.key }); return h('button', null, label); };
   const pages = makeFriendPages({ row, field: (label, desc, run, o) => row(label, desc, run, o), note: (s) => { rows.push({ note: s }); return h('p', null, s); }, head: () => h('div'), sec: () => h('h2'), empty: () => h('div'),
-    friend: (p, run) => { rows.push({ label: p.name, run }); return h('button', null, p.name); }, people: () => [person('a', 'Anna'), person('b', 'Boris')], go: (k) => went.push(k), back() {}, redraw() {}, reload: async () => {}, open() {}, social: () => social, muted: () => [] });
+    friend: (p, run) => { rows.push({ label: p.name, run }); return h('button', null, p.name); }, people: () => [person('a', 'Anna'), person('b', 'Boris')], go: (k) => went.push(k), back() {}, menu: (items, title) => openMenu(null, items, { title }), redraw() {}, reload: async () => {}, open() {}, social: () => social, muted: () => [] });
   return { went, rows, draw: (kind, p) => { rows.length = 0; pages.render(kind, p); return rows; }, menu: (p) => pages.menu(p) };
 }
 

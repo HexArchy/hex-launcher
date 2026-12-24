@@ -41,7 +41,7 @@ function cover(g) {
   return el;
 }
 
-/** `ui`: { row, field, note, head, sec, empty, go, back, redraw, reload, open, friend, people, social, muted }. Every page answers { title, sub, kids, start }: the key of the row the focus starts on, when it is not the first. */
+/** `ui`: { row, field, note, head, sec, empty, go, back, menu, redraw, reload, open, friend, people, social, muted }. Every page answers { title, sub, kids, start }: the key of the row the focus starts on, when it is not the first. */
 export function makeFriendPages(ui) {
   let games = null, gamesFor = null, gamesFail = false, query = '';
   let check0 = null;   // the row being checked
@@ -80,10 +80,10 @@ export function makeFriendPages(ui) {
   const change = async (what, said) => { try { await what(); toast(said); } catch (e) { console.error(e); toast(t('toast.saveFail')); return false; } await ui.reload(); return true; };
   /** A wrong merge cannot be undone cleanly (the accounts are kept apart for good then), so both ways ask first. */
   function apart(p) {
-    openMenu(document.querySelector('#friends .fr-menu'), [
+    ui.menu([
       { label: t('ask.cancel'), run: () => {} },
       { label: t('fr.apartDo'), run: () => change(() => api.friendsUnlink(p.key), t('fr.parted', { n: p.name })) },
-    ], { title: t('fr.apartAsk', { n: p.name }) });
+    ], t('fr.apartAsk', { n: p.name }));
   }
   function same(p) {
     const merge = (x, el) => openMenu(el, [
@@ -102,7 +102,7 @@ export function makeFriendPages(ui) {
   function ask(p) {
     return { title: t('soc.ask'), sub: '', kids: [
       ui.note(t('soc.askText'), true), ui.note(t('soc.askData')),
-      ui.row(t('soc.askOn'), '', async () => { if (await setSocial({ on: true })) { await ui.reload(); ui.back(); invite(p); } }, { main: true, key: 'on' }),
+      ui.row(t('soc.askOn'), '', async () => { if (await setSocial({ on: true })) { await ui.reload(); if (ui.back('ask')) invite(p); } }, { main: true, key: 'on' }),
       ui.row(t('gl.later'), '', () => ui.back(), { key: 'later' }),
     ] };
   }
@@ -135,7 +135,7 @@ export function makeFriendPages(ui) {
     const sign = (i) => h('span', { class: 'fr-pic sign' }, ico(i));
     const kids = [ui.row(query ? t('soc.findNow', { q: query }) : t('soc.find'), '', find, { key: 'find', lead: sign('search') })];
     if (query) kids.push(ui.row(t('soc.findAll'), '', () => { query = ''; ui.redraw(); }, { key: 'all', lead: sign('close') }));
-    if (games.theirs === 'private') kids.push(ui.note(t('soc.private')));
+    if (games.theirs === 'private' && !query) kids.push(ui.note(t('soc.private')));
     if (!hit.length) kids.push(ui.head(t('soc.none'), ''));
     if (now) kids.push(ui.sec(t('soc.now')), row(now));
     if (both.length) kids.push(ui.sec(t('soc.both')), ...both.slice(0, LIMIT).map(row));
