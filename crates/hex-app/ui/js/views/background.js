@@ -197,10 +197,11 @@ export function mountBackground(root) {
     show(g);
     if (g && g.id) armRotation(g);
   };
-  // the picture leads: one move or a new screen asks for it at once; a held arrow asks for none until it rests
+  // the picture leads: one move or a new screen asks for it at once; a held arrow asks for none until it rests.
+  // In the Library, whose ground lets a twelfth of the picture through, every move waits: the change would cost each frame of a move two full windows
   let moved = 0;
   const rest = debounce(sync, 170);
-  const update = (now) => { const t = performance.now(), quick = now || t - moved > 300; moved = t; if (quick) sync(); rest(); };
+  const update = (now) => { const t = performance.now(), quick = now || (t - moved > 300 && state.screen !== 'library'); moved = t; if (quick) sync(); rest(); };
   subscribe((keys) => {
     if (keys.has('settings')) { syncWall(); update(); paintTint(); }
     if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update(keys.has('screen'));
