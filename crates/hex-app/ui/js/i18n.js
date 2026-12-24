@@ -33,6 +33,7 @@ import * as pcsync from './i18nsync.js';
 import * as pcsaves from './i18nsaves.js';
 import * as steamentry from './i18nsteamentry.js';
 import * as calm from './i18ncalm.js';
+import * as goodfor from './i18ngoodfor.js';
 import * as outside from './i18noutside.js';
 import * as dlwake from './i18ndlwake.js';
 const ru = {
@@ -1296,6 +1297,7 @@ Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
 Object.assign(ru, pcsaves.ru); Object.assign(en, pcsaves.en);
 Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
+Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);

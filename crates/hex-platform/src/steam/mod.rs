@@ -4,6 +4,7 @@
 //!
 //! Nothing here touches a game's process: Steam is asked to close by its own request, and only its process list entry is read.
 
+pub mod compat;
 pub mod registry_vdf;
 pub mod traces;
 
@@ -47,6 +48,12 @@ pub trait SteamClient: Send + Sync {
     fn shutdown(&self, root: &Path) -> Result<()>;
     /// Starts it, `silent`: in the background without a window.
     fn start(&self, root: &Path, silent: bool) -> Result<()>;
+
+    /// Where this Steam looks for versions of Proton that are not Valve's ([`compat`]). `None`: it plays no Windows games through Proton
+    /// on this system.
+    fn compat_folders(&self, _root: &Path) -> Option<Vec<PathBuf>> {
+        None
+    }
 
     /// Account id that is signed in (0: nobody).
     fn active_user(&self, root: &Path) -> u32;

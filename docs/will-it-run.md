@@ -17,6 +17,20 @@ and the answer names it in `newer`:
 a Radeon RX 9000 or later model without a row, an Arc letter from B on without a row, a Radeon 800M or later without a row, Apple M6 and
 later, Core Ultra 300 and later, Ryzen AI 500 and later. A name Hex cannot read at all is unknown: neither newer nor weak.
 
+## Anti-cheat on Linux
+
+For a Windows game on Linux the sentence says when its anti-cheat is known to block Proton. The source is
+[AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet), a community list (MIT, credited in `THIRD-PARTY-NOTICES.txt`).
+`crates/hex-shop/src/fit/anticheat.txt` is a shortened copy: app number, `D` (denied) or `B` (broken), month of the last change. Hex never
+fetches it. The rules are in `anticheat.rs`:
+
+* Nothing is said for a game that is not in the list, when players or Valve say it runs, for an old "broken" entry nobody confirms, and for
+  the whole list 18 months after its date.
+* "Does not work" needs players' reports of the same (ProtonDB `borked`). Otherwise only online play is called blocked.
+
+Before a release, renew it: download `games.json`, run `node tools/anticheat.mjs games.json <day of its last commit>`, look at the diff, run
+`cargo test -p hex-shop anticheat` and change the date in `THIRD-PARTY-NOTICES.txt` and `tools/gen-notices.ps1`.
+
 ## Extending the tables
 
 The numbers are classes on Hex's own scale, not benchmark results. Do not copy a benchmark list: most forbid it, and the precision would be

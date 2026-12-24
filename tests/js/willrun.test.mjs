@@ -25,3 +25,17 @@ test('before installing only a warning is said', () => {
   assert.match(fitWarning(fit(null, [], { via: 'crossover' })), /only through CrossOver/);
   assert.equal(fitWarning(fit(null, [], { via: 'proton' })), null);
 });
+
+test('Linux: a game kept out by its anti-cheat says so, unless this PC is too weak anyway', () => {
+  setLang('en');
+  const all = fit('well', [], { via: 'proton', tier: 'borked', antiCheat: 'all', wont: true }), online = fit('well', [], { via: 'proton', tier: 'gold', antiCheat: 'online' });
+  assert.match(fitText(all), /anti-cheat does not work on Linux/);
+  assert.match(fitText(online), /No online play from Linux/);
+  assert.equal(fitWarning(all), fitText(all));
+  assert.equal(fitWarning(online), fitText(online), 'said before installing too');
+  assert.match(fitText({ ...online, deck: 1 }), /^Not supported on Steam Deck/);
+  const weak = { ...online, wont: true, verdict: { level: 'no', parts: ['memory'], need: 12, have: 8 } };
+  assert.equal(fitWarning(weak), 'Needs 12 GB of memory, this PC has 8');
+  const full = { ...online, verdict: { level: 'no', parts: ['disk'], need: 90, have: 8 } };
+  assert.match(fitWarning(full), /anti-cheat/);
+});

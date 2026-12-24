@@ -6,7 +6,7 @@ import { askText } from './parts/ask.js';
 import { toast } from './parts/toast.js';
 import { openSub } from './parts/menu.js';
 import { splitRules, rulesOf } from './rules.js';
-import { rulesText, editRules, currentRules, loadHours } from './libfilter.js';
+import { rulesText, editRules, currentRules, loadHours, loadGoodFor } from './libfilter.js';
 
 // each may be a row on Home (off until switched on in "Arrange Home")
 registerHomeRows(() => state.smart.map((s) => ({ id: 'smart:' + s.id, label: s.name, games: () => smartRowGames(s.id),
@@ -33,6 +33,7 @@ export async function saveSmart(rules = currentRules()) {
     openCollection({ smart: s.id });
     toast(t('sc.saved', { c: s.name }));
     if (rules.timeToBeat) loadHours(true);
+    if (rules.goodFor) loadGoodFor();
   } catch (e) { failed(e); }
 }
 
