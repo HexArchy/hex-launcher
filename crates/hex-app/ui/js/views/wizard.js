@@ -463,7 +463,7 @@ export function mountWizard(root) {
       const on = state.overlay === 'wizard';
       root.hidden = !on;
       if (on) open(); else root.classList.remove('shown', 'at-once');
-    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('accLost') || keys.has('friendsCfg'))) {
+    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('accLost') || keys.has('launcherSetup') || keys.has('friendsCfg'))) {
       patch();
     }
   });

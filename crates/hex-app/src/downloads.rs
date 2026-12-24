@@ -29,7 +29,8 @@ static SERVICE: OnceLock<Arc<DownloadService>> = OnceLock::new();
 
 struct RealHost {
     app: AppHandle,
-    steam: Option<RealEnv>,
+    /// Set once Steam is there: it may be installed while Hex runs.
+    steam: OnceLock<RealEnv>,
     /// Names of the running processes, kept for a second: several stores are asked in one look.
     procs: Mutex<Option<(Instant, Vec<String>)>>,
     /// The drive list of `hex-platform`, the one the disk space screen shows.
@@ -37,6 +38,13 @@ struct RealHost {
 }
 
 impl RealHost {
+    fn steam(&self) -> Option<&RealEnv> {
+        if self.steam.get().is_none() {
+            let root = hex_store::steamart::steam_root_from(&self.app.state::<AppState>().sources)?;
+            let _ = self.steam.set(RealEnv::new(root));
+        }
+        self.steam.get()
+    }
     fn drives(&self, max_age: Duration) -> Arc<Vec<DriveInfo>> {
         let mut c = self.drives.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, v)) = c.as_ref().filter(|(at, _)| at.elapsed() < max_age) {
@@ -92,7 +100,7 @@ fn steam_plays(steam: Option<&RealEnv>) -> bool {
 impl Host for RealHost {
     fn client_running(&self, s: Source) -> bool {
         if s == Source::Steam {
-            return self.steam.as_ref().is_some_and(SteamEnv::running);
+            return self.steam().is_some_and(SteamEnv::running);
         }
         let mut c = self.procs.lock().unwrap_or_else(PoisonError::into_inner);
         if c.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(1)) {
@@ -102,7 +110,7 @@ impl Host for RealHost {
         c.as_ref().is_some_and(|(_, names)| names.iter().any(|n| client_names(s).contains(&n.as_str())))
     }
     fn game_running(&self) -> bool {
-        self.app.state::<AppState>().launch.any_active() || steam_plays(self.steam.as_ref())
+        self.app.state::<AppState>().launch.any_active() || steam_plays(self.steam())
     }
     fn game_running_now(&self) -> bool {
         if self.game_running() {
@@ -126,7 +134,7 @@ impl Host for RealHost {
     }
     fn exit_client(&self, s: Source) -> io::Result<()> {
         hands_off()?;
-        match (&self.steam, s) {
+        match (self.steam(), s) {
             (Some(e), Source::Steam) => e.shutdown(),
             _ => Err(io::Error::other("this client has no exit command")),
         }
@@ -135,7 +143,7 @@ impl Host for RealHost {
         hands_off()?;
         // "in the tray" can still end in a sign-in window
         crate::prompts::expect(&self.app, s, None, Why::Restart);
-        match (&self.steam, s) {
+        match (self.steam(), s) {
             (Some(e), Source::Steam) => e.start(true),
             _ => Ok(()),
         }
@@ -240,8 +248,7 @@ pub fn working() -> bool {
 }
 
 fn real_host(app: &AppHandle) -> RealHost {
-    let steam = hex_store::steamart::steam_root_from(&app.state::<AppState>().sources).map(RealEnv::new);
-    RealHost { app: app.clone(), steam, procs: Mutex::default(), drives: Mutex::default() }
+    RealHost { app: app.clone(), steam: OnceLock::new(), procs: Mutex::default(), drives: Mutex::default() }
 }
 
 /// A game Hex has started, or one Steam says it runs.
@@ -280,10 +287,21 @@ pub(crate) fn questions_changed() {
     }
 }
 
+/// The launcher of a store was installed while Hex runs: what can be done with its games is worked out anew. itch.io stays as it is,
+/// Hex installs there by itself.
+pub(crate) fn launcher_came(app: &AppHandle, s: Source) {
+    let Some(service) = SERVICE.get().filter(|_| s != Source::Itch) else { return };
+    let steam_root = hex_store::steamart::steam_root_from(&app.state::<AppState>().sources);
+    if let Some(b) = backend_for(app, s, steam_root.as_deref()) {
+        service.replace_backend(b);
+    }
+}
+
 pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("hex-downloads-start".into()).spawn(move || {
         std::thread::sleep(START_DELAY);
+        crate::getlauncher::tidy_leftovers(&app);
         service(&app).start(crate::background::is_background, crate::pulse::aligned);
     });
 }

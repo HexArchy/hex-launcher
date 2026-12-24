@@ -267,7 +267,7 @@ Events (Tauri `listen`):
 | `phone-step` / `phone-text` / `phone-play` / `phone-note` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id / a game id (its note was written on the phone): what an allowed phone asked for (main window only) |
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
-Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
+Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `launcher-setup-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
 `media-changed`, `trophies-changed`, `custom-drop`, `folder-scan`, `folder-drop`, `saves-changed`, `sync-changed`, `settings-changed`.
 
 `ui/api.js` is the only place that calls `window.__TAURI__`; everything else uses `api.*`, `onLibraryChanged`, `onGameState`, `imgUrl`.
@@ -695,6 +695,9 @@ Built in `hex-accounts` (vault, per-store clients, parsers); the window and comm
 | `sign_out` | `{source}` | `AccountInfo` (deletes the stored token AND the store's WebView profile folder, drops owned-only games of that store, emits `account-changed` + `library-changed`) |
 | `sync_account` | `{source}` | `AccountInfo` (re-fetches owned games with the stored token; refreshes the token first; emits `account-changed`, `library-changed`; expired token -> `state:"expired"`, owned games stay in the library) |
 | `open_store_download` | `{source}` | `null` (official download page in the default browser) |
+| `launcher_setup_info` | `{source}` | `{app, via, here, bytes}` or `null` (nothing to get on this system); `bytes: null`: only the page |
+| `launcher_setup_view` | none | `{source, app, phase, bytesDone, bytesTotal, issue, startedAt, finishedAt}` or `null`; also the payload of `launcher-setup-changed` |
+| `launcher_setup_start`, `launcher_setup_open`, `launcher_setup_cancel` | `{source}`, none, none | download and check the setup of a launcher, open its window, stop ([launchers.md](launchers.md)) |
 
 Event `account-changed`: payload `AccountInfo` (every state change, also during sync).
 

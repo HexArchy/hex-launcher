@@ -37,6 +37,7 @@ is on; and when you open the game's page.
 | Wishlist import, when you ask for it | `api.steampowered.com`, `steamcommunity.com` | the Steam profile |
 | Time to beat (off by default): game page, and the library in the background | `howlongtobeat.com` | title; in the background never hidden games or games you added yourself |
 | AI pictures, when you download the component (about 45 MB) | `github.com` | nothing about you |
+| The setup of a launcher, only when you press Install in Hex's question | the company's own address, listed in [launchers.md](launchers.md) | nothing about you |
 | Windows: WebView2 is missing or does not start | `go.microsoft.com`, `msedge.sf.dl.delivery.mp.microsoft.com` | nothing about you |
 | New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Connections and add-ons > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
 | "Report a bug", when you press Send | `hexlauncher.hexarch.me` (the developer) | your text and the diagnostics report, see below |

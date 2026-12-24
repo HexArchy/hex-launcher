@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
-import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
+import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
@@ -75,10 +75,10 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
-  if (noApp && !isChild()) list.push({ label: t('err.getApp', { app: sourceApp(g.source) }), run: () => openDownload(g.source) });
+  if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }); return; }
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
-  if (!noApp && hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (!isChild() && !noApp) {
+  if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+  if (!isChild()) {
     list.push({ label: t('bug.report'), run: () => reportBug() });
     list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
   }
@@ -219,6 +219,7 @@ export async function install(id, { anyway = false } = {}) {
   if (!g) return;
   const going = downloadOf(g);
   if (going) { openDownloads(going.id); return; }
+  if (launcherMissing(g.source) && storeInfo(g.source)?.level !== 'full') return openDownload(g.source, { id: g.id, act: 'install' });
   if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   const lack = anyway ? null : shortageOf(id);
   if (lack) {
@@ -232,8 +233,7 @@ export async function install(id, { anyway = false } = {}) {
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
   catch (e) {
     console.error(e);
-    const app = sourceApp(g.source);
-    netHelp(t('toast.installFail', { t: g.title }), launcherMissing(g.source) ? { label: t('err.getApp', { app }), run: () => openDownload(g.source) } : retry(() => install(id, { anyway: true })));
+    netHelp(t('toast.installFail', { t: g.title }), retry(() => install(id, { anyway: true })));
   }
 }
 
@@ -388,9 +388,8 @@ export async function syncMissed() {
     try { putAccount(await api.syncAccount(a.source)); } catch (e) { console.error(e); return; }
   }
 }
-export async function openDownload(source) {
-  try { await api.openStoreDownload(source); } catch (e) { console.error(e); netHelp(t('toast.downloadFail'), retry(() => openDownload(source))); }
-}
+/** The launcher of a store is missing: offers to install it. `wanted`: the game it is for, { id, act }. */
+export const openDownload = (source, wanted = null) => import('./getlauncher.js').then((m) => m.askLauncher(source, wanted));
 
 // ---- quit a running game: a polite close first, a force only after 5 s and the user's yes
 

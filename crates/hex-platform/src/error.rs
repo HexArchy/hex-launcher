@@ -37,10 +37,11 @@ pub enum Capability {
     BluetoothPage,
     KeepAwake,
     Shortcuts,
+    VendorSetups,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 29] = [
+    pub const ALL: [Capability; 30] = [
         Capability::SecretStore,
         Capability::Paths,
         Capability::ProcessLauncher,
@@ -70,6 +71,7 @@ impl Capability {
         Capability::BluetoothPage,
         Capability::KeepAwake,
         Capability::Shortcuts,
+        Capability::VendorSetups,
     ];
 }
 

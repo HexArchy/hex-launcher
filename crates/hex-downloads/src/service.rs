@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 const RECENT: usize = 30;
@@ -95,7 +95,7 @@ struct State {
 
 pub struct DownloadService {
     host: Arc<dyn Host>,
-    backends: Vec<Box<dyn DownloadBackend>>,
+    backends: RwLock<Vec<Arc<dyn DownloadBackend>>>,
     dir: PathBuf,
     state: Mutex<State>,
     cancel: AtomicBool,
@@ -157,7 +157,14 @@ impl DownloadService {
         let saved = hex_store::persist::read_json_lenient::<Saved>(&dir.join("downloads.json")).ok().and_then(|r| r.0).unwrap_or_default();
         let view = DownloadsView { recent: saved.recent.clone(), ..Default::default() };
         let state = Mutex::new(State { saved, view, ..Default::default() });
-        DownloadService { host, backends, dir, state, cancel: AtomicBool::new(false), wake: (Mutex::new(false), Condvar::new()) }
+        DownloadService {
+            host,
+            backends: RwLock::new(backends.into_iter().map(Arc::from).collect()),
+            dir,
+            state,
+            cancel: AtomicBool::new(false),
+            wake: (Mutex::new(false), Condvar::new()),
+        }
     }
 
     /// Starts the polling thread. `background`: the window is hidden or a game is in front. `aligned` moves a wait to the moment at which the
@@ -195,8 +202,20 @@ impl DownloadService {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    fn backend(&self, s: Source) -> Option<&dyn DownloadBackend> {
-        self.backends.iter().find(|b| b.source() == s).map(|b| &**b)
+    fn backends(&self) -> Vec<Arc<dyn DownloadBackend>> {
+        self.backends.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn backend(&self, s: Source) -> Option<Arc<dyn DownloadBackend>> {
+        self.backends().into_iter().find(|b| b.source() == s)
+    }
+
+    /// The store's client came to this computer.
+    pub fn replace_backend(&self, new: Box<dyn DownloadBackend>) {
+        let mut all = self.backends.write().unwrap_or_else(PoisonError::into_inner);
+        if let Some(b) = all.iter_mut().find(|b| b.source() == new.source()) {
+            *b = Arc::from(new);
+        }
     }
     fn journal(&self) -> PathBuf {
         self.dir.join("downloads-journal.json")
@@ -214,7 +233,7 @@ impl DownloadService {
         self.publish(&mut self.lock(), None);
     }
     pub fn stores(&self) -> Vec<BackendInfo> {
-        self.backends.iter().map(|b| b.info()).collect()
+        self.backends().iter().map(|b| b.info()).collect()
     }
 
     /// A client that is not running needs no restart: the change is made and it starts in the tray.
@@ -257,7 +276,7 @@ impl DownloadService {
         let b = self.backend(req.source).ok_or(DownloadIssue::ClientMissing)?;
         let route = b.route(&req)?;
         if route == ActionRoute::ClientStops {
-            return self.pause(b, &req).map(|()| route);
+            return self.pause(&*b, &req).map(|()| route);
         }
         if b.drives() && route == ActionRoute::Quiet {
             b.act(&req)?;
@@ -375,7 +394,7 @@ impl DownloadService {
         let known = |j: &Journal| {
             let (store, native) = j.game_id.split_once(':').unwrap_or_default();
             let files: Vec<&Path> = j.edits.iter().map(|e| e.path.as_path()).collect();
-            let backend = self.backends.iter().find(|b| b.source().as_str() == store);
+            let backend = self.backends().into_iter().find(|b| b.source().as_str() == store);
             backend.is_some_and(|b| b.may_recover(native, &files, &j.folders)) && j.folders.iter().all(|(f, t)| place::one_game(f) && place::one_game(t))
         };
         let Some((id, done)) = safe::recover(&self.journal(), &known) else { return };
@@ -458,7 +477,7 @@ impl DownloadService {
     /// One look at every store.
     pub fn tick(&self) {
         self.bring_back();
-        for b in self.backends.iter().filter(|b| b.drives()) {
+        for b in self.backends().iter().filter(|b| b.drives()) {
             b.keep(self.host.game_running() || (b.has_work() && self.host.game_running_now()));
         }
         let quiet = {
@@ -469,7 +488,7 @@ impl DownloadService {
             return;
         }
         let (mut seen, mut up) = (Vec::new(), HashSet::new());
-        for b in self.backends.iter().filter(|b| b.info().watches && b.info().installed) {
+        for b in self.backends().iter().filter(|b| b.info().watches && b.info().installed) {
             let running = self.host.client_running(b.source());
             if running {
                 up.insert(b.source());
@@ -713,10 +732,10 @@ impl DownloadService {
         }
         let Some(b) = self.backend(first.source) else { return };
         let results: Vec<(DownloadRequest, Result<(), Stop>)> = if is_move {
-            let r = self.relocate(b, &first);
+            let r = self.relocate(&*b, &first);
             vec![(first, r)]
         } else {
-            self.edit(b, jobs)
+            self.edit(&*b, jobs)
         };
         let mut s = self.lock();
         let op = s.op.take();
