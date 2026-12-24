@@ -723,7 +723,7 @@ UI filter "Только установленные / Все купленные" 
 Owned-only games have no `installDir`; the UI shows "Установить" -> `install` instead of "Играть".
 
 Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<appid>`, `com.epicgames.launcher://apps/<appName>?action=install`,
-`goggalaxy://openGameView/<id>`, EA / Ubisoft / Riot / Battle.net: open the launcher. Download pages: `store.steampowered.com/about`, `store.epicgames.com/download`,
+GOG `GalaxyClient.exe /gameId=<id> /command=installGame` (Windows; macOS `goggalaxy://openGameView/<id>`), EA / Ubisoft / Riot / Battle.net: open the launcher. Download pages: `store.steampowered.com/about`, `store.epicgames.com/download`,
 `gog.com/galaxy`, `ea.com/ea-app`, `ubisoft.com/en-us/ubisoft-connect`, `download.battle.net`, `playvalorant.com`.
 
 ### Storage and safety

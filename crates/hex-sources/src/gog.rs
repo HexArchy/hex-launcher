@@ -38,6 +38,11 @@ impl GogSource {
         Some(hex_platform::packages::shell_cmd(exe.to_string_lossy()))
     }
 
+    /// A product id as GOG gives them out; nothing else reaches a command line or a link.
+    fn is_id(id: &str) -> bool {
+        (1..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
+    }
+
     fn galaxy_exe() -> Option<PathBuf> {
         let from_reg = [r"SOFTWARE\WOW6432Node\GOG.com\GalaxyClient\paths", r"SOFTWARE\GOG.com\GalaxyClient\paths"]
             .iter()
@@ -47,6 +52,12 @@ impl GogSource {
         let default = crate::util::program_files_x86().map(|p| p.join("GOG Galaxy").join("GalaxyClient.exe"));
         from_reg.into_iter().chain(from_handler).chain(default).find(|p| p.is_file())
     }
+}
+
+/// Galaxy's install dialog for one product, as Playnite's GOG plugin and Galaxy's own desktop icons call it (the icons with `runGame`).
+/// GOG documents neither.
+fn install_args(id: &str) -> Vec<String> {
+    vec![format!("/gameId={id}"), "/command=installGame".into()]
 }
 
 /// Product id -> (seconds played, last played).
@@ -242,9 +253,19 @@ impl LibrarySource for GogSource {
         }
         Self::read(game.native_id()).and_then(|e| launch_from_entry(&e)).ok_or_else(|| SourceError::Unsupported(format!("no launch info for {}", game.id)))
     }
-    fn install_cmd(&self, _game: &Game) -> Result<LaunchCmd, SourceError> {
-        // GOG Galaxy has no documented install URI; open the client so the user can install there.
-        self.open_launcher_cmd()
+    /// Windows: Galaxy's install dialog. macOS: the game's page in Galaxy, whose command line is not known there. Heroic has no link for it.
+    fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        let id = game.native_id();
+        if !Self::is_id(id) {
+            return Err(SourceError::Unsupported(format!("bad GOG id: {id}")));
+        }
+        if let Some(exe) = Self::galaxy_exe() {
+            return Ok(LaunchCmd::exe(exe.to_string_lossy(), install_args(id)));
+        }
+        match crate::util::client_app(hex_platform::StoreId::Gog) {
+            Some(_) => Ok(LaunchCmd::uri(format!("goggalaxy://openGameView/{id}"))),
+            None => Err(SourceError::Unsupported("no GOG Galaxy".into())),
+        }
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
         if let Some(app) = crate::util::client_app(hex_platform::StoreId::Gog) {
@@ -271,6 +292,17 @@ mod tests {
             depends_on: None,
             uninstall: None,
         }
+    }
+
+    #[test]
+    fn only_a_product_id_reaches_galaxy() {
+        assert!(GogSource::is_id("1207658924"));
+        for bad in ["", "12a", "1 /command=shutdown", "-1", "123456789012345678901"] {
+            assert!(!GogSource::is_id(bad), "{bad}");
+        }
+        assert_eq!(install_args("1207658924"), ["/gameId=1207658924", "/command=installGame"]);
+        let game = Game::merge(ScannedGame::new(Source::Gog, "1/../x", "G", false), &hex_core::UserState::default());
+        assert!(GogSource::new().install_cmd(&game).is_err());
     }
 
     /// HAND-WRITTEN values of an offline install, no Galaxy (`uninstallCommand` is not confirmed on a real PC; without it `unins000.exe` is used):
