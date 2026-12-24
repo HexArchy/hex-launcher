@@ -70,7 +70,7 @@ function inPage() {
       for (let n = it.nextNode(); n; n = it.nextNode()) {
         const s = n.textContent.trim(), p = n.parentElement;
         if (!s || !p || p.closest('script, style, .sr-only') || !seen(p)) continue;
-        if (/^[a-z]{1,8}(\.[a-zA-Z0-9]+){1,3}$/.test(s) && !/\.(io|ru|exe|net|com|json|md|js|shortcuts)$/.test(s) || /\bundefined\b|\bNaN\b|\[object |\{[a-z]{1,4}\}/.test(s)) bad.push('hole in the text: ' + s.slice(0, 60));
+        if (/^[a-z]{1,8}(\.[a-zA-Z0-9]+){1,3}$/.test(s) && !/\.(io|gg|ru|exe|net|com|json|md|js|shortcuts)$/.test(s) || /\bundefined\b|\bNaN\b|\[object |\{[a-z]{1,4}\}/.test(s)) bad.push('hole in the text: ' + s.slice(0, 60));
         else if (lang === 'en' && /[а-яё]{3}/i.test(s) && !MOCK_NAMES.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
       }
       return bad;

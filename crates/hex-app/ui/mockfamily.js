@@ -5,7 +5,7 @@
 /** What a child profile may ask for, the same list as CHILD and LOCKED in src/family/gate.rs (a test there compares them). */
 export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environment', 'window_minimize', 'window_toggle_maximize', 'window_close', 'window_is_maximized', 'window_set_fullscreen',
   'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours',
-  'stage_end', 'ui_log', 'family_more', 'family_lock', 'get_library', 'refresh', 'play', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count',
+  'stage_end', 'ui_log', 'screen_reader', 'speak_aloud', 'family_more', 'family_lock', 'get_library', 'refresh', 'play', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count',
   'stage_begin', 'stage_handoff', 'stage_show', 'prompts_view', 'prompt_show', 'prompt_dismiss', 'update_view', 'update_answer', 'set_favorite', 'set_hidden', 'set_status', 'set_play_next', 'set_rating', 'game_note',
   'set_game_note', 'game_copies', 'create_collection', 'delete_collection', 'set_in_collection', 'save_smart_collection', 'delete_smart_collection', 'update_games', 'undo_update_games', 'library_genres',
   'library_platforms', 'warm_genres', 'get_game_details', 'get_trophies', 'get_stats', 'play_history', 'game_sessions', 'game_updated_since', 'year_review', 'suggest_games', 'suggest_refuse', 'suggest_reset', 'set_settings', 'notes_list',
@@ -56,7 +56,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
   return {
     /** Answers of the gate: thrown before a command runs. */
     gate(cmd, args) {
-      if (f.locked && !['family_state', 'family_unlock', 'profiles_list', 'profile_switch', 'get_settings', 'get_environment', 'platform_capabilities', 'quit_app', 'get_launch_mode', 'haptic', 'haptic_status', 'couch_status', 'ui_log'].includes(cmd) && !cmd.startsWith('window_')) throw 'family:locked';
+      if (f.locked && !['family_state', 'family_unlock', 'profiles_list', 'profile_switch', 'get_settings', 'get_environment', 'platform_capabilities', 'quit_app', 'get_launch_mode', 'haptic', 'haptic_status', 'couch_status', 'ui_log', 'screen_reader', 'speak_aloud'].includes(cmd) && !cmd.startsWith('window_')) throw 'family:locked';
       if (!f.kids.has(me())) return;
       if (!CHILD_MAY.includes(cmd)) throw 'family:child';
       if (cmd === 'play' && left(f.kids.get(me())) === 0) throw 'family:' + (flag('childeve') ? 'evening' : 'day');
