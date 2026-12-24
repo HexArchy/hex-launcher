@@ -520,7 +520,8 @@ pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
                 for f in files {
                     let _ = std::fs::remove_file(f);
                 }
-                crate::media::clear_thumbs(&state.store.lock().map_err(err)?.paths().root.clone());
+                let root = state.store.lock().map_err(err)?.paths().root.clone();
+                crate::media::clear_thumbs(&root); // files go without the lock, as above
                 state.art.resume();
             }
             _ => return Err("unknown cache".to_string()),
