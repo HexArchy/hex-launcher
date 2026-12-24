@@ -86,7 +86,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `open_folder` | `{id}` | `null` (the file manager on `installDir`) |
 | `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first; `sizeBytes` includes `modsBytes`, mods outside of the game's folder (disk space screen, `storage.rs`) |
 | `storage_measure` / `storage_cancel` | `{force}` / none | `null` (measures game folders whose manifest has no size: one idle-priority thread, waits while a game runs, cached in `disk-sizes.json`; the same thread runs quietly 20 s after a library scan, and the library's `sizeBytes` takes a measured size when the launcher states none) |
-| `storage_remove` | `{id}` | `"direct" \| "page" \| "setup" \| "launcher"`: how the game's own launcher was asked (`setup`: a GOG game without Galaxy, its own `unins000.exe`); Hex deletes nothing, it watches for the game to go and rescans |
+| `storage_remove` | `{id}` | `"direct" \| "page" \| "setup" \| "launcher"`: how the game's own launcher was asked (`setup`: an uninstaller opens, a GOG game's own `unins000.exe` without Galaxy, or the one of Riot, Battle.net and EA, `hex-sources/src/removal.rs`: only what the game's entry in the Windows list says, compared part by part and never run as it stands); Hex deletes nothing, it watches for the game to go and rescans |
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |

@@ -19,6 +19,7 @@ pub mod hydra;
 pub mod itch;
 pub mod more;
 pub use hex_platform::reg;
+pub mod removal;
 pub mod report;
 pub mod riot;
 pub mod rockstar;
