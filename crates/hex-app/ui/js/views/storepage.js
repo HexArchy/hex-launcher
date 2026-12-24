@@ -1,16 +1,16 @@
-// Store game page. Left: art, title, wishlist button. Right: blocks of focusable rows (ownership, best price, Steam price,
-// plati.ru and official offers, hardware check, other Steam regions). Nothing is bought here: an offer row opens the seller's page.
+// Store game page. Left: art, title, three facts, the main button (play or install, claim, wishlist). Right: rows of prices and "will it run".
+// Nothing is bought here: an offer row opens the seller's page.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, leavePage, subscribe } from '../state.js';
-import { t, plural, lang, locale } from '../i18n.js';
+import { t, lang } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace, ownedText } from '../parts/storecard.js';
 import { priceHistory } from '../parts/pricehistory.js';
 import { priceLine, plainPrice, moneyText, ageText, dateYearText, dateText, untilText } from '../parts/priceline.js';
 import { releaseWords } from '../parts/release.js';
 import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey, onBought, loadStore } from '../shop.js';
-import { giveawayOf } from '../storeoffers.js';
+import { giveawayOf, offersOf } from '../storeoffers.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
 import { ignoreItem } from '../catalog.js';
@@ -29,13 +29,12 @@ export function mountStorePage(root) {
   const art = h('span', { class: 'spart' });
   const title = h('h1', { class: 'sptitle' });
   const desc = h('p', { class: 'spdesc' });
-  const note = h('p', { class: 'spnote', hidden: true });   // one line above the buttons: free until when
+  const note = h('p', { class: 'spnote', hidden: true });   // one line above the buttons: free until when, or that it is yours
   const main = h('button', { class: 'spwish more ringable', type: 'button', onclick: () => runMain() });   // the one thing to do here
   const more = h('button', { class: 'spmore more ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => openPageMenu() }, ico('dots'));
   const btns = h('div', { class: 'spbtns' }, main, more);
   const facts = h('div', { class: 'spfacts' });
-  const chips = h('div', { class: 'spchips' });
-  const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, note, btns);
+  const left = h('div', { class: 'spleft' }, art, title, facts, desc, note, btns);
   const blocks = h('div', { class: 'spblocks' });
   const right = h('div', { class: 'spright' }, blocks);
   // the second screen keeps a small tile and the title on top, like the library page (.ptop)
@@ -50,12 +49,10 @@ export function mountStorePage(root) {
   right.addEventListener('scroll', () => right.classList.toggle('scrolled', right.scrollTop > 2), { passive: true });
   let inDetails = false;
 
-  let page = null, token = 0, regOpen = false, hw = null, hwOpen = false;
+  let page = null, token = 0, moreOpen = false, hw = null, hwOpen = false;
   let rows = [];             // focusable rows of the right column: { el, activate }
-  let f = 0;                 // focused row; -1 = wishlist button, -2 = "..." button
+  let f = 0;                 // focused row; -1 = the main button, -2 = "..." button
   let lastRight = 0;
-
-  const age = (price) => h('span', { class: 'sage' + (price && price.stale ? ' stale' : '') }, price ? ageText(price.fetchedAt) : '');
 
   // Block builders push their focusable rows into `rows` in reading order.
   function rowBtn(cls, children, activate) {
@@ -69,60 +66,53 @@ export function mountStorePage(root) {
   const section = (heading, ...kids) => h('section', { class: 'sblock' }, heading ? h('h2', null, heading) : null, ...kids);
   /** Arrow down: a menu, or more of this page folds open below. */
   const chev = (on) => h('span', { class: 'schev' + (on ? ' open' : '') }, ico('chevron'));
-  const chip = (text, cls = '') => h('i', { class: 'schip ' + cls }, text);
-
-  function ownedBlock() {
-    const own = page.ownership;
-    const label = own.installed ? t('play.play') : t('play.install');
-    return section(null, rowBtn('sown-row', [
-      h('span', { class: 'srow-l' }, h('span', { class: 'sck' }, ico('check')), h('b', null, ownedText(page)), h('span', { class: 'sdim' }, t('store.ownedHint'))),
-      h('span', { class: 'srow-r' }, h('b', { class: 'sbtn' }, label)),
-    ], () => own.gameId && play(own.gameId)));
-  }
-
-  function offerRow(o, { plati = false } = {}) {
-    const bits = [];
-    if (o.seller) {
-      bits.push(o.seller.name, t('store.sellerGood', { p: Math.round(o.seller.goodShare * 100) }), t('store.sold', { n: o.seller.sold }));
-    }
-    if (plati) {
-      const rg = [...(o.regions || [])].sort((a, b) => (b === 'RU') - (a === 'RU'));
-      bits.push(!rg.length ? t('store.regionUnknown') : rg.length <= 2 ? t('store.regionsOf', { r: rg.join(', ') })
-        : t('store.regionsMore', { r: rg[0], n: rg.length - 1, w: plural('u.country', rg.length - 1) }));
-    }
-    return rowBtn('soffer' + (o.price.stale ? ' stale' : ''), [
-      h('span', { class: 'srow-l' }, h('span', { class: 'sline1' }, chip(t(TYPE_KEY[o.type] || 'store.typeKey')), h('b', { class: 'sotitle' }, plati ? o.title : (PROVIDER[o.provider] || o.provider))),
-        bits.length ? h('span', { class: 'sdim' }, bits.join('  ·  ')) : null),
-      h('span', { class: 'srow-r' }, priceLine(o.price), h('span', { class: 'sdim' }, plati ? t('store.openPlati') : t('store.openStore')), age(o.price)),
+  /** One offer: who sells it, one quiet line for a seller of keys, the price. */
+  function offerRow(o) {
+    const bits = [], region = accountRegion();
+    if (o.provider === 'plati') bits.push(PROVIDER.plati, t(TYPE_KEY[o.type] || 'store.typeKey'));
+    if (o.seller) bits.push(t('store.sellerGood', { p: Math.round(o.seller.goodShare * 100) }));
+    // the region matters only when it is not known to fit
+    if (o.provider === 'plati' && !(o.regions || []).includes(region)) bits.push((o.regions || []).length ? t('store.regionsOf', { r: o.regions.slice(0, 3).join(', ') }) : t('store.regionUnknown'));
+    if (o.price.stale) bits.push(ageText(o.price.fetchedAt));
+    const name = (o.seller && o.seller.name) || PROVIDER[o.provider] || o.provider;
+    return rowBtn('soffer', [
+      h('span', { class: 'srow-l' }, h('b', { class: 'sotitle' }, name), bits.length ? h('span', { class: 'sdim' }, bits.join(' · ')) : null),
+      h('span', { class: 'srow-r sval' }, priceLine(honest(o).price), h('span', { class: 'schev', 'aria-hidden': 'true' }, '↗')),
     ], () => openExternal(o.url));
   }
 
+  const accountRegion = () => (page.settings && page.settings.region) || (state.shopSettings && state.shopSettings.region) || 'RU';
   // Steam's own discount is not repeated when Hex knows it is not one
-  const honest = (o) => (o && page.inflated && o.provider === 'steam' ? { ...o, price: plainPrice(o.price) } : o);
-  function bestBlock() {
-    const b = honest(page.best);
-    const region = (page.settings && page.settings.region) || (state.shopSettings && state.shopSettings.region) || 'RU';
-    if (!b) return section(t('store.best'), info(t('store.noBest', { region }), 'sdim'));
-    return section(t('store.best'), offerRow(b, { plati: b.provider === 'plati' }));
-  }
+  const honest = (o) => (page.inflated && o.provider === 'steam' ? { ...o, price: plainPrice(o.price) } : o);
 
-  function steamBlock() {
-    const region = (page.settings && page.settings.region) || 'RU';
-    const kids = [];
-    if (page.steam) kids.push(offerRow(honest(page.steam)));
-    else kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
-    const line = [];
+  /** What the price has been, in one line. */
+  function pastText() {
     const seen = (page.history || [])[0];
-    if (page.low) line.push(h('span', null, lowText()));
-    else if (seen) line.push(h('span', { class: 'sdim' }, t('store.histOne', { date: dateText(seen.at) })));
-    if (page.inflated) line.push(chip(t('store.usualPrice')));
-    else if (page.verdict === 'goodPrice' || page.verdict === 'atLow') line.push(chip(t(page.verdict === 'atLow' ? 'store.atLow' : 'store.goodPrice'), 'sgood'));
-    if (line.length) kids.push(h('div', { class: 'sverdict' }, line));
-    if (page.inWishlist && page.steam) kids.push(targetRow());
-    return section(t('store.steamPrice', { region }), ...kids);
+    if (!page.steam) return '';
+    const verdict = page.inflated ? 'store.usualPrice' : page.verdict === 'atLow' ? 'store.atLow' : page.verdict === 'goodPrice' ? 'store.goodPrice' : null;
+    const past = page.low ? t('store.seenLow', { price: moneyText(page.low), date: page.lowAt ? dateText(page.lowAt) : '' }) : seen ? t('store.histOne', { date: dateText(seen.at) }) : null;
+    return [verdict && t(verdict), past].filter(Boolean).join('. ');
   }
 
-  const lowText = () => t('store.seenLow', { price: moneyText(page.low), date: page.lowAt ? dateText(page.lowAt) : '' });
+  /** All prices in one list: the best one, Steam, the other stores; more sellers of keys fold open below one row. */
+  function pricesBlock() {
+    const { first, more } = offersOf(page);
+    const kids = first.map(offerRow);
+    if (!first.length) kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
+    if (more.length === 1) kids.push(offerRow(more[0]));
+    else if (more.length) {
+      kids.push(rowBtn('sfold', [h('span', { class: 'srow-l' }, h('b', null, t('store.moreOffers', { n: more.length }))), h('span', { class: 'srow-r' }, chev(moreOpen))], () => { moreOpen = !moreOpen; build(f); }));
+      if (moreOpen) {
+        kids.push(...more.map(offerRow));
+        if (page.plati.hiddenCount > 0) kids.push(info(t('store.hiddenOffers', { n: page.plati.hiddenCount }), 'sdim'));
+      }
+    }
+    if (page.inWishlist && page.steam) kids.push(targetRow());
+    const past = pastText();
+    if (past) kids.push(info(past, 'sdim'));
+    if (first.concat(moreOpen ? more : []).some((o) => o.price.approx)) kids.push(info(t('store.rates', { date: page.ratesDate || '' }), 'sdim'));
+    return section(t('store.prices'), ...kids);
+  }
 
   // Opens the menu of ready-made target prices.
   function targetRow() {
@@ -152,53 +142,6 @@ export function mountStorePage(root) {
     if (s) right.scrollTo({ top: s.offsetTop - 40 * unitPx(), behavior: document.documentElement.classList.contains('reduce-motion') ? 'auto' : 'smooth' });
   }
 
-  // Owned game: plain text only.
-  function refBlock() {
-    const kids = [];
-    if (page.steam) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('b', null, t('store.steamPrice', { region: (page.settings && page.settings.region) || 'RU' }))), h('span', { class: 'srow-r' }, priceLine(honest(page.steam).price))));
-    if (page.low) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('span', null, lowText()))));
-    if (!kids.length) kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
-    return section(t('store.sec.reference'), ...kids);
-  }
-
-  function platiBlock() {
-    if (page.plati === null) return null;   // the source is off
-    const pl = page.plati || { offers: [], hiddenCount: 0, note: 'noData' };
-    if (pl.note === 'off') return null;
-    const kids = [];
-    // the best offer is shown above, not repeated here
-    const best = page.best;
-    const rest = pl.note === 'ok' ? pl.offers.filter((o) => !(best && best.provider === 'plati' && o.url === best.url)) : [];
-    if (rest.length) rest.forEach((o) => kids.push(offerRow(o, { plati: true })));
-    else if (pl.note === 'ok' && pl.offers.length) { /* only the best offer: nothing more to list */ }
-    else kids.push(info(pl.note === 'ok' ? t('store.platiNone') : t('store.platiNoData'), 'sdim'));
-    if (pl.hiddenCount > 0) kids.push(info(t('store.hiddenOffers', { n: pl.hiddenCount }), 'sdim small'));
-    return kids.length ? section(t('store.platiTitle'), ...kids) : null;
-  }
-
-  // Official stores that have an offer; nothing when none does.
-  function officialBlock() {
-    const list = (page.official || []).filter((x) => x.offer);
-    if (!list.length) return null;
-    return section(t('store.official'), ...list.map((x) => offerRow(x.offer)));
-  }
-
-  function regionsBlock() {
-    const regs = page.regions || [];
-    if (!regs.length) return null;
-    const region = (page.settings && page.settings.region) || 'RU';
-    const kids = [rowBtn('sreg-toggle', [h('span', { class: 'srow-l' }, h('b', null, t('store.regions', { region }))),
-      h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' + (regOpen ? ' open' : '') }, ico('chevron')))], () => { regOpen = !regOpen; build(f); })];
-    if (regOpen) regs.forEach((r) => kids.push(h('div', { class: 'srow static sreg' + (r.price.stale ? ' stale' : '') },
-      h('span', { class: 'srow-l' }, h('b', null, regionName(r.region))),
-      h('span', { class: 'srow-r' }, h('span', null, moneyText(r.price.money)), r.price.rub != null && r.price.money.currency !== 'RUB' ? h('span', { class: 'sdim' }, '≈ ' + moneyText({ minor: r.price.rub, currency: 'RUB' })) : null))));
-    return section(null, ...kids);
-  }
-
-  const regionName = (code) => { try { return new Intl.DisplayNames([lang()], { type: 'region' }).of(code) + ' (' + code + ')'; } catch { return code; } };
-
-  const anyApprox = () => [page.best, page.steam, ...((page.plati && page.plati.offers) || []), ...(page.official || []).map((x) => x.offer)].some((o) => o && o.price && o.price.approx);
-
   function build(keepRow = 0) {
     rows = [];
     const kids = [];
@@ -208,62 +151,30 @@ export function mountStorePage(root) {
       blocks.replaceChildren(e.el);
       return;
     }
-    const owned = page.ownership && page.ownership.owned;
-    // Steam prices switched off in settings: no Steam block
-    const steamOn = !(page.settings && page.settings.active && page.settings.active.steam === false);
-    if (owned) {
-      kids.push(ownedBlock());
-      if (steamOn) kids.push(refBlock());
-      const hwb = hwBlock();
-      if (hwb) kids.push(hwb);
-    }
-    if (!owned && gift) {   // nothing to buy while it costs nothing
-      const hwb = hwBlock();
-      if (hwb) kids.push(hwb);
-    } else if (!owned) {
-      kids.push(bestBlock());
-      if (steamOn) kids.push(steamBlock());
-      const pb = platiBlock();
-      if (pb) kids.push(pb);
-      const off = officialBlock();
-      if (off) kids.push(off);
-      const hwb = hwBlock();
-      if (hwb) kids.push(hwb);
-      const reg = regionsBlock();
-      if (reg) kids.push(reg);
-      if (anyApprox()) kids.push(info(t('store.rates', { date: page.ratesDate || '' }), 'sdim small'));
-    }
+    if (!isOwned() && !gift) kids.push(pricesBlock());   // nothing to buy when it is yours or costs nothing
+    const hwb = hwBlock();
+    if (hwb) kids.push(hwb);
     blocks.replaceChildren(...kids);
     f = Math.max(-1, Math.min(rows.length - 1, keepRow));
     paintFocus(false);
   }
 
-  // Facts from page.info: genres, score, date, languages, Deck, controller.
-  const DECK_KEY = ['sp.deck.0', 'sp.deck.1', 'sp.deck.2', 'sp.deck.3'];
+  // Three lines from page.info: when it came out, how it is liked, Russian. The rest is on the second screen.
   function paintInfo() {
     const i = page && page.info;
-    facts.replaceChildren(); chips.replaceChildren();
-    facts.hidden = chips.hidden = !i;
-    desc.classList.toggle('short', !!i);
+    facts.replaceChildren();
+    facts.hidden = !i;
     if (!i) return;
-    const line = (...bits) => {
-      return bits.filter(Boolean).map((x) => h('p', { class: 'spfact' }, String(x)));
-    };
     // always show a release line: the date, the studio's own wording ("Q4 2026"), or "not announced"
     const words = releaseWords(i), future = !!words;
     const date = i.releaseAt && !i.comingSoon && !future ? t('sp.released', { date: dateYearText(i.releaseAt) })
       : i.releaseAt && !future ? (i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.soon'))
       : words ? t('sp.soonOn', { date: words })
       : i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.noDate');
-    const nf = new Intl.NumberFormat(locale());
-    const score = i.score != null ? t('sp.score', { label: i.scoreLabel || t('det.reviews'), p: i.score, n: nf.format(i.scoreCount) }) : i.comingSoon ? null : t('sp.noScore');
+    const score = i.score != null ? t('sp.liked', { label: i.scoreLabel || t('det.reviews'), p: i.score }) : i.comingSoon ? null : t('sp.noScore');
     const ru = i.ru.interface || i.ru.voice || i.ru.subtitles
       ? t('sp.ru') + ': ' + [i.ru.interface && t('sp.ruI'), i.ru.voice && t('sp.ruV'), i.ru.subtitles && t('sp.ruS')].filter(Boolean).join(', ') : t('sp.ruNone');
-    const deck = i.deck ? t('sp.deck', { s: t(DECK_KEY[i.deck]) }) : null;
-    const pad = i.controller ? t(i.controller === 'full' ? 'sp.pad.full' : 'sp.pad.partial') : null;
-    facts.append(...line(date, score), ...line(ru, deck), ...line(pad, i.languageCount ? t('sp.langs', { n: i.languageCount }) : null));
-    const names = [...i.genres, ...i.tags.filter((x) => !i.genres.includes(x))].slice(0, 6);
-    chips.append(...names.map((n) => chip(n)));
+    facts.append(...[date, score, ru].filter(Boolean).map((x) => h('p', { class: 'spfact' }, x)));
   }
 
   // The second screen is the shared details view.
@@ -298,7 +209,7 @@ export function mountStorePage(root) {
     title.textContent = name;
     headName.textContent = name;
     fillStoreFace(headFace, artOf(), name, { fit: false });
-    desc.textContent = (page && page.description) || '';
+    desc.textContent = (page && !isSteamKey(page.key) && page.description) || '';   // a Steam game tells it on its second screen
     desc.hidden = !desc.textContent;
     fillStoreFace(art, artOf(), name, { fit: true });
     paintMain();
@@ -309,16 +220,19 @@ export function mountStorePage(root) {
   const isOwned = () => !!(page && page.ownership && page.ownership.owned);
   const readGift = () => { gift = page && !isOwned() ? giveawayOf(state.store, page.key) : null; };
 
-  /** The main button: claim what is free now, otherwise the wishlist (Steam games only: the backend keeps no others). */
+  /** The main button: play or install what is yours, claim what is free now, otherwise the wishlist (Steam games only: the backend keeps no others). */
   function paintMain() {
-    main.hidden = !page || isOwned() || (!gift && !isSteamKey(page.key));
-    main.classList.toggle('play', !!gift);
-    main.classList.toggle('more', !gift);
-    if (page) main.textContent = gift ? t(gift.epic ? 'store.claimEpic' : 'store.takeFree') : t(page.inWishlist ? 'store.removeWish' : 'store.addWish');
-    note.hidden = !gift;
-    if (gift) note.textContent = [t('store.free0'), gift.endsAt ? untilText(gift.endsAt) : null].filter(Boolean).join(', ');
+    const own = isOwned(), white = own || !!gift;
+    main.hidden = !page || (!white && !isSteamKey(page.key));
+    main.classList.toggle('play', white);
+    main.classList.toggle('more', !white);
+    if (page) main.textContent = own ? t(page.ownership.installed ? 'play.play' : 'play.install') : gift ? t(gift.epic ? 'store.claimEpic' : 'store.takeFree') : t(page.inWishlist ? 'store.removeWish' : 'store.addWish');
+    note.hidden = !white;
+    note.classList.toggle('quiet', own);
+    if (own) note.textContent = ownedText(page);
+    else if (gift) note.textContent = [t('store.free0'), gift.endsAt ? untilText(gift.endsAt) : null].filter(Boolean).join(', ');
   }
-  const runMain = () => (gift ? openExternal(gift.url) : doWish());
+  const runMain = () => (isOwned() ? play(page.ownership.gameId) : gift ? openExternal(gift.url) : doWish());
 
   function focusRow(i, scrollIt = true) {
     if (i < -2 || i >= rows.length) return;
@@ -366,7 +280,7 @@ export function mountStorePage(root) {
     show();
   }
 
-  // The first focus is the main button (claim, wishlist). A wished game starts on its first price: a second press may not take it off the list.
+  // The first focus is the main button. A wished game starts on its first price: a second press may not take it off the list.
   // Re-checked when the hardware block lands, until the user moves.
   let fresh = false;
   function settleFirst() {
@@ -390,7 +304,7 @@ export function mountStorePage(root) {
       || (app ? { cover: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/header.jpg`, hero: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/library_hero.jpg` } : null);
     if (seed) setBackdrop({ key, hero: seed.hero || seed.cover, image: seed.cover || seed.hero });
     const my = ++token;
-    page = null; gift = null; hw = null; hwOpen = false; loadingFailed = false; regOpen = false; lastRight = 0;
+    page = null; gift = null; hw = null; hwOpen = false; loadingFailed = false; moreOpen = false; lastRight = 0;
     peek.style.display = 'none';
     closeDetails();
     paintHeader(); paintInfo(); build(0);
@@ -424,7 +338,7 @@ export function mountStorePage(root) {
   });
 
   onNetworkBack(() => { if (state.screen === 'storepage' && loadingFailed) load(); });
-  // bought meanwhile: the page stays as it is, only its first row becomes Install
+  // bought meanwhile: the page stays, its main button becomes Install
   onBought(async () => {
     const my = token, was = page;
     if (state.screen !== 'storepage' || !was || (was.ownership && was.ownership.owned)) return;

@@ -113,9 +113,13 @@ export function openStorePage(key, title = null, item = null, at = null) {
   set({ ...(at ? { pageOver: { overlay: state.overlay, at } } : {}), overlay: null, storePageKey: key, storePageTitle: title, storePageArt: art, storeFrom: from === 'page' ? 'home' : from, screen: 'storepage' });
 }
 
+let lastOpened = '', openedAt = 0;
 export async function openExternal(url) {
-  if (!url) return;
-  try { await api.shopOpenExternal(url); (await watchBought()).opened(url); } catch (e) { console.error(e); toast(t('store.openFail')); }
+  // a browser takes its time: say so at once, and take a second press for the same one
+  if (!url || (url === lastOpened && performance.now() - openedAt < 2000)) return;
+  lastOpened = url; openedAt = performance.now();
+  try { toast(t('help.opening', { host: new URL(url).hostname.replace(/^www\./, '') })); } catch { /* the backend says what is wrong with it */ }
+  try { await api.shopOpenExternal(url); (await watchBought()).opened(url); } catch (e) { console.error(e); lastOpened = ''; toast(t('store.openFail')); }
 }
 
 /** Add to or remove from the wishlist. Returns the new on/off state. Removing can be undone: the game comes back with its `target` (Money),
