@@ -8,7 +8,7 @@ import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 import { state, subscribe, gameById } from '../state.js';
-import { createViewer } from '../parts/viewer.js';
+import { lazyModule } from '../lazy.js';
 import { openMedia, mediaCard } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
@@ -39,6 +39,8 @@ function once(kind, id, fn) {
   return p;
 }
 
+const loadViewer = lazyModule(() => import('../parts/viewer.js'));
+
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
   const secs = ['fix', 'price', 'about', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
@@ -47,8 +49,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
   extraNote.hidden = true;
   const content = h('div', { class: 'pcontent' }, note, ...secs.map((s) => s.el), extraNote);
   const scroller = h('div', { class: 'pscroll' }, content);
-  const viewer = createViewer();
-  const el = h('div', { class: 'pdet' }, scroller, viewer.el);
+  const el = h('div', { class: 'pdet' }, scroller);
+  let viewer = null;   // the trailer and picture viewer, made when something is opened in it
+  const view = (what, items, i, my = token) => loadViewer().then((m) => {
+    if (!active || my !== token) return;   // left meanwhile
+    if (!viewer) { viewer = m.createViewer(); el.append(viewer.el); }
+    viewer.open(what, items, i);
+  }).catch((e) => console.error(e));
   // a manual scroll cancels the pending snap-back timers and the cached row targets
   const manual = () => { clearTimeout(scroller._fix); scroller.querySelectorAll('.prow').forEach((r) => { clearTimeout(r._fix); r._to = null; }); };
   scroller.addEventListener('wheel', manual, { passive: true });
@@ -156,7 +163,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const row = prow();
     d.movies.forEach((m, i) => {
       const b = card('ptrailer', thumb(m.thumbnail), h('span', { class: 'pplay' }, ico('play')), m.name ? h('span', { class: 'pcap' }, m.name) : null);
-      row.append(register(s, b, () => viewer.open('video', d.movies, i)));
+      row.append(register(s, b, () => view('video', d.movies, i)));
     });
     s.el.append(heading(t('det.trailers')), row);
   }
@@ -170,7 +177,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     d.screenshots.forEach((sh, i) => {
       const b = card('pshot', thumb(sh.thumb));
       b.setAttribute('aria-label', t('det.shotN', { i: i + 1, n: d.screenshots.length }));   // a picture says nothing to a screen reader
-      row.append(register(s, b, () => viewer.open('image', d.screenshots, i)));
+      row.append(register(s, b, () => view('image', d.screenshots, i)));
     });
     s.el.append(heading(t('det.screens')), row);
   }
@@ -416,7 +423,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   }
   function reset() {
     active = false;
-    viewer.close();
+    viewer?.close();
     clearFocus();
     // the next visit starts as the first one did
     if (fold) fold();
@@ -434,7 +441,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     return best;
   }
   function command(cmd) {
-    if (viewer.isOpen()) return viewer.command(cmd);
+    if (viewer?.isOpen()) return viewer.command(cmd);
     const rs = rows();
     const at = pos ? rs.findIndex((r) => r.key === pos.key) : -1;
     switch (cmd) {

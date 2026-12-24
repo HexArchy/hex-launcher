@@ -16,7 +16,7 @@ const START_DELAY = 3500;   // the first screen gets the CPU and the network fir
 const LOCAL_DELAY = 1500;
 const LIMITS = { deals: 24, free: 10, wish: 16, front: 8, home: 14, heroes: 3 };
 
-const idle = (fn, timeout = 1500) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, 60));
+export const idle = (fn, timeout = 1500) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, 60));
 const first = (item, n = 1) => storeArtUrls(itemArt(item)).slice(0, n);
 const ok = () => !isQuiet() && !document.hidden;
 
