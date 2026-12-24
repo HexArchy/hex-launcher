@@ -4,11 +4,14 @@
 //! In the folder (`syncfolder`): one file `<device id>.json` per PC. A PC writes only its own file and reads all of them, so two PCs
 //! never write the same file, and a "conflicted copy" a cloud drive makes is just one more old file to merge. A file that is
 //! half copied, damaged, locked or not downloaded yet is left out and read at a later run. No file of another PC is ever changed or
-//! deleted. The files hold no paths, so Windows, macOS and Linux share one folder.
+//! deleted, but for the open and outdated ones when the folder gets a password (`synclock`). The files hold no paths, so Windows, macOS
+//! and Linux share one folder.
 
 use crate::backup::{self, Data};
 use crate::state::AppState;
 use crate::syncfolder::{self, within, SharedPicture};
+use crate::synckey::{Key, Kind};
+use crate::synclock::{self, Guard, Keys, Place};
 use crate::syncrest;
 use hex_platform::drives::{key_within, path_key};
 use hex_platform::{CloudFolder, CloudFolders, CloudKind};
@@ -33,6 +36,8 @@ const REPLICA: &str = "library-sync.json";
 /// Seconds the shared folder has to answer.
 const READ_WAIT: u64 = 30;
 const WRITE_WAIT: u64 = 15;
+/// After the password was set or changed every backup in the folder is written again.
+const CLEAN_WAIT: u64 = 300;
 const DAY: i64 = 86_400;
 /// All files of one run together; a library with everything in it has a few MB. What is over counts as not readable now.
 const MAX_READ: usize = 4 * sealed::MAX_BYTES as usize;
@@ -55,12 +60,19 @@ pub struct Config {
     weekly_at: i64,
     /// The file of this PC also says which games are installed on it.
     tell: bool,
+    /// The password of the folder.
+    guard: Guard,
 }
 
-/// The shared folder, when the user wants backups in it.
-pub fn backup_folder(root: &Path) -> Option<PathBuf> {
+/// The backups in the shared folder, when the user wants them there. What comes back asks the folder, so it belongs into [`within`]; it
+/// fails while the folder has a password this PC does not know.
+pub(crate) fn backup_place(root: &Path) -> Option<impl Fn() -> std::io::Result<Place> + Send + 'static> {
     let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v)?;
-    c.folder.filter(|_| c.backups)
+    let (folder, guard) = (c.folder.filter(|_| c.backups)?, c.guard);
+    Some(move || {
+        let key = synclock::look(&folder, &guard, &synclock::keys(), crate::platform::get().clouds()).1;
+        key.map(|key| Place { folder: folder.clone(), key }).map_err(std::io::Error::other)
+    })
 }
 
 fn load_config(root: &Path) -> Config {
@@ -172,8 +184,14 @@ fn parse(path: &Path, bytes: &[u8]) -> Result<Found, BadFile> {
 struct Folder {
     /// Where the own file belongs.
     dir: PathBuf,
+    /// The folder has a password.
+    key: Option<Key>,
     found: Vec<Found>,
     waiting: usize,
+    /// Those of `waiting` that changed today: they may only be half copied.
+    fresh: usize,
+    /// Files without protection in a folder that has it. They are not read.
+    open: usize,
     away: usize,
     newer: usize,
     pictures: Vec<SharedPicture>,
@@ -183,29 +201,54 @@ fn file_name(c: &Config) -> String {
     format!("{}.json", c.device)
 }
 
+/// The name of this PC's file in the folder.
+fn shared_name(mine: &str, key: Option<&Key>) -> String {
+    key.map_or_else(|| mine.to_string(), |k| k.file_name(Kind::Library, mine))
+}
+
+fn is_fresh(p: &Path) -> bool {
+    let at = std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    at.and_then(|t| t.elapsed().ok()).is_none_or(|e| e < Duration::from_secs(DAY as u64))
+}
+
 /// Reads the folder; asks the cloud program for what is not on this disk yet. The error is `noFolder` or `noWrite`.
-fn read_folder(folder: &Path, mine: &str, clouds: &dyn CloudFolders) -> CmdResult<Folder> {
+fn read_folder(folder: &Path, mine: &str, key: Option<Key>, clouds: &dyn CloudFolders) -> CmdResult<Folder> {
     if !folder.is_dir() {
         return Err("noFolder".into());
     }
     let mut out = Folder { dir: syncfolder::sync_dir(folder).map_err(|_| "noWrite")?, ..Default::default() };
-    let files = syncfolder::sync_files(folder, mine, clouds).map_err(|_| "noFolder")?;
+    let files = syncfolder::sync_files(folder, &shared_name(mine, key.as_ref()), key.is_some(), clouds).map_err(|_| "noFolder")?;
     files.away.iter().for_each(|p| clouds.request(p));
+    if key.is_some() {
+        let open = syncfolder::sync_files(folder, "", false, clouds).unwrap_or_default();
+        out.open = open.here.len() + open.away.len();
+    }
     out.away = files.away.len();
     let mut left = MAX_READ;
     for p in files.here {
         let read = sealed::read_limited(&p).and_then(|b| {
             left = left.checked_sub(b.len()).ok_or(BadFile::TooBig)?;
-            parse(&p, &b)
+            let Some(k) = &key else { return parse(&p, &b) };
+            if crate::synckey::key_id(&b).is_some_and(|id| id != k.id) {
+                return Err(BadFile::NotOurs); // an old password, or somebody else's
+            }
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            parse(&p, &k.open(Kind::Library, &name, &b).ok_or(BadFile::Damaged)?.1)
         });
         match read {
             Ok(f) => out.found.push(f),
             Err(BadFile::Newer) => out.newer += 1,
             Err(BadFile::NotOurs) => {}
-            Err(_) => out.waiting += 1,
+            Err(e) => {
+                let fresh = is_fresh(&p);
+                out.fresh += fresh as usize;
+                // sealed files are written whole: one that does not open after a day is spoiled for good, and nothing to wait for
+                out.waiting += (key.is_none() || fresh || matches!(e, BadFile::Unreadable)) as usize;
+            }
         }
     }
-    out.pictures = syncfolder::pictures(folder, clouds);
+    out.pictures = syncfolder::pictures(folder, key.is_some(), clouds);
+    out.key = key;
     Ok(out)
 }
 
@@ -227,6 +270,8 @@ pub struct Report {
     pub waiting: usize,
     pub away: usize,
     pub newer: usize,
+    pub(crate) fresh: usize,
+    pub(crate) open: usize,
     pub(crate) others: Vec<OtherPc>,
     /// Settings and wishlist.
     pub(crate) rest: syncrest::Changed,
@@ -257,7 +302,7 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
     let replica = load_replica(&d.root)?;
     let folder = c.folder.clone().unwrap_or_default();
     let named: Vec<&Doc> = docs.iter().chain(replica.as_ref().map(|r| &r.doc)).collect();
-    let brought = syncrest::bring(d, &folder, &named, std::mem::take(&mut files.pictures), clouds);
+    let brought = syncrest::bring(d, &folder, &named, std::mem::take(&mut files.pictures), files.key.as_ref(), clouds);
     let device = c.device.clone();
     let plan = |st: &mut hex_store::Store| -> CmdResult<(Value, syncrest::Rest, libsync::Outcome, hex_store::syncmore::Pictures)> {
         let pics = syncrest::known(st, &brought);
@@ -309,12 +354,12 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
         (o.replica.doc, changed, c.tell.then(|| installed_here(&st)), rest, pics)
     };
     let own = hex_store::Paths::new(&d.root).user_art();
-    let pictures_left = brought.left + syncrest::send(&folder, &own, &doc, &pics, &brought.list);
+    let pictures_left = brought.left + syncrest::send(&folder, &own, &doc, &pics, &brought.list, files.key.as_ref());
     if files.waiting + files.away + files.newer == 0 {
-        syncrest::tidy(&docs.iter().chain([&doc]).collect::<Vec<_>>(), &brought.list);
+        syncrest::tidy(&docs.iter().chain([&doc]).collect::<Vec<_>>(), &brought.list, files.key.as_ref());
     }
 
-    let name = file_name(c);
+    let name = shared_name(&file_name(c), files.key.as_ref());
     let mine = files.dir.join(&name);
     // a cloud may have changed the case of the name
     let is_mine = |p: &Path| p.parent() == Some(&files.dir) && p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(&name));
@@ -332,7 +377,10 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
         if let Some(i) = &installed {
             o.insert("pc".into(), json!({ "v": PC_PART, "installed": i }));
         }
-        let bytes = sealed::seal(o).map_err(|e| fail(&e))?;
+        let mut bytes = sealed::seal(o).map_err(|e| fail(&e))?;
+        if let Some(k) = &files.key {
+            bytes = k.seal(Kind::Library, &file_name(c), &bytes).ok_or("failed")?;
+        }
         within(WRITE_WAIT, move || sealed::write_atomic(&mine, &bytes)).and_then(Result::ok).ok_or("noWrite")?;
     }
 
@@ -355,7 +403,7 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
     devices.iter_mut().for_each(|x| x.at = x.at.min(now_ms / 1000));
     devices.sort_by_key(|x| (!x.here, -x.at));
     let others = others.into_values().map(|(_, o)| o).collect();
-    Ok(Report { changed, devices, waiting: files.waiting, away: files.away, newer: files.newer, others, rest, pictures_left })
+    Ok(Report { changed, devices, waiting: files.waiting, away: files.away, newer: files.newer, fresh: files.fresh, open: files.open, others, rest, pictures_left })
 }
 
 /// Whether the user would see a difference (the run counter alone is none).
@@ -390,6 +438,16 @@ pub struct Status {
     pub away: usize,
     /// Files of a newer Hex.
     pub newer: usize,
+    /// The folder has a password.
+    pub protected: bool,
+    /// This system could not keep it: it is asked for after each start.
+    pub ask_again: bool,
+    /// Files without protection in a folder that has it. They are not read.
+    pub open: usize,
+    #[serde(skip)]
+    fresh: usize,
+    #[serde(skip)]
+    pictures_left: usize,
     /// Folders on this PC that are synced already (OneDrive, Dropbox...), offered so that no dialog is needed. The first is the best.
     pub suggestions: Vec<Offer>,
     /// The cloud of this system when it is not turned on: the easiest way to get a folder.
@@ -450,7 +508,10 @@ pub(crate) fn other_library(root: &Path, clouds: &'static dyn CloudFolders) -> O
     offers(clouds).into_iter().filter(|o| o.in_use).find_map(|o| {
         let (dir, me, mine) = (o.folder.path.clone(), me.clone(), mine.clone());
         let (mut found, away) = within(5, move || {
-            let files = syncfolder::sync_files(&dir, &mine, clouds).unwrap_or_default();
+            if synclock::is_locked(&dir, clouds) {
+                return (Vec::new(), true); // the names of the PCs are behind the password
+            }
+            let files = syncfolder::sync_files(&dir, &mine, false, clouds).unwrap_or_default();
             let found = files.here.iter().filter_map(|p| parse(p, &sealed::read_limited(p).ok()?).ok()).filter(|f| f.device != me);
             (found.map(|f| (f.at, f.label)).collect::<Vec<_>>(), !files.away.is_empty())
         })?;
@@ -471,6 +532,7 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
     let mut s = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
     s.enabled = c.enabled;
     (s.folder, s.backups) = (c.folder, c.backups);
+    (s.protected, s.ask_again) = (c.guard.id.is_some(), synclock::keys().only_now(&c.guard));
     s.running = RUNNING.load(Ordering::SeqCst);
     let clouds = crate::platform::get().clouds();
     s.suggestions = offers(clouds);
@@ -502,10 +564,11 @@ fn takes_part(child: bool, c: &Config) -> bool {
     c.enabled && !child
 }
 
+/// Keeps a second run out, also while the folder is read.
+static ONE: Mutex<()> = Mutex::new(());
+
 /// A run with everything around it. Waits for a restore or another run to end.
 fn run(app: &AppHandle) -> CmdResult<()> {
-    // also keeps a second run out while the folder is read
-    static ONE: Mutex<()> = Mutex::new(());
     let _run = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let d = Data::of(app)?;
     let c = {
@@ -542,10 +605,16 @@ fn run(app: &AppHandle) -> CmdResult<()> {
             weekly_backup(&d);
             *OTHERS.lock().unwrap_or_else(|e| e.into_inner()) = r.others;
             live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.away, s.newer) = (now_unix(), None, r.devices, r.waiting, r.away, r.newer));
+            live(|s| (s.fresh, s.open, s.pictures_left) = (r.fresh, r.open, r.pictures_left));
             Ok(())
         }
         Err(e) => {
             live(|s| s.error = Some(e.clone()));
+            // said once per start, for somebody who never opens this page
+            static SAID: AtomicBool = AtomicBool::new(false);
+            if [synclock::ASK, synclock::CHANGED, synclock::GONE].contains(&e.as_str()) && !SAID.swap(true, Ordering::SeqCst) {
+                let _ = app.emit("sync-password", ());
+            }
             Err(e)
         }
     };
@@ -555,15 +624,38 @@ fn run(app: &AppHandle) -> CmdResult<()> {
 
 /// The folder is read before anything else has to wait for it: a restore is not held up by a drive that does not answer.
 fn run_with(d: &Data, c: &Config) -> CmdResult<Report> {
-    let (folder, mine) = (c.folder.clone().ok_or("noFolder")?, file_name(c));
-    let read = move || read_folder(&folder, &mine, crate::platform::get().clouds());
-    let files = within(READ_WAIT, read).unwrap_or_else(|| Err("noFolder".into()))?;
+    let (folder, mine, guard) = (c.folder.clone().ok_or("noFolder")?, file_name(c), c.guard.clone());
+    let read = move || look_and_read(&folder, &mine, &guard, &synclock::keys(), crate::platform::get().clouds());
+    let (guard, files) = within(READ_WAIT, read).ok_or("noFolder")?;
     let _one = backup::exclusive();
     let mut now = load_config(&d.root);
-    if !now.enabled || now.folder != c.folder || now.device != c.device {
+    if !now.enabled || now.folder != c.folder || now.device != c.device || now.guard != c.guard {
         return Err("failed".into()); // switched meanwhile; the next run knows the new state
     }
-    run_once(d, &mut now, files, now_unix() * 1000, crate::platform::get().clouds(), &|| backup::safety_backup(d).map(drop))
+    if now.guard != guard {
+        now.guard = guard;
+        save_config(&d.root, &now)?;
+    }
+    let files = files?;
+    let key = files.key.clone();
+    let r = run_once(d, &mut now, files, now_unix() * 1000, crate::platform::get().clouds(), &|| backup::safety_backup(d).map(drop))?;
+    let (folder, g, device, done) = (now.folder.clone().unwrap_or_default(), now.guard.clone(), now.device.clone(), r.pictures_left == 0);
+    let clean = move || synclock::clean(&folder, &g, key.as_ref(), &device, done, &synclock::keys(), crate::platform::get().clouds());
+    if let Some((g, old_keys)) = within(CLEAN_WAIT, clean).flatten() {
+        now.guard = g;
+        save_config(&d.root, &now)?;
+        old_keys.iter().for_each(|id| synclock::keys().forget(id));
+    }
+    Ok(r)
+}
+
+/// What the password of the folder allows, and the folder if it does. The guard has to be saved either way.
+fn look_and_read(folder: &Path, mine: &str, guard: &Guard, keys: &Keys, clouds: &dyn CloudFolders) -> (Guard, CmdResult<Folder>) {
+    if !folder.is_dir() {
+        return (guard.clone(), Err("noFolder".into()));
+    }
+    let (g, key) = synclock::look(folder, guard, keys, clouds);
+    (g, key.map_err(String::from).and_then(|k| read_folder(folder, mine, k, clouds)))
 }
 
 /// Once a week, when the user wants backups in the folder. A failure is tried again a day later.
@@ -571,7 +663,8 @@ fn weekly_backup(d: &Data) {
     let mut c = load_config(&d.root);
     let now = now_unix();
     let Some(folder) = c.folder.clone().filter(|_| c.backups && (c.weekly_at + 7 * DAY <= now || c.weekly_at > now + DAY)) else { return };
-    let done = backup::weekly(d, &folder, &c.device);
+    let key = synclock::look(&folder, &c.guard, &synclock::keys(), crate::platform::get().clouds()).1;
+    let done = key.map_err(String::from).and_then(|key| backup::weekly(d, Place { folder, key }, &c.device));
     if let Err(e) = &done {
         crate::diag::step(&format!("weekly backup: {e}"));
     }
@@ -731,6 +824,9 @@ fn turn_on(app: &AppHandle, folder: PathBuf) -> CmdResult<()> {
         let _one = backup::exclusive();
         backup::safety_backup(&Data::of(app)?).map_err(|_| "safety")?;
         let mut c = load_config(&root);
+        if c.folder.as_ref() != Some(&folder) {
+            c.guard = Guard::default(); // the password belongs to the folder
+        }
         (c.enabled, c.folder, c.safety_at) = (true, Some(folder), now_unix());
         save_config(&root, &c).map_err(|_| "failed")?;
         live(|s| *s = Status::default());
@@ -778,6 +874,69 @@ pub async fn sync_backups(app: AppHandle, on: bool) -> CmdResult<Status> {
     .await
 }
 
+/// Sets or changes the password of the folder. Where the old one is lost, the folder starts anew from what is on this PC.
+#[tauri::command]
+pub async fn sync_protect(app: AppHandle, password: String) -> CmdResult<Status> {
+    blocking(move || {
+        // everything of the other PCs is taken in first: their open files go
+        let mut anew = false;
+        for _ in 0..30 {
+            match run(&app) {
+                Err(e) if [synclock::ASK, synclock::CHANGED].contains(&e.as_str()) => anew = true,
+                r => r?,
+            }
+            if anew || !MORE.load(Ordering::SeqCst) {
+                break;
+            }
+        }
+        let l = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+        if !anew && l.away + l.newer + l.fresh + l.pictures_left > 0 {
+            return Err("notYet".into());
+        }
+        change_guard(&app, move |folder, g, keys, clouds| synclock::protect(folder, g, &password, anew, keys, clouds))
+    })
+    .await
+}
+
+/// The password of a folder that another PC has protected.
+#[tauri::command]
+pub async fn sync_unlock(app: AppHandle, password: String) -> CmdResult<Status> {
+    blocking(move || change_guard(&app, move |folder, g, keys, clouds| synclock::unlock(folder, g, &password, keys, clouds))).await
+}
+
+/// Takes the password off, or goes on without it where another PC did.
+#[tauri::command]
+pub async fn sync_unprotect(app: AppHandle) -> CmdResult<Status> {
+    blocking(move || {
+        let state = run(&app).err();
+        if state.as_deref().is_some_and(|e| e != synclock::GONE) {
+            return Err(state.unwrap_or_default());
+        }
+        change_guard(&app, move |folder, g, keys, clouds| synclock::unprotect(folder, g, state.as_deref(), keys, clouds))
+    })
+    .await
+}
+
+/// Asks the folder and the password for the new state, keeps it, and runs. The state is saved before anything is written there.
+fn change_guard(app: &AppHandle, f: impl FnOnce(&Path, &Guard, &Keys, &dyn CloudFolders) -> Result<Guard, &'static str> + Send + 'static) -> CmdResult<Status> {
+    let root = root_of(app)?;
+    {
+        let _run = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let c = load_config(&root);
+        let (folder, g) = (c.folder.clone().filter(|_| c.enabled).ok_or("noFolder")?, c.guard.clone());
+        let g = within(CLEAN_WAIT, move || f(&folder, &g, &synclock::keys(), crate::platform::get().clouds())).unwrap_or(Err("noFolder"))?;
+        let _one = backup::exclusive();
+        let mut now = load_config(&root);
+        if now.folder != c.folder || now.guard != c.guard {
+            return Err("failed".into());
+        }
+        now.guard = g;
+        save_config(&root, &now).map_err(|_| "failed")?;
+    }
+    let _ = run(app);
+    status(app)
+}
+
 /// Also say which games are installed on this PC, so another one can offer to play them from here. Off takes the list out of the file.
 #[tauri::command]
 pub async fn stream_tell(app: AppHandle, on: bool) -> CmdResult<()> {
@@ -805,6 +964,10 @@ pub async fn sync_now(app: AppHandle) -> CmdResult<Status> {
 
 #[cfg(test)]
 mod tests {
+    mod locked {
+        include!("synclock_tests.rs");
+    }
+
     use super::*;
 
     #[test]
@@ -859,6 +1022,8 @@ mod tests {
         shop: hex_shop::ShopService,
         display: crate::display::Prefs,
         launch: crate::launchopts::Prefs,
+        secrets: Box<dyn hex_platform::SecretStore>,
+        memory: Mutex<BTreeMap<String, (Key, bool)>>,
         c: Config,
     }
     impl Pc {
@@ -872,6 +1037,8 @@ mod tests {
                 shop: hex_shop::ShopService::open(&Paths::new(&root)),
                 display: crate::display::Prefs::open(&root),
                 launch: crate::launchopts::Prefs::open(&root),
+                secrets: Box::new(hex_platform::secret::MemoryStore::default()),
+                memory: Default::default(),
                 root,
                 c,
             }
@@ -888,11 +1055,25 @@ mod tests {
         fn sync(&mut self, now: i64) -> CmdResult<Report> {
             let d =
                 Data { root: self.root.clone(), store: &self.store, shop: &self.shop, display: &self.display, launch: &self.launch, room: Default::default() };
-            let files = self.read()?;
-            run_once(&d, &mut self.c, files, now, &FixedClouds::default(), &|| Ok(()))
+            let (g, files) = look_and_read(self.c.folder.as_ref().unwrap(), &file_name(&self.c), &self.c.guard, &self.keys(), &FixedClouds::default());
+            self.c.guard = g;
+            save_config(&self.root, &self.c)?;
+            let files = files?;
+            let key = files.key.clone();
+            let r = run_once(&d, &mut self.c, files, now, &FixedClouds::default(), &|| Ok(()))?;
+            let folder = self.c.folder.clone().unwrap();
+            if let Some((g, old_keys)) = synclock::clean(&folder, &self.c.guard, key.as_ref(), &self.c.device, r.pictures_left == 0, &self.keys(), &FixedClouds::default()) {
+                self.c.guard = g;
+                old_keys.iter().for_each(|id| self.keys().forget(id));
+            }
+            save_config(&self.root, &self.c)?;
+            Ok(r)
         }
         fn read(&self) -> CmdResult<Folder> {
-            read_folder(self.c.folder.as_ref().unwrap(), &file_name(&self.c), &FixedClouds::default())
+            read_folder(self.c.folder.as_ref().unwrap(), &file_name(&self.c), None, &FixedClouds::default())
+        }
+        fn keys(&self) -> Keys<'_> {
+            Keys { store: &*self.secrets, memory: &self.memory }
         }
         fn file(&self) -> PathBuf {
             self.c.folder.clone().unwrap().join("Hex Launcher").join("Sync").join(file_name(&self.c))
