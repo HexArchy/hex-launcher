@@ -529,10 +529,12 @@ export async function verifyGame(id) {
 }
 
 /** `setup`: the game's own uninstaller does it. */
+/** Who removes the game: see parts/uninstallask.js. */
+export const uninstallWay = (g, setup = false) => (isHexItch(g) ? 'hex' : setup ? 'setup' : g.source === 'xbox' ? 'windows' : ASKS_ITSELF.includes(g.source) ? 'client' : 'page');
 export async function uninstallGame(id, anchor, setup = false) {
   const g = gameById(id);
   if (!g) return;
-  const how = isHexItch(g) ? 'hex' : setup ? 'setup' : g.source === 'xbox' ? 'windows' : ASKS_ITSELF.includes(g.source) ? 'client' : 'page';
+  const how = uninstallWay(g, setup);
   try { (await import('./parts/uninstallask.js')).askUninstall(id, { anchor, how, run: () => doUninstall(g, setup) }); } catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 
