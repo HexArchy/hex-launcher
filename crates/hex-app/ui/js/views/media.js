@@ -1,11 +1,12 @@
 // The gallery (overlay): the user's own screenshots and clips from all games, newest first, by month, or one album for each game.
-// Reached from Settings, and from "My screenshots" of a game (then only that game's files). One file: js/media.js.
+// Reached from the menu, and from "My screenshots" of a game (then only that game's files). With `pick` it only chooses the
+// background of a game (views/artedit.js). One file: js/media.js.
 import { h, ico } from '../dom.js';
 import { api, onMediaChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { toast } from '../parts/toast.js';
 import { t, locale, cap } from '../i18n.js';
-import { setMediaHints, loadMedia, mediaMenu, onMediaGone, pieceOf, canShow, madeText, gameTitle } from '../media.js';
+import { setMediaHints, loadMedia, mediaMenu, onMediaGone, pieceOf, canShow, usable, useBackdrop, madeText, gameTitle } from '../media.js';
 import { createMediaGrid } from '../parts/mediagrid.js';
 import { createMediaViewer } from '../parts/mediaviewer.js';
 import { openMenu } from '../parts/menu.js';
@@ -35,6 +36,7 @@ export function mountMedia(root) {
   let album = null;   // the open album: { id ('' = of no known game), title }
   let stale = false;     // the viewer changed something the tiles behind it show
   let direct = null, viewerOnly = false;   // direct: the file to open at once; closing that viewer closes the whole overlay
+  let pick = false, busy = false;   // pick: only to choose the background of `only`; busy: it is being set
   let onTop = false;     // the grouping button has the focus, not the tiles
   const grid = createMediaGrid({ scroll, space, caption: (it) => [only || album ? '' : gameTitle(it), madeText(it)].filter(Boolean) });
 
@@ -42,7 +44,7 @@ export function mountMedia(root) {
   const albums = () => group === 'game' && !only && !album;
   const mine = () => {
     if (!data) return [];
-    if (only) return data.items.filter((i) => i.game === only);
+    if (only) return data.items.filter((i) => i.game === only && (!pick || usable(i)));
     if (album) return data.items.filter((i) => owner(i) === album.id);
     return group === 'fav' ? data.items.filter((i) => i.fav) : data.items;
   };
@@ -87,7 +89,7 @@ export function mountMedia(root) {
   function groups() {
     if (albums()) return [{ title: '', items: albumTiles() }];
     const list = mine();
-    if (list.length && list.length <= FEW && (only || album || group === 'fav')) return [{ title: '', items: list }];
+    if (list.length && (pick || (list.length <= FEW && (only || album || group === 'fav')))) return [{ title: '', items: list }];
     const by = new Map();
     const month = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' });
     for (const it of list) {
@@ -105,8 +107,8 @@ export function mountMedia(root) {
 
   function paintHead() {
     const g = only && gameById(only), n = mine().length;
-    title.textContent = album ? album.title : g ? g.title : t('md.title');
-    sub.textContent = [n ? t('md.count', { n: n.toLocaleString(locale()) }) : '', data && data.truncated ? t('md.truncated') : '', data && data.scanning && n ? t('md.scanning') : ''].filter(Boolean).join('  ·  ');
+    title.textContent = pick ? t('md.pick') : album ? album.title : g ? g.title : t('md.title');
+    sub.textContent = pick ? (g ? g.title : '') : [n ? t('md.count', { n: n.toLocaleString(locale()) }) : '', data && data.truncated ? t('md.truncated') : '', data && data.scanning && n ? t('md.scanning') : ''].filter(Boolean).join('  ·  ');
     bGroup.hidden = !!only || !!album || !n;
     if (bGroup.hidden) onTop = false;
     bGroup.replaceChildren(t(NAMES[group]), ico('chevron', 'down'));
@@ -115,7 +117,7 @@ export function mountMedia(root) {
   }
   function paintHints() {
     if (viewer.isOpen()) setMediaHints(viewer.hints());
-    else if (grid.items.length && !onTop) setMediaHints(albums() ? [['accept', 'hint.open'], ['back', 'hint.back']] : [['accept', 'hint.open'], ['menu', 'hint.actions'], ...(grid.sections() > 1 ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']]);
+    else if (grid.items.length && !onTop && !pick) setMediaHints(albums() ? [['accept', 'hint.open'], ['back', 'hint.back']] : [['accept', 'hint.open'], ['menu', 'hint.actions'], ...(grid.sections() > 1 ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']]);
     else setMediaHints([['accept', 'hint.select'], ['back', 'hint.back']]);
   }
 
@@ -124,6 +126,7 @@ export function mountMedia(root) {
     const say = (title, hint, label, run) => empty.show({ title, hint, acts: [{ label, run }] });
     if (failed) say(t('md.fail'), '', t('cat.retry'), () => load(true));
     else if (!data || (data.scanning && !data.items.length)) empty.show({ title: t('md.first'), wait: true });
+    else if (pick) say(t('md.emptyGame'), '', t('hint.back'), leave);
     else if (only) say(t('md.emptyGame'), t('md.emptyHint'), t('md.all'), () => { only = null; data = null; load(); });
     else say(t('md.empty'), t('md.emptyHint'), t('md.rescan'), () => load(true));
   }
@@ -165,9 +168,17 @@ export function mountMedia(root) {
   }
   function openItem(i) {
     const it = grid.items[i];
+    if (pick) { choose(it); return; }
     if (!it.album) { openViewer(grid.items, i); return; }
     album = { id: it.id, title: it.title };
     render();
+  }
+  async function choose(it) {
+    if (busy) return;
+    busy = true;
+    const done = await useBackdrop(it, only);
+    busy = false;
+    if (done && pick && state.overlay === 'media') leave();
   }
   function closeAlbum() {
     const was = 'album:' + album.id;
@@ -199,7 +210,7 @@ export function mountMedia(root) {
   scroll.addEventListener('contextmenu', (e) => { e.preventDefault(); const i = at(e); if (i >= 0) { grid.setFocus(i, false); itemMenu(i, { x: e.clientX, y: e.clientY }); } });
   function itemMenu(i, where) {
     const it = grid.items[i], cell = grid.cell(i);
-    if (it.album || !cell) return;
+    if (pick || it.album || !cell) return;
     mediaMenu(cell, it, { at: where, onfav: () => render(true), trim: (info) => openViewer(grid.items, i, info), still: () => !viewer.isOpen() && grid.items[grid.focus] === it });
   }
 
@@ -213,7 +224,7 @@ export function mountMedia(root) {
       if (on) {
         const o = state.mediaOpen || {};
         state.mediaOpen = null;
-        only = o.game || null; from = o.from || null; direct = o.path || null;
+        only = o.game || null; from = o.from || null; direct = o.path || null; pick = !!(o.pick && only);
         onTop = viewerOnly = stale = false; data = null; album = null; group = saved();
         root.classList.toggle('direct', !!direct);   // only the viewer: no gallery flashes behind it
         load();

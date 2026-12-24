@@ -15,7 +15,8 @@ let hints = [];
 export const mediaHints = () => hints;
 export const setMediaHints = (list) => { hints = list; };
 
-/** Opens the gallery. `game`: only that game's files; `path`: straight in the viewer, whose Back returns to where it was opened. */
+/** Opens the gallery. `game`: only that game's files; `path`: straight in the viewer, whose Back returns to where it was opened;
+ *  `pick`: to choose the background of that game, and nothing else. */
 export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay === 'media' ? null : state.overlay, ...opts }, overlay: 'media' });
 
 /** What a file is, by its name. `rec`: a recording of Steam (a list of pieces, played by parts/dashplay.js); `hdr`: JPEG XR or HEIF, shown as an ordinary copy. */
@@ -44,6 +45,10 @@ export async function loadMedia(rescan = false, game = null) {
 // what this system can do with a file; what it cannot (Linux without wl-copy or xclip) is not offered
 let can = { copy: false, trash: false, hdr: [] };
 export const canShow = (it) => !it.hdr || can.hdr.includes(it.path.split('.').pop().toLowerCase());
+
+/** Can be the background of a game. */
+export const usable = (it) => !it.clip && canShow(it);
+export const useBackdrop = (it, id = it.game) => edit(() => api.mediaSetBackdrop(id, it.path), 'md.bgSet');
 
 const gone = new Set();
 /** `fn(it)`: a file was deleted here. */
@@ -107,7 +112,7 @@ export async function mediaMenu(anchor, it, { at, viewer = false, onfav, trim = 
     if (cut) list.push({ label: t('md.trim'), run: () => trim(cut) });
     if (can.copy && !it.rec) list.push({ label: t('md.copy'), run: () => copy(it) });
     list.push({ label: t('md.reveal'), run: () => reveal(it) });
-    if (!it.clip && canShow(it) && it.game && gameById(it.game)) list.push({ label: t('md.useBg'), run: () => edit(() => api.mediaSetBackdrop(it.game, it.path), 'md.bgSet') });
+    if (usable(it) && it.game && gameById(it.game)) list.push({ label: t('md.useBg'), run: () => useBackdrop(it) });
     if (can.trash && !it.rec) list.push({ label: t('md.delete'), run: () => askDelete(it) });   // Steam looks after its own recordings
   }
   if (list.length) openMenu(anchor, list, { at, align: 'right' });
