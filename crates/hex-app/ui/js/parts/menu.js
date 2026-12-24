@@ -25,9 +25,12 @@ export const calmAfter = (byItself, pressedAt) => calm(byItself || (pressedAt !=
 
 let quiet = calm(false);
 let items = [], idx = 0, open = false, asks = false, onClose = null, lastAt = null;
+let again = null, parent = null, from = null;   // how this menu is opened again; the menu it came out of (Back leads there); the menu whose item runs right now
 const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
+/** A menu that came out of another one: Back goes one step back, to that one. */
+export const isSubMenu = () => open && !!parent;
 /** The menu is a question: nothing may take its place before it is answered. */
 export const isQuestionOpen = () => open && asks && !!onClose;
 
@@ -44,6 +47,8 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   open = true;
   onClose = onclose || null;
   asks = !!(title || onclose);
+  // a question that waits for its answer has it by now: nothing leads back into it
+  again = onclose ? null : (i) => openMenu(anchor && anchor.isConnected === false ? null : anchor, list, { at: anchor && anchor.isConnected === false ? spot : at, title, note, align, full, index: i });
   const el = root();
   el.textContent = '';
   const box = h('div', { class: 'menu-list', role: 'menu', 'aria-label': title ? [title, note].filter(Boolean).join('. ') : null }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null, note ? h('div', { class: 'menu-note' }, note) : null);
@@ -104,7 +109,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   const ax = at ? at.x : ar ? ar.left + ar.width / 2 : x, ay = at ? at.y : ar ? ar.top + ar.height / 2 : y;
   // the box is laid out at 0,0 and moved by its translate, so the origin is in page coordinates, kept inside the menu
   box.style.transformOrigin = `${Math.max(x, Math.min(x + bw, ax))}px ${Math.max(y, Math.min(y + bh, ay))}px`;
-  lastAt = { x, y };
+  const spot = lastAt = { x, y };
   if (index) focus(index);
   requestAnimationFrame(() => box.classList.add('shown'));
 }
@@ -120,7 +125,7 @@ function fadeAway(box) {
 
 export function closeMenu() {
   if (!open) return;
-  open = false;
+  open = false; again = parent = null;
   const box = root().querySelector('.menu-list');
   root().hidden = true;
   if (box && !reducedMotion()) fadeAway(box);
@@ -139,9 +144,16 @@ function focus(i) {
 }
 function activate(i = idx) {
   if (quiet()) return;
-  const it = items[i];
+  const it = items[i], me = again && { again, idx: i, parent };
   closeMenu();
-  it && it.run();
+  from = me;
+  try { it && it.run(); } finally { from = null; }
+}
+function back() {
+  const p = parent;
+  if (!p) { closeMenu(); return; }
+  p.again(p.idx);
+  parent = p.parent;
 }
 
 /** Up and down read a long approved title first, then move between the items. */
@@ -158,16 +170,19 @@ export function menuCommand(cmd) {
   if (cmd === 'up') focus((idx + items.length - 1) % items.length);
   else if (cmd === 'down') focus((idx + 1) % items.length);
   else if (cmd === 'accept') activate();
-  else if (cmd === 'back' || cmd === 'menu') closeMenu();
+  else if (cmd === 'back') back();
+  else if (cmd === 'menu') closeMenu();
   return true;
 }
 
-/** A second menu where the first one was (the first closes when an item runs). */
+/** A second menu where the first one was (the first closes when an item runs). Called right from an item, Back leads to the first one again. */
 export function openSub(list, title) {
+  const up = from;
   let at = lastAt;
   const more = state.screen === 'page' ? document.querySelector('.page .more') : null;
   if (!at && more) { const r = more.getBoundingClientRect(); at = { x: r.right + 18, y: r.bottom }; }
   openMenu(null, list, { at: at || { x: 200, y: 200 }, title });
+  parent = up;
 }
 
 function statusItems(g) {
@@ -182,10 +197,7 @@ function collectionItems(g) {
     ...(state.collections.length ? [{ label: t('coll.delete'), run: () => openSub(state.collections.map((c) => ({ label: c, run: () => confirmRemove(c) })), t('coll.deleteTitle')) }] : [])];
 }
 
-function confirmRemove(name) {
-  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('coll.deleteDo'), run: () => removeCollection(name) }],
-    { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
-}
+const confirmRemove = (name) => openSub([{ label: t('ask.cancel'), run: () => {} }, { label: t('coll.deleteDo'), run: () => removeCollection(name) }], t('coll.deleteAsk', { c: name }));
 
 /** Status first, then the list of what to play next, then the collections: one list, one picker. */
 function statusAndCollections(g) {

@@ -1,6 +1,6 @@
 // The hint bar at the bottom: what the buttons do right now. Glyphs follow the last input device; with the mouse it hides.
 import { state, subscribe } from '../state.js';
-import { isMenuOpen } from './menu.js';
+import { isMenuOpen, isSubMenu } from './menu.js';
 import { isSheetOpen, isSheetTags } from './filtersheet.js';
 import { isAskOpen, isChoiceOpen } from './ask.js';
 import { isPinOpen, pinHints } from './pinpad.js';
@@ -34,7 +34,7 @@ export function currentHints() {
   if (isUpdateOpen()) return updateHints();
   if (isOskOpen()) return [];   // the keyboard has its own line
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', isChoiceOpen() ? 'hint.close' : 'hint.cancel']];
-  if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
+  if (isMenuOpen()) return [['accept', 'hint.select'], ['back', isSubMenu() ? 'hint.back' : 'hint.cancel']];
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isPinOpen()) return pinHints();
   if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
