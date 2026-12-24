@@ -84,6 +84,7 @@ mod steam_linux;
 mod steam_macos;
 pub mod stores;
 pub mod streaming;
+pub mod surface;
 pub mod unsupported;
 pub mod vdf;
 
@@ -126,3 +127,4 @@ pub use platform::{CapabilityStatus, Os, Parts, Platform};
 pub use pointer::PointerControl;
 pub use steam::{StaysUp, SteamClient};
 pub use stores::{ExternalGame, StoreId, StoreInstall};
+pub use surface::OverlaySurface;

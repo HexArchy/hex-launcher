@@ -34,6 +34,7 @@ mod setups;
 mod shortcut;
 mod steam;
 pub mod streaming;
+mod surface;
 pub mod sysdir;
 pub mod toast;
 
@@ -83,6 +84,7 @@ pub fn parts() -> Parts {
         lan: Arc::new(lan::WinLan),
         awake: Arc::new(awake::WinAwake),
         frames: Arc::new(frames::WinFrames),
+        overlay: Arc::new(surface::WinOverlay),
         shortcuts: Arc::new(shortcut::LnkFiles),
         stores: Vec::new(),
         tray: Support::Full,

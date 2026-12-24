@@ -2016,6 +2016,7 @@ dependencies = [
  "unicode-normalization",
  "windows",
  "windows-core",
+ "windows-numerics",
  "windows-sys 0.61.2",
  "winreg",
  "x11rb",
@@ -2029,6 +2030,8 @@ dependencies = [
  "hex-frames",
  "hex-platform",
  "hex-store",
+ "png",
+ "serde",
  "serde_json",
  "windows",
 ]
