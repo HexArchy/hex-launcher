@@ -38,6 +38,7 @@ const GRID = [
   { sel: '.ask-box h2', fs: 48, fw: 600 },
   { sel: '.sempty, .lib-empty', centre: 0 },
 ];
+const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged/;   // failures that a route asks for
 const FONTS = [28, 30, 34, 38, 48, 60, 64];   // under 70: everything above is a number or a name that is a picture
 
 // what may differ, and why. `what`: the start of a message; `route`: only there
@@ -173,6 +174,7 @@ async function main() {
           await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
           await b.sleep(260);
           if (table) (all[route] ||= {})[`${w}x${h}`] = await b.js(`(${inPage})()`);
+          for (const l of b.logs.splice(0)) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) found.set('console ' + l.slice(0, 160), [route]);   // a screen that did not open is not aligned
           for (const what of [...await b.js(`(${compare})(${JSON.stringify(GRID)}, ${JSON.stringify(FONTS)})`), ...await b.js(`(${message})()`)]) {
             if (TOLERATED.some((x) => what.startsWith(x.what) && (!x.route || x.route.test(route)))) continue;
             if (!found.has(what)) found.set(what, []);

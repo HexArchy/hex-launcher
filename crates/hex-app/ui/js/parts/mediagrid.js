@@ -5,7 +5,8 @@ import { columns, unitPx, widthU } from '../scale.js';
 import { showThumb } from '../media.js';
 import { t, locale } from '../i18n.js';
 
-const TILE_W = 506, TILE_H = 285, BETWEEN = 25;   // design units; the tiles of a row share the width between the margins (css/media.css)
+export const TILE_W = 506;
+const TILE_H = 285, BETWEEN = 25;   // design units; the tiles of a row share the width between the margins (css/media.css)
 const HEAD = 104, GAP = 36, PAD = 20;
 const BUFFER = 500;
 

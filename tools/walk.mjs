@@ -7,6 +7,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
+import { MORE } from './routes.mjs';
 import os from 'node:os';
 
 /** Browsers to run at once: a headless one takes about 1 GB, and other work needs room too. */
@@ -31,7 +32,7 @@ const ROUTES = ['settings', 'settings&updcheck=newest', 'settings&updcheck=none'
 /** Rows that start a game or leave the page for good; the pictures of "What to play?" start one too (`starts`). */
 const SKIP = /^(История$|History$|Проверить обновления|Check for updates|Обновить до|Update to|Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
-const OUTSIDE = /^(Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$|.*(вход\sне\sнужен|no sign-in needed)|.* (Открыть|Open) .*Launcher$)/;
+const OUTSIDE = /^(Ветка, язык и DLC|Branch, language and DLC|Версия Proton|Proton version|Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$|.*(вход\sне\sнужен|no sign-in needed)|.* (Открыть|Open) .*Launcher$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Назад$|Back$|Открыть игры|Open games|Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background|Kontynuuj w tle|Gotowe|Arka planda devam et|Bitti|Продовжити у фоні)/;
 /** The same three in Chinese, Japanese and Korean, where the verb often stands at the end. */
@@ -39,7 +40,7 @@ const CJK = { skip: /^(开始游戏|立即锁定|退出|重新启动|与 .*相�
   outside: /^(开头|结尾|加入收藏|取消收藏|快进|复制|重试|刷新|概览|按月|打开|在.*(打开|发消息)|.*上的个人资料|选择|测试振动|地图|如何|通过 Hex|推荐|不推荐|存档|无法加载|開始|終了|お気に入り|再生位置|.*(コピー|開く|を送る|のプロフィール|を選択)( |$)|もう一度試す|更新|概要|月別|振動を|マップ|トロフィーの獲得|Hex Launcher経由|おすすめ|セーブデータ|.*読み込めません|시작|끝|즐겨찾기|탐색|.*(복사|열기|보내기|프로필|선택)( |$)|다시 시도|새로 고침|개요|월별|진동|지도|트로피 획득|Hex Launcher 사용|추천|비추천|저장 파일|.*불러올 수 없)/,
   moves: /^(启动游戏|保存为|完成|在后台继续|ゲームを起動|コレクションとして保存|完了|バックグラウンドで続ける|게임 시작|모음집으로 저장|완료|백그라운드에서 계속)/ };
 /** Errors a route asks for. */
-const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
+const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged/;
 const MAX_ROWS = 45;
 
 // ---- runs in the page
@@ -101,10 +102,10 @@ async function walk(b, open, route, lang, put) {
     return 1;
   }
   // (a row of the kind "item" is text to read: it takes the focus so that a gamepad can scroll to it)
-  // the system menu opens over everything and leaves everything as it was; undo with nothing to undo does nothing
+  // the system menu opens over everything and leaves everything as it was, only the menu of a thing goes; undo with nothing to undo does nothing
   const sys = await press('R3');
   if (!/couch/.test(sys.layers)) put('R3 does not open the system menu');
-  else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
+  else if (/menu/.test(inSheet)) { await press('B'); await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); s = await b.js('__walk.look()'); } else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
   const undo = await press('L3');
   if (undo.place !== s.place || undo.layers !== s.layers || undo.focus !== s.focus) put('L3 changes something with nothing to undo');
   // a page with nothing to press: Back is known by what it shows, for a settings page and the settings root are the same place
@@ -183,7 +184,7 @@ const BLUR = `(async () => {
 })()`;
 
 async function main() {
-  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), port = +arg('port', 8950), t0 = Date.now();
+  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), port = +arg('port', 8950), t0 = Date.now();
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
   const both = langs.length > 1, todo = routes.map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
