@@ -287,7 +287,7 @@ export const own = {
   media_poster: async () => {},
   profiles_list: async () => [{ id: 'default', name: '', active: true }],
   family_state: async () => null,
-  display_info: async () => ({ screens: [], outputs: [], plans: [], streaming: false, pref: null, followed: true, hdrGame: false }),
+  display_info: async () => ({ screens: [], outputs: [], plans: [], streaming: false, pref: null, others: {}, followed: true, hdrGame: false }),
   suggest_games: async (a) => { const r = await play.suggest_games(a); return { ...r, picks: r.picks.map((p) => ({ ...p, reason: reason(find(p.id), p.reason) })) }; },
   library_genres: async ({ lang }) => Object.fromEntries(games.map((g) => [g.id, genresOf(g).map((id) => ({ id, name: genreName(id, isRu(lang)) }))])),
   warm_genres: async () => true,
