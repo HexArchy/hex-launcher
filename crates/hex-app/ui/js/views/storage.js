@@ -3,19 +3,26 @@
 import { h, ico, enter } from '../dom.js';
 import { api, onStorageChanged } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
-import { t, plural, midSentence } from '../i18n.js';
+import { t, cap, plural, midSentence } from '../i18n.js';
 import { fmtSize, fmtLast, neverKnown, originName, sourceApp } from '../util.js';
 import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyPage, emptyState } from '../parts/empty.js';
 import { askUninstall } from '../parts/uninstallask.js';
 import { toast } from '../parts/toast.js';
-import { refresh, openFolder } from '../actions.js';
+import { refresh, openLauncher, hasLauncherApp } from '../actions.js';
+import { canMove, moveMenu, moveOf, allDownloads, describe, openDownloads } from '../downloads.js';
 import { reveal } from '../nav.js';
 
-let from = null;
-/** `id`: the game to stand on. */
-export const openStorage = (origin = null, id = null) => { from = origin; set({ overlay: 'storage', ...(id ? { overlayAt: { id, only: null } } : {}) }); };
+let from = null, back = null;     // the screen Back returns to, and its row
+let want = null, preset = null;   // the drive asked for by name, then its id: the list began with it
+/** `id`: the game to stand on. `drive`: the name of the drive whose games are shown. `at`: the row of `origin` to return to. */
+export const openStorage = (origin = null, id = null, { drive = null, at = null } = {}) => {
+  // Downloads was opened from here: it goes back to where this screen came from, or the two would lead to each other for ever
+  if (origin === 'downloads' && state.downloadsFrom?.overlay === 'storage') { origin = from; at = back; }
+  from = origin; back = at; want = drive; preset = null;
+  set({ overlay: 'storage', overlayAt: id ? { id, only: null } : null });
+};
 
 const DAY = 86400, GB = 1024 ** 3;
 const STALE_AFTER = 180 * DAY, STALE_FROM = 10 * GB;
@@ -25,27 +32,30 @@ const sizeText = (g) => (g.sizeBytes == null ? '' : (g.partial ? '> ' : '') + fm
 const short = (s, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 
 export function mountStorage(root) {
-  const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
+  const backBtn = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => goBack() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('dsk.title'));
-  const note = h('span', { class: 'tro-scan' });
-  const tool = h('button', { class: 'cbtn ringable stt-retry dsk-tool', type: 'button', onclick: () => runTool(), onpointerenter: () => focus('tool', 0, false) });
-  const tools = h('div', { class: 'stt-tabs tro-tools' }, tool, note);
   const driveList = h('div', { class: 'dsk-drives' });
   const head = h('h2', { class: 'dsk-h' });
   const gameList = h('div', { class: 'dsk-games' });
   const body = h('div', { class: 'dsk-body' }, driveList, h('div', { class: 'dsk-right' }, head, gameList));
-  root.append(back, title, tools, body);
+  root.append(backBtn, title, body);
+  for (const l of [driveList, gameList]) l.addEventListener('scroll', () => l.classList.toggle('scrolled', l.scrollTop > 2), { passive: true });
   const empty = emptyPage(root, body);
 
   let data = null, failed = false, ticket = 0, timer = 0;
   let again = null;                       // { id, only }: where the user was before a game's page
   let only = null;                        // drive id: the list shows its games
-  let zone = 'games', at = { tool: 0, drives: 0, games: 0 };
-  let els = { tool: [tool], drives: [], games: [] };
+  let zone = 'games', at = { drives: 0, games: 0 };
+  let els = { drives: [], games: [] };
   let shown = [];                         // games of the list, as drawn
   const waiting = new Map();              // id -> { title, drive } handed to a launcher from this screen
 
-  const leave = () => set(from === 'settings' ? { overlay: 'settings', settingsPage: 'storage' } : { overlay: from });
+  const leave = () => set(from === 'settings' ? { overlay: 'settings', settingsPage: 'storage' } : { overlay: from, overlayAt: back });
+  /** A drive chosen here is a step of its own: Back shows all games again first. */
+  function goBack() {
+    if (!data || !only || only === preset) { leave(); return; }
+    only = null; render(); paint(true);
+  }
   const visible = () => state.overlay === 'storage';
   const driveOf = (g) => (data && data.drives.find((d) => d.id === g.drive)) || null;
   const busy = () => !!data && data.measure.state !== 'idle';
@@ -56,7 +66,10 @@ export function mountStorage(root) {
     try { next = await api.storageOverview(); } catch (e) { console.error(e); }
     if (my !== ticket || !visible()) return;
     failed = !next && !data;
-    if (next) { data = next; noticeRemoved(); }
+    if (next) {
+      data = next; noticeRemoved();
+      if (want) { const d = data.drives.find((x) => x.name === want); want = null; if (d) only = preset = d.id; }
+    }
     render(animate);
     if (next && measure && next.games.some((g) => g.pending)) api.storageMeasure(false).catch((e) => console.error(e));
   }
@@ -77,21 +90,18 @@ export function mountStorage(root) {
     }
   }
 
-  async function runTool() {
-    if (!data) { failed = false; render(); load({ measure: true }); return; }
-    if (busy()) { await api.storageCancel().catch((e) => console.error(e)); return; }
-    await refresh({ silent: true });
-    await load();
-    api.storageMeasure(true).catch((e) => console.error(e));
-  }
+  const retry = () => { failed = false; render(); load({ measure: true, animate: true }); };
 
   // ---- one game
 
   function gameMenu(g, el) {
-    const d = driveOf(g), tile = gameById(g.id), list = [];
-    if (g.remove !== 'none') list.push({ label: t('uninstall.do'), run: () => confirmRemove(g, el) });
-    if (tile) list.push({ label: t('menu.page'), run: () => pageFromOverlay(tile.id, { id: g.id, only }) });
-    if (d && d.ready) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
+    const tile = gameById(g.id), going = moveOf(g.id), here = { id: g.id, only }, list = [];
+    // what is under way is not offered again: there is the way to it instead
+    if (going) list.push({ label: t('dl.show'), run: () => openDownloads(going.id, here) });
+    else if (g.removing) { if (tile && hasLauncherApp(tile)) list.push({ label: t('dl.a.openClient', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) }); }
+    else if (tile && canMove(tile)) list.push({ label: t('dl.move'), run: () => moveMenu(g.id, el.isConnected ? el : root, showDrive) });
+    if (tile) list.push({ label: t('menu.page'), run: () => pageFromOverlay(tile.id, here) });
+    if (g.remove !== 'none' && !going && !g.removing) list.push({ label: t('uninstall.do'), run: () => confirmRemove(g, el) });
     if (!list.length) { toast(t('dsk.offlineHint', { t: g.title })); return; }
     openMenu(el, list, { title: short(g.title) + (g.sizeBytes == null ? '' : '  ·  ' + sizeText(g)), align: 'right' });
   }
@@ -123,50 +133,56 @@ export function mountStorage(root) {
       h('span', { class: 'dsk-top' }, h('span', { class: 'dsk-name' }, name), h('span', { class: 'dsk-free' + (tight ? ' tight' : '') }, d.ready ? t('dsk.free', { s: fmtSize(d.free) }) : t(d.kind === 'network' ? 'dsk.noAnswer' : 'dsk.offline'))),
       d.ready ? bar([['g', d.games / d.total], ['o', (used - d.games) / d.total]]) : null,
       h('span', { class: 'dsk-sub' }, d.ready
-        ? [h('span', { class: 'g' }, t('dsk.games', { s: d.games ? fmtSize(d.games) : '0' })), h('span', { class: 'o' }, t('dsk.other', { s: fmtSize(used - d.games) })), h('span', null, t('dsk.total', { s: fmtSize(d.total) }))]
+        ? [h('span', { class: 'g' }, t('dsk.games', { s: d.games ? fmtSize(d.games) : '0' })), h('span', null, t('dsk.total', { s: fmtSize(d.total) }))]
         : t('set.l.games', { n: d.count, w: plural('u.game', d.count) })));
     return el;
   }
 
+  /** The drive a game does not fit on: what is on it. */
+  const showDrive = (name) => { const d = data && data.drives.find((x) => x.name === name); if (d && only !== d.id) pickDrive(d.id); focus('games', 0); };
   function pickDrive(id) { only = only === id ? null : id; at.games = 0; render(); gameList.scrollTop = 0; }
 
-  function gameRow(g, i, max) {
-    const d = driveOf(g);
+  /** The second line: where the game is and when it was played, or only what is happening to it. */
+  function factsOf(g) {
+    const d = driveOf(g), going = moveOf(g.id);
+    if (going) return [describe(going)];
+    if (g.removing) return [cap(t('dsk.waiting', { app: sourceApp(g.source) }))];
     const tile = g.source === 'emulators' ? gameById(g.id) : null;
     const facts = [(tile && tile.system) || originName(g), d && !only ? (d.name === '/' ? t('dsk.system') : d.name) : null].filter(Boolean).join('  ·  ');
-    const extra = g.removing ? t('dsk.waiting', { app: sourceApp(g.source) }) : d && !d.ready ? t('dsk.offline') : g.sharedWith ? t('dsk.shared', { t: short(g.sharedWith, 30) }) : g.modsBytes ? t('mods.sizeIn', { s: fmtSize(g.modsBytes) }) : '';
-    const el = h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', 'aria-label': [g.title, sizeText(g), facts, playedText(g), extra].filter(Boolean).join('  ·  '), onclick: () => { focus('games', i, false); gameMenu(g, el); }, onpointerenter: () => focus('games', i, false) },
+    const extra = d && !d.ready ? t('dsk.offline') : g.sharedWith ? t('dsk.shared', { t: short(g.sharedWith, 30) }) : g.modsBytes ? t('mods.sizeIn', { s: fmtSize(g.modsBytes) }) : '';
+    return [facts, playedText(g), extra].filter(Boolean);
+  }
+  const lineOf = (g) => { const f = factsOf(g), date = playedText(g); return f.flatMap((x, i) => [i ? '  ·  ' : '', x === date ? h('em', null, x) : x]); };
+  const nameOf = (g) => [g.title, sizeText(g), ...factsOf(g)].filter(Boolean).join('  ·  ');
+  function gameRow(g, i) {
+    return h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', 'aria-label': nameOf(g), onclick: (e) => { focus('games', i, false); gameMenu(g, e.currentTarget); }, onpointerenter: () => focus('games', i, false) },
       h('span', { class: 'dsk-gn' }, gameIcon(gameById(g.id)), g.title),
       h('span', { class: 'dsk-gs' }, sizeText(g) || (g.pending && busy() ? t('dsk.counting') : '—')),
-      h('span', { class: 'dsk-gi' }, facts, '  ·  ', h('em', null, playedText(g)), extra ? '  ·  ' + extra : ''),
-      bar([['g', g.sizeBytes && max ? g.sizeBytes / max : 0]]));
-    return el;
+      h('span', { class: 'dsk-gi' }, lineOf(g)));
   }
-
-  function renderTools() {
-    const m = data ? data.measure : { state: 'idle' };
-    tool.textContent = busy() ? t('dsk.stop') : t('dsk.refresh');
-    tools.hidden = !data;
-    note.textContent = state.refreshing ? t('store.retrying') : m.state === 'running' ? t('dsk.measuring', { d: Math.min(m.done + 1, m.total), n: m.total }) : m.state === 'paused' ? t('dsk.paused') : '';
+  /** A move goes on: only the lines of the games it is about change. */
+  let moving = '';
+  function renderMoves() {
+    const now = allDownloads().active.filter((d) => d.kind === 'move').map((d) => d.id + describe(d)).join('|');
+    if (now === moving) return;
+    moving = now;
+    shown.forEach((g, i) => { const el = els.games[i], line = el && el.querySelector('.dsk-gi'); if (line) { line.replaceChildren(...lineOf(g)); el.setAttribute('aria-label', nameOf(g)); } });
   }
 
   function render(animate = false) {
     title.textContent = t('dsk.title');
-    renderTools();
     const keepId = shown[at.games] && shown[at.games].id, top = gameList.scrollTop;
     if (!data) {
-      empty.show(failed ? { title: t('dsk.fail'), acts: [{ label: t('cat.retry'), run: runTool }] } : { title: t('store.loading'), wait: true });
-      els = { tool: [], drives: [], games: [] }; shown = []; zone = 'tool';
+      empty.show(failed ? { title: t('dsk.fail'), acts: [{ label: t('cat.retry'), run: retry }] } : { title: t('store.loading'), wait: true });
+      els = { drives: [], games: [] }; shown = []; zone = 'games';
       return;
     }
     empty.show(null);
     if (only && !data.drives.some((d) => d.id === only)) only = null;
     const fresh = !els.drives.length && !els.games.length;
     shown = data.games.filter((g) => !only || g.drive === only);
-    const max = shown.reduce((m, g) => Math.max(m, g.sizeBytes || 0), 0);
-    els.tool = [tool];
     els.drives = data.drives.map(driveCard);
-    els.games = shown.map((g, i) => gameRow(g, i, max));
+    els.games = shown.map(gameRow);
     const od = only && data.drives.find((d) => d.id === only);
     head.textContent = od ? t('dsk.gamesOn', { d: od.name === '/' ? t('dsk.system') : od.name }) : t('dsk.allGames');
     driveList.replaceChildren(...els.drives);
@@ -183,14 +199,14 @@ export function mountStorage(root) {
     const k = keepId ? shown.findIndex((g) => g.id === keepId) : -1;
     if (k >= 0) at.games = k;
     if (again && fresh) { at.games = Math.max(0, shown.findIndex((g) => g.id === again.id)); again = null; }
-    if (fresh) zone = els.games.length ? 'games' : els.drives.length ? 'drives' : 'tool';
+    if (fresh) zone = els.games.length ? 'games' : 'drives';
     paint(fresh && at.games > 0);
     if (animate) enter([driveList, gameList.parentElement], 0);
   }
 
   function paint(nav) {
-    if (!els[zone].length) zone = ['games', 'drives', 'tool'].find((z) => els[z].length) || 'tool';
-    for (const z of ['tool', 'drives', 'games']) {
+    if (!els[zone].length) zone = els.games.length ? 'games' : 'drives';
+    for (const z of ['drives', 'games']) {
       at[z] = Math.max(0, Math.min(at[z], els[z].length - 1));
       els[z].forEach((e, i) => e.classList.toggle('on', z === zone && i === at[z]));
     }
@@ -203,7 +219,6 @@ export function mountStorage(root) {
   onStorageChanged((p) => {
     if (!visible() || !data) return;
     data.measure = p;
-    renderTools();
     later();
   });
   // coming back from the launcher: some leave files behind, so the backend's watch may not notice; look at the library again
@@ -214,7 +229,7 @@ export function mountStorage(root) {
       const on = visible();
       if (on && root.hidden) {
         root.hidden = false;
-        data = null; failed = false; only = null; els = { tool: [], drives: [], games: [] }; at = { tool: 0, drives: 0, games: 0 }; shown = [];
+        data = null; failed = false; only = null; els = { drives: [], games: [] }; at = { drives: 0, games: 0 }; shown = [];
         again = takeOverlayAt();   // back from a game's page
         if (again) only = again.only;
         render();
@@ -227,27 +242,24 @@ export function mountStorage(root) {
         api.storageCancel().catch((e) => console.error(e));   // nobody looks at the sizes any more
       }
     } else if (visible() && keys.has('libVer')) later();
-    if (visible() && keys.has('refreshing')) renderTools();
+    if (visible() && data && keys.has('downloads')) renderMoves();
   });
 
   return {
     command(cmd) {
       if (empty.command(cmd)) return true;
       switch (cmd) {
-        case 'up':
-          if (zone !== 'tool' && at[zone] === 0) focus('tool', 0); else move(-1);
-          return true;
-        case 'down':
-          if (zone === 'tool') focus('drives', at.drives) || focus('games', at.games); else move(1);
-          return true;
-        case 'left': if (zone === 'games') focus('drives', at.drives); return true;
-        case 'right': if (zone !== 'games') focus('games', at.games); return true;
+        case 'up': move(-1); return true;
+        case 'down': move(1); return true;
+        case 'left': focus('drives', at.drives); return true;
+        case 'right': focus('games', at.games); return true;
         case 'pageLeft': move(-6); return true;
         case 'pageRight': move(6); return true;
         case 'first': focus(zone, 0); return true;
         case 'last': focus(zone, els[zone].length - 1); return true;
         case 'accept': case 'menu': { const e = els[zone][at[zone]]; if (e && (cmd === 'accept' || zone === 'games' && shown.length)) e.click(); return true; }
-        case 'back': case 'settings': leave(); return true;
+        case 'back': goBack(); return true;
+        case 'settings': leave(); return true;
         default: return true;
       }
     },
