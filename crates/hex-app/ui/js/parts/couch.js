@@ -19,7 +19,7 @@ const STEP = 5;
 const ARM_MS = 700;      // the question takes no "yes" for this long: a double press or double click never answers it
 const REFRESH_MS = 15000;
 const TIMER = [30, 60, 120];   // minutes
-const ICON = { sleep: 'moon', restart: 'restart', shutdown: 'power' };
+const ICON = { sleep: 'moon', restart: 'restart', shutdown: 'power', exit: 'exit' };
 
 let rows = [];
 let el = null, box = null, open = false, view = 'main', idx = 0, armedAt = 0;
@@ -78,6 +78,13 @@ async function pickOutput(id) {
 }
 
 // ---- power
+
+/** Leaves Hex only: a running game goes on. */
+function exit() {
+  if (performance.now() < armedAt) return;
+  closeCouch();
+  api.quitApp().catch(() => {});
+}
 
 async function power(action) {
   if (performance.now() < armedAt) return;
@@ -159,13 +166,14 @@ function mainRows() {
   // Sleep keeps its distance from what ends the session
   const plan = (a) => (s.later && s.later.action === a ? h('span', { class: 'cm-when' }, s.later.at ? t('couch.timer.at', { t: clockText(new Date(s.later.at * 1000)) }) : t('couch.later.on')) : null);
   if (p.sleep) rows.push(row('sleep', 'moon', t('couch.sleep'), () => show('sleep'), plan('sleep')));
-  rows.push(row('exit', 'exit', t('couch.exit'), () => { closeCouch(); api.quitApp().catch(() => {}); }));
+  rows.push(row('exit', 'exit', t('couch.exit'), () => show('exit')));
   if (p.restart) rows.push(row('restart', 'restart', t('couch.restart'), () => show('restart')));
   if (p.shutdown) rows.push(row('shutdown', 'power', t('couch.shutdown'), () => show('shutdown'), plan('shutdown')));
   return rows;
 }
 const outputRows = () => status.audio.outputs.map((o) => row(o.id, o.current ? 'check' : null, o.name, () => pickOutput(o.id)));
 function askRows() {
+  if (view === 'exit') return [row('cancel', null, t('ask.cancel'), () => show('main', 'exit')), row('yes', ICON.exit, t('couch.exit'), exit)];
   const l = (view !== 'restart' && status && status.later) || {}, a = view;
   const out = [row('cancel', null, t('ask.cancel'), () => show('main', a)), row('yes', ICON[a], t('couch.' + a), () => power(a))];
   if (l.action === a) out.push(row('later', null, t(l.at ? 'couch.timer.off' : 'couch.later.off.' + a), () => later(null)));
@@ -199,7 +207,7 @@ function paint(focusKey) {
   const head = view === 'main'
     ? [h('div', { class: 'cm-clock' }, clockText(now)), h('div', { class: 'cm-date' }, now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })), h('div', { class: 'cm-facts' }, facts())]
     : [h('h2', { class: 'cm-title' }, view === 'output' ? t('couch.output') : view === 'game' ? (gameById(gameId) || {}).title : t('couch.ask.' + view))];
-  if (asking && games().length) {
+  if (asking && view !== 'exit' && games().length) {
     const g = gameNames();
     head.push(h('p', { class: 'cm-warn' }, (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost')));
   }

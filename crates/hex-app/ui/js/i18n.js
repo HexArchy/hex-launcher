@@ -638,7 +638,7 @@ const ru = {
   // system menu (js/parts/couch.js)
   'couch.title': 'Система', 'hint.system': 'Система', 'hint.mute': 'Звук вкл/выкл', 'couch.volume': 'Громкость', 'couch.muted': 'Без звука', 'couch.output': 'Куда выводить звук',
   'couch.sleep': 'Спящий режим', 'couch.restart': 'Перезагрузить', 'couch.shutdown': 'Выключить', 'couch.exit': 'Выйти из Hex Launcher',
-  'couch.ask.sleep': 'Перевести компьютер в спящий режим?', 'couch.ask.restart': 'Перезагрузить компьютер?', 'couch.ask.shutdown': 'Выключить компьютер?',
+  'couch.ask.sleep': 'Перевести компьютер в спящий режим?', 'couch.ask.restart': 'Перезагрузить компьютер?', 'couch.ask.shutdown': 'Выключить компьютер?', 'couch.ask.exit': 'Выйти из Hex Launcher?',
   'couch.game': 'Сейчас запущена игра: {g}.', 'couch.gameUnknown': 'Сейчас запущена игра.', 'couch.gameLost': 'Несохранённый прогресс пропадёт.', 'couch.gameSleep': 'Сетевая игра прервётся.',
   'couch.net.wifi': 'Wi‑Fi', 'couch.net.wired': 'Кабель', 'couch.net.other': 'Сеть есть', 'couch.net.local': 'Без интернета', 'couch.net.offline': 'Нет сети',
   'couch.charging': 'заряжается', 'couch.level.empty': 'почти разряжен', 'couch.level.low': 'низкий заряд', 'couch.level.medium': 'средний заряд', 'couch.level.full': 'заряжен',
@@ -1234,7 +1234,7 @@ const en = {
 
   'couch.title': 'System', 'hint.system': 'System', 'hint.mute': 'Mute', 'couch.volume': 'Volume', 'couch.muted': 'Muted', 'couch.output': 'Sound output',
   'couch.sleep': 'Sleep', 'couch.restart': 'Restart', 'couch.shutdown': 'Shut down', 'couch.exit': 'Exit Hex Launcher',
-  'couch.ask.sleep': 'Put the computer to sleep?', 'couch.ask.restart': 'Restart the computer?', 'couch.ask.shutdown': 'Shut down the computer?',
+  'couch.ask.sleep': 'Put the computer to sleep?', 'couch.ask.restart': 'Restart the computer?', 'couch.ask.shutdown': 'Shut down the computer?', 'couch.ask.exit': 'Exit Hex Launcher?',
   'couch.game': 'A game is running: {g}.', 'couch.gameUnknown': 'A game is running.', 'couch.gameLost': 'Unsaved progress will be lost.', 'couch.gameSleep': 'An online match will be cut off.',
   'couch.net.wifi': 'Wi‑Fi', 'couch.net.wired': 'Cable', 'couch.net.other': 'Connected', 'couch.net.local': 'No internet', 'couch.net.offline': 'No network',
   'couch.charging': 'charging', 'couch.level.empty': 'almost empty', 'couch.level.low': 'low', 'couch.level.medium': 'medium', 'couch.level.full': 'full',
