@@ -489,7 +489,7 @@ settle_ms = 1200
 
 [[screen]]
 name = "reach-settings-extras"
-route = "settings/extras"
+route = "settings/extras&mock=accounts.steam.friends"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false

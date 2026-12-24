@@ -26,7 +26,6 @@ export const ROWS = {
     'nav-accounts': ['set.cat.accounts'],
     'nav-friends': ['set.cat.friends'],
     'nav-shop': ['set.cat.shop'],
-    'nav-extras': ['set.cat.extras'],
     'nav-addons': ['set.cat.addons'],
     'nav-mcp': ['set.cat.mcp', () => feature('mcp')],
     'nav-phone': ['set.cat.phone', () => feature('phone')],
@@ -37,6 +36,7 @@ export const ROWS = {
     'nav-gamepad': ['set.cat.gamepad'],
     'nav-profiles': ['set.cat.profiles'],
     'nav-data': ['set.cat.data'],
+    update: ['upd.check', () => state.updCheck.phase !== 'none'],
     quit: ['set.cat.quit'],
   },
   launchers: {
@@ -44,12 +44,17 @@ export const ROWS = {
     'lib-start': ['set.lib.rescan'],
     hidden: ['set.lib.hidden', () => !(state.family && state.family.hidden)],
     outside: ['set.d.outside'],
+    hltb: ['set.x.hltb'],
     report: ['set.l.report'],
   },
   friends: {
     master: ['wz.f.master'],
     social: ['soc.set', friendsOn],
     'social-card': ['soc.setCard', () => friendsOn() && state.friendsCfg.social],
+  },
+  accounts: {
+    ach: ['set.x.ach'],
+    profile: ['set.x.profile'],
     'steam-key': ['wz.f.key'],
   },
   pictures: {
@@ -96,7 +101,9 @@ export const ROWS = {
     toast: ['set.n.toast', () => feature('notifications')],
     updates: ['set.n.updates'],
   },
-  profiles: {},
+  profiles: {
+    addchild: ['fam.add.kid'],
+  },
   data: {
     'bk-make': ['bk.make'],
     'bk-restore': ['set.cat.restore'],
@@ -106,15 +113,10 @@ export const ROWS = {
     cache: ['set.d.clear'],
     bug: ['bug.report'],
   },
-  extras: {
-    ach: ['set.x.ach'],
-    profile: ['set.x.profile'],
-    hltb: ['set.x.hltb'],
-  },
 };
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
 const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
-const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'screen'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
+const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'screen'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
 const childKeeps = (page, key) => (page === 'root' ? CHILD_KEEPS.has(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
 
 const entry = (page, key) => (ROWS[page] || {})[key];
@@ -158,7 +160,7 @@ function lines() {
   const line = (kind, id, key, x) => { const own = taken(t(key)); return { kind, id, name: t(key), own, core: own.filter((w) => !FILLER.has(w.w)), more: taken(WORDS[key] || ''), ...x }; };
   table = [
     ...Object.entries(ROWS).flatMap(([page, rows]) => leftRows(Object.keys(rows).map((key) => ({ key }))).map(({ key }) => line('row', page + '/' + key, rows[key][0], { page, row: key, ...(typeof rows[key][1] === 'string' ? { more: taken(rows[key][1]) } : {}) }))),
-    ...Object.entries(PLACES).filter(([id]) => !(id === 'update' && ROWS.root.update)).map(([id, p]) => line('place', id, p[0], { p })),
+    ...Object.entries(PLACES).map(([id, p]) => line('place', id, p[0], { p })),
     ...Object.entries(ACTIONS).map(([id, a]) => line('act', id, a[0], { a })),
   ];
   tableOf = lang();

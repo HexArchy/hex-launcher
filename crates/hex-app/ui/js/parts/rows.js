@@ -2,12 +2,16 @@
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
 // kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | card (what the page is about: picture, label, desc; not focusable) | head (section title, not focusable) | block (an element of the page's own, `node`, always the same one; not focusable).
 import { h, ico, enter } from '../dom.js';
+import { t } from '../i18n.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
 import { reveal } from '../nav.js';
 
 const COLS = 4;   // tiles in a row (css/settings.css .st-list.tiled)
 const focusable = (r) => r.kind !== 'block' && r.kind !== 'info' && r.kind !== 'card' && r.kind !== 'status' && r.kind !== 'head';
+
+/** What takes something away for good stands last, under its own heading, and names what goes. The question behind it has "Cancel" first. */
+export const awayRows = (rows, label = t('mg.remove')) => [{ key: 'h-away', kind: 'head', label }, ...rows.map((r) => ({ kind: 'action', danger: true, ...r }))];
 
 let filter = null;
 /** Rows left out everywhere. The public demo uses it for what a web page cannot do (site/demo/demo/pc.js). */

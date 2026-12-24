@@ -49,7 +49,8 @@ export const PLACES = {
   restart: ['couch.restart', () => openCouch('restart'), null, 'couch.title'],
   volume: ['couch.volume', () => openCouch(), null, 'couch.title'],
   output: ['couch.output', () => openCouch(), null, 'couch.title'],
-  update: ['upd.place', { page: 'root', key: 'about' }, adult, 'set.title'],
+  // a build that updates itself has a row for it
+  update: ['upd.place', { page: 'root', key: 'about' }, () => adult() && state.updCheck.phase === 'none', 'set.title'],
 };
 
 const managed = (key) => (g) => openManage(g.id, key);

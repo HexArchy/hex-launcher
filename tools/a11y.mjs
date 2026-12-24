@@ -17,6 +17,7 @@ const SAY = !!arg('say', false), VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'signins&sgon', 'home', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'streamgames&vpgames'];
 const ROUTES = [
+  'settings&updcheck=later', 'friends&nofriends', 'settings/mcplog&mcpon', 'profile/p2&kidparent',
   'home/0&offline', 'page/4&offline', 'page/4&info&offline&fail=get_game_details', 'whatplay&offline', 'whatplay&offline&wpnone', 'library/all&lfgood=offline&offline', 'friends&fmock&offline',
   'home/1&gamerun', 'page/1&gamerun', 'home/1&gamerun&system', 'home/1&gamerun&nowindow&system', 'home/1&gamerun&system&kbd&keys=F13.F13.F13.F13.F13.ArrowRight', 'home/0&child', 'home/0&childearly&child&system', 'home/0&system=sleep', 'home/0&timerset&system', 'home/0&timerset&system=sleep', 'home/7&updwait', 'page/7&updnow', 'page/7&updbare',
   'home/0', 'home/3', 'home/lib', 'home/0&rows&colls', 'home/0&newuser', 'home/0&few=0', 'home/0&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&saves&syncon', 'page/gog:1207658924&saves&syncon', 'home/0&system', 'home/0&system=output', 'home/0&system=shutdown',

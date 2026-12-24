@@ -38,7 +38,7 @@ const TASKS = `
 освободить место -> place/storage
 параметры запуска cyberpunk -> cyberpunk/opts
 выключить после загрузки -> place/shutdown
-обновить -> root/about
+обновить ~> root/update
 активировать ключ -> place/redeem
 где скриншоты -> place/media
 `;
@@ -84,8 +84,8 @@ bluetooth -> gamepad/pair
 спящий режим -> place/sleep
 выключить компьютер -> place/shutdown
 перезагрузка -> place/restart
-обновление -> root/about
-версия -> root/about
+обновление -> root/update
+версия -> root/update
 промокод -> place/redeem
 ключ steam ~> place/redeem
 скриншот -> place/media
@@ -145,8 +145,8 @@ report a bug -> data/bug
 sleep -> place/sleep
 shut down -> place/shutdown
 reboot -> place/restart
-check for updates -> root/about
-update -> root/about
+check for updates -> root/update
+update -> root/update
 redeem code -> place/redeem
 screenshots -> place/media
 downloads -> place/downloads
@@ -170,8 +170,8 @@ cyberpunk launch options -> cyberpunk/opts
 elden ring cover -> elden/look
 restore save cyberpunk -> cyberpunk/saves
 `;
-const UPDATE = ROWS.root.update ? 'root/update' : 'root/about';
-const parse = (s) => s.trim().split('\n').map((l) => { const [, q, how, to] = /^(.+) ([-~])> (\S+)$/.exec(l); return [q, how === '~' ? 3 : 1, to === 'root/about' ? UPDATE : to]; });
+state.updCheck = { ...state.updCheck, phase: 'idle' };   // a build that updates itself has the row
+const parse = (s) => s.trim().split('\n').map((l) => { const [, q, how, to] = /^(.+) ([-~])> (\S+)$/.exec(l); return [q, how === '~' ? 3 : 1, to]; });
 const nameOf = (r) => {
   if (!r.page.startsWith('game:')) return r.page + '/' + r.key;
   return state.games.find((g) => 'game:' + g.id === r.page).title.toLowerCase().split(/[^a-z]/)[0] + '/' + r.key;
@@ -244,4 +244,10 @@ test('a child finds what it may open', () => {
   assert.equal(ids('статистика')[0], 'place/stats');
   assert.equal(ids('шрифт')[0], 'window/text');
   state.family = family;
+});
+
+test('a build without updates leads to its version line', () => {
+  const was = state.updCheck;
+  state.updCheck = { ...was, phase: 'none' };
+  try { assert.equal(ids('check for updates')[0], 'root/about'); assert.ok(!ids('check for updates').includes('root/update')); } finally { state.updCheck = was; }
 });

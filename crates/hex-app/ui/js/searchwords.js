@@ -9,7 +9,6 @@ export const WORDS = {
   'set.cat.accounts': 'вход логин войти залогиниться авторизация учётная запись пароль выйти steam epic gog ubisoft battle net xbox itch amazon подключить login log in sign account out connect link password',
   'set.cat.friends': 'онлайн друг показывать online friend show',
   'set.cat.shop': 'скидки цены настройки магазина deals prices settings',
-  'set.cat.extras': 'трофеи ачивки hltb trophies howlongtobeat',
   'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',
   'set.cat.mcp': 'claude chatgpt нейросеть ии ассистент помощник ai assistant',
   'set.cat.phone': 'смартфон мобильный пульт андроид айфон qr код приложение android iphone smartphone mobile remote control app',
@@ -24,6 +23,8 @@ export const WORDS = {
   'set.cat.stream': 'стрим стриминг moonlight sunshine удалённо другой компьютер телевизор стрима streaming stream remote play',
   // reached from another page
   'set.cat.signins': 'второй компьютер другой пк новый войти аккаунты second computer new pc accounts login',
+  'upd.check': 'обновление обновить обновления версия новая hex update updates version new upgrade',
+  'fam.add.kid': 'родительский контроль ребёнок ребёнка дети ограничения parental controls child kids limits',
   // launchers and library
   'set.lib.now': 'сканировать обновить поиск найти игры не видит не нашёл нет игр новые rescan refresh scan find missing games new',
   'set.lib.rescan': 'сканировать refresh scan',
@@ -84,7 +85,7 @@ export const WORDS = {
   // achievements
   'set.x.ach': 'трофеи ачивки trophies',
   'set.x.profile': '',
-  'set.x.hltb': 'время прохождения сколько часов длина length time how long',
+  'set.x.hltb': 'время прохождения сколько часов длина length howlongtobeat hltb time how long',
 
   // screens of the menu
   'wp.title': 'посоветуй совет выбрать случайная рандом скучно random suggest pick recommend bored',

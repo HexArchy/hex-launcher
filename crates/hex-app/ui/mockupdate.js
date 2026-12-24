@@ -1,5 +1,6 @@
 // Mock of the program's own update (crates/hex-app/src/updater.rs). Design-time flags:
 // `upd` with &bare: the release has no news blocks, so only English has something to show.
+// &updcheck=<idle|checking|newest|offline|failed|found|later|none>: what the last look for a new version found; pressing the row ends there again.
 // &upd[=ask|download|wait|install|refused|failed] the update screens (bare: the question, "Update" plays the download), &upd=done / &upd=undone the start after an update.
 const H = typeof location === 'undefined' ? '' : decodeURIComponent(location.hash);
 
@@ -38,12 +39,20 @@ export function makeUpdateCommands({ emit }) {
   const over = kind === 'done' || kind === 'undone';
   let state = kind && !over ? { ...base, phase: kind, progress: kind === 'download' ? 0.42 : kind === 'install' ? 1 : null, error: kind === 'failed' ? 'the server closed the connection' : null } : null;
   let outcome = over ? { ok: kind === 'done', version: '0.5.0', notes: NOTES, place: { screen: 'home' } } : null;
+  const got = (/&updcheck=(\w+)/.exec(H) || [])[1] || 'idle';
+  const look = (phase) => ({ phase, version: ['found', 'later'].includes(phase) ? base.version : '' });
+  let check = look(got);
+  const checked = (phase) => { check = look(phase); emit('update-checked', check); };
   const push = (s) => { state = s; emit('update-changed', s); };
   return {
-    update_view: async () => { const o = outcome; outcome = null; return { state, outcome: o }; },
+    update_view: async () => { const o = outcome; outcome = null; return { state, outcome: o, check }; },
     update_answer: async ({ answer }) => {
       if (answer === 'no' || answer === 'seen') push(null);
-      else if (answer === 'again') setTimeout(() => push({ ...base, phase: 'ask' }), 700);
+      else if (answer === 'again') {
+        checked('checking');
+        const to = got === 'idle' ? 'found' : got;
+        setTimeout(() => { checked(to); if (to === 'found') push({ ...base, phase: 'ask' }); }, 700);
+      }
       else if (answer === 'yes') {
         let p = 0;
         const step = () => { p += 0.04; if (p < 1) { push({ ...base, phase: 'download', progress: p }); setTimeout(step, 120); } else push({ ...base, phase: 'install', progress: 1 }); };

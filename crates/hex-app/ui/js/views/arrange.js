@@ -57,9 +57,9 @@ export function mountArrange(root) {
   }
   function resetMenu() {
     openMenu(rl.el('reset'), [
+      { label: t('ask.cancel'), run: () => {} },
       { label: t('set.h.resetRows'), run: () => patchSettings({ homeRows: [] }) },
       ...(pinnedGames().length ? [{ label: t('set.h.resetAll'), run: () => patchSettings({ homeRows: [], homePins: [] }) }] : []),
-      { label: t('ask.cancel'), run: () => {} },
     ], { title: t('set.h.reset') + '?', align: 'right' });
   }
 
