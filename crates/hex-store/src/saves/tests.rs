@@ -183,6 +183,66 @@ fn trying_a_restore_again_keeps_the_older_safety_copies() {
     assert_eq!((kept.len(), kept.contains(&first)), (2, true));
 }
 
+/// Some games, FAT disks and tools that put times back leave a changed file with the size and the time it had.
+#[test]
+fn a_change_that_size_and_time_do_not_show_is_kept_too() {
+    let b = setup();
+    let at = fs::metadata(b.dir.join("a.sav")).unwrap().modified().unwrap();
+    let m = b.saved();
+    let write = |t: &str| {
+        fs::write(b.dir.join("a.sav"), t).unwrap();
+        fs::File::options().write(true).open(b.dir.join("a.sav")).unwrap().set_modified(at).unwrap();
+    };
+    let has = |k: Kind, t: &str| {
+        let of = |m: &Manifest| fs::read_to_string(b.store.game_dir(GAME).join(&m.id).join("data").join("0").join("a.sav")).unwrap();
+        b.store.backups(GAME).iter().any(|m| m.kind == k && of(m) == t)
+    };
+    write("two");
+    assert!(matches!(b.backup(Kind::Manual, &ok_env()).unwrap(), Outcome::Done(_)));
+    b.restore(&m.id, &ok_env()).unwrap();
+    write("six");
+    b.restore(&m.id, &ok_env()).unwrap();
+    assert!(has(Kind::Manual, "two") && has(Kind::Safety, "two") && has(Kind::Safety, "six"));
+}
+
+/// Looking through the list for the right one: the progress from before the first of them is in no other backup.
+#[test]
+fn trying_one_backup_after_the_other_keeps_the_latest_progress() {
+    let b = setup();
+    let mut ids = Vec::new();
+    for i in 0..6 {
+        fs::write(b.dir.join("a.sav"), "x".repeat(i + 10)).unwrap();
+        let locs = [Loc::folder(&b.dir)];
+        let r = Request { game_id: GAME, title: "Game", kind: Kind::Manual, locs: &locs, keep: 9, allow_large: false };
+        let Outcome::Done(m) = b.store.backup(&r, &b.guard, &ok_env()).unwrap() else { panic!() };
+        ids.push(m.id);
+    }
+    let progress = b.play();
+    ids.iter().for_each(|id| drop(b.restore(id, &ok_env()).unwrap()));
+    let safe: Vec<Manifest> = b.store.backups(GAME).into_iter().filter(|m| m.kind == Kind::Safety).collect();
+    assert_eq!(safe.len(), KEEP_SAFETY);
+    assert!(safe.iter().any(|m| tree(&b.store.game_dir(GAME).join(&m.id).join("data").join("0")) == progress));
+}
+
+/// A copy that is as old as the hills holds what was replaced just now: it counts from now on.
+#[test]
+fn an_old_copy_that_is_used_again_is_not_the_next_to_go() {
+    let b = setup();
+    let m = b.saved();
+    let write = |t: &str| {
+        fs::write(b.dir.join("a.sav"), t).unwrap();
+        let at = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        fs::File::options().write(true).open(b.dir.join("a.sav")).unwrap().set_modified(at).unwrap();
+    };
+    for t in ["p", "q1", "q22", "p", "q333"] {
+        write(t);
+        b.restore(&m.id, &ok_env()).unwrap();
+    }
+    let of = |m: &Manifest| fs::read_to_string(b.store.game_dir(GAME).join(&m.id).join("data").join("0").join("a.sav")).unwrap();
+    let safe: Vec<String> = b.store.backups(GAME).iter().filter(|m| m.kind == Kind::Safety).map(of).collect();
+    assert_eq!(safe, ["q333", "p", "q22"]);
+}
+
 #[test]
 fn full_disk_leaves_nothing_behind() {
     let b = setup();
@@ -460,7 +520,7 @@ fn links_are_not_followed() {
 }
 
 /// A folder link (Windows: a junction, which needs no rights).
-fn link(to: &Path, at: &Path) -> bool {
+pub(super) fn link(to: &Path, at: &Path) -> bool {
     #[cfg(windows)]
     return std::process::Command::new(crate::sysdir::sys32("cmd.exe")).args(["/c", "mklink", "/J"]).arg(at).arg(to).output().is_ok_and(|o| o.status.success());
     #[cfg(not(windows))]

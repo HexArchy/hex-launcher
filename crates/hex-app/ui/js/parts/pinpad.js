@@ -6,6 +6,7 @@ import { toast } from './toast.js';
 import { isMenuOpen } from './menu.js';
 import { isUpdateOpen } from './update.js';
 import { isCouchOpen } from './couch.js';
+import { isIdle } from './idle.js';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'erase', '0', 'ok'];
 const MIN = 4, MAX = 6;
@@ -172,7 +173,7 @@ export function pinCommand(cmd) {
 
 // a keyboard types the digits themselves; Enter right after them means "done", not the key under the ring
 window.addEventListener('keydown', (e) => {
-  if (!open || info || e.ctrlKey || e.altKey || e.metaKey || isMenuOpen() || isUpdateOpen() || isCouchOpen()) return;
+  if (!open || info || e.ctrlKey || e.altKey || e.metaKey || isMenuOpen() || isUpdateOpen() || isCouchOpen() || isIdle()) return;   // over the idle screen a key only wakes
   const digit = /^[0-9]$/.test(e.key);
   if (!digit && e.key !== 'Backspace' && !(e.key === 'Enter' && typing)) return;
   e.preventDefault(); e.stopPropagation();

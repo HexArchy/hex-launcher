@@ -1,6 +1,6 @@
 // Mock of the trophies (see crates/hex-app/src/trophies.rs and hex-accounts/src/trophies.rs).
 // Design-time: #...&tmock (use this mock inside the real app), #...&notrophy (the game has none),
-// #...&notroacct (no Steam account), #...&tscan (library still being scanned), #...&troempty (nothing earned yet).
+// #...&tropins (two pinned), #...&trops3 (a game of RPCS3 with its own metals), #...&trogone (Steam's public lists are gone), #...&ranokey (RetroAchievements without a key), #...&notroacct (no Steam account), #...&tscan (library still being scanned), #...&troempty (nothing earned yet).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -57,6 +57,10 @@ function trophiesFor(game, lang, NOW, mode) {
 }
 
 export function makeTrophyCommands({ games, find, NOW }) {
+  const pins = {};
+  let retro = flag('ranokey') ? null : 'player_one';
+  const emulated = (id) => /^emulators:/.test(id);
+  const retroView = () => ({ user: retro, refused: flag('rabad'), possible: games.some((g) => emulated(g.id)) });
   const steamish = (id) => /^steam:\d+$/.test(id) || (find(id) && find(id).source === 'steam');
   // played Steam games have trophies; the second one is complete (platinum)
   const played = () => games.filter((g) => g.source === 'steam' && g.playtimeSecs >= 60).slice(0, 14);
@@ -64,16 +68,34 @@ export function makeTrophyCommands({ games, find, NOW }) {
   return {
     get_trophies: async ({ id, lang }) => {
       await sleep(500);
-      if (flag('notrophy') || flag('notroacct') || !steamish(id)) return null;
+      if (flag('notrophy') || flag('notroacct') || !(steamish(id) || (emulated(id) && retro))) return null;
       const g = find(id) || { id, title: 'Game ' + id };
+      if (flag('trops3')) {
+        const r = trophiesFor(g, lang, NOW, null);
+        for (const [i, x] of r.items.entries()) Object.assign(x, { rarity: null, graded: true, tier: i === 3 ? 'ultraRare' : i % 6 === 1 ? 'veryRare' : i % 3 === 0 ? 'rare' : 'common' });
+        return { ...r, source: 'rpcs3' };
+      }
       return trophiesFor(g, lang, NOW, modeOf(g));
+    },
+    get_trophy_pins: async ({ id }) => {
+      if (!pins[id] && flag('tropins') && find(id)) pins[id] = trophiesFor(find(id), 'english', NOW, modeOf(find(id))).items.filter((x) => !x.unlocked && x.name).slice(2, 4).map((x) => x.id);
+      return [...(pins[id] || [])];
+    },
+    set_trophy_pins: async ({ id, pins: p }) => { if (p.length > 5) throw 'too many trophies'; pins[id] = [...p]; },
+    retro_account: async () => retroView(),
+    set_retro_account: async ({ user, key }) => {
+      await sleep(600);
+      if (user && !/^\w{2,30}$/.test(user)) throw 'user';
+      if (user && !/^[0-9a-zA-Z]{16,64}$/.test(key)) throw 'key';
+      retro = user || null;
+      return retroView();
     },
     trophies_overview: async ({ lang, mode }) => {
       await sleep(400);
       if (flag('notroacct')) return { available: false, scanning: false, scanDone: 0, scanTotal: 0, totals: { ultraRare: 0, veryRare: 0, rare: 0, common: 0 }, earned: 0, platinums: 0, recent: [], games: [] };
       const list = flag('troempty') ? [] : played();
       const sets = list.map((g) => [g, trophiesFor(g, lang, NOW, modeOf(g))]);
-      const o = { available: true, scanning: flag('tscan') && mode !== 'view-done', scanDone: flag('tscan') ? Math.min(6, sets.length) : 0, scanTotal: flag('tscan') ? sets.length + 4 : 0,
+      const o = { available: true, publicGone: flag('trogone'), scanning: flag('tscan') && mode !== 'view-done', scanDone: flag('tscan') ? Math.min(6, sets.length) : 0, scanTotal: flag('tscan') ? sets.length + 4 : 0,
         totals: { ultraRare: 0, veryRare: 0, rare: 0, common: 0 }, earned: 0, platinums: 0, recent: [], games: [] };
       for (const [g, s] of sets) {
         for (const t of s.items.filter((x) => x.unlocked)) { o.earned++; o.totals[t.tier]++; o.recent.push({ gameId: g.id, game: g.title, name: t.name, icon: t.icon, tier: t.tier, rarity: t.rarity, at: t.at }); }

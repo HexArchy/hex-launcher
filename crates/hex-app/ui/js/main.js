@@ -5,9 +5,10 @@ import { staggerIn } from './parts/stagger.js';
 import { landOnTile } from './parts/fly.js';
 import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
-import { bindBackendEvents, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
+import { bindBackendEvents, loadRunning, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { loadLang, setSystemLang, t, warmLang } from './i18n.js';
+import { setClock } from './util.js';
 import { bindFamily, showLock } from './family.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
@@ -48,7 +49,7 @@ async function boot() {
   if (refused && !locked) throw refused;
   state.family = family;
   if (platform) state.platform = platform;
-  if (env) { state.env = env; setSystemLang(env.systemLanguage); }
+  if (env) { state.env = env; setSystemLang(env.systemLanguage); setClock(env.clock); }
   const hl = /[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash);   // design-time: #home/0&lang=en
   const lang = hl ? hl[1] : settings.language;   // not stored in settings, so saving them never persists it
   await loadLang(lang);
@@ -192,6 +193,7 @@ async function boot() {
     const more = (load, run) => load().then(run).catch((e) => console.error(e));
     await mountSoon();
     more(() => import('./preload.js'), (m) => m.startPreload(library.prepare));
+    loadRunning();
     loadThirdParty();   // launcher groups: the play picker and Settings need them
     more(() => import('./custom.js'), (m) => m.mountCustomDrop());
     more(() => import('./parts/pathpicker.js'), (m) => m.mountPathPicker());

@@ -25,12 +25,12 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
   (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients and their installers; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
   `PadReader` (`padread.rs`: buttons and sticks while another program is in front) and `PointerControl` (`pointer.rs`: pointer, click, wheel, Escape, on-screen keyboard; it sends what it is told, `hex-app/src/padmouse` decides when),
-  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login).
+  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `KeepAwake` (`awake.rs`: no sleep by itself while a hold lives; how long nobody touched the computer), `Shortcuts` (`shortcut.rs`: a file on the desktop that starts one game through Hex), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login).
   The tray is Tauri's own and is reported only as a support level.
 - **Typed "not here".** Every trait except `SteamClient` has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
   `PlatformError::Unsupported { capability, reason }` with `Reason` = `NotOnThisOs`, `NotImplemented` or `MissingDependency`.
   `Platform::capabilities()` serialises to camelCase JSON for the UI. The command `platform_capabilities` returns `{os, capabilities: [{capability, support: {level, note?}}], features}`; `features` are the yes / no answers
-  of the app: `display haptics notifications tray streaming phone mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed`.
+  of the app: `display haptics notifications tray streaming phone mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed shortcuts`.
 - **Facade.** `Platform::native()` picks the adapter, `Platform::from_parts(Parts{..})` builds one from fakes for tests, and `with_display /
   with_gamepad / with_notifier / with_elevation / with_stores / with_streaming` swap single parts.
 - **The rule: code that differs between systems lives here.** Other crates ask a capability, or call a pure function that takes `Os` and folders
@@ -127,6 +127,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
 | Tray / start minimised | ✓ | ◐ needs libayatana-appindicator; GNOME needs the AppIndicator extension | — in Game Mode | ✓ menu bar |
 | Library sync and backups through a cloud folder | ✓ OneDrive first; iCloud for Windows, Dropbox, Google Drive, Nextcloud, Syncthing | ✓ Nextcloud / ownCloud, Syncthing, Dropbox, OneDrive client, mounted drives; no cloud of the system's own | ◐ same, set up in Desktop Mode | ✓ iCloud Drive first; the others in `~/Library/CloudStorage` |
+| Saves go on on another PC | ✓ | ✓ native builds among Linux PCs; the Windows build under Proton or Wine to and from Windows | ✓ | ✓ native builds among Macs; bottles to and from Windows |
 | Save copies: where games write | ✓ redirected folders from the system | ✓ XDG folders and every Wine / Proton prefix of the game (Steam, Heroic, Lutris), home of a Flatpak or Snap Steam | ✓ | ✓ `~/Library`, bottles |
 | Mods of a game: found / started with a choice | ✓ all managers and loaders / ✓ | ✓ Workshop, loaders in the game's folder, r2modman, Prism, MultiMC / ◐ REDmod, Prism, MultiMC (Doorstop and MO2 need settings of Wine that Hex cannot see) | ◐ same, untested | ◐ Workshop, SMAPI, r2modman, Prism, MultiMC / Prism, MultiMC; untested |
 | Message box before the window exists (start-up failure, update question) | ✓ | ✓ zenity / kdialog, else a notification (text only) | ◐ texts only: a gamepad cannot answer the box, so the update question waits for Desktop Mode | ✓ system alert |
@@ -171,6 +172,8 @@ scan of Steam and CrossOver, Home, a clean exit. Nothing in the third column has
 | Text size, contrast | `FontSizeCategory` parser | the value of a changed setting; `prefers-contrast` in WKWebView |
 | Read the screen aloud | compiles (`defaults read com.apple.universalaccess` for VoiceOver) | whether that key may be read; the voices of WKWebView |
 | Keys, trackpad, full screen | step counter for wheel and trackpad (Node) | ⌘ shortcuts against the menu bar, green button |
+| Stay awake for downloads | compiles (IOKit assertion `PreventUserIdleSystemSleep`, `CGEventSource` for the idle time) | all of it; `pmset -g assertions` shows the hold |
+| Shortcut on the desktop | the bundle: `Info.plist`, script, `icns` | Gatekeeper with a bundle made on the same Mac, the desktop permission |
 | Permission texts, `ru.lproj` | `plutil -lint`, present in the bundle | how the questions look |
 
 Keys on a Mac: ⌘F or ⌘K search, ⌘, settings, ⌘← ⌘→ Games and Store, ⌘⏎ menu of the selected game, ⌥⌘F filters, ⇧⌘M system menu, ⌃⌘F full screen,
@@ -195,6 +198,8 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | No dialog on this system | list of folders in the page, tried with keys against the mock at 1280x800 | with the Deck's own controls |
 | Tray | compiles (`StatusNotifierWatcher` is asked; hidden without one) | GNOME with and without the extension |
 | System menu | `pactl` and `wpctl` parsers | sound, logind |
+| Stay awake for downloads | compiles (logind `Inhibit("idle")` plus GNOME's session manager or `org.freedesktop.PowerManagement`; idle time from X11 or Mutter, unknown on other Wayland desktops) | all of it; `systemd-inhibit --list` shows the hold |
+| Shortcut on the desktop | the `.desktop` file, its quoting, whose file may be replaced | GNOME (needs its desktop extension), KDE's question at the first start |
 | Displays under Wayland | what is read (made-up desks after the serializer of libkscreen and Mutter's interface description), the arrangement after a change and the way back, the words for `kscreen-doctor` | every change: a mode, HDR, the main display on Plasma and GNOME, two displays with different scales, a display pulled out during a game |
 | Windows of store clients | compiles (X11: EWMH lists, XRes for the process) | everything. Wayland and Game Mode: not available, the page asks the user to switch |
 | Flatpak Heroic and Lutris | location rules | opening them, `--list-games` in the sandbox |
@@ -217,6 +222,8 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | `tray` unsupported, or no tray on this desktop | the tray toggle hides |
 | `phone` false (no secret store) | the Phone row in Settings hides |
 | `windowed` false (Steam Deck's Game Mode) | the full-screen button and F11, full screen at start, start with the system, start minimised and big screen toggles hide |
+| `shortcuts` false (Game Mode) | the row "Shortcut on the desktop" of "Manage game" hides |
+| `keepAwake` unsupported (Linux without logind) | nothing changes in the UI: the computer sleeps as its own settings say; the reason is in the log |
 | `steamSwitch` false (Steam runs the session or started Hex) | no switching between Steam accounts |
 | `padWatch` false | "big screen when a controller connects" hides |
 | `streamingHost` not found or unsupported | the Moonlight section hides; the label is the product name (Vibepollo / Sunshine) |

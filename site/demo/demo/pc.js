@@ -47,10 +47,11 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
   }
 
   return {
-    couch_status: async () => ({ audio: audio(), battery: null, network: { kind: 'other', internet: navigator.onLine !== false }, pads: [], power: { sleep: true, restart: true, shutdown: true } }),
+    couch_status: async () => ({ audio: audio(), battery: null, network: { kind: 'other', internet: navigator.onLine !== false }, pads: [], power: { sleep: true, restart: true, shutdown: true }, later: { available: false, action: null } }),
     couch_volume: async ({ volume, muted: m }) => { if (volume != null) cur.volume = volume; if (m != null) muted = m; },
     couch_output: async ({ id }) => { cur = outs.find((o) => o.id === id) || cur; return audio(); },
     couch_power: async () => { say('power'); },
+    couch_later: async () => { say('power'); },
     quit_app: async () => { say('quit'); },
     ...saves,
     media_list: async () => { const r = shots(); return { ...r, favourites: r.items.flatMap((it, i) => (favs.has(r.dirs[it[0]] + r.sep + it[1]) ? [i] : [])) }; },

@@ -82,7 +82,7 @@ keyring = { version = "3", default-features = false, features = ["async-secret-s
 # Desktop portals (folder dialog, text size, contrast), tray check, logind. Already built for tauri-plugin-single-instance.
 zbus = "5.9"
 # Windows of store clients under X11. Pure Rust; libX11 (which GTK loads) ends the process when a window closes at the wrong moment.
-x11rb = { version = "0.13", features = ["randr", "res", "resource_manager", "xtest"] }
+x11rb = { version = "0.13", features = ["randr", "res", "resource_manager", "screensaver", "xtest"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # the ordinary "quit" for apps, the open panel and the clipboard (same objc2 family Tauri already pulls in)

@@ -15,7 +15,7 @@ const errorText = (e) => { const k = String((e && e.message) || e); return t('sy
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createSyncPage({ rl, show, isPage, rerender }) {
-  let s = null, busy = false;
+  let s = null, busy = false, saves = null;   // saves: go they to the other PCs too? null: not known
   let lost = false, reading = false, turn = 0;   // lost: the last look at the state failed
 
   async function load() {
@@ -26,6 +26,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
     try { const n = await api.syncStatus(); if (my === turn) s = n; } catch (e) { console.error(e); bad = true; }
     if (my !== turn) return;   // a newer answer is there or on its way
     reading = false; lost = bad;
+    if (s && s.enabled) await api.savesSettings().then((v) => { saves = v.travelAll; }, (e) => console.error(e));
     rerender();
   }
   onSyncChanged(() => { if (!busy && (isPage('sync') || isPage('data'))) load(); });
@@ -35,6 +36,11 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
     busy = true; rerender();
     try { s = await call(); turn++; lost = reading = false; } catch (e) { console.error(e); toast(errorText(e), 7000); }
     busy = false; rerender();
+    if (s && s.enabled && saves == null) load();
+  }
+  async function flipSaves() {
+    saves = !saves; rerender();
+    try { await api.savesSet({ travelAll: saves }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); }
   }
 
   const offers = () => (s && s.suggestions) || [];
@@ -77,7 +83,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
     const row = (label, desc, run = again) => ({ key: 'now', kind: 'action', label, desc, value: s.lastOk ? fmtLastPlayed(s.lastOk) : '', run });
     if (busy || (s.running && !lost)) return { ...row(t('sync.st.run'), ''), value: '' };
     const bad = (e, desc, run) => ({ ...row(errorText(e), desc, run), value: s.lastOk ? t('sync.st.last', { d: midSentence(fmtLastPlayed(s.lastOk)) }) : '' });
-    if (ASKS.includes(s.error)) return bad(s.error, t('sync.act.enter'), enter);
+    if (ASKS.includes(s.error)) return bad(s.error, t(s.error === 'passwordChanged' ? 'sync.act.enterNew' : 'sync.act.enter'), enter);   // an old one would open what somebody put back
     if (s.error === 'passwordGone') return bad(s.error, t('sync.act.gone'), () => openUp('now', t('sync.e.passwordGone'), t('sync.p.goneNote'), t('sync.p.goneGo')));
     if (s.error === 'lockWait') return row(t('sync.st.wait'), t('sync.act.wait'));
     if (s.error) return ['noFolder', 'inHex', 'otherProfile'].includes(s.error) ? bad(s.error, t('sync.act.folder'), () => chooseMenu('now')) : bad(s.error, t('sync.act.again'));
@@ -109,6 +115,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
           if (s.devices.length < 2) rows.push({ key: 'alone', kind: 'info', quiet: true, label: t('sync.alone') });
         }
       }
+      if (s.enabled && saves != null) rows.push({ key: 'saves', kind: 'toggle', label: t('svt.all'), desc: t('svt.allHint'), on: saves, run: flipSaves });
       if (s.enabled) rows.push({ key: 'backups', kind: 'toggle', label: t('sync.backups'), desc: t('sync.backupsHint'), on: s.backups, run: () => act(() => api.syncBackups(!s.backups)) });
       rows.push({ key: 'note', kind: 'info', quiet: true, label: t('sync.note') });
       return rows;

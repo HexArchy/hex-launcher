@@ -10,8 +10,9 @@ import { reveal } from '../nav.js';
 import { isPinned, togglePin } from '../homeprefs.js';
 import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
+import { isOutside } from '../copies.js';
 
-let items = [], idx = 0, open = false, onClose = null, lastAt = null;
+let items = [], idx = 0, open = false, asks = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
@@ -27,6 +28,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   idx = 0;
   open = true;
   onClose = onclose || null;
+  asks = !!(title || onclose);
   const el = root();
   el.textContent = '';
   const box = h('div', { class: 'menu-list', role: 'menu', 'aria-label': title ? [title, note].filter(Boolean).join('. ') : null }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null, note ? h('div', { class: 'menu-note' }, note) : null);
@@ -119,6 +121,10 @@ export function closeMenu() {
   cb && cb();
 }
 
+/** The window lost the focus: the menu of a thing goes, like the system's. A question or a choice stays, for looking away is no answer to it
+ *  (a new screen mode or an administrator prompt takes the focus by itself). */
+export function blurMenu() { if (!asks) closeMenu(); }
+
 function focus(i) {
   idx = i;
   [...root().querySelectorAll('.menu-item')].forEach((b, j) => { b.classList.toggle('on', j === i); if (j === i) reveal(b); });
@@ -188,7 +194,7 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   if (page) list.push({ label: t('menu.page'), run: page });
   const running = state.running[g.id] && state.running[g.id] !== 'closing';
   // one row for what the game is doing: end it, choose its launcher or install it
-  if (running) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
+  if (running) { if (!isOutside(g.id)) list.push({ label: t('play.quit'), run: () => quitGame(g.id) }); }
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   else if (!g.installed && !g.system && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);

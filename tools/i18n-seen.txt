@@ -1,22 +1,15 @@
-ui:tab.all a52ace
 ui:top.search 49c266
 ui:top.fullscreen 674fe2
 ui:top.window 3f2660
-ui:a11y.on b8d31e
-ui:a11y.off b4dc66
-ui:top.launchers 4f728e
 ui:win.min 20f082
 ui:win.max 1c9fca
 ui:win.restore a76e13
 ui:win.close 7d9eb7
 ui:home.games d9dae7
-ui:tile.launcher 22614a
 ui:tile.library dc20b3
 ui:home.libraryTitle 85e8b8
 ui:home.libLine f76c23
-ui:home.launchers 4f728e
 ui:home.openApp c5cc54
-ui:home.gamesCount 6a9202
 ui:home.more d47d7c
 ui:home.empty a64b3f
 ui:home.emptyHint 7db631
@@ -74,8 +67,6 @@ ui:det.play 436e61
 ui:det.pause 858e4b
 ui:det.openInBrowser 62a2dc
 ui:det.noPlay d970c2
-ui:det.noReviews 8b670b
-ui:det.openBrowser 1a1a86
 ui:det.hint 65337d
 ui:play.play 436e61
 ui:play.install 569ca4
@@ -100,8 +91,8 @@ ui:stage.back e2d092
 ui:stage.label 5b9ecc
 ui:stage.needsYou 4338de
 ui:stage.welcome 4b9b04
-ui:stage.preGame a7a2df
-ui:stage.preSteam 6dd3a8
+ui:stage.preGame 791f2a
+ui:stage.preSteam e511c3
 ui:info.time 3e320e
 ui:info.timeHex 2fc6df
 ui:info.timeIn 766163
@@ -113,7 +104,6 @@ ui:mac.native d509e4
 ui:mac.crossover c05f50
 ui:mac.maybe 03695d
 ui:mac.no 914c9a
-ui:info.folder 74ccd4
 ui:info.launcher 22614a
 ui:info.hltb 6c1da7
 ui:page.friendsIn 54ae8a
@@ -150,8 +140,6 @@ ui:lib.title 85e8b8
 ui:lib.installed f8b32f
 ui:lib.all 6c3272
 ui:lib.favorites d97d51
-ui:lib.sort bec690
-ui:lib.launcher 22614a
 ui:lib.allLaunchers a52ace
 ui:sort.recent 690dbe
 ui:sort.name 6b0182
@@ -164,7 +152,6 @@ ui:lib.emptyAll 6da4c0
 ui:lib.emptyFav 5d3829
 ui:lib.notInstalled d177cd
 ui:lib.hidden 7e6fef
-ui:lib.filters 546ebb
 ui:lib.reset 10afa9
 ui:lib.emptyFiltered 30cbc4
 ui:lib.emptyFilteredHint 533e40
@@ -314,8 +301,6 @@ ui:dl.lost 115949
 ui:dl.old 7b3432
 ui:set.n.fail 884afe
 ui:set.back 76900f
-ui:set.on 130011
-ui:set.off ca7981
 ui:set.cat.launchers bb04c4
 ui:set.cat.pictures db484a
 ui:set.cat.language a4fe65
@@ -324,7 +309,6 @@ ui:set.cat.library dc20b3
 ui:set.cat.quit ef8f65
 ui:set.sec.games 176f89
 ui:set.sec.look 9a0827
-ui:set.sec.activity 38da15
 ui:set.sec.app 3e5936
 ui:set.cat.launchersHint 07cea6
 ui:set.cat.picturesHint d9f591
@@ -335,8 +319,6 @@ ui:set.l.games f5789a
 ui:set.l.noGames e2bfae
 ui:set.l.missing 05e0c2
 ui:set.l.tp ae701f
-ui:set.l.tpNone 66d2c6
-ui:set.l.tpHint c8bb71
 ui:tp.count f5789a
 ui:u.launcher 8e7a8e
 ui:tp.last a7afe9
@@ -360,22 +342,15 @@ ui:set.p.title 05df54
 ui:set.p.titleHint 10e8e3
 ui:set.p.ai bed82b
 ui:set.p.aiHint 9cca73
-ui:set.p.comp 679db3
 ui:set.p.compFacts 6fe899
-ui:set.p.absent d177cd
 ui:set.p.ready f8b32f
 ui:set.p.busy b22b9e
-ui:set.p.failed eae34c
-ui:set.p.install d6eafe
-ui:set.p.cancel 19766e
 ui:set.p.retry d8b839
-ui:set.p.remove c3812f
 ui:set.p.removeHint d2e287
 ui:set.p.net b90969
 ui:set.p.netGet e8a51c
 ui:set.p.cancelHint b27436
 ui:set.p.themeHint 0518e5
-ui:set.p.needComp aa02bf
 ui:set.lang.auto dc0a76
 ui:set.lang.note 2e81c6
 ui:set.w.fullscreen 674fe2
@@ -389,7 +364,6 @@ ui:set.lib.hidden 13d39e
 ui:set.lib.scanning a83820
 ui:set.setup.run 26bfc2
 ui:set.setup.hint f13632
-ui:toast.playFail 93c3f0
 ui:toast.installOpen f894d4
 ui:toast.installLauncher cfd8f2
 ui:toast.installFail 263d31
@@ -428,7 +402,6 @@ ui:wz.skipAll 59e693
 ui:wz.next 1ff57a
 ui:wz.back 76900f
 ui:wz.skip 28d035
-ui:wz.later a0e63d
 ui:wz.step 96c84a
 ui:wz.w.title 0e2226
 ui:wz.w.text e1a794
@@ -442,7 +415,6 @@ ui:wz.l.missing c13db7
 ui:wz.l.none 9dcb6b
 ui:wz.l.rescan d36fee
 ui:wz.l.report 112bc6
-ui:wz.l.on 6ba2a0
 ui:wz.l.off 7e6fef
 ui:wz.p.title 912025
 ui:wz.p.text 816ffc
@@ -482,7 +454,6 @@ ui:wz.r.scan c4d909
 ui:wz.r.scanned d9dae7
 ui:wz.r.arts 1e6245
 ui:wz.r.found e8f2e5
-ui:wz.r.scanFail 1b4883
 ui:wz.r.art 41805f
 ui:wz.r.artN f033b5
 ui:wz.r.artOff dd5ee5
@@ -516,7 +487,6 @@ ui:acc.expiredKeep 196cc7
 ui:acc.unsupported 98c2c1
 ui:acc.local bfe3d8
 ui:sw.title 77fb76
-ui:sw.menu 969a49
 ui:sw.row 77fb76
 ui:sw.rowHint aad340
 ui:sw.only 7b6d7c
@@ -526,7 +496,6 @@ ui:sw.switching 04bb03
 ui:sw.done 7952f6
 ui:sw.donePlay 2605ff
 ui:sw.login e3665e
-ui:sw.owner dd7417
 ui:sw.ask 20997f
 ui:sw.askDo 34b058
 ui:sw.askHere b9b66e
@@ -673,13 +642,11 @@ ui:cat.sort.new d15efa
 ui:cat.sort.discount 9cb76f
 ui:cat.sort.rating 5b2cfa
 ui:cat.back 4b9d42
-ui:cat.loading 86e593
 ui:cat.empty 9f5cac
 ui:cat.emptyHint 291eb8
 ui:cat.offline cdf2dd
 ui:cat.offlineHint 7392d7
 ui:cat.retry d8b839
-ui:cat.stale 2d6579
 ui:cat.soonDate c5b8d0
 ui:cat.score a2f13a
 ui:cat.ignoredNote 6c21f7
@@ -718,7 +685,7 @@ ui:sheet.deckVerified 4f7838
 ui:sheet.free 186601
 ui:sheet.pad c43df9
 ui:sheet.hideOwned 0050bb
-ui:sheet.hideIgnored ba2004
+ui:sheet.hideIgnored 8fe98b
 ui:sheet.show 0df6f1
 ui:sheet.reset 645982
 ui:sheet.release e020e3
@@ -758,7 +725,6 @@ ui:sp.deck.1 60945d
 ui:sp.deck.0 45b162
 ui:sp.pad.full c545ee
 ui:sp.pad.partial 5a5856
-ui:sp.more 55e87f
 ui:rel.dlc ccfc53
 ui:rel.demo 8a2cc0
 ui:rel.similar 820a26
@@ -841,11 +807,8 @@ ui:exit.stay 08fd1d
 ui:hint.select 2a7802
 ui:hint.open ed077f
 ui:hint.menu 99af66
-ui:hint.search 49c266
 ui:hint.tabs 8e5ea5
-ui:hint.exit d17d84
 ui:hint.back 76900f
-ui:hint.page 0a30a8
 ui:hint.filters 546ebb
 ui:hint.more d47d7c
 ui:hint.close 7d9eb7
@@ -904,12 +867,10 @@ ui:top.notes 6b855a
 ui:exit.toTray c7ba65
 ui:exit.quit ef8f65
 ui:set.cat.notifications 788011
-ui:set.cat.notificationsHint 16bd68
 ui:set.cat.profiles 535e52
 ui:set.cat.profilesHint 1cbccc
 ui:set.cat.data 6cc4e8
 ui:set.cat.dataHint 88d685
-ui:set.n.unread 7dc937
 ui:set.n.toast 31524f
 ui:set.n.toastHint 2f8810
 ui:set.n.readAll d75926
@@ -1082,7 +1043,6 @@ ui:prof.placeholder dcd1d5
 ui:prof.create 475949
 ui:prof.created 9bb4a8
 ui:prof.exists 870607
-ui:prof.already d2f028
 ui:prof.switch ed9bc9
 ui:prof.switchAsk f4e662
 ui:prof.switchDo 6b983a
@@ -1090,7 +1050,6 @@ ui:prof.delete 6651dd
 ui:prof.deleteAsk 11961b
 ui:prof.deleteDo e2d0a5
 ui:dsk.title 133e37
-ui:dsk.hint 3db2b5
 ui:dsk.refresh 0e9161
 ui:dsk.stop db55a3
 ui:dsk.measuring d4fb13
@@ -1126,11 +1085,8 @@ ui:dsk.short 16997f
 ui:dsk.fits 77b483
 ui:dsk.makeRoom 5912ec
 ui:dsk.installAnyway 3f69c9
-ui:menu.launch 5dfe53
 ui:menu.verify b9d69a
 ui:menu.uninstall fe1995
-ui:lo.args 240985
-ui:lo.exe 353e28
 ui:lo.none 140bed
 ui:lo.auto de8e8e
 ui:lo.reset 680bb7
@@ -1156,7 +1112,6 @@ ui:uninstall.page 8368ba
 ui:uninstall.fail a7c803
 ui:stats.title a65610
 ui:set.cat.stats a65610
-ui:set.cat.statsHint e1ad41
 ui:stats.today 2b065c
 ui:u.session f4ba6a
 ui:stats.sessions f5789a
@@ -1338,14 +1293,9 @@ ui:hltb.plus 188b16
 ui:hltb.full 1b0756
 ui:hltb.hours 5bf227
 ui:det.myShots a7e418
-ui:det.ach 74cf2b
-ui:ach.summary 2f0aca
-ui:ach.locked 20e7ee
-ui:ach.at ec0bdd
 ui:tro.title 8a925d
 ui:det.tro 8a925d
 ui:set.cat.trophies 8a925d
-ui:set.cat.trophiesHint f5502a
 ui:tro.line 5dc55c
 ui:tro.platinum 5a9850
 ui:tro.summary d874fe
@@ -1448,8 +1398,6 @@ ui:fr.line.denied fda882
 ui:fr.line.keyPrivate 748cdc
 ui:fr.line.noPresence 0b1762
 ui:fr.line.local f04a0d
-ui:fr.write 2f7766
-ui:fr.profile d696a3
 ui:fr.openGame 2af017
 ui:fr.same c844a6
 ui:fr.same.title a126b3
@@ -1458,14 +1406,12 @@ ui:fr.linked 1cc68d
 ui:fr.noOthers 7664b9
 ui:fr.openFail 8e94b8
 ui:wz.f.title bd104d
-ui:wz.f.text f5cb76
+ui:wz.f.text f14219
 ui:wz.f.local 447c8d
 ui:wz.f.master 955406
 ui:wz.f.masterHint 99d011
 ui:wz.f.xboxBusy 1b6ace
-ui:wz.f.xboxCancel 19766e
 ui:set.cat.friends bd104d
-ui:set.cat.friendsHint 68eb7c
 ui:set.cat.mcp d09004
 ui:set.cat.mcpHint 432b95
 ui:set.cat.mcplog a9d562
@@ -1518,7 +1464,6 @@ ui:mcp.deny 639766
 ui:set.f.conn a3892a
 ui:set.f.viaKey bd6a89
 ui:set.f.notConn d7087d
-ui:set.f.xboxIn 4979da
 ui:set.f.xboxOut eb3a34
 ui:set.f.xboxOutAsk a9c131
 ui:wz.f.key c61d7d
@@ -1534,7 +1479,6 @@ ui:set.f.xboxNote b39c3a
 ui:menu.statusColl f6c49b
 ui:menu.manage b77aaa
 ui:dl.title d5fdc1
-ui:dl.navHint 4e498b
 ui:dl.now fe1801
 ui:dl.next e31da5
 ui:dl.recent 690dbe
@@ -1584,9 +1528,9 @@ ui:acc.itchKey bbf11e
 ui:acc.err.butler b20e5a
 ui:uninstall.askHex fa7c7c
 ui:mg.uninstallHex 8f7be0
-ui:uninstall.askSetup 81070a
+ui:uninstall.askSetup 5864d8
 ui:uninstall.setup 1ed97b
-ui:mg.uninstallSetup 39d92d
+ui:mg.uninstallSetup 93ff4d
 ui:dl.retry d8b839
 ui:dl.where 304cc6
 ui:dl.inClient 157623
@@ -1624,7 +1568,7 @@ ui:mg.args 7cb927
 ui:mg.argsHint 22b21b
 ui:mg.exe b540e2
 ui:mg.exeHint 8117ef
-ui:mg.skip ca1b56
+ui:mg.skip e108a2
 ui:mg.skipHint f082fc
 ui:mg.skipSteam 93f0b4
 ui:mg.files abc7e9
@@ -1719,7 +1663,6 @@ ui:addon.removed 1eacb5
 ui:addon.autoOff 590f1b
 ui:addon.failed ce49e4
 ui:addon.saveFail 16efcd
-ui:addon.theme.pick 720b40
 ui:addon.perm.override 507aee
 ui:addon.perm.overrideHint 4ea8c8
 ui:addon.perm.game.panels b23be8
@@ -1744,12 +1687,10 @@ ui:addon.prov.use 041a5f
 ui:addon.prov.useHint d83076
 ui:addon.prov.ask 531083
 ui:addon.prov.yes 95e154
-ui:addon.prov.back 506582
 ui:addon.prov.fellBack e2ed6e
 ui:addon.prov.by 7f38b9
 ui:addon.prov.pick 8c4fa9
 ui:addon.prov.needOn b677e5
-ui:addon.prov.failed f1d196
 ui:addon.state.restored e81cba
 ui:addon.state.reset ef6c24
 ui:addon.state.notSaved b47b92
@@ -1762,7 +1703,6 @@ ui:addon.meta.developer 3fb7b3
 ui:addon.meta.publisher 213785
 ui:addon.meta.release f33dee
 ui:addon.meta.genres 3561ab
-ui:addon.wall.from 84cff9
 ui:addon.exe.ask 7e8da4
 ui:addon.exe.run e4bb9f
 ui:addon.exe.head b494ec
@@ -1844,7 +1784,6 @@ ui:addon.dev.reloaded e366b7
 ui:addon.dev.reloadedPerms 53c0bc
 ui:addon.dev.reloadFail b7036a
 ui:addon.dev.pack e891d4
-ui:addon.dev.packed 126bba
 ui:addon.dev.unlink 7981b8
 ui:addon.dev.unlinkAsk 497236
 ui:addon.dev.fail 7b6d02
@@ -1854,7 +1793,7 @@ ui:addon.exe.addTitle bfb73b
 ui:addon.exe.addHint a9d043
 ui:addon.exe.bad 88af76
 ui:cp.row 625323
-ui:cp.rowHint fb7a3d
+ui:cp.rowHint 96b26f
 ui:cp.title 625323
 ui:cp.intro 2f8144
 ui:cp.installed f8b32f
@@ -1868,18 +1807,18 @@ ui:cp.autoSet 1df7bf
 ui:cp.once 17a627
 ui:cp.install ab2936
 ui:cp.separate 2378c3
-ui:cp.separated 0ae1de
+ui:cp.separated f9aab2
 ui:cp.join ca694b
 ui:cp.joinHint 5b970b
 ui:cp.joinTitle 9e89c9
 ui:cp.joinIntro c99dfa
 ui:cp.noSimilar dadc4b
-ui:cp.none a0f85d
+ui:cp.none 5ea730
 ui:cp.findRow 0ca4f5
 ui:cp.findTitle 4342ee
 ui:cp.findHint a31e9e
 ui:cp.find 822b2a
-ui:cp.joinAsk 595651
+ui:cp.joinAsk 0b3101
 ui:cp.joinDo fd30fe
 ui:cp.joined b3d2af
 ui:cp.fail 8ecd3a
@@ -1910,7 +1849,7 @@ ui:sv.none e91e37
 ui:sv.noneExpected c35677
 ui:sv.add 5c71b8
 ui:sv.addHint a90ce0
-ui:sv.pickTitle d063ec
+ui:sv.pickTitle 81b95e
 ui:sv.added 2f55c3
 ui:sv.open 6a9084
 ui:sv.exclude 59bd8a
@@ -1988,7 +1927,6 @@ ui:couch.soundFail bc107a
 ui:couch.outputFail 74d97f
 ui:couch.powerFail b4939c
 ui:md.title 3f6b58
-ui:set.cat.mediaHint 1fe4ac
 ui:md.count 9f6485
 ui:md.scanning eb83e9
 ui:md.first 9ae834
@@ -2016,7 +1954,6 @@ ui:md.brokenVideo cea167
 ui:md.prev a57b08
 ui:md.next 1ff57a
 ui:md.seek 67ae34
-ui:md.clip 823378
 ui:md.brokenHdr a60a78
 ui:md.favs d97d51
 ui:md.fav 9e619b
@@ -2138,8 +2075,8 @@ ui:so.never 7887d9
 ui:my.rating 4f7e83
 ui:my.of 58a8f6
 ui:my.none f5ad08
-ui:my.rated 795cd1
-ui:my.unrated 43ce94
+ui:my.rated 27eb61
+ui:my.unrated 4dacd3
 ui:my.note d8da2c
 ui:my.noteAdd ac7523
 ui:my.noteAsk 8d977d
@@ -2214,7 +2151,7 @@ ui:soc.v.limited b3cf93
 ui:soc.v.noOnline 370a9c
 ui:soc.v.unknown fbb1f1
 ui:soc.d.noConsole 145228
-ui:soc.d.unknown 32830f
+ui:soc.d.unknown bbce92
 ui:soc.d.noData 6807ab
 ui:soc.d.note 595dd6
 ui:soc.d.more 74029f
@@ -2223,7 +2160,7 @@ ui:soc.d.accountAny b6deea
 ui:soc.d.pair a52435
 ui:soc.d.better e42509
 ui:soc.d.has 7a8c35
-ui:soc.d.hasNot 9cb525
+ui:soc.d.hasNot 967bfa
 ui:soc.d.src 1fa9fd
 ui:soc.text 7c828a
 ui:soc.copyOpen 4b5f2d
@@ -2265,7 +2202,7 @@ ui:soc.setCard 177b41
 ui:soc.setCardHint bac6a4
 ui:soc.setMuted b30c82
 ui:soc.setMutedHint d5f39d
-ui:soc.setNote 77f121
+ui:soc.setNote bc1f1d
 ui:pr.k.agreement ac16dc
 ui:pr.k.install d9b9a3
 ui:pr.k.uninstall 2798df
@@ -2318,7 +2255,6 @@ ui:upd.why 57d74d
 ui:upd.again d8b839
 ui:upd.close 7d9eb7
 ui:upd.done c95485
-ui:upd.news 9dca23
 ui:upd.ok 5ad3db
 ui:upd.more ed0274
 ui:upd.elsewhere 584e37
@@ -2432,8 +2368,8 @@ ui:phone.fireWin 582de3
 ui:phone.fireMac 8bff7c
 ui:phone.fireLinux 123714
 ui:phone.safe 3e2db6
-ui:phone.public d48f77
-ui:phone.netOpen 56f54d
+ui:phone.public f26178 de=d48f77 es=d48f77 fr=d48f77 pl=d48f77 pt-BR=d48f77 tr=d48f77 uk=d48f77
+ui:phone.netOpen b3a82e de=56f54d es=56f54d fr=56f54d pl=56f54d pt-BR=56f54d tr=56f54d uk=56f54d
 ui:phone.netOpenHint b6bcba
 ui:phone.netFail 35163d
 ui:phone.none 4353e6
@@ -2565,6 +2501,8 @@ ui:ed.e.other 16efcd
 ui:a11y.app 3e5936
 ui:a11y.of 2eb6f9
 ui:a11y.notInstalled e9363f
+ui:a11y.on b8d31e
+ui:a11y.off b4dc66
 ui:a11y.chosen d7cbbb
 ui:a11y.disabled ba691b
 ui:a11y.open 691661
@@ -2630,7 +2568,7 @@ ui:fam.games 58a1ea
 ui:fam.gamesHint 4bfeb0
 ui:fam.gamesNone 98ca0d
 ui:fam.day 07b00f
-ui:fam.dayHint 7a80eb
+ui:fam.dayHint 8a18cc de=7a80eb es=7a80eb fr=7a80eb pl=7a80eb pt-BR=7a80eb tr=7a80eb uk=7a80eb
 ui:fam.until 6cd8f0
 ui:fam.untilHint c64916
 ui:fam.noLimit b53557
@@ -2915,15 +2853,15 @@ ui:nx.at 12986e
 ui:nx.move 6ecc3d
 ui:nx.remove c3812f
 ui:nx.moving d281ae
-ui:nx.added d261e6
-ui:nx.removed 2b8f95
-ui:nx.over 31b651
+ui:nx.added ba0df2
+ui:nx.removed b13779
+ui:nx.over 51ff9b
 ui:nx.full c7d548
-ui:nx.then 8c6dc2
+ui:nx.then 291e3d
 ui:nx.go ed077f
 ui:nx.goHint be88fb
 ui:nx.fail 1cbf24
-ui:nx.back 9c2926
+ui:nx.back fe90a9
 ui:nx.never 1bd6c3
 ui:wp.why.added f55f11
 ui:wp.forget 68b877
@@ -2949,7 +2887,7 @@ ui:sync.act.wait 3f41b9
 ui:sync.act.new 5028f3
 ui:sync.act.folder 859578
 ui:sync.act.again 3f77b8
-ui:sync.note f76ad2
+ui:sync.note 3649a5 de=f76ad2 es=f76ad2 fr=f76ad2 pl=f76ad2 pt-BR=f76ad2 tr=f76ad2 uk=f76ad2
 ui:sync.e.noFolder 77c800
 ui:sync.e.noWrite 2fbc72
 ui:sync.e.safety fd893a
@@ -2962,7 +2900,7 @@ ui:sync.switchLocked be256e
 ui:sync.forgot f964cf
 ui:sync.lostHint 909177
 ui:sync.lostTitle 7ac700
-ui:sync.lostText be305d
+ui:sync.lostText 5e82be pl=be305d tr=be305d uk=be305d
 ui:sync.p.enter 6fed2d
 ui:sync.p.enterHint ec7814
 ui:sync.p.go ed077f
@@ -3050,7 +2988,6 @@ mac:addon.dev.linkHint c07730
 mac:addon.askHint 17cf4f
 mac:addon.askPh beb7cd
 mac:addon.exe.addPh 23f6c1
-mac:set.cat.mediaHint 928106
 mac:md.emptyHint ecee86
 mac:sync.rowHint c8ea1a
 mac:dl.pauseNote e8677a
@@ -3073,7 +3010,6 @@ linux:addon.askHint 44ac13
 linux:addon.askPh b1233c
 linux:addon.dev.linkHint 941a6b
 linux:addon.exe.addPh bf4f56
-linux:set.cat.mediaHint 928106
 linux:md.emptyHint 5cf90d
 linux:md.reveal da4787
 linux:sv.registry c8ea70

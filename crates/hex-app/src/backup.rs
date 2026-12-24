@@ -820,6 +820,7 @@ mod tests {
                 s.set_status("steam:2", Some("done")).unwrap();
                 s.set_rating("steam:1", Some(4)).unwrap();
                 s.set_note("steam:1", "D:\\saves is where I left off").unwrap();
+                s.set_trophy_pins("steam:1", &["ACH_1".into()]).unwrap();
                 s.create_collection("Co-op").unwrap();
                 s.set_in_collection("steam:1", "Co-op", true).unwrap();
                 s.record_session("steam:1", Session { start: 1000, secs: 3600 }).unwrap();
@@ -885,6 +886,7 @@ mod tests {
                         (v["user"]["steam:1"]["rating"].as_u64(), v["user"]["steam:1"]["note"].as_str()),
                         (Some(4), Some("D:\\saves is where I left off"))
                     );
+                    assert_eq!(v["user"]["steam:1"]["trophyPins"], json!(["ACH_1"]));
                     let mine = s.games().into_iter().find(|g| g.title == "Mine").unwrap();
                     assert!(!mine.installed, "its file is not on this PC");
                 }

@@ -75,8 +75,20 @@ export function debounce(fn, ms) {
 
 /** "40%", in German and French "40 %". */
 export const percent = (n) => t('cat.score', { p: n });
-export const pad2 = (n) => String(n).padStart(2, '0');
-export const clockText = (d = new Date()) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+let hours = '';   // 'h23' | 'h12' | a locale that has the answer, from the system; '' = as in the language of Hex
+export const setClock = (c) => { hours = c || ''; };
+function hourCycle() {
+  if (/^h\d\d$/.test(hours)) return hours;
+  for (const l of [hours, locale()]) {
+    try { if (l) return /^h1[12]$/.test(new Intl.DateTimeFormat(l, { hour: 'numeric' }).resolvedOptions().hourCycle) ? 'h12' : 'h23'; } catch { /* not a locale: the next one */ }
+  }
+  return 'h23';
+}
+/** For a date with its time: `toLocaleString(locale(), { day: …, ...clockOpts() })`. "08:23", or "8:23 AM" without the nought. */
+export function clockOpts() { const c = hourCycle(); return { hour: c === 'h12' ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: c }; }
+/** Every time of day in Hex goes through here (or `clockOpts`), so that all of them look the same. */
+export const clockText = (d = new Date(), more = {}) => d.toLocaleTimeString(locale(), { ...clockOpts(), ...more });
 
 /** Backend errors are English diagnostics; the user gets one plain sentence in the UI language. */
 export function plainError(e) {

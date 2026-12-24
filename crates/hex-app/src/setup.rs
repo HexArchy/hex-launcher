@@ -96,6 +96,7 @@ pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
     Environment {
         version: env!("CARGO_PKG_VERSION").to_string(),
         system_language: system_language().to_string(),
+        clock: crate::platform::get().system().clock(),
         text_scale: crate::platform::get().system().text_scale(),
         high_contrast: crate::platform::get().system().high_contrast(),
         panel_mm: crate::platform::get().system().panel_mm(),

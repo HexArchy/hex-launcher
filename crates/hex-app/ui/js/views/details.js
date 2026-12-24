@@ -15,6 +15,7 @@ import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, pl
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
+import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
 import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
@@ -262,8 +263,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
   function fillSessions(r) {
     const s = by.sess;
     clearSec(s);
-    if (!r || !r.count) return;
-    rowOf(s, [fact(t('hist.viaHex') + ' · ' + sessionsText(r.count), fmtDur(r.secs)), ...r.sessions.map((x) => fact(sessionWhen(x), fmtDur(x.secs)))], t('hist.game'));
+    if (!r || !(r.count || r.removed.length)) return;
+    // choosing one corrects it; the page hears of the change like of any other and asks again
+    const done = () => {}, row = prow(), add = (el, run) => row.append(register(s, el, () => run(el)));
+    if (r.count) add(fact(t('hist.viaHex') + ' · ' + sessionsText(r.count), fmtDur(r.secs)), () => {});
+    for (const x of r.sessions) add(fact(sessionWhen(x), fmtDur(x.secs)), (el) => sessionMenu(el, x, { done }));
+    if (r.removed.length) add(fact(t('sf.removed'), String(r.removed.length)), (el) => removedMenu(el, r.removed, { done }));
+    s.el.append(heading(t('hist.game')), row);
   }
   function loadSessions(game, my) {
     api.gameSessions(game.id).then((r) => { if (my !== token) return; fillSessions(r); refocus(); }).catch(() => {});
@@ -439,6 +445,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     active = true;
     scroller.scrollTop = 0;
     if (!cur || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
+    if ((gameById(game.id) || {}).installed) clearSec(by.fit);   // installed since: "will it run" is answered
     refocus();
     // the same game again: trophies and sessions may have moved while the details were closed
     const my = token;

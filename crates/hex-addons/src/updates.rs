@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const DAY_SECS: u64 = 24 * 60 * 60;
+const HOUR_SECS: u64 = 60 * 60;
 /// A picture up to this size is shown before an add-on is installed.
 const MAX_PREVIEW_PICTURE: usize = 512 * 1024;
 
@@ -41,6 +42,20 @@ pub(crate) struct CatalogSeen {
     key: String,
     serial: u64,
     at: u64,
+    /// Looks in a row that brought nothing good.
+    fails: u32,
+}
+
+impl CatalogSeen {
+    /// Read well: again after a day. Otherwise after an hour, then two, four and so on, never more than a day: an add-on that has to be
+    /// stopped should not run until tomorrow because the net was gone for a minute.
+    fn due(&self, now: u64) -> bool {
+        if self.fails == 0 {
+            return due(self.at, now);
+        }
+        // the page looks once an hour, to the second or a little less
+        now.abs_diff(self.at) + 60 >= (HOUR_SECS << (self.fails - 1).min(5)).min(DAY_SECS)
+    }
 }
 
 /// Address and public key of a catalogue.
@@ -162,7 +177,7 @@ impl AddonHost {
     }
 
     /// Looks for updates. `pressed`: the user asked, so every signed add-on is asked about now; otherwise only those that are on, each at most
-    /// once a day, and only while the user leaves that on. A failed look counts as a look.
+    /// once a day, and only while the user leaves that on. A failed look at an add-on counts as a look; the stop list is asked for again sooner.
     pub fn look(&self, pressed: bool, now: u64, source: Option<&CatalogSource>, get: Get<'_>) -> Look {
         if !pressed && !self.looks_for_updates() {
             return Look::default();
@@ -185,7 +200,13 @@ impl AddonHost {
         let before = on(&self.lock());
         // the catalogue, when there is one: for the stop list, and for the updates of add-ons without an address of their own
         let catalog = if self.lock().state.addons.values().any(|s| s.dev_path.is_none() && (pressed || s.enabled)) {
-            source.and_then(|s| self.catalog(s, pressed, now, get).ok())
+            source.and_then(|s| {
+                let seen = self.lock().state.catalog.clone();
+                if !pressed && seen.key == s.key && seen.fails > 0 && !seen.due(now) {
+                    return self.kept_catalog(&s.key, seen.serial).ok(); // also when there is none: the pauses count
+                }
+                self.catalog(s, pressed, now, get).ok()
+            })
         } else {
             None
         };
@@ -409,18 +430,25 @@ impl AddonHost {
 
     // ---- the catalogue
 
+    fn catalog_files(&self) -> (PathBuf, PathBuf) {
+        (self.updates_dir().join("catalog.json"), self.updates_dir().join("catalog.json.sig"))
+    }
+
+    fn kept_catalog(&self, key: &str, serial: u64) -> Result<Catalog, String> {
+        let (file, sig_file) = self.catalog_files();
+        let (b, s) = (std::fs::read(file).map_err(|e| e.to_string())?, std::fs::read_to_string(sig_file).map_err(|e| e.to_string())?);
+        registry::open_catalog(&b, &s, key, serial)
+    }
+
     /// The catalogue: from the disk when it was read within a day, from the web otherwise or when the user asks. When the web has nothing
-    /// good, the last good one stays.
+    /// good, the last good one stays, and the next look comes sooner ([`CatalogSeen::due`]).
     fn catalog(&self, source: &CatalogSource, pressed: bool, now: u64, get: Get<'_>) -> Result<Catalog, String> {
-        let (file, sig_file) = (self.updates_dir().join("catalog.json"), self.updates_dir().join("catalog.json.sig"));
+        let (file, sig_file) = self.catalog_files();
         let seen = self.lock().state.catalog.clone();
         let serial = if seen.key == source.key { seen.serial } else { 0 };
-        let kept = || -> Result<Catalog, String> {
-            let (b, s) = (std::fs::read(&file).map_err(|e| e.to_string())?, std::fs::read_to_string(&sig_file).map_err(|e| e.to_string())?);
-            registry::open_catalog(&b, &s, &source.key, serial)
-        };
-        if !pressed && seen.key == source.key && !due(seen.at, now) {
-            if let Ok(c) = kept() {
+        let kept = |serial: u64| self.kept_catalog(&source.key, serial);
+        if !pressed && seen.key == source.key && !seen.due(now) {
+            if let Ok(c) = kept(serial) {
                 return Ok(c);
             }
         }
@@ -429,13 +457,26 @@ impl AddonHost {
             let bytes = get(&source.url, registry::MAX_CATALOG)?;
             let sig = String::from_utf8(get(&format!("{}.sig", source.url), 1024)?).map_err(|e| e.to_string())?;
             let c = registry::open_catalog(&bytes, &sig, &source.key, serial)?;
-            save_file(&file, &bytes)?;
-            save_file(&sig_file, sig.as_bytes())?;
-            Ok::<_, String>(c)
+            Ok::<_, String>((c, bytes, sig))
         })();
         let mut g = self.lock();
-        g.state.catalog = CatalogSeen { key: source.key.clone(), serial: fresh.as_ref().map(|c| c.serial).unwrap_or(serial), at: now };
-        let c = fresh.or_else(|e| kept().map_err(|_| e));
+        // another look may have brought a newer one meanwhile
+        let serial = if g.state.catalog.key == source.key { g.state.catalog.serial } else { serial };
+        let fresh = fresh.and_then(|(c, bytes, sig)| {
+            if c.serial < serial {
+                return Err(format!("an old catalogue ({}, {serial} was seen)", c.serial));
+            }
+            save_file(&file, &bytes)?;
+            save_file(&sig_file, sig.as_bytes())?;
+            Ok(c)
+        });
+        let fails = match &fresh {
+            Ok(_) => 0,
+            Err(_) if g.state.catalog.key == source.key => g.state.catalog.fails.saturating_add(1),
+            Err(_) => 1,
+        };
+        g.state.catalog = CatalogSeen { key: source.key.clone(), serial: fresh.as_ref().map(|c| c.serial).unwrap_or(serial), at: now, fails };
+        let c = fresh.or_else(|e| kept(serial).map_err(|_| e));
         if let Ok(c) = &c {
             Self::take_stops(&mut g, &c.stopped);
         }
@@ -451,7 +492,7 @@ impl AddonHost {
             .into_iter()
             .filter_map(|a| {
                 let version = registry::latest_compatible(&a.versions)?.version.clone();
-                if crate::stops::reason(&c.stopped, &a.id, &version, Some(&a.key)).is_some() {
+                if crate::stops::reason(&c.stopped, &a.id, &version, Some(&a.key), &[]).is_some() {
                     return None;
                 }
                 Some(CatalogItem { installed: g.addons.contains_key(&a.id), id: a.id, name: a.name, author: a.author, description: a.description, version })

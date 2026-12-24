@@ -17,19 +17,19 @@ const SAY = !!arg('say', false), VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'signins&sgon', 'home', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'streamgames&vpgames'];
 const ROUTES = [
-  'home/0', 'home/3', 'home/lib', 'home/0&rows&colls', 'home/0&newuser', 'home/0&few=0', 'home/0&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&system', 'home/0&system=output', 'home/0&system=shutdown',
-  'page/0', 'page/7', 'page/7&info', 'page/7&room&info', 'page/1&news', 'page/0&away', 'page/7&detfail&info', 'page/0&tmock&info', 'library/all', 'library/all/28', 'library/all&huge', 'library/all&pick=3', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'library/all/0&artpick',
+  'home/0', 'home/3', 'home/lib', 'home/0&rows&colls', 'home/0&newuser', 'home/0&few=0', 'home/0&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&saves&syncon', 'page/gog:1207658924&saves&syncon', 'home/0&system', 'home/0&system=output', 'home/0&system=shutdown',
+  'page/0', 'page/7', 'page/7&info', 'page/7&room&info', 'page/1&tropins', 'page/1&trolist&tropins', 'page/1&trolist&trops3', 'trophies&trogone', 'settings/accounts&emus', 'settings/accounts&emus&ranokey', 'page/1&news', 'page/0&away', 'page/7&detfail&info', 'page/0&tmock&info', 'library/all', 'library/all/28', 'library/all&huge', 'library/all&pick=3', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'library/all/0&artpick',
   'search', 'search/an', 'search/zzzz', 'store/wishlist', 'store/wishlist/ask', 'store/free', 'store/deals', 'store/catalog', 'store/catalog/grid', 'store/catalog/sheet', 'storepage/steam:1245620', 'storepage/steam:1145350',
-  'settings', 'settings&offer', ...PAGES.map((p) => 'settings/' + p), 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail', 'storage&dskempty', 'stats', 'stats/settings', 'stats&histp', 'stats&keys=ArrowRight', 'stats&year=2026', 'stats&year=2026&yp=8', 'padtest', 'settings/profiles&kidparent', 'home/0&child', 'settings&child', 'home/0&locked', 'library/all&hidlock', 'kidgames&kidparent', 'page/0&help', 'page/0&help&helpnone', 'page/0&help&helpfail', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=warn', 'home/0&mods=modsfail', 'settings/launchers&emus', 'library/all&emus', 'trophies&tmock', 'trophies&notroacct',
+  'settings', 'settings&offer', ...PAGES.map((p) => 'settings/' + p), 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail', 'storage&dskempty', 'stats', 'stats/settings', 'stats&histp', 'stats&histp&kbd&keys=ArrowDown.ContextMenu', 'stats&keys=ArrowRight', 'stats&year=2026', 'stats&year=2026&yp=8', 'padtest', 'settings/profiles&kidparent', 'home/0&child', 'settings&child', 'home/0&locked', 'library/all&hidlock', 'kidgames&kidparent', 'page/0&help', 'page/0&help&helpnone', 'page/0&help&helpfail', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=warn', 'home/0&mods=modsfail', 'settings/launchers&emus', 'library/all&emus', 'trophies&tmock', 'trophies&notroacct',
   'friends&fmock', 'friends/off&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter', 'media', 'media/0', 'media&medianone', 'media&keys=Enter', 'media&kbd&keys=ArrowDown.Enter.ContextMenu.Enter',  'arrange&colls&pins', 'folders/review', 'whatplay', 'whatplay/60/new', 'whatplay&wpnone',
-  'wizard', ...['launchers', 'accounts', 'friends', 'playnite', 'quality', 'look', 'finish'].map((s) => 'wizard/' + s), 'home/0&upd', 'home/0&upd=download', 'home/0&fmock&join', 'home/0&play=steam:1&licence', 'stats&fail=get_stats.play_history', 'store/deals&fail=shop_', 'settings/accounts&fail=get_accounts',
+  'wizard', ...['launchers', 'accounts', 'friends', 'playnite', 'quality', 'look', 'finish'].map((s) => 'wizard/' + s), 'home/0&upd', 'home/0&upd=download', 'home/0&fmock&join', 'home/0&play=steam:1&licence', 'home/0&play=gog:1207658924&svask', 'home/0&play=gog:1207658924&svwait', 'stats&fail=get_stats.play_history', 'store/deals&fail=shop_', 'settings/accounts&fail=get_accounts',
 ];
 /** Rows that start a game, leave Hex or repeat the same screen in another language. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в Windows|Same as Windows|As in Windows|Выключить|Shut down|Сон|Sleep|Закрыть Hex|Close Hex|Lock now|Заблокировать|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Oyna|Şimdi kilitle|Çık|Hex Launcher'dan çık|Yeniden başlat|Türkçe|Windows ile aynı|Kapat|Uyku|Jak w |Wyłącz|Uśpij|Zamknij Hex|Грати|Заблокувати|Вийти|Перезавантажити|Перезапустити|Українська|Як у |Вимкнути|Закрити Hex)/;
 const SKIP_CJK = /^(开始游戏|立即锁定|退出|重新启动|重启|关机|睡眠|关闭 Hex|与 .*相同|プレイ|今すぐロック|.*を終了$|再起動|シャットダウン|スリープ|.*と同じ|플레이|지금 잠그기|.*종료$|다시 시작|절전|.*동일|Deutsch|Français|Español|Português|简体中文|日本語|한국어)/;   // the same in Chinese, Japanese and Korean
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
 /** Rows that are gone once they were used: nothing to come back to. */
-const ONCE = /^(Закончить настройку|Finish setup)/;
+const ONCE = /^(Закончить настройку|Finish setup|Отметить всё|Mark all)/;
 const MAX_ROWS = +arg('rows', 40);
 
 // ---- runs in the page
@@ -37,7 +37,7 @@ const MAX_ROWS = +arg('rows', 40);
 function inPage() {
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const LAYERS = ['.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown', '.upd-full.shown', '.fsheet.shown', '#menu:not([hidden])', '.tr', '.mv:not([hidden])', '.pview:not([hidden])'];
+  const LAYERS = ['.goodnight', '.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown', '.upd-full.shown', '.fsheet.shown', '#menu:not([hidden])', '.tr', '.mv:not([hidden])', '.pview:not([hidden])'];
   const top = () => {
     for (const s of LAYERS) { const e = [...document.querySelectorAll(s)].find((x) => seen(x)); if (e) return e; }
     const o = document.getElementById('app')?.dataset.overlay;

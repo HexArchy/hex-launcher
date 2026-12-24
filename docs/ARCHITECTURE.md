@@ -129,6 +129,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `warm_genres` | `{lang}` | `bool`; fetches missing genres slowly in the background, then `genres-updated` |
 | `quit_game` | `{id, force}` | number of windows or processes reached. `false` asks the windows to close, `true` ends the processes inside the install folder, never launchers or anti-cheat |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
+| `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
+| `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
 | `get_game_news` | `{id}` | `{id, at, title, lead, blocks[], cut, url}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
@@ -155,7 +157,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `display_set_pref` | `{id, pref: {hdr, mode, modeOn, screen, sound, plan}\|null}`; the three devices are `{id, name}` | `null`; error `untried` for a mode nobody has seen on that display |
 | `display_try` | `{screen, mode}` | seconds until it goes back by itself; errors `busy`, `streaming`, `gone`, `failed` |
 | `display_try_end` | `{keep}` | `true`: seen in time, may be saved. The old mode comes back either way |
-| `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen, play?}` (`play`: a game id from `--play=`, given once) / `null` |
+| `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen, play?}` (`play`: a game id from `--play=`, given once; `play-asked` tells a running page to ask) / `null` |
 | `vibepollo_status` | none | `{found, name, installed, games: id[], ownList}` (`ownList`: its configuration names another list of apps, which Hex leaves alone) |
 | `vibepollo_add` / `vibepollo_remove` | none | `{status, elevated}` (remove takes the single games off too) |
 | `stream_*` | | see [Playing from another PC](#playing-from-another-pc) |
@@ -220,7 +222,8 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
-  idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/ }
+  idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/;
+  notifyUpdates:boolean /*"download finished" also for updates a store made by itself*/ }
 ```
 
 `LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar, the launchers of `hex-sources::more` and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party, emulators and custom only with games.
@@ -234,7 +237,7 @@ Events (Tauri `listen`):
 | `storage-changed` | `{state: idle\|running\|paused, done, total}` (measuring progress; sizes or removals may have changed) |
 | `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `prompts-changed` | `{items, died: Source|null}`: the questions of the stores changed; `died`: a client closed with its question open |
-| `game-state` | `{id:string, state:"launching"|"running"|"stopped"}` |
+| `game-state` | `{id:string, state:"launching"|"running"|"stopped", outside?:true}`; `outside`: started elsewhere, see "Games started elsewhere" |
 | `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`) or a store's question (a prompt kind) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 | `genres-updated` | a number; cached genres or play times (HowLongToBeat) grew, read them again |
@@ -244,6 +247,9 @@ Events (Tauri `listen`):
 | `system-woke` | nothing; the computer slept and the network is back (or a minute has passed) |
 | `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
+| `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
+| `couch-later` | `{action, left}`: the countdown to a planned sleep or shutdown runs; `{action: null}`: it is over |
+| `play-asked` | none: a second start named a game, `get_launch_mode` has it |
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
@@ -287,7 +293,7 @@ is absent only means fewer sources. The text of the interface lives in `ui/js/` 
 | `start_preparation` | none | `PrepareState` (returns at once; does scan -> Steam art -> enhancer in the background, idempotent while running) |
 
 ```ts
-interface Environment { version:string; textScale:number /*text size of the OS in %, 100 when unknown*/; highContrast:boolean /*Linux only, elsewhere the media query says it*/;
+interface Environment { version:string; clock:string /*time of day as the system writes it: h23, h12 or a locale tag, '' unknown; util.js clockText / clockOpts*/; textScale:number /*text size of the OS in %, 100 when unknown*/; highContrast:boolean /*Linux only, elsewhere the media query says it*/;
   panelMm?:number /*diagonal of the built-in screen when it is the only one that is on; read once, by the first start*/; onBattery:boolean;
   systemLanguage:"ru"|"en" /*en when not Russian*/; vulkan:boolean /*the AI enhancer can run: vulkan-1.dll on Windows, libvulkan.so.1 on Linux, always true on macOS*/; sandboxOff:boolean /*this run has no WebView2 sandbox*/; dataDir:string; portable:boolean /*data lives next to the exe*/; installedGameCount:number }
 interface LauncherDetection { source:Source; name:string; installed:boolean /*launcher found on this PC*/; gameCount:number; installedCount:number; enabled:boolean /*not in disabledLaunchers*/; error:string|null }
@@ -385,6 +391,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json`, `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
 | | `sync.json`, `library-sync.json` | `sync.rs` |
+| | `save-travel.json` | `saves/travel.rs` |
 | | `media-index.json`, `media-thumbs/`, `media-marks.json` | `media/` |
 | | `shop/` (`wishlist.json`, `prices.json`, caches) | `hex-shop` |
 | | `store-cache/` (details, reviews, ProtonDB, PCGamingWiki, HowLongToBeat, trophies), `covers/`, `thumbs/` | caches, fetched or made again; `covers/` also holds the pictures imported from Playnite |
@@ -465,6 +472,19 @@ NEVER `OpenProcess`, handles, injection, hooks or memory access on game processe
 and reports a `Session{start, secs}` to the sink, which records it and emits `library-changed`.
 `play` on an already active game returns `LaunchError::AlreadyRunning`.
 
+### Games started elsewhere (`hex_store::outside`, `hex-app/src/outside.rs`)
+
+A game started from Steam, a shortcut or another launcher while Hex runs or waits in the tray is counted like one started here: history, the year, the copy of its saves, "Now playing", a child's time.
+The switch is `Settings.noticeOutside` (Settings, Data; on by default: without it the numbers Hex shows are wrong without a word, and it reads nothing Hex does not read anyway). A child's profile always notices.
+
+* **Reading.** The same process list as above, nothing else. Only names and paths inside the install folder of a known, installed game matter; the rest is forgotten at once, written nowhere and not logged.
+* **Doubt means no.** Not matched: helpers, launchers, anti-cheat, updaters and crash reporters (the rules of the launch service), a folder that two games share, a folder that is a drive, a system or a launcher folder, emulators, the instances of other launchers, own games that start a general program or need arguments.
+* **What such a game does not get**: screen settings, mods, the launch screen, streaming, and no "Quit": `quit_game` reaches nothing, the menu does not offer it. Sessions under a minute are dropped. The store's hours are never touched.
+* **Cost.** No system tells an ordinary program about new processes for free: hooks are forbidden here, WMI polls itself or wants an administrator, the process connector of Linux wants root, macOS has it only for apps with a window. So the list is read, seldom: first 20 s after the start,
+  then with a pause of 3000 times what the last look took, 30 to 120 s (10 s only while a candidate is being made sure of). No installed game with a folder, or the switch off: no look at all. No thread and no timer of its own; it goes with the 2 s tick of `background.rs`. A look takes about 5 ms with 400 processes.
+  A noticed game is then watched every 5 s.
+* **Limits.** The first half minute, up to two, of a game is missing. A game that was already running when Hex started counts from then on. When a PC streams to another one, both may count.
+
 ### Launch screen (`hex-app/src/stage.rs`, `ui/js/parts/stage.js`)
 
 Play opens a full-screen launch screen built from the page itself: the screens around the backdrop recede (scale, blur, fade), the backdrop (the game's hero art, crossfaded in first when another one shows) pushes in with a bloom and a light sweep, the logo (or title) lifts from its place to the centre with a glow, a loading light sits under it; the return is the mirror (black -> backdrop and logo -> the logo flies home -> the screens flow back in).
@@ -510,6 +530,14 @@ macOS / Linux: the same flow with Tauri's always-on-top instead of the z-order h
 Borderless (`decorations:false`) on Windows and Linux, own titlebar with `data-tauri-drag-region` and buttons calling `window_*` commands; macOS uses the overlay title bar. Default 1460x950, min 1100x700, background `#000000`. Single instance: a second start focuses the existing window. Optional tray (see `docs/system-batch.md`).
 CSP: `script-src 'self'`, so no inline scripts and no CDN. No bundler: the UI is plain files in `crates/hex-app/ui`.
 
+## Shortcut to one game
+
+"Manage game" puts a file on the desktop (`shortcut_make {id}`, `hex-app/src/shortcut.rs`, trait `Shortcuts`): `.lnk`, `.desktop` or a small `.app`. It runs Hex with `--play=<id>` and nothing else.
+The argument takes one id of the form `stream::host::good_id`; everything else on the command line is ignored. A running Hex gets it through the single-instance plugin, shows its window and emits
+`play-asked`; the page asks `get_launch_mode` and starts the game like a press on Play, so the PIN, a child's rules and time, launch options and played time hold. A game the library does not show is not started: with
+hidden games behind a PIN the PIN is asked first, otherwise the page says that the game is gone. Any program of the same user can do this, as it can start the game itself; no other command can be given this way.
+Hidden games get no shortcut. A file of somebody else with the same name is left alone (`Name (Hex)`), a shortcut to the same game is written again. Pictures: `<profile>/shortcuts` (macOS: inside the bundle).
+
 ## Downloads (hex-downloads + hex-app/src/downloads.rs)
 
 Types and `trait DownloadBackend` are in `hex-core/src/downloads.rs`. A backend reads the client's local files and returns data: what is
@@ -524,7 +552,14 @@ while something moves, up to 60 s when idle or while a game runs.
 | `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the first drive to offer, a target has `fits` |
 | `downloads_request {id, action, target, size, variant}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
 | `downloads_clear` | forgets the finished ones |
+| `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads |
 | `itch_games` | ids of the itch.io games Hex installed itself; only these can be deleted from Hex |
+
+**Awake** (`hex-app/src/awake.rs`). While a download moves, the computer does not fall asleep by itself (the screen may). Not counted: paused, failed, waiting for an answer or a closed client; no new bytes for 15 min;
+a step without bytes for more than 60 min; anything after 12 h without a break. On battery nothing is held, unless "sleep when done" was chosen, and then down to 20 %. The hold belongs to the process, so a crash ends it.
+**Sleep or shut down when done**: chosen in the system menu, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
+a running game or a sleep in between cancels it; a new download only postpones it.
+**Finished** (`hex-app/src/dldone.rs`): gathered for 15 s (3 s in front), held while a game runs, told once: a quiet line in front, else a note of kind `done` with a system notification. Updates of a store's own need `notifyUpdates`.
 
 `route` tells the UI what will be seen: `quiet`, `clientRestart` (closed by its own exit, back in the tray), `clientClosed` (the user quits
 it), `clientStops` (closed by its own exit, stays closed until resume), `clientWindow` (the store's own window).
@@ -765,13 +800,18 @@ The user's own captures from all games in one place. `hex-app/src/media/`: `plac
 
 Steam achievements shown the console way. Pure logic (parsing, tiers, joining, the fetch order) is `hex-accounts::trophies`; `hex-app/src/trophies.rs` keeps the identity, the disk cache, the rate gate, the library scan and the commands.
 
-* **Sources, best first**: (1) the signed-in Steam access token (`access_token=` on `ISteamUserStats/GetPlayerAchievements` + `GetSchemaForGame`), which also reads private profiles; (2) the optional Web API key of the extras (`key=`, same two calls); (3) the public community XML `steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1` (public profiles only: names, descriptions, icons, unlock time). A refused or unknown token falls through to the next source; nothing is an error on screen. Rarity: `GetGlobalAchievementPercentagesForApp` (public, no key). **Not verified with a real account** (rule: nobody signs in during development): that Steam accepts `access_token` on these two methods; the fallbacks exist for that reason. Epic: no documented achievements endpoint is reachable with the launcher token, so there are no Epic trophies yet.
+* **Sources, best first**: (1) the signed-in Steam access token (`access_token=` on `ISteamUserStats/GetPlayerAchievements` + `GetSchemaForGame`), which also reads private profiles; (2) the optional Web API key of the extras (`key=`, same two calls); (3) the public community XML `steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1` (public profiles only: names, descriptions, icons, unlock time). A refused or unknown token falls through to the next source; nothing is an error on screen. Rarity: `GetGlobalAchievementPercentagesForApp` (public, no key).
+  Without the key's schema, names, both pictures and the hidden flags come from the public page of the game (`trophypage.rs`): `steamcommunity.com/achievements/<appid>`, since December 2026 JSON in the page (`valve-ssr-data`), or the older `/stats/<appid>/achievements/` rows. Redirects are followed by hand, three at most, on steamcommunity.com only; a page in neither form is "ask again", never "no pictures".
+  **What rests on pages Steam is moving:** source (3). Games with a list under a name (Portal, CS2) already redirect; Hex asks for the named XML then. When the XML goes (a redirect elsewhere, 410, or a page that is no XML), the game shows what is cached or in the Steam client's files, Steam is not treated as down, and after three such games in a row the overview says in one line that a sign-in is needed (`publicGone`). **Not verified with a real account** (rule: nobody signs in during development): that Steam accepts `access_token` on these two methods; the fallbacks exist for that reason. Epic: no documented achievements endpoint is reachable with the launcher token, so there are no Epic trophies yet.
 * **Tiers** (`tier_of`): < 5 % ultraRare (Ультраредкий), < 15 % veryRare, < 50 % rare, otherwise common; no figure = common. Glyph metal: common bronze, rare silver, very rare gold, ultra rare and the 100 % badge platinum (the only colour in the UI, muted tones in `css/trophies.css`).
-* **Commands** (camelCase): `get_trophies(id, lang) -> GameTrophies | null` (`{ appid, unlocked, total, percent, platinum, source: token|key|public, items[{ id, name, desc, icon, hidden, unlocked, at, rarity, tier }] }`; earned first, latest first, then locked: easy ones, hidden last; a locked hidden trophy has an empty name and description) and `trophies_overview(lang, mode: view|scan|rescan) -> { available, scanning, scanDone, scanTotal, totals{ultraRare,veryRare,rare,common}, earned, platinums, recent[], games[] }`. Event `trophies-changed`: `{ scan }` while the library is read, `{ gameId, title, gained[], count }` after a play session.
+* **Commands** (camelCase): `get_trophies(id, lang) -> GameTrophies | null` (`{ appid, unlocked, total, percent, platinum, source: token|key|public|local|retro|rpcs3, items[{ id, name, desc, icon, hidden, unlocked, at, rarity, tier, graded? }] }`; earned first, latest first, then locked: easy ones, hidden last; a locked hidden trophy has an empty name and description) and `trophies_overview(lang, mode: view|scan|rescan) -> { publicGone, available, scanning, scanDone, scanTotal, totals{ultraRare,veryRare,rare,common}, earned, platinums, recent[], games[] }`. Event `trophies-changed`: `{ scan }` while the library is read, `{ gameId, title, gained[], count }` after a play session.
 * **Cache and limits**: `store-cache/trophy-<appid>-<steamid>-<lang>.json` (6 h for a game page, 24 h for the overview scan) and `trophy-meta-<appid>-<lang>.json` (schema + rarity, 7 days, so a refresh is one call). One rate gate for all of it (400 ms apart, 120 calls per 5 minutes); a failure pauses trophy requests for 10 minutes and the old cache is shown. Icons are accepted only as Steam image paths and rebuilt on one steamstatic host. The overview scan reads played Steam games only (at most 150 per run), best played first, in the background, and stops at the first failure.
+* **Pinned trophies**: `get_trophy_pins(id) -> string[]`, `set_trophy_pins(id, pins)` (five at most, kept per tile in `UserState::trophy_pins`, synced and in backups). Pinned ones still to earn stand first in the game's list, in every order; the first with a name is on the trophy line of the game page. An earned one is no longer shown as pinned. A trophy that is still secret cannot be pinned, and one that became secret is never named.
+* **RPCS3** (`hex-accounts::ps3trophy`, `hex-app/src/emutrophies.rs`): `TROPCONF.SFM`, `TROP_<nn>.SFM`, `TROPUSR.DAT` and the pictures in `<dev_hdd0>/home/<user>/trophy/<set>/`, read only. The set is the one the game's own `TROPDIR` names; of several users the one who played last. The metal is the game's own (`graded`), so it is not in the rarity tiles. The format is described in the head of `ps3trophy.rs`.
+* **RetroAchievements** (`hex-accounts::retroach`): `retro_account() -> { user, refused, possible }`, `set_retro_account(user, key)` (rejects with `user`, `key`, `network`; an empty name removes it). The name and web API key are in the vault. A game is matched by the MD5 their emulators use, for consoles whose games are one file (also alone in a `.zip`); no discs, no `.7z`, no title matching. `store-cache/ra-list-<console>.json` 30 days, `ra-game-<user>-<game>.json` 6 h (24 h for the overview, 40 games per visit). One call a second, 60 in five minutes. The logic of their achievements is never asked for.
 * **After a game**: when a play session ends the game is read again after 12 s (Steam syncs late); new unlocks come as a quiet toast ("Трофей: ..."). The first read of a game never toasts old trophies.
 * **Limits and failure rules**: one Steam account is read (the launcher keeps one Steam sign-in; no multi-account merge). A refused token (401/403, or a 400 that is not "no stats") with nothing from the public profile is "could not ask": nothing is cached as "no trophies" and the scan waits 10 min. Our own call cap never marks Steam as failed. The library scan reads one game per 12 s so game pages keep headroom. Without the schema, locked trophies stay secret and the game is not cached. Games with no rarity data are asked once per meta TTL.
-* **UI**: one line under the game's details ("23/50 · 46%", cup, thin bar; the platinum badge at 100 %), a Trophies row on the details screen, the overview screen from Settings -> Трофеи (not a tab). Design-time: `#trophies&tmock`, `#page/<n>&tmock` (the mock inside the real app), flags `&notroacct`, `&troempty`, `&tscan`, `&notrophy`.
+* **UI**: one line under the game's details ("23/50 · 46%", cup, thin bar; the platinum badge at 100 %), a Trophies row on the details screen, the overview screen from Settings -> Трофеи (not a tab). Design-time: `#trophies&tmock`, `#page/<n>&tmock` (the mock inside the real app), flags `&notroacct`, `&tropins`, `&trops3`, `&trogone`, `&ranokey`, `&rabad`, `&troempty`, `&tscan`, `&notrophy`.
 
 ## Steam account switcher
 Quick switching between the Steam accounts remembered on this PC; no password is ever read or typed (Steam shows its own sign-in if it needs one).
@@ -829,8 +869,11 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
   A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
   each count their own time. Statistics, history and the year read `Store::play_log()` (`playrows.rs`): tiles, not copies; hidden games are left out and never named; a game that left the library keeps its hours, with an empty
   title when nothing remembers it. Two copies that ran at the same time count that time once. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
-  `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
-  `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
+  `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued, copy, session, now, full }] }], more, removed: [Played] }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
+  `game_sessions(id) -> { count, secs, sessions: [Played], removed: [Played] }` (all copies of the game, the latest 20). `Played` = `{ copy, title, start, secs, full }`.
+* **Correcting a session** (`session_fix`; `ui/js/parts/sessionfix.js`): in the history (menu of a row) and on the second screen of a game. The recorded session stays as it was; `UserState.extra["cut:<start>"]` says how long it counts, and every reader of the play log goes through
+  `UserState::corrected`. So it can be taken back at any time (the message, "Real length", "Removed sessions" under the last day), it cannot get longer than it was, and a sync never brings the old length back: the correction is a value of its own and the last change wins.
+  Not touched: the hours of the store, and what a child has used up of today (that is the parent's "more time").
 * **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new|together, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, together, learned }`; without `mode` the
   last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} | added | together{with: local|coop|online} }`, worded by the UI (`wp.why.*`).
   Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, the second
@@ -901,19 +944,22 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 
 | Command | Args | Returns |
 |---|---|---|
-| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, auto, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted }` |
+| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, auto, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { on, no, error, maxBytes, maxFiles } or null }` |
 | `saves_backup` | `id, allowLarge` | `{ status: "done" / "unchanged" / "large", bytes, files }`; on `large` ask, then call again with `allowLarge` |
 | `saves_restore` | `id, backup` | bool: true when the current saves were kept as a safety backup, false when there were none |
 | `saves_delete` | `id, backup` | - |
-| `saves_set` | `id?, auto?, autoAll?, keep?` | - |
-| `saves_settings` | - | `{ autoAll }` |
+| `saves_set` | `id?, auto?, autoAll?, keep?, travel?, travelAll?` | - |
+| `saves_settings` | - | `{ autoAll, travelAll: bool or null }` (null: the library is not synced) |
+| `saves_ready` | `id` | before Play: `{ state: "go" / "ask" / "wait", label, why, cards: [{ here, label, at, secs, bytes }], token }`; puts newer saves of another PC in place when that is safe |
+| `saves_choose` | `id, token, second` | bool; false: the question is an old one, call `saves_ready` again |
+| `saves_skip` | `id` | start without what is not here yet |
 | `saves_place` | `id, key, what: "open" / "exclude" / "include" / "remove"` | - |
 | `saves_open_backups` | `id` | - |
 | `saves_pick_folder` | `id, title` | bool, false when cancelled |
 
 Errors are codes the UI words (`sv.e.*`): `broad path network link empty locked full large toobig changed damaged running unfinished io`. Event `saves-changed { id }`: a backup or restore ended, also an automatic one. `Pcgw.saveRows: [{ os, path }]` holds the save paths of the PCGamingWiki page the app already caches.
 
-Storage: `<default data root>/save-backups/<game>/<unix ms>-<manual|auto|safety>/{manifest.json,data/}`, `config.json` and `journal/` next to it; shared by all profiles. The number of backups kept is counted per kind, so automatic ones never push out manual ones.
+Storage: `<default data root>/save-backups/<game>/<unix ms>-<manual|auto|safety|before|choice|incoming>/{manifest.json,data/}`, `config.json` and `journal/` next to it; shared by all profiles. The number of backups kept is counted per kind, so automatic ones never push out manual ones.
 
 Rules that must stay true:
 - A backup only reads the originals. It is written under a temporary name, checked by SHA-256, then renamed.
@@ -921,6 +967,8 @@ Rules that must stay true:
 - Paths go through `Guard`: absolute, no `..`, no network paths, no links out of the folder, never a drive root, home, Documents, AppData or another shared folder as a whole.
 - "Running" is decided from the process list, Hex's own launches and Steam's `RunningAppID`; no process is ever opened. While a restore runs, Play is refused.
 - Registry saves are not copied, and the screen says so.
+- Going on on another PC: `hex-store::saves::travel` and `hex-app/src/saves/travel.rs`, rules in [SYNC.md](SYNC.md#game-saves). Files are replaced only when Play is pressed (`ui/js/savesgate.js`, or `play_asked` for a start from elsewhere), always
+  through the same restore. The folder is reached only through `Shelf`; with a password its `Cover` is the key (`saves/sealed.rs`). Mock: `#page/<i>&saves&syncon`, and `&play=<id>` with `&svask`, `&svwait`, `&svtook`, `&svaway`.
 
 ## Family: PINs and child profiles
 
@@ -943,11 +991,13 @@ Rules that must stay true:
 * **Rules** (`family.json`, base folder): `{games[], minutes?, until?, freeMinutes?, freeUntil?, freeDays}` per child (the free ones: absent = as on other days, 0 = no limit; `freeDays` bit 0 is Monday, default Saturday and Sunday); `games` holds every copy of a chosen tile. Changing them needs the PIN of an adult's profile; it
   opens the page for ten minutes or until Settings is closed. The last PIN of an adult cannot be removed while a child profile exists. A child cannot change its own rules, nor be
   switched to another profile without a PIN of its own.
-* **Time** (`family-time.json`): only while a game started by Hex runs, by the monotonic clock. The day never goes back, so a clock set back gives nothing; a clock set forward uses
+* **Time** (`family-time.json`): only while a game runs that Hex started or noticed, by the monotonic clock. The day never goes back, so a clock set back gives nothing; a clock set forward uses
   up the next day. Another time zone is followed from the next day on. One note 10 minutes and one 1 minute before the end through the usual notifications (kind `time`).
   **Hex never closes or touches the game**; it only starts no new one. A parent gives 15 or 30 minutes with the PIN.
   Which weekday it is comes from the same ledger; until six in the morning the evening of the day before counts. When the ledger is ahead of the clock, or Hex was ended in the middle
   of a game (`playing` still set in the file), the child's page says so to a parent. Nothing is charged for it: Hex cannot know how long the game went on. A grant with the PIN starts the days anew by the clock.
+* **What the time limit can and cannot do.** Hex starts no game after the time is up. A game started elsewhere it cannot stop: it counts the time, tells the child once that the time is up, and tells the parent on the child's page when that was and how many minutes (`lateAt`, `late`).
+  It never closes a game. It does not see programs that are not in its library, games it is in doubt about, or anything while Hex is not running or another profile is open. Whoever needs a real lock uses the family settings of the system beside it.
 * **"Ask a parent"** (`family/ask.rs`, `phoneask.rs`): one question at a time, five minutes, one answer. It opens the phone page of a grown-up profile for that question only
   ([phone.md](phone.md), "A child's question"); without such a phone the PIN is asked. An allowed game joins with every copy (`Store::whole_game`); the child is not told its title.
 * **Backup and sync.** Sync never runs in a child's profile (`sync::takes_part`), so its sessions stay in it. No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the
@@ -1227,6 +1277,6 @@ ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Ever
 * **Size:** `diskuse::measure_files` sums the files, what a `.cue`, `.gdi` or `.m3u` names in its own folder, or the game's folder. The quiet worker keeps them in `disk-sizes.json`
   (`emulated`, by id). In Storage games of 100 MB and more get rows (300 at most), the others one line. Hex deletes none: disc files can be shared by several lists.
 * **Pictures:** the emulator's own covers first, then RetroArch's of the same game under another name (`retroarch::covers`); a later release on Steam counts as the same game (`pick_console`); the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
-* **Left out on purpose:** launch arguments, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
+* **Left out on purpose:** launch arguments, and what belongs to the PC game of that title: save copies, requirements, Steam's trophies, reviews, updates (`details.rs`, `resolve_appid`).
 * **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers and library, hidden when there is no emulator; the row `system`
   in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&emuaway`, `&fsemu`, `&lfp=<console>`.

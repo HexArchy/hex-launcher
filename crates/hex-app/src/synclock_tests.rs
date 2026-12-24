@@ -3,6 +3,7 @@
 
 use super::*;
 use hex_platform::unsupported::Unsupported;
+use hex_store::saves::travel::{line::Line, shelf, shelf::FolderShelf, shelf::Shelf, state};
 use std::time::SystemTime;
 
 const PW: &str = "blue lantern 7";
@@ -56,7 +57,58 @@ fn all(t: &Tmp) -> BTreeMap<String, Vec<u8>> {
             out.insert(format!("{what}/{}", e.file_name().to_string_lossy()), std::fs::read(e.path()).unwrap());
         }
     }
+    for d in std::fs::read_dir(dir(t, "Saves")).into_iter().flatten().flatten() {
+        for e in std::fs::read_dir(d.path()).unwrap().flatten() {
+            let name = format!("Saves/{}/{}", d.file_name().to_string_lossy(), e.file_name().to_string_lossy());
+            out.insert(name, std::fs::read(e.path()).unwrap());
+        }
+    }
     out
+}
+
+/// What a PC has in the folder of its saves, under the key it has now (or in the open).
+fn shelf_of<R>(p: &Pc, f: impl FnOnce(&FolderShelf) -> R) -> R {
+    let (folder, key, clouds) = (p.c.folder.clone().unwrap(), place(p).key, FixedClouds::default());
+    let cover: &dyn shelf::Cover = key.as_ref().map_or(&shelf::Open, |k| k);
+    f(&FolderShelf { folder, cover, clouds: &clouds })
+}
+
+const SAVE: &str = "doc of progress in Game 1";
+
+fn put_save(p: &Pc, text: &str) {
+    let sum = state::hex(&<sha2::Sha256 as sha2::Digest>::digest(text));
+    let places = vec![state::PlaceRec { key: "<home>/doc".into(), file: false }];
+    let files = vec![serde_json::from_value(json!({ "loc": 0, "path": "slot.sav", "size": text.len(), "mtimeMs": 5, "sha256": sum })).unwrap()];
+    let line = Line { uid: "ab".repeat(16), hash: state::content(&places, &files), ..Default::default() };
+    let state = state::State { line, at: 5, places, files, bytes: 0 };
+    let head = state::write("steam:1", &state::Head { device: p.c.device.clone(), label: "doc".into(), state }).unwrap();
+    let from = p.root.join("slot.tmp");
+    std::fs::write(&from, text).unwrap();
+    shelf_of(p, |s| {
+        assert!(s.put(&state::game_key("steam:1"), &p.c.device, &sum, &from).unwrap());
+        s.put_head(&state::game_key("steam:1"), &p.c.device, &head).unwrap();
+    });
+}
+
+/// The saves of every PC as `p` reads them: device and content.
+fn saves(p: &Pc) -> BTreeMap<String, String> {
+    let game = state::game_key("steam:1");
+    shelf_of(p, |s| {
+        let mut out = BTreeMap::new();
+        for h in s.heads(&game).unwrap() {
+            let Some(head) = h.bytes.ok().and_then(|b| state::read("steam:1", &h.device, &b).ok()) else { continue };
+            let (f, to) = (&head.state.files[0], p.root.join("got.tmp"));
+            let _ = std::fs::remove_file(&to);
+            if s.ready(&game, &h.device, &[(f.sha256.clone(), f.size)]) && s.fetch(&game, &h.device, &f.sha256, f.size, &to).is_ok() {
+                out.insert(h.device, std::fs::read_to_string(&to).unwrap());
+            }
+        }
+        out
+    })
+}
+
+fn both(a: &Pc, b: &Pc) -> BTreeMap<String, String> {
+    [a, b].iter().map(|p| (p.c.device.clone(), format!("{SAVE} {}", p.c.device))).collect()
 }
 
 fn put_all(t: &Tmp, files: &BTreeMap<String, Vec<u8>>) {
@@ -64,7 +116,15 @@ fn put_all(t: &Tmp, files: &BTreeMap<String, Vec<u8>>) {
         let _ = std::fs::remove_dir_all(dir(t, what));
         std::fs::create_dir_all(dir(t, what)).unwrap();
     }
-    files.iter().for_each(|(n, b)| std::fs::write(dir(t, "").join(n), b).unwrap());
+    let _ = std::fs::remove_dir_all(dir(t, "Saves"));
+    add_all(t, files);
+}
+
+fn add_all(t: &Tmp, files: &BTreeMap<String, Vec<u8>>) {
+    for (n, b) in files {
+        std::fs::create_dir_all(dir(t, "").join(n).parent().unwrap()).unwrap();
+        std::fs::write(dir(t, "").join(n), b).unwrap();
+    }
 }
 
 fn has(b: &[u8], text: &str) -> bool {
@@ -76,7 +136,8 @@ fn assert_closed(t: &Tmp, pcs: &[&Pc]) {
     for (n, b) in all(t) {
         let lock = n.starts_with("Sync/lock-");
         assert!(lock || n.ends_with(".hex"), "{n}");
-        for word in ["Game", "steam:", "favorite", "doc", PW, NEW].into_iter().chain(pcs.iter().map(|p| p.c.device.as_str())) {
+        assert!(!n.starts_with("Saves/") || n.split('/').nth(1).is_some_and(|d| d.len() == 32), "{n}");
+        for word in ["Game", "steam:", "favorite", "\"doc\"", "doc of", PW, NEW].into_iter().chain(pcs.iter().map(|p| p.c.device.as_str())) {
             assert!(!has(&b, word) && !n.contains(word), "{word} in {n}");
         }
     }
@@ -100,6 +161,10 @@ fn two(name: &str) -> (Tmp, Pc, Pc) {
     std::fs::write(dir(&t, "Backups").join(BACKUP), b"{\"a backup\":\"steam:1\"}").unwrap();
     let old = SystemTime::now() - Duration::from_secs(20 * 86_400);
     std::fs::File::options().write(true).open(dir(&t, "Backups").join(BACKUP)).unwrap().set_modified(old).unwrap();
+    for p in [&a, &b] {
+        put_save(p, &format!("{SAVE} {}", p.c.device));
+    }
+    assert!(saves(&a) == both(&a, &b));
     (t, a, b)
 }
 
@@ -130,6 +195,7 @@ fn whoever_reads_the_folder_learns_nothing_and_the_other_pc_joins_once() {
     a.sync(T + 10).unwrap();
     assert_closed(&t, &[&a, &b]);
     assert!(a.c.guard.sweep.is_none());
+    assert!(saves(&a) == both(&a, &b), "also the one of the PC that is away");
     // the other one asks, and until then writes nothing: neither open nor sealed
     b.set_fav("steam:2", true);
     let before = all(&t);
@@ -139,6 +205,7 @@ fn whoever_reads_the_folder_learns_nothing_and_the_other_pc_joins_once() {
     b.unlock(PW).unwrap();
     b = b.restart();
     b.sync(T + 13).unwrap();
+    assert!(saves(&b) == both(&a, &b));
     let r = a.sync(T + 14).unwrap();
     assert!(a.fav("steam:2") && b.fav("steam:1") && r.devices.len() == 2 && r.waiting + r.open == 0);
     assert_closed(&t, &[&a, &b]);
@@ -312,6 +379,7 @@ fn a_new_password_locks_out_whoever_knows_the_old_one() {
     assert_closed(&t, &[&a, &b]);
     assert!(old.keys().all(|n| !all(&t).contains_key(n)), "nothing of the old password is left");
     assert_eq!(place(&a).list(&FixedClouds::default()).len(), 1, "the backup is still there");
+    assert!(saves(&a) == both(&a, &b));
     let month = T + 30 * DAY * 1000;
     b = b.restart();
     let before = all(&t);
@@ -323,7 +391,7 @@ fn a_new_password_locks_out_whoever_knows_the_old_one() {
     assert!(a.fav("steam:2") && b.fav("steam:1") && a.s().game("steam:2").unwrap().playtime_secs == 70);
     // somebody with the old password puts the old folder back, lock and all, and a file of their own
     let was = a.s().library_value().unwrap();
-    old.iter().for_each(|(n, b)| std::fs::write(dir(&t, "").join(n), b).unwrap());
+    add_all(&t, &old);
     let r = a.sync(month + 3).unwrap();
     assert!(!r.changed && !differs(&a.s().library_value().unwrap(), &was));
     b.sync(month + 4).unwrap();
@@ -342,7 +410,7 @@ fn a_new_password_locks_out_whoever_knows_the_old_one() {
 #[test]
 fn setting_changing_and_removing_survive_a_break_at_every_file() {
     for what in ["set", "change", "remove"] {
-        for broken_at in 0..8 {
+        for broken_at in 0..14 {
             let name = format!("break-{what}-{broken_at}");
             let (t, mut a, mut b) = if what == "set" { two(&name) } else { two_locked(&name) };
             let before = all(&t);
@@ -394,6 +462,7 @@ fn setting_changing_and_removing_survive_a_break_at_every_file() {
             for p in [&a, &b] {
                 let l = place(p).list(&FixedClouds::default());
                 assert!(l.len() == 1 && place(p).read(&l[0].1).unwrap().starts_with(b"{\"a backup\""), "{name}");
+                assert!(saves(p) == both(&a, &b), "{name}");
             }
             let mut c = t.pc("c");
             if what != "remove" {
@@ -404,6 +473,119 @@ fn setting_changing_and_removing_survive_a_break_at_every_file() {
             assert!(c.fav("steam:1") && c.s().library_value().unwrap()["userEdits"]["steam:1"]["cover"].is_object(), "{name}");
         }
     }
+}
+
+/// Saves in a protected folder that lie open, are exchanged, cut, moved into another folder or sealed with another password.
+#[test]
+fn saves_that_do_not_belong_there_are_not_read() {
+    let (t, a, b) = two_locked("saves");
+    let good = all(&t);
+    let other = Tmp::new("saves-from");
+    let mut evil = other.pc("evil");
+    evil.sync(T).unwrap();
+    put_save(&evil, "planted");
+    for (n, b) in all(&other).into_iter().filter(|(n, _)| n.starts_with("Saves/")) {
+        std::fs::create_dir_all(dir(&t, "").join(&n).parent().unwrap()).unwrap();
+        std::fs::write(dir(&t, "").join(n), b).unwrap();
+    }
+    assert!(saves(&a) == both(&a, &b), "an open one");
+    put_all(&t, &good);
+    let mine: Vec<&String> = good.keys().filter(|n| n.starts_with("Saves/")).collect();
+    assert_eq!(mine.len(), 4);
+    for (i, n) in mine.iter().enumerate() {
+        let bytes = &good[*n];
+        let mut flipped = bytes.clone();
+        *flipped.last_mut().unwrap() ^= 1;
+        let next = good[mine[(i + 1) % 4]].clone();
+        for bad in [flipped, bytes[..bytes.len() - 1].to_vec(), bytes[..100].to_vec(), vec![], next] {
+            let mut now = good.clone();
+            now.insert((*n).clone(), bad);
+            put_all(&t, &now);
+            let got = saves(&a);
+            // a state of the same game put into the folder of the other PC does not count for it either
+            assert!(got.len() == 1 && got.iter().all(|(d, s)| both(&a, &b)[d] == *s), "{n}");
+        }
+    }
+    // the folders exchanged
+    let dirs: Vec<&str> = mine.iter().map(|n| n.split('/').nth(1).unwrap()).collect();
+    let swap = |n: &String| if n.contains(dirs[0]) { n.replace(dirs[0], dirs[3]) } else { n.replace(dirs[3], dirs[0]) };
+    put_all(&t, &good.iter().map(|(n, b)| (swap(n), b.clone())).collect());
+    assert!(saves(&a).is_empty());
+}
+
+#[test]
+fn sealed_saves_are_found_among_the_copies_a_cloud_makes() {
+    let (t, a, b) = two_locked("saves-copies");
+    let game = state::game_key("steam:1");
+    let head = shelf_of(&a, |s| dir(&t, "Saves").join(s.cover.folder(&game, &a.c.device)).join(s.cover.state(&game)));
+    let (stem, old) = (head.file_stem().unwrap().to_string_lossy().into_owned(), std::fs::read(&head).unwrap());
+    put_save(&a, "doc, later");
+    std::fs::write(head.with_file_name(format!("{stem} (1).hex")), &old).unwrap();
+    let double = head.parent().unwrap().with_file_name(format!("{} (1)", head.parent().unwrap().file_name().unwrap().to_string_lossy()));
+    std::fs::create_dir(&double).unwrap();
+    std::fs::write(double.join(head.file_name().unwrap()), &old).unwrap();
+    let heads = shelf_of(&b, |s| s.heads(&game)).unwrap();
+    assert_eq!(heads.iter().filter(|h| h.device == a.c.device && h.bytes.is_ok()).count(), 3);
+    assert_eq!(heads.iter().filter(|h| h.device == a.c.device && h.proper).count(), 2);
+    // tidying takes what no state needs any more, only from its own PC, and never the state
+    let files = |p: &Path| std::fs::read_dir(p).unwrap().count();
+    let own = head.parent().unwrap();
+    std::fs::write(own.join("notes.txt"), "not ours").unwrap();
+    assert_eq!(files(own), 5);
+    let later = state::hex(&<sha2::Sha256 as sha2::Digest>::digest("doc, later"));
+    shelf_of(&a, |s| s.tidy(&game, &a.c.device, &[later].into()));
+    assert_eq!(files(own), 4);
+    assert!(saves(&b)[&b.c.device] == both(&a, &b)[&b.c.device] && shelf_of(&b, |s| s.heads(&game)).unwrap().len() == 4);
+}
+
+/// The folder may hold the only copy of a PC that is gone: nothing is decided, and nothing deleted, before all of it is here.
+#[test]
+fn saves_on_their_way_hold_a_change_of_the_password_up() {
+    let (t, mut a, b) = two_locked("saves-away");
+    let game = state::game_key("steam:1");
+    let sum = state::hex(&<sha2::Sha256 as sha2::Digest>::digest(&both(&a, &b)[&b.c.device]));
+    let dir_b = shelf_of(&a, |s| dir(&t, "Saves").join(s.cover.folder(&game, &b.c.device)));
+    let content = shelf_of(&a, |s| dir_b.join(s.cover.content(&game, &b.c.device, &sum)));
+    let bytes = std::fs::read(&content).unwrap();
+    // the content has not come yet, or not all of it
+    for part in [None, Some(&bytes[..100])] {
+        std::fs::remove_file(&content).unwrap();
+        part.iter().for_each(|p| std::fs::write(&content, p).unwrap());
+        let before = all(&t);
+        assert_eq!((a.protect(NEW), a.unprotect(None)), (Err("notYet"), Err("notYet")));
+        assert_eq!(a.guard(|f, g, k, c| synclock::protect(f, g, NEW, true, k, c)), Err("notYet"), "nor when it is started anew");
+        assert!(all(&t) == before);
+        std::fs::write(&content, &bytes).unwrap();
+    }
+    // the cloud took it off this disk after the decision
+    a.protect(NEW).unwrap();
+    let key = place(&a).key;
+    let (folder, clouds) = (a.c.folder.clone().unwrap(), FixedClouds::default());
+    let stub = content.with_file_name(format!(".{}.icloud", content.file_name().unwrap().to_string_lossy()));
+    std::fs::rename(&content, &stub).unwrap();
+    assert!(synclock::clean(&folder, &a.c.guard, key.as_ref(), &a.c.device, true, &a.keys(), &clouds).is_none());
+    assert!(stub.is_file(), "still there, and the change goes on later");
+    std::fs::rename(&stub, &content).unwrap();
+    a.sync(T + 20).unwrap();
+    assert!(a.c.guard.sweep.is_none() && !content.exists() && saves(&a) == both(&a, &b));
+}
+
+/// Whoever left something open there after the change: it goes with the next one, and is never sealed as if it were good.
+#[test]
+fn a_save_changed_during_the_switch_is_not_sealed() {
+    let (_t, mut a, b) = two("saves-late");
+    a.protect(PW).unwrap();
+    // decided, and now an open state is exchanged for another one
+    let folder = a.c.folder.clone().unwrap();
+    let clouds = FixedClouds::default();
+    let open = FolderShelf { folder, cover: &shelf::Open, clouds: &clouds };
+    let game = state::game_key("steam:1");
+    let head = open.heads(&game).unwrap().into_iter().find(|h| h.device == b.c.device).unwrap().bytes.unwrap();
+    let mut h = state::read("steam:1", &b.c.device, &head).unwrap();
+    h.label = "somebody else".into();
+    open.put_head(&game, &b.c.device, &state::write("steam:1", &h).unwrap()).unwrap();
+    a.sync(T + 20).unwrap();
+    assert_eq!(saves(&a).into_keys().collect::<Vec<_>>(), [a.c.device.clone()]);
 }
 
 #[test]
@@ -472,7 +654,7 @@ fn two_pcs_that_set_a_password_at_the_same_time_end_with_one() {
     b.protect(NEW).unwrap();
     b.set_fav("steam:2", true);
     b.sync(T + 20).unwrap();
-    from_a.iter().for_each(|(n, b)| std::fs::write(dir(&t, "").join(n), b).unwrap());
+    add_all(&t, &from_a);
     let (ra, rb) = (a.sync(T + 21), b.sync(T + 21));
     assert!(ra.is_ok() != rb.is_ok(), "one goes on, the other asks");
     if ra.is_ok() { &mut b } else { &mut a }.unlock(if ra.is_ok() { PW } else { NEW }).unwrap();
@@ -523,6 +705,97 @@ fn a_folder_full_of_false_locks_costs_little() {
     a.sync(T + 22).unwrap();
     assert!(from.elapsed() < Duration::from_secs(20), "{:?}", from.elapsed());
     assert_eq!(std::fs::read_dir(dir(&t, "Sync")).unwrap().count(), 2, "one lock, one PC");
+}
+
+#[test]
+fn a_flood_of_false_locks_does_not_keep_the_old_key_alive() {
+    let (t, mut a, _b) = two_locked("flood2");
+    let old = a.c.guard.id.clone().unwrap();
+    // empty files: only the names count
+    for i in 0..1100 {
+        std::fs::write(dir(&t, "Sync").join(format!("lock-{i:016x}.json")), b"").unwrap();
+    }
+    a.guard(|f, g, k, c| synclock::protect(f, g, NEW, true, k, c)).unwrap();
+    a.sync(T + 20).unwrap();
+    assert!(!dir(&t, "Sync").join(format!("lock-{old}.json")).exists(), "the lock of the old password is still there");
+}
+
+/// Somebody puts a false lock there, the user starts the folder anew, and one backup is not on this disk just now.
+#[test]
+fn starting_anew_does_not_lose_backups_that_can_still_be_read() {
+    let (t, mut a, _b) = two_locked("anewaway");
+    let two = "hex-backup-auto-2026-12-08-120000-bbbbbbbb.json";
+    place(&a).put(two, b"{\"another\":1}").unwrap();
+    let there = place(&a).list(&FixedClouds::default());
+    assert_eq!(there.len(), 2);
+    let away = &there.iter().find(|x| x.0 == two).unwrap().1;
+    let stub = away.with_file_name(format!(".{}.icloud", away.file_name().unwrap().to_string_lossy()));
+    std::fs::rename(away, &stub).unwrap();
+    let (fake, _) = crate::synckey::LockFile::make("theirs, not mine", None).unwrap();
+    std::fs::write(dir(&t, "Sync").join("lock-0000000000000000.json"), String::from_utf8(fake.bytes().unwrap()).unwrap()).unwrap();
+    assert!(a.sync(T + 20).is_err());
+    // it is asked for, and the user tries again when it has come: nothing is deleted before
+    assert_eq!(a.guard(|f, g, k, c| synclock::protect(f, g, NEW, true, k, c)), Err("notYet"));
+    std::fs::rename(&stub, away).unwrap();
+    a.guard(|f, g, k, c| synclock::protect(f, g, NEW, true, k, c)).unwrap();
+    a.sync(T + 21).unwrap();
+    let mut names: Vec<String> = place(&a).list(&FixedClouds::default()).into_iter().map(|x| x.0).collect();
+    names.sort();
+    assert_eq!(names, [BACKUP, two]);
+}
+
+/// The cloud brings files in any order, and somebody can take the lock away: sealed files without a lock are no open folder.
+#[test]
+fn sealed_files_without_a_lock_are_waited_for() {
+    let (t, mut a, _b) = two_locked("order");
+    let lock = dir(&t, "Sync").join(format!("lock-{}.json", a.c.guard.id.clone().unwrap()));
+    let kept = std::fs::read(&lock).unwrap();
+    std::fs::remove_file(&lock).unwrap();
+    let before = all(&t);
+    // a PC that is new here
+    let mut c = t.pc("c");
+    assert_eq!((c.err(T + 20), all(&t)), ("lockWait".to_string(), before.clone()));
+    // one that had another folder meanwhile, and so forgot the password of this one
+    a.c.guard = Guard::default();
+    assert_eq!((a.err(T + 21), all(&t)), ("lockWait".to_string(), before.clone()));
+    assert!(synclock::is_locked(&t.0.join("cloud"), &FixedClouds::default()));
+    // the lock arrives
+    std::fs::write(&lock, &kept).unwrap();
+    assert_eq!(c.err(T + 22), synclock::ASK);
+    c.unlock(PW).unwrap();
+    c.sync(T + 23).unwrap();
+    assert!(c.fav("steam:1"));
+    assert_closed(&t, &[&a, &c]);
+    // it never comes: after a day the user may go on without a password, and is not asked again
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTimesExt;
+        std::fs::remove_file(&lock).unwrap();
+        let old = SystemTime::now() - Duration::from_secs(3 * 86_400);
+        for e in std::fs::read_dir(dir(&t, "Sync")).unwrap().flatten() {
+            let f = std::fs::File::options().write(true).open(e.path()).unwrap();
+            f.set_times(std::fs::FileTimes::new().set_modified(old).set_created(old)).unwrap();
+        }
+        let before = all(&t);
+        let mut d = t.pc("d");
+        assert_eq!((d.err(T + 30), all(&t)), (synclock::GONE.to_string(), before));
+        d.unprotect(Some(synclock::GONE)).unwrap();
+        d.sync(T + 31).unwrap();
+        d.sync(T + 32).unwrap();
+        // the lock comes after all: asked, as always
+        std::fs::write(&lock, &kept).unwrap();
+        assert_eq!(d.err(T + 33), synclock::ASK);
+    }
+}
+
+/// A folder that is in use without a password: one odd file in it stops nobody.
+#[test]
+fn a_sealed_file_put_into_an_open_folder_stops_nobody_there() {
+    let (t, mut a, _b) = two("strayfile");
+    let (_, k) = crate::synckey::LockFile::make("somebody else", None).unwrap();
+    std::fs::write(dir(&t, "Sync").join(k.file_name(Kind::Library, "x")), k.seal(Kind::Library, "x", b"{}").unwrap()).unwrap();
+    a.set_fav("steam:2", true);
+    a.sync(T + 20).unwrap();
 }
 
 /// `cargo test --release ... -- --ignored measure`: size and time of a run with a large library, open and protected.

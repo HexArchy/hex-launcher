@@ -7,7 +7,7 @@ import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
 import { loc, addonById, loadAddons, firstStart } from './addons.js';
 
-const FIRST_LOOK = 90000, EVERY = 3600000;   // the backend asks for each add-on once a day; the hourly tick only finds out what is due
+const FIRST_LOOK = 90000, EVERY = 3600000;   // the backend asks for each add-on once a day, for the stop list sooner when it was not to be had; the hourly tick only finds out what is due
 let timer = 0;
 
 /** What waits, whether Hex looks by itself, whether there is a catalogue. */

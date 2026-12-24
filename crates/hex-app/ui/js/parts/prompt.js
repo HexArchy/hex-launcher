@@ -30,6 +30,7 @@ function open(card, label, body) {
   now = card;
   root.setAttribute('aria-label', label);
   root.classList.toggle('lic', !!card.text);
+  root.classList.remove('pair');
   root.replaceChildren(h('div', { class: 'ask-box' }, body, h('div', { class: 'ask-btns' }, card.btns)));
   root.hidden = false;
   document.documentElement.classList.add('ask-open');
@@ -66,13 +67,14 @@ function sync() {
   ]);
 }
 
-/** A card another part of Hex holds up until it closes it: `{ title, text, buttons: [label, run][], back }` -> `{ add(node), close() }`. */
-export function holdCard({ title, text = '', buttons, back }) {
+/** A card another part of Hex holds up until it closes it: `{ title, text, buttons: [label, run][], back, pair }` (`pair`: two equal cards) -> `{ add(node), close() }`. */
+export function holdCard({ title, text = '', buttons, back, pair = false }) {
   if (done) done(false);
   f = 0;
-  const card = { kind: 'held', held: true, key: 'held-' + title, btns: buttons.map(([label, run], i) => button(label, run, i || buttons.length < 2 ? 'ghost' : '')), back };
+  const card = { kind: 'held', held: true, key: 'held-' + title, btns: buttons.map(([label, run], i) => button(label, run, i || pair || buttons.length < 2 ? 'ghost' : '')), back };
   const body = h('div', null, h('h2', null, title), text ? h('p', null, text) : null);
   open(card, title, [body]);
+  root.classList.toggle('pair', pair);
   return { add: (n) => body.append(n), close: () => { if (now === card) { close(); sync(); } } };
 }
 

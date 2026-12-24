@@ -3,7 +3,10 @@
 //! Sources, best first:
 //! 1. the signed-in access token (`access_token=` on ISteamUserStats/GetPlayerAchievements + GetSchemaForGame) - works for private profiles,
 //! 2. the optional Web API key of the user (same two calls with `key=`),
-//! 3. the public community XML (`steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1`) - public profiles only.
+//! 3. the public community XML (`steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1`) - public profiles only. Steam is
+//!    moving these pages (December 2026); when the XML goes, [`GONE`] says so and nothing is taken for "no trophies".
+//!
+//! Names, pictures and what is hidden, when 1 and 2 cannot say: the public page of the game ([`crate::trophypage`]).
 //!
 //! Rarity comes from GetGlobalAchievementPercentagesForApp (public, no key). Icons are accepted only as Steam image paths and are
 //! rebuilt on one CDN host, so a hostile answer cannot point the UI at another server. Nothing here logs or returns a token.
@@ -14,6 +17,12 @@ use crate::util::urlencode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+
+/// Achievements read of one game, from whatever source.
+pub(crate) const MAX_ITEMS: usize = 2000;
+
+/// [`AccError::Unsupported`] when the public page of a profile no longer has a list Hex can read.
+pub const GONE: &str = "steam does not show this list on a public page";
 
 /// PS5 rarity names. The glyph metal is a UI matter: common = bronze, rare = silver, very rare = gold, ultra rare = platinum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +58,9 @@ pub struct Trophy {
     /// Global unlock share in percent, one decimal.
     pub rarity: Option<f32>,
     pub tier: Tier,
+    /// `tier` is the metal the game's makers gave it (PlayStation 3), not a share of players.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub graded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,7 +73,7 @@ pub struct GameTrophies {
     pub percent: u32,
     /// Every trophy earned: the "platinum" badge.
     pub platinum: bool,
-    /// Which source answered: "token" | "key" | "public".
+    /// Which source answered: "token" | "key" | "public" | "local", "retro" (retroach.rs) or "rpcs3" (ps3trophy.rs).
     pub source: String,
     /// Earned first (latest first), then locked: visible ones, easiest first, hidden ones last.
     pub items: Vec<Trophy>,
@@ -77,7 +89,8 @@ pub enum Auth<'a> {
 
 // ---- pure parsing
 
-/// Icons only from Steam's own image path (`.../steamcommunity/public/images/apps/<appid>/<40 hex>.<jpg|png>` or `.../community_assets/images/apps/...`), rebuilt on one host.
+/// Icons only from Steam's own image path (`.../steamcommunity/public/images/apps/<appid>/<file>.<jpg|png>` or `.../community_assets/images/apps/...`), rebuilt on one host.
+/// The file is 40 hex digits, in Valve's oldest games a plain name (`portal_beat_game`).
 pub fn icon_url(raw: &str) -> Option<String> {
     let raw = raw.trim();
     let rest = raw.strip_prefix("https://").or_else(|| raw.strip_prefix("http://"))?;
@@ -94,13 +107,13 @@ pub fn icon_url(raw: &str) -> Option<String> {
     let ok = !app.is_empty()
         && app.len() <= 10
         && app.bytes().all(|b| b.is_ascii_digit())
-        && hash.len() == 40
-        && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        && (1..=80).contains(&hash.len())
+        && hash.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
         && matches!(ext, "jpg" | "png");
-    ok.then(|| format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app}/{}.{ext}", hash.to_ascii_lowercase()))
+    ok.then(|| format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app}/{hash}.{ext}"))
 }
 
-fn clean(s: &str, max: usize) -> String {
+pub(crate) fn clean(s: &str, max: usize) -> String {
     s.chars().filter(|c| !c.is_control() || *c == '\n').collect::<String>().trim().chars().take(max).collect()
 }
 
@@ -139,7 +152,7 @@ pub fn parse_player(json: &str) -> Result<Option<Vec<Raw>>> {
                 ..Default::default()
             })
         })
-        .take(2000)
+        .take(MAX_ITEMS)
         .collect();
     Ok((!out.is_empty()).then_some(out))
 }
@@ -149,7 +162,7 @@ pub fn parse_schema(json: &str) -> Result<HashMap<String, Raw>> {
     let v: Value = serde_json::from_str(json).map_err(|_| AccError::Parse("schema: not json".into()))?;
     let list = v.pointer("/game/availableGameStats/achievements").and_then(Value::as_array);
     let mut out = HashMap::new();
-    for a in list.into_iter().flatten().take(2000) {
+    for a in list.into_iter().flatten().take(MAX_ITEMS) {
         let Some(id) = a.get("name").and_then(Value::as_str) else { continue };
         out.insert(
             id.to_string(),
@@ -193,7 +206,7 @@ fn xml_tag(s: &str, name: &str) -> Option<String> {
 /// Public profile XML (`/stats/<appid>/achievements/?xml=1`). `closed="1"` is an earned one.
 pub fn parse_xml(xml: &str) -> Option<Vec<Raw>> {
     let mut out = Vec::new();
-    for block in xml.split("<achievement ").skip(1).take(2000) {
+    for block in xml.split("<achievement ").skip(1).take(MAX_ITEMS) {
         let head = block.split('>').next().unwrap_or("");
         let b = &block[..block.find("</achievement>").unwrap_or(block.len())];
         let Some(name) = xml_tag(b, "name").filter(|n| !n.is_empty()) else { continue };
@@ -245,6 +258,7 @@ pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<Str
                 at: p.at,
                 rarity,
                 tier: tier_of(rarity),
+                graded: false,
             }
         })
         .collect();
@@ -283,7 +297,7 @@ fn auth_param(a: Auth) -> Option<String> {
     }
 }
 
-fn lang_ok(l: &str) -> &str {
+pub(crate) fn lang_ok(l: &str) -> &str {
     hex_core::Lang::from_tag(l).unwrap_or(hex_core::Lang::Ru).steam()
 }
 
@@ -305,31 +319,23 @@ fn fetch_schema(http: &dyn Http, a: Auth, appid: u32, lang: &str) -> Option<Hash
     (r.status == 200).then(|| parse_schema(&r.body).ok()).flatten()
 }
 
-/// Trophy pictures from the public achievements page of the game (no login, no key): lower-cased name -> icon.
-pub fn fetch_page_icons(http: &dyn Http, appid: u32, lang: &str) -> Option<HashMap<String, String>> {
-    let r = http.get(&format!("https://steamcommunity.com/stats/{appid}/achievements/?l={}", lang_ok(lang)), &[]).ok()?;
-    (r.status == 200).then(|| parse_page_icons(&r.body))
-}
-
-fn unescape(s: &str) -> String {
-    s.replace("&quot;", "\"").replace("&#39;", "'").replace("&#039;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-}
-
-/// `<div class="achieveRow">` blocks: the first `<img src>` is the picture, the `<h3>` the name.
-pub fn parse_page_icons(html: &str) -> HashMap<String, String> {
-    let mut out = HashMap::new();
-    for block in html.split("class=\"achieveRow").skip(1).take(2000) {
-        let Some(src) = block.split_once("<img").and_then(|(_, r)| r.split_once("src=\"")).and_then(|(_, r)| r.split_once('"')).map(|x| x.0) else { continue };
-        let Some(name) =
-            block.split_once("<h3").and_then(|(_, r)| r.split_once('>')).and_then(|(_, r)| r.split_once("</h3>")).map(|x| clean(&unescape(x.0), 120))
-        else {
-            continue;
-        };
-        if let (false, Some(u)) = (name.is_empty(), icon_url(&unescape(src))) {
-            out.entry(name.to_lowercase()).or_insert(u);
-        }
+/// `Ok(None)`: Steam's own "nothing to show". A page that is no such XML is not an answer about the game.
+fn read_xml(body: &str) -> Result<Option<Vec<Raw>>> {
+    let known = body.contains("<playerstats") || body.contains("<response");
+    match parse_xml(body) {
+        None if !known => Err(AccError::Unsupported(GONE)),
+        list => Ok(list),
     }
-    out
+}
+
+/// Some games have their list under a name (`/stats/Portal`): Steam answers the number with a redirect to it, without the `xml=1`.
+fn named_xml(from: &str, r: &crate::http::Resp, lang: &str) -> Option<String> {
+    let to = url::Url::parse(&crate::trophypage::hop(from, r)?).ok()?;
+    let mut parts = to.path_segments()?;
+    let (kind, who, stats, name) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let plain = |s: &str| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+    (matches!(kind, "id" | "profiles") && stats == "stats" && plain(who) && plain(name))
+        .then(|| format!("https://steamcommunity.com/{kind}/{who}/stats/{name}/achievements/?xml=1&l={lang}"))
 }
 
 /// The public XML. `Ok(None)` = private profile / no achievements.
@@ -337,9 +343,15 @@ pub fn fetch_xml(http: &dyn Http, steamid: &str, appid: u32, lang: &str) -> Resu
     if !(steamid.len() == 17 && steamid.bytes().all(|b| b.is_ascii_digit())) {
         return Ok(None);
     }
-    let r = http.get(&format!("https://steamcommunity.com/profiles/{steamid}/stats/{appid}/achievements/?xml=1&l={}", lang_ok(lang)), &[])?;
+    let lang = lang_ok(lang);
+    let url = format!("https://steamcommunity.com/profiles/{steamid}/stats/{appid}/achievements/?xml=1&l={lang}");
+    let mut r = http.get(&url, &[])?;
+    if let Some(named) = named_xml(&url, &r, lang) {
+        r = http.get(&named, &[])?;
+    }
     match r.status {
-        200 => Ok(parse_xml(&r.body)),
+        200 => read_xml(&r.body),
+        300..=399 | 410 => Err(AccError::Unsupported(GONE)),
         401 | 403 | 404 => Ok(None),
         429 => Err(AccError::RateLimited),
         s => Err(AccError::Network(format!("steam xml http {s}"))),
@@ -354,14 +366,14 @@ pub struct Meta {
     /// Steam answered the rarity question (possibly with nothing): do not ask again until the meta expires.
     #[serde(default)]
     pub global_asked: bool,
-    /// Icons by lower-cased trophy name, from the public achievements page: used when the schema (needs a key) gave none.
+    /// Icons by lower-cased trophy name, from the public achievements page in its old form: used when nothing else gave any.
     #[serde(default)]
     pub page_icons: HashMap<String, String>,
     #[serde(default)]
     pub page_asked: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SchemaLook {
     pub name: String,
     pub desc: String,
@@ -483,12 +495,15 @@ pub fn fetch_game(
             meta.global_asked = true;
         }
     }
-    // No schema icons (the token path cannot ask GetSchemaForGame, or the key is missing): take the pictures from the public page, by name.
+    // No schema icons (the token path cannot ask GetSchemaForGame, or the key is missing): the public page has the same.
     if source != "public" && !meta.schema.values().any(|s| s.icon.is_some()) {
         if !meta.page_asked {
-            if let Some(m) = fetch_page_icons(http, appid, lang) {
-                meta.page_icons = m;
+            if let Some(p) = crate::trophypage::fetch(http, appid, lang) {
+                meta.page_icons = p.icons;
                 meta.page_asked = true;
+                if !p.looks.is_empty() {
+                    meta.schema = p.looks;
+                }
             }
         }
         for r in list.iter_mut().filter(|r| r.icon.is_none()) {
@@ -564,7 +579,7 @@ mod tests {
         let new = format!("https://shared.fastly.steamstatic.com/community_assets/images/apps/10/{HASH}.jpg");
         assert_eq!(icon_url(&new).unwrap(), format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/10/{HASH}.jpg"));
         let html = format!("<div class=\"achieveRow \"><div class=\"achieveImgHolder\"><img src=\"{}\" width=\"64\"></div><div class=\"achieveTxtHolder\"><div class=\"achieveTxt\"><h3>First &amp; blood</h3><h5>Win</h5></div></div></div><div class=\"achieveRow \"><img src=\"https://evil.example/x.jpg\"><h3>Evil</h3></div>", icon(10, HASH));
-        let m = parse_page_icons(&html);
+        let m = crate::trophypage::parse_rows(&html);
         assert_eq!(m.len(), 1);
         assert!(m.get("first & blood").unwrap().contains(HASH));
     }
@@ -588,6 +603,50 @@ mod tests {
     }
 
     #[test]
+    fn the_new_page_stands_in_for_the_schema() {
+        let h = MockHttp::default();
+        let player = player_json().replace("A_SECRET", "TheFool").replace("A_LOCKED", "TheWorld");
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player);
+        h.on("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/", 403, "Forbidden");
+        h.on("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/", 200, GLOBAL);
+        h.on("https://steamcommunity.com/achievements/1091500", 200, include_str!("../tests/fixtures/steam_achievements_page.html"));
+        let (g, meta) = fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 1_091_500, "english", None).unwrap().unwrap();
+        let by = |id: &str| g.items.iter().find(|t| t.id == id).unwrap();
+        assert!(by("TheWorld").icon.is_some() && !by("TheWorld").hidden && !by("TheWorld").name.is_empty(), "known to be open: not kept secret any more");
+        let secret = by("TheFool");
+        assert!(secret.hidden && secret.name.is_empty() && secret.desc.is_empty() && secret.icon.is_some());
+        assert!(!h.full_urls.lock().unwrap().iter().any(|u| u.contains("steamcommunity.com") && u.contains("access_token")));
+        assert_eq!(meta.schema.len(), 2);
+    }
+
+    #[test]
+    fn a_public_list_that_moved_is_never_no_trophies() {
+        let xml = "<playerstats><achievements><achievement closed=\"1\"><name>N</name><apiname>A_FIRST</apiname></achievement></achievements></playerstats>";
+        let at = "https://steamcommunity.com/profiles/76561198000000001/stats/400/achievements/";
+        // a list under a name
+        let h = MockHttp::default();
+        h.on(at, 302, "https://steamcommunity.com/id/somebody/stats/Portal?tab=achievements");
+        h.on("https://steamcommunity.com/id/somebody/stats/Portal/achievements/?xml=1", 200, xml);
+        assert_eq!(fetch_xml(&h, "76561198000000001", 400, "english").unwrap().unwrap().len(), 1);
+        // moved away, or an ordinary page where the XML was
+        for (status, body) in [
+            (302, "https://steamcommunity.com/id/somebody/achievements/400"),
+            (302, "https://evil.example/id/a/stats/b"),
+            (302, "https://steamcommunity.com/login/home"),
+            (410, ""),
+            (200, "<!DOCTYPE html><html></html>"),
+        ] {
+            let h = MockHttp::default();
+            h.on(at, status, body);
+            assert!(matches!(fetch_xml(&h, "76561198000000001", 400, "english"), Err(AccError::Unsupported(GONE))), "{status} {body}");
+            assert_eq!(h.log.lock().unwrap().len(), 1);
+        }
+        let h = MockHttp::default();
+        h.on(at, 200, "<?xml version=\"1.0\"?><playerstats><privacyState>private</privacyState></playerstats>");
+        assert!(fetch_xml(&h, "76561198000000001", 400, "english").unwrap().is_none());
+    }
+
+    #[test]
     fn icons_only_from_steam_image_paths() {
         let good = icon(10, HASH);
         assert_eq!(icon_url(&good).unwrap(), format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/10/{HASH}.jpg"));
@@ -596,6 +655,10 @@ mod tests {
         assert!(icon_url(&format!("https://x.steamstatic.com.evil.io/steamcommunity/public/images/apps/10/{HASH}.jpg")).is_none());
         assert!(icon_url("https://cdn.cloudflare.steamstatic.com/other/path.jpg").is_none());
         assert!(icon_url(&format!("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/10/{HASH}.gif")).is_none());
+        assert!(icon_url("https://shared.fastly.steamstatic.com/community_assets/images/apps/400/portal_beat_game_bw.jpg").is_some(), "Valve's oldest games");
+        for odd in ["a/b.jpg", "a%2fb.jpg", "..\\b.jpg", ".jpg", "a b.jpg", "a.jpg.jpg", "a\"b.jpg"] {
+            assert!(icon_url(&format!("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/10/{odd}")).is_none(), "{odd}");
+        }
         assert!(icon_url("javascript:alert(1)").is_none());
     }
 

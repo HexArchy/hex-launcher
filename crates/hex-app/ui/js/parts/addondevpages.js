@@ -1,5 +1,6 @@
 // Settings > Add-ons > For developers: the developer mode switch, add-ons that run from a folder on this PC, their log and their check.
-import { t, locale, IS_MAC } from '../i18n.js';
+import { t, IS_MAC } from '../i18n.js';
+import { clockText } from '../util.js';
 import { state } from '../state.js';
 import { api } from '../ipc.js';
 import { openMenu } from './menu.js';
@@ -102,7 +103,7 @@ export function createDevPages({ rl, show, current, rerender, details }) {
       },
       addonlog() {
         if (!lines.length) return [{ key: 'none', kind: 'action', label: t('addon.dev.logEmpty'), desc: t('addon.dev.logEmptyHint') }];
-        const at = (ms) => new Date(ms).toLocaleTimeString(locale());
+        const at = (ms) => clockText(new Date(ms), { second: '2-digit' });
         // rows without an action: they take the focus so that a long log scrolls with the keys and the gamepad
         const rows = lines.map((l) => ({ key: 'l-' + l.seq, kind: 'action', label: l.text, desc: at(l.at) + ' · ' + t('addon.dev.lv.' + l.level) + (l.source === 'hex' ? ' · Hex' : '') }));
         rows.push({ key: 'clear', kind: 'action', label: t('addon.dev.logClear'), run: async () => { try { await api.addonsDevLogClear(cur); lines = []; rerender(); } catch (e) { fail(e); } } });

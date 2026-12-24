@@ -215,15 +215,22 @@ pub async fn get_stats(app: AppHandle, tz_offset_min: i32, zones: Option<Vec<(i6
 
 /// Days the history screen shows; older ones are in the month view.
 const HISTORY_DAYS: usize = 60;
+/// Sessions taken out that can be brought back from the history; a game's own screen has the rest.
+const REMOVED: usize = 20;
 /// Sessions a game's second screen shows.
 const GAME_SESSIONS: usize = 20;
 
 /// What was played, day by day, newest first.
 #[tauri::command]
 pub async fn play_history(app: AppHandle, tz_offset_min: i32, zones: Option<Vec<(i64, i32)>>) -> Result<PlayHistory, String> {
-    tauri::async_runtime::spawn_blocking(move || Ok(playlog::history(&log_of(&app)?, &Zone::new(zones.unwrap_or_default(), tz_offset_min), HISTORY_DAYS)))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut h = playlog::history(&log_of(&app)?, &Zone::new(zones.unwrap_or_default(), tz_offset_min), HISTORY_DAYS);
+        h.removed = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.sessions_of(None).1;
+        h.removed.truncate(REMOVED);
+        Ok(h)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The latest sessions of one game, all its copies together.
@@ -231,14 +238,21 @@ pub async fn play_history(app: AppHandle, tz_offset_min: i32, zones: Option<Vec<
 pub async fn game_sessions(app: AppHandle, id: String) -> Result<GameSessions, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let (rows, ids) = {
-            let st = state.store.lock().map_err(|e| e.to_string())?;
-            (st.all_sessions(), st.copies(&id).into_iter().map(|g| g.id).collect::<BTreeSet<_>>())
-        };
-        Ok(playlog::game_sessions(&rows, &ids, GAME_SESSIONS))
+        let st = state.store.lock().map_err(|e| e.to_string())?;
+        let ids = st.copies(&id).into_iter().map(|g| g.id).collect::<BTreeSet<_>>();
+        Ok(playlog::game_sessions(st.sessions_of(Some(&ids)), GAME_SESSIONS))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Corrects a session that is wrong (the PC was left on): it counts `secs` from now on, 0 takes it out, its real length brings it back.
+/// `id` is the copy it was played on. In a child profile with a parent's PIN; the time a child has left does not change by it.
+#[tauri::command(async)]
+pub fn session_fix(app: AppHandle, id: String, start: i64, secs: u64, pin: Option<String>) -> Result<(), String> {
+    crate::family::may_correct(pin.as_deref())?;
+    app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.fix_session(&id, start, secs).map_err(|e| e.to_string())?;
+    crate::commands::emit_library_changed(&app)
 }
 
 #[cfg(test)]
@@ -269,7 +283,7 @@ mod tests {
                 l.games.push(LogGame { id: r.id.clone(), title: r.title.clone(), ..Default::default() });
                 l.games.len() - 1
             });
-            l.rows.push(LogRow { game, start: r.start, secs: r.secs });
+            l.rows.push(LogRow { game, start: r.start, secs: r.secs, ..Default::default() });
         }
         l.rows.sort_by_key(|r| r.start);
         l

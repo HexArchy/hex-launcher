@@ -3,7 +3,7 @@
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, isChild } from '../state.js';
 import { t, locale } from '../i18n.js';
-import { TIERS, tierName, cup, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf } from '../trophies.js';
+import { TIERS, tierName, gradeName, pinsOf, pinnedOf, togglePinned, cup, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf } from '../trophies.js';
 import { openMenu } from '../parts/menu.js';
 import { openTrophyHelp } from '../gamehelp.js';
 import { reveal } from '../nav.js';
@@ -28,7 +28,7 @@ export function mountGameTrophies(root) {
   const scroller = h('div', { class: 'stat-scroll gtro-scroll' }, body);
   root.append(back, title, tools, scroller);
 
-  let data = null, failed = false, my = 0;
+  let data = null, pins = [], failed = false, my = 0;
   let cat = 'all', tier = null, sort = 'default';
   let zone = 'list', ti = 0, ri = 0;
   let tbtns = [], rows = [];   // focusable: the row of categories / the trophy rows (or the one empty-state action)
@@ -43,9 +43,10 @@ export function mountGameTrophies(root) {
     data = null; failed = false;
     render();
     let r = null;
-    try { r = await trophiesOf(ctx.id); } catch { failed = true; }
+    let p = [];
+    try { [r, p] = await Promise.all([trophiesOf(ctx.id), pinsOf(ctx.id)]); } catch { failed = true; }
     if (k !== my) return;
-    data = r; failed = failed || !r;
+    data = r; pins = p; failed = failed || !r;
     if (data && ctx.focus != null) {
       const x = data.items.find((y) => y.id === ctx.focus || (y.name && y.name === ctx.focus));
       if (x) { cat = 'all'; tier = null; }
@@ -63,16 +64,27 @@ export function mountGameTrophies(root) {
     if (!data) return [];
     const list = data.items.filter(matches);
     const nameOf = (x) => (x.name || '￿').toLocaleLowerCase(locale());
-    const rar = (x) => (x.rarity == null ? 101 : x.rarity);
+    const rar = (x) => (x.graded ? TIERS.indexOf(x.tier) : x.rarity == null ? 101 : x.rarity);
     if (sort === 'rare') list.sort((a, b) => rar(a) - rar(b));
     else if (sort === 'common') list.sort((a, b) => rar(b) - rar(a));
     else if (sort === 'name') list.sort((a, b) => nameOf(a).localeCompare(nameOf(b), locale()));
-    return list;   // 'default': the backend's order (earned, latest first, then the locked ones)
+    // 'default': the backend's order (earned, latest first, then the locked ones). The pinned ones stand before all, in every order
+    const top = pinnedOf(data, pins).filter((x) => list.includes(x));
+    return top.length ? [...top, ...list.filter((x) => !top.includes(x))] : list;
   }
 
   const tool = (el, run) => { const i = tbtns.length; el.addEventListener('pointerenter', () => { zone = 'tools'; ti = i; paint(false); }); tbtns.push({ el, run }); return el; };
   const rowReg = (el, run) => { const i = rows.length; el.addEventListener('pointerenter', () => { zone = 'list'; ri = i; paint(false); }); rows.push({ el, run }); return el; };
 
+  /** The row moves; the focus goes with it. */
+  async function togglePin(x) {
+    const id = ctx.id, next = await togglePinned(id, data, pins, x);
+    if (id !== ctx.id || !data) return;
+    pins = next;
+    const i = shown().findIndex((y) => y.id === x.id);
+    if (i >= 0) ri = i;
+    render(); paint(true);
+  }
   function setCat(k) { cat = k; ri = 0; render(); }
   function setTier(k) { tier = tier === k ? null : k; ri = 0; render(); }
   function openSort(anchor) {
@@ -94,7 +106,7 @@ export function mountGameTrophies(root) {
       const all = data.items.filter((x) => x.tier === k);
       if (!all.length) continue;
       const got = all.filter((x) => x.unlocked).length;
-      const label = t('gtro.tierCount', { t: tierName(k), u: got, n: all.length });
+      const label = t('gtro.tierCount', { t: (data.items[0].graded ? gradeName : tierName)(k), u: got, n: all.length });
       const b = h('button', { class: 'stt-tab gtro-tier' + (k === tier ? ' active' : ''), type: 'button', 'aria-pressed': String(k === tier), 'aria-label': label, title: label, onclick: () => setTier(k) },
         cup(k), h('span', null, got + '/' + all.length));
       tools.append(tool(b, () => setTier(k)));
@@ -105,14 +117,16 @@ export function mountGameTrophies(root) {
 
   function trophyRow(x) {
     const secret = x.hidden && !x.unlocked;
-    const sub = x.unlocked ? (x.at ? t('tro.at', { date: when(x.at) }) : '') : t('tro.locked');
+    const sub = x.unlocked ? (x.at ? t('tro.at', { date: when(x.at) }) : '') : t(pins.includes(x.id) ? 'tro.pinned' : 'tro.locked');
     const desc = secret ? t('tro.hiddenHint') : x.desc || '';
     const b = h('button', { class: 'gtro-r ringable' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), type: 'button' },
       trophyIcon(x),
       h('span', { class: 'gtro-rb' }, h('b', null, trophyName(x)), desc ? h('span', { class: 'gtro-d' }, desc) : null,
         h('span', { class: 'gtro-m' }, h('span', { class: 'trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'gtro-at' }, sub) : null)));
-    // earned, or nobody may know yet what it is, or a child (no way to the open web): the row only shows its whole text
-    const run = () => (x.unlocked || secret || !x.name || isChild() ? b.classList.toggle('open') : openTrophyHelp(ctx.id, x, b));
+    // earned, or nobody may know yet what it is: the row only shows its whole text. A child has no way to the open web
+    const pinned = pins.includes(x.id), known = !secret && !!x.name;
+    const pin = { label: t(pinned ? 'tro.unpin' : 'tro.pin'), run: () => togglePin(x) };
+    const run = () => (x.unlocked || !(known || pinned) ? b.classList.toggle('open') : openTrophyHelp(ctx.id, x, b, { pin, web: known && !isChild() }));
     b.addEventListener('click', () => { ri = rows.findIndex((r) => r.el === b); zone = 'list'; run(); paint(false); });
     return rowReg(b, run);
   }
@@ -168,7 +182,7 @@ export function mountGameTrophies(root) {
       prev = state.overlay;
     } else if (keys.has('trophyVer') && state.overlay === 'gametro' && data) {
       const id = ctx.id;
-      trophiesOf(id).then((r) => { if (r && state.overlay === 'gametro' && ctx.id === id) { data = r; render(); } });
+      Promise.all([trophiesOf(id), pinsOf(id)]).then(([r, p]) => { if (r && state.overlay === 'gametro' && ctx.id === id) { data = r; pins = p; render(); } });
     }
   });
 

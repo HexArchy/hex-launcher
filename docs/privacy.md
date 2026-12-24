@@ -47,6 +47,7 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 
 | store | hosts | used for |
 |---|---|---|
+| RetroAchievements, only with your own key, entered in Accounts | `retroachievements.org`, pictures from `media.retroachievements.org` | your name there and the key, the console and the number of the game; the checksum of a game file is compared on this PC and not sent |
 | Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has if "Invitations and playing together" is on |
 | Epic Games | `www.epicgames.com`, `account-public-service-prod03`, `catalog-public-service-prod06`, `friends-public-service-prod` (`.ol.epicgames.com`), `library-service.live.use1a.on.epicgames.com` | owned games, play time, friends if switched on |
 | GOG | `login.gog.com`, `auth.gog.com`, `embed.gog.com`, `users.gog.com`, `api.gog.com`, `galaxy-library.gog.com`, `gameplay.gog.com` | owned games, play time |
@@ -57,7 +58,7 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens.
 
 Add-ons can reach only the hosts their manifest names, and only after you allow it ([addons.md](addons.md)). An add-on's update address is read by Hex, not by the add-on.
-Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it. With one, Hex would read that one file at most once a day while an add-on is on: it also says which add-ons must be stopped. The same plain request from everybody; which add-ons you have is compared on your computer. The switch of the line above turns it off.
+Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it. With one, Hex would read that one file once a day while an add-on is on (when it cannot be had, again after an hour, then with longer and longer pauses): it also says which add-ons must be stopped. The same plain request from everybody; which add-ons you have is compared on your computer. The switch of the line above turns it off.
 The AI assistant server (MCP, Windows, off by default) opens no network port ([mcp.md](mcp.md)); what the assistant does with the answers is up to the assistant.
 Hex on the phone (off by default) opens a page for your home network and nothing beyond it: no cloud, no account, no other server. A paired phone gets titles, covers,
 play time, your notes, "Play next" and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
@@ -66,9 +67,19 @@ A phone you chose for it also gets a child's question (the name of the child's p
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
 computer, small copies into its cache (Settings > Data empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
-while a game ran through Hex are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
+while a game ran that Hex counted are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
+
+## Which games run
+
+Hex looks at the list of running programs to see whether a game it started still runs. With "Notice games started outside Hex" (Settings > Data, on by default) it also looks from time to time, while it is open or in the tray, whether a game of
+your library was started elsewhere, and counts its time. It compares names and folders of programs with the folders of your installed games. About any other program nothing is shown, stored or logged. No program is opened, read or changed.
+The result is a line in your play history. It stays on this PC; it leaves it only the ways the history always could and only if you turned them on: sync through your own folder, your paired phone. Hidden games are counted for you and named nowhere. Switched off, Hex counts only what it starts.
+It is on by default because the history and the year would otherwise be silently wrong, and because nothing is read that Hex does not read anyway.
+
+In a child's profile this is always on. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
+see programs that are not in the library, or count while Hex is closed. It is an agreement with a reminder, not a lock; for a lock use the family settings of the system.
 
 ## The diagnostics report
 
@@ -89,7 +100,7 @@ installed games, because that is what a fault in finding them is about. Account 
 
 Everything is in the data folder (see the [README](../README.md#-faq)).
 
-* Access keys of the stores and the optional Steam Web API key: `accounts.dat`, encrypted with Windows DPAPI, or with a key in the macOS Keychain or the Linux Secret Service.
+* Access keys of the stores and the optional keys of the Steam Web API and of RetroAchievements: `accounts.dat`, encrypted with Windows DPAPI, or with a key in the macOS Keychain or the Linux Secret Service.
   The sign-in windows keep the cookies of the store's site in their own browser profile (`webview/accounts/<store>`) until you sign out.
 * **Exception: itch.io.** Its tool butler keeps the access key itself, **unencrypted**, in `itch/butler.db`. Hex closes that folder to other users of the
   computer and overwrites the key when you sign out. A program running as you can read it.
@@ -100,6 +111,8 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted unless you set a password (Settings, Sync between PCs, "Protect with a password"): without one whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. With one the cloud provider still sees how many files there are, how large they are
   and when they change ([SYNC.md](SYNC.md#the-password-of-the-folder)). The password itself is kept nowhere; the key made from it is in the secret store of your system. The full list of what is shared: [SYNC.md](SYNC.md).
+* "Continue on another PC" (off by default) puts copies of the saves of those games into your shared folder, with the name of this computer and how long you played since the last copy. Without a password on that folder they are not encrypted: whoever can open it
+  can read them. The name of the game and folders are not written there, a Steam account number only as a checksum; but who knows a game or a number can find out whether it is there. With a password they are sealed like the library; how many there are, how large and when they change can still be seen. A child's profile sends nothing.
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.
 * "Screen and sound" of a game keeps the name and the system id of the display, sound output and power plan you chose (`display-prefs.json`, also in backups, not in sync), and while such a game runs what was set before (`display-restore.json`; under Wayland with the places and scales of all displays). The diagnostics report has the modes, not the names.
 * "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and
@@ -122,8 +135,10 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Move a Steam game | the game's folder, its manifest and workshop record; on Linux also its Proton prefix |
 | Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
+| Shortcut on the desktop (Manage game) | one file on your desktop per game you choose; its picture in Hex's own folder |
 | Show Hex in your Steam library (Settings, Window) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
+| Press Play on a game whose saves go on from another PC (off by default) | the save files; the current ones are backed up first |
 | Show Hex, or single games, on other screens (Settings, Connections and add-ons, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
 
 Before a launcher's record is changed, Hex keeps a copy, writes the new file in one step and reads it back; a failure or a crash is rolled back. A file Hex does not

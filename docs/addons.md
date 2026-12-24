@@ -929,7 +929,7 @@ Debug and selftest builds take one from `HEX_ADDONS_REGISTRY` (its address) toge
 * Up to 2 MB and 5000 add-ons, no `id` twice. One broken entry refuses the file. Unknown fields are ignored.
 * `serial` goes up with every change. A Hex that has seen 12 takes nothing below 12.
 * `key` pins the author: a package signed by anybody else is refused. Packages may lie on any public host.
-* Hex reads it at most once a day and when the user opens it. Opening an entry downloads and checks the package and shows its picture and permissions;
+* Hex reads it at most once a day and when the user opens it. When it cannot be had, Hex asks again after an hour, then after two, four and so on up to a day. Opening an entry downloads and checks the package and shows its picture and permissions;
   only "Install" installs it, switched off and with nothing granted.
 * **It has no power over what is installed.** For an installed add-on the author's key that Hex remembers counts, not the one in the list. An
   add-on without an `updateUrl` gets its updates from the catalogue, by the same rules as from an update file.
@@ -948,11 +948,12 @@ A part of the catalogue, under the same signature and the same `serial`. So it c
 * An entry names an `id`, a `key` (of an author) or both, and may narrow an `id` with `below`: only versions under this one. All that is given has to
   fit. `reason` is `stolen-key`, `harmful` or `unsafe`. The words the user reads are Hex's own: the list carries no text and no link.
 * `newKey`: the one key the stolen one may have handed over to. A package with any other handover from the stolen key is refused, because the thief can sign one too.
+  An add-on that is installed already and came to its present key that way is switched off as well.
 * **It can only stop.** An add-on that is on is switched off, with one line that says which and why; it cannot be switched on, installed or updated to a
   stopped version. Files, data and permissions stay, and the user can remove it. A repaired version is offered as always, and the user switches it on.
   Lifting a stop switches nothing on either.
 * **It never goes back.** An older `serial`, a wrong signature or a broken file changes nothing. Without a net the last good list counts.
-* With a catalogue, Hex reads it once a day when any add-on is on, also for add-ons that are unsigned or have an `updateUrl`. The switch "Look for new versions" stops that too.
+* With a catalogue, Hex reads it once a day (sooner after a failed look, see above) when any add-on is on, also for add-ons that are unsigned or have an `updateUrl`. The switch "Look for new versions" stops that too.
 * An add-on that runs from a folder in developer mode is not stopped: that is where its author repairs it.
 * Up to 1000 entries. One broken entry refuses the whole file, and the last good one stays.
 

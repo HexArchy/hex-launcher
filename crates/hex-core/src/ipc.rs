@@ -58,6 +58,9 @@ pub enum GameRunState {
 pub struct GameStateEvent {
     pub id: String,
     pub state: GameRunState,
+    /// Hex noticed the game, it did not start it. Left out otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside: bool,
 }
 
 /// Launcher bar entries in `Source::ALL` order for every source that is installed or has games. Custom, Thirdparty, Emulators, Heroic,
@@ -97,6 +100,9 @@ pub struct Environment {
     pub version: String,
     /// The language of the system when Hex speaks it (a code of [`crate::Lang`]), else `en`.
     pub system_language: String,
+    /// How the system writes the time: `h23`, `h12`, or a locale that has the answer (`en-DE`); empty where it cannot be known.
+    #[serde(default)]
+    pub clock: String,
     /// Text size the user chose in the OS, in percent (Windows: Accessibility > Text size, 100..=225); 100 where it is not known.
     #[serde(default = "text_scale_default")]
     pub text_scale: u32,
@@ -213,7 +219,7 @@ mod tests {
 
     #[test]
     fn event_wire() {
-        let e = GameStateEvent { id: "steam:1".into(), state: GameRunState::Launching };
+        let e = GameStateEvent { id: "steam:1".into(), state: GameRunState::Launching, outside: false };
         assert_eq!(serde_json::to_value(&e).unwrap(), serde_json::json!({"id":"steam:1","state":"launching"}));
         let l = LauncherSummary { source: Source::BattleNet, name: "Battle.net".into(), installed: true, game_count: 1, installed_count: 1 };
         let v = serde_json::to_value(&l).unwrap();

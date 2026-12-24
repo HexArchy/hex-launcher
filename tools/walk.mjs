@@ -18,17 +18,17 @@ const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
-const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'library/all&child', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
-  'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere', 'page/1&phnote',
+const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'library/all&child', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&saves&syncon', 'page/gog:1207658924&saves&syncon', 'home/0&play=gog:1207658924&svask', 'home/0&play=gog:1207658924&svwait', 'home/0&manage&hasmods', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+  'page/1&tropins', 'trophies&trogone', 'settings/accounts&emus', 'settings/accounts&emus&ranokey', 'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere', 'page/1&phnote',
   'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'media&favs&phon', 'media&child', 'media&kbd&trimfull&keys=ArrowDown.Enter.ContextMenu.Enter',  'arrange&colls&pins', 'padtest', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
-  'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_', 'page/0&away',
+  'stats&histp', 'stats&histp&child', 'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_', 'page/0&away',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
   'settings/sync&syncon&fail=sync_status', 'settings/signins&sgon&fail=signin_share_status', 'downloads&fail=downloads_view', 'settings/launchers&fail=third_', 'settings/pictures&fail=addons_themes.list_wall.get_components', 'settings/data&fail=cache_.saves_.backup_list.sync_', 'store/catalog&fail=shop_front',
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
-const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
+const SKIP = /^(История$|History$|Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
 const OUTSIDE = /^(Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
@@ -144,6 +144,17 @@ async function walk(b, open, route, lang, put) {
   return done.size;
 }
 
+/** Runs in the page: a question stays when the window loses the focus (a new screen mode takes it), the menu of a thing goes. */
+const BLUR = `(async () => {
+  const m = await import('/js/parts/menu.js'), blur = () => dispatchEvent(new Event('blur')), bad = [];
+  let said = 0;
+  m.openMenu(null, [{ label: 'yes', run: () => { said++; } }], { title: 'question', onclose: () => { said++; } }); blur();
+  if (!m.isMenuOpen() || said) bad.push('losing the focus answers a question');
+  m.closeMenu(); m.openMenu(null, [{ label: 'x', run() {} }]); blur();
+  if (m.isMenuOpen()) bad.push('losing the focus leaves the menu of a thing open');
+  return bad;
+})()`;
+
 async function main() {
   const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), port = +arg('port', 8950), t0 = Date.now();
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
@@ -156,11 +167,11 @@ async function main() {
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})()` });
-      if (!n) { await b.go(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); const miss = [...gaps.missingInEn, ...gaps.missingInRu]; if (miss.length) report.set('i18n: missing in one language: ' + miss.join(', '), 1); }
+      if (!n) { await b.go(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); const miss = [...gaps.missingInEn, ...gaps.missingInRu]; if (miss.length) report.set('i18n: missing in one language: ' + miss.join(', '), 1); for (const m of await b.js(BLUR)) report.set(m, 1); }
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=/.test(route) ? 1900 : 900);
+        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }

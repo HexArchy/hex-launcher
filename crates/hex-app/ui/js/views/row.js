@@ -12,6 +12,8 @@ const FIRST_AFTER = MARGIN + FOCUS + 30;           // left edge of the first nei
 const BEFORE_X = MARGIN - 30 - SMALL_PX;           // left edge of the tile just before the focused one
 const SMALL = SMALL_PX / FOCUS;
 const BEFORE = 9, AFTER = 28;
+/** What a tile shows: another name or picture draws it again. */
+const shows = (e) => (e.game ? [e.game.title, e.game.square || e.game.cover].join('|') : '');
 
 export function createRow({ onPick, onActivate, onMenu }) {
   const el = h('div', { class: 'row', role: 'listbox', 'aria-label': t('home.games') });
@@ -34,7 +36,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
     const face = h('span', { class: 'face' });
     if (glass) face.append(ico('grid'));
     else fillFace(face, e.game, { square: true });
-    return h('button', { class: 'tile' + (glass ? ' glass' : ''), type: 'button', role: 'option', 'aria-label': label, tabindex: '-1', dataset: { i , sq: glass ? '' : (e.game.square || '') } },
+    return h('button', { class: 'tile' + (glass ? ' glass' : ''), type: 'button', role: 'option', 'aria-label': label, tabindex: '-1', dataset: { i } },
       h('span', { class: 'in' }, face, h('span', { class: 'ring' }, h('span', { class: 'ring-in' }, h('i')))));
   }
 
@@ -47,7 +49,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
       nodes.clear();
       entries.forEach((e, i) => { const n = byId.get(e.id); if (n) { byId.delete(e.id); n.dataset.i = i; nodes.set(i, n); } });
       for (const n of byId.values()) n.remove();
-      for (const [i, n] of [...nodes]) { if (!entries[i] || n.dataset.id !== entries[i].id || (n.dataset.sq || '') !== ((entries[i].game && entries[i].game.square) || '')) { n.remove(); nodes.delete(i); } }
+      for (const [i, n] of [...nodes]) { if (!entries[i] || n.dataset.id !== entries[i].id || n._shows !== shows(entries[i])) { n.remove(); nodes.delete(i); } }
     }
     layout(f);
   }
@@ -62,6 +64,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
       if (!n) {
         n = make(i);
         n.dataset.id = entries[i].id;
+        n._shows = shows(entries[i]);
         n._tr = n._tr = n.style.transform = tr(i, f);
         nodes.set(i, n);
         track.append(n);

@@ -1,5 +1,7 @@
 // Mock of the save backup (see crates/hex-app/src/saves.rs).
 // Design-time: #...&savesnone (nothing found), &saveslarge (asks first), &savesrun (the game is running), &savesfail (a file is in use).
+// With &syncon the saves go on on another PC: &svask (both PCs were played), &svwait (still on the way), &svtook (just taken), &svaway (no folder);
+// open them with &play=<game id>.
 
 const flag = (f) => location.hash.includes(f);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -7,7 +9,9 @@ const MB = 1024 ** 2;
 
 export function makeSavesCommands({ find, NOW, emit }) {
   const games = new Map();
-  let autoAll = false, keep = 5;
+  let autoAll = false, keep = 5, travelAll = false, answered = false;
+  const synced = () => /&(syncon|sv(ask|wait|took|away))/.test(location.hash);
+  const travel = (id, s) => (synced() ? { on: s.travel ?? travelAll, no: flag('savesnone') ? 'unknown' : id.startsWith('steam:') ? 'cloud' : flag('saveslarge') ? 'large' : '', error: flag('savesfail') ? 'away' : null, maxBytes: 256 * MB, maxFiles: 2000 } : null);
   const st = (id) => {
     if (!games.has(id)) {
       const g = find(id), name = ((g && g.title) || 'Game').replace(/[^\w ]/g, '');
@@ -21,6 +25,7 @@ export function makeSavesCommands({ find, NOW, emit }) {
         backups: none ? [] : [
           { id: '3-auto', at: NOW - 3 * 3600, kind: 'auto', bytes: 34 * MB, files: 12 },
           { id: '2-safety', at: NOW - 27 * 3600, kind: 'safety', bytes: 33 * MB, files: 12 },
+          ...(synced() ? [{ id: '2-before', at: NOW - 30 * 3600, kind: 'before', bytes: 33 * MB, files: 12 }, { id: '2-choice', at: NOW - 50 * 3600, kind: 'choice', bytes: 31 * MB, files: 11 }] : []),
           { id: '1-manual', at: NOW - 9 * 86400, kind: 'manual', bytes: 28 * MB, files: 10 },
         ],
       });
@@ -37,6 +42,7 @@ export function makeSavesCommands({ find, NOW, emit }) {
       return JSON.parse(JSON.stringify({
         places: s.places, expected: flag('savesnone') ? '%APPDATA%\\Game\\<user id>' : null, registry: flag('savesnone'), backups: s.backups,
         auto: s.auto ?? autoAll, autoAll, keep, cloud: steam ? { name: 'Steam', sure: true } : null, running: flag('savesrun'), lastError: null, busy: null, interrupted: false,
+        travel: travel(id, s),
       }));
     },
     saves_backup: async ({ id, allowLarge }) => {
@@ -54,8 +60,18 @@ export function makeSavesCommands({ find, NOW, emit }) {
       return true;
     },
     saves_delete: async ({ id, backup }) => { const s = st(id); s.backups = s.backups.filter((b) => b.id !== backup); },
-    saves_set: async (a) => { if (a.id && a.auto != null) st(a.id).auto = a.auto; if (a.autoAll != null) autoAll = a.autoAll; if (a.keep) keep = a.keep; },
-    saves_settings: async () => ({ autoAll }),
+    saves_set: async (a) => { if (a.id && a.auto != null) st(a.id).auto = a.auto; if (a.autoAll != null) autoAll = a.autoAll; if (a.keep) keep = a.keep; if (a.id && a.travel != null) st(a.id).travel = a.travel; if (a.travelAll != null) travelAll = a.travelAll; },
+    saves_settings: async () => ({ autoAll, travelAll: synced() ? travelAll : null }),
+    saves_ready: async () => {
+      const r = { state: 'go', label: '', why: '', cards: [], token: '' };
+      if (flag('svwait')) return { ...r, state: 'wait', why: 'notYet', label: 'GAMING-PC' };
+      if (flag('svaway')) return { ...r, why: 'away' };
+      if (flag('svtook')) return { ...r, label: 'GAMING-PC' };
+      if (!flag('svask') || answered) return r;
+      return { ...r, state: 'ask', token: 'a-b', cards: [{ here: true, label: '', at: NOW - 26 * 3600, secs: 4500, bytes: 34 * MB }, { here: false, label: 'GAMING-PC', at: NOW - 2 * 3600, secs: 12300, bytes: 36 * MB }] };
+    },
+    saves_choose: async () => { await sleep(300); answered = true; return true; },
+    saves_skip: async () => {},
     saves_place: async ({ id, key, what }) => {
       const s = st(id), p = place(s, key);
       if (what === 'remove') s.places = s.places.filter((x) => x !== p);

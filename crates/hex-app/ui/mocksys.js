@@ -89,14 +89,15 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
         capabilities: [],
         // #linux&deck: Game Mode of a Steam Deck
-        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
+        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
       };
     },
     // design-time: #reader = a screen reader runs, #voice = the system speaks instead of the page (window.__spoken)
     screen_reader: async () => flag('reader'),
     speak_aloud: async ({ text }) => { if (flag('voice')) (window.__spoken = window.__spoken || []).push(text); return flag('voice'); },
-    // design-time: #bigscreen = started with --big-screen
-    get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false }),
+    // design-time: #bigscreen = started with --big-screen, &playasked=<id> = by the shortcut of a game
+    get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false, play: (/&playasked=([^&]+)/.exec(location.hash) || [])[1] || null }),
+    shortcut_make: async ({ id }) => { if (flag('cutfail')) throw 'no desktop folder'; return library().games.find((g) => g.id === id).title; },
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
     // design-time: #nopad = no pad Hex can drive itself, #xpad = an Xbox pad; the page falls back to the Gamepad API on false
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },

@@ -11,11 +11,14 @@
 use crate::syncfolder::{self, Entry};
 use crate::synckey::{self, Key, Kind, LockFile};
 use hex_platform::{CloudFolders, SecretStore};
+use hex_store::saves::travel::shelf::{self, Carried, Cover, FolderShelf, Kept, Open};
 use hex_store::sealed::{self, BadFile};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// What stops a run until the user has said something; `sync.js` has a text for each.
 pub const ASK: &str = "askPassword";
@@ -26,7 +29,10 @@ const WAIT: &str = "lockWait";
 const WRONG: &str = "wrongPassword";
 /// Lock files looked into, and passwords tried on them, per call: somebody may have put hundreds there.
 const MAX_LOCKS: usize = 6;
-const MAX_RETIRED: usize = 1000;
+/// Saves are written again a few at a time, so that a run ends; the rest is for the next one.
+const CARRY: Duration = Duration::from_secs(60);
+/// Locks that stop counting when a password is set; more of them than this, and the folder cannot be started anew.
+const MAX_RETIRED: usize = 10_000;
 
 /// Part of `sync.json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -38,6 +44,8 @@ pub struct Guard {
     file: Option<LockFile>,
     /// The folder had a lock and this computer never got the key.
     asks: bool,
+    /// This computer takes part in the folder without a password. Before that, sealed files without a lock are no open folder.
+    plain: bool,
     /// Keys that no longer count.
     retired: Vec<String>,
     /// The password was just set, changed or removed: what is left to do.
@@ -51,14 +59,22 @@ pub struct Sweep {
     from: Option<LockFile>,
     /// Backups to write again: file name and checksum of what was in it then, so that nothing put there later gets in.
     backups: Vec<(String, String)>,
+    /// The same for game saves: game, computer and checksum of the state.
+    saves: Vec<(String, String, String)>,
     /// The old password is lost: what only it can open goes.
     anew: bool,
 }
 
 impl Guard {
     fn retire(&mut self, id: &str) {
-        // full only when somebody floods the folder: the real ones came first and stay
+        // full only when somebody floods the folder; the own ones always get in, see `retire_own`
         if self.retired.len() < MAX_RETIRED && !self.is_retired(id) {
+            self.retired.push(id.to_string());
+        }
+    }
+    /// The key this computer used until now.
+    fn retire_own(&mut self, id: &str) {
+        if !self.is_retired(id) {
             self.retired.push(id.to_string());
         }
     }
@@ -177,7 +193,18 @@ fn look_at(folder: &Path, g: &mut Guard, keys: &Keys, clouds: &dyn CloudFolders)
             return Err(GONE);
         }
         let from = g.sweep.as_ref().and_then(|s| s.from.as_ref());
-        return if from.is_some_and(|f| keys.get(&f.id).is_none()) { Err(ASK) } else { Ok(None) };
+        if from.is_some_and(|f| keys.get(&f.id).is_none()) {
+            return Err(ASK);
+        }
+        if !g.plain {
+            // the lock is still on its way, or somebody took it
+            match sealed_left(folder, g, clouds) {
+                Some(true) => return Err(WAIT),
+                Some(false) => return Err(GONE),
+                None => g.plain = true,
+            }
+        }
+        return Ok(None);
     };
     let key = keys.get(&me).ok_or(ASK)?;
     if there.open.iter().any(|f| f.is_from(&key)) {
@@ -198,14 +225,31 @@ fn look_at(folder: &Path, g: &mut Guard, keys: &Keys, clouds: &dyn CloudFolders)
     Ok(Some(key))
 }
 
+/// Are there files sealed with a key that still counts, and did one of them come within a day?
+fn sealed_left(folder: &Path, g: &Guard, clouds: &dyn CloudFolders) -> Option<bool> {
+    let list = syncfolder::entries(folder, syncfolder::SYNC, clouds).unwrap_or_default();
+    let counts = |e: &Entry| {
+        let id = || read_head(&e.path, 16).and_then(|b| synckey::key_id(&b));
+        synckey::is_sealed_name(&e.name) && (e.away || id().is_some_and(|i| !g.is_retired(&i)))
+    };
+    // clouds keep the time a file was written, so the time it came here counts too
+    let fresh = |e: &Entry| {
+        let m = std::fs::metadata(&e.path).ok();
+        let times = m.map(|m| [m.modified().ok(), m.created().ok()]).unwrap_or_default();
+        e.away || times.into_iter().flatten().any(|t| t.elapsed().map_or(true, |d| d.as_secs() < 86_400))
+    };
+    list.iter().filter(|e| counts(e)).map(fresh).reduce(|a, b| a || b)
+}
+
 pub fn write_lock(folder: &Path, f: &LockFile) -> Result<(), &'static str> {
     let write = || sealed::write_atomic(&syncfolder::sync_dir(folder).ok()?.join(f.file_name()), &f.bytes()?).ok();
     write().ok_or("noWrite")
 }
 
-/// Can be called for any folder: is there a lock in it?
+/// Can be called for any folder: is there a lock in it, or something that needs one?
 pub fn is_locked(folder: &Path, clouds: &dyn CloudFolders) -> bool {
-    syncfolder::entries(folder, syncfolder::SYNC, clouds).unwrap_or_default().iter().any(|e| synckey::lock_name(&e.name).is_some_and(|(_, open)| !open))
+    let list = syncfolder::entries(folder, syncfolder::SYNC, clouds).unwrap_or_default();
+    list.iter().any(|e| synckey::lock_name(&e.name).is_some_and(|(_, open)| !open)) || sealed_left(folder, &Guard::default(), clouds).is_some()
 }
 
 /// A password typed on this computer for a folder that has one.
@@ -230,11 +274,11 @@ pub fn unlock(folder: &Path, g: &Guard, password: &str, keys: &Keys, clouds: &dy
                 continue;
             }
         } else if let Some(old) = g.id.replace(f.id.clone()) {
-            g.retire(&old);
+            g.retire_own(&old);
             keys.forget(&old);
         }
         keys.put(&key);
-        (g.file, g.asks) = (Some(f), false);
+        (g.file, g.asks, g.plain) = (Some(f), false, false);
         return Ok(g);
     }
     Err(WRONG)
@@ -263,6 +307,17 @@ fn backups_now(folder: &Path, key: Option<&Key>, clouds: &dyn CloudFolders) -> R
     }
 }
 
+fn cover(key: Option<&Key>) -> &dyn Cover {
+    key.map_or(&Open, |k| k)
+}
+
+/// Game saves in the folder that are whole, of every computer. The folder may hold the only copy of a computer that is gone: nothing is
+/// decided while one is on its way.
+fn saves_now(folder: &Path, key: Option<&Key>, clouds: &dyn CloudFolders) -> Result<Vec<(String, String, String)>, &'static str> {
+    let all = FolderShelf { folder: folder.into(), cover: cover(key), clouds }.kept().map_err(|_| "noFolder")?.ok_or("notYet")?;
+    Ok(all.into_iter().map(|k| (k.game, k.device, k.sum)).collect())
+}
+
 /// Real name and content of a backup.
 fn plain_of(key: Option<&Key>, name: &str, bytes: Vec<u8>) -> Option<(String, Vec<u8>)> {
     match key {
@@ -280,24 +335,32 @@ pub fn protect(folder: &Path, g: &Guard, password: &str, anew: bool, keys: &Keys
     }
     let mut g = g.clone();
     let old = g.id.as_ref().and_then(|id| keys.get(id));
+    let mut saves = match (anew, &old) {
+        (true, None) => Vec::new(),
+        _ => saves_now(folder, old.as_ref(), clouds)?,
+    };
     let mut backups = match (anew, &old) {
         (true, None) => Vec::new(),
-        (true, old) => backups_now(folder, old.as_ref(), clouds).unwrap_or_default(),
+        // also when the folder starts anew: what this computer can read is not lost, so one that is away is waited for
         _ => backups_now(folder, old.as_ref(), clouds)?,
     };
     match &g.sweep {
         // what the last change left to do needs the key before this one
         Some(_) if !anew => return Err("notYet"),
-        Some(s) => backups.extend(s.backups.iter().filter(|(n, _)| !synckey::is_sealed_name(n)).cloned()),
+        Some(s) => {
+            backups.extend(s.backups.iter().filter(|(n, _)| !synckey::is_sealed_name(n)).cloned());
+            saves.extend(s.saves.iter().cloned());
+        }
         None => {}
     }
     let (file, key) = LockFile::make(password, old.as_ref().zip(g.file.as_ref())).ok_or("failed")?;
-    for id in read_locks(folder, &g, clouds)?.ids.iter().chain(&g.id.clone()) {
-        g.retire(id);
+    if let Some(id) = g.id.clone() {
+        g.retire_own(&id);
     }
+    read_locks(folder, &g, clouds)?.ids.iter().for_each(|id| g.retire(id));
     keys.put(&key);
-    (g.id, g.file, g.asks) = (Some(key.id), Some(file), false);
-    g.sweep = Some(Sweep { from: None, backups, anew });
+    (g.id, g.file, g.asks, g.plain) = (Some(key.id), Some(file), false, false);
+    g.sweep = Some(Sweep { from: None, backups, saves, anew });
     Ok(g)
 }
 
@@ -305,9 +368,9 @@ pub fn protect(folder: &Path, g: &Guard, password: &str, anew: bool, keys: &Keys
 pub fn unprotect(folder: &Path, g: &Guard, state: Option<&str>, keys: &Keys, clouds: &dyn CloudFolders) -> Result<Guard, &'static str> {
     let mut g = g.clone();
     let (id, file) = (g.id.take(), g.file.take());
-    g.asks = false;
+    (g.asks, g.plain) = (false, true);
     if let Some(id) = &id {
-        g.retire(id);
+        g.retire_own(id);
     }
     if state == Some(GONE) {
         g.sweep = None;
@@ -318,7 +381,7 @@ pub fn unprotect(folder: &Path, g: &Guard, state: Option<&str>, keys: &Keys, clo
         return Err("notYet"); // setting it is not through
     }
     let key = id.and_then(|i| keys.get(&i)).ok_or(ASK)?;
-    g.sweep = Some(Sweep { from: file, backups: backups_now(folder, Some(&key), clouds)?, anew: false });
+    g.sweep = Some(Sweep { from: file, backups: backups_now(folder, Some(&key), clouds)?, saves: saves_now(folder, Some(&key), clouds)?, anew: false });
     Ok(g)
 }
 
@@ -370,7 +433,8 @@ pub fn clean(
     }
     .or(from.map(|(_, k)| k));
     let there = list(syncfolder::BACKUPS);
-    let mut all = true;
+    let mut all = carry_saves(folder, sweep, old.as_ref(), key, clouds);
+    all = all && clear_saves(folder, g, key, clouds).unwrap_or(false);
     for (name, sum) in &sweep.backups {
         // not there: done by an earlier run that broke off
         if let Some(e) = there.iter().find(|e| e.name == *name) {
@@ -378,13 +442,52 @@ pub fn clean(
         }
     }
     if sweep.anew {
-        there.iter().filter(|e| retired(e)).for_each(|e| syncfolder::remove(&e.path));
+        // one of the old key that came only now is no garbage
+        let known = |e: &Entry| old.as_ref().is_some_and(|k| id_of(e).as_ref() == Some(&k.id));
+        there.iter().filter(|e| retired(e) && !known(e)).for_each(|e| syncfolder::remove(&e.path));
     }
     if !all {
         return None;
     }
     let ids = sweep.from.iter().map(|f| f.id.clone()).chain(old.map(|k| k.id)).collect();
     Some((Guard { sweep: None, ..g.clone() }, ids))
+}
+
+/// Game saves from the old state of the folder into the new one. `false`: not through yet.
+fn carry_saves(folder: &Path, sweep: &Sweep, old: Option<&Key>, new: Option<&Key>, clouds: &dyn CloudFolders) -> bool {
+    let shelf = |k| FolderShelf { folder: folder.into(), cover: cover(k), clouds };
+    // set for the first time: they lie open. Started anew over a change that was not through: open ones and sealed ones
+    let from: Vec<FolderShelf> = [new.is_some().then_some(None), old.map(Some)].into_iter().flatten().map(shelf).collect();
+    let (to, mut spent) = (shelf(new), Duration::ZERO);
+    static NR: AtomicU64 = AtomicU64::new(0);
+    let tmp = std::env::temp_dir().join(format!("hex-carry-{}-{}", std::process::id(), NR.fetch_add(1, Ordering::Relaxed)));
+    sweep.saves.iter().all(|(game, device, sum)| {
+        let k = Kept { game: game.clone(), device: device.clone(), sum: sum.clone() };
+        from.iter().all(|f| {
+            let began = Instant::now();
+            let r = if spent < CARRY { f.carry(&k, &to, &tmp).unwrap_or(Carried::Later) } else { Carried::Later };
+            // looking at what is through already does not count, or many large saves would never end
+            spent += if r == Carried::Written { began.elapsed() } else { Duration::ZERO };
+            r != Carried::Later
+        })
+    })
+}
+
+/// What is written again goes, and what was never noted: nothing open stays in a folder with a password, nothing of a key that no
+/// longer counts anywhere. `false`: something is left.
+fn clear_saves(folder: &Path, g: &Guard, key: Option<&Key>, clouds: &dyn CloudFolders) -> std::io::Result<bool> {
+    let mut done = key.is_none() || FolderShelf { folder: folder.into(), cover: &Open, clouds }.clear()?;
+    for dir in shelf::folders(folder)? {
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let old = |n: &str| synckey::is_sealed_name(n) && read_head(&e.path(), 16).and_then(|b| synckey::key_id(&b)).is_some_and(|i| g.is_retired(&i));
+            if old(&e.file_name().to_string_lossy()) {
+                syncfolder::remove(&e.path());
+                done &= !e.path().exists();
+            }
+        }
+        let _ = std::fs::remove_dir(&dir); // only when it is empty
+    }
+    Ok(done)
 }
 
 /// One backup from the old state of the folder into the new one, with its time. `None`: try again later.

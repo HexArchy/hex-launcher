@@ -34,6 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use systems::System;
 
+pub use rpcs3::{hdds as rpcs3_drives, trophy_sets};
 pub use shots::screenshot_folders;
 
 /// More games than this are not a library but a full set; the rest is left out (and said in the diagnosis).
