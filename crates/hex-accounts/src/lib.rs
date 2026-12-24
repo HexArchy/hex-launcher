@@ -23,6 +23,7 @@ pub mod steamshortcuts;
 pub mod steamstats;
 pub mod steamswitch;
 pub mod trophies;
+pub mod trophypage;
 pub mod urls;
 pub mod util;
 pub mod vault;

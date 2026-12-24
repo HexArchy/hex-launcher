@@ -57,7 +57,7 @@ export function bindTrophyEvents() {
 }
 
 /** The same Steam icon on Steam's other CDNs (one host is often slow or blocked in some countries): the backend's address first. Other URLs pass through. */
-const STEAM_ICON = /^https:\/\/[a-z0-9.-]+\.steamstatic\.com\/(?:steamcommunity\/public|community_assets)\/images\/apps\/(\d{1,10})\/([0-9a-f]{40})\.(jpg|png)$/i;
+const STEAM_ICON = /^https:\/\/[a-z0-9.-]+\.steamstatic\.com\/(?:steamcommunity\/public|community_assets)\/images\/apps\/(\d{1,10})\/([\w-]{1,80})\.(jpg|png)$/i;
 export function iconMirrors(url) {
   const m = STEAM_ICON.exec(url || '');
   if (!m) return url ? [url] : [];
