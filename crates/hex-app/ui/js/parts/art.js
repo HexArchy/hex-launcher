@@ -238,6 +238,25 @@ export function loadImg(src) {
   });
 }
 
+const HELD_MOST = 3;       // window-sized: 8 MB each at 1080p, 15 at 1440p
+const held = new Map();    // address -> its picture on the way, decoded and measured
+/** Loads a backdrop ahead of time (parts/nextup.js). */
+export function holdHero(src) {
+  if (held.has(src)) return held.get(src);
+  const p = loadImg(src).then(async (img) => { await img.decode?.().catch(() => {}); analyze(img, 'h:' + src); return img; });
+  p.catch(() => { if (held.get(src) === p) held.delete(src); });
+  held.set(src, p);
+  while (held.size > HELD_MOST) held.delete(held.keys().next().value);
+  return p.catch(() => null);
+}
+/** The picture at `src`: the one that was held, else loaded now. It belongs to the caller from then on. */
+export function takeHero(src) {
+  const p = held.get(src);
+  held.delete(src);
+  return p || loadImg(src);
+}
+export const releaseHeroes = () => held.clear();
+
 // Steam logos are 1280x720 canvases with transparent margins: this finds the box of the visible part.
 const logoCache = new Map();
 export async function logoInfo(path) {

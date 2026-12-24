@@ -8,14 +8,15 @@ import { imgUrl } from './ipc.js';
 import { warm, wireArtCache, stats } from './parts/artcache.js';
 import { isQuiet } from './parts/quiet.js';
 import { itemArt, storeArtUrls } from './parts/storecard.js';
-import { tileSrc, heroSrc } from './parts/art.js';
+import { tileSrc } from './parts/art.js';
+import { startNextup } from './parts/nextup.js';
 import { cat, loadFront } from './catalog.js';
 import { loadStore } from './shop.js';
 import { warmScreens } from './lazy.js';
 
 const START_DELAY = 3500;   // the first screen gets the CPU and the network first
 const LOCAL_DELAY = 1500;
-const LIMITS = { deals: 24, free: 10, wish: 16, front: 8, home: 14, heroes: 3 };
+const LIMITS = { deals: 24, free: 10, wish: 16, front: 8, home: 14, covers: 3 };
 
 const idle = (fn, timeout = 1500) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, 60));
 const first = (item, n = 1) => storeArtUrls(itemArt(item)).slice(0, n);
@@ -51,7 +52,7 @@ export function warmFront(prio = 0) {
   return urls.length;
 }
 
-/** The first tiles of every Home row in the shape Home draws them, then the heroes of the games in reach. */
+/** The first tiles of every Home row in the shape Home draws them, then the covers of the games in reach (their backdrops: parts/nextup.js). */
 export function warmHome(prio = 0) {
   const urls = [];
   const rows = homeRows();
@@ -61,11 +62,9 @@ export function warmHome(prio = 0) {
   top.forEach((g) => add(g, true));
   for (const r of rows) r.games.slice(0, LIMITS.home).forEach((g) => add(g, false));
   warm(urls, prio, { owner: 'home' });
-  // window-sized heroes of the games most likely to be focused next, decoded once and not kept
-  const heroes = top.slice(0, LIMITS.heroes).map(heroSrc).filter(Boolean);
-  const covers = top.slice(0, LIMITS.heroes).map((g) => imgUrl(g.cover, Math.round(innerWidth * (devicePixelRatio || 1) * 0.35))).filter(Boolean);
-  warm([...heroes, ...covers], 0, { hold: false, owner: 'home' });
-  return urls.length + heroes.length;
+  const covers = top.slice(0, LIMITS.covers).map((g) => imgUrl(g.cover, Math.round(innerWidth * (devicePixelRatio || 1) * 0.35))).filter(Boolean);
+  warm(covers, 0, { hold: false, owner: 'home' });
+  return urls.length;
 }
 
 /** Once the window is looked at and no game is in front of it; no timer, Hex may lie in the tray for days. */
@@ -85,6 +84,7 @@ export function startPreload(prepare = () => {}) {
   if (started) return;
   started = true;
   wireArtCache();
+  startNextup();
   // the user's own computer, no network and no pictures: the library list, the files of the other screens, the search index
   setTimeout(() => idle(() => { prepare(); warmScreens(idle); idle(warmSearch, 4000); idle(() => import('./savesgate.js').catch(() => {})); }, 4000), LOCAL_DELAY);
   const run = async () => {

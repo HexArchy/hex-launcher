@@ -7,7 +7,7 @@ import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js'
 import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, loadImg, analyze, brightness, devW, fullSrc, framing, heroEntry, rotationArt, CORS } from '../parts/art.js';
+import { pickHero, loadImg, takeHero, analyze, brightness, devW, fullSrc, framing, heroEntry, rotationArt, CORS } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 import { onBattery } from '../power.js';
@@ -113,7 +113,7 @@ export function mountBackground(root) {
     };
     if (!heroSrc) return fallback();
     // a missing file can leave the request pending: after 4 s the stand-in is shown, and the picture still comes when it arrives
-    const pending = loadImg(heroSrc);
+    const pending = takeHero(heroSrc);
     let img, late = false;
     try { img = await Promise.race([pending, new Promise((_, rej) => setTimeout(() => { late = true; rej(new Error('timeout')); }, alt ? 8000 : 4000))]); } catch {
       if (alt) return false;
