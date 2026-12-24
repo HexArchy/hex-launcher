@@ -62,7 +62,11 @@ pub fn hdr_copy(real: &Path, w: Option<u32>, dir: &Path) -> Option<std::path::Pa
     if !hdr.support().is_usable() {
         return None;
     }
-    let _slot = crate::images::Slot::take();
+    let name = file.file_name()?.to_string_lossy().into_owned();
+    let _slot = crate::images::Slot::take(name, step);
+    if file.is_file() {
+        return Some(file); // made while this one waited
+    }
     let p = hdr.read(&hex_platform::files::plain(real), step).ok()?;
     let jpeg = hex_store::images::jpeg_of(&p.rgb, p.width as u32, p.height as u32, 90)?;
     std::fs::create_dir_all(dir).ok()?;
@@ -162,16 +166,7 @@ pub fn serve(app: &tauri::AppHandle, path: &Path, w: Option<u32>, range: Option<
             Some(f) => f,
             None => return empty(404),
         },
-        Some(w) => {
-            let _slot = crate::images::Slot::take();
-            match hex_store::images::thumbnail(&real, w, &thumbs) {
-                Ok(Some(t)) => {
-                    prune_sometimes(&thumbs);
-                    t
-                }
-                _ => real,
-            }
-        }
+        Some(w) => crate::images::copy_of(&real, w, &thumbs, || prune_sometimes(&thumbs)).unwrap_or(real),
         None => real,
     };
     match std::fs::read(&file) {
