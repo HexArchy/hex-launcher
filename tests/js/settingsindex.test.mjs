@@ -100,6 +100,17 @@ test('links to a page that was dissolved lead to its rows', async () => {
   assert.equal(findSettings('howlongtobeat')[0].page, 'net');
 });
 
+test('with the overlay of Hex the switch of its numbers stands on its page', async () => {
+  const was = state.platform, view = { offered: true, on: true, call: 'both', counter: true, corner: 'topLeft' };
+  state.platform = { ...was, features: { ...was.features, ingame: true } };
+  api.ingameView = async () => view;
+  const screen = await rowsOf('screen'), own = await rowsOf('ingame');
+  assert.ok(screen.length <= 7 && screen.some((r) => r.key === 'nav-ingame'));
+  assert.deepEqual(own.map((r) => r.key), ['on', 'call', 'frames', 'counter', 'corner']);
+  for (const r of own) assert.equal(r.label, t(ROWS.ingame[r.key][0]));
+  state.platform = was;
+});
+
 test('at most seven rows a page', async () => {
   for (const page of ['screen', 'system', 'region', 'start', 'net']) assert.ok((await rowsOf(page)).length <= 7, page);
 });

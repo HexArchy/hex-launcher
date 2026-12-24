@@ -817,6 +817,19 @@ pub fn is_child() -> bool {
     FAMILY.get().is_some_and(Family::is_child)
 }
 
+/// Seconds this child may still play today. `None`: no limit, or no child.
+pub fn time_left() -> Option<u64> {
+    let f = FAMILY.get()?;
+    let mut i = lock(&f.inner);
+    if !i.is_child(&f.me) {
+        return None;
+    }
+    let rules = i.rules(&f.me);
+    let l = i.time.children.entry(f.me.clone()).or_default();
+    l.sync(wall(), 0);
+    l.left(rules.limits(l)).map(|x| x.0)
+}
+
 pub fn is_locked() -> bool {
     FAMILY.get().is_some_and(Family::is_locked)
 }

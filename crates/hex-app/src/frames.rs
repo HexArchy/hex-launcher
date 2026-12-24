@@ -2,7 +2,7 @@
 //!
 //! While a game runs that Hex started or noticed, and only with the switch on, the helper `hex-launcher --frames` (`crates/hex-play`)
 //! reads its frames from the system. This file starts it, tells it the process numbers of the game, ends it with the game and keeps the
-//! one summary it gives back: the last one of every game, in `<profile>/frames.json`, on this PC only. The game itself is never touched.
+//! one summary it gives back (the same helper shows Hex's own overlay, `overlay/ingame.rs`, and is started for that alone as well): the last one of every game, in `<profile>/frames.json`, on this PC only. The game itself is never touched.
 //!
 //! Beside a protection against cheating nothing is measured at all: whether they mind a listener is not known, and the risk is the person's account.
 
@@ -10,20 +10,23 @@ use crate::state::AppState;
 use hex_core::{GameRunState, Source};
 use hex_frames::{Summary, Why};
 use hex_platform::FrameAccess;
+use hex_play::wire::{Said, Setup, Tell};
 use hex_store::persist;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const EVENT_CHANGED: &str = "frames-changed";
 /// How often Hex looks which processes the game has.
 const LOOK: Duration = Duration::from_secs(5);
+/// Every so many looks (a minute) the overlay gets its page anew, so that it opens with the right one.
+const PAGE_EVERY: u32 = 12;
 /// How long the helper may take to sum up; it needs a second or two.
 const LAST_WORD: Duration = Duration::from_secs(8);
 /// The helper takes no more numbers in a line.
@@ -114,6 +117,12 @@ fn is_usable() -> bool {
     crate::platform::get().frames().support().is_usable() && !crate::family::is_child()
 }
 
+/// Whether frames are read right now, when a game runs: the switch is on and the system allows it.
+pub fn is_reading(app: &AppHandle) -> bool {
+    app.try_state::<AppState>().is_some_and(|s| is_usable() && book(&s).is_ok_and(Book::is_on))
+        && crate::platform::get().frames().access() == FrameAccess::Given
+}
+
 /// At the start of Hex: ends what a crash of everything at once left behind. Looks at nothing while the switch is off.
 pub fn tidy(app: &AppHandle) {
     let app = app.clone();
@@ -142,7 +151,8 @@ pub fn on_game_state(app: &AppHandle, id: &str, state: GameRunState) {
 
 fn begin(app: &AppHandle, id: &str) {
     let Some(state) = app.try_state::<AppState>() else { return };
-    if !is_usable() || state.launch.is_away(id) || !book(&state).is_ok_and(Book::is_on) {
+    let stats = is_usable() && book(&state).is_ok_and(Book::is_on);
+    if state.launch.is_away(id) || !stats && !crate::overlay::ingame::setup(app, id, false).open {
         return;
     }
     let mut r = run();
@@ -154,7 +164,7 @@ fn begin(app: &AppHandle, id: &str) {
     drop(r);
     let (app, id) = (app.clone(), id.to_string());
     std::thread::spawn(move || {
-        let summary = measure(&app, &id, &rx);
+        let summary = measure(&app, &id, stats, &rx);
         let mut r = run();
         if r.as_ref().is_some_and(|(of, _)| *of == id) && rx.try_recv() == Err(std::sync::mpsc::TryRecvError::Empty) {
             *r = None; // over before the game was
@@ -173,11 +183,18 @@ fn begin(app: &AppHandle, id: &str) {
     });
 }
 
-/// None: nothing is to be kept.
-fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> {
+/// None: nothing is to be kept. `stats`: the switch is on; the overlay does without numbers.
+fn measure(app: &AppHandle, id: &str, stats: bool, stop: &Receiver<bool>) -> Option<Summary> {
+    let since = hex_store::now_unix();
+    beside(app, id, stats, since, stop).filter(|_| stats)
+}
+
+fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<bool>) -> Option<Summary> {
     let state = app.try_state::<AppState>()?;
     let game = state.store.lock().ok()?.game(id)?;
-    if crate::platform::get().frames().access() != FrameAccess::Given {
+    let given = stats && crate::platform::get().frames().access() == FrameAccess::Given;
+    let mut setup = crate::overlay::ingame::setup(app, id, given);
+    if !given && !setup.open {
         return Some(Summary::unknown(Why::NoRight, 0));
     }
     let ended = std::cell::Cell::new(None);
@@ -199,15 +216,30 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
         return ended.get()?.then(|| Summary::unknown(Why::Short, 0));
     }
     let _alone = HELPER.lock().unwrap_or_else(|e| e.into_inner());
-    let mut helper = match Helper::start() {
+    let mut helper = match Helper::start(app, id, since) {
         Ok(h) => h,
         Err(e) => {
             crate::diag::step(&format!("the frames helper did not start: {e}"));
             return Some(Summary::unknown(Why::Failed, 0));
         }
     };
-    let mut told = Vec::new();
+    helper.say(&Tell::Setup(Box::new(setup.clone())));
+    helper.page(&setup);
+    let (mut told, mut looks) = (Vec::new(), 0);
     loop {
+        looks += 1;
+        let new = crate::overlay::ingame::setup(app, id, given);
+        if new != setup {
+            if !given && !new.open {
+                helper.kill();
+                return Some(Summary::unknown(Why::NoRight, 0));
+            }
+            helper.say(&Tell::Setup(Box::new(new.clone())));
+            helper.page(&new);
+            setup = new;
+        } else if looks % PAGE_EVERY == 0 {
+            helper.page(&setup);
+        }
         if guard_runs() {
             helper.kill();
             return Some(Summary::unknown(Why::Guarded, 0));
@@ -221,7 +253,10 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
         }
         match stop.recv_timeout(LOOK) {
             Err(RecvTimeoutError::Timeout) => {}
-            Ok(true) => return Some(helper.finish()),
+            Ok(true) => {
+                let s = helper.finish();
+                return Some(if given { s } else { Summary::unknown(Why::NoRight, 0) });
+            }
             Ok(false) | Err(RecvTimeoutError::Disconnected) => {
                 helper.kill();
                 return None;
@@ -240,32 +275,70 @@ fn is_guard(name: &str) -> bool {
     crate::prompts::who::is_anticheat(name) && !matches!(name.to_ascii_lowercase().as_str(), "vgc.exe" | "vgtray.exe")
 }
 
+type Input = Arc<Mutex<Option<ChildStdin>>>;
+
+fn write(input: &Input, line: &str) {
+    // a helper that is gone has said why, or `finish` says that it failed
+    let _ = input.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(|i| i.write_all(line.as_bytes()));
+}
+
+fn write_told(input: &Input, t: &Tell) {
+    if let Ok(s) = serde_json::to_string(t) {
+        write(input, &(s + "\n"));
+    }
+}
+
+fn write_page(input: &Input, app: &AppHandle, id: &str, since: i64) {
+    if let Some(p) = crate::overlay::ingame::page_now(app, id, since) {
+        write_told(input, &Tell::Page(p));
+    }
+}
+
 /// The other process. Whatever happens to this one, the end of its input ends it.
 struct Helper {
     child: Child,
+    input: Input,
+    app: AppHandle,
+    id: String,
+    since: i64,
     answer: Receiver<Option<Summary>>,
 }
 
 impl Helper {
-    fn start() -> std::io::Result<Helper> {
+    fn start(app: &AppHandle, id: &str, since: i64) -> std::io::Result<Helper> {
         let exe = std::env::current_exe()?;
         let mut child = Command::new(exe).arg(hex_play::FLAG).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-        let out = child.stdout.take();
+        let (input, out): (Input, _) = (Arc::new(Mutex::new(child.stdin.take())), child.stdout.take());
         let (tx, answer) = channel();
+        let (app, id) = (app.clone(), id.to_string());
+        let h = Helper { child, input: input.clone(), app: app.clone(), id: id.clone(), since, answer };
         std::thread::spawn(move || {
-            let mut text = String::new();
-            let read = out.and_then(|o| o.take(4096).read_to_string(&mut text).ok());
-            let _ = tx.send(read.and_then(|_| said(&text)));
+            let last = out.and_then(|o| {
+                listen(BufReader::new(o), |s| {
+                    if s == Said::Opened {
+                        write_page(&input, &app, &id, since);
+                    }
+                    crate::overlay::ingame::act(&app, &id, s);
+                })
+            });
+            let _ = tx.send(last);
         });
-        Ok(Helper { child, answer })
+        Ok(h)
     }
     fn tell(&mut self, pids: &[u32]) {
-        let line = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(" ") + "\n";
-        // a helper that is gone has said why, or `finish` says that it failed
-        let _ = self.child.stdin.as_mut().map(|i| i.write_all(line.as_bytes()));
+        write(&self.input, &(pids.iter().map(u32::to_string).collect::<Vec<_>>().join(" ") + "\n"));
+    }
+    fn say(&self, t: &Tell) {
+        write_told(&self.input, t);
+    }
+    /// Nothing is looked up while the overlay is off.
+    fn page(&self, s: &Setup) {
+        if s.open {
+            write_page(&self.input, &self.app, &self.id, self.since);
+        }
     }
     fn finish(mut self) -> Summary {
-        drop(self.child.stdin.take());
+        drop(self.input.lock().unwrap_or_else(|e| e.into_inner()).take());
         let said = self.answer.recv_timeout(LAST_WORD).ok().flatten();
         if said.is_none() {
             self.kill();
@@ -278,6 +351,19 @@ impl Helper {
         let _ = self.child.kill();
         let _ = self.child.wait();
         let _ = crate::platform::get().frames().clear();
+    }
+}
+
+/// Hands on what was chosen, and gives back the last word.
+fn listen(mut out: impl BufRead, mut chosen: impl FnMut(Said)) -> Option<Summary> {
+    loop {
+        let mut line = String::new();
+        let n = out.by_ref().take(4096).read_line(&mut line).ok()?;
+        match serde_json::from_str::<Said>(&line) {
+            Ok(s) => chosen(s),
+            Err(_) if n == 0 => return None,
+            Err(_) => return said(&line),
+        }
     }
 }
 
@@ -390,6 +476,17 @@ mod tests {
         assert_eq!(said("{\"secs\":9,\"why\":\"short\"}\n").and_then(|s| s.why), Some(Why::Short));
         for bad in ["", "{}", "[1]", "{\"secs\":1,\"why\":\"short\",\"word\":\"smooth\"}", "{\"why\":\"made up\"}"] {
             assert_eq!(said(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn choices_come_before_the_last_word() {
+        let mut got = Vec::new();
+        let text = "{\"say\":\"opened\"}\n{\"say\":\"volume\",\"percent\":40}\n{\"secs\":9,\"why\":\"short\"}\n";
+        assert_eq!(listen(text.as_bytes(), |s| got.push(s)).and_then(|s| s.why), Some(Why::Short));
+        assert_eq!(got, [Said::Opened, Said::Volume { percent: 40 }]);
+        for bad in ["", "{\"say\":\"format\"}\n", "x", &"x".repeat(9000)] {
+            assert_eq!(listen(bad.as_bytes(), |_| panic!("nothing was chosen")), None);
         }
     }
 

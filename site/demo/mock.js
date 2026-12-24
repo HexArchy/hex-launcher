@@ -328,6 +328,7 @@ export const own = {
   network_gone: async () => false,
   proton_info: async () => null,
   overlay_info: async () => ({ offered: false, game: null }),
+  ingame_game: async () => ({ offered: false, choice: null, all: false }),
   library_platforms: async () => Object.fromEntries(games.filter((g) => g.facts).map((g) => [g.id, { ...g.facts.platforms }])),
   third_party_groups: async () => [],
   emulators_info: async () => ({ names: ['RetroArch'], waiting: 0 }),
@@ -375,7 +376,7 @@ export const HIDDEN = [
   'addons_provider_failed', 'addons_provider_ok', 'addons_provider_sanitize', 'addons_remove', 'addons_remove_exe_root', 'addons_route', 'addons_sanitize', 'addons_sanitize_rich', 'addons_set_enabled', 'addons_set_override',
   'addons_set_permission', 'addons_set_setting', 'addons_set_theme', 'addons_store_answer', 'addons_strike', 'addons_wallpaper_apply',
   // nobody is signed in and no friends are linked
-  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'proton_set', 'proton_open', 'overlay_set', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
+  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'proton_set', 'proton_open', 'overlay_set', 'ingame_view', 'ingame_set', 'ingame_game_set', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
   'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'set_trophy_pins', 'set_retro_account',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache

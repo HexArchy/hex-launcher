@@ -86,6 +86,9 @@ export const WORDS = {
   'set.x.hltb': 'время прохождения сколько часов длина length howlongtobeat hltb time how long',
 
   // screens of the menu
+  'set.cat.ingame': 'оверлей overlay поверх игры внутри игры ingame',
+  'ing.on': 'оверлей overlay поверх игры внутри игры ingame', 'ing.call': 'оверлей overlay кнопка сочетание клавиш hotkey shortcut button', 'ing.corner': 'счетчик фпс fps положение position counter',
+  'ing.counter': 'фпс fps кадры счетчик counter frames',
   'wp.title': 'посоветуй совет выбрать случайная рандом скучно random suggest pick recommend bored',
   'fr.title': 'пригласить invite друг онлайн кто играет список friend online who playing list',
   'set.cat.stats': 'время часы сколько наиграл играл история итоги год time hours played playtime history year',

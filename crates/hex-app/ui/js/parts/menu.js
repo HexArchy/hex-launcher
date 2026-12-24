@@ -12,6 +12,7 @@ import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
 import { isOutside } from '../copies.js';
 import { overlayItem } from './overlayrow.js';
+import { ingameItem } from './ingamerow.js';
 
 /** The first moment of what comes by itself: a press meant for what was there before chooses nothing in it. Back always works. The one rule for menus, for the
  *  cards of parts/prompt.js and for the question of an update (docs/ui-rules.md, "Input"). */
@@ -238,6 +239,8 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   if (select) list.push({ label: t('sel.start'), run: select });
   const over = onPage && !running ? overlayItem(g.id) : null;
   if (over) list.push(over);
+  const own = onPage ? ingameItem(g.id) : null;
+  if (own) list.push(own);
   if (!isChild()) list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
   // ends the game at once: last and apart, never under a thumb that only opened the menu. The page has a button for it
   if (running && !starts && !onPage && !isOutside(g.id) && !isQuitting(g.id)) list.push({ label: t('play.quit'), sep: true, run: () => quitGame(g.id) });

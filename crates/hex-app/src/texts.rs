@@ -39,6 +39,45 @@ hex_core::lang_texts! {
     later_open: "Чтобы этого не случилось, откройте Hex Launcher", "Open Hex Launcher to stop it";
     note_answer: "{store} ждёт вашего ответа", "{store} needs your answer";
 
+    // over a running game (overlay/)
+    in_fps: "{n} к/с", "{n} FPS";
+    in_stutters: "рывки {n} %", "stutter {n}%";
+    in_comma: ",", ".";
+    in_smooth: "Идёт плавно", "Runs smoothly";
+    in_slow: "Мало кадров", "Low frame rate";
+    in_sometimes: "Иногда рывки", "Stutters at times";
+    in_often: "Часто рывки", "Stutters often";
+    in_open: "Открыть", "Open";
+    in_to_game: "В игру", "Back to game";
+    in_back: "Назад", "Back";
+    in_choose: "Выбрать", "Select";
+    in_chat: "Чат Steam", "Steam chat";
+    in_pictures: "Снимки игры", "Game captures";
+    in_sound: "Громкость", "Volume";
+    in_quit: "Закрыть игру", "Quit game";
+    in_mute: "Выключить звук", "Mute";
+    in_unmute: "Включить звук", "Unmute";
+    in_percent: "{n} %", "{n}%";
+    in_quit_ask: "Закрыть игру?", "Quit the game?";
+    in_quit_note: "Несохранённое пропадёт", "Anything not saved is lost";
+    in_quit_stay: "Остаться в игре", "Stay in the game";
+    in_friends: "Друзья", "Friends";
+    in_same_one: "{name} играет в это же", "{name} plays this too";
+    in_same: "В этой же игре", "In this game";
+    in_online: "В сети: {n}", "Online: {n}";
+    in_there: "В сети", "Online";
+    in_trophies: "Трофеи", "Trophies";
+    in_of: "{n} из {m}", "{n} of {m}";
+    in_latest: "Последний: {name}", "Latest: {name}";
+    in_day_0: "Сегодня", "Today";
+    in_day_1: "Вчера", "Yesterday";
+    in_today: "Сегодня", "Today";
+    in_week: "За неделю {time}", "{time} this week";
+    in_left: "Осталось {time}", "{time} left";
+    in_hour_min: "{h} ч {m} мин", "{h} h {m} min";
+    in_hour: "{h} ч", "{h} h";
+    in_min: "{m} мин", "{m} min";
+
     pad_hint: "Правый стик двигает указатель, триггер нажимает", "The right stick moves the pointer, the trigger clicks";
     pad_admin: "Это окно открыто с правами администратора. Здесь нужна мышь", "This window runs as administrator. It needs a mouse";
     pad_no_keyboard: "В системе нет экранной клавиатуры", "This system has no on-screen keyboard";

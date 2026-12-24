@@ -15,6 +15,7 @@ import { makeTrophyCommands } from './mocktrophies.js';
 import { makeMediaCommands } from './mockmedia.js';
 import { makeGoodForCommands } from './mockgoodfor.js';
 import { makeOverlayCommands } from './mockoverlay.js';
+import { makeIngameCommands } from './mockingame.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
@@ -363,6 +364,7 @@ const commands = {
   ...makeSteamCommands({ games, find, emit }),
   ...makeGoodForCommands({ games, find }),
   ...makeOverlayCommands({ find }),
+  ...makeIngameCommands(),
   ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeModsCommands({ find, NOW }),

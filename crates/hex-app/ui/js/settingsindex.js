@@ -9,6 +9,7 @@ import { swapLayout } from './searchindex.js';
 import { WORDS, FILLER } from './searchwords.js';
 import { PLACES, ACTIONS, lookForPlaynite } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
+import { ingameView, askIngame } from './parts/ingamerow.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
 import { streamUsed } from './stream.js';
 import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
@@ -99,7 +100,15 @@ export const ROWS = {
     motion: ['set.w.motion'],
     read: ['set.w.read'],
     edges: ['set.w.edges'],
-    frames: ['ran.row', () => feature('frames')],
+    frames: ['ran.row', () => feature('frames') && !feature('ingame')],
+    'nav-ingame': ['set.cat.ingame', () => feature('ingame') && !isChild()],
+  },
+  ingame: {
+    on: ['ing.on', () => feature('ingame')],
+    frames: ['ran.row', () => feature('ingame') && feature('frames')],
+    call: ['ing.call', () => !!ingameView()?.on],
+    counter: ['ing.counter', () => !!ingameView()?.on && ingameView().counter != null],
+    corner: ['ing.corner', () => !!ingameView()?.on && !!ingameView().counter],
   },
   gamepad: {
     try: ['ctl.try'],
@@ -133,7 +142,7 @@ export function has(page, key) {
 export const named = (page, rows) => rows.filter((r) => r.kind === 'head' || has(page, r.key)).map((r) => (r.label == null && entry(page, r.key) ? { ...r, label: t(entry(page, r.key)[0]) } : r));
 
 /** What the conditions above need to know about this PC and nobody has asked yet. The pages ask for themselves. */
-export const learn = () => Promise.all([readPads(), isChild() ? null : askPadMouse(), lookForPlaynite()]).catch((e) => console.error(e));
+export const learn = () => Promise.all([readPads(), isChild() ? null : askPadMouse(), lookForPlaynite(), askIngame()]).catch((e) => console.error(e));
 
 // ---- finding: what was typed against the names of the rows, screens and actions and the words of searchwords.js
 

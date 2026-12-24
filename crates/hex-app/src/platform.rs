@@ -60,6 +60,8 @@ pub struct Features {
     pub shortcuts: bool,
     /// The system tells how a running game shows its frames.
     pub frames: bool,
+    /// Hex may lie over a running game (`overlay/ingame.rs`).
+    pub ingame: bool,
 }
 
 /// Pure: the answer for a platform value (tests build it from fakes).
@@ -86,6 +88,7 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
         windowed: !hex_platform::host::game_mode(),
         shortcuts: usable(Capability::Shortcuts),
         frames: usable(Capability::Frames),
+        ingame: usable(Capability::Overlay) && crate::overlay::ingame::is_usable(),
     };
     let mut caps = caps;
     if windows {
