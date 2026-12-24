@@ -7,9 +7,10 @@ import { t, plural, lang, locale } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace, ownedText } from '../parts/storecard.js';
 import { priceHistory } from '../parts/pricehistory.js';
-import { priceLine, plainPrice, moneyText, ageText, dateYearText, dateText } from '../parts/priceline.js';
+import { priceLine, plainPrice, moneyText, ageText, dateYearText, dateText, untilText } from '../parts/priceline.js';
 import { releaseWords } from '../parts/release.js';
-import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey, onBought } from '../shop.js';
+import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey, onBought, loadStore } from '../shop.js';
+import { giveawayOf } from '../storeoffers.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
 import { ignoreItem } from '../catalog.js';
@@ -28,12 +29,13 @@ export function mountStorePage(root) {
   const art = h('span', { class: 'spart' });
   const title = h('h1', { class: 'sptitle' });
   const desc = h('p', { class: 'spdesc' });
-  const wish = h('button', { class: 'spwish more ringable', type: 'button', onclick: () => doWish() });
+  const note = h('p', { class: 'spnote', hidden: true });   // one line above the buttons: free until when
+  const main = h('button', { class: 'spwish more ringable', type: 'button', onclick: () => runMain() });   // the one thing to do here
   const more = h('button', { class: 'spmore more ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => openPageMenu() }, ico('dots'));
-  const btns = h('div', { class: 'spbtns' }, wish, more);
+  const btns = h('div', { class: 'spbtns' }, main, more);
   const facts = h('div', { class: 'spfacts' });
   const chips = h('div', { class: 'spchips' });
-  const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, btns);
+  const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, note, btns);
   const blocks = h('div', { class: 'spblocks' });
   const right = h('div', { class: 'spright' }, blocks);
   // the second screen keeps a small tile and the title on top, like the library page (.ptop)
@@ -212,7 +214,10 @@ export function mountStorePage(root) {
       const hwb = hwBlock();
       if (hwb) kids.push(hwb);
     }
-    if (!owned) {
+    if (!owned && gift) {   // nothing to buy while it costs nothing
+      const hwb = hwBlock();
+      if (hwb) kids.push(hwb);
+    } else if (!owned) {
       kids.push(bestBlock());
       if (steamOn) kids.push(steamBlock());
       const pb = platiBlock();
@@ -266,7 +271,7 @@ export function mountStorePage(root) {
     root.classList.add('det');
     app.dataset.details = '1';
     rows.forEach((r) => r.el.classList.remove('is-focus'));
-    wish.classList.remove('is-focus');
+    main.classList.remove('is-focus');
     more.classList.remove('is-focus');
     det.setExtras(null);
     det.setPrices(priceHistory(page));
@@ -293,11 +298,24 @@ export function mountStorePage(root) {
     desc.textContent = (page && page.description) || '';
     desc.hidden = !desc.textContent;
     fillStoreFace(art, artOf(), name, { fit: true });
-    const own = page && page.ownership && page.ownership.owned;
-    wish.hidden = !page || !!own;
+    paintMain();
     more.hidden = !page || !pageMenuItems().length;
-    wish.textContent = page && page.inWishlist ? t('store.removeWish') : t('store.addWish');
   }
+
+  let gift = null;   // the game is given away right now: { url, endsAt, epic }
+  const isOwned = () => !!(page && page.ownership && page.ownership.owned);
+  const readGift = () => { gift = page && !isOwned() ? giveawayOf(state.store, page.key) : null; };
+
+  /** The main button: claim what is free now, otherwise the wishlist (Steam games only: the backend keeps no others). */
+  function paintMain() {
+    main.hidden = !page || isOwned() || (!gift && !isSteamKey(page.key));
+    main.classList.toggle('play', !!gift);
+    main.classList.toggle('more', !gift);
+    if (page) main.textContent = gift ? t(gift.epic ? 'store.claimEpic' : 'store.takeFree') : t(page.inWishlist ? 'store.removeWish' : 'store.addWish');
+    note.hidden = !gift;
+    if (gift) note.textContent = [t('store.free0'), gift.endsAt ? untilText(gift.endsAt) : null].filter(Boolean).join(', ');
+  }
+  const runMain = () => (gift ? openExternal(gift.url) : doWish());
 
   function focusRow(i, scrollIt = true) {
     if (i < -2 || i >= rows.length) return;
@@ -308,7 +326,7 @@ export function mountStorePage(root) {
   }
   function paintFocus(scrollIt) {
     rows.forEach((r, i) => r.el.classList.toggle('is-focus', i === f));
-    wish.classList.toggle('is-focus', f === -1 && !wish.hidden);
+    main.classList.toggle('is-focus', f === -1 && !main.hidden);
     more.classList.toggle('is-focus', f === -2 && !more.hidden);
     if (scrollIt && f >= 0 && rows[f]) reveal(rows[f].el);
   }
@@ -347,12 +365,12 @@ export function mountStorePage(root) {
     build(f);
   }
 
-  // The first focus is the primary button (wishlist, or Play / Install for an owned game), never an offer row.
+  // The first focus is the main button (claim, wishlist).
   // Re-checked when the hardware block lands, until the user moves.
   let fresh = false;
   function settleFirst() {
-    if (!rows.length && wish.hidden && more.hidden) return;
-    f = !wish.hidden ? -1 : rows.length ? 0 : !more.hidden ? -2 : 0;
+    if (!rows.length && main.hidden && more.hidden) return;
+    f = !main.hidden ? -1 : rows.length ? 0 : !more.hidden ? -2 : 0;
     paintFocus(false);
   }
 
@@ -370,7 +388,7 @@ export function mountStorePage(root) {
       || (app ? { cover: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/header.jpg`, hero: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/library_hero.jpg` } : null);
     if (seed) setBackdrop({ key, hero: seed.hero || seed.cover, image: seed.cover || seed.hero });
     const my = ++token;
-    page = null; hw = null; hwOpen = false; loadingFailed = false; regOpen = false; lastRight = 0;
+    page = null; gift = null; hw = null; hwOpen = false; loadingFailed = false; regOpen = false; lastRight = 0;
     peek.style.display = 'none';
     closeDetails();
     paintHeader(); paintInfo(); build(0);
@@ -378,6 +396,8 @@ export function mountStorePage(root) {
     try { p = await api.shopPage(key, state.storePageTitle, lang()); } catch (e) { console.error(e); }
     if (my !== token) return;
     page = p; loadingFailed = !p;
+    readGift();
+    if (p && !state.store) loadStore();   // opened from elsewhere: the giveaways are not known yet
     peek.style.display = p && String(p.key).startsWith('steam:') ? '' : 'none';   // the second screen is Steam-only
     paintHeader(); paintInfo();
     build(0);
@@ -390,6 +410,11 @@ export function mountStorePage(root) {
   }
 
   subscribe((keys) => {
+    if (keys.has('store') && page && state.screen === 'storepage') {
+      const was = JSON.stringify(gift);
+      readGift();
+      if (JSON.stringify(gift) !== was) { paintHeader(); build(f); if (fresh) settleFirst(); }
+    }
     if (keys.has('screen') && state.screen !== 'storepage') closeDetails();
     if (keys.has('storePageKey') || (keys.has('screen') && state.screen === 'storepage')) {
       if (state.screen === 'storepage' && (keys.has('storePageKey') || !page || page.key !== state.storePageKey)) load();
@@ -404,7 +429,7 @@ export function mountStorePage(root) {
     let p = null;
     try { p = await api.shopPage(was.key, state.storePageTitle, lang()); } catch (e) { console.warn(e); }
     if (my !== token || page !== was || !p || !p.ownership || !p.ownership.owned) return;
-    page = p;
+    page = p; readGift();
     paintHeader(); build(0); settleFirst();
   });
 
@@ -429,8 +454,8 @@ export function mountStorePage(root) {
           else focusRow(f + 1);
           return true;
         case 'left':
-          if (f === -2 && !wish.hidden) focusRow(-1);
-          else if (f >= 0) { const b = !wish.hidden ? -1 : !more.hidden ? -2 : null; if (b != null) focusRow(b); }
+          if (f === -2 && !main.hidden) focusRow(-1);
+          else if (f >= 0) { const b = !main.hidden ? -1 : !more.hidden ? -2 : null; if (b != null) focusRow(b); }
           return true;
         case 'right':
           if (f === -1 && !more.hidden) focusRow(-2);
@@ -438,7 +463,7 @@ export function mountStorePage(root) {
           return true;
         case 'first': focusRow(rows.length ? 0 : -1); return true;
         case 'last': focusRow(rows.length - 1); return true;
-        case 'accept': if (f === -1) doWish(); else if (f === -2) openPageMenu(); else rows[f] && rows[f].activate(); return true;
+        case 'accept': if (f === -1) runMain(); else if (f === -2) openPageMenu(); else rows[f] && rows[f].activate(); return true;
         case 'menu': openPageMenu(); return true;
         case 'back': leavePage(state.storeFrom || 'store'); return true;
         default: return false;
