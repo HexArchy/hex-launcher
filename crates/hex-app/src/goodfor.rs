@@ -2,6 +2,7 @@
 //! the same cached `appdetails` answers as the genres ([`crate::details`]), never from the network. What an answer does not say stays
 //! unknown and is never taken for a no.
 
+use hex_core::Lang;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::AppHandle;
@@ -46,14 +47,16 @@ pub fn read(data: &Value, lang: &str) -> GoodFor {
 
 /// How a language calls itself. Steam lists the languages in the one it is asked in; another kind of it (Latin America) counts.
 fn own_name(lang: &str) -> Option<&'static str> {
-    Some(match lang {
-        "english" => "english",
-        "russian" => "русский",
-        "german" => "deutsch",
-        "french" => "français",
-        "spanish" => "español",
-        "brazilian" => "português",
-        _ => return None,
+    Some(match Lang::ALL.into_iter().find(|l| l.steam() == lang)? {
+        Lang::En => "english",
+        Lang::Ru => "русский",
+        Lang::De => "deutsch",
+        Lang::Fr => "français",
+        Lang::Es => "español",
+        Lang::PtBr => "português",
+        Lang::Pl => "polski",
+        Lang::Tr => "türkçe",
+        Lang::Uk => "українська",
     })
 }
 
@@ -111,6 +114,9 @@ mod tests {
             ("french", "Anglais, Français", "Langues avec support audio complet"),
             ("spanish", "Inglés, Español (Latinoamérica)", "idiomas con localización de audio"),
             ("brazilian", "Inglês, Português (Brasil)", "idiomas com suporte total de áudio"),
+            ("polish", "Angielski<strong>*</strong>, Polski", "języki z pełnym udźwiękowieniem"),
+            ("turkish", "İngilizce<strong>*</strong>, Türkçe", "seslendirme destekli diller"),
+            ("ukrainian", "англійська<strong>*</strong>, українська", "повністю озвучено цими мовами"),
         ] {
             let ask = |list: &str| read(&json!({ "supported_languages": format!("{list}{end}{foot}") }), lang).lang;
             assert_eq!(ask(list), Some(true), "{lang}");
