@@ -8,6 +8,7 @@ import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 import { state, subscribe, gameById, isChild } from '../state.js';
+import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
 import { openMedia, mediaCard, onMediaGone } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
@@ -423,7 +424,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     loadSessions(game, my);
     run('mine', api.mediaGame, fillMine);
     if (!child) {
-      if (gameById(game.id) && !gameById(game.id).installed) run('fit', api.shopHardware, fillFit);
+      if (gameById(game.id) && !gameById(game.id).installed) run('fit', askFit, fillFit);
       if (gameById(game.id)) run('news', api.getGameNews, (posts) => fillNews(posts, game.id));
       run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
       run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
