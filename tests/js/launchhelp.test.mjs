@@ -1,4 +1,4 @@
-// A start that failed: four ways on at most, and how long a message stays. Run: npm test (node only, no browser).
+// A start that failed or takes too long: the ways on, and how long a message stays. Run: npm test (node only, no browser).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { app } from './helpers/dom.mjs';
@@ -10,7 +10,7 @@ location.hash = '#home&nonotes';
 const { api } = await import(ui + 'ipc.js');
 const { state } = await import(ui + 'state.js');
 const { setLang } = await import(ui + 'i18n.js');
-const { launchHelp } = await import(ui + 'actions.js');
+const { launchHelp, stopWaiting } = await import(ui + 'actions.js');
 const { closeMenu } = await import(ui + 'parts/menu.js');
 const { readMs } = await import(ui + 'parts/toast.js');
 Object.getPrototypeOf(app).animate = () => ({});
@@ -27,7 +27,20 @@ test('again, the launcher, a report, close', () => {
   assert.deepEqual(items(), ['Повторить', 'Открыть Steam', 'Сообщить об ошибке', 'Закрыть']);
   closeMenu();
   launchHelp(g.id);
-  assert.deepEqual(items(), ['Открыть Steam', 'Сообщить об ошибке', 'Перестать ждать', 'Закрыть']);
+  assert.deepEqual(items(), ['Повторить', 'Проверить файлы', 'Открыть Steam', 'Сообщить об ошибке', 'Перестать ждать']);
+  closeMenu();
+  const own = state.games.find((x) => x.source === 'custom' || x.source === 'riot');   // Hex has no way to check these files
+  launchHelp(own.id);
+  assert.ok(!items().includes('Проверить файлы'));
+  closeMenu();
+});
+
+test('waiting is stopped only while the game is starting', () => {
+  state.running = { a: 'launching', b: 'running' };
+  stopWaiting('a');
+  stopWaiting('b');
+  assert.deepEqual(state.running, { b: 'running' });
+  state.running = {};
 });
 
 test('a message stays as long as it takes to read', () => {

@@ -2,7 +2,7 @@
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById, leavePage, isChild } from '../state.js';
-import { play, quitGame } from '../actions.js';
+import { play, quitGame, stopWaiting } from '../actions.js';
 import { api, onMediaChanged } from '../ipc.js';
 import { originName, playtimeInfo, fmtLast, fmtDur, fmtSizeOrApprox } from '../util.js';
 import { t, locale, plural } from '../i18n.js';
@@ -29,7 +29,9 @@ export function mountPage(root) {
     onPlay: (id) => play(id),
     onMore: (g, anchor) => openMenu(anchor, gameMenuItems(g, { onPage: true })),
   });
-  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && quitGame(state.pageId) }, t('play.quit'));
+  // a game that is only starting cannot be quit yet: the same button stops the waiting
+  const starting = (id) => state.running[id] === 'launching';
+  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && (starting(state.pageId) ? stopWaiting : quitGame)(state.pageId) });
   quit.hidden = true;
   block.actions.append(quit);
   const v = { time: h('b'), last: h('b'), size: h('b'), hltb: h('b'), launcher: h('b') };
@@ -69,7 +71,7 @@ export function mountPage(root) {
   root.append(ptop, block.el, sec, peek, det.el, back);
 
   let inDetails = false;
-  let fi = 0;   // 0 play, 1 more, 2 quit (only while the game runs)
+  let fi = 0;   // 0 play, 1 more, 2 quit or stop waiting (only while the game runs or starts)
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
   const lines = [tline, fline, rline];   // the note is not a stop on the way down: View / F2 or a click opens it
   let line = null;   // the line under the facts that has the focus instead of a button
@@ -238,7 +240,8 @@ export function mountPage(root) {
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
     quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isOutside(g.id);
-    if (quit.hidden && fi > 1) setFocus(1);
+    quit.textContent = t(starting(g.id) ? 'launch.stopWaiting' : 'play.quit');
+    if (quit.hidden && fi > 1) setFocus(0);
     const pt = playtimeInfo(g);
     colTime.firstChild.textContent = pt.label;
     v.time.textContent = pt.text;

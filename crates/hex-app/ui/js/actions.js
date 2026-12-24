@@ -26,7 +26,7 @@ const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
 // ---- launch status: the Play button shows starting -> waiting for the launcher -> stuck
 const WAIT_S = 8, STUCK_S = 60;
-const launchInfo = new Map();   // id -> { at, timers }
+const launchInfo = new Map();   // id -> { at, timers, again }
 /** '' (not launching), 'start', 'wait' (a launcher is starting it), 'stuck' (a minute and still no game: the button offers help). */
 export function launchPhase(id) {
   const i = launchInfo.get(id);
@@ -34,11 +34,12 @@ export function launchPhase(id) {
   const s = (Date.now() - i.at) / 1000;
   return s >= STUCK_S || late.has(id) ? 'stuck' : s >= WAIT_S ? 'wait' : 'start';
 }
-function trackLaunch(id) {
+/** `again`: the same start once more (which copy, which launcher), for "Try again". */
+function trackLaunch(id, again = (launchInfo.get(id) || {}).again) {
   untrackLaunch(id);
   // a fresh `running` object repaints the Play buttons with the next phase
   const bump = () => { if (state.running[id] === 'launching') set({ running: { ...state.running } }); };
-  launchInfo.set(id, { at: Date.now(), timers: [setTimeout(bump, WAIT_S * 1000 + 50), setTimeout(bump, STUCK_S * 1000 + 50)] });
+  launchInfo.set(id, { at: Date.now(), again, timers: [setTimeout(bump, WAIT_S * 1000 + 50), setTimeout(bump, STUCK_S * 1000 + 50)] });
 }
 function untrackLaunch(id) {
   const i = launchInfo.get(id);
@@ -46,6 +47,14 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
   late.delete(id);
   if (lateAsk === id) closeMenu();
+}
+/** Hex stops waiting for a game that is only starting. What was already asked of its store may still start it. */
+export function stopWaiting(id) {
+  if (state.running[id] !== 'launching') return;
+  untrackLaunch(id);
+  const r = { ...state.running };
+  delete r[id];
+  set({ running: r });
 }
 /** GOG games Galaxy has not started yet (the `stage` event `late`): the tile and the copy that was started. The user decides, Hex starts nothing by itself. */
 const late = new Map();
@@ -91,7 +100,7 @@ function launchReason(e) {
   return '';
 }
 
-/** Help when a game did not start: again, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
+/** Help when a game did not start: again, check its files, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
 export function launchHelp(id, failed = false, error = null, copy = null, pressedAt = null) {
   const g = copy || gameById(id);
   if (!g) return;
@@ -102,11 +111,13 @@ export function launchHelp(id, failed = false, error = null, copy = null, presse
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
   if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }, pressedAt ?? undefined); return; }
-  if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
+  const again = (launchInfo.get(id) || {}).again || (() => play(id));
+  list.push({ label: t('err.retry'), run: failed ? () => play(id, null, copy) : () => { stopWaiting(id); again(); } });
+  // Galaxy that has not started the game yet has a way of its own on top, and the files are not to blame
+  if (!failed && !late.has(id) && canManage(g) && !isChild()) list.push({ label: t('menu.verify'), run: () => verifyGame(id) });
   if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
   if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
-  if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
-  list.push({ label: t('launch.close'), run: () => {} });
+  list.push(failed ? { label: t('launch.close'), run: () => {} } : { label: t('launch.stopWaiting'), run: () => stopWaiting(id) });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
   const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
@@ -203,7 +214,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
   const fam = isChild() ? await import('./family.js') : null;
-  const again = () => play(id, via, copy, start);
+  const again = () => play(id, via, copy, start, from);
   if (fam && !(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
   if (!(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
@@ -213,7 +224,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   buzz('launch');
   started.set(id, g.id);
   set({ running: { ...state.running, [id]: 'launching' } });
-  trackLaunch(id);
+  trackLaunch(id, again);
   // the launch screen covers the store windows until the game is in front
   if (!via) openStage(g, { phase: () => launchPhase(id), from });
   try {
@@ -224,7 +235,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
     // still starting in the backend (the launcher may be busy after "Stop waiting"): keep showing that
-    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id); leaveStage('cancel'); return; }
+    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id, again); leaveStage('cancel'); return; }
     untrackLaunch(id);
     const r = { ...state.running }; delete r[id]; set({ running: r });
     if (e === 'cancelled') return;   // the launch screen was left while the store's client was still starting (wakeup.rs)
