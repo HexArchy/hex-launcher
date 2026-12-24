@@ -19,6 +19,7 @@ const SIGN_IN: &str = "Sign-in";
 pub const SYNC: &str = "Sync";
 pub const BACKUPS: &str = "Backups";
 pub const PICTURES: &str = "Pictures";
+pub use hex_store::saves::travel::shelf::SAVES;
 pub const MAX_FILES: usize = 200;
 
 /// Runs `f` on a thread of its own and stops waiting after `secs`. `None`: no answer. While earlier calls still hang, the folder is
@@ -64,7 +65,8 @@ fn is(p: &Path, name: &str) -> bool {
 /// The folder the user means: somebody who picks "Hex Launcher" or its "Sync" on the second computer wants the folder around it.
 pub fn base_of(picked: &Path) -> PathBuf {
     let up = |p: &Path| p.parent().map(Path::to_path_buf);
-    let home = if [SYNC, BACKUPS, SIGN_IN, PICTURES].iter().any(|n| is(picked, n)) && picked.parent().is_some_and(|p| is(p, HOME)) { up(picked) } else { None };
+    let home =
+        if [SYNC, BACKUPS, SIGN_IN, PICTURES, SAVES].iter().any(|n| is(picked, n)) && picked.parent().is_some_and(|p| is(p, HOME)) { up(picked) } else { None };
     let home = home.as_deref().unwrap_or(picked);
     if is(home, HOME) { up(home) } else { None }.unwrap_or_else(|| picked.to_path_buf())
 }
@@ -242,7 +244,7 @@ mod tests {
 
     #[test]
     fn the_picked_folder_may_be_ours() {
-        for p in ["/c/Hex Launcher/Sync", "/c/hex launcher", "/c/Hex Launcher/backups", "/c/Hex Launcher/Pictures", "/c"] {
+        for p in ["/c/Hex Launcher/Sync", "/c/hex launcher", "/c/Hex Launcher/backups", "/c/Hex Launcher/Pictures", "/c/Hex Launcher/Saves", "/c"] {
             assert_eq!(base_of(Path::new(p)), Path::new("/c"), "{p}");
         }
         assert_eq!(base_of(Path::new("/c/Sync")), Path::new("/c/Sync"), "somebody else's Sync");

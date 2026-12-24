@@ -100,6 +100,8 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted unless you set a password (Settings, Sync between PCs, "Protect with a password"): without one whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. With one the cloud provider still sees how many files there are, how large they are
   and when they change ([SYNC.md](SYNC.md#the-password-of-the-folder)). The password itself is kept nowhere; the key made from it is in the secret store of your system. The full list of what is shared: [SYNC.md](SYNC.md).
+* "Continue on another PC" (off by default) puts copies of the saves of those games into your shared folder, with the name of this computer and how long you played since the last copy. Without a password on that folder they are not encrypted: whoever can open it
+  can read them. The name of the game and folders are not written there, a Steam account number only as a checksum; but who knows a game or a number can find out whether it is there. With a password they are sealed like the library; how many there are, how large and when they change can still be seen. A child's profile sends nothing.
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.
 * "Screen and sound" of a game keeps the name and the system id of the display, sound output and power plan you chose (`display-prefs.json`, also in backups, not in sync), and while such a game runs what was set before (`display-restore.json`; under Wayland with the places and scales of all displays). The diagnostics report has the modes, not the names.
 * "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and
@@ -125,6 +127,7 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Shortcut on the desktop (Manage game) | one file on your desktop per game you choose; its picture in Hex's own folder |
 | Show Hex in your Steam library (Settings, Window) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
+| Press Play on a game whose saves go on from another PC (off by default) | the save files; the current ones are backed up first |
 | Show Hex, or single games, on other screens (Settings, Connections and add-ons, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
 
 Before a launcher's record is changed, Hex keeps a copy, writes the new file in one step and reads it back; a failure or a crash is rolled back. A file Hex does not
