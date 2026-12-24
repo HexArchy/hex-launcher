@@ -19,7 +19,7 @@ import { everySeen } from './quiet.js';
 function whatPlayHints() {
   const el = document.getElementById('whatplay').classList;
   if (el.contains('moving')) return [['move', 'nx.move'], ['accept', 'hint.done']];
-  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.select'], ['menu', el.contains('next') ? 'nx.move' : 'wp.another'], ...(el.contains('two') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
+  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.select'], ...(document.querySelector(el.contains('next') ? '#whatplay .nx-tile' : '#whatplay .wp-card') ? [['menu', el.contains('next') ? 'nx.move' : 'wp.another']] : []), ...(el.contains('two') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
 }
 
 function statsHints() {
@@ -41,7 +41,7 @@ export function currentHints() {
   if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
   if (isPromptOpen()) return promptHints();
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ...(state.wizardBack ? [['back', 'hint.back']] : [])];
-  if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
+  if (state.overlay === 'search') return [...(document.querySelector('#search .s-none .empty') ? [] : [['accept', 'hint.open']]), ['back', 'hint.close']];
   if (state.overlay === 'copies') return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];

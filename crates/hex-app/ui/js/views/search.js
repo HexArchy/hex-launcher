@@ -215,8 +215,8 @@ export function mountSearch(root) {
     input.blur();
     paint(true);
   }
-  /** Enter in the field. */
-  function enter() { const x = enterOpens(); if (x) openItem(x); else focusResult(0); }
+  /** Enter in the field: what is marked, by the pointer too. */
+  function enter() { const x = flat()[fi] || enterOpens(); if (x) openItem(x); else focusResult(0); }
   function focusInput() { fi = -1; paint(false); input.focus(); }
   const showKeys = (press) => openOsk(input, { press: press === true, ondone: () => { if (flat().length) focusResult(0); } });
   function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } const at = { q: input.value, id }; flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => pageFromOverlay(id, at)); }
