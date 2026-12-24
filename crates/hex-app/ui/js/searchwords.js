@@ -6,8 +6,7 @@ import { normalize } from './util.js';
 // A word after "=" is a second name, worth as much as the first (what the page was called before).
 export const WORDS = {
   // pages of the settings
-  'set.cat.friends': 'онлайн друг показывать online friend show',
-  'set.cat.shop': 'скидки цены настройки магазина deals prices settings',
+  'set.cat.region': '=магазин =store скидки цены настройки магазина deals prices settings',
   'set.w.size': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger шрифт буквы крупный мелкий большой плохо видно font letters small интерфейса текста interface text',
   'wz.p.title': 'playnite перенести импорт import',
   'set.cat.stores': 'магазины лаунчер библиотека выключить отключить убрать спрятать включить не видит стим эпик steam epic gog ubisoft battle net xbox itch amazon minecraft roblox эмуляторы игры вход логин войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove emulators games login log in sign account out connect link password',
@@ -20,10 +19,11 @@ export const WORDS = {
   'set.cat.pictures': 'внешний вид оформление дизайн appearance design look',
   'set.cat.language': 'english русский перевод сменить поменять английский translation change russian',
   'set.cat.screen': 'экран дисплей display screen',
-  'set.cat.window': 'оконный windowed',
   'set.cat.gamepad': 'контроллер джойстик пад подключить настроить кнопки gamepad joystick pad xbox dualsense dualshock playstation buttons connect',
   'set.cat.profiles': '=профиль =profile семья ребёнок ребёнка дети детский родители родительский контроль ограничить ограничение возраст пользователь пин family child kids children parents parental control controls limit user pin',
-  'set.cat.data': 'бэкап настройки перенести',
+  'set.cat.start': 'окно запуск window startup',
+  'set.cat.backups': 'данные бэкап настройки перенести data backup',
+  'set.cat.net': 'конфиденциальность слежка слежение данные интернет сеть отправляет телеметрия сбор privacy tracking data internet network sends telemetry',
   'set.cat.quit': 'закрыть программу лаунчер close quit app',
   'set.cat.stream': 'стрим стриминг moonlight sunshine удалённо другой компьютер телевизор стрима streaming stream remote play',
   // reached from another page
@@ -35,24 +35,21 @@ export const WORDS = {
   'st.closed': 'ключ api steam key стим скрытый профиль достижения друзья не видны hidden profile achievements friends',
   'set.lib.now': 'лаунчеры launchers сканировать обновить поиск найти игры не видит не нашёл нет игр новые rescan refresh scan find missing games new',
   'set.d.outside': 'замечать слежение notice outside track count time',
-  'set.l.report': 'не найдена missing',
   // friends
-  'wz.f.master': 'список list',
-  'soc.set': 'позвать пригласить invite',
-  'soc.setCard': 'карточка card',
+  'wz.f.master': 'список онлайн друг list online friend',
+  'soc.set': 'позвать пригласить карточка присоединиться invite card join',
   // look
   'set.p.theme': 'тёмная чёрная светлая цвет цвета dark light black colour color mode',
   'set.p.accent': 'акцент accent colour color highlight',
   'set.p.wall': 'фон картинка background picture',
   'set.w.idle': 'скринсейвер бездействие простой простоя картинки screensaver idle pictures',
-  'set.p.steam': 'картинки арт art images',
-  'set.p.title': 'обложки арт скачать covers art download',
+  'sys.art': 'скачивать обложки фоны картинки арт скачать искать по названию download covers backgrounds art images pictures title',
   'set.p.ai': 'качество картинки картинок quality pictures picture images upscale ai скачать download нейросеть нейросетью фонов neural network',
   // store
   'set.shop.region': 'страна country',
   'set.shop.currency': 'валюта рубли доллары тенге курс currency rubles dollars euro',
-  'set.shop.risky': 'plati ключи keys',
-  'set.shop.gog': 'каталог catalog', 'set.shop.epic': 'каталог catalog',
+  'sys.plati': 'сомнительные продавцы ключи ключ подарки скрывать doubtful sellers keys gifts hide',
+  'sys.gog': 'каталог источник цены catalog source', 'sys.epic': 'каталог источник цены catalog source',
   // window, screen, motion
   'set.w.fullscreen': 'полный полноэкранный оконный окно режим f11 fullscreen window windowed mode монитор телевизор дисплей второй monitor tv display second экран screen',
   'set.w.autostart': 'автозапуск автозагрузка вместе с windows включать при включении autostart startup boot launch',
@@ -71,15 +68,15 @@ export const WORDS = {
   'snd.row': 'громкость щелчки кнопок sound audio volume clicks интерфейса interface',
   'set.g.light': 'подсветка цвет led lightbar',
   // notifications
-  'set.n.toast': 'всплывающие сообщения отключить popup messages disable turn off',
   'set.n.updates': 'патчи patches',
+  'set.n.toast': 'всплывающие сообщения сообщать обновления игр патчи отключить popup messages game updates patches disable turn off',
   // data
   'bk.make': 'резервная бэкап сохранить сделать настройки backup save settings',
-  'set.cat.restore': 'вернуть бэкап настройки восстановление backup recover settings',
+  'bk.folder': 'восстановить из копии restore вернуть бэкап настройки восстановление backup recover settings',
   'set.cat.sync': 'облако синхронизировать два компьютера второй несколько ноутбук cloud onedrive icloud dropbox two computers second laptop',
   'set.d.saves': 'сейвы бэкап автоматически backup saves automatic',
   'set.d.clear': 'кэш кеш очистить cache clear место память временные удалить почистить space temporary files delete',
-  'bug.report': 'баг поддержка отчёт проблема не работает жалоба support issue problem broken help feedback',
+  'bug.report': 'отчёт о поиске игр не найдена missing report баг поддержка отчёт проблема не работает жалоба support issue problem broken help feedback',
   // achievements
   'set.x.ach': 'достижения ачивки стим steam achievements',
   'set.x.hltb': 'время прохождения сколько часов длина length howlongtobeat hltb time how long',

@@ -480,8 +480,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-friends"
-route = "settings/friends&mock=friends"
+name = "reach-settings-net"
+route = "settings/net&mock=friends"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -489,8 +489,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-shop"
-route = "settings/shop&mock=shop"
+name = "reach-settings-region"
+route = "settings/region&mock=shop"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -543,8 +543,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-language"
-route = "settings/language"
+name = "reach-settings-start"
+route = "settings/start"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -561,8 +561,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-window"
-route = "settings/window"
+name = "reach-settings-system"
+route = "settings/system"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false
@@ -615,8 +615,8 @@ skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
 settle_ms = 1200
 
 [[screen]]
-name = "reach-settings-data"
-route = "settings/data"
+name = "reach-settings-backups"
+route = "settings/backups"
 wait_for = "#settings"
 variants = ["&kbd", "&pad"]
 visual = false

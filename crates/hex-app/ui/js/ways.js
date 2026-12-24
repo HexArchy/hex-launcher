@@ -10,8 +10,8 @@ export const TOPS = ['menu', 'root'];
 export const PARENT = {
   notifications: 'menu',
   store: 'stores', account: 'store',
-  language: 'system', shop: 'system', window: 'system', friends: 'system', data: 'system', region: 'system', start: 'system', backups: 'system', net: 'system',
-  restore: 'data', restoreone: 'restore', sync: 'devices', signins: 'devices', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', mcp: 'addons', phone: 'devices', stream: 'devices',
+  region: 'system', start: 'system', backups: 'system', net: 'system', restoreone: 'backups',
+  sync: 'devices', signins: 'devices', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', mcp: 'addons', phone: 'devices', stream: 'devices',
 };
 /** Pages about one thing: "store-steam". A page above that is one too is about the same thing. */
 const ONE = new Set(['store', 'account']);
@@ -25,7 +25,7 @@ export function parentOf(page) {
 
 /** What moved: 'page' or 'page/row' -> [page, row]. */
 export const MOVED = {
-  library: ['stores', 'lib-now'], launchers: ['stores', null], accounts: ['stores', null], setup: ['root', null], extras: ['store-steam', 'ach'], home: ['pictures', 'nav-home'],
+  library: ['stores', 'lib-now'], launchers: ['stores', null], accounts: ['stores', null], setup: ['root', null], 'data/nav-setup': ['root', null], extras: ['store-steam', 'ach'], home: ['pictures', 'nav-home'],
   links: ['devices', null], 'launchers/hidden': ['stores', null], 'launchers/lib-start': ['stores', 'lib-now'], 'launchers/tp': ['stores', 'nav-store-minecraft'], 'links/nav-addons': ['root', 'nav-addons'], 'links/nav-mcp': ['addons', 'nav-mcp'], 'links/steamentry': ['addons', 'steamentry'],
   'root/nav-links': ['root', 'nav-devices'], 'data/bk-sync': ['devices', 'nav-sync'], 'accounts/signins': ['devices', 'nav-signins'], 'extras/signins': ['devices', 'nav-signins'],
   'window/scale': ['screen', 'size'], 'window/text': ['screen', 'size'], 'window/fs': ['screen', 'fs'], 'window/screen': ['screen', 'fs'], 'screen/scale': ['screen', 'size'], 'screen/text': ['screen', 'size'], 'screen/screen': ['screen', 'fs'],
@@ -33,7 +33,13 @@ export const MOVED = {
   'root/nav-launchers': ['root', 'nav-stores'], 'root/nav-accounts': ['root', 'nav-stores'],
   'accounts/ach': ['store-steam', 'ach'], 'accounts/profile': ['store-steam', 'steam-key'], 'accounts/steam-key': ['store-steam', 'steam-key'], 'extras/profile': ['store-steam', 'steam-key'],
   'root/nav-home': ['pictures', 'nav-home'], 'root/quit': ['menu', null],
-  'root/nav-shop': ['system', 'nav-shop'], 'root/nav-friends': ['system', 'nav-friends'], 'root/nav-language': ['system', 'nav-language'], 'root/nav-window': ['system', 'nav-window'], 'root/nav-data': ['system', 'nav-data'],
+  'root/nav-shop': ['system', 'nav-region'], 'root/nav-friends': ['system', 'nav-net'], 'root/nav-language': ['system', 'nav-region'], 'root/nav-window': ['system', 'nav-start'], 'root/nav-data': ['system', 'nav-backups'],
+  // "System" (parts/systempages.js)
+  shop: ['region', 'region'], language: ['region', 'lang'], 'shop/risky': ['region', 'plati'], 'shop/src-steam': ['region', 'region'], 'shop/src-gog': ['region', 'gog'], 'shop/src-epic': ['region', 'epic'], 'shop/src-plati': ['region', 'plati'],
+  window: ['start', null], 'window/auto': ['start', 'auto'], 'window/start': ['start', 'start'], 'window/tray': ['start', 'tray'], 'notifications/toast': ['start', 'notices'], 'notifications/updates': ['start', 'notices'],
+  data: ['backups', 'bk-make'], restore: ['backups', 'folder'], 'data/bk-restore': ['backups', 'folder'], 'data/cache': ['menu', 'nav-storage'], 'data/bug': ['system', 'bug'],
+  friends: ['net', 'master'], 'friends/social': ['net', 'social'], 'friends/social-card': ['net', 'social'], 'pictures/steam': ['net', 'art'], 'pictures/bytitle': ['net', 'art'],
+  'launchers/outside': ['net', 'outside'], 'launchers/hltb': ['net', 'hltb'], 'launchers/report': ['system', 'bug'],
   'root/update': ['system', 'update'], 'root/about': ['system', 'about'], offer: ['menu', 'offer'],
 };
 

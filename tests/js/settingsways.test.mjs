@@ -33,8 +33,8 @@ const OLD = {
 };
 /** Rows that are gone on purpose. */
 const GONE = new Set(['launchers/hidden', 'root/quit', 'data/nav-setup', 'setup/nav-setup']);
-/** The title of a page: the last part of its way. */
-const nameOf = (page) => wayTo(page).split(', ').at(-1);
+/** The title of a page. */
+const nameOf = (page) => (page.startsWith('store-') ? wayTo(page).split(', ').at(-1) : t('set.cat.' + page));
 
 test('every old way arrives at its row', async () => {
   const lost = [];
