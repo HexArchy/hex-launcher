@@ -129,6 +129,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `warm_genres` | `{lang}` | `bool`; fetches missing genres slowly in the background, then `genres-updated` |
 | `quit_game` | `{id, force}` | number of windows or processes reached. `false` asks the windows to close, `true` ends the processes inside the install folder, never launchers or anti-cheat |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
+| `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
+| `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
 | `get_game_news` | `{id}` | `{id, at, title, lead, blocks[], cut, url}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
@@ -234,7 +236,7 @@ Events (Tauri `listen`):
 | `storage-changed` | `{state: idle\|running\|paused, done, total}` (measuring progress; sizes or removals may have changed) |
 | `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `prompts-changed` | `{items, died: Source|null}`: the questions of the stores changed; `died`: a client closed with its question open |
-| `game-state` | `{id:string, state:"launching"|"running"|"stopped"}` |
+| `game-state` | `{id:string, state:"launching"|"running"|"stopped", outside?:true}`; `outside`: started elsewhere, see "Games started elsewhere" |
 | `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`) or a store's question (a prompt kind) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 | `genres-updated` | a number; cached genres or play times (HowLongToBeat) grew, read them again |
@@ -465,6 +467,19 @@ deleted with `remove_component`.
 NEVER `OpenProcess`, handles, injection, hooks or memory access on game processes (Vanguard, EAAC and others). Emits `running`, then `stopped`,
 and reports a `Session{start, secs}` to the sink, which records it and emits `library-changed`.
 `play` on an already active game returns `LaunchError::AlreadyRunning`.
+
+### Games started elsewhere (`hex_store::outside`, `hex-app/src/outside.rs`)
+
+A game started from Steam, a shortcut or another launcher while Hex runs or waits in the tray is counted like one started here: history, the year, the copy of its saves, "Now playing", a child's time.
+The switch is `Settings.noticeOutside` (Settings, Data; on by default: without it the numbers Hex shows are wrong without a word, and it reads nothing Hex does not read anyway). A child's profile always notices.
+
+* **Reading.** The same process list as above, nothing else. Only names and paths inside the install folder of a known, installed game matter; the rest is forgotten at once, written nowhere and not logged.
+* **Doubt means no.** Not matched: helpers, launchers, anti-cheat, updaters and crash reporters (the rules of the launch service), a folder that two games share, a folder that is a drive, a system or a launcher folder, emulators, the instances of other launchers, own games that start a general program or need arguments.
+* **What such a game does not get**: screen settings, mods, the launch screen, streaming, and no "Quit": `quit_game` reaches nothing, the menu does not offer it. Sessions under a minute are dropped. The store's hours are never touched.
+* **Cost.** No system tells an ordinary program about new processes for free: hooks are forbidden here, WMI polls itself or wants an administrator, the process connector of Linux wants root, macOS has it only for apps with a window. So the list is read, seldom: first 20 s after the start,
+  then with a pause of 3000 times what the last look took, 30 to 120 s (10 s only while a candidate is being made sure of). No installed game with a folder, or the switch off: no look at all. No thread and no timer of its own; it goes with the 2 s tick of `background.rs`. A look takes about 5 ms with 400 processes.
+  A noticed game is then watched every 5 s.
+* **Limits.** The first half minute, up to two, of a game is missing. A game that was already running when Hex started counts from then on. When a PC streams to another one, both may count.
 
 ### Launch screen (`hex-app/src/stage.rs`, `ui/js/parts/stage.js`)
 
@@ -830,8 +845,11 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
   A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
   each count their own time. Statistics, history and the year read `Store::play_log()` (`playrows.rs`): tiles, not copies; hidden games are left out and never named; a game that left the library keeps its hours, with an empty
   title when nothing remembers it. Two copies that ran at the same time count that time once. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
-  `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
-  `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
+  `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued, copy, session, now, full }] }], more, removed: [Played] }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
+  `game_sessions(id) -> { count, secs, sessions: [Played], removed: [Played] }` (all copies of the game, the latest 20). `Played` = `{ copy, title, start, secs, full }`.
+* **Correcting a session** (`session_fix`; `ui/js/parts/sessionfix.js`): in the history (menu of a row) and on the second screen of a game. The recorded session stays as it was; `UserState.extra["cut:<start>"]` says how long it counts, and every reader of the play log goes through
+  `UserState::corrected`. So it can be taken back at any time (the message, "Real length", "Removed sessions" under the last day), it cannot get longer than it was, and a sync never brings the old length back: the correction is a value of its own and the last change wins.
+  Not touched: the hours of the store, and what a child has used up of today (that is the parent's "more time").
 * **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new|together, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, together, learned }`; without `mode` the
   last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} | added | together{with: local|coop|online} }`, worded by the UI (`wp.why.*`).
   Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, the second
@@ -949,11 +967,13 @@ Rules that must stay true:
 * **Rules** (`family.json`, base folder): `{games[], minutes?, until?, freeMinutes?, freeUntil?, freeDays}` per child (the free ones: absent = as on other days, 0 = no limit; `freeDays` bit 0 is Monday, default Saturday and Sunday); `games` holds every copy of a chosen tile. Changing them needs the PIN of an adult's profile; it
   opens the page for ten minutes or until Settings is closed. The last PIN of an adult cannot be removed while a child profile exists. A child cannot change its own rules, nor be
   switched to another profile without a PIN of its own.
-* **Time** (`family-time.json`): only while a game started by Hex runs, by the monotonic clock. The day never goes back, so a clock set back gives nothing; a clock set forward uses
+* **Time** (`family-time.json`): only while a game runs that Hex started or noticed, by the monotonic clock. The day never goes back, so a clock set back gives nothing; a clock set forward uses
   up the next day. Another time zone is followed from the next day on. One note 10 minutes and one 1 minute before the end through the usual notifications (kind `time`).
   **Hex never closes or touches the game**; it only starts no new one. A parent gives 15 or 30 minutes with the PIN.
   Which weekday it is comes from the same ledger; until six in the morning the evening of the day before counts. When the ledger is ahead of the clock, or Hex was ended in the middle
   of a game (`playing` still set in the file), the child's page says so to a parent. Nothing is charged for it: Hex cannot know how long the game went on. A grant with the PIN starts the days anew by the clock.
+* **What the time limit can and cannot do.** Hex starts no game after the time is up. A game started elsewhere it cannot stop: it counts the time, tells the child once that the time is up, and tells the parent on the child's page when that was and how many minutes (`lateAt`, `late`).
+  It never closes a game. It does not see programs that are not in its library, games it is in doubt about, or anything while Hex is not running or another profile is open. Whoever needs a real lock uses the family settings of the system beside it.
 * **"Ask a parent"** (`family/ask.rs`, `phoneask.rs`): one question at a time, five minutes, one answer. It opens the phone page of a grown-up profile for that question only
   ([phone.md](phone.md), "A child's question"); without such a phone the PIN is asked. An allowed game joins with every copy (`Store::whole_game`); the child is not told its title.
 * **Backup and sync.** Sync never runs in a child's profile (`sync::takes_part`), so its sessions stay in it. No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the

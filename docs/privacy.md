@@ -66,9 +66,19 @@ A phone you chose for it also gets a child's question (the name of the child's p
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
 computer, small copies into its cache (Settings > Data empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
-while a game ran through Hex are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
+while a game ran that Hex counted are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
+
+## Which games run
+
+Hex looks at the list of running programs to see whether a game it started still runs. With "Notice games started outside Hex" (Settings > Data, on by default) it also looks from time to time, while it is open or in the tray, whether a game of
+your library was started elsewhere, and counts its time. It compares names and folders of programs with the folders of your installed games. About any other program nothing is shown, stored or logged. No program is opened, read or changed.
+The result is a line in your play history. It stays on this PC; it leaves it only the ways the history always could and only if you turned them on: sync through your own folder, your paired phone. Hidden games are counted for you and named nowhere. Switched off, Hex counts only what it starts.
+It is on by default because the history and the year would otherwise be silently wrong, and because nothing is read that Hex does not read anyway.
+
+In a child's profile this is always on. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
+see programs that are not in the library, or count while Hex is closed. It is an agreement with a reminder, not a lock; for a lock use the family settings of the system.
 
 ## The diagnostics report
 

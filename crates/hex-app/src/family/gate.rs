@@ -98,6 +98,9 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("get_stats", Arg::Free),
     ("play_history", Arg::Free),
     ("game_sessions", Arg::Game),
+    // shorter or longer play time only with a parent's PIN
+    ("session_fix", Arg::Game),
+    ("games_running", Arg::Free),
     ("game_updated_since", Arg::Game),
     ("year_review", Arg::Free),
     ("suggest_games", Arg::Free),

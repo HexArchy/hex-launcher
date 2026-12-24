@@ -103,6 +103,8 @@ pub struct Settings {
     pub idle_shots: bool,
     /// The idle screen shows the user's favourites of the gallery and nothing else (when there are none: as if this was off).
     pub idle_favs: bool,
+    /// Count games that were started elsewhere (their store, a shortcut) while Hex runs. Only games of the library, only on this PC.
+    pub notice_outside: bool,
     /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
     pub wallpaper: Option<String>,
     /// Home rows under the hero (collections, add-on rows): the order the user chose and which ones are on.
@@ -161,6 +163,7 @@ impl Default for Settings {
             idle_screen: 0,
             idle_shots: false,
             idle_favs: false,
+            notice_outside: true,
             wallpaper: None,
             home_rows: Vec::new(),
             home_pins: Vec::new(),
@@ -303,6 +306,7 @@ mod tests {
             "idleScreen",
             "idleShots",
             "idleFavs",
+            "noticeOutside",
         ] {
             assert!(v.get(k).is_some(), "missing {k}");
         }

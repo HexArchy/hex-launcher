@@ -1,6 +1,6 @@
 // Mock of PINs and child profiles (crates/hex-app/src/family). The PIN is 1234 everywhere.
 // Design-time: #pinned (this profile has a PIN), #locked (and waits for it), #pinbroken, #pinreset, #kids (a child profile exists, a PIN too), #kidparent (its page is open to the
-// parent; clockahead, playcut: what it tells about the clock and a killed Hex; freeday: other limits at the weekend), #child (the child's profile is open; childover / childeve: no time left, childnone: no games, childall: no limit; askphone / askno / asklate: a parent's phone answers yes, no or not at all), #hidlock (hidden games ask for the PIN).
+// parent; clockahead, playcut, playlate: what it tells about the clock, a killed Hex and a game started past it; freeday: other limits at the weekend), #child (the child's profile is open; childover / childeve: no time left, childnone: no games, childall: no limit; askphone / askno / asklate: a parent's phone answers yes, no or not at all), #hidlock (hidden games ask for the PIN).
 
 /** What a child profile may ask for, the same list as CHILD and LOCKED in src/family/gate.rs (a test there compares them). */
 export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environment', 'window_minimize', 'window_toggle_maximize', 'window_close', 'window_is_maximized', 'window_set_fullscreen',
@@ -8,7 +8,7 @@ export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environm
   'stage_end', 'ui_log', 'screen_reader', 'speak_aloud', 'family_more', 'family_ask', 'family_ask_end', 'family_allow', 'family_lock', 'get_library', 'refresh', 'play', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count',
   'stage_begin', 'stage_handoff', 'stage_show', 'prompts_view', 'prompt_show', 'prompt_dismiss', 'update_view', 'update_answer', 'set_favorite', 'set_hidden', 'set_status', 'set_play_next', 'set_rating', 'game_note',
   'set_game_note', 'game_copies', 'create_collection', 'delete_collection', 'set_in_collection', 'save_smart_collection', 'delete_smart_collection', 'update_games', 'undo_update_games', 'library_genres',
-  'library_platforms', 'warm_genres', 'get_game_details', 'get_trophies', 'get_stats', 'play_history', 'game_sessions', 'game_updated_since', 'year_review', 'suggest_games', 'suggest_refuse', 'suggest_reset', 'set_settings', 'notes_list',
+  'library_platforms', 'warm_genres', 'get_game_details', 'get_trophies', 'get_stats', 'play_history', 'game_sessions', 'session_fix', 'games_running', 'game_updated_since', 'year_review', 'suggest_games', 'suggest_refuse', 'suggest_reset', 'set_settings', 'notes_list',
   'notes_read', 'notes_clear', 'get_data_notices', 'enter_big_screen_cmd', 'pad_mouse_view',
   'media_list', 'media_game', 'media_seen', 'media_favourite', 'media_poster'];
 
@@ -50,7 +50,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
       mode: f.locked ? 'locked' : kid ? 'child' : 'open', child: kid, profile: id, pins: [...f.pins.keys()], asks: profiles.list().map((p) => p.id).filter((x) => x !== id && asks(x)),
       enter: f.pins.has(id) && f.enter, hidden: f.pins.has(id) && f.hidden, hiddenLocked: f.pins.has(id) && f.hidden && !kid && !f.hiddenOpen, hasHidden: !f.locked && library().games.some((g) => g.hidden),
       canLock: f.pins.has(id) && f.enter, parent: f.parent && !kid, broken: flag('pinbroken'), resetAt: flag('pinreset') ? NOW - 7200 : null, wait: 0, folder: 'C:\\Users\\you\\.hex-launcher',
-      children: Object.fromEntries([...f.kids].map(([k, r]) => [k, f.parent || k === id ? { rules: { ...r }, used: f.used, left: left(r), why: left(r) == null ? null : flag('childeve') ? 'evening' : 'day', backAt: flag('kidparent') ? NOW - 86400 : null, zoneAt: null, ahead: flag('clockahead') ? NOW + 3 * 86400 : null, cutAt: flag('playcut') ? NOW - 86400 : null } : null])),
+      children: Object.fromEntries([...f.kids].map(([k, r]) => [k, f.parent || k === id ? { rules: { ...r }, used: f.used, left: left(r), why: left(r) == null ? null : flag('childeve') ? 'evening' : 'day', backAt: flag('kidparent') ? NOW - 86400 : null, zoneAt: null, ahead: flag('clockahead') ? NOW + 3 * 86400 : null, cutAt: flag('playcut') ? NOW - 86400 : null, lateAt: flag('playlate') && f.parent ? NOW - 86400 : null, late: flag('playlate') && f.parent ? 40 : 0 } : null])),
     };
   };
   const parent = () => { if (!f.parent) throw 'family:pin'; };

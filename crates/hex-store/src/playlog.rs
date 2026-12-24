@@ -5,10 +5,10 @@
 //! behind is put into the library at the next start.
 
 use crate::zone::{date_text, Zone};
-use crate::{persist, PlayLog, Store, StoreError};
+use crate::{persist, PlayLog, Played, Store, StoreError};
 use hex_core::Session;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -214,6 +214,11 @@ pub struct HistoryItem {
     pub secs: u64,
     /// The session began the day before: this is the part after midnight.
     pub continued: bool,
+    /// The whole session, to correct it: the copy it was played on, its start, how long it counts and how long it was.
+    pub copy: String,
+    pub session: i64,
+    pub now: u64,
+    pub full: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -234,6 +239,8 @@ pub struct PlayHistory {
     pub days: Vec<HistoryDay>,
     /// There are older days than the ones returned.
     pub more: bool,
+    /// Sessions the user took out, newest first: the way back to them.
+    pub removed: Vec<Played>,
 }
 
 /// The latest `max_days` days on which something was played.
@@ -247,7 +254,17 @@ pub fn history(log: &PlayLog, zone: &Zone, max_days: usize) -> PlayHistory {
         }
         let g = &log.games[r.game];
         for (i, p) in parts.into_iter().enumerate() {
-            by.entry(p.day).or_default().push(HistoryItem { id: g.id.clone(), title: g.title.clone(), start: p.start, secs: p.secs, continued: i > 0 });
+            by.entry(p.day).or_default().push(HistoryItem {
+                id: g.id.clone(),
+                title: g.title.clone(),
+                start: p.start,
+                secs: p.secs,
+                continued: i > 0,
+                copy: log.copies.get(r.copy).cloned().unwrap_or_default(),
+                session: r.session,
+                now: r.now,
+                full: r.full,
+            });
         }
     }
     let more = by.len() > max_days;
@@ -260,7 +277,7 @@ pub fn history(log: &PlayLog, zone: &Zone, max_days: usize) -> PlayHistory {
             HistoryDay { date: date_text(day), secs: items.iter().map(|i| i.secs).sum(), items }
         })
         .collect();
-    PlayHistory { days, more }
+    PlayHistory { days, more, removed: Vec::new() }
 }
 
 /// The play log of one game (all its copies).
@@ -270,15 +287,17 @@ pub struct GameSessions {
     pub count: u32,
     pub secs: u64,
     /// The latest ones, newest first.
-    pub sessions: Vec<Session>,
+    pub sessions: Vec<Played>,
+    /// Those the user took out.
+    pub removed: Vec<Played>,
 }
 
-pub fn game_sessions(rows: &[(String, String, Session)], ids: &BTreeSet<String>, max: usize) -> GameSessions {
-    let mut v: Vec<Session> = rows.iter().filter(|r| ids.contains(&r.0)).map(|r| r.2).collect();
-    v.sort_by_key(|s| std::cmp::Reverse(s.start));
+/// `v`: newest first, as [`Store::sessions_of`] returns them.
+pub fn game_sessions((mut v, mut removed): (Vec<Played>, Vec<Played>), max: usize) -> GameSessions {
     let (count, secs) = (v.len() as u32, v.iter().map(|s| s.secs).sum());
     v.truncate(max);
-    GameSessions { count, secs, sessions: v }
+    removed.truncate(max);
+    GameSessions { count, secs, sessions: v, removed }
 }
 
 #[cfg(test)]
@@ -446,15 +465,23 @@ mod tests {
     #[test]
     fn history_groups_by_day_and_counts_the_part_after_midnight_there() {
         let g = |id: &str| crate::LogGame { id: id.into(), title: id.to_uppercase(), ..Default::default() };
-        let r = |game, x: Session| crate::LogRow { game, start: x.start, secs: x.secs };
-        let log = PlayLog { games: vec![g("a"), g("b")], rows: vec![r(0, s(100, 60)), r(1, s(DAY - 600, 1200)), r(0, s(DAY + 5000, 30))] };
+        let r = |game, x: Session| crate::LogRow { game, start: x.start, secs: x.secs, copy: game, session: x.start, now: x.secs, full: x.secs + 9 };
+        let log = PlayLog {
+            copies: vec!["a1".into(), "b1".into()],
+            games: vec![g("a"), g("b")],
+            rows: vec![r(0, s(100, 60)), r(1, s(DAY - 600, 1200)), r(0, s(DAY + 5000, 30))],
+        };
         let utc = Zone::fixed(0);
         let h = history(&log, &utc, 10);
         assert_eq!(h.days.iter().map(|d| (d.date.as_str(), d.secs, d.items.len())).collect::<Vec<_>>(), vec![("1970-01-02", 630, 2), ("1970-01-01", 660, 2)]);
         assert!(h.days[0].items[1].continued && !h.days[1].items[0].continued && !h.more);
         assert!(history(&log, &utc, 1).more);
-        let rows = vec![("a".to_string(), "A".to_string(), s(100, 60)), ("a".to_string(), "A".to_string(), s(DAY + 5000, 30))];
-        let g = game_sessions(&rows, &BTreeSet::from(["a".to_string()]), 1);
-        assert_eq!((g.count, g.secs, g.sessions), (2, 90, vec![s(DAY + 5000, 30)]));
+        // both halves of a night say which session they are
+        for i in [&h.days[0].items[1], &h.days[1].items[0]] {
+            assert_eq!((i.id.as_str(), i.copy.as_str(), i.session, i.now, i.full), ("b", "b1", DAY - 600, 1200, 1209));
+        }
+        let p = |start, secs| Played { copy: "a".into(), title: "A".into(), start, secs, full: 60 };
+        let g = game_sessions((vec![p(DAY + 5000, 30), p(100, 60)], vec![p(7, 0)]), 1);
+        assert_eq!((g.count, g.secs, g.sessions, g.removed.len()), (2, 90, vec![p(DAY + 5000, 30)], 1));
     }
 }

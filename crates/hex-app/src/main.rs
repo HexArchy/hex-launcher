@@ -36,6 +36,7 @@ mod media;
 mod mods;
 mod news;
 mod notify;
+mod outside;
 mod padmouse;
 mod phone;
 mod phoneask;
@@ -720,6 +721,8 @@ fn main() {
             stats::get_stats,
             stats::play_history,
             stats::game_sessions,
+            stats::session_fix,
+            outside::games_running,
             yearreview::year_review,
             yearreview::year_trophies,
             yearreview::year_picture_save,

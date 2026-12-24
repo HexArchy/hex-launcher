@@ -1,5 +1,6 @@
 use crate::{HeroArt, Source};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 /// Play statuses a user can set (wire values).
@@ -149,6 +150,67 @@ pub struct UserState {
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
+/// Before a session's start in [`UserState::extra`]: seconds the player took off it.
+const CUT: &str = "cut:";
+/// A log this long may have merged a day into one entry, or dropped old ones whose time stays in the total.
+const MAYBE_COMPACTED: usize = 1000;
+
+/// Corrections of the play log. A session keeps its recorded length and the correction stands beside it: it can be taken back, it can
+/// never make a session longer, and the merge rules of sync and backup (sessions only add up) need no exception. Each one is a field of
+/// its own, so two PCs merge them one by one, and a version of Hex that does not know them carries them along.
+impl UserState {
+    /// Start of the session and the seconds taken off it.
+    pub fn cuts(&self) -> impl Iterator<Item = (i64, u64)> + '_ {
+        self.extra.range(CUT.to_string()..).map_while(|(k, v)| Some((k.strip_prefix(CUT)?, v))).filter_map(|(k, v)| Some((k.parse().ok()?, v.as_u64()?)))
+    }
+
+    /// 0: the session is again as long as it was.
+    pub fn set_cut(&mut self, start: i64, secs: u64) {
+        let key = format!("{CUT}{start}");
+        if secs == 0 {
+            self.extra.remove(&key);
+        } else {
+            self.extra.insert(key, secs.into());
+        }
+    }
+
+    /// The state with the corrections worked in: what everything that shows or adds up play time reads.
+    pub fn corrected(&self) -> Cow<'_, UserState> {
+        const DAY: i64 = 86_400;
+        if self.cuts().next().is_none() {
+            return Cow::Borrowed(self);
+        }
+        let mut u = self.clone();
+        for (start, secs) in self.cuts() {
+            // the entry a long log merged this session into stands at the start of the first one of that (UTC) day
+            let day = start.div_euclid(DAY);
+            let mut same: Vec<&mut Session> = u.sessions.iter_mut().filter(|s| s.start.div_euclid(DAY) == day).collect();
+            same.sort_by_key(|s| s.start);
+            let Some(at) = same.iter().rposition(|s| s.start <= start) else {
+                if self.sessions.len() >= MAYBE_COMPACTED {
+                    u.playtime_secs = u.playtime_secs.saturating_sub(secs);
+                }
+                continue;
+            };
+            // merged there, separate here: what the first one cannot give comes from the others of the day
+            let mut left = secs;
+            for s in &mut same[at..] {
+                let n = left.min(s.secs);
+                s.secs -= n;
+                left -= n;
+            }
+            u.playtime_secs = u.playtime_secs.saturating_sub(secs - left);
+        }
+        u.sessions.retain(|s| s.secs > 0);
+        // the last session is gone: the one before it was the last
+        let newest = |v: &[Session]| v.iter().map(|s| s.start).max();
+        if self.last_played.is_some() && self.last_played == newest(&self.sessions) {
+            u.last_played = newest(&u.sessions);
+        }
+        Cow::Owned(u)
+    }
+}
+
 /// Who counted the play time a game shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -270,6 +332,7 @@ impl Game {
 
     /// Merge scan data with user state. Playtime and last_played take the larger value.
     pub fn merge(scanned: ScannedGame, user: &UserState) -> Game {
+        let user = user.corrected();
         let hours = Hours {
             store: scanned.playtime_secs,
             counter: user.playtime_secs,

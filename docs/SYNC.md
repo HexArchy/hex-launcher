@@ -7,7 +7,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | Data | Sync | Backup | Why |
 |---|---|---|---|
 | Favourites, hidden games, statuses, ratings, notes, "Play next" | travels | yes | |
-| Play time, sessions, last played; with them the play log and "Your year in games" | travels | yes | a session is known by its start and counts once |
+| Play time, sessions, last played; with them the play log and "Your year in games" | travels | yes | a session is known by its start and counts once; a corrected or removed one stays so on every PC, the last correction wins |
 | Collections and smart collections | travels | yes | |
 | Games added by hand | travels, without the path | yes | on the other PC "not installed" until its file is picked |
 | Picture links, own names and pictures of games | travels | yes | pictures as files in `Hex Launcher/Pictures` |
@@ -33,6 +33,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | PINs, child profiles: chosen games, limits, time used | stays | no; a backup only says that there was a lock | a lock is set by hand on each PC |
 | What a child plays, and everything else in a child's profile | stays | no | sync and restore are closed for a child, and do not run in its profile: its play time never reaches another one |
 | Paired phones, streaming PCs, MCP | stays | no | a pairing is for one PC |
+| `noticeOutside` (count games started outside Hex) | stays | yes | what Hex may look at is decided on each PC; the sessions it counts travel like all others |
 | "What to play?": what you put off | stays | no | promised in [privacy.md](privacy.md) |
 | Game saves | asks, see "Game saves" below | no | off until switched on for a game or for all |
 | Notifications, optional keys, friends, caches, copies of game saves | stays | no | keys never leave the PC |

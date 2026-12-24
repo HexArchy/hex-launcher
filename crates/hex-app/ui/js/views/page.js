@@ -18,6 +18,7 @@ import { ownedGameFor } from '../friends.js';
 import { createNoteLine } from '../parts/noteline.js';
 import { checkRoom, shortageText } from '../room.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts, canSwitchSteam } from '../steam.js';
+import { isOutside } from '../copies.js';
 
 export function mountPage(root) {
   const app = document.getElementById('app');
@@ -228,7 +229,7 @@ export function mountPage(root) {
     tile.textContent = '';
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
-    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing';
+    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isOutside(g.id);
     if (quit.hidden && fi > 1) setFocus(1);
     const pt = playtimeInfo(g);
     colTime.firstChild.textContent = pt.label;

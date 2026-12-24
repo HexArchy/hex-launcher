@@ -297,6 +297,9 @@ export const api = {
   suggestRefuse: (id) => call('suggest_refuse', { id }),
   suggestReset: () => call('suggest_reset'),
   gameSessions: (id) => call('game_sessions', { id }),
+  /** `id`: the copy it was played on; `secs`: how long the session counts from now on (0 takes it out). */
+  sessionFix: (id, start, secs, pin = null) => call('session_fix', { id, start, secs, pin }),
+  gamesRunning: () => call('games_running'),
   // game saves (src/saves.rs)
   savesInfo: (id) => call('saves_info', { id }),
   savesBackup: (id, allowLarge) => call('saves_backup', { id, allowLarge: !!allowLarge }),

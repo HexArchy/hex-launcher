@@ -131,6 +131,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
       ...(k.ahead ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.ahead', { d: day(k.ahead) }) }]
         : k.backAt && now - k.backAt < RECENT ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.back', { d: day(k.backAt) }) }] : []),
       ...(k.cutAt && now - k.cutAt < RECENT ? [{ key: 'cut', kind: 'info', quiet: true, label: t('fam.cut', { d: day(k.cutAt) }) }] : []),
+      ...(k.lateAt && now - k.lateAt < RECENT ? [{ key: 'late', kind: 'info', quiet: true, label: t('fam.late', { d: day(k.lateAt), n: k.late }) }] : []),
       ...(k.zoneAt && now - k.zoneAt < RECENT ? [{ key: 'zone', kind: 'info', quiet: true, label: t('fam.zone', { d: day(k.zoneAt) }) }] : []),
     ];
   }

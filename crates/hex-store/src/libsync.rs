@@ -918,6 +918,41 @@ mod tests {
         assert_eq!((a.time("steam:1"), b.time("steam:1")), (1400, 1400));
     }
 
+    /// A corrected session: the correction is a field of its own, so the rule that sessions only add up stays as it is.
+    #[test]
+    fn a_corrected_session_travels_does_not_come_back_and_can_be_undone_on_the_other_pc() {
+        let mut f = BTreeMap::new();
+        let (mut a, mut b) = (Pc::new("a", lib(json!({}), json!([]))), Pc::new("b", lib(json!({}), json!([]))));
+        a.play("steam:1", 1000, 600);
+        a.play("steam:1", 90_000, 36_000);
+        both(&mut a, &mut b, &mut f, T);
+        let fix = |pc: &mut Pc, start: i64, secs: u64| {
+            let mut u: hex_core::UserState = serde_json::from_value(pc.u("steam:1").clone()).unwrap();
+            u.set_cut(start, secs);
+            *pc.u("steam:1") = serde_json::to_value(u).unwrap();
+        };
+        let time = |pc: &Pc| serde_json::from_value::<hex_core::UserState>(pc.lib["user"]["steam:1"].clone()).unwrap().corrected().playtime_secs;
+        fix(&mut a, 90_000, 36_000);
+        fix(&mut b, 1000, 100); // at the same time, another session
+        both(&mut a, &mut b, &mut f, T + 1000);
+        assert_eq!((time(&a), time(&b)), (500, 500));
+        // b plays on, a third PC joins with the files as they are, everybody syncs again
+        b.play("steam:1", 200_000, 60);
+        let mut c = Pc::new("c", lib(json!({}), json!([])));
+        for i in 0..3 {
+            both(&mut a, &mut b, &mut f, T + 2000 + i);
+            c.sync(&mut f, T + 2000 + i);
+        }
+        assert_eq!((time(&a), time(&b), time(&c)), (560, 560, 560));
+        // undone where it was not made
+        fix(&mut c, 90_000, 0);
+        for i in 0..3 {
+            c.sync(&mut f, T + 3000 + i);
+            both(&mut a, &mut b, &mut f, T + 3000 + i);
+        }
+        assert_eq!((time(&a), time(&b), time(&c)), (36_560, 36_560, 36_560));
+    }
+
     #[test]
     fn games_added_by_hand_travel_without_paths_and_a_file_here_is_never_dropped() {
         let mut f = BTreeMap::new();
