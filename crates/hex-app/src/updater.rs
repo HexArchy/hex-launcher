@@ -211,8 +211,8 @@ pub fn update_answer(answer: String, place: Option<serde_json::Value>) -> bool {
     ok
 }
 
-/// The computer slept: is the next check due by now?
-pub fn after_sleep() {
+/// The computer slept, or the network is back: is the next check due by now?
+pub fn look_again() {
     BELL.notify_all();
 }
 
@@ -240,7 +240,9 @@ pub fn start(app: &AppHandle) {
             };
             // a computer that sleeps every night would hardly ever get to the end of six hours: those are counted by the clock
             let from = std::time::SystemTime::now();
-            let due = || from.elapsed().is_ok_and(|e| e >= wait);
+            // and a check without a network is made up for as soon as there is one
+            let missed = crate::online::offline();
+            let due = || from.elapsed().is_ok_and(|e| e >= wait) || missed && !crate::online::offline();
             if wait_for(Some(wait), |d| if std::mem::take(&mut d.again) { Some(true) } else { due().then_some(false) }) == Some(true) {
                 declined = None;
             }

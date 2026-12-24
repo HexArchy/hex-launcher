@@ -188,6 +188,40 @@ pub fn discharging(root: &Path) -> bool {
     })
 }
 
+/// The kernel's own news about links, addresses and routes (what `ip monitor` reads). A cable that is pulled takes its IPv4 routes along
+/// without a word about them, so the links and addresses are listened to as well.
+#[allow(unsafe_code, reason = "a netlink socket")]
+fn route_news() -> Result<std::os::fd::OwnedFd> {
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    let groups = libc::RTMGRP_LINK | libc::RTMGRP_IPV4_IFADDR | libc::RTMGRP_IPV4_ROUTE | libc::RTMGRP_IPV6_ROUTE;
+    // SAFETY: a new descriptor that belongs to nobody else; `sockaddr_nl` is plain data for which zero is valid, and its size is passed.
+    unsafe {
+        let fd = libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, libc::NETLINK_ROUTE);
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let fd = OwnedFd::from_raw_fd(fd);
+        let mut a: libc::sockaddr_nl = std::mem::zeroed();
+        a.nl_family = libc::AF_NETLINK as libc::sa_family_t;
+        a.nl_groups = groups as u32;
+        if libc::bind(fd.as_raw_fd(), (&raw const a).cast(), std::mem::size_of_val(&a) as libc::socklen_t) != 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        Ok(fd)
+    }
+}
+
+/// Sleeps until there is news; what it says is not read. False: the socket is of no use any more.
+#[allow(unsafe_code, reason = "a netlink socket")]
+fn heard(socket: &std::os::fd::OwnedFd) -> bool {
+    use std::os::fd::AsRawFd;
+    let mut buf = [0u8; 4096];
+    // SAFETY: the buffer is as long as said, the descriptor is open.
+    let n = unsafe { libc::recv(socket.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0) };
+    // more news than the socket holds is news as well
+    n > 0 || n < 0 && matches!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ENOBUFS | libc::EINTR))
+}
+
 impl SystemStatus for SysfsStatus {
     fn on_battery(&self) -> bool {
         discharging(Path::new("/sys/class/power_supply"))
@@ -212,6 +246,15 @@ impl SystemStatus for SysfsStatus {
             NetworkKind::Other
         };
         Some(Network { kind, internet: true })
+    }
+    fn watch_network(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<()> {
+        let socket = route_news()?;
+        std::thread::Builder::new().name("network-news".into()).spawn(move || {
+            while heard(&socket) {
+                changed();
+            }
+        })?;
+        Ok(())
     }
 }
 

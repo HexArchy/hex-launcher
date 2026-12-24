@@ -55,7 +55,7 @@ export async function loadHours(warm = false) {
 }
 
 let goodAsked = false;   // the sheet was opened: its count needs them
-const goodWanted = () => goodAsked || state.libFilter.goodFor != null || state.smart.some((x) => x.rules.goodFor != null);
+const goodWanted = () => goodAsked || state.offline || state.libFilter.goodFor != null || state.smart.some((x) => x.rules.goodFor != null);
 /** What the games are good for, from the same data on disk as the genres. Read only once something needs it. */
 export async function loadGoodFor(ask = false) {
   goodAsked ||= ask;

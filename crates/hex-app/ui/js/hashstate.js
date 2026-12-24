@@ -87,7 +87,7 @@ export function applyHash() {
     set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index: the library picks the first tile itself
     const lf = { goodFor: flag('lfgood') || null, system: flag('lfp') || null, genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
     if (flag('lfsmart') != null) loadGenres().then(() => { const s = state.smart[+flag('lfsmart') || 0]; if (s) set({ libFilter: { ...state.libFilter, smart: s.id }, libFocusId: null }); });   // &lfsmart=<n>: the n-th smart collection
-    if (lf.goodFor || lf.system || lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null })).then(() => loadGoodFor());   // &lfgood=pad|sofa|online|lang
+    if (lf.goodFor || lf.system || lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null })).then(() => loadGoodFor());   // &lfgood=pad|sofa|online|offline|lang
     if (flag('pick') != null) setTimeout(() => set({ sel: new Set(libraryGames().slice(0, +flag('pick') || 0).map((x) => x.id)) }), 600);   // &pick=3: choosing games, the first three marked
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // &sheet
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage

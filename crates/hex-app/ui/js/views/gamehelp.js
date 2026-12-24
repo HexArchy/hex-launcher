@@ -5,6 +5,7 @@ import { api } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t, plural, locale } from '../i18n.js';
 import { tlang } from '../trophies.js';
+import { onNetworkBack } from '../offline.js';
 import { createRows } from '../parts/rows.js';
 import { openPlace, SEARCH_HOST } from '../gamehelp.js';
 
@@ -54,6 +55,7 @@ export function mountGameHelp(root) {
     rl.render(rows(g), { scope: g.id, animate });
   }
 
+  onNetworkBack(() => { if (shown() && help && help.partial) load(); });
   subscribe((keys) => {
     if (keys.has('overlay')) {
       root.hidden = !shown();

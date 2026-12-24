@@ -286,6 +286,7 @@ turned). `wake::rest` (friends, shop) and the pauses of the download service use
 | `saves/travel.rs` | 15 min | 15 min | saves of other PCs in the sync folder; off: returns at once |
 | `family/mod.rs`, child profile only | 10 s | 30 s, 10 s beside a game | the clock of the play time |
 | `phone.rs`, phone feature on only | 5 s | 30 s, 5 s with a phone at hand | whether the PC is still in the same home network |
+| `online.rs` | – | – | asleep until the system says that a route came or went, then one look after 2 s of quiet (10 s at most). No timer: while there is no network, or on a system that does not tell, the supervisor above asks for a look every 30 s, only while Hex is seen |
 | `phone/server.rs`, phone feature on only | 5 s | 5 s | sleeps in the system until a phone calls (`platform/lan.rs`); 5 s is the longest wait for the end of a lost address |
 
 Hidden with the settings of a fresh install, counted in the code (not measured): 137 wake-ups a minute before (writer 60, new pad 40, supervisor 30, sign-ins 4, sync 2, downloads 1), now

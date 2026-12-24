@@ -194,6 +194,11 @@ pub(crate) fn forget_failed(key: &str) {
     FAILED.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
 }
 
+/// The network is back: all of them may be asked again.
+pub(crate) fn forget_all_failed() {
+    FAILED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 /// Cache-first fetch shared by all blocks: fresh cache, else the network (when allowed), else a stale copy, else nothing.
 pub(crate) fn cached<T: Serialize + for<'d> Deserialize<'d>>(
     path: &Path,

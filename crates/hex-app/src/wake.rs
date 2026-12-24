@@ -35,6 +35,8 @@ fn wakes() -> std::sync::MutexGuard<'static, u64> {
 pub fn rest(d: Duration, at_least: Duration) {
     // while nobody looks, all of them wake together
     let d = if crate::background::is_background() { crate::pulse::aligned(d) } else { d };
+    // what was just done without a network is due again as soon as there is one
+    let at_least = if crate::online::offline() { Duration::ZERO } else { at_least };
     let (from, wall) = (Instant::now(), SystemTime::now());
     let mut g = wakes();
     let mut seen = *g;
@@ -52,6 +54,12 @@ pub fn rest(d: Duration, at_least: Duration) {
 fn ring() {
     *wakes() += 1;
     BELL.1.notify_all();
+}
+
+/// The network is there again: the loops check whether they are due.
+pub fn network_back() {
+    ring();
+    crate::updater::look_again();
 }
 
 /// What the supervisor remembers between two looks.
@@ -118,12 +126,13 @@ pub fn tick(app: &AppHandle, w: &mut Watch, quiet: bool, meant: Duration) {
             let _ = app.emit(POWER, now);
         }
         look_for_shares(app);
+        crate::online::look();
     }
     w.power_in -= 1;
 }
 
 fn after_sleep(app: &AppHandle) {
-    let from = Instant::now();
+    let (from, back) = (Instant::now(), crate::online::times_back());
     while from.elapsed() < NETWORK_WAIT {
         // `None`: this system cannot tell
         if crate::platform::get().status().network().is_none_or(|n| n.internet) {
@@ -133,8 +142,12 @@ fn after_sleep(app: &AppHandle) {
     }
     // connected is not yet reachable: names are looked up a moment later
     std::thread::sleep(Duration::from_secs(2));
+    // the network went away with the sleep and is back: everybody has been told by `online.rs`
+    if crate::online::times_back() != back {
+        return;
+    }
     ring();
-    crate::updater::after_sleep();
+    crate::updater::look_again();
     let _ = app.emit(WOKE, ());
 }
 

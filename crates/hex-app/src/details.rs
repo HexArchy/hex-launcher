@@ -679,7 +679,12 @@ pub(crate) fn good_for_by_id(app: &AppHandle, lang: &str) -> std::collections::B
     let Some(dir) = cache_dir(app) else { return Default::default() };
     let lang = safe_lang(lang);
     let facts = |a: LibApp| cached_facts(&dir, a.appid, lang).map(|f| (a.id, f.good));
-    library_appids(app).into_iter().filter_map(facts).filter(|(_, g)| *g != Default::default()).collect()
+    let mut out: std::collections::BTreeMap<_, _> = library_appids(app).into_iter().filter_map(facts).filter(|(_, g)| *g != Default::default()).collect();
+    // no page of Steam says it, and it is known all the same
+    for (id, works) in crate::goodfor::by_source(app) {
+        out.entry(id).or_default().offline = Some(works);
+    }
+    out
 }
 
 /// Library games that can be played with others, as far as the disk cache tells, and whether that is the only way.

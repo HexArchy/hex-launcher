@@ -138,6 +138,8 @@ export function errorHelp(title, action = null) {
   openMenu(anchor, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
 }
 const retry = (run) => ({ label: t('err.retry'), run });
+/** The same for what goes over the internet: without a network the reason is known, and there is nothing to report. */
+const netHelp = (title, action) => (state.offline ? toast(t('ap.offline')) : errorHelp(title, action));
 
 /** Waits (up to 12 s) until a game that is closing has stopped. */
 function settled(id) {
@@ -231,7 +233,7 @@ export async function install(id, { anyway = false } = {}) {
   catch (e) {
     console.error(e);
     const app = sourceApp(g.source);
-    errorHelp(t('toast.installFail', { t: g.title }), launcherMissing(g.source) ? { label: t('err.getApp', { app }), run: () => openDownload(g.source) } : retry(() => install(id, { anyway: true })));
+    netHelp(t('toast.installFail', { t: g.title }), launcherMissing(g.source) ? { label: t('err.getApp', { app }), run: () => openDownload(g.source) } : retry(() => install(id, { anyway: true })));
   }
 }
 
@@ -370,7 +372,7 @@ export async function accountSignIn(source) {
     putAccount(a);
     if (source === 'itch') reloadStores();
     if (a && a.state === 'signedIn') toast(t('toast.signedIn', { name: sourceName(source) }));
-  } catch (e) { console.error(e); if (cur) putAccount(cur); errorHelp(t('toast.accFail'), retry(() => accountSignIn(source))); }
+  } catch (e) { console.error(e); if (cur) putAccount(cur); netHelp(t('toast.accFail'), retry(() => accountSignIn(source))); }
 }
 export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }
 export async function accountSignOut(source) {
@@ -378,10 +380,16 @@ export async function accountSignOut(source) {
   catch (e) { console.error(e); toast(t('toast.accFail')); }
 }
 export async function accountSync(source) {
-  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); errorHelp(t('toast.accFail'), retry(() => accountSync(source))); }
+  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); netHelp(t('toast.accFail'), retry(() => accountSync(source))); }
+}
+/** The network is back: the stores that did not answer are asked once more, one after the other and without a word. */
+export async function syncMissed() {
+  for (const a of state.accounts.filter((x) => x.error === 'network' && x.state === 'signedIn')) {
+    try { putAccount(await api.syncAccount(a.source)); } catch (e) { console.error(e); return; }
+  }
 }
 export async function openDownload(source) {
-  try { await api.openStoreDownload(source); } catch (e) { console.error(e); errorHelp(t('toast.downloadFail'), retry(() => openDownload(source))); }
+  try { await api.openStoreDownload(source); } catch (e) { console.error(e); netHelp(t('toast.downloadFail'), retry(() => openDownload(source))); }
 }
 
 // ---- quit a running game: a polite close first, a force only after 5 s and the user's yes

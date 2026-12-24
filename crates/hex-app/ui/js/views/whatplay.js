@@ -11,6 +11,7 @@ import { fillFace, heroSrc, devW, analyze, brightness, CORS } from '../parts/art
 import { fmtDur, fmtLastPlayed } from '../util.js';
 import { nextGames } from '../playnext.js';
 import { undoLast } from '../undo.js';
+import { onNetworkBack } from '../offline.js';
 import { toast } from '../parts/toast.js';
 import { createNextPage } from './playnext.js';
 
@@ -22,8 +23,8 @@ export const openWhatPlay = (origin = null) => { from = origin === 'settings' ? 
 
 const about = (hours) => (hours < 1 ? t('fmt.min', { n: 30 }) : t('fmt.h', { h: Math.round(hours).toLocaleString(locale()) }));
 
-/** One plain sentence for a pick. */
-function why(p) {
+/** One plain sentence for a pick. `works`: there is no network, and the game should not need one. */
+function why(p, works) {
   const r = p.reason;
   const text = {
     left: () => t('wp.why.left', { h: about(r.hours) }),
@@ -39,7 +40,7 @@ function why(p) {
     neverStarted: () => t(!r.sure ? 'wp.why.neverHex' : p.installed ? 'wp.why.neverInst' : 'wp.why.never'),
   }[r.kind];
   const s = text ? text() : '';
-  return p.installed ? s : s + ' · ' + t('wp.notInstalled');
+  return p.installed ? [s, works ? t('off.works') : ''].filter(Boolean).join(' · ') : s + ' · ' + t('wp.notInstalled');
 }
 
 export function mountWhatPlay(root) {
@@ -159,13 +160,13 @@ export function mountWhatPlay(root) {
   }
 
   function card(p, i) {
-    const g = gameById(p.id);
+    const g = gameById(p.id), text = why(p, !!data.offline && data.offline.includes(p.id));
     const face = h('span', { class: 'face' });
-    const art = h('button', { class: 'wp-art', type: 'button', 'aria-label': `${g.title}. ${why(p)}`, onclick: () => start(p) }, face, h('span', { class: 'wp-ring' }));
+    const art = h('button', { class: 'wp-art', type: 'button', 'aria-label': `${g.title}. ${text}`, onclick: () => start(p) }, face, h('span', { class: 'wp-ring' }));
     fillFace(face, g, { lazy: false, wide: true });
     const go = h('button', { class: 'play ringable', type: 'button', onclick: () => start(p) }, h('span', { class: 'plbl' }, t(g.installed ? 'play.play' : 'play.install')));
     const no = h('button', { class: 'wp-no ringable', type: 'button', onclick: () => another(shown.indexOf(p)) }, t('wp.another'));
-    const el = h('div', { class: 'wp-card' }, art, h('div', { class: 'wp-t' }, g.title), h('div', { class: 'wp-w' }, why(p)), h('div', { class: 'wp-btns' }, go, no));
+    const el = h('div', { class: 'wp-card' }, art, h('div', { class: 'wp-t' }, g.title), h('div', { class: 'wp-w' }, text), h('div', { class: 'wp-btns' }, go, no));
     el.addEventListener('pointerenter', () => { if (state.input !== 'mouse') return; zone = 'card'; k = i; paint(); });
     return { el, art, btns: [go, no], game: g };
   }
@@ -176,6 +177,7 @@ export function mountWhatPlay(root) {
     if (failed) return [t('wp.fail'), t('cat.retry'), () => load()];
     if (!data.library) return [t('wp.noLibrary'), t('stats.openGames'), library];
     if (data.refused || gone.size) return [t('wp.allRefused'), t('wp.showAgain'), forget];
+    if (data.offline) return [t('wp.none.offline'), ...(data.mode !== 'any' ? [t('wp.showAny'), () => choose({ mode: 'any' })] : [t('stats.openGames'), library])];
     if (data.mode !== 'any') return [t('wp.none.' + data.mode), t('wp.showAny'), () => choose({ mode: 'any' })];
     return [t('wp.none.any'), t('stats.openGames'), library];
   }
@@ -259,6 +261,9 @@ export function mountWhatPlay(root) {
       render();
     }
   });
+
+  // the cards stay as they are; an empty screen looks again
+  onNetworkBack(() => { if (state.overlay !== 'whatplay' || !data || !data.offline) return; if (!shown.length && !gone.size) load(); else { data.offline = null; if (tab === 'picks') render(); } });
 
   const go = (z, i) => { zone = z; k = i; paint(); return true; };
   return {
