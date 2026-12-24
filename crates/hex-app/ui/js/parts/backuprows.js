@@ -17,12 +17,15 @@ export const backupError = (e) => { const k = String((e && e.message) || e); ret
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createBackupPages({ rl, show, isPage, rerender }) {
-  let listFailed = false;
+  let listFailed = false, asking = false;
   let list = [], busy = '', cur = null, info = null, error = '', shut = false, replace = false;
   const chosen = new Set();
 
   async function load() {
-    try { list = await api.backupList(); listFailed = false; } catch (e) { console.error(e); listFailed = true; }
+    const again = asking = listFailed;
+    if (again) rerender();   // tried again: the row says so
+    try { list = await api.backupList(); listFailed = false; } catch (e) { console.error(e); listFailed = true; if (again) toast(t('bk.listFail')); }
+    asking = false;
     rerender();
   }
 
@@ -108,7 +111,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
       { key: 'bk-make', kind: 'action', desc: t('bk.makeHint'), value: busy === 'make' ? t('set.d.working') : '', run: make },
       ...more,
       { key: 'h-list', kind: 'head', label: t('sys.copies') },
-      ...(listFailed ? [{ key: 'again', kind: 'action', label: t('bk.listFail'), value: t('cat.retry'), run: load }] : list.length ? [] : [{ key: 'none', kind: 'info', label: t('bk.none') }]),
+      ...(listFailed ? [{ key: 'again', kind: 'action', label: t('bk.listFail'), value: t(asking ? 'store.loading' : 'cat.retry'), run: load }] : list.length ? [] : [{ key: 'none', kind: 'info', label: t('bk.none') }]),
       ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.shared ? 'bk.shared' : b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
       { key: 'folder', kind: 'action', desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
       { key: 'note', kind: 'info', quiet: true, label: (list.length ? t('bk.intro') + ' ' : '') + t('bk.note', { dir: dir() }) },

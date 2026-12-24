@@ -87,7 +87,7 @@ export function createSystemPages(s) {
   const bugMenu = () => openMenu(rl.el('bug'), [
     { label: t('bug.write'), run: () => reportBug() },
     { label: t('bug.file'), run: () => file(saveDiag) },
-    { label: t('set.l.report'), desc: t('set.l.reportHint'), run: copyDetectionReport },
+    { label: t('set.l.report'), desc: t('sys.reportHint'), run: copyDetectionReport },
   ], { title: t('bug.report'), note: t('bug.rowHint'), align: 'right' });
 
   const noticesRow = () => choice('notices', noticesNow(state.settings, state.shopSettings), ['off', 'some', 'all'].map((x) => [x, t('sys.toast.' + x), x === 'some' ? t('sys.toast.someHint') : '']), async (x) => {
