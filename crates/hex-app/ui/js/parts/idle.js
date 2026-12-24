@@ -2,15 +2,12 @@
 // pictures (parts/idlescreen.js, loaded the first time). Off = no timer at all. Any input brings the place back and does nothing else; it is
 // taken before input.js sees it. The page keeps nothing awake, so the system's own screen-off still comes.
 import { api } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
+import { state, subscribe } from '../state.js';
 import { isStageOpen } from './stage.js';
 import { isAskOpen } from './ask.js';
 import { isPromptOpen } from './prompt.js';
 import { isPinOpen } from './pinpad.js';
 import { isUpdateOpen } from './update.js';
-import { isMenuOpen } from './menu.js';
-import { isSheetOpen } from './filtersheet.js';
-import { isCouchOpen } from './couch.js';
 import { isOskOpen } from './osk.js';
 
 const LOW_BATTERY = 30, BATTERY_MS = 5 * 60000;
@@ -80,13 +77,11 @@ function leave() {
 /** Something comes that must be seen. */
 export const stopIdle = () => leave();
 
-/** Every input passes here. True when it only woke the interface and must do nothing else; `accept` opens the page of the game in the picture. */
-export function idleInput(accept = false) {
+/** Every input passes here. True when it only woke the interface and must do nothing else, whatever was pressed. */
+export function idleInput() {
   if (guard) { last = performance.now(); guard(); return true; }
   if (!scene) { last = performance.now(); return false; }
-  const id = accept && !state.overlay && !isMenuOpen() && !isSheetOpen() && !isCouchOpen() ? scene.game() : null;
   leave();
-  if (id && !(state.screen === 'page' && state.pageId === id)) set({ pageId: id, pageOver: null, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen, screen: 'page' });
   return true;
 }
 
@@ -96,7 +91,7 @@ const eat = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 export function mountIdle() {
   const on = (type, fn) => window.addEventListener(type, fn, { capture: true, passive: false });
   on('keydown', (e) => {
-    if (idleInput(e.key === 'Enter')) { wokeKey = e.code; eat(e); } else if (wokeKey === e.code && e.repeat) eat(e); else wokeKey = null;   // still held down
+    if (idleInput()) { wokeKey = e.code; eat(e); } else if (wokeKey === e.code && e.repeat) eat(e); else wokeKey = null;   // still held down
   });
   on('keyup', (e) => { if (wokeKey === e.code) { wokeKey = null; eat(e); } });
   on('pointerdown', (e) => { wokePointer = idleInput(); if (wokePointer) eat(e); });
