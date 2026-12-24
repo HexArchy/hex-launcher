@@ -372,7 +372,8 @@ Rules that keep it so:
 
 * No disk access while the store lock is held in a pass; look at the files first, then lock and apply.
 * A pass saves and reports only when something changed. Background work calls `emit_library_if_changed`, user actions `emit_library_changed`.
-* The page subscribes to events after its first `get_library`; events sent before that are repeated after 5 s and 20 s (`repeat_early_events`).
+* The page subscribes to events after its first `get_library` and then says so (`library_heard`); if a library was sent in between and differs from the one the
+  page has, it is sent once more. Nothing is repeated on a timer.
 * `cover-checks.json` is a cache of the Steam stand-in verdicts; deleting it costs one full check.
 
 ## On battery (December 2026)

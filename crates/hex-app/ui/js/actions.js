@@ -294,11 +294,25 @@ export async function setHidden(id, hidden) {
   } catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
+/** What `refresh` answers: nothing new, the library itself, or `true` when it comes as an event. Whoever waited wants it in place. */
+async function putLibrary(lib, before) {
+  if (lib && lib !== true) return setLibrary(lib);
+  for (let i = 0; lib && libEvents === before && i < 100; i++) await new Promise((r) => { setTimeout(r, 20); });
+}
+let libEvents = 0;
+
+/** "Look for games again" of the settings: the launchers too. Answers once the new library is there. */
+export async function rescanLaunchers() {
+  if (state.refreshing) return false;
+  set({ refreshing: true });
+  try { await api.detectLaunchers(); return true; } finally { set({ refreshing: false }); }
+}
+
 export async function refresh({ silent = false } = {}) {
   if (state.refreshing) return;
-  const pressedAt = performance.now();
+  const pressedAt = performance.now(), before = libEvents;
   set({ refreshing: true });
-  try { const lib = await api.refresh(); if (lib) setLibrary(lib); if (!silent) toast(t(state.games.length ? 'toast.refreshed' : 'home.empty')); return true; }
+  try { await putLibrary(await api.refresh(), before); if (!silent) toast(t(state.games.length ? 'toast.refreshed' : 'home.empty')); return true; }
   catch (e) { console.error(e); if (!silent) errorHelp(t('toast.refreshFail'), retry(() => refresh()), pressedAt); return false; }
   finally { set({ refreshing: false }); }
 }
@@ -333,7 +347,7 @@ export async function removeComponent(id) {
 }
 
 export function bindBackendEvents() {
-  onLibraryChanged((p) => { setLibrary(p); loadHexItch(); });
+  onLibraryChanged((p) => { libEvents++; setLibrary(p); loadHexItch(); });
   onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
   onBackendEvent('sync-password', () => toast(t('sync.askToast'), 9000));
   bindStage();
@@ -358,7 +372,7 @@ function gameState({ id: copy, state: st, outside: far }) {
   if (st !== 'launching') untrackLaunch(id);
   const r = { ...state.running };
   if (st === 'stopped') delete r[id]; else r[id] = st;
-  set({ running: r });
+  set({ running: r, ...(st === 'running' && !far ? { startedAt: { ...state.startedAt, [id]: Math.floor(Date.now() / 1000) } } : {}) });
 }
 
 /** What ran before this page was there (Hex was in the tray, or the page was loaded again). */
