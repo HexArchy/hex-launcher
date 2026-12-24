@@ -38,7 +38,7 @@ export function mountFriends(root) {
 
   let stack = [], who = null;   // the open pages of one friend: [{ kind, at, fi, top }], and the friend's key
   const pages = makeFriendPages({
-    row: pageRow, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), empty, head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
+    row: pageRow, field, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), empty, head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
     sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, friend, people: () => (data ? data.people : []),
     social: () => !!(data && data.social), muted: () => (data && data.muted) || [],
   });
@@ -134,6 +134,15 @@ export function mountFriends(root) {
     const el = h('button', { class: 'fr-row fr-do ringable' + (main ? ' main' : ''), type: 'button', role: check === undefined ? null : 'switch', 'aria-checked': check === undefined ? null : String(!!check) },
       h('span', { class: 'fr-tx' }, h('span', { class: 'fr-nm' }, label), desc ? h('span', { class: 'fr-s' }, desc) : null),
       check === undefined ? null : h('span', { class: 'sw' + (check ? ' on' : ''), 'aria-hidden': 'true' }, h('i')), chev ? h('span', { class: 'fr-chev side' }, ico('chevron')) : null);
+    el.addEventListener('click', () => { fi = idx; paint(); run(); });
+    el.addEventListener('pointerenter', () => { fi = idx; paint(); });
+    rows.push({ el, run, key });
+    return el;
+  }
+
+  /** A longer text that a press opens for writing. */
+  function field(text, what, run, { key = '' } = {}) {
+    const idx = rows.length, el = h('button', { class: 'fr-row fr-inv ringable', type: 'button', 'aria-description': what }, h('span', null, text), h('span', { class: 'fr-pen' }, ico('pen')));
     el.addEventListener('click', () => { fi = idx; paint(); run(); });
     el.addEventListener('pointerenter', () => { fi = idx; paint(); });
     rows.push({ el, run, key });

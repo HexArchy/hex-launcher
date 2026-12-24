@@ -91,8 +91,10 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-note + .fr-do { margin-top: calc(14 * var(--u)); }
 .fr-note.big { font-size: var(--fs-text); line-height: 1.4; color: var(--text-dim); }
 .fr-verdict { padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(14 * var(--u)); gap: calc(14 * var(--u)); }
-.fr-inv { margin: calc(8 * var(--u)) calc(24 * var(--u)) calc(20 * var(--u)); padding: calc(24 * var(--u)) calc(28 * var(--u)); border-radius: var(--r-plate); background: rgba(255, 255, 255, .07); font-size: var(--fs-text); font-weight: 400; line-height: 1.4;
-  overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.fr-row.fr-inv { margin: calc(8 * var(--u)) 0 calc(20 * var(--u)); min-height: var(--h-row); padding: calc(24 * var(--u)); background: rgba(255, 255, 255, .07); font-size: var(--fs-text); font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
+.fr-row.fr-inv.on { background: rgba(255, 255, 255, .16); }
+.fr-inv > :first-child { flex: 1; min-width: 0; }
+.fr-pen .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); opacity: .7; }
 
 /* a friend who can be joined: one card, no focus of its own */
 .joincard { position: absolute; right: calc(64 * var(--u)); top: calc(150 * var(--u)); z-index: 40; width: calc(980 * var(--u)); padding: calc(32 * var(--u)) calc(36 * var(--u)); border-radius: var(--r-box); background: rgba(20, 24, 31, .98);

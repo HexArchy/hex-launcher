@@ -25,7 +25,7 @@ export function likeliest(people, p) {
     .sort((a, b) => a.r - b.r || a.x.name.localeCompare(b.x.name, locale(), { sensitivity: 'base' })).map((o) => o.x);
 }
 
-/** `ui`: { row, note, head, sec, empty, go, back, redraw, reload, open, friend, people, social, muted }. Every page answers { title, sub, kids, start }: the key of the row the focus starts on, when it is not the first. */
+/** `ui`: { row, field, note, head, sec, empty, go, back, redraw, reload, open, friend, people, social, muted }. Every page answers { title, sub, kids, start }: the key of the row the focus starts on, when it is not the first. */
 export function makeFriendPages(ui) {
   let games = null, gamesFor = null, gamesFail = false, query = '';
   let check0 = null;   // the row being checked
@@ -144,8 +144,7 @@ export function makeFriendPages(ui) {
     if (v.kind === 'together' && v.note) out.push(t('soc.d.more', { s: v.note }));
     if (v.account != null) out.push(v.account ? t('soc.d.account', { a: v.account }) : t('soc.d.accountAny'));
     if (c.better) out.push(t('soc.d.better', { p: storeName(c.mine) }));
-    out.push(t('soc.d.pair', { a: storeName(c.mine), b: storeName(c.friend) }));
-    if (c.has != null) out.push(t(c.has ? 'soc.d.has' : 'soc.d.hasNot'));
+    if (c.has != null && !(c.has && v.kind === 'together')) out.push(t(c.has ? 'soc.d.has' : 'soc.d.hasNot'));
     return out.join(' ');
   }
 
@@ -156,13 +155,12 @@ export function makeFriendPages(ui) {
     const c = check, v = c.verdict, to = p.accounts.find((a) => a.platform === c.friend && a.id === c.friendId), n = to ? platformName(to.platform) : '';
     const kids = [
       ui.head(t('soc.v.' + v.kind, { p: storeName(v.store || c.mine) }), facts(c)),
-      h('p', { class: 'fr-inv', 'aria-label': t('soc.text') }, text),
-    ];
+      ui.field(text, t('soc.edit'), async () => { const x = await askText({ title: t('soc.editAsk'), value: text, lines: 4, maxLength: 500, okLabel: t('lo.save') }); if (x) { text = x; ui.redraw(); } }, { key: 'edit' }),
+    ], sends = !!to && (to.canChat || to.canClient);
     const send = async (action) => { if (!(await copyText(text))) return; toast(t(action ? 'soc.copiedOpen' : 'soc.copied'), 6000); if (action) ui.open(to, action); };
     if (to && to.canChat) kids.push(ui.row(t('soc.copyOpen', { p: n }), t('soc.sendHint'), () => send('chat'), { main: true, key: 'send' }));
     else if (to && to.canClient) kids.push(ui.row(t('soc.copyApp', { p: n }), t('soc.sendHint'), () => send('client'), { main: true, key: 'send' }));
-    kids.push(ui.row(t('soc.copyOnly'), '', () => send(null), { main: !(to && (to.canChat || to.canClient)), key: 'copy' }));
-    kids.push(ui.row(t('soc.edit'), '', async () => { const x = await askText({ title: t('soc.editAsk'), value: text, lines: 4, maxLength: 500, okLabel: t('lo.save') }); if (x) { text = x; ui.redraw(); } }, { key: 'edit' }));
+    if (!sends) kids.push(ui.row(t('soc.copyOnly'), '', () => send(null), { main: true, key: 'copy' }));
     if (c.mine === 'steam' && c.friend === 'steam' && !session) {
       kids.push(ui.row(t('soc.session'), t('soc.sessionHint'), async () => {
         let l = null;
@@ -173,9 +171,8 @@ export function makeFriendPages(ui) {
     }
     const tile = gameById(c.copy);
     if (tile && c.installed) kids.push(ui.row(t('soc.play'), t('soc.playHint', { p: storeName(c.mine) }), () => { set({ friendsFrom: null, overlay: null }); playCopy(tile.id, { ...tile, id: c.copy, source: c.mine, installed: true, away: false }); }, { key: 'play' }));
-    if (c.mine === 'steam' && c.friend === 'steam') kids.push(ui.note(t('soc.overlayHint')));
     if (c.url) kids.push(ui.note(t('soc.d.src')));
-    return page(kids);
+    return { ...page(kids), start: sends ? 'send' : 'copy' };
   }
 
   return {
