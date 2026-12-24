@@ -357,20 +357,19 @@ export function mountStorePage(root) {
   async function doWish() {
     if (!page) return;
     const p = page;
-    const on = await toggleWish(p.key, p.title, p.inWishlist);
-    p.inWishlist = on;
-    if (!on) { p.target = null; }
-    if (page !== p) return;   // another page opened meanwhile
-    paintHeader();
-    build(f);
+    const show = () => { if (page === p) { paintHeader(); build(f); } };   // another page may be open meanwhile
+    p.inWishlist = await toggleWish(p.key, p.title, p.inWishlist, { target: p.target, onback: (target) => { p.inWishlist = true; p.target = target; show(); } });
+    if (!p.inWishlist) p.target = null;
+    show();
   }
 
-  // The first focus is the main button (claim, wishlist).
+  // The first focus is the main button (claim, wishlist). A wished game starts on its first price: a second press may not take it off the list.
   // Re-checked when the hardware block lands, until the user moves.
   let fresh = false;
   function settleFirst() {
     if (!rows.length && main.hidden && more.hidden) return;
-    f = !main.hidden ? -1 : rows.length ? 0 : !more.hidden ? -2 : 0;
+    const wished = !gift && page && page.inWishlist && rows.length;
+    f = !main.hidden && !wished ? -1 : rows.length ? 0 : !more.hidden ? -2 : 0;
     paintFocus(false);
   }
 

@@ -4,6 +4,7 @@ import { api, onBackendEvent, onShopChanged, onShopBadge, onShopTargetHit } from
 import { state, set, isChild } from './state.js';
 import { onNetworkBack } from './offline.js';
 import { toast } from './parts/toast.js';
+import { offerUndo } from './undo.js';
 import { play, install } from './actions.js';
 import { t } from './i18n.js';
 import { askText } from './parts/ask.js';
@@ -117,14 +118,24 @@ export async function openExternal(url) {
   try { await api.shopOpenExternal(url); (await watchBought()).opened(url); } catch (e) { console.error(e); toast(t('store.openFail')); }
 }
 
-/** Add to or remove from the wishlist. Returns the new on/off state. */
-export async function toggleWish(key, title, on) {
+/** Add to or remove from the wishlist. Returns the new on/off state. Removing can be undone: the game comes back with its `target` (Money),
+ *  then `onback(target)` tells the screen. */
+export async function toggleWish(key, title, on, { target = null, onback = null } = {}) {
   try {
-    if (on) { await api.shopWishlistRemove(key); toast(t('store.wishRemoved')); }
+    if (on) { await api.shopWishlistRemove(key); offerUndo(t('store.wishRemoved'), { run: () => wishBack(key, title, target, onback) }); }
     else { await api.shopWishlistAdd(key, title); toast(t('store.wishAdded')); }
   } catch (e) { console.error(e); toast(t('toast.saveFail')); return !!on; }
   loadStore();
   return !on;
+}
+
+async function wishBack(key, title, target, onback) {
+  await api.shopWishlistAdd(key, title);
+  if (target) {
+    try { await api.shopWishlistTarget(key, target.minor); } catch (e) { console.error(e); toast(t('toast.saveFail')); target = null; }   // the game is back all the same
+  }
+  loadStore();
+  if (onback) onback(target);
 }
 
 /** Import the Steam wishlist and toast the result. Returns the backend answer or null. */
