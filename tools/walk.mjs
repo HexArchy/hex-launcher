@@ -117,7 +117,9 @@ async function walk(b, open, route, lang, put) {
     if (!SKIP.test(s.focus) && !CJK.skip.test(s.focus) && !s.starts) {
       // the message of the row before may say the same: it goes first, or this row would look dead
       s.toast = await b.js('document.getElementById("toast")?.classList.remove("show", "act"); ""');
-      const a = await press('A');
+      let a = await press('A');
+      const still = () => a.place === s.place && a.layers === s.layers && a.text === s.text && a.state === s.state && a.toast === s.toast;
+      if (still()) { await b.sleep(500); a = await b.js('__walk.look()'); }   // a switch that asks the backend first
       await holes();
       if (VERBOSE) console.log(`   ${route} ${at} -> ${a.place} ${a.layers} "${(a.focus || '').slice(0, 40)}" ${a.toast}`);
       if (inSheet && !a.layers) break;   // the sheet was closed on purpose
