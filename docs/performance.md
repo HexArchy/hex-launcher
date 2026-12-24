@@ -264,6 +264,31 @@ Third step: unchanged (35.6 and 7.1 ms).
 
 Timers that run while nothing happens: "At rest". The update card and the store question no longer look every 0.7 s; they wait only while a menu is in their way.
 
+### After thirty branches: wide grids, new settings, everyday search (December 2026)
+
+`node tools/perf-ui.mjs load|start --uis=old@<folder>,now@<folder> --size=2560x1080`, builds in turns; software drawing, so the GPU's part is far larger than on a real card. "Before" is the
+integration branch without these changes. 5,000 games, an arrow held 60 (Library) or 40 (Home) steps, median of 4.
+
+| arrow held | before | now |
+|---|---|---|
+| Library 1920x1080, frames shown a second | 21.5 (18-22) | 52 (50-53) |
+| ... p95 of a frame, ms | 67 (67-83) | 33 |
+| Library 2560x1080, frames / p95 | 18.6 / 92 | 48.8 / 42 |
+| Library 3440x1440, frames / p95 | 7.3 / 225 | 20.9 / 125 |
+| Home 1920x1080, frames / p95 | 21.4 / 75 | 32.8 / 75 |
+| Home 2560x1080, frames / p95 | 17.7 / 92 | 26.3 / 92 |
+| Home 3440x1440, frames / p95 | 9.8 / 217 | 9.4 / 233 |
+
+* The cost was not the covers but the layers behind them. An animation with `both` or `forwards` stays in force after its end and keeps its element on a layer of its own: every cover, its ring, the
+  hero and three window-sized shades were put together anew in every frame. **What rests uses `backwards` and no 3D transform**; `forwards` only where the last picture differs from the style.
+  Filters, shadows, badges, names, decoding: switched off one by one, no share that could be told from the noise.
+* The picture behind the Library and the drift of the background wait until the focus rests; under a held arrow both only cost frames.
+* Found while measuring: Home at 3440x1440 is limited by the crossfade of window-sized pictures. One shade instead of three gave 13 % and was left out.
+* The start: the search index, the filters and the question of an assistant come after the first picture (124 -> 120 modules, 1033 -> 1003 KB). **It brought no milliseconds**: first Home at 4x 821 -> 740,
+  654 -> 697 and 612 -> 659 ms in three sets of 20 to 24 runs on a busy PC, the last two slower. Which change that is, if any, was not separated.
+* Moving around for 12 minutes with 5,000 games: heap 21.4 -> 22.2 MB after the warm-up (the build of the round before: 21.2 -> 21.7), elements and listeners flat.
+* The scan at every start answered with the mock's 26 games and replaced the synthetic library: a bench that suddenly runs at 60 frames has to be looked at, not believed.
+
 ## At rest
 
 Hex in the tray and nothing going on. `pulse.rs` holds the two ways to wait: `nap(seen, away)` keeps a loop's own pace while Hex is looked at and rounds the
