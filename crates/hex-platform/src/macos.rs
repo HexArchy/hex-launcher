@@ -299,6 +299,11 @@ impl SystemInfo for MacSystem {
     fn drives_key(&self) -> u64 {
         crate::drives::macos::key()
     }
+    /// VoiceOver.
+    fn screen_reader(&self) -> bool {
+        let v = unix::run_capture("/usr/bin/defaults", &["read", "com.apple.universalaccess", "voiceOverOnOffKey"], Duration::from_secs(3));
+        v.is_some_and(|t| t.trim() == "1")
+    }
     /// The host name of a Mac changes with the network; this one is set in System Settings.
     fn computer_name(&self) -> String {
         static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();

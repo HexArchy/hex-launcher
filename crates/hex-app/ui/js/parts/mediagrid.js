@@ -3,12 +3,14 @@
 import { h, ico } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { showThumb } from '../media.js';
+import { t } from '../i18n.js';
 
 export const MCOLS = 5;
 const TILE_W = 400, ROW = 250, HEAD = 104, GAP = 36, PAD = 20;   // design units; css/media.css has the same tile size
 const BUFFER = 500;
 
 export function createMediaGrid({ scroll, space, caption }) {
+  space.setAttribute('role', 'listbox'); space.setAttribute('aria-label', t('md.title'));
   let items = [], rows = [], heads = [], total = 0;
   let live = new Map();   // row number -> { el, cells: [{ el, img, i }] }
   let focus = -1, raf = 0, timer = 0, lastTop = 0, lastAt = 0;
@@ -50,10 +52,10 @@ export function createMediaGrid({ scroll, space, caption }) {
     for (let i = r.from; i < r.to; i++) {
       const it = items[i], img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
       const text = caption(it);
-      cells.push({ i, img, el: h('button', { class: 'mcell ringable' + (i === focus ? ' is-focus' : ''), type: 'button', tabindex: '-1', dataset: { i }, 'aria-label': text },
+      cells.push({ i, img, el: h('button', { class: 'mcell ringable' + (i === focus ? ' is-focus' : ''), type: 'button', tabindex: '-1', role: 'option', 'aria-posinset': i + 1, 'aria-setsize': items.length, dataset: { i }, 'aria-label': text },
         h('span', { class: 'mface' }, img, it.clip ? h('span', { class: 'mclip' }, ico('play')) : null, h('span', { class: 'mcap' }, text))) });
     }
-    return { el: h('div', { class: 'mg-row', style: `transform: translateY(calc(${r.y} * var(--u)))` }, cells.map((c) => c.el)), cells };
+    return { el: h('div', { class: 'mg-row', role: 'presentation', style: `transform: translateY(calc(${r.y} * var(--u)))` }, cells.map((c) => c.el)), cells };
   }
   // an address taken away cancels a picture that is still loading
   const drop = (r) => { r.el.remove(); for (const c of r.cells) { c.img.onerror = c.img.onload = null; c.img.removeAttribute('src'); } };
