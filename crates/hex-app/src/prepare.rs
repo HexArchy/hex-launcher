@@ -67,8 +67,9 @@ fn run(app: &AppHandle) {
         publish(app, PrepareState { phase: PreparePhase::Scanning, done: *done, total, label, offline: false, error: None }, false);
     });
     crate::diag::log_detection();
-    let scan_error = match state.store.lock() {
-        Ok(mut st) => st.apply_scan(reports).err().map(|e| e.to_string()),
+    let kept = state.store.lock().map(|mut st| st.save_later(|st| st.apply_scan(reports)));
+    let scan_error = match kept {
+        Ok((r, save)) => r.and_then(|()| save.map_or(Ok(()), |s| s.write())).err().map(|e| e.to_string()),
         Err(_) => Some("store lock".into()),
     };
     let _ = crate::commands::emit_library_changed(app);

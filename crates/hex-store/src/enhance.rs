@@ -242,9 +242,7 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
     let groups = plan(&cx.store);
     rep.groups = groups.len() as u32;
     let flush = || {
-        if let Ok(st) = cx.store.lock() {
-            let _ = st.save();
-        }
+        crate::steamart::save_unlocked(&cx.store);
         on_change();
     };
     let mut changed = false;

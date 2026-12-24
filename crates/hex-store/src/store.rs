@@ -443,6 +443,46 @@ pub enum View {
     Only(HashSet<String>),
 }
 
+/// The file of the library. Its text is made under the store lock, the disk is waited for without it: a slow one holds up nobody who
+/// only wants to read. Writers take turns, and one that comes too late with an older state writes nothing.
+struct LibraryOut {
+    path: PathBuf,
+    bell: Arc<Bell>,
+    /// Held by whoever writes. Never take the store lock while holding it.
+    turn: Mutex<()>,
+    /// Number of the last text made, and of the last one on the disk.
+    made: AtomicU64,
+    saved: AtomicU64,
+}
+
+/// The library as it was when this was made: [`PendingSave::write`] it after the store lock is given back. One that is dropped or
+/// fails is not lost: the library counts as unsaved until a later write.
+#[must_use = "write it once the store lock is released"]
+pub struct PendingSave {
+    out: Arc<LibraryOut>,
+    number: u64,
+    text: Vec<u8>,
+}
+
+impl PendingSave {
+    pub fn write(self) -> Result<(), StoreError> {
+        let _turn = self.out.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.out.saved.load(Ordering::SeqCst) < self.number {
+            persist::write_bytes_atomic(&self.out.path, &self.text)?;
+            self.out.saved.store(self.number, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for PendingSave {
+    fn drop(&mut self) {
+        if self.out.saved.load(Ordering::SeqCst) < self.number {
+            self.out.bell.ring();
+        }
+    }
+}
+
 /// In-memory library + user state with write-through persistence. Share as [`SharedStore`].
 ///
 /// The same game owned on several launchers is folded into ONE tile (see [`Store::games`]); the
@@ -464,6 +504,9 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    out: Arc<LibraryOut>,
+    /// See [`Store::save_later`].
+    later: bool,
     /// Rung when there is something for the thread that writes later.
     pub(crate) bell: Arc<Bell>,
     /// See [`Store::settings_doubtful`].
@@ -515,6 +558,8 @@ impl Store {
         let images = Arc::new(ImageIndex::new(&paths));
         images.rebuild(&lib);
         let measured = crate::diskuse::SizeCache::load(&paths.disk_sizes()).games;
+        let bell: Arc<Bell> = Arc::default();
+        let out = LibraryOut { path: paths.library(), bell: bell.clone(), turn: Mutex::new(()), made: AtomicU64::new(0), saved: AtomicU64::new(0) };
         Ok(Store {
             paths,
             lib,
@@ -526,7 +571,9 @@ impl Store {
             measured,
             rev: 0,
             dirty: AtomicBool::new(false),
-            bell: Arc::default(),
+            out: Arc::new(out),
+            later: false,
+            bell,
             settings_doubtful,
             unused_art: AtomicBool::new(false),
             changes: AtomicU64::new(0),
@@ -1789,15 +1836,38 @@ impl Store {
     }
 
     fn write_library(&self) -> Result<(), StoreError> {
+        if self.later {
+            self.changes.fetch_add(1, Ordering::SeqCst);
+            self.dirty.store(true, Ordering::SeqCst);
+            return Ok(());
+        }
+        self.pending_save()?.write()
+    }
+
+    fn pending_save(&self) -> Result<PendingSave, StoreError> {
         self.changes.fetch_add(1, Ordering::SeqCst);
-        // cleared first: a change made while the file is written marks it again and is written by the next flush
-        self.dirty.store(false, Ordering::SeqCst);
-        let r = persist::write_big_json_atomic(&self.paths.library(), self.lib.for_disk().as_ref().unwrap_or(&self.lib));
-        if r.is_err() {
+        let text = persist::big_json(self.lib.for_disk().as_ref().unwrap_or(&self.lib)).inspect_err(|_| {
             self.dirty.store(true, Ordering::SeqCst);
             self.bell.ring();
-        }
-        r
+        })?;
+        // cleared here: a change made while the file is written marks it again and is written by the next flush
+        self.dirty.store(false, Ordering::SeqCst);
+        Ok(PendingSave { out: self.out.clone(), number: self.out.made.fetch_add(1, Ordering::SeqCst) + 1, text })
+    }
+
+    /// Runs `change`, whose saves then wait for [`PendingSave::write`]: one write for all of them, made by the caller after the store
+    /// lock is released. Not for what has to be on the disk before the next step (a play session, a restore, a sync).
+    pub fn save_later<T>(&mut self, change: impl FnOnce(&mut Store) -> T) -> (T, Option<PendingSave>) {
+        self.later = true;
+        let r = change(self);
+        self.later = false;
+        (r, self.flush_later())
+    }
+
+    /// [`Store::flush`] for a caller that writes after it has given the store lock back. `None`: nothing to write.
+    pub fn flush_later(&self) -> Option<PendingSave> {
+        // a library that cannot be put into words stays marked as unsaved
+        self.is_dirty().then(|| self.pending_save().ok()).flatten()
     }
 
     /// A user-state change (favourite, hidden, status, collections) is kept in memory and written by the next [`Store::flush`]:
@@ -1811,12 +1881,14 @@ impl Store {
 
     /// Whether user-state changes are waiting for [`Store::flush`].
     pub fn is_dirty(&self) -> bool {
-        self.dirty.load(Ordering::SeqCst)
+        self.dirty.load(Ordering::SeqCst) || self.out.saved.load(Ordering::SeqCst) < self.out.made.load(Ordering::SeqCst)
     }
 
     /// Writes the library if user-state changes are waiting; returns whether it wrote. The app calls it about once a second and
     /// before the process ends. Any other save writes them too.
     pub fn flush(&self) -> Result<bool, StoreError> {
+        // somebody may be writing the very state right now: after this it is on the disk, or it is written here
+        drop(self.out.turn.lock().unwrap_or_else(PoisonError::into_inner));
         if !self.is_dirty() {
             return Ok(false);
         }
@@ -1844,6 +1916,8 @@ impl Store {
 
     /// Reads both files again (a restore that failed half way has put the old ones back).
     pub fn reload(&mut self) -> Result<(), StoreError> {
+        let out = self.out.clone();
+        let _turn = out.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let mut lib = persist::read_json::<LibraryFile>(&self.paths.library())?.unwrap_or_default().with_later();
         lib.extra.remove("schemaVersion");
         let settings = persist::read_json::<SettingsFile>(&self.paths.settings())?.unwrap_or_default();
@@ -1851,6 +1925,8 @@ impl Store {
         self.settings = settings_from_disk(settings.settings).clamped();
         self.rev += 1;
         self.dirty.store(false, Ordering::SeqCst);
+        // a save made before this must not come over the file that was put back
+        out.saved.store(out.made.load(Ordering::SeqCst), Ordering::SeqCst);
         self.images.rebuild(&self.lib);
         Ok(())
     }
@@ -3009,6 +3085,55 @@ mod tests {
             st.apply_scan(scan(games)).unwrap();
             assert!(!untouched(), "another title, a game gone, a game back");
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_store_answers_while_the_disk_is_slow_and_an_older_state_never_comes_last() {
+        let d = tmp("later");
+        let store: SharedStore = Arc::new(Mutex::new(Store::open(Paths::new(&d)).unwrap()));
+        let scan = |n: usize| vec![report(Source::Steam, Ok((0..n).map(|i| ScannedGame::new(Source::Steam, i.to_string(), "A", true)).collect()))];
+        let on_disk = || Store::open(Paths::new(&d)).unwrap().copy_ids().len();
+        let (r, first) = store.lock().unwrap().save_later(|s| s.apply_scan(scan(1)));
+        r.unwrap();
+        let out = store.lock().unwrap().out.clone();
+        let slow = out.turn.lock().unwrap(); // a disk that does not answer
+        let writer = std::thread::spawn(move || first.unwrap().write());
+        assert_eq!(store.lock().unwrap().copy_ids().len(), 1, "nobody waits for the disk");
+        let (r, second) = store.lock().unwrap().save_later(|s| s.apply_scan(scan(2)));
+        r.unwrap();
+        assert!(store.lock().unwrap().is_dirty(), "not on the disk yet");
+        assert!(!Paths::new(&d).library().exists());
+        drop(slow);
+        writer.join().unwrap().unwrap();
+        second.unwrap().write().unwrap();
+        assert!(!store.lock().unwrap().is_dirty());
+        assert_eq!(on_disk(), 2);
+
+        // made first, written last
+        let (_, old) = store.lock().unwrap().save_later(|s| s.apply_scan(scan(3)));
+        store.lock().unwrap().apply_scan(scan(4)).unwrap();
+        old.unwrap().write().unwrap();
+        assert_eq!(on_disk(), 4);
+
+        // the exit does not leave before a save that somebody still holds is on the disk
+        let (_, held) = store.lock().unwrap().save_later(|s| s.apply_scan(scan(5)));
+        assert!(store.lock().unwrap().flush().unwrap());
+        assert_eq!(on_disk(), 5);
+        held.unwrap().write().unwrap();
+        // one that is never written is still owed, and the thread that writes later is told
+        let rung = || *store.lock().unwrap().bell.0.lock().unwrap();
+        assert!(!rung());
+        drop(store.lock().unwrap().save_later(|s| s.apply_scan(scan(6))));
+        assert!(rung() && store.lock().unwrap().is_dirty());
+
+        // files put back by hand are not overwritten by a save from before
+        let before = std::fs::read(Paths::new(&d).library()).unwrap();
+        let (_, old) = store.lock().unwrap().save_later(|s| s.apply_scan(scan(7)));
+        std::fs::write(Paths::new(&d).library(), &before).unwrap();
+        store.lock().unwrap().reload().unwrap();
+        old.unwrap().write().unwrap();
+        assert_eq!((on_disk(), store.lock().unwrap().is_dirty()), (5, false));
         let _ = std::fs::remove_dir_all(&d);
     }
 

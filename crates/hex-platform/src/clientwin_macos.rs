@@ -18,6 +18,9 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+/// The last list of programs: `ps` is a program of its own, so who only wonders gets one up to a second old.
+static LAST: Mutex<Option<(Instant, Vec<ClientProc>)>> = Mutex::new(None);
+
 pub struct MacWindows;
 
 /// One row of the system's list. `rect`: x, y, width, height in points.
@@ -181,11 +184,15 @@ impl ClientWindows for MacWindows {
     }
     /// Asked about three times a second while a store is followed. Each time a `ps` is started, so an answer is kept for a second.
     fn procs(&self) -> Vec<ClientProc> {
-        static LAST: Mutex<Option<(Instant, Vec<ClientProc>)>> = Mutex::new(None);
-        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, v)) = last.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(1)) {
             return v.clone();
         }
+        drop(last);
+        self.procs_now()
+    }
+    fn procs_now(&self) -> Vec<ClientProc> {
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
         let text = crate::unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,ppid=,comm="], Duration::from_secs(5));
         let v = text.map(|t| parse_tree(&t)).unwrap_or_default();
         *last = Some((Instant::now(), v.clone()));

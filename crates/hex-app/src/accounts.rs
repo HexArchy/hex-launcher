@@ -639,8 +639,13 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
         // Checked under the sync lock: a sign-out bumps the epoch first and only then waits for this lock.
         Ok(out) if acc.epoch(s) == epoch => {
             let state = app.state::<AppState>();
-            if let Ok(mut st) = state.store.lock() {
-                let _ = if out.complete { st.set_owned(s, out.games) } else { st.merge_owned(s, out.games) };
+            let save = state
+                .store
+                .lock()
+                .ok()
+                .and_then(|mut st| st.save_later(|st| if out.complete { st.set_owned(s, out.games) } else { st.merge_owned(s, out.games) }).1);
+            if let Some(save) = save {
+                let _ = save.write();
             }
             crate::commands::emit_library_if_changed(app);
         }

@@ -32,6 +32,7 @@ const STALE_AFTER = 180 * DAY, STALE_FROM = 10 * GB;
 const isStale = (g) => (g.sizeBytes || 0) >= STALE_FROM && !neverKnown(g) && (g.lastPlayed ? Date.now() / 1000 - g.lastPlayed > STALE_AFTER : g.playtimeSecs < 60);
 const playedText = (g) => (neverKnown(g) ? t('dsk.noDate') : g.lastPlayed ? t('dsk.played', { w: midSentence(fmtLast(g)) }) : fmtLast(g));
 const sizeText = (g) => (g.sizeBytes == null ? '' : (g.partial ? '> ' : '') + fmtSize(g.sizeBytes));
+const isTight = (d) => d.ready && d.free < d.total * 0.1;
 const short = (s, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 
 export function mountStorage(root) {
@@ -70,6 +71,8 @@ export function mountStorage(root) {
   const driveOf = (g) => (data && data.drives.find((d) => d.id === g.drive)) || null;
   const busy = () => !!data && data.measure.state !== 'idle';
 
+  /** What of an answer is on the screen: the free space moves by a few bytes all the time, its text does not. */
+  const drawn = (o) => ({ ...o, measure: null, drives: o.drives.map((d) => ({ ...d, free: [fmtSize(d.free), isTight(d)] })) });
   async function load({ measure = false, animate = false } = {}) {
     const my = ++ticket, asked = kept.mark();
     let next = null;
@@ -79,7 +82,7 @@ export function mountStorage(root) {
     const had = old, was = data;
     if (next) { data = next; old = false; kept.put(asked, next); noticeRemoved(); takeWanted(); }
     // the lists of the last visit stand already: only what differs is drawn, without an entrance
-    if (!had || !next || !same({ ...next, measure: null }, { ...was, measure: null }) || busy()) render(animate && !had);
+    if (!had || !next || !same(drawn(next), drawn(was)) || busy()) render(animate && !had);
     if (next && measure && next.games.some((g) => g.pending)) api.storageMeasure(false).catch((e) => console.error(e));
   }
   /** The drive asked for by name; one that is not known yet is looked for again in the fresh answer. */
@@ -152,7 +155,7 @@ export function mountStorage(root) {
   const bar = (parts) => h('span', { class: 'dsk-bar', 'aria-hidden': 'true' }, parts.map(([cls, v]) => h('i', { class: cls, style: `width:${Math.max(v > 0 ? 0.6 : 0, v * 100).toFixed(2)}%` })));
 
   function driveCard(d, i) {
-    const used = d.total - d.free, tight = d.ready && d.free < d.total * 0.1;
+    const used = d.total - d.free, tight = isTight(d);
     const name = [h('b', null, d.name === '/' ? t('dsk.system') : d.name), d.label && d.label !== d.name ? h('span', null, d.label) : null];
     const el = h('button', { class: 'dsk-drive ringable' + (only === d.id ? ' active' : ''), type: 'button', 'aria-pressed': String(only === d.id), onclick: () => pickDrive(d.id), onpointerenter: () => focus('drives', i, false) },
       h('span', { class: 'dsk-top' }, h('span', { class: 'dsk-name' }, name), h('span', { class: 'dsk-free' + (tight ? ' tight' : '') }, d.ready ? t('dsk.free', { s: fmtSize(d.free) }) : t(d.kind === 'network' ? 'dsk.noAnswer' : 'dsk.offline'))),

@@ -407,6 +407,20 @@ impl LaunchService {
         crate::quit::select_pids(&m, &self.procs.snapshot(), std::process::id())
     }
 
+    /// Nothing is really started, so nothing that runs on this PC is a game of ours.
+    pub fn is_dry_run(&self) -> bool {
+        self.opts.dry_run
+    }
+
+    /// [`Self::game_pids`] and [`Self::prelauncher_pids`] from one list the caller has just read, for who asks both several times a
+    /// second. The play time does not hang on it: its watcher reads its own list.
+    pub fn pids_in(&self, game_id: &str, procs: &[ProcInfo]) -> (Vec<u32>, Vec<u32>) {
+        let Some(m) = lock(&self.matchers).get(game_id).cloned() else { return Default::default() };
+        let game = if self.is_active(game_id) { crate::quit::select_pids(&m, procs, std::process::id()) } else { Vec::new() };
+        let pre = lock(&self.pres).get(game_id).cloned();
+        (game, pre.map_or(Vec::new(), |p| p.of(&m, procs)))
+    }
+
     /// Play was pressed while the tracker still waits whether the game only starts itself again. It looks at the processes at once, and
     /// when the game ran and none of it is left, that run ends now, with everything an end brings (the session, the word to everybody),
     /// which is over when this returns. True also when it had ended already. False: it goes on as if nobody had asked.
@@ -1623,6 +1637,22 @@ mod tests {
         // only its crash box is left
         *procs.0.lock().unwrap() = vec![proc(14, p("C:\\Games\\Foo\\CrashReportClient.exe"))];
         assert!(svc.end_now("steam:1"));
+    }
+
+    /// The launch screen asks from a list of its own, which may be a moment old: the play time does not follow it.
+    #[test]
+    fn a_game_that_ends_between_two_looks_is_counted_once_whatever_an_older_list_says() {
+        let (rec, procs, svc, ..) = running(LaunchOptions { min_session_secs: 0, ..fast() });
+        let old = vec![proc(11, p("C:\\Games\\Foo\\foo.exe")), proc(12, p("C:\\Games\\Foo\\REDprelauncher.exe")), proc(13, p("C:\\Other\\bar.exe"))];
+        *procs.0.lock().unwrap() = old.clone();
+        assert_eq!(svc.pids_in("steam:1", &old), (svc.game_pids("steam:1"), svc.prelauncher_pids("steam:1")));
+        assert_eq!(svc.pids_in("steam:1", &old).1, [12]);
+        procs.0.lock().unwrap().clear();
+        assert!(svc.pids_in("steam:1", &old).0.contains(&11), "nobody has looked again");
+        wait_for(|| !svc.is_active("steam:1"));
+        assert!(svc.pids_in("steam:1", &old).0.is_empty(), "over is over");
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        assert_eq!(svc.pids_in("steam:9", &old), Default::default());
     }
 
     #[test]
