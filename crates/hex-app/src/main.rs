@@ -47,6 +47,7 @@ mod news;
 mod notify;
 mod online;
 mod outside;
+mod overlay;
 mod padmouse;
 mod phone;
 mod phoneask;
@@ -769,6 +770,8 @@ fn main() {
             proton::proton_info,
             proton::proton_set,
             proton::proton_open,
+            overlay::others::overlay_info,
+            overlay::others::overlay_set,
             launchopts::get_launch_options,
             launchopts::set_launch_options,
             launchopts::game_verify,

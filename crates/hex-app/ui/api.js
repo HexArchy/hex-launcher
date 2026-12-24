@@ -381,6 +381,9 @@ export const api = {
   protonInfo: (id) => call('proton_info', { id }),
   protonSet: (id, tool, anyway) => call('proton_set', { id, tool: tool || null, anyway: !!anyway }),
   protonOpen: (id) => call('proton_open', { id }),
+  /** Steam's overlay for one game (src/overlay/others.rs): `{ offered, game: { off, steamOpen } | null }`. */
+  overlayInfo: (id) => call('overlay_info', { id }),
+  overlaySet: (id, off) => call('overlay_set', { id, off: !!off }),
   getTrophies: (id, lang) => call('get_trophies', { id, lang }),
   getTrophyPins: (id) => call('get_trophy_pins', { id }),
   setTrophyPins: (id, pins) => call('set_trophy_pins', { id, pins }),

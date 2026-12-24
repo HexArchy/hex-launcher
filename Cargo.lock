@@ -1859,6 +1859,7 @@ dependencies = [
  "hex-downloads",
  "hex-frames",
  "hex-mcp",
+ "hex-overlays",
  "hex-phone",
  "hex-platform",
  "hex-play",
@@ -1955,6 +1956,16 @@ dependencies = [
  "tokio",
  "tungstenite",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hex-overlays"
+version = "0.4.9"
+dependencies = [
+ "hex-platform",
+ "hex-store",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

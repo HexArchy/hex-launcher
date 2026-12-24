@@ -38,6 +38,7 @@ import * as system from './i18nsystem.js';
 import * as goodfor from './i18ngoodfor.js';
 import * as offline from './i18noffline.js';
 import * as outside from './i18noutside.js';
+import * as overlay from './i18noverlay.js';
 import * as dlwake from './i18ndlwake.js';
 import * as leftovers from './i18nleftovers.js';
 const ru = {
@@ -1241,6 +1242,7 @@ Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, calm.ru); Object.assign(en, calm.en);
 Object.assign(ru, system.ru); Object.assign(en, system.en);
 Object.assign(ru, outside.ru); Object.assign(en, outside.en);
+Object.assign(ru, overlay.ru); Object.assign(en, overlay.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
 Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);

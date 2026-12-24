@@ -158,6 +158,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `proton_info` | `{id}` | `{tools: [{name, label}], current, canSet, running}`; `null` where Steam does not play the game through Proton (always outside Linux) |
 | `proton_set` | `{id, tool, anyway}` | `{info, saved}`; `tool: null` = as Steam decides. Errors `saves` (nothing changed, `anyway` goes on without a copy), `gone`, `unreadable`, `dry-run`, `busy` and those of the account switch |
 | `proton_open` | `{id}` | the game's properties in Steam |
+| `overlay_info` | `{id}` | `{offered, game: {off, steamOpen} \| null}`: Steam's overlay for one game. `offered: false`: nothing for any game, the page does not ask again |
+| `overlay_set` | `{id, off}` | the same; `off: false` puts back the value from before. Errors `steam-open`, `gone` (not offered for this game), `already`, `unreadable`, `busy`, `write-failed`, `dry-run` |
 | `set_launch_options` | `{id, args, exe: string\|null, skip?}` | `null` |
 | `game_verify` / `game_uninstall` | `{id}` | `null`: the store's launcher is asked and does it. Only an itch.io game Hex installed is deleted by Hex (butler) |
 | `steam_properties` | `{id}` | `null`: Steam's window for this installed game (`steam://gameproperties/<appid>`, an undocumented link): branch, language, DLC |
@@ -441,7 +443,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `mcp.json`, `mcp-token.bin`, `mcp-audit.jsonl`; `secrets/` (Windows) | `mcp.rs`; `hex-platform` |
 | profile | `phone.json`, `phone.bin` (paired phones, sealed) | `phone.rs`, `hex-phone` |
 | | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
-| | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json`, `frames.json` | `hex-app` |
+| | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json`, `frames.json`, `overlays.json` | `hex-app` |
 | | `accounts.dat` (sealed), `accounts-cache.json`, `signin-share.json` | `hex-accounts`, `signins.rs` |
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json`, `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
@@ -1029,6 +1031,20 @@ Off from the start; refused in a child's profile; Windows only (`FrameSource`, [
 * **Kept:** the last time of each game in `<profile>/frames.json`, at most 5000; switching off deletes them. Not in backups or the sync: the numbers belong to this PC.
 * **UI:** `parts/framesline.js` (line on the game's page, cards of the second screen), `parts/framesrow.js` (the switch, Settings > System > Privacy).
 * **By hand:** `hex-play` has an ignored test `a_real_game` that listens to the real system; its comment says how.
+
+## Steam's overlay for one game
+
+Not offered yet: `OFFERED` in `hex-app/src/overlay/others.rs` is off until the owner decides, and then no row is there and `overlay_set` only leads back. With it, `docs/privacy.md` needs a sentence: this reads two
+more settings of `localconfig.vdf` and changes one.
+
+* **When** (`hex-overlays/src/rules.rs`). Five reasons keep the overlay: things sold inside, playing with others, Steam Input, a protection against cheating or a launcher or account of its own, another store's copy. All five have to be
+  *known* not to hold: a page of the store not older than 30 days, Steam Input set to off for this game in Steam, a folder looked through to the end. Otherwise nothing is shown.
+* **How** (`steam.rs`, `change.rs`). `OverlayAppEnable` in `UserLocalConfigStore/apps/<appid>` of `userdata/<account>/config/localconfig.vdf`; every other byte stays, a file that is not as expected is left alone. Only while Steam is closed, and
+  Hex never closes it for this; looked at again right before the rename, as is the file itself. The key is known from other projects, not from Valve.
+* **Back.** The value from before is in `<profile>/overlays.json` before the file is touched. Back puts only that value back; what the person has changed in Steam since stays. A copy lies beside the file (`.hex-bak`).
+* **UI:** one row in the menu of the game's page (`parts/overlayrow.js`), mock `mockoverlay.js` (`&ovl`, `&ovlopen`, `&ovlfail=<code>`).
+
+The press on a pad that will call Hex over a game is in `hex-platform/src/padcall.rs`; nothing uses it yet. `hex-play/examples/overlay_trial.rs` is a trial by hand and no part of Hex.
 
 ## Names and pictures of the user
 `hex-store/src/useredits.rs`, commands in `hex-app/src/artedit.rs`, screen "Название и картинки" (`views/artedit.js`, overlay `artedit`, route `#library/<tab>/<n>&artedit`; mock `mockedit.js`, flags `edited`, `edfail=<code>`, `edcancel`).
