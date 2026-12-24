@@ -22,6 +22,7 @@ hex-mcp.workspace = true
 hex-phone.workspace = true
 hex-frames.workspace = true
 hex-play.workspace = true
+hex-overlays.workspace = true
 hex-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true

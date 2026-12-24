@@ -18,6 +18,7 @@ Hex Launcher is a console-style game launcher. Rust workspace + Tauri 2, the UI 
 | `crates/hex-platform` | OS layer: capability traits and the Windows / Linux / macOS adapters |
 | `crates/hex-frames` | pure: the moments of a game's frames in, how smoothly it ran out (numbers, words, reasons for "unknown") |
 | `crates/hex-play` | the helper beside a running game (`hex-launcher --frames`): reads frames through `hex-platform`, hands back one summary, ends with the game |
+| `crates/hex-overlays` | the overlay a launcher draws into its games: when it may be switched off, Steam's switch for it, the way back |
 | `crates/hex-app` | Tauri shell: commands in `src/`, UI in `ui/` (`js/views`, `js/parts`, `js/i18n.js`, `mock*.js`) |
 | `crates/hex-setup` | the Windows setup program (picture and sound around the NSIS installer) and the picture of an update; `studio` example draws it without a window |
 | `crates/hex-mcp` | the app's MCP server for AI assistants |

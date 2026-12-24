@@ -231,7 +231,7 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
 }
 
 /// Riot's Vanguard is there from the start of Windows on, whatever is played: it counts for Riot's own games only.
-fn guard_runs() -> bool {
+pub(crate) fn guard_runs() -> bool {
     let list = crate::platform::get().launcher().processes().unwrap_or_default();
     list.iter().any(|p| is_guard(&p.name))
 }

@@ -18,6 +18,12 @@ pub use files::clean;
 pub fn anticheat_in(dir: &Path, stop: &dyn Fn() -> bool) -> Option<&'static str> {
     files::survey(dir, stop).anticheat
 }
+
+/// Whether there is one. None: the folder is not there, or too large to be looked through.
+pub fn is_guarded(dir: &Path) -> Option<bool> {
+    let s = files::survey(dir, &|| false);
+    (s.anticheat.is_some() || !s.cut && dir.is_dir()).then_some(s.anticheat.is_some())
+}
 use files::stamp;
 use hex_platform::modtools::ModTools;
 use hex_platform::Os;

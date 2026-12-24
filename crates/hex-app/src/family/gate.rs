@@ -380,6 +380,8 @@ mod tests {
         "proton_info",
         "proton_set",
         "proton_open",
+        "overlay_info",
+        "overlay_set",
         "get_launch_options",
         "set_launch_options",
         "mods_info",
