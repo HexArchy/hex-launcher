@@ -148,6 +148,8 @@ struct Ctx<'a> {
     out: Vec<Found>,
     /// Games an emulator lists without saying how to start them (RetroArch: no core chosen yet).
     waiting: usize,
+    /// RetroArch's folders of pictures.
+    thumbs: Vec<PathBuf>,
 }
 
 impl<'a> Ctx<'a> {
@@ -276,7 +278,7 @@ fn read(env: &Env) -> Read {
     if installs.is_empty() {
         return Read { games: Vec::new(), names, waiting: 0 };
     }
-    let mut c = Ctx { env, disk: Disk::new(env.os), installs: &installs, out: Vec::new(), waiting: 0 };
+    let mut c = Ctx { env, disk: Disk::new(env.os), installs: &installs, out: Vec::new(), waiting: 0, thumbs: Vec::new() };
     let step = |what: &str, c: &mut Ctx<'_>, f: &mut dyn FnMut(&mut Ctx<'_>)| {
         let n = c.out.len();
         f(c);
@@ -295,7 +297,9 @@ fn read(env: &Env) -> Read {
     if waiting > 0 {
         report::note(format!("without a core: {waiting}"));
     }
-    Read { games: merge(c.out), names, waiting }
+    let mut games = merge(c.out);
+    retroarch::covers(&c.thumbs, &mut games);
+    Read { games, names, waiting }
 }
 
 /// What Settings says about this source.

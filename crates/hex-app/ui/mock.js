@@ -169,6 +169,9 @@ if (/[&#]emus/.test(location.hash)) {
     ['Super Nintendo', 'snes', 'The Pixel Courier: Night Shift', 1, 11, false], ['PSP', 'psp', 'Paper Sky', 0, null, true], ['Nintendo Switch', 'switch', 'Tin Orchard', 22, 1, true]].forEach(([system, id, title, hours, ago, withArt], i) => games.push({
     ...games[0], id: `emulators:${id}.${title.toLowerCase().replace(/[^a-z]+/g, '-')}`, source: 'emulators', system, title, rating: null, installDir: null, sizeBytes: null, playtimeSecs: hours * H, playtimeFrom: 'store',
     lastPlayed: ago == null ? null : Math.floor(NOW - ago * D), cover: withArt ? art(600, 850, i + 3, title) : null, hero: null, favorite: false, hidden: false, status: null, collections: [], addedAt: null, exeHint: null }));
+  games.filter((g) => g.system).forEach((g, i) => { g.sizeBytes = [4.3, 3.1, 1.4, 0.003, 0.9, 7.6][i] * 1024 ** 3; });
+  // &emuaway: the drive with one of them is not connected
+  if (location.hash.includes('emuaway')) Object.assign(games.find((g) => g.id === 'emulators:ps2.lantern-road'), { installed: false, lastPlayed: Math.floor(NOW - 600) });
 }
 
 // design-time #...many (245 games) and #...huge (1800)
@@ -421,7 +424,7 @@ const commands = {
   emulators_info: async () => (games.some((g) => g.system) ? { names: ['RetroArch', 'PCSX2', 'Dolphin', 'PPSSPP', 'Ryujinx'], waiting: location.hash.includes('emuwait') ? 14 : 0 } : { names: [], waiting: 0 }),
   third_party_open: async ({ group, launcher }) => { if (!['minecraft', 'roblox'].includes(group) || !launcher) throw 'unknown launcher'; },
   third_party_play: async ({ group, launcher }) => { if (group !== 'minecraft') throw 'unknown group'; tpChoice = launcher; return commands.play({ id: 'thirdparty:minecraft' }); },
-  open_folder: async ({ id }) => { if (!find(id)?.installDir) throw 'game has no install folder'; },
+  open_folder: async ({ id }) => { if (!find(id)?.installDir && !find(id)?.system) throw 'game has no install folder'; },
   set_favorite: async ({ id, favorite }) => { const g = find(id); if (!g) throw 'unknown game'; g.favorite = favorite; emit('library-changed', library()); },
   set_hidden: async ({ id, hidden }) => { const g = find(id); if (!g) throw 'unknown game'; g.hidden = hidden; emit('library-changed', library()); },
   set_rating: async ({ id, rating }) => { const g = find(id); if (!g) throw 'unknown game'; if (rating != null && !(rating >= 1 && rating <= 5)) throw 'rating is 1 to 5'; g.rating = rating || null; emit('library-changed', library()); },

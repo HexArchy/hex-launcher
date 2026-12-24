@@ -124,6 +124,50 @@ fn portable_emulators_in_a_folder_of_the_user() {
     }
 }
 
+/// The picture of another region will do, for a game of another emulator too; a test version's or another game's will not.
+#[test]
+fn covers_of_retroarch_for_the_same_game_under_another_name() {
+    let pc = Pc::new(Os::Windows);
+    let art = "drive/RetroArch-Win64/thumbnails/Sony - PlayStation 2/Named_Boxarts";
+    pc.put("drive/RetroArch-Win64/retroarch.exe", "").put("drive/RetroArch-Win64/retroarch.cfg", "");
+    pc.put("programs/PCSX2/pcsx2-qt.exe", "").put("ps2/Ratchet & Clank - Going Commando (USA).iso", "x").put("ps2/Ico (USA).iso", "x");
+    pc.put("programs/PCSX2/portable.txt", "").put("programs/PCSX2/inis/PCSX2.ini", format!("[GameList]\nRecursivePaths = {}\n", pc.s("ps2")));
+    for n in [
+        "Ratchet _ Clank - Going Commando (Europe) (En,Fr)",
+        "Ratchet _ Clank - Going Commando (Japan)",
+        "Ratchet _ Clank - Going Commando (USA) (Beta)",
+        "Ico 2 (USA)",
+    ] {
+        pc.put(&format!("{art}/{n}.png"), "");
+    }
+    let mut pc = pc;
+    pc.env.added = vec![pc.at("programs/PCSX2/pcsx2-qt.exe"), pc.at("drive/RetroArch-Win64/retroarch.exe")];
+    let g = pc.games();
+    let cover = |t: &str| g.iter().find(|x| x.0.title.starts_with(t)).unwrap().0.cover.clone();
+    assert_eq!(cover("Ratchet"), Some(pc.at(&format!("{art}/Ratchet _ Clank - Going Commando (Europe) (En,Fr).png"))));
+    assert_eq!(cover("Ico"), None);
+}
+
+/// Names as the common dump sets write them, one or two per habit.
+#[test]
+fn names_of_a_typical_folder() {
+    for (file, want) in [
+        ("Donkey Kong Country 2 - Diddy's Kong Quest (USA) (En,Fr)", "Donkey Kong Country 2: Diddy's Kong Quest"),
+        ("Legend of Zelda, The - Majora's Mask (USA) (GameCube Edition)", "The Legend of Zelda: Majora's Mask"),
+        ("World Ends with You, The (USA)", "The World Ends with You"),
+        ("Star Fox 64 (USA) (Rev 1) (Lodgenet)", "Star Fox 64"),
+        ("Resident Evil 2 (USA) (Disc 1) (Leon)", "Resident Evil 2"),
+        ("Silent Hill 2 (USA) (Greatest Hits) (v2.01)", "Silent Hill 2"),
+        ("Chrono Trigger (USA) (En,Fr) (NDSi Enhanced)", "Chrono Trigger"),
+        ("Devil May Cry 3 - Dante's Awakening - Special Edition (USA)", "Devil May Cry 3: Dante's Awakening - Special Edition"),
+        ("0723 - Final Fantasy Tactics Advance (U)", "Final Fantasy Tactics Advance"),
+        ("SLUS-00594 - Metal Gear Solid", "Metal Gear Solid"),
+        ("The Legend of Zelda Breath of the Wild [01007EF00011E000][v0]", "The Legend of Zelda Breath of the Wild"),
+    ] {
+        assert_eq!(super::title::read(file, true).title, want);
+    }
+}
+
 #[test]
 fn the_folders_file_is_read_with_care() {
     let pc = Pc::new(Os::current());

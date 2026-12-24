@@ -112,7 +112,7 @@ export function mountPage(root) {
   function fillSize(g) {
     fillRoom(g);
     v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
-    if (g.sizeBytes != null || g.installed || storeSize.has(g.id) || isChild()) return;
+    if (g.sizeBytes != null || g.installed || g.system || storeSize.has(g.id) || isChild()) return;
     storeSize.set(g.id, null);
     api.getStoreSize(g.id, storeLang()).then((b) => {
       storeSize.set(g.id, b || null);
@@ -226,7 +226,8 @@ export function mountPage(root) {
     fillSize(g);
     colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');
     v.launcher.textContent = originName(g);
-    colSize.hidden = colFolder.hidden = !!g.system;   // the files belong to the emulator's own folders
+    colSize.hidden = !!g.system && g.sizeBytes == null;
+    colFolder.hidden = !!g.system;   // the files belong to the emulator's own folders
     v.folder.textContent = g.installDir || t('info.notInstalled');
     note.fill(g);
     fillTro(g);

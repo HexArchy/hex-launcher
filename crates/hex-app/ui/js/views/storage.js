@@ -132,7 +132,8 @@ export function mountStorage(root) {
 
   function gameRow(g, i, max) {
     const d = driveOf(g);
-    const facts = [originName(g), d && !only ? (d.name === '/' ? t('dsk.system') : d.name) : null].filter(Boolean).join('  ·  ');
+    const tile = g.source === 'emulators' ? gameById(g.id) : null;
+    const facts = [(tile && tile.system) || originName(g), d && !only ? (d.name === '/' ? t('dsk.system') : d.name) : null].filter(Boolean).join('  ·  ');
     const extra = g.removing ? t('dsk.waiting', { app: sourceApp(g.source) }) : d && !d.ready ? t('dsk.offline') : g.sharedWith ? t('dsk.shared', { t: short(g.sharedWith, 30) }) : g.modsBytes ? t('mods.sizeIn', { s: fmtSize(g.modsBytes) }) : '';
     const el = h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', onclick: () => { focus('games', i, false); gameMenu(g, el); }, onpointerenter: () => focus('games', i, false) },
       h('span', { class: 'dsk-gn' }, gameIcon(gameById(g.id)), g.title),
@@ -171,7 +172,9 @@ export function mountStorage(root) {
     const od = only && data.drives.find((d) => d.id === only);
     head.textContent = od ? t('dsk.gamesOn', { d: od.name === '/' ? t('dsk.system') : od.name }) : t('dsk.allGames');
     driveList.replaceChildren(...els.drives);
-    gameList.replaceChildren(...(els.games.length ? els.games : [h('p', { class: 'stt-none big' }, t(only ? 'dsk.noneHere' : 'dsk.none'))]));
+    const small = (data.small || []).filter((s) => !only || s.drive === only), n = small.reduce((a, s) => a + s.count, 0);
+    const rest = n ? [h('p', { class: 'stt-none' }, t('emu.small', { n, w: plural('u.game', n), s: fmtSize(small.reduce((a, s) => a + s.bytes, 0)) }))] : [];
+    gameList.replaceChildren(...(els.games.length || n ? [...els.games, ...rest] : [h('p', { class: 'stt-none big' }, t(only ? 'dsk.noneHere' : 'dsk.none'))]));
     gameList.scrollTop = top;
     const k = keepId ? shown.findIndex((g) => g.id === keepId) : -1;
     if (k >= 0) at.games = k;
@@ -188,6 +191,7 @@ export function mountStorage(root) {
       els[z].forEach((e, i) => e.classList.toggle('on', z === zone && i === at[z]));
     }
     if (nav && els[zone][at[zone]]) reveal(els[zone][at[zone]]);
+    if (nav && zone === 'games' && at.games === els.games.length - 1) gameList.scrollTop = gameList.scrollHeight;   // the line below the last game
   }
   function focus(z, i, nav = true) { if (!els[z].length) return false; zone = z; at[z] = i; paint(nav); return true; }
   const move = (d) => focus(zone, Math.max(0, Math.min(els[zone].length - 1, at[zone] + d)));

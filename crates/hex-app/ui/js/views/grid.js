@@ -20,7 +20,7 @@ export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   fillFace(face, game);
   face.append(h('span', { class: 'lring' }));
   if (showSource || (sourceFor && sourceFor.has(game.id))) face.append(launcherMark(game.addon ? 'addon' : game.source, 'src'));   // small source mark: Library, and search results with the same title
-  if (!game.installed) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
+  if (!game.installed && !game.system) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
   return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', dataset: { id: game.id }, 'aria-label': game.title },
     face, h('span', { class: 'lname' }, game.title));
 }

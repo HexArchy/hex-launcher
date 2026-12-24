@@ -187,7 +187,7 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   // one row for what the game is doing: end it, choose its launcher or install it
   if (running) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
-  else if (!g.installed && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
+  else if (!g.installed && !g.system && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);
   if (other) list.push(other);
   // on the game's own page only: this is where a player who is stuck comes back to, and the menus of tiles are full. Not for a child: it

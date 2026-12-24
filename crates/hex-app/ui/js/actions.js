@@ -148,6 +148,14 @@ export function playCopy(id, copy) {
   if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
+/** An emulated game whose drive was not connected at the last look: it may be by now. */
+async function playAway(g) {
+  if (!isChild()) await refresh({ silent: true });
+  const now = gameById(g.id);
+  if (now && now.installed) return play(now.id);
+  toast(t('emu.awayHint', { t: g.title }), 5000);
+}
+
 /** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. `from`: the name of the PC the game runs on (parts/streamplay.js). */
 export async function play(id, via = null, copy = null, start = null, from = '') {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
@@ -156,6 +164,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   id = tile.id;
   const asks = promptOfGame(id);
   if (asks) return showPrompt(asks);   // the button says "needs your answer"
+  if (g.system && !g.installed) return playAway(tile);
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
