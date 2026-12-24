@@ -19,8 +19,10 @@
 
 .kidgames .lib-scroll { bottom: calc(80 * var(--u)); }
 html.kbd:not(.osk-open) .kidgames .lib-scroll { --strip: calc(var(--hints-h) - 80 * var(--u)); }
+/* two signs on a cover, both inside its edge: the age at the left, the tick at the right */
+.kidgames .lsel { right: calc(12 * var(--u)); top: calc(12 * var(--u)); }
 /* the age rating of a game: words on a dark plate, never a sign of a board */
-.kg-age { position: absolute; left: calc(12 * var(--u)); top: calc(12 * var(--u)); max-width: calc(100% - 60 * var(--u)); box-sizing: border-box; padding: calc(4 * var(--u)) calc(12 * var(--u)); border-radius: calc(14 * var(--u));
+.kg-age { position: absolute; left: calc(12 * var(--u)); top: calc(12 * var(--u)); max-width: calc(100% - 90 * var(--u)); box-sizing: border-box; padding: calc(4 * var(--u)) calc(12 * var(--u)); border-radius: calc(14 * var(--u));
   background: rgba(10, 13, 18, .86); font-size: var(--fs-note); font-weight: 600; line-height: 1.25; text-align: left; pointer-events: none; }
 .kg-age.no { background: rgba(10, 13, 18, .72); font-weight: 400; color: var(--text-dim); }
 /* Most libraries have many games without a rating: the words stand only on the tile that is chosen, so the ages stay easy to see. */
