@@ -10,6 +10,7 @@ import { debounce } from '../util.js';
 import { pickHero, loadImg, analyze, focusPos, devW, rotationArt } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
+import { onBattery } from '../power.js';
 
 // the first change comes after a while on the game, then a slow dissolve every ROTATE_MS
 const ROTATE_FIRST_MS = 12000, ROTATE_MS = 15000, DISSOLVE_MS = 2000;

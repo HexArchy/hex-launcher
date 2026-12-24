@@ -37,6 +37,10 @@ Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` r
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
 - LB/RB switch the top tabs, LT/RT page, Select/View opens filters, the right stick scrolls and its click (R3, F10, the clock) opens the system menu over any screen. The hint bar at the bottom follows the last input device.
 
+- A finger can do everything too, without a new button for it (`js/touch.js`): a tap is a click, holding opens the "..." menu of the thing under it, a swipe scrolls or, where nothing scrolls, goes one step as Down and Up do, a swipe from the left edge is Back.
+  Nothing may appear on hover only. Buttons may be small to look at: a tap that misses by up to 28 units counts for the nearest one. Check: `node tools/touch.mjs` (`--mouse`: as in Game Mode, `--sizes`: what is under 7 mm on a 7" screen).
+- A row that is dragged sideways gets `dragscroll.js`; it sets the `touch-action` it needs.
+
 ## Motion
 
 - Animate only `transform` and `opacity`, scope `will-change`, no layout thrash; 60 fps on a mid-range PC. Honour `prefers-reduced-motion` and `Settings.reduceMotion`.

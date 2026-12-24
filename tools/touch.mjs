@@ -117,6 +117,27 @@ try {
   ok('Search opens with a tap', await place() === 'home>search');
   ok('Search: a finger gets a keyboard', MOUSE ? await b.js(`!!document.querySelector('.osk.shown')`) : await b.js(`document.activeElement.tagName === 'INPUT'`));
   await shot('search');
+  await open('home/0');
+  p = await at('#topbar .round-btn[aria-label="Search"]');
+  await tap(p[0], p[1] + 30, 900);
+  ok('A tap a little beside a small button counts for it', await place() === 'home>search', await place());
+  for (const [name, route, sel] of [['Details', 'page/7&info', '#page .prow'], ['Store', 'store/catalog', '#store .crow-items']]) {
+    await open(route, 2200);
+    const row0 = `[...document.querySelectorAll('${sel}')].find((e) => e.scrollWidth > e.clientWidth + 40 && e.checkVisibility())`;
+    const y = await b.js(`(() => { const e = ${row0}; if (!e) return 0; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return r.top + r.height / 2; })()`);
+    if (!y) { ok(name + ': a row to push sideways', false, 'none found'); continue; }
+    await swipe(900, y, 400, y, { wait: 1200 });
+    ok(name + ': a row follows the finger sideways', await b.js(`${row0}.scrollLeft`) > 100, `${Math.round(await b.js(`${row0}.scrollLeft`))} px`);
+  }
+
+  // the text size of a first start
+  await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, screenWidth: 1280, screenHeight: 800, deviceScaleFactor: 1, mobile: false });
+  for (const [mm, want] of [[178, '1.25'], [203, '1.12'], [340, '']]) {
+    await open('wizard/0&panel=' + mm, 1500);
+    ok(`First start on ${mm} mm: text size ${want || 'as usual'}`, await b.js(`document.documentElement.style.getPropertyValue('--text')`) === want);
+  }
+  await open('home/0&panel=178');
+  ok('Later starts leave the text size alone', !(await b.js(`document.documentElement.style.getPropertyValue('--text')`)));
 
   if (SIZES) {
     for (const route of ['home/0', 'library/all', 'page/7', 'page/7&info', 'store/deals', 'store/wishlist', 'storepage/steam:1145350', 'settings', 'settings/window', 'settings/launchers', 'home/0&manage', 'downloads', 'storage', 'stats', 'trophies&tmock', 'friends&fmock', 'media', 'library/all&sheet', 'home/0&system', 'home/0&saves', 'wizard', 'whatplay']) {
