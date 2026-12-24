@@ -8,10 +8,10 @@ Code: `crates/hex-phone` (server, protocol, page), `crates/hex-app/src/phone.rs`
 
 * Steers Hex: a touch pad (swipe = one step, tap = confirm), Back, volume.
 * Types into the text field that has the focus in Hex.
-* Shows the library with covers, starts an installed game, shows the user's own note of a game.
+* Shows the library with covers (the installed games; the others at the end on request, and in a search), starts an installed game, shows the user's own note of a game and lets it be changed.
 * Shows a screenshot or a clip that somebody sent to it at the PC ("To the phone" in the gallery), to be saved with the phone's own long press, or with the button under it.
-* Shows "Play next" as a page of its own once there is a game in it: one up, one down, off; a game is added from its sheet in the library.
-* While a game runs: only looking (which game, for how long, the note), volume, and sleep / shut down after a question.
+* Shows "Play next" as one line above the games once there is a game in it. It opens the list: a row is dragged by its handle; a tap on the handle brings two arrows instead. A game is added or taken off in its sheet.
+* While a game runs: only looking (which game, for how long), the note, volume, and sleep / shut down after a question.
 
 It never sends keys to a game or to any other program: a step from the phone is an event for Hex's own page (`dispatch` in `input.js`), not a
 key press of the system. It never opens, reads or ends a process.
@@ -87,6 +87,7 @@ No key, code, or typed text is ever logged.
 | `text` into the focused field | Hex is in front, no game runs, the field is still the same one |
 | `play` an installed, visible game | no game runs |
 | `next` the "Play next" list; `place` puts one game into it, before another or last, or takes it off | always, a running game included: it changes only this order. Hidden games and switched-off stores are not in the list and cannot be named, not even as the neighbour (the same answer as for an unknown id); with ten games in it a new one is refused |
+| `note` writes the user's note of a game: plain text, 1000 characters | always, a running game included; not for hidden games (the same answer as for an unknown id), and only where the PC itself lets the profile write one (`set_game_note` in `family/gate.rs`), so never from a child's profile. The phone names the text it began with; if the PC has another one by now, nothing is written and the phone gets that one |
 | `volume`, `mute` | always |
 | `sent` one piece of something sent to this phone, `got` done with it | always; only numbers that `wait` told this phone |
 | `power` sleep, shutdown | in two steps: the first answer is a question with a one-time number valid for 20 s, the second sends it back |
@@ -135,6 +136,14 @@ other case the PIN is asked on the PC, which also stays possible while the phone
 
 Not promised: a parent's unlocked phone in the child's hand answers, and so does its key, if somebody gets it in one of the ways named under "What cannot be promised". What comes of it is
 15 or 30 minutes or one game, until a parent looks. And as everywhere in the family part, a child who runs its own programs as the same user of the system is not held by it.
+
+## When the connection is gone
+
+The page tries again by itself as long as it can be seen: at once, then after 2, 4, 8 and from then on every 15 seconds, each try 10 seconds at most. It says what may be wrong in one line, after about
+half a minute that a new code may be needed (the PC got another address). When the phone wakes up or reports another network, the old question is dropped and a new greeting is sent, so a restart of Hex
+in between is not noticed. A note that is being written stays on the screen, in the memory of the page only. A hidden page asks nothing.
+
+The page speaks the language of Hex and remembers it for the moments without a connection; before the first pairing it is the language of the phone.
 
 ## Windows Firewall
 
