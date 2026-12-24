@@ -17,6 +17,9 @@ const GAMES_KEYS: [&str; 2] = [r"SOFTWARE\WOW6432Node\GOG.com\Games", r"SOFTWARE
 #[derive(Debug, Default, Clone)]
 pub struct GogSource;
 
+/// Galaxy's process on Windows.
+pub const GALAXY: &str = "GalaxyClient.exe";
+
 impl GogSource {
     pub fn new() -> Self {
         Self
@@ -31,11 +34,27 @@ impl GogSource {
         Self::galaxy_exe().is_some()
     }
 
+    /// Galaxy starts an installed game (Windows only: elsewhere its command line is not known).
+    pub fn galaxy_start(id: &str, dir: &Path) -> Option<LaunchCmd> {
+        let args = start_args(id, dir)?;
+        Self::galaxy_exe().map(|exe| LaunchCmd::exe(exe.to_string_lossy(), args))
+    }
+
+    /// The game's page in Galaxy.
+    pub fn page_cmd(id: &str) -> Option<LaunchCmd> {
+        Self::is_id(id).then(|| LaunchCmd::uri(format!("goggalaxy://openGameView/{id}")))
+    }
+
     /// The game's own uninstaller (Inno Setup, both Galaxy and the offline installers put it there), started the way Explorer does,
     /// so Windows asks for the rights it needs. It asks the user itself.
     pub fn uninstall_cmd(id: &str) -> Option<LaunchCmd> {
         let exe = uninstaller(&Self::read(id)?)?;
         Some(hex_platform::packages::shell_cmd(exe.to_string_lossy()))
+    }
+
+    /// A product id as GOG gives them out; nothing else reaches a command line or a link.
+    fn is_id(id: &str) -> bool {
+        (1..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
     }
 
     fn galaxy_exe() -> Option<PathBuf> {
@@ -47,6 +66,19 @@ impl GogSource {
         let default = crate::util::program_files_x86().map(|p| p.join("GOG Galaxy").join("GalaxyClient.exe"));
         from_reg.into_iter().chain(from_handler).chain(default).find(|p| p.is_file())
     }
+}
+
+/// Galaxy's install dialog for one product, as Playnite's GOG plugin and Galaxy's own desktop icons call it (the icons with `runGame`).
+/// GOG documents neither.
+fn install_args(id: &str) -> Vec<String> {
+    vec![format!("/gameId={id}"), "/command=installGame".into()]
+}
+
+/// Like a desktop icon Galaxy makes. `/launchViaAutostart`: a Galaxy that has to start stays in the tray.
+fn start_args(id: &str, dir: &Path) -> Option<Vec<String>> {
+    let dir = dir.to_str()?.trim_end_matches(['\\', '/']);
+    (GogSource::is_id(id) && !dir.is_empty() && !dir.contains(['"', '\n']))
+        .then(|| vec!["/launchViaAutostart".into(), format!("/gameId={id}"), "/command=runGame".into(), format!("/path={dir}")])
 }
 
 /// Product id -> (seconds played, last played).
@@ -242,9 +274,19 @@ impl LibrarySource for GogSource {
         }
         Self::read(game.native_id()).and_then(|e| launch_from_entry(&e)).ok_or_else(|| SourceError::Unsupported(format!("no launch info for {}", game.id)))
     }
-    fn install_cmd(&self, _game: &Game) -> Result<LaunchCmd, SourceError> {
-        // GOG Galaxy has no documented install URI; open the client so the user can install there.
-        self.open_launcher_cmd()
+    /// Windows: Galaxy's install dialog. macOS: the game's page in Galaxy, whose command line is not known there. Heroic has no link for it.
+    fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        let id = game.native_id();
+        if !Self::is_id(id) {
+            return Err(SourceError::Unsupported(format!("bad GOG id: {id}")));
+        }
+        if let Some(exe) = Self::galaxy_exe() {
+            return Ok(LaunchCmd::exe(exe.to_string_lossy(), install_args(id)));
+        }
+        match crate::util::client_app(hex_platform::StoreId::Gog) {
+            Some(_) => Self::page_cmd(id).ok_or(SourceError::NotInstalled),
+            None => Err(SourceError::Unsupported("no GOG Galaxy".into())),
+        }
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
         if let Some(app) = crate::util::client_app(hex_platform::StoreId::Gog) {
@@ -271,6 +313,21 @@ mod tests {
             depends_on: None,
             uninstall: None,
         }
+    }
+
+    #[test]
+    fn only_a_product_id_reaches_galaxy() {
+        assert!(GogSource::is_id("1207658924"));
+        for bad in ["", "12a", "1 /command=shutdown", "-1", "123456789012345678901"] {
+            assert!(!GogSource::is_id(bad) && GogSource::page_cmd(bad).is_none(), "{bad}");
+        }
+        assert_eq!(install_args("1207658924"), ["/gameId=1207658924", "/command=installGame"]);
+        let dir = Path::new(r"D:\GOG Games\Witcher 3\");
+        let want = ["/launchViaAutostart", "/gameId=1207658924", "/command=runGame", r"/path=D:\GOG Games\Witcher 3"];
+        assert_eq!(start_args("1207658924", dir).unwrap(), want);
+        assert!(start_args("12 /command=shutdown", dir).is_none() && start_args("12", Path::new("")).is_none());
+        let game = Game::merge(ScannedGame::new(Source::Gog, "1/../x", "G", false), &hex_core::UserState::default());
+        assert!(GogSource::new().install_cmd(&game).is_err());
     }
 
     /// HAND-WRITTEN values of an offline install, no Galaxy (`uninstallCommand` is not confirmed on a real PC; without it `unins000.exe` is used):

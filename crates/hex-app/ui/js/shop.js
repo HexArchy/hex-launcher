@@ -1,7 +1,7 @@
 // Store state glue: StoreHome loading, store page, wishlist, external links, backdrop.
 // Backend calls may fail: the UI keeps what it had, never an error screen.
 import { api, onBackendEvent, onShopChanged, onShopBadge, onShopTargetHit } from './ipc.js';
-import { state, set } from './state.js';
+import { state, set, isChild } from './state.js';
 import { onNetworkBack } from './offline.js';
 import { toast } from './parts/toast.js';
 import { play, install } from './actions.js';
@@ -67,6 +67,20 @@ export function markSeen() {
   api.shopMarkSeen().catch(() => {});
 }
 
+// games bought on a store's site
+// asked fresh: state.accounts is only filled once Settings were opened
+const accountOf = async (source) => (isChild() ? null : ((await api.getAccounts()) || []).find((a) => a.source === source));
+const boughtFns = new Set();
+/** `fn` runs when an account has new games after a visit to its store. */
+export const onBought = (fn) => { boughtFns.add(fn); };
+let bought = null;   // nothing of it before the first visit to a store
+const watchBought = async () => bought || (bought = (await import('./shopback.js')).watchStores({
+  ready: async (s) => { const a = state.offline ? null : await accountOf(s); return !!a && a.state === 'signedIn' && (!a.error || a.error === 'network') ? { had: a.ownedCount } : null; },
+  seen: () => !document.hidden,
+  sync: async (s, { had }) => { const a = await api.syncAccount(s); return !!a && !a.error && a.ownedCount !== had; },   // the card itself comes as an event
+  found: () => { loadStore(); boughtFns.forEach((fn) => fn()); },
+}));
+
 export function bindShopEvents() {
   onShopChanged(() => loadStore());
   onShopTargetHit((hits) => {
@@ -78,6 +92,7 @@ export function bindShopEvents() {
   let lastFocus = 0;
   const back = () => {
     const now = Date.now();
+    if (bought && !document.hidden) bought.back();
     if (document.hidden || now - lastFocus < 20000) return;
     lastFocus = now;
     if (state.screen === 'store' || state.screen === 'storepage') { api.shopRefresh(false).catch(() => {}); loadStore(); }
@@ -99,7 +114,7 @@ export function openStorePage(key, title = null, item = null, at = null) {
 
 export async function openExternal(url) {
   if (!url) return;
-  try { await api.shopOpenExternal(url); } catch (e) { console.error(e); toast(t('store.openFail')); }
+  try { await api.shopOpenExternal(url); (await watchBought()).opened(url); } catch (e) { console.error(e); toast(t('store.openFail')); }
 }
 
 /** Add to or remove from the wishlist. Returns the new on/off state. */

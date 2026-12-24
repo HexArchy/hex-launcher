@@ -62,6 +62,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("get_library", Arg::Free),
     ("refresh", Arg::Free),
     ("play", Arg::Game),
+    ("play_direct", Arg::Game),
     ("third_party_groups", Arg::Free),
     ("third_party_play", Arg::Group),
     // without the licence of an itch.io game it cannot start
@@ -376,6 +377,7 @@ mod tests {
         "mods_names",
         "game_verify",
         "game_uninstall",
+        "steam_properties",
         "storage_overview",
         "storage_measure",
         "storage_cancel",

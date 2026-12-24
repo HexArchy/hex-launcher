@@ -194,9 +194,22 @@ pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
             }
             let st = a.state::<AppState>();
             let game = st.store.lock().ok()?.game(&q.id)?;
-            st.sources.iter().find(|s| s.id() == source)?.install_cmd(&game).ok()
+            let cmd = st.sources.iter().find(|s| s.id() == source)?.install_cmd(&game).ok()?;
+            // it goes out right after this
+            if let Some(g) = crate::gogstart::Install::new(&a, &game, &cmd) {
+                g.follow(&a);
+            }
+            Some(cmd)
         }),
-        open: Box::new(move |_| b.state::<AppState>().sources.iter().find(|s| s.id() == source)?.open_launcher_cmd().ok()),
+        open: Box::new(move |q| {
+            // asked for from a download: straight to the list of downloads, where a client has a link for it
+            if source == Source::Xbox && q.action == DownloadAction::OpenClient {
+                if let Some(c) = hex_sources::xbox::downloads_cmd() {
+                    return Some(c);
+                }
+            }
+            b.state::<AppState>().sources.iter().find(|s| s.id() == source)?.open_launcher_cmd().ok()
+        }),
     }
 }
 
