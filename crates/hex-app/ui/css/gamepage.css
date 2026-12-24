@@ -1,7 +1,9 @@
-/* Game page: slides up from the bottom, small tile + title on top. Same left margin as Home. */
+/* Game page: slides up from the bottom. Same left margin as Home. The name stands once: in the middle, on the second screen as a small tile and title on top. */
 .page { transform: translateY(calc(120 * var(--u))); }
 .page.active { transform: translateY(0); }
 .ptop { position: absolute; left: calc(230 * var(--u)); top: calc(var(--head-mid) - 57 * var(--u)); right: calc(230 * var(--u)); height: calc(114 * var(--u)); display: flex; align-items: center; gap: calc(40 * var(--u)); }
+.page .ptop { opacity: 0; transition: opacity 360ms ease; }   /* a screen reader still finds the h1 */
+.page.det .ptop { opacity: 1; }
 .ptile { width: calc(114 * var(--u)); height: calc(114 * var(--u)); border-radius: var(--r-plate); overflow: hidden; background: #1a1f28; flex: none; position: relative;
   box-shadow: 0 calc(6 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, .4); }
 .ptile .pface { position: absolute; inset: 0; display: block; }
@@ -11,10 +13,13 @@
 .ptile .ph:not(.has-glyph)::before { content: attr(data-i); font-size: var(--fs-head); }
 .ptile .ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; overflow-wrap: anywhere; padding: calc(2 * var(--u)); text-align: center; font-size: var(--fs-note); font-weight: 600; line-height: 1.1; overflow: hidden; }
 .ptitle { font-size: var(--fs-head); font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
-.page .gart { bottom: calc(740 * var(--u)); }
+.page .gart { bottom: calc(740 * var(--u)); width: calc(1900 * var(--u)); }   /* nothing stands beside it: a long name has room */
+.page .gart .gtitle { max-width: calc(1840 * var(--u)); }
 .page .gactions { bottom: calc(566 * var(--u)); }
-.psec { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); bottom: calc(120 * var(--u)); }
-.psec h2 { font-size: var(--fs-row); font-weight: 400; margin-bottom: calc(26 * var(--u)); text-shadow: var(--shadow-text); }
+/* the facts start at one height for every game; under them two lines at most */
+.psec { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(100% - 500 * var(--u)); }
+.psec > .over { display: none; }
+.psec .pwarn b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .psec .cols { display: flex; gap: calc(90 * var(--u)); align-items: flex-start; }
 .psec .k { min-width: 0; }
 .psec .k span { display: block; font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); line-height: 1.3; text-shadow: var(--shadow-text); }
@@ -64,7 +69,7 @@
 .ph3 { font-size: var(--fs-row); font-weight: 600; margin-bottom: calc(26 * var(--u)); text-shadow: var(--shadow-text); }
 .pshort { font-size: var(--fs-row); font-weight: 400; line-height: 1.38; max-width: calc(1500 * var(--u)); text-shadow: var(--shadow-text); }
 .pfull { margin-top: calc(24 * var(--u)); max-width: calc(1500 * var(--u)); display: flex; flex-direction: column; gap: calc(16 * var(--u)); }
-.pfull p { font-size: var(--fs-text); font-weight: 300; line-height: 1.42; color: var(--text-soft); text-shadow: var(--shadow-text); }
+.pfull p { font-size: var(--fs-text); font-weight: 400; line-height: 1.42; color: var(--text-soft); text-shadow: var(--shadow-text); }
 .pcard.pfit { display: flex; align-items: center; justify-content: space-between; gap: calc(30 * var(--u)); width: 100%; max-width: calc(1500 * var(--u)); min-height: calc(110 * var(--u)); padding: calc(20 * var(--u)) calc(36 * var(--u)); background: rgba(255, 255, 255, .11); font-size: var(--fs-ctl); }
 .pfit b { font-weight: 400; line-height: 1.32; }
 .psect.fit .fitcols { max-width: calc(1500 * var(--u)); margin-top: calc(18 * var(--u)); }
@@ -92,7 +97,7 @@
 .pplay .ico { width: calc(50 * var(--u)); height: calc(50 * var(--u)); margin-left: calc(6 * var(--u)); }
 .pcap { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(96 * var(--u)) calc(26 * var(--u)) calc(20 * var(--u)); border-radius: 0 0 calc(26 * var(--u)) calc(26 * var(--u));
   background: linear-gradient(0deg, rgba(0, 0, 0, .88) 0%, rgba(0, 0, 0, .7) 40%, rgba(0, 0, 0, .3) 72%, rgba(0, 0, 0, 0) 100%); text-shadow: 0 1px 3px rgba(0, 0, 0, .7); font-size: var(--fs-note); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rsum { display: flex; align-items: baseline; gap: calc(40 * var(--u)); margin-bottom: calc(14 * var(--u)); font-size: var(--fs-text); color: var(--text-dim); text-shadow: var(--shadow-text); }
+.rsum { display: flex; align-items: baseline; gap: calc(40 * var(--u)); margin-bottom: calc(14 * var(--u)); font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
 .rsum b { font-size: var(--fs-row); font-weight: 600; color: #fff; }
 .rcard { width: calc(720 * var(--u)); padding: calc(30 * var(--u)) calc(34 * var(--u)); background: rgba(255, 255, 255, .11); display: flex; flex-direction: column; gap: calc(16 * var(--u)); align-self: flex-start; }
 .rhead { font-weight: 400; display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: var(--fs-note); color: var(--text-dim); }

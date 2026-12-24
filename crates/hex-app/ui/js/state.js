@@ -64,7 +64,7 @@ export const state = {
   homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
   pageInfo: false,     // the game page opens straight on its second screen (Down on Home); Up from its top goes back where it came from
   running: {},         // id -> launching | running
-  startedAt: {},       // tile id -> unix seconds: a game Hex started is running (actions.js), so Home sorts it as played before its session is saved
+  startedAt: {},       // tile id -> unix seconds: a game Hex started ran (actions.js), so Home sorts it as played before its session is saved, and also when none is (closed at once)
   pressed: null,       // tile id whose Play was pressed and is not answered yet (actions.js)
   gameWindows: {},     // id -> true: a running game with a window Hex can go back to (gamereturn.js)
   stage: null,         // launch screen (parts/stage.js): null | 'cover' (the game is starting) | 'play' (the game is in front) | 'return' (coming back)
@@ -347,9 +347,11 @@ export function homeGames() {
   const pins = pinnedGames(), pinned = new Set(pins.map((g) => g.id));
   const list = liveGames(), inst = list.filter((g) => g.installed);
   const since = Date.now() / 1000 - FRESH_DAYS * 86400;
-  const at = (g) => g.lastPlayed || (g.addedAt > since ? g.addedAt : 0);
+  // a game that was started moves to the front then, behind its launch screen, and not when the user is back
+  const played = (g) => Math.max(g.lastPlayed || 0, state.startedAt[g.id] || 0);
+  const at = (g) => played(g) || (g.addedAt > since ? g.addedAt : 0);
   const rest = (inst.length ? inst : list).filter((g) => !pinned.has(g.id)).sort((a, b) => at(b) - at(a) || b.playtimeSecs - a.playtimeSecs || cmpName(a, b));
-  const last = rest.findIndex((g) => g.lastPlayed);
+  const last = rest.findIndex(played);
   if (last > 0) rest.unshift(...rest.splice(last, 1));
   return [...pins, ...rest.slice(0, Math.max(0, HOME_TILES - pins.length))];
 }

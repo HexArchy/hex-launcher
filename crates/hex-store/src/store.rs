@@ -960,6 +960,11 @@ impl Store {
         self.shown_ids().filter_map(|id| self.sized(id)).collect()
     }
 
+    /// How many installed copies the launchers that are on have, without building the tiles.
+    pub fn installed_count(&self) -> u32 {
+        self.shown_ids().filter(|id| self.strongest(id).is_some_and(|g| g.installed)).count() as u32
+    }
+
     /// `(games, installed)` per launcher, hidden games excluded, INCLUDING switched-off launchers (for the setup wizard).
     pub fn source_counts(&self) -> BTreeMap<Source, (u32, u32)> {
         let mut m: BTreeMap<Source, (u32, u32)> = BTreeMap::new();

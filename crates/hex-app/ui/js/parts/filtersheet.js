@@ -16,11 +16,12 @@ let el = null, open = false, openedAt = 0;
 // A sheet sliding in under a resting mouse pointer must not move the focus.
 const hoverOk = () => state.input === 'mouse' && performance.now() - openedAt > 600;
 let draft = null, meta = null, onApply = null, start = null;
+let always = false;          // the main button applies an unchanged query too
 let view = 'main';           // main | tags | all (every tag, filtered by typing)
 let rows = [], f = 0;        // main view rows, focused row
 let tagCells = [], tf = 0, tcol = 0;   // tag picker cells, focused cell, remembered column
 let custom = null;           // another screen's sheet: { title, rows(draft, helpers), defaults(), hint, hintText(draft)?, show | showText(draft): the main button }
-const COLS = 3;
+const COLS = 2;
 
 export const isSheetOpen = () => open;
 export const isSheetTags = () => open && view !== 'main';
@@ -80,7 +81,7 @@ function drawMain() {
     let node;
     if (r.kind === 'buttons') {
       const reset = h('button', { class: 'fs-btn', type: 'button', tabindex: '-1', onclick: () => { r.sel = 1; f = i; doReset(); } }, t('sheet.reset'));
-      const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true) }, (custom && custom.show) || t('sheet.show'));
+      const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true, true) }, (custom && custom.show) || t('sheet.show'));
       node = h('div', { class: 'fs-row buttons' }, show, reset);   // the main one first, as in every dialog
       r.btns = [show, reset];
     } else {
@@ -129,7 +130,7 @@ function activate() {
   else if (r.kind === 'toggle') { r.flip(); refresh(); }
   else if (r.kind === 'tags') drawTags();
   else if (r.kind === 'text') r.edit(refresh);
-  else if (r.kind === 'buttons') { if (r.sel) doReset(); else close(true); }
+  else if (r.kind === 'buttons') { if (r.sel) doReset(); else close(true, true); }
 }
 
 function doReset() {
@@ -142,7 +143,7 @@ function doReset() {
 // Tag picker: genres and popular tags; "All tags" opens a third view with a text filter.
 const POPULAR = [3859, 4182, 1685, 3843, 7368, 1775, 4166, 1742, 3964, 3871, 4191, 4026, 3942, 1684, 4747, 4136, 597, 3959, 1663, 1697, 3839, 4726, 4085, 1654,
   6426, 3834, 4115, 1628, 29482, 1677, 1687, 1702, 3810, 1659, 1643];   // Steam tag ids, most used first
-const POPULAR_N = 24;
+const POPULAR_N = 12;
 const MAX_TAGS = 5;   // same cap as the backend (hex-shop MAX_TAGS)
 
 /** By localized name; in Russian the names with no Cyrillic go last. */
@@ -175,7 +176,7 @@ function chip(tg) {
   return cell;
 }
 
-/** Row and column of every cell: chips fill a 3-column grid, other cells sit alone. */
+/** Row and column of every cell: chips fill a grid of COLS columns, other cells sit alone. */
 function place() {
   let r = -1, k = 0;
   for (const c of tagCells) {
@@ -183,7 +184,8 @@ function place() {
   }
 }
 
-function drawTags() {
+/** `from`: back from the list of all tags, onto the row that opened it. */
+function drawTags(from = false) {
   view = 'tags';
   closeOsk();
   const chips = pickList().map(chip);
@@ -194,7 +196,7 @@ function drawTags() {
   el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.tags')), h('p', { class: 'fs-hint top' }, t('sheet.tagsHint')), empty, grid, tagList().length ? more : null, done));
   tagCells = [...chips, ...(tagList().length ? [{ b: more, id: null, kind: 'all' }] : []), { b: done, id: null, kind: 'done' }];
   place();
-  tf = Math.max(0, tagCells.findIndex((c) => c.kind === 'tag' && draft.tags.includes(c.id)));
+  tf = Math.max(0, tagCells.findIndex((c) => (from ? c.kind === 'all' : c.kind === 'tag' && draft.tags.includes(c.id))));
   tcol = tagCells[tf].col;
   paintTags();
 }
@@ -205,7 +207,7 @@ function drawAllTags(press = false) {
   const find = h('input', { class: 'fs-find', type: 'text', placeholder: t('sheet.tagFind'), 'aria-label': t('sheet.tagFind'), autocomplete: 'off', spellcheck: 'false', maxlength: '40' });
   const grid = h('div', { class: 'fs-tags' });
   const none = h('p', { class: 'fs-hint', hidden: true }, t('sheet.tagNone'));
-  const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => drawTags() }, t('sheet.back'));
+  const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => drawTags(true) }, t('sheet.back'));
   const inputCell = { b: find, id: null, kind: 'input' }, doneCell = { b: done, id: null, kind: 'done' };
   const all = sortTags(tagList());
   const fill = () => {
@@ -224,7 +226,7 @@ function drawAllTags(press = false) {
   find.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); leave(); }
-    else if (e.key === 'Escape') { e.preventDefault(); if (find.value) { find.value = ''; fill(); } else drawTags(); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (find.value) { find.value = ''; fill(); } else drawTags(true); }
   });
   el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.allTagsTitle')), find, grid, none, done));
   tagCells = [inputCell, doneCell];
@@ -237,7 +239,7 @@ function drawAllTags(press = false) {
 function toggleTag() {
   const c = tagCells[tf];
   if (!c) return;
-  if (c.kind === 'done') { if (view === 'all') drawTags(); else drawMain(); return; }
+  if (c.kind === 'done') { if (view === 'all') drawTags(true); else drawMain(); return; }
   if (c.kind === 'all') { drawAllTags(true); return; }
   if (c.kind === 'input') { if (state.input === 'pad') openOsk(c.b, { press: true, ondone: () => { c.b.blur(); tf = Math.min(1, tagCells.length - 1); paintTags(); } }); else c.b.focus(); return; }
   if (!draft.tags.includes(c.id) && draft.tags.length >= MAX_TAGS) { toast(t('sheet.tagsMax')); return; }
@@ -270,15 +272,16 @@ function tagMove(cmd) {
     case 'first': tf = 0; break;
     case 'last': tf = n - 1; break;
     case 'accept': toggleTag(); return;
-    case 'back': case 'filters': if (view === 'all') drawTags(); else drawMain(); return;
+    case 'back': case 'filters': if (view === 'all') drawTags(true); else drawMain(); return;
     default: return;
   }
   paintTags();
 }
 
-/** `query` is copied; `onapply(query)` runs on close when something changed. */
+/** `query` is copied; `onapply(query)` runs on close when something changed, with `always` on the main button in any case.
+ *  `rows` marks another screen's sheet (see `custom`). */
 export function openFilters(query, metaData, apply, spec = null) {
-  custom = spec;
+  custom = spec && spec.rows ? spec : null; always = !!(spec && spec.always);
   draft = JSON.parse(JSON.stringify(query));
   start = JSON.parse(JSON.stringify(query));
   meta = metaData; onApply = apply; f = 0;
@@ -304,12 +307,12 @@ export function refreshSheet(spec) { if (open && spec && custom === spec && view
 
 export function closeFilters() { close(false); }
 
-function close(applyIt) {
+function close(applyIt, asked = false) {
   if (!open) return;
   closeOsk();
   open = false;
   el.classList.remove('shown');
-  const changed = !same(draft, start);
+  const changed = !same(draft, start) || (asked && always);
   const cb = onApply, q = draft;
   setTimeout(() => { if (!open) el.hidden = true; }, 220);
   if (applyIt !== false && changed && cb) cb(q);

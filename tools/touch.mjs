@@ -105,7 +105,9 @@ try {
   ok('Game page: a swipe up shows the details', await info(), await place());
   await shot('page-details');
   await swipe(4, 400, 420, 410);
-  ok('Game page: a swipe from the left edge leads back', await place() === 'library', await place());
+  ok('Game page: a swipe from the left edge leads from the details to Play', await place() === 'page' && !(await info()), await place());
+  await swipe(4, 400, 420, 410);
+  ok('Game page: another one leads back', await place() === 'library', await place());
 
   // Rows and overlays
   await open('settings/stores');
@@ -115,7 +117,7 @@ try {
   await swipe(4, 400, 420, 410);
   await swipe(4, 400, 420, 410);
   ok('Settings: swipe back leaves', await place() === 'home', await place());
-  await open('store/deals', 1800);
+  await open('store/catalog', 1800);
   await swipe(640, 650, 640, 150);
   ok('Store: a flick scrolls', await b.js(`Math.max(...[...document.querySelectorAll('#store *')].map((e) => e.scrollTop))`) > 100);
   await open('storepage/steam:1145350', 1800);
