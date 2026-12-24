@@ -6,6 +6,7 @@
 import { api, isTauri } from './ipc.js';
 import { state, set, gameById, composeGames, registerHomeRows, isAddonRow } from './state.js';
 import { storeTitle } from './edits.js';
+import { loadAddonTheme } from './addontheme.js';
 import { lang, t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
@@ -20,7 +21,6 @@ const CALL_TIMEOUT = 5000;
 const BOOT_TIMEOUT = 6000;
 const PING_TIMEOUT = 4000;
 const MAX_MSG = 100000;
-const THEME_VARS = ['--bg-base', '--bg-layer', '--bg-plain', '--bg-settings', '--accent', '--accent-ink', '--tint'];
 
 /** A manifest string: plain, or { ru, en }. */
 export const loc = (x) => (typeof x === 'string' ? x : x ? x[lang()] || x.en || Object.values(x)[0] || '' : '');
@@ -684,18 +684,6 @@ export function addonWallpapers() {
 
 export const applyAddonWallpaper = (addon, id) => api.addonsWallpaperApply(addon, id);
 
-// ---------------------------------------------------------------- themes
-
-export function applyAddonTheme(theme) {
-  const st = document.documentElement.style;
-  for (const v of THEME_VARS) st.removeProperty(v);
-  if (theme && theme.vars) for (const [k, v] of Object.entries(theme.vars)) if (THEME_VARS.includes(k)) st.setProperty(k, v);
-}
-
-export async function loadAddonTheme() {
-  try { applyAddonTheme(await api.addonsActiveTheme()); } catch (e) { console.error(e); }
-}
-
 // ---------------------------------------------------------------- user actions (settings)
 
 export async function installFrom(path, older, other) { return installed(await api.addonsInstall(path, older, other)); }
@@ -735,9 +723,5 @@ export async function setSetting(id, key, value) {
   await loadAddons(id);
 }
 
-/** Boot: the list, then (after the first screen is up) the sandboxes and their content. */
-export function bootAddons() {
-  loadAddonTheme();
-  const go = async () => { await bootDev(); loadAddons(); bindAddonEvents(); bootUpdates(); };
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 250);   // WebKit has no idle callback
-}
+/** After the first screen is up (main.js): the list, then the sandboxes and their content. */
+export async function bootAddons() { await bootDev(); loadAddons(); bindAddonEvents(); bootUpdates(); }

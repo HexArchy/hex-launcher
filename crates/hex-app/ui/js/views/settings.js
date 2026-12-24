@@ -38,7 +38,8 @@ import { streamUsed } from '../stream.js';
 import { createSigninPage } from '../parts/signinrows.js';
 import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
-import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
+import { applyAddonTheme } from '../addontheme.js';
+import { loadAddons, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
 
 const AI = 'realesrgan';
