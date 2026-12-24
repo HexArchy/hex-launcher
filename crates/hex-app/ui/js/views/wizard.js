@@ -1,6 +1,6 @@
 // Setup wizard. One decision per screen; every step can be skipped. Three ways through the same steps:
 // first start = only what the first game needs (language, launchers, preparing); "more" = the rest, offered later by one row of the menu
-// (parts/places.js); again from Settings = all of them. An empty Home opens only the search for games ("find").
+// (parts/places.js); again from Settings = all of them.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
@@ -10,6 +10,7 @@ import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts, usesStore } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
+import { setupRow } from '../getlauncher.js';
 import { say } from '../parts/a11y.js';
 import { facetMark } from '../parts/mark.js';
 import { createBring } from '../parts/wizbring.js';
@@ -47,9 +48,9 @@ export function mountWizard(root) {
   let lastSig = '';
 
   let fromSettings = false;
-  let mode = 'all';                              // first | more | find | all, see the top of the file
+  let mode = 'all';                              // first | more | all, see the top of the file
   const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
-  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, 'launchers', 'prepare'] : mode === 'find' ? ['launchers', 'prepare'] : mode === 'more' ? optional() : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
+  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, 'launchers', 'prepare'] : mode === 'more' ? optional() : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
   const idx = () => order.indexOf(step);
   const go = (to, animate = true) => { step = to; render(animate); if (to === 'prepare') startPrepare(); };
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
@@ -114,6 +115,8 @@ export function mountWizard(root) {
       const scanning = detBusy && !found.length;
       // games of a launcher: every copy the scan found (the library folds a game found in two launchers into one tile)
       const count = (l) => Math.max(l.gameCount || 0, launcherGameCount(l.source, l.gameCount));
+      const none = !scanning && !found.length;
+      const setup = none && setupRow();   // the launcher that is being installed from here
       const empty = !detBusy && foundL.some((l) => !l.error && count(l) === 0);
       const cols = foundL.length > 8 ? 3 : 2;   // more rows would push the buttons below the screen
       const rows = foundL.map((l, i) => {
@@ -123,15 +126,19 @@ export function mountWizard(root) {
           onToggle: (v) => { if (v) draft.disabled.delete(s); else draft.disabled.add(s); } });
       });
       return {
-        title: t('wz.l.title'), text: t(!scanning && !found.length ? 'wz.l.none' : mode === 'first' || mode === 'find' ? 'wz.l.short' : 'wz.l.text'),
+        title: t('wz.l.title'), text: t(none ? 'wz.l.none' : mode === 'first' ? 'wz.l.short' : 'wz.l.text'),
+        focus: none && !state.games.length ? 'nl-install' : null,
         body: [
           scanning ? note(t('wz.l.scanning')) : null,
+          none ? h('div', { class: 'wz-foot' }, btn(t('nl.install'), { primary: !state.games.length, on: () => noLauncher('installLauncher'), k: 'nl-install', r: 'nl' }), btn(t('cg.add'), { on: () => noLauncher('addGame'), k: 'nl-add', r: 'nl' })) : null,
+          setup ? h('p', { class: 'wz-note', role: 'status', 'data-setup': '' }, `${setup.title}: ${setup.own.text}`) : null,
+          none && state.games.length ? note(t('nl.have', { n: gamesCountText(state.games.length) }), 'quiet') : null,
           rows.length ? h('div', { class: 'wz-rows' + (rows.length > 3 ? ' two' : '') + (cols === 3 ? ' three' : '') + (foundL.length > 9 ? ' dense' : '') }, rows) : null,
           mode !== 'first' && !scanning && missing.length && found.length ? note(t('wz.l.missing', { list: missing.join(', ') }), 'quiet') : null,
           // no games found in a launcher that should have some: the report says where they were looked for
           empty ? h('div', { class: 'wz-keyhow' }, btn(t('wz.l.report'), { on: copyDetectionReport, k: 'report', r: 'report', cls: 'quiet' })) : null,
         ],
-        foot: [backBtn(), !found.length && !scanning ? btn(t('wz.l.rescan'), { primary: true, on: detect, k: 'rescan' }) : null, nextBtn(!!found.length || scanning)],
+        foot: [backBtn(), none ? btn(t('wz.l.rescan'), { on: detect, k: 'rescan', cls: 'quiet' }) : null, nextBtn(!none || state.games.length > 0)],
       };
     },
 
@@ -301,17 +308,28 @@ export function mountWizard(root) {
       ls.length ? line(t('wz.s.games'), h('span', { class: 'wz-chips' },
         ls.slice(0, 6).map((l) => h('span', { class: 'wz-chip' }, launcherMark(l.source), h('span', null, `${sourceName(l.source)} · ${l.gameCount}`))),
         ls.length > 6 ? h('span', { class: 'wz-chip more' }, `+${ls.length - 6}`) : null)) : null,
-      mode === 'first' || mode === 'find' ? null : line(t('wz.s.accounts'), h('span', { class: 'v' }, accs.length ? accs.join(', ') : t('wz.s.noAccounts'))));
+      mode === 'first' ? null : line(t('wz.s.accounts'), h('span', { class: 'v' }, accs.length ? accs.join(', ') : t('wz.s.noAccounts'))));
   }
 
+  const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
+
   // ---- actions
+  const isHere = (l) => l.source !== 'custom' && (l.installed || l.gameCount > 0);
+  /** The library knows a launcher this step does not: it was installed just now, here or by hand. Looked for once per change. */
+  let hereSig = '';
+  function lookAgain() {
+    const now = state.launchers.filter(isHere).map((l) => l.source).join();
+    if (step !== 'launchers' || !det || detBusy || det.some(isHere) || !now || now === hereSig) return;
+    hereSig = now;
+    detect();
+  }
   async function detect() {
     if (detBusy) return;
     detBusy = true; render(false);
     try { det = await api.detectLaunchers(); }
     catch (e) { console.error(e); det = det || []; }
     detBusy = false;
-    if (step === 'launchers' && state.overlay === 'wizard') render(!det.some((l) => l.installed || l.gameCount > 0));   // nothing found: the focus goes to "Look again"
+    if (step === 'launchers' && state.overlay === 'wizard') render(!det.some(isHere));   // nothing found: the focus goes to "Install a launcher"
   }
 
   async function doImport() {
@@ -324,7 +342,7 @@ export function mountWizard(root) {
 
   async function commit() {
     const c = comp();
-    const patchObj = mode === 'find' ? { disabledSources: [...draft.disabled] } : {   // the search asks for nothing else, so it changes nothing else
+    const patchObj = {
       setupDone: true, downloadArt: draft.downloadArt, autostart: draft.autostart,
       disabledSources: [...draft.disabled], aiUpscale: !!(draft.ai && c && c.state === 'ready'),
     };
@@ -379,6 +397,7 @@ export function mountWizard(root) {
     ].filter(Boolean);
     body.replaceChildren(...kids);
     collect(keyBefore, animate);
+    if (c.focus && (animate || !nav.flat().some((e) => e.dataset.k === keyBefore))) toKey(c.focus);
     if (animate) enter(kids);
     lastSig = sig();
     if (told !== null && told !== c.title) say([c.title, c.text].filter(Boolean).join('. '));
@@ -412,7 +431,7 @@ export function mountWizard(root) {
   /** What changes the structure of the current step; progress ticks only patch bars in place. */
   function sig() {
     const c = comp(), p = state.prepare;
-    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) + state.accLost : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) + state.steamKeySet : ''].join('|');
+    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' || step === 'launchers' ? state.libVer : 0, step === 'launchers' && state.launcherSetup ? state.launcherSetup.phase + state.launcherSetup.issue : '', pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) + state.accLost : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) + state.steamKeySet : ''].join('|');
   }
   function patch() {
     if (sig() !== lastSig) { render(false); return; }
@@ -421,6 +440,8 @@ export function mountWizard(root) {
     if (barEl && c) barEl.style.transform = `scaleX(${c.progress})`;
     const pct = body.querySelector('[data-pct="ai"]');
     if (pct && c) pct.textContent = t('wz.q.busy', { p: Math.round(c.progress * 100) });
+    const su = body.querySelector('[data-setup]'), row = su && setupRow();
+    if (row) su.textContent = `${row.title}: ${row.own.text}`;
     const p = state.prepare;
     if (step === 'prepare' && p && p.total > 0) {
       const which = p.phase === 'art' ? 'art' : p.phase === 'scanning' ? 'scan' : null;
@@ -438,8 +459,8 @@ export function mountWizard(root) {
     bootLang = lang(); told = null;
     draft.language = null; draft.disabled = new Set(s.disabledSources || []); draft.downloadArt = s.downloadArt !== false;
     draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.winPicked = false; draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
-    pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false;
-    mode = state.wizardMore ? 'more' : state.wizardFrom === 'home' && isOnboarded() ? 'find' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
+    pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false; hereSig = '';
+    mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
     fromSettings = state.wizardFrom === 'settings'; state.wizardFrom = null;
     playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0;
     fd.init = false; fd.seen = false; fd.off = new Set();
@@ -464,7 +485,7 @@ export function mountWizard(root) {
       root.hidden = !on;
       if (on) open(); else root.classList.remove('shown', 'at-once');
     } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('accLost') || keys.has('launcherSetup') || keys.has('friendsCfg'))) {
-      patch();
+      patch(); lookAgain();
     }
   });
 

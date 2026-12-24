@@ -1,0 +1,65 @@
+// The first start for people whose computers differ: no launcher at all, one, several. Every way must lead on. Run: npm test (node only).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const { setInterval: every } = globalThis; globalThis.setInterval = (...a) => every(...a).unref();
+const { app } = await import('./helpers/dom.mjs');
+const proto = Object.getPrototypeOf(app);
+proto.animate = () => ({ cancel() {}, finish() {} });
+proto.getAnimations = () => [];
+location.hash = '#wizard&only=none&few=0&noplaynite';
+const { api } = await import('../../crates/hex-app/ui/js/ipc.js');
+const { state, set } = await import('../../crates/hex-app/ui/js/state.js');
+const { launcherOffers } = await import('../../crates/hex-app/ui/js/parts/nolauncher.js');
+const { mountWizard } = await import('../../crates/hex-app/ui/js/views/wizard.js');
+
+const settings = await api.getSettings();
+Object.assign(state, { settings: { ...settings, setupDone: false }, ...(await api.getLibrary()), screen: 'home', dlStores: [] });
+const root = document.createElement('div');
+app.append(root);
+const wizard = mountWizard(root);
+const keys = () => root.querySelectorAll('.wz-f').map((e) => e.dataset.k);
+const here = () => { const e = root.querySelectorAll('.wz-f').find((x) => x.classList.contains('is-focus')); return e && e.dataset.k; };
+const until = async (what, ok) => { for (let i = 0; i < 300; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 10)); } assert.fail(what); };
+/** What the scan answers from now on. */
+let found = [];
+const launcher = (source, gameCount = 3, more = {}) => ({ source, name: source, installed: true, gameCount, installedCount: gameCount, enabled: true, error: null, ...more });
+api.detectLaunchers = async () => found.map((l) => ({ ...l }));
+async function start(list, over = {}) {
+  set({ overlay: null }); found = list;
+  set({ settings: { ...state.settings, setupDone: false }, launchers: [], games: [], input: 'kbd', fullscreen: false, wizardStart: null, wizardFrom: null, wizardMore: false, ...over });
+  set({ overlay: 'wizard' });
+  await new Promise((r) => setTimeout(r, 30));
+}
+
+test('no launcher at all: the setup offers to install one or to add a game, never only to look again', async () => {
+  await start([]);
+  wizard.command('accept');
+  assert.deepEqual(keys(), ['nl-install', 'nl-add', 'back', 'rescan', 'next']);
+  assert.equal(here(), 'nl-install');
+});
+
+test('after an install the search starts by itself, once for one change', async () => {
+  let scans = 0;
+  const scan = api.detectLaunchers;
+  api.detectLaunchers = (...a) => { scans++; return scan(...a); };
+  found = [launcher('steam', 0)];
+  set({ launchers: [launcher('steam', 0)], libVer: state.libVer + 1 });
+  await until('the new launcher is on the page', () => keys().includes('l-steam'));
+  assert.equal(here(), 'next');
+  found = [];
+  await start([]);
+  wizard.command('accept'); scans = 0;
+  for (let i = 0; i < 4; i++) { set({ launchers: [launcher('epic')], libVer: state.libVer + 1 }); await new Promise((r) => setTimeout(r, 20)); }
+  assert.equal(scans, 1);   // the scan does not find what the library has: no endless search
+  api.detectLaunchers = scan;
+});
+
+test('the offered launchers: only what is not here, Steam on top, the rare ones apart', async () => {
+  const { main, rest } = await launcherOffers();
+  assert.equal(main[0].source, 'steam');
+  assert.ok(main.length > 4 && rest.every((o) => !main.includes(o)));
+  const info = api.launcherSetupInfo;
+  api.launcherSetupInfo = async (s) => (s === 'steam' ? { app: 'Steam', here: true, bytes: 1 } : s === 'itch' ? { app: 'itch', here: false, bytes: null } : null);
+  assert.deepEqual(await launcherOffers(), { main: [], rest: [{ source: 'itch', app: 'itch' }] });
+  api.launcherSetupInfo = info;
+});
