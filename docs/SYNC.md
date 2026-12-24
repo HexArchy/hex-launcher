@@ -13,7 +13,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | Picture links, own names and pictures of games | travels | yes | pictures as files in `Hex Launcher/Pictures` |
 | Which copies are one game, split or joined, and which copy starts | travels | yes | |
 | Home: `homeRows`, `homePins` | travels | yes | a pinned game this PC does not know is not shown, and stays pinned |
-| Look: `theme`, `accent`, `reduceMotion`, `idleScreen`, `idleShots`, `sort` | travels | yes | |
+| Look: `theme`, `accent`, `reduceMotion`, `idleScreen`, `idleShots`, `idleFavs`, `sort` | travels | yes | |
 | Controller: `vibration`, `padConfirm`, `padDeadZone`, `padMouse`, `padMouseHint`, `lightBar` | travels | yes | |
 | `rescanOnStart`, `downloadArt`, `artByTitle` | travels | yes | a PC that joins with pictures from the net switched off keeps that, and the others follow |
 | Wishlist, target prices, "not interested", store settings | travels | yes | the region only once it was changed by hand; price history stays |

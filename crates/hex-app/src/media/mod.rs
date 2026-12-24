@@ -2,7 +2,7 @@
 //!
 //! The index is both the list the gallery shows and the allow-list of the image protocol. A file is served, copied, or
 //! revealed only when it is in the index and its real path is still inside the folder it was found in. The page can never name a
-//! folder, no file is ever changed, one is deleted only when the user says so (into the system's recycle bin), and nothing is uploaded.
+//! folder, no file is ever changed (a trimmed clip is a new one, [`trim`]), one is deleted only when the user says so (into the system's recycle bin), and nothing is uploaded.
 //! Whose pictures may be seen is decided in [`sight`].
 //!
 //! Data: `<profile>/media-index.json` (cache), `<profile>/media-thumbs` (small copies, at most `THUMBS_MAX`) and
@@ -15,6 +15,7 @@ mod scan;
 mod send;
 mod serve;
 mod sight;
+mod trim;
 
 use crate::state::AppState;
 use hex_platform::files::plain;
@@ -32,6 +33,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 pub use send::*;
 pub use serve::serve;
+pub use trim::*;
 
 /// The small copies of the gallery count as pictures of the cache (Settings).
 pub fn thumbs_size(root: &Path) -> u64 {
@@ -327,8 +329,8 @@ pub struct MediaList {
     truncated: bool,
     can_copy: bool,
     can_trash: bool,
-    /// HDR screenshots without an ordinary twin can be shown.
-    can_hdr: bool,
+    /// The kinds of HDR screenshots this system can read (`jxr`, `heic`), for those without an ordinary twin.
+    hdr: &'static [&'static str],
 }
 
 /// `game`: only the pictures of this one, which is also the only place where those of a hidden game are.
@@ -376,7 +378,7 @@ pub fn media_list(app: AppHandle, rescan: bool, game: Option<String>) -> CmdResu
         truncated: l.ix.truncated,
         can_copy: crate::dialogs::can_copy(),
         can_trash: p.trash().support().is_usable() && !crate::family::is_child(),
-        can_hdr: p.hdr_pictures().support().is_usable(),
+        hdr: p.hdr_pictures().kinds(),
     })
 }
 
@@ -439,7 +441,7 @@ pub fn media_delete(app: AppHandle, path: String) -> CmdResult<()> {
     bin.put(&plain(&real)).map_err(err)?;
     copies.iter().for_each(|p| drop(std::fs::remove_file(p)));
     // the HDR half of the same screenshot goes with it
-    for ext in ["jxr", "wdp"] {
+    for ext in scan::HDR {
         let twin = real.with_extension(ext);
         if twin != real && twin.symlink_metadata().is_ok_and(|m| m.is_file()) {
             let _ = bin.put(&plain(&twin));

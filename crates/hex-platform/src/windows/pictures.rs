@@ -182,6 +182,9 @@ impl HdrPictures for Wic {
     fn support(&self) -> Support {
         Support::Full
     }
+    fn kinds(&self) -> &'static [&'static str] {
+        &["jxr", "wdp"]
+    }
     fn read(&self, file: &Path, width: u32) -> Result<Picture> {
         read(&wide(file), width)
     }
