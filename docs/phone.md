@@ -19,13 +19,13 @@ key press of the system. It never opens, reads or ends a process.
 | # | Threat | Answer |
 |---|---|---|
 | 1 | Somebody else in the same Wi-Fi finds the port | The port answers with a page without any data. Everything else needs a paired device: a random 256-bit key per phone, proven with every message. |
-| 2 | They guess the pairing code | A code exists only while Settings > Phone shows it: 3 minutes, one phone, 5 wrong tries, then it is dead and the user has to ask for a new one. 8 characters, 40 random bits. |
+| 2 | They guess the pairing code | A code exists only while Settings > Connections and add-ons > Phone shows it: 3 minutes, one phone, 5 wrong tries, then it is dead and the user has to ask for a new one. 8 characters, 40 random bits. |
 | 3 | They listen to the Wi-Fi | Everything after loading the page is encrypted. The keys come from an X25519 exchange that also needs the code (HPKE in PSK mode, RFC 9180), so a recording does not help even when the short code is learned later. |
 | 4 | Replay of recorded traffic | Every message carries a number and is accepted once. Session keys also depend on 16 random bytes of the PC, so an old greeting gives a session nobody has the keys of. |
 | 5 | A website open in the phone's or the PC's browser sends requests to Hex | `Host` must be the exact address and port the connection came in on, `Origin` must be the same, the body type is one a foreign page may not send without asking, and there is no CORS answer. Without the key nothing would come of it anyway. No cookies exist, so there is nothing a browser would add by itself. |
 | 6 | DNS rebinding (a foreign name that points at the PC) | The `Host` check: names are refused, only the literal address is served. |
 | 7 | The page is shown inside another page | `frame-ancestors 'none'`, `X-Frame-Options`, `Cross-Origin-Resource-Policy`. |
-| 8 | A stolen or lent phone | "Remove" in Settings > Phone ends its session at once and forgets its key. A phone not seen for 90 days is forgotten by itself. What a phone can do is bounded by the list of commands below. |
+| 8 | A stolen or lent phone | "Remove" in Settings > Connections and add-ons > Phone ends its session at once and forgets its key. A phone not seen for 90 days is forgotten by itself. What a phone can do is bounded by the list of commands below. |
 | 9 | A public network (hotel, cafe) | Hex does not listen on a network Windows calls public. It listens only on private IPv4 addresses (RFC 1918) of Ethernet and Wi-Fi adapters, never on all addresses, and drops callers from outside the adapter's own subnet. Addresses are looked at again every few seconds. |
 | 10 | Many or slow connections | 32 connections in total, 10 per caller, 8 KB of headers, 16 KB of body, 5 seconds for a whole request, 60 commands a second per phone. The rest of Hex never waits for this server. |
 | 11 | A hostile *paired* phone or a stolen key | The list of commands is fixed and checked in Rust: no command for files, programs, settings, accounts; hidden games are never listed, shown, named or started. |
@@ -54,7 +54,7 @@ connections with several addresses. The remote then does not answer; the rest of
 
 ## Pairing
 
-1. Settings > Phone shows a QR code: `http://<address>:<port>/#k=<code>`. The part after `#` is never sent by a browser. The page takes it out of the
+1. Settings > Connections and add-ons > Phone shows a QR code: `http://<address>:<port>/#k=<code>`. The part after `#` is never sent by a browser. The page takes it out of the
    address line and the history entry at once; the code is dead after its use anyway. Without a camera the address and the code are typed.
 2. The page asks for the PC's public key (`GET /key`; new with every start of the server) and sends one HPKE message in PSK mode
    (X25519, HKDF-SHA256, ChaCha20-Poly1305). The pre-shared key is derived from the code. Inside: a name for the list ("iPhone").

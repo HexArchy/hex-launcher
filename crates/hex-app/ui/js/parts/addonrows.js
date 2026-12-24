@@ -182,7 +182,6 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push(...providerRows());
       rows.push({ key: 'install', kind: 'action', label: t('addon.install'), desc: t('addon.installHint'), run: install });
-      rows.push({ key: 'folder', kind: 'action', label: t('addon.folder'), desc: t('addon.folderHint'), run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push(devEntry());
       return rows;
     },

@@ -76,7 +76,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
 }
 
 /** Rows of Settings and "Manage game" that need the installed launcher. A section title left without rows goes with them. */
-const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-friends-list', 'nav-extras', 'nav-addons', 'nav-trophies', 'nav-profiles', 'nav-data', 'nav-setup', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'toast', 'verify', 'app', 'exe']);
+const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-friends-list', 'nav-extras', 'nav-addons', 'nav-trophies', 'nav-profiles', 'nav-data', 'nav-setup', 'nav-links', 'start', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'toast', 'verify', 'app', 'exe']);
 const GONE_CUSTOM = new Set(['cfile', 'set', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
 export function visibleRows(rows) {
   const custom = rows.some((r) => r.key === 'cfile' || r.key === 'set');
