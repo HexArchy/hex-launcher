@@ -66,7 +66,8 @@ export function mountBackground(root) {
     if (k === key || k === missed) return;
     key = k; missed = null;
     const my = ++gen;
-    const layer = h('div', { class: 'bg-layer' + (latest ? '' : ' first') });
+    const calm = state.screen === 'library';   // little of the picture is seen there: a short fade, nothing slides
+    const layer = h('div', { class: 'bg-layer' + (!latest ? ' first' : calm ? ' calm' : '') });
     const finish = (tint, light) => {
       if (my !== gen) return;
       layer.style.setProperty('--tint', tint);
@@ -81,7 +82,7 @@ export function mountBackground(root) {
       latest = layer;
       paintTint(tint);
       void layer.offsetWidth;   // commit opacity 0 so the fade-in runs
-      if (!slow) for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way
+      if (!slow && !calm) for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way
       layer.classList.add('in');
       setTimeout(() => { for (const c of [...root.children]) if (c !== latest && c !== wall) c.remove(); layer.classList.add('rest'); }, slow ? DISSOLVE_MS + 150 : 760);   // only the newest layer survives
     };
@@ -142,19 +143,22 @@ export function mountBackground(root) {
     return true;
   }
 
+  /** The picture is covered: by an overlay, or by the ground of the Library. */
+  const unseen = () => !!state.overlay || state.screen === 'library';
   const rotationAllowed = () => !document.hidden && !document.documentElement.classList.contains('reduce-motion') && !document.documentElement.classList.contains('idling')
-    && !Object.keys(state.running || {}).length && state.screen !== 'store' && state.screen !== 'storepage' && !(state.settings.wallpaper && state.screen !== 'page');
+    && !Object.keys(state.running || {}).length && !unseen() && state.screen !== 'store' && state.screen !== 'storepage' && !(state.settings.wallpaper && state.screen !== 'page');
   function stopRotation() { clearTimeout(rot.timer); rot = { id: null, list: null, i: 0, timer: 0, src: null }; }
   /** The pictures to rotate through: the game's other good key art (local), then full-size Steam screenshots (cached store page). */
   async function rotationList(game) {
     if (isEdited(game, 'hero')) return [];   // the user chose this picture: it stays
     const local = rotationArt(game).map((p) => imgUrl(p, devW()));
     let shots = [];
+    if (state.settings.downloadArt === false || navigator.connection?.saveData) return local.map((u) => [u]);
     try {
       const d = await api.getGameDetails(game.id, steamLang());
       // Steam's path_full is a 1920x1080 copy (`ss_<hash>.1920x1080.jpg`); the upload without the size suffix is usually 4K.
       // On a big or dense screen the original goes first and the 1080p copy is its fallback (some games only have that).
-      const big = devW() > 2100;
+      const big = Math.max(devW() / 1920, (innerHeight * devicePixelRatio) / 1080) > 1.5;   // up to there the 1080p copy looks the same and takes a quarter of the memory
       shots = (d && d.screenshots || []).map((s) => s.full).filter(Boolean).slice(0, 6)
         .map((u) => { const orig = u.replace(/\.\d{3,4}x\d{3,4}\.jpg/i, '.jpg'); return big && orig !== u ? [orig, u] : [u]; });
     } catch { /* offline or no Steam app: local art only */ }
@@ -208,9 +212,10 @@ export function mountBackground(root) {
   // the picture leads: one move or a new screen asks for it at once; a held arrow asks for none until it rests.
   // In the Library, whose ground lets a twelfth of the picture through, every move waits: the change would cost each frame of a move two full windows
   let moved = 0;
-  const rest = debounce(sync, 170);
-  const update = (now) => { const t = performance.now(), quick = now || (t - moved > 300 && state.screen !== 'library'); moved = t; if (quick) sync(); rest(); };
+  const rest = debounce(sync, 170), restLib = debounce(() => { if (state.screen === 'library') sync(); }, 400);
+  const update = (now) => { const t = performance.now(), quick = now || (t - moved > 300 && state.screen !== 'library'); moved = t; if (quick) sync(); if (state.screen === 'library') restLib(); else rest(); };
   subscribe((keys) => {
+    if (keys.has('overlay') || keys.has('screen')) root.classList.toggle('unseen', unseen());
     if (keys.has('settings')) { syncWall(); update(); paintTint(); }
     if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update(keys.has('screen'));
   });
