@@ -208,6 +208,7 @@ mod tests {
         "shop_sales",
         "shop_refresh",
         "shop_hardware",
+        "shop_wont_run",
         // people
         "get_friends",
         "friends_get",

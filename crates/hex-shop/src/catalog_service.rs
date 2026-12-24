@@ -232,11 +232,12 @@ impl ShopService {
         }
     }
 
-    /// Valve's Steam Deck rating of a Steam game: 0 unknown, 1 unsupported, 2 playable, 3 verified. Cached with the facts of the store page.
-    pub fn deck_rating(&self, appid: u32) -> u8 {
-        self.with_ctx(true, |ctx| {
+    /// Valve's Steam Deck rating of a Steam game: 0 unknown, 1 unsupported, 2 playable, 3 verified. Cached with the facts of the store page;
+    /// without `network` only what is there already.
+    pub fn deck_rating(&self, appid: u32, network: bool) -> u8 {
+        self.with_ctx(network, |ctx| {
             let region = ctx.settings.region.clone();
-            catalog::game_info(ctx, appid, &region, "en", true).value.map_or(0, |g| g.deck)
+            catalog::game_info(ctx, appid, &region, "en", network).value.map_or(0, |g| g.deck)
         })
     }
 

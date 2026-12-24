@@ -17,7 +17,8 @@ pub struct Rank {
     pub hi: u16,
 }
 
-/// No upper end: "a Core i5", without a year to tell which ones existed.
+/// No upper end: "a Core i5", without a year to tell which ones existed. On the side of this computer: newer than the tables, so it
+/// is at least `lo` and never too weak.
 pub const OPEN: u16 = u16::MAX;
 
 /// Below this distance two parts of different makers are "about the same", and that is not a no.
@@ -37,7 +38,7 @@ pub fn meets(own: Rank, need: &[Rank]) -> Option<bool> {
         return Some(true);
     }
     let close = if same().next().is_some() && need.iter().all(|n| n.maker == own.maker) { CLOSE_SAME } else { CLOSE };
-    (own.hi + close < weakest).then_some(false)
+    (own.hi.saturating_add(close) < weakest).then_some(false)
 }
 
 #[cfg(test)]
