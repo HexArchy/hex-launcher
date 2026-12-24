@@ -1914,6 +1914,18 @@ impl Store {
         Ok(())
     }
 
+    /// Runs `old_files`, which puts older files in the place of these (a restore failed half way), and reads them. A library that was made
+    /// before and still waits for the disk is from the state given up: it is not written any more, neither over the old file nor before it is read.
+    pub fn put_back<T>(&mut self, old_files: impl FnOnce() -> T) -> (T, Result<(), StoreError>) {
+        let out = self.out.clone();
+        let r = {
+            let _turn = out.turn.lock().unwrap_or_else(PoisonError::into_inner);
+            out.saved.store(out.made.load(Ordering::SeqCst), Ordering::SeqCst);
+            old_files()
+        };
+        (r, self.reload())
+    }
+
     /// Reads both files again (a restore that failed half way has put the old ones back).
     pub fn reload(&mut self) -> Result<(), StoreError> {
         let out = self.out.clone();
@@ -3134,6 +3146,18 @@ mod tests {
         store.lock().unwrap().reload().unwrap();
         old.unwrap().write().unwrap();
         assert_eq!((on_disk(), store.lock().unwrap().is_dirty()), (5, false));
+
+        // nor is one written between the old files and the look at them
+        let (_, old) = store.lock().unwrap().save_later(|s| s.apply_scan(scan(8)));
+        let mut writer = None;
+        let (_, read) = store.lock().unwrap().put_back(|| {
+            std::fs::write(Paths::new(&d).library(), &before).unwrap();
+            writer = Some(std::thread::spawn(move || old.unwrap().write()));
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        });
+        read.unwrap();
+        writer.unwrap().join().unwrap().unwrap();
+        assert_eq!((on_disk(), store.lock().unwrap().copy_ids().len()), (5, 5));
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -15,6 +15,7 @@ const ui = '../../crates/hex-app/ui/js/';
 const { state, set } = await import(ui + 'state.js');
 const { setLang } = await import(ui + 'i18n.js');
 const { play, pressOf, isStarting, stopWaiting, launchHelp, launchPhase, quitGame, isQuitting, bindBackendEvents } = await import(ui + 'actions.js');
+const { isPromptOpen } = await import(ui + 'parts/prompt.js');
 const { createGameBlock, playLabel } = await import(ui + 'parts/gameblock.js');
 const { gameMenuItems, isMenuOpen, closeMenu } = await import(ui + 'parts/menu.js');
 setLang('en');
@@ -64,13 +65,6 @@ test('two presses 200 ms apart are one start, lit at once and in words after a m
 });
 
 test('every gate that says no lets the button go', async () => {
-  const { savesGate } = await import(ui + 'savesgate.js');
-  wait.saves_ready = 60;
-  const busy = savesGate(two);   // the gate looks at another game: it refuses
-  await launch().run();
-  assert.equal(state.pressed, null);
-  await busy;
-  wait.saves_ready = 0;
   answer.itch_licence = () => { throw new Error('no'); };
   const l = launch(itch.id);
   await l.run();
@@ -99,6 +93,36 @@ test('a start given up before it began does not begin, and a press on another ga
   await b.run();
   await p;
   assert.deepEqual([a.n, b.n, state.pressed], [0, 1, null]);
+});
+
+test('another game pressed while the saves of the first are looked at: that one starts, and the first asks nothing any more', async () => {
+  answer.saves_ready = ({ id }) => (id === one.id ? { state: 'ask', token: 't', cards: [{ here: true, bytes: 1, at: 1 }, { bytes: 1, at: 2 }] } : go());
+  wait.saves_ready = 60;
+  const a = launch(), b = launch(two.id), p = a.run();
+  await sleep(20);
+  await b.run();
+  await p;
+  assert.deepEqual([a.n, b.n, state.pressed, isPromptOpen()], [0, 1, null, false]);
+});
+
+test('given up and pressed again while the saves are looked at: one look, one start', async () => {
+  wait.saves_ready = 80;
+  const l = launch(), p = l.run();
+  await sleep(20);
+  stopWaiting(one.id);
+  await l.run();
+  await p;
+  assert.deepEqual([l.n, calls('saves_ready').length], [1, 1]);
+});
+
+test('the licence of a start that was given up is not asked for', async () => {
+  answer.itch_licence = () => 'text';
+  wait.itch_licence = 40;
+  const l = launch(itch.id), p = l.run();
+  await sleep(10);
+  stopWaiting(itch.id);
+  await Promise.race([p, sleep(300)]);
+  assert.deepEqual([l.n, isPromptOpen()], [0, false]);
 });
 
 test('after a game: the old run is ended for the copy that was started, then comes the start', async () => {

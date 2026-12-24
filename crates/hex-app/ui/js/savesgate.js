@@ -12,17 +12,23 @@ const POLL = 5000;
 const PENDING = ['notYet', 'unread', 'busy'];
 const FOREIGN = ['place', 'program', 'names', 'toobig'];
 const CODES = ['link', 'locked', 'full', 'changed', 'damaged', 'unfinished'];
-let asking = false;
+const looks = new Map();   // game id -> the look that is on its way: a second press waits for the same one
+let leave = null;          // closes the card that is open
 
-/** True: go on with the start. */
-export async function savesGate(g) {
-  if (asking) return false;
-  asking = true;
+function look(id) {
+  if (!looks.has(id)) looks.set(id, api.savesReady(id).finally(() => looks.delete(id)));
+  return looks.get(id);
+}
+
+/** True: go on with the start. `still()`: it has not been given up. The newest start is the one that counts: the card of an older one goes. */
+export async function savesGate(g, still = () => true) {
+  if (leave) leave();
   const slow = setTimeout(() => toast(t('svt.look')), 1200);
   try {
-    let r = await api.savesReady(g.id);
+    let r = await look(g.id);
     for (;;) {
       clearTimeout(slow);
+      if (!still()) return false;   // no question about a start nobody waits for
       if (r.state === 'go') {
         if (r.label) toast(t('svt.took', { pc: r.label }), 4000);
         else if (r.why) toast(t(r.why === 'password' ? 'svt.e.password' : 'svt.away'), 5000);
@@ -30,19 +36,20 @@ export async function savesGate(g) {
       }
       const a = await (r.state === 'ask' ? choose(g, r) : wait(g, r));
       if (typeof a === 'boolean') return a;
-      r = a || await api.savesReady(g.id);
+      r = a || await look(g.id);
     }
   } catch (e) {
     console.error(e);   // nothing was replaced: the game starts with what is here
     return true;
-  } finally { clearTimeout(slow); asking = false; }
+  } finally { clearTimeout(slow); }
 }
 
 function card(opts, run) {
   return new Promise((res) => {
     let c = null, over = false;
-    const end = (v) => { if (over) return; over = true; c.close(); res(v); };
+    const end = (v) => { if (over) return; over = true; leave = null; c.close(); res(v); };
     c = holdCard({ ...opts, back: () => end(false), buttons: opts.buttons.map(([label, v]) => [label, () => end(v)]) });
+    leave = () => end(false);
     if (run) run(end, () => over);
   });
 }
