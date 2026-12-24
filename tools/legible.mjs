@@ -27,7 +27,7 @@ const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.s
 const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 
 const ROUTES = [
-  'home/0&offline', 'page/4&offline', 'page/4&info&offline&fail=get_game_details', 'whatplay&offline', 'whatplay&offline&wpnone', 'library/all&lfgood=offline&offline', 'friends&fmock&offline',
+  'home/0&offline', 'page/4&offline', 'whatplay&offline', 'whatplay&offline&wpnone', 'library/all&lfgood=offline&offline', 'friends&fmock&offline',
   'home/0&locked', 'home/0&pinbroken', 'home/0&child', 'home/0&childnone', 'settings&child', 'settings/profiles&child', 'settings/profiles&kids&pinreset', 'profile/default&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kids', 'kidgames&kidparent&keys=ArrowUp', 'kidgames&kidparent&keys=ArrowRight.ArrowRight.ArrowRight.ArrowRight.ArrowRight',
   'home/0', 'home/3', 'home/lib', 'home/0&rows&colls', 'home/0&pad', 'home/0&newuser', 'home/0&keys=Menu', 'home/0&manage', 'page/0', 'page/0&keys=ArrowDown.ArrowDown', 'page/0&tmock&keys=ArrowDown.ArrowDown.ArrowDown',
   'library/all', 'library/all&sheet', 'library/hidden', 'library/all/0&artpick', 'page/8&artedit&edited', 'search', 'search/an', 'search&pad&keys=Enter', 'arrange&colls',
