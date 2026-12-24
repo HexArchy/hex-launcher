@@ -13,6 +13,8 @@ export async function send(cmd) {
   const r = await pc()(cmd);
   return typeof r.arrayBuffer === 'function' ? new Blob([await r.arrayBuffer()], { type: r.type }) : r;   // a picture made in the other window is no Blob of this one
 }
+/** The demo answers the open question itself. */
+export function endWait() {}
 export async function leave() { await pc()?.({ c: 'leave' }); }
 
 // a press on the phone must not take the focus from the big screen: only a field for typing needs it
