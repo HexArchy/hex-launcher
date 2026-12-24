@@ -10,10 +10,7 @@
 .stt-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: calc(48 * var(--u)); }
 .stt-col:first-child { flex: 1.05 1 0; }
 .stt-sec h2 { font-size: var(--fs-row); font-weight: 600; margin-bottom: calc(22 * var(--u)); }
-.stt-tiles { display: flex; gap: calc(24 * var(--u)); }
-.stt-tile { flex: 1 1 0; min-width: 0; padding: calc(26 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); background: rgba(255, 255, 255, .1); display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
 .stt-l { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
-.stt-big { font-size: var(--fs-head); font-weight: 600; line-height: 1.12; white-space: nowrap; }
 .stt-chart { padding: calc(26 * var(--u)) calc(30 * var(--u)) calc(18 * var(--u)); border-radius: var(--r-plate); background: rgba(255, 255, 255, .07); }
 .stt-svg { display: block; width: 100%; height: calc(300 * var(--u)); }
 .stt-svg rect.on { fill: rgba(255, 255, 255, .72); }
@@ -22,23 +19,20 @@
 .stt-axis { display: flex; justify-content: space-between; margin-top: calc(12 * var(--u)); font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); }
 .stt-games, .tro-recent, .gtro-list { margin: 0 calc(-30 * var(--u)); }
 .stt-games { display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
-.stt-game { position: relative; display: grid; grid-template-columns: 1fr auto; column-gap: calc(24 * var(--u)); align-items: baseline; width: 100%; padding: calc(14 * var(--u)) calc(30 * var(--u)) calc(22 * var(--u)); border-radius: var(--r-plate); text-align: left;
+.stt-game { position: relative; display: grid; grid-template-columns: auto 1fr auto; column-gap: calc(24 * var(--u)); align-items: center; width: 100%; min-height: calc(120 * var(--u)); padding: calc(12 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); text-align: left;
   transition: background-color 140ms ease; }
 .stt-game.on { background: rgba(255, 255, 255, .14); }
 /* the white ring for keyboard and gamepad, inside the edge (js/parts/rows.js rows look the same) */
 .stt-game::after { inset: 0; opacity: 0 !important; }
 html.kbd .stt-game.on::after { opacity: .9 !important; }
-.stt-gn { font-size: var(--fs-ctl); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stt-gn { font-size: var(--fs-row); font-weight: 500; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stt-gv { font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); white-space: nowrap; }
-.stt-bar { grid-column: 1 / -1; margin-top: calc(10 * var(--u)); height: calc(8 * var(--u)); border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .14); overflow: hidden; }
-.stt-bar i { display: block; height: 100%; background: #fff; border-radius: calc(4 * var(--u)); }
 .stt-none { font-size: var(--fs-text); font-weight: 400; color: var(--text-quiet); padding: calc(10 * var(--u)) calc(30 * var(--u)); }
 .pdim { font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); margin-top: calc(8 * var(--u)); text-shadow: var(--shadow-text); }
 .stt-body > .empty, .stt-idle > .empty, .hist > .empty { margin: calc(86 * var(--u)) calc(-12 * var(--u)) 0 0; }   /* as high as on a page without tabs, and in the middle of the window */
 .stt-retry { margin-top: calc(20 * var(--u)); }
 .stt-retry.on { background: #fff; color: #0a0a0a; transform: scale(1.03); }
 .stt-tab .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin-left: calc(12 * var(--u)); vertical-align: middle; }
-.stt-tiles .stt-l { white-space: nowrap; }
 .stt-tab.stt-pick { width: calc(84 * var(--u)); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .stt-tab.stt-pick .ico { margin: 0; width: calc(36 * var(--u)); height: calc(36 * var(--u)); }
 .stt-tab.stt-pick.next .ico { transform: scaleX(-1); }
@@ -76,7 +70,5 @@ html.hc .stt-day.on { outline: calc(4 * var(--u)) solid #fff; }
 .stt-lead.on { background: rgba(255, 255, 255, .14); }
 .stt-lead::after { inset: 0; opacity: 0 !important; }
 html.kbd .stt-lead.on::after { opacity: .9 !important; }
-/* the rows of the two statistics pages carry the game's picture (trophies and storage keep theirs) */
-#stats .stt-game { grid-template-columns: auto 1fr auto; align-items: center; min-height: calc(120 * var(--u)); padding: calc(12 * var(--u)) calc(30 * var(--u)); }
-#stats .stt-game .gicon, .hist-row .gicon { display: block; width: calc(92 * var(--u)); height: calc(92 * var(--u)); margin: 0; border-radius: calc(18 * var(--u)); }
-#stats .stt-gn { font-size: var(--fs-row); line-height: 1.3; }
+.stt-game .gicon, .hist-row .gicon { display: block; width: calc(92 * var(--u)); height: calc(92 * var(--u)); margin: 0; border-radius: calc(18 * var(--u)); }
+

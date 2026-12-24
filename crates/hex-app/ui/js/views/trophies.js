@@ -1,11 +1,14 @@
-// Trophies overview (overlay): totals per rarity tier, recent unlocks, games by completion. Reached from Settings and from the library tile of Home.
-// Enter opens a game's trophy list (gametro.js). Trophies are Steam achievements of the signed-in account (see js/trophies.js).
+// Trophies overview (overlay): the games by completion on the left, what was earned last on the right, one line with the totals under the title.
+// Reached from Settings and from the library tile of Home. Enter opens a game's trophy list (gametro.js); X reads the library again, for whoever
+// does not want to wait. Trophies are Steam achievements of the signed-in account (see js/trophies.js).
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, settingsFrom, subscribe } from '../state.js';
+import { state, set, settingsFrom, subscribe, gameById } from '../state.js';
 import { toast } from '../parts/toast.js';
-import { t, locale } from '../i18n.js';
-import { TIERS, tierName, tlang, cup, lineText, trophyIcon, rarityText } from '../trophies.js';
+import { t, numbered } from '../i18n.js';
+import { tlang, cup, lineText, trophyIcon, rarityText, dayOf } from '../trophies.js';
+import { gameIcon } from '../parts/art.js';
+import { twoStart, twoFit, twoStep } from '../parts/twocols.js';
 import { reveal } from '../nav.js';
 import { emptyState } from '../parts/empty.js';
 import { openGameTrophies } from './gametro.js';
@@ -13,24 +16,21 @@ import { openGameTrophies } from './gametro.js';
 let from = 'settings';   // where the screen was opened from: 'settings' | null (Home)
 export const openTrophies = (origin = null) => { from = origin; set({ overlay: 'trophies' }); };
 
-const when = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
-
 export function mountTrophies(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
-  const title = h('h1', { class: 'st-title' }, t('tro.title'));
-  const tools = h('div', { class: 'stt-tabs tro-tools' });
+  const title = h('h1', { class: 'st-title' }, t('tro.title')), sub = h('p', { class: 'st-sub' });
   const body = h('div', { class: 'stt-body' });
   const scroller = h('div', { class: 'stat-scroll' }, body);
-  root.append(back, title, tools, scroller);
+  root.append(back, title, sub, scroller);
 
   let data = null, loading = false, failed = false, timer = 0, ticket = 0;
-  let fi = 0;
-  let items = [];   // focusable rows: [{ el, run }]
+  let above = null, cols = [[], []];   // what takes the focus: { el, run } above the lists (or the button of an empty page), and the rows of each
+  let at = twoStart();
 
   async function load(mode) {
     const my = ++ticket;
     loading = !data; failed = false;
-    if (loading) render();
+    if (loading) { at = twoStart(); render(); }
     let d = null, err = false;
     try { d = await api.trophiesOverview(tlang(), mode); } catch (e) { console.error(e); err = true; }
     if (my !== ticket) return;   // a newer load started: its answer wins
@@ -43,65 +43,62 @@ export function mountTrophies(root) {
 
   function leave() { set(from ? { overlay: 'settings', settingsPage: 'trophies' } : { overlay: null }); }
 
-  const reg = (el, run) => {
-    const i = items.length;
-    el.addEventListener('pointerenter', () => { fi = i; paint(false); });
-    items.push({ el, run });
+  const now = () => (at.above ? above : cols[at.col][at.rows[at.col]]);
+  const count = () => ({ above: !!above, cols: cols.map((c) => c.length) });
+  /** A row of a list: 0 the games, 1 the last trophies. */
+  function reg(col, el, run) {
+    const row = cols[col].length, here = () => { at = { above: false, col, rows: at.rows.map((r, i) => (i === col ? row : r)) }; paint(false); };
+    el.addEventListener('pointerenter', here);
+    el.addEventListener('click', () => { here(); run(); });
+    cols[col].push({ el, run });
     return el;
-  };
-  const action = (label, run, cls = '') => reg(h('button', { class: 'cbtn ringable stt-retry ' + cls, type: 'button', onclick: run }, label), run);
-
+  }
+  function onTop(el, run) {
+    el.addEventListener('pointerenter', () => { at = { ...at, above: true }; paint(false); });
+    above = { el, run };
+    return el;
+  }
   function nothing(title, hint, label, run) {
     const e = emptyState({ title, hint, acts: [{ label, run }] });
-    reg(e.btns[0], run);
+    onTop(e.btns[0], run);
     return e.el;
   }
 
-  const tile = (tier, n) => h('div', { class: 'stt-tile tro-tile' }, h('span', { class: 'tro-th' }, cup(tier, 'big'), h('b', { class: 'stt-big' }, String(n))), h('span', { class: 'stt-l' }, tierName(tier)));
-  const plain = (big, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, String(big)));
-
   function recentRow(r) {
-    const open = () => openGameTrophies(r.gameId, { focus: r.name, from: 'trophies' });
-    const b = h('button', { class: 'tro-r ringable', type: 'button', onclick: () => { fi = items.findIndex((x) => x.el === b); open(); } },
-      trophyIcon({ ...r, unlocked: true, hidden: false }, 'sm'),
-      h('span', { class: 'tro-rb' }, h('b', null, r.name), h('span', null, r.game + '  ·  ' + when(r.at)), h('span', { class: 'trar' }, cup(r.tier), h('em', null, rarityText(r)))));
-    return reg(b, open);
+    return reg(1, h('button', { class: 'tro-r ringable', type: 'button' }, trophyIcon({ ...r, unlocked: true, hidden: false }, 'sm'),
+      h('span', { class: 'tro-rb' }, h('b', null, r.name), h('span', null, r.game + '  ·  ' + dayOf(r.at, 'short')), h('span', { class: 'trar' }, cup(r.tier), h('em', null, rarityText(r))))),
+    () => openGameTrophies(r.gameId, { focus: r.name, from: 'trophies' }));
   }
 
   function gameRow(g) {
-    const open = () => openGameTrophies(g.gameId, { from: 'trophies' });
-    const b = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { fi = items.findIndex((x) => x.el === b); open(); } },
-      h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv tro-gv' }, g.platinum ? cup('platinum') : null, lineText(g)),
-      h('span', { class: 'stt-bar' }, h('i', { style: `width:${Math.max(g.unlocked ? 3 : 0, g.percent)}%` })));
-    return reg(b, open);
+    return reg(0, h('button', { class: 'stt-game ringable', type: 'button' }, gameIcon(gameById(g.gameId)),
+      h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv tro-gv' }, g.platinum ? cup('platinum') : null, lineText(g))),
+    () => openGameTrophies(g.gameId, { from: 'trophies' }));
   }
 
-  function content(d) {
-    const left = h('div', { class: 'stt-col' },
-      h('section', { class: 'stt-sec' }, h('h2', null, t('tro.byTier')), h('div', { class: 'stt-tiles tro-tiles' }, TIERS.map((k) => tile(k, d.totals[k])))),
-      h('section', { class: 'stt-sec' }, h('h2', null, t('tro.recent')),
-        d.recent.length ? h('div', { class: 'tro-recent' }, d.recent.slice(0, 5).map(recentRow)) : h('p', { class: 'stt-none' }, t('tro.none'))));
-    const right = h('div', { class: 'stt-col' },
-      h('section', { class: 'stt-sec' }, h('h2', null, t('tro.total')), h('div', { class: 'stt-tiles' }, plain(d.earned, t('tro.earned')), plain(d.platinums, t('tro.platinums')))),
-      h('section', { class: 'stt-sec' }, h('h2', null, t('tro.byGame')),
-        d.games.length ? h('div', { class: 'stt-games' }, d.games.map(gameRow)) : h('p', { class: 'stt-none' }, t('tro.none'))));
-    return h('div', { class: 'stt-cols' }, left, right);
-  }
+  const part = (head, cls, rows) => h('section', { class: 'stt-col stt-sec' }, h('h2', null, t(head)), rows.length ? h('div', { class: cls }, rows) : h('p', { class: 'stt-none' }, t('tro.none')));
+  const content = (d) => h('div', { class: 'stt-cols' }, part('tro.byGame', 'stt-games', d.games.map(gameRow)), part('tro.recent', 'tro-recent', d.recent.slice(0, 5).map(recentRow)));
+
+  let asked = false;   // the accounts were opened from here: Back returns to the button
+  const toAccounts = () => { asked = true; settingsFrom('accounts'); };
+  /** Steam shows no lists without a sign-in any more: the way to it, above what Hex already knows. */
+  const gone = () => h('div', { class: 'tro-gone' }, h('p', null, t('tro.gone')), onTop(h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: toAccounts }, t('tro.openAccounts')), toAccounts));
+
+  /** "235 трофеев · 1 платина", and how far a scan is. */
+  const totals = (d) => [numbered('u.trophy', d.earned), d.platinums ? numbered('u.platinum', d.platinums) : '', d.scanning ? t('tro.scan', { d: d.scanDone, n: d.scanTotal }) : ''].filter(Boolean).join(' · ');
 
   function render(animate = false) {
     title.textContent = t('tro.title');
     const keep = scroller.scrollTop;
-    items = []; tools.replaceChildren(); body.replaceChildren();
+    above = null; cols = [[], []]; sub.textContent = ''; body.replaceChildren();
     if (loading && !data) body.append(emptyState({ title: t('store.loading'), wait: true }).el);
     else if (failed || !data) body.append(nothing(t('tro.loadFail'), '', t('cat.retry'), () => load('scan')));
-    else if (!data.available) body.append(nothing(t('tro.noAccount'), t('tro.noAccountHint'), t('tro.openAccounts'), () => settingsFrom('accounts')));
+    else if (!data.available) body.append(nothing(t('tro.noAccount'), t('tro.noAccountHint'), t('tro.openAccounts'), toAccounts));
     else if (!data.games.length && !data.scanning) body.append(state.offline ? nothing(t('ap.offline'), '', t('cat.retry'), () => load('rescan')) : nothing(t('tro.none'), t('tro.noneHint'), t('tro.rescan'), () => load('rescan')));
     else {
-      tools.append(action(t('tro.rescan'), () => load('rescan'), 'tro-refresh'));
-      if (data.scanning) tools.append(h('span', { class: 'tro-scan' }, t('tro.scan', { d: data.scanDone, n: data.scanTotal })));
-      body.append(...(data.publicGone ? [h('p', { class: 'stt-none tro-gone' }, t('tro.gone'))] : []), content(data));
+      sub.textContent = totals(data);
+      body.append(...(data.publicGone ? [gone()] : []), content(data));
     }
-    fi = Math.max(0, Math.min(fi, items.length - 1));
     paint(false);
     scroller.scrollTop = keep;   // a refresh while scanning keeps the reader where they are
     if (animate) enter([...body.querySelectorAll('.stt-col')], 0);
@@ -109,10 +106,11 @@ export function mountTrophies(root) {
 
   // `nav`: a key moved the focus, so bring it into view; a re-render or a hover must not move the page
   function paint(nav) {
-    items.forEach((x, i) => x.el.classList.toggle('on', i === fi));
-    const cur = items[fi];
+    if (above || cols[0].length || cols[1].length) at = twoFit(count(), at);   // still loading: the place is kept
+    const cur = now();
+    for (const x of [above, ...cols[0], ...cols[1]]) if (x) x.el.classList.toggle('on', x === cur);
     if (nav && cur) reveal(cur.el);
-    if (nav && fi === 0) scroller.scrollTop = 0;
+    if (nav && (at.above || !at.rows[at.col])) scroller.scrollTop = 0;
   }
 
   // the library scan and finished sessions move the numbers: ask the disk again (at most every 1.5 s)
@@ -123,8 +121,9 @@ export function mountTrophies(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'trophies';
       root.hidden = !on;
-      if (on && prev === 'gametro') load('view');   // back from a game's list: same place, fresh numbers
-      else if (on) { fi = 0; data = null; scroller.scrollTop = 0; load('scan'); }
+      if (on && (prev === 'gametro' || asked && data)) load(asked ? 'scan' : 'view');   // back from a game's list or the accounts: same place, fresh numbers
+      else if (on) { data = null; scroller.scrollTop = 0; load('scan'); }
+      if (state.overlay !== 'settings') asked = false;
       if (on) requestAnimationFrame(() => root.classList.add('shown'));
       else root.classList.remove('shown');
       prev = state.overlay;
@@ -134,13 +133,12 @@ export function mountTrophies(root) {
 
   return {
     command(cmd) {
-      const n = items.length;
       switch (cmd) {
-        case 'up': if (fi > 0) fi--; paint(true); return true;
-        case 'down': if (fi < n - 1) fi++; paint(true); return true;
-        case 'first': fi = 0; paint(true); return true;
-        case 'last': fi = Math.max(0, n - 1); paint(true); return true;
-        case 'accept': { const x = items[fi]; x && x.run(); return true; }
+        case 'up': case 'down': case 'left': case 'right': case 'pageLeft': case 'pageRight': case 'first': case 'last':
+          if (now()) { at = twoStep(count(), at, cmd); paint(true); }
+          return true;
+        case 'menu': if (cols[0].length) load('rescan'); return true;
+        case 'accept': { const x = now(); x && x.run(); return true; }
         case 'back': case 'settings': leave(); return true;
         default: return true;
       }

@@ -22,6 +22,9 @@ export const percentText = (p) => new Intl.NumberFormat(locale(), { maximumFract
 /** "3,2% игроков · Ультраредкий" */
 export const rarityText = (x) => (x.graded ? gradeName(x.tier) : x.rarity == null ? tierName(x.tier) : t('tro.rarity', { p: percentText(x.rarity) }) + ' · ' + tierName(x.tier));
 
+/** The day a trophy was earned: "23 декабря", with the year only when it is another one. `month`: 'long' | 'short'. */
+export const dayOf = (ts, month = 'long', now = new Date()) => { const d = new Date(ts * 1000); return d.toLocaleDateString(locale(), { day: 'numeric', month, ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }); };
+
 /** "23/50 · 46%" */
 export const lineText = (g) => t('tro.line', { u: g.unlocked, n: g.total, p: g.percent });
 

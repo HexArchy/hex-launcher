@@ -45,9 +45,9 @@
 /* overview screen */
 .tro-tools { align-items: center; }
 .tro-scan { font-size: var(--fs-text); color: var(--text-quiet); white-space: nowrap; }
-.stt-retry.tro-refresh { margin-top: 0; }
-.tro-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: calc(24 * var(--u)); }
-.tro-tile .tro-th { display: flex; align-items: center; gap: calc(16 * var(--u)); }
+#trophies .stat-scroll { top: calc(200 * var(--u)); }   /* no tabs: the lists begin where they do everywhere */
+#trophies .stt-col { gap: 0; }
+#trophies .stt-body > .empty { margin-top: calc(186 * var(--u)); }
 .tro-recent { display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
 .tro-r { position: relative; display: flex; align-items: center; gap: calc(26 * var(--u)); width: 100%; padding: calc(12 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); text-align: left; transition: background-color 140ms ease; }
 .tro-r::after { inset: 0; opacity: 0 !important; }
@@ -85,7 +85,9 @@ html.kbd .gtro-r.on::after { opacity: .9 !important; }
 .gtro-at { color: var(--text-quiet); }
 button.ptro { position: relative; color: inherit; cursor: pointer; text-align: left; border-radius: var(--r-pic); }
 .ptro-next { min-width: 0; font-weight: 400; max-width: calc(1100 * var(--u) + 48px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
-.stt-none.tro-gone { padding-left: 0; padding-right: 0; max-width: calc(1700 * var(--u)); margin-bottom: calc(30 * var(--u)); }
+.tro-gone { display: flex; flex-wrap: wrap; align-items: center; gap: calc(16 * var(--u)) calc(36 * var(--u)); margin-bottom: calc(44 * var(--u)); }
+.tro-gone p { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
+.tro-gone .stt-retry { margin-top: 0; }
 button.ptro.ringable::after { inset: calc(-10 * var(--u)) calc(-22 * var(--u)); border-radius: calc(30 * var(--u)); }
 button.ptro:hover b { text-decoration: underline; text-underline-offset: calc(6 * var(--u)); }
 /* friends in this game, under the trophy line of the game page */
