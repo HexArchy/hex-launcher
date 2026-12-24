@@ -53,7 +53,7 @@ From heading to heading every row has a picture in front, or none. A list of gam
 
 A message (`toast()`) stands in the strip of the hint bar, where no screen has a control, and the bar gives way meanwhile; the button in it shows the key that does the same.
 
-Dialogs have their buttons at the right, the main one first and Cancel last. A question in a menu has Cancel first; the focus is on the harmless answer.
+Dialogs have their buttons at the right, the main one first and Cancel last. A menu that asks before something is taken away or broken off has Cancel first, in focus; a menu of ways to go on has the best way first and Cancel last.
 
 Check: `node tools/align.mjs --quick` after a change of css, without `--quick` for every route at four sizes (`--shots=<dir>` keeps pictures). It fails on whatever is off this grid;
 what may differ is in `TOLERATED` with its reason. `tests/js/grid.test.mjs` (in `npm test`) looks for sizes, whites and corners of one's own in the css.
