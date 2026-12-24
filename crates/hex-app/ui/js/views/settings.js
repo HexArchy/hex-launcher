@@ -38,6 +38,7 @@ import { createSyncPage } from '../parts/syncrows.js';
 import { createStreamPages } from '../parts/streamrows.js';
 import { streamUsed } from '../stream.js';
 import { createSigninPage } from '../parts/signinrows.js';
+import { retroRow } from '../parts/retrorow.js';
 import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
 import { applyAddonTheme } from '../addontheme.js';
@@ -109,7 +110,7 @@ export function mountSettings(root) {
   let addonsFi = 0;
   const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', extras: 'links', addons: 'links', mcp: 'links', phone: 'links', stream: 'links' }, parentFi = {};   // pages below another page, and the row Back returns to
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
-  const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below);
+  const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below), retro = retroRow(rl, below.rerender);
   const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
   const phone = createPhonePage({ rl, isPage: (p) => page === p, rerender: () => { if (page === 'phone') render(); } });
   let wantKey = null;   // the row a link points at; its page may still be loading
@@ -154,7 +155,7 @@ export function mountSettings(root) {
     launchers: async () => { await Promise.all([loadEmulators().then(() => render()), part('tp', loadThirdParty)]); },
     notifications: () => loadNotes(),
     friends: async () => { loadSteamKey(); await loadFriendsCfg(); },
-    accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); await loadAccounts(); },
+    accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); if (!isChild()) retro.load(); await loadAccounts(); },
     extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); return false; } render(); },
     addons: () => loadAddons(),
     pictures: async () => {
@@ -282,11 +283,11 @@ export function mountSettings(root) {
       return rows;
     },
 
-    accounts: () => signins.withRow(accountRows(accOpen, {
+    accounts: () => signins.withRow([...accountRows(accOpen, {
       toggle: (p) => { accOpen = accOpen === p ? null : p; render(); rl.focusKey('plat-' + p); },
       anchor: (k) => rl.el(k),
       account: (p, acc) => { accFi = rl.fi; accDetail = { p, id: acc.id }; page = 'account'; rl.fi = 0; render(true); },
-    })),
+    }), ...retro.rows()]),
 
     account: () => {
       const acc = accDetail && platformAccounts(accDetail.p).find((a) => a.id === accDetail.id);
@@ -460,6 +461,7 @@ export function mountSettings(root) {
         sync.dataRow(),
         ...(data.saves && !parts.has('saves') ? [{ key: 'saves', kind: 'toggle', label: t('set.d.saves'), desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
         ...partRow('data', 'saves', t('set.d.saves')),
+        { key: 'outside', kind: 'toggle', label: t('set.d.outside'), desc: t('set.d.outsideHint'), on: state.settings.noticeOutside, run: () => patchSettings({ noticeOutside: !state.settings.noticeOutside }) },
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
         { key: 'nav-setup', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
         { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(rl.el('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },

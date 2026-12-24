@@ -227,7 +227,7 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || 'auto', downloadArt: true, artByTitle: true, autostart: false, readAloud: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash),
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true,
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
 {
@@ -340,7 +340,7 @@ const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, library: () => everything(), onFamily: (f) => { family = f; }, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...extra,
-  ...makePlayCommands({ games, find, NOW }),
+  ...makePlayCommands({ games, find, NOW, emit, library: () => library() }),
   ...year.commands,
   get_stats: async (a) => { const s = await extra.get_stats(a); return { ...s, ...year.told(s.monthly.month) }; },
   ...makeAddonCommands(),
@@ -411,6 +411,8 @@ const commands = {
     return 1;
   },
   game_process_count: async ({ id }) => (runs.has(id) ? 1 : 0),
+  // design-time: &outside = the second game was started elsewhere before the page was there
+  games_running: async () => (/[&#]outside/.test(location.hash) ? [{ id: library().games.filter((g) => g.installed)[1].id, state: 'running', outside: true }] : []),
   open_external: async () => {},
   get_store_size: async ({ id }) => { const g = find(id); return g && !g.installed && g.source !== 'custom' ? Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3) : null; },
   get_game_details: async ({ id }) => { await sleep(500); return mockDetails(find(id) || storeGame(id)); },

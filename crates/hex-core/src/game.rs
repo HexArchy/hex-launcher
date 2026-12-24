@@ -1,5 +1,6 @@
 use crate::{HeroArt, Source};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 /// Play statuses a user can set (wire values).
@@ -9,6 +10,8 @@ pub const STATUSES: [&str; 4] = ["playing", "done", "planned", "dropped"];
 pub const RATING_MAX: u8 = 5;
 /// Longest private note, in characters.
 pub const NOTE_MAX: usize = 1000;
+/// Marked trophies of one game.
+pub const TROPHY_PINS_MAX: usize = 5;
 /// Games the "Play next" list takes. Two PCs that sync may bring more together; nothing is dropped then.
 pub const PLAY_NEXT_MAX: usize = 10;
 /// Places in that list stay within what a JavaScript number holds.
@@ -22,6 +25,23 @@ fn lenient_rating<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, 
 fn lenient_note<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     Ok(v.as_str().filter(|s| !s.trim().is_empty()).map(str::to_string))
+}
+
+/// Trophies the user marked: at most [`TROPHY_PINS_MAX`] ids, whatever a file or another PC says.
+fn lenient_pins<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    let mut out: Vec<String> = Vec::new();
+    for id in v.as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter(|x| trophy_id_ok(x)) {
+        if out.len() < TROPHY_PINS_MAX && !out.iter().any(|o| o == id) {
+            out.push(id.to_string());
+        }
+    }
+    Ok(out)
+}
+
+/// The id of a trophy, as its source gives it (a Steam api name, a number).
+pub fn trophy_id_ok(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 300 && !id.chars().any(char::is_control)
 }
 
 fn lenient_place<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
@@ -137,6 +157,9 @@ pub struct UserState {
     /// that reorder at the same time merge game by game.
     #[serde(default, deserialize_with = "lenient_place", skip_serializing_if = "Option::is_none")]
     pub play_next: Option<i64>,
+    /// Trophies the user marked in this game, in that order. Not part of [`Game`]: only the trophy screens ask.
+    #[serde(default, deserialize_with = "lenient_pins", skip_serializing_if = "Vec::is_empty")]
+    pub trophy_pins: Vec<String>,
     /// Playtime tracked by Hex Launcher itself (sum of sessions plus imported).
     #[serde(default)]
     pub playtime_secs: u64,
@@ -147,6 +170,67 @@ pub struct UserState {
     /// Fields of a newer build, kept and written back (see `Settings::extra`).
     #[serde(flatten, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// Before a session's start in [`UserState::extra`]: seconds the player took off it.
+const CUT: &str = "cut:";
+/// A log this long may have merged a day into one entry, or dropped old ones whose time stays in the total.
+const MAYBE_COMPACTED: usize = 1000;
+
+/// Corrections of the play log. A session keeps its recorded length and the correction stands beside it: it can be taken back, it can
+/// never make a session longer, and the merge rules of sync and backup (sessions only add up) need no exception. Each one is a field of
+/// its own, so two PCs merge them one by one, and a version of Hex that does not know them carries them along.
+impl UserState {
+    /// Start of the session and the seconds taken off it.
+    pub fn cuts(&self) -> impl Iterator<Item = (i64, u64)> + '_ {
+        self.extra.range(CUT.to_string()..).map_while(|(k, v)| Some((k.strip_prefix(CUT)?, v))).filter_map(|(k, v)| Some((k.parse().ok()?, v.as_u64()?)))
+    }
+
+    /// 0: the session is again as long as it was.
+    pub fn set_cut(&mut self, start: i64, secs: u64) {
+        let key = format!("{CUT}{start}");
+        if secs == 0 {
+            self.extra.remove(&key);
+        } else {
+            self.extra.insert(key, secs.into());
+        }
+    }
+
+    /// The state with the corrections worked in: what everything that shows or adds up play time reads.
+    pub fn corrected(&self) -> Cow<'_, UserState> {
+        const DAY: i64 = 86_400;
+        if self.cuts().next().is_none() {
+            return Cow::Borrowed(self);
+        }
+        let mut u = self.clone();
+        for (start, secs) in self.cuts() {
+            // the entry a long log merged this session into stands at the start of the first one of that (UTC) day
+            let day = start.div_euclid(DAY);
+            let mut same: Vec<&mut Session> = u.sessions.iter_mut().filter(|s| s.start.div_euclid(DAY) == day).collect();
+            same.sort_by_key(|s| s.start);
+            let Some(at) = same.iter().rposition(|s| s.start <= start) else {
+                if self.sessions.len() >= MAYBE_COMPACTED {
+                    u.playtime_secs = u.playtime_secs.saturating_sub(secs);
+                }
+                continue;
+            };
+            // merged there, separate here: what the first one cannot give comes from the others of the day
+            let mut left = secs;
+            for s in &mut same[at..] {
+                let n = left.min(s.secs);
+                s.secs -= n;
+                left -= n;
+            }
+            u.playtime_secs = u.playtime_secs.saturating_sub(secs - left);
+        }
+        u.sessions.retain(|s| s.secs > 0);
+        // the last session is gone: the one before it was the last
+        let newest = |v: &[Session]| v.iter().map(|s| s.start).max();
+        if self.last_played.is_some() && self.last_played == newest(&self.sessions) {
+            u.last_played = newest(&u.sessions);
+        }
+        Cow::Owned(u)
+    }
 }
 
 /// Who counted the play time a game shows.
@@ -270,6 +354,7 @@ impl Game {
 
     /// Merge scan data with user state. Playtime and last_played take the larger value.
     pub fn merge(scanned: ScannedGame, user: &UserState) -> Game {
+        let user = user.corrected();
         let hours = Hours {
             store: scanned.playtime_secs,
             counter: user.playtime_secs,
@@ -336,6 +421,17 @@ mod tests {
         assert_eq!(g.playtime_secs, 300);
         assert_eq!(g.last_played, Some(50));
         assert!(g.favorite && !g.hidden);
+    }
+
+    #[test]
+    fn marked_trophies_load_leniently() {
+        for (text, n) in
+            [("[\"a\",\"a\",3,\"\",\"b\"]", 2), ("\"a\"", 0), ("null", 0), ("[1,2]", 0), ("[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\"]", TROPHY_PINS_MAX)]
+        {
+            let u: UserState = serde_json::from_str(&format!("{{\"trophyPins\":{text}}}")).unwrap();
+            assert_eq!(u.trophy_pins.len(), n, "{text}");
+        }
+        assert!(!serde_json::to_string(&UserState::default()).unwrap().contains("trophyPins"));
     }
 
     #[test]

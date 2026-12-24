@@ -19,6 +19,7 @@ mod diag;
 mod dialogs;
 mod display;
 mod downloads;
+mod emutrophies;
 mod extras;
 mod family;
 mod folderscan;
@@ -37,6 +38,7 @@ mod media;
 mod mods;
 mod news;
 mod notify;
+mod outside;
 mod padmouse;
 mod phone;
 mod phoneask;
@@ -726,6 +728,8 @@ fn main() {
             stats::get_stats,
             stats::play_history,
             stats::game_sessions,
+            stats::session_fix,
+            outside::games_running,
             yearreview::year_review,
             yearreview::year_trophies,
             yearreview::year_picture_save,
@@ -775,6 +779,10 @@ fn main() {
             extras::library_hltb,
             trophies::get_trophies,
             trophies::trophies_overview,
+            trophies::get_trophy_pins,
+            trophies::set_trophy_pins,
+            emutrophies::retro_account,
+            emutrophies::set_retro_account,
             steamswitch::steam_accounts,
             steamswitch::steam_game_owner,
             steamswitch::steam_switch,

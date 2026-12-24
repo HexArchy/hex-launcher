@@ -194,7 +194,7 @@ function details(g, lang) {
 }
 
 // ---- What to play: the launcher's mock picks, the reasons are only those that hold for this library
-const play = makePlayCommands({ games, find, NOW });
+const play = makePlayCommands({ games, find, NOW, emit, library: () => library() });
 function reason(g, was) {
   if (!['left', 'story', 'likeGame', 'usual'].includes(was.kind)) return was;
   if (g.lastPlayed) return { kind: 'lastPlayed', at: g.lastPlayed };
@@ -282,6 +282,7 @@ export const own = {
   quit_game: async ({ id }) => { if (!host.isRunning(id)) return 0; host.quit(); return 1; },
   itch_games: async () => [],
   game_process_count: async ({ id }) => (host.isRunning(id) ? 1 : 0),
+  games_running: async () => [],
   get_launch_options: async (a) => { const o = await extras.get_launch_options(a); return { ...o, exes: [], skipArg: null }; },
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
@@ -292,6 +293,8 @@ export const own = {
   get_hltb: async () => null,
   library_hltb: async () => ({ enabled: false, hours: {} }),
   get_trophies: async () => null,
+  get_trophy_pins: async () => [],
+  retro_account: async () => ({ user: null, refused: false, possible: false }),
   get_friends: async () => null,
   get_accounts: async () => [],
   signin_share_status: async () => ({ enabled: false, busy: false, folder: null, suggestions: [], offer: [], asks: [], pending: null, todo: [], links: [], note: null }),   // asked with the menu; its rows are not shown
@@ -367,7 +370,7 @@ export const HIDDEN = [
   'addons_set_permission', 'addons_set_setting', 'addons_set_theme', 'addons_store_answer', 'addons_strike', 'addons_wallpaper_apply',
   // nobody is signed in and no friends are linked
   'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'proton_set', 'proton_open', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
-  'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview',
+  'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'set_trophy_pins', 'set_retro_account',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
   'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'sync_protect', 'sync_unlock', 'sync_unprotect', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',

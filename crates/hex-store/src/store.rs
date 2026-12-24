@@ -1034,6 +1034,7 @@ impl Store {
         let mut by_title: HashMap<String, (u64, Option<i64>)> = HashMap::new();
         for (id, title) in &self.lib.elsewhere {
             let Some(u) = self.lib.user.get(id).filter(|_| self.strongest(id).is_none() && !self.lib.copy_rules.is_split(id)) else { continue };
+            let u = u.corrected();
             if u.last_played.is_none() && u.sessions.is_empty() {
                 continue;
             }
@@ -1603,6 +1604,33 @@ impl Store {
         Ok(())
     }
 
+    /// The trophies the user marked in this game (the whole tile), in that order.
+    pub fn trophy_pins(&self, id: &str) -> Result<Vec<String>, StoreError> {
+        Ok(self.pins_of(&self.group_ids(id)?))
+    }
+    pub(super) fn pins_of(&self, ids: &[String]) -> Vec<String> {
+        ids.iter().filter_map(|id| self.lib.user.get(id)).map(|u| &u.trophy_pins).find(|p| !p.is_empty()).cloned().unwrap_or_default()
+    }
+    pub fn set_trophy_pins(&mut self, id: &str, pins: &[String]) -> Result<(), StoreError> {
+        let mut list: Vec<String> = Vec::new();
+        for p in pins {
+            if !hex_core::trophy_id_ok(p) {
+                return Err(StoreError::Other("bad trophy".into()));
+            }
+            if !list.contains(p) {
+                list.push(p.clone());
+            }
+        }
+        if list.len() > hex_core::TROPHY_PINS_MAX {
+            return Err(StoreError::Other("too many trophies".into()));
+        }
+        for gid in self.group_ids(id)? {
+            self.user_mut(&gid)?.trophy_pins = list.clone();
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
     pub fn collections(&self) -> &[String] {
         &self.lib.collections
     }
@@ -1701,6 +1729,7 @@ impl Store {
         let mut out = Vec::new();
         let named = self.shown_titles();
         for (id, u) in &self.lib.user {
+            let u = u.corrected();
             if u.sessions.is_empty() || !self.in_view(id) {
                 continue;
             }
@@ -1792,6 +1821,11 @@ impl Store {
         // the whole library: sync writes with these, and a view must not split a game for it
         let all = self.fold(self.enabled_ids().filter_map(|id| self.merged(id)));
         all.into_iter().filter(|g| g.len() > 1).map(|g| g.into_iter().map(|x| x.id).collect()).collect()
+    }
+
+    /// Every game of the library, each with its copies, whatever the view hides: for questions about running programs.
+    pub fn whole_tiles(&self) -> Vec<Vec<Game>> {
+        self.fold(self.enabled_ids().filter_map(|id| self.merged(id)))
     }
 
     /// Counts library writes and pending changes: a cheap "did anything happen since".

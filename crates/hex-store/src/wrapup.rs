@@ -357,7 +357,7 @@ mod tests {
                 l.games.push(LogGame { id: format!("steam:{title}"), title: (*title).into(), ..Default::default() });
                 l.games.len() - 1
             });
-            l.rows.push(LogRow { game, start: *start, secs: mins * 60 });
+            l.rows.push(LogRow { game, start: *start, secs: mins * 60, ..Default::default() });
         }
         l.rows.sort_by_key(|r| r.start);
         l
@@ -502,8 +502,8 @@ mod tests {
     #[test]
     fn broken_dates_do_no_harm() {
         let mut l = full();
-        l.rows.insert(0, LogRow { game: 0, start: i64::MIN / 4, secs: 60 });
-        l.rows.push(LogRow { game: 0, start: i64::MAX - 10, secs: u64::MAX });
+        l.rows.insert(0, LogRow { start: i64::MIN / 4, secs: 60, ..Default::default() });
+        l.rows.push(LogRow { start: i64::MAX - 10, secs: u64::MAX, ..Default::default() });
         let _ = years(&l, &Zone::fixed(0), at(2027, 1, 1, 0));
     }
 }

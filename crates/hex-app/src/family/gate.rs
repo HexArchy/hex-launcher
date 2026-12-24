@@ -96,9 +96,14 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("warm_genres", Arg::Free),
     ("get_game_details", Arg::Game),
     ("get_trophies", Arg::Game),
+    ("get_trophy_pins", Arg::Game),
+    ("set_trophy_pins", Arg::Game),
     ("get_stats", Arg::Free),
     ("play_history", Arg::Free),
     ("game_sessions", Arg::Game),
+    // shorter or longer play time only with a parent's PIN
+    ("session_fix", Arg::Game),
+    ("games_running", Arg::Free),
     ("game_updated_since", Arg::Game),
     ("year_review", Arg::Free),
     ("suggest_games", Arg::Free),
@@ -261,6 +266,9 @@ mod tests {
         "signin_share_skip",
         "get_extras_settings",
         "set_extras_settings",
+        // the key of a person
+        "retro_account",
+        "set_retro_account",
         // add-ons and assistants
         "addons_list",
         "addons_install",

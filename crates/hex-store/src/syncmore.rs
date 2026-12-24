@@ -53,7 +53,7 @@ pub const SETTINGS_THAT_TRAVEL: [&str; 16] = [
     "idleFavs",
 ];
 /// `homeRows` and `homePins` travel as lists of their own.
-pub const SETTINGS_THAT_STAY: [&str; 21] = [
+pub const SETTINGS_THAT_STAY: [&str; 22] = [
     "view",
     "segment",
     "launcher",
@@ -75,6 +75,8 @@ pub const SETTINGS_THAT_STAY: [&str; 21] = [
     "bigScreen",
     "bigScreenOnPad",
     "wallpaper",
+    // it is about what this PC looks at
+    "noticeOutside",
 ];
 /// A PC that joins with these switched off keeps them off, and the others follow: joining never starts to send something.
 const OFF_WINS: [&str; 2] = ["downloadArt", "artByTitle"];

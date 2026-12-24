@@ -105,6 +105,9 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 pub fn toast_text(lang: Lang, kind: &str, title: &str, body: &str) -> (String, String) {
     if kind == "time" {
         let hint = if body == "evening" { T::note_time_evening } else { T::note_time_today };
+        if title == "0" {
+            return (t(lang, T::note_time_over).to_string(), t(lang, T::note_time_over_line).to_string());
+        }
         return (fill(t(lang, T::note_time), &[("n", title)]), t(lang, hint).to_string());
     }
     let head = match kind {
@@ -373,7 +376,7 @@ pub fn restore_display() {
 /// The PC did not go down after `restore_display`: the games that run on get their screen again.
 pub fn display_again(app: &AppHandle) {
     let state = app.state::<AppState>();
-    for id in state.launch.active() {
+    for id in state.launch.active().into_iter().filter(|id| !state.launch.is_outside(id)) {
         before_game(app, &id, !state.launch.is_away(&id) && state.launch.game_tracked(&id));
     }
 }

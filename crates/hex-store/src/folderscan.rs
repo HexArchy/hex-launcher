@@ -389,6 +389,11 @@ fn is_launcher(path: &Path, folder: &str) -> bool {
     c.contains("launcher") && !compact(folder).contains("launcher")
 }
 
+/// Can this program be the game itself, by its name? `about`: what the game and its folder are called.
+pub(crate) fn is_game_program(path: &Path, about: &str) -> bool {
+    kind_of(path, about) == Kind::Game && !is_launcher(path, about)
+}
+
 /// The program's name without build words: "Hades-Win64-Shipping" and "Hades" are the same.
 fn core_name(name: &str, folder: &str) -> String {
     let ft = tokens(folder);
