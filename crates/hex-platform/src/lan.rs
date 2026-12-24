@@ -63,12 +63,13 @@ impl LanInfo for FakeLan {
     }
 }
 
-/// Adapters of virtual machines, containers and VPNs by their name on Linux and macOS.
+/// Adapters of virtual machines, containers and VPNs on Linux and macOS: by their name, and every line to a single other end
+/// (`IFF_POINTOPOINT`), which is how VPNs with names of their own look ("nordlynx", "proton0").
 #[cfg_attr(not(unix), allow(dead_code))]
-fn virtual_name(name: &str) -> bool {
+fn left_out(name: &str, one_other_end: bool) -> bool {
     const START: [&str; 17] =
         ["lo", "docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "tun", "tap", "wg", "utun", "bridge", "awdl", "llw", "tailscale", "zt", "podman"];
-    START.iter().any(|s| name.starts_with(s))
+    one_other_end || START.iter().any(|s| name.starts_with(s))
 }
 
 #[cfg(unix)]
@@ -109,7 +110,7 @@ impl LanInfo for UnixLan {
                 )
             };
             let addr = Ipv4Addr::from(u32::from_be(addr));
-            if addr.is_private() && !virtual_name(&name) {
+            if addr.is_private() && !left_out(&name, i.ifa_flags as i32 & libc::IFF_POINTOPOINT != 0) {
                 out.push((name, LanNet { addr, prefix: u32::from_be(mask).count_ones() as u8, kind: LanKind::Unknown }));
             }
         }
@@ -148,7 +149,9 @@ mod tests {
         assert!(net.contains([192, 168, 1, 77].into()) && !net.contains([192, 168, 2, 77].into()) && !net.contains([8, 8, 8, 8].into()));
         assert!(LanNet { prefix: 0, ..net.clone() }.contains([8, 8, 8, 8].into()));
         assert!(!LanNet { prefix: 32, ..net }.contains([192, 168, 1, 6].into()));
-        assert!(virtual_name("docker0") && virtual_name("utun3") && !virtual_name("en0") && !virtual_name("wlp3s0") && !virtual_name("eth0"));
+        let by_name = |n| left_out(n, false);
+        assert!(by_name("docker0") && by_name("utun3") && !by_name("en0") && !by_name("wlp3s0") && !by_name("eth0"));
+        assert!(left_out("nordlynx", true), "a VPN with a name of its own");
     }
 
     /// Reads only; prints what this PC says (`--nocapture`).
