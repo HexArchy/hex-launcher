@@ -55,6 +55,8 @@ const tell = (p, ok, bad) => p.then(() => { if (ok) toast(t(ok)); }, (e) => { co
 
 const copy = (it) => tell(api.mediaCopy(it.path), 'md.copied', 'md.copyFail');
 
+export const reveal = (it) => tell(api.mediaReveal(it.path), null, 'md.revealFail');
+
 /** A card of the game page's row "My screenshots". `card` builds the page's own kind of card. */
 export function mediaCard(x, card) {
   const kind = kindOf(nameOf(x.path)), img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
@@ -104,7 +106,7 @@ export async function mediaMenu(anchor, it, { at, viewer = false, onfav, trim = 
   if (!child) {
     if (cut) list.push({ label: t('md.trim'), run: () => trim(cut) });
     if (can.copy && !it.rec) list.push({ label: t('md.copy'), run: () => copy(it) });
-    list.push({ label: t('md.reveal'), run: () => tell(api.mediaReveal(it.path), null, 'md.revealFail') });
+    list.push({ label: t('md.reveal'), run: () => reveal(it) });
     if (!it.clip && canShow(it) && it.game && gameById(it.game)) list.push({ label: t('md.useBg'), run: () => edit(() => api.mediaSetBackdrop(it.game, it.path), 'md.bgSet') });
     if (can.trash && !it.rec) list.push({ label: t('md.delete'), run: () => askDelete(it) });   // Steam looks after its own recordings
   }

@@ -40,8 +40,8 @@
 .mv-media.drag { transition: none; }
 .mv.zoomed .mv-stage { cursor: grab; }
 .mv-chrome { position: absolute; inset: 0; pointer-events: none; transition: opacity 260ms ease; }
-.mv.idle .mv-chrome { opacity: 0; }
-.mv-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(52 * var(--u)) calc(110 * var(--u)) calc(90 * var(--u)); display: flex; justify-content: space-between; align-items: flex-start; gap: calc(60 * var(--u)); background: linear-gradient(rgba(0, 0, 0, .7), transparent); }
+.mv.idle .mv-chrome, #app[data-overlay="media"]:has(.mv.idle:not([hidden])) > .hints { opacity: 0; }
+.mv-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(52 * var(--u)) var(--side) calc(90 * var(--u)); display: flex; justify-content: space-between; align-items: flex-start; gap: calc(60 * var(--u)); background: linear-gradient(rgba(0, 0, 0, .7), transparent); }
 /* only over a bright picture: a narrow edge under the texts, as strong as they need (--edge-top, --edge-bottom). It goes with them. */
 .mv-top::before, .mv-bottom::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--edge-top, 0); transition: opacity 260ms ease;
   background: linear-gradient(#000 calc(100% - 90 * var(--u)), rgba(0, 0, 0, .5) calc(100% - 45 * var(--u)), transparent); }
@@ -52,21 +52,24 @@ html.reduce-motion .mv-top::before, html.reduce-motion .mv-bottom::before { tran
 .mv-tx { display: flex; flex-direction: column; gap: calc(6 * var(--u)); min-width: 0; }
 .mv-tx b { font-size: var(--fs-row); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mv-tx span, .mv-n { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mv-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(120 * var(--u)) calc(110 * var(--u)) calc(130 * var(--u)); display: flex; flex-direction: column; align-items: center; gap: calc(34 * var(--u)); background: linear-gradient(transparent, rgba(0, 0, 0, .72)); }
-.mv-prog { display: flex; align-items: center; gap: calc(30 * var(--u)); width: calc(1500 * var(--u)); }
-.mv-prog[hidden], .mv .vbtn[hidden] { display: none; }
+.mv-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(120 * var(--u)) var(--side) calc(130 * var(--u)); display: flex; flex-direction: column; align-items: center; gap: calc(34 * var(--u)); background: linear-gradient(transparent, rgba(0, 0, 0, .72)); }
+.mv-prog { position: relative; display: flex; align-items: center; width: calc(1240 * var(--u)); }
+.mv-prog .vtime { position: absolute; left: calc(100% + 26 * var(--u)); min-width: 0; font-weight: 400; text-align: left; white-space: nowrap; }
+.mv-prog[hidden], .mv .vbtn[hidden], html.kbd .mv .vbtn.mouse { display: none; }   /* the arrows and Back do the same */
 .mv-seek { flex: 1; height: calc(56 * var(--u)); display: flex; align-items: center; pointer-events: auto; border-radius: calc(28 * var(--u)); padding: 0 calc(16 * var(--u)); }
 .mv-seek::after { border-radius: var(--r-box); }
-.mv .vbtn { pointer-events: auto; }
+.mv .vbtn { pointer-events: auto; background: rgba(10, 13, 18, .8); }   /* as the hint bar: white signs on a white picture are none */
+.mv .vbtn:hover, html.kbd .mv .vbtn:focus-visible, .mv .vbtn.is-focus { background: #f2f2f2; color: #000; }
 .mv.idle .vbtn, .mv.idle .mv-seek { pointer-events: none; }
-.mv-fail { background: #000; position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); }
+.mv-fail { background: #000; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(44 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); }
+.mv-fail p { font-weight: 400; }
 html.reduce-motion .mv-media, html.reduce-motion .mv-chrome, html.reduce-motion .mcap { transition: none; }
 
 .pshot.pall { display: grid; place-items: center; font-size: var(--fs-ctl); background: rgba(255, 255, 255, .1); }
 .pshot .mclip { pointer-events: none; }
 
 /* "Trim" (js/parts/cliptrim.js): the clip, the strip of its pictures, one button */
-.tr { position: absolute; inset: 0; z-index: 2; background: #000; display: flex; flex-direction: column; align-items: center; gap: calc(40 * var(--u)); padding: calc(52 * var(--u)) calc(180 * var(--u)) calc(140 * var(--u)); }
+.tr { position: absolute; inset: 0; z-index: 2; background: #000; display: flex; flex-direction: column; align-items: center; gap: calc(40 * var(--u)); padding: calc(52 * var(--u)) var(--side) calc(140 * var(--u)); }
 .tr-top { align-self: stretch; display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
 .tr-top b { font-size: var(--fs-row); font-weight: 600; }
 .tr-top span, .tr-times { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); font-variant-numeric: tabular-nums; }
