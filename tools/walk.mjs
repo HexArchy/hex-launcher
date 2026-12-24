@@ -163,6 +163,13 @@ const BLUR = `(async () => {
   if (!m.isMenuOpen() || window.__couch.length) bad.push('the sleep timer asks twice and answers itself');
   showNight(null); await wait();
   if (m.isMenuOpen() || window.__couch.length) bad.push('the question of the sleep timer outlives the game');
+  // the game ends while the system menu shows its rows
+  const s = await import('/js/state.js'), c = await import('/js/parts/couch.js'), id = s.state.games.find((g) => g.installed).id, name = () => document.querySelector('.cm-title, .cm-clock')?.className;
+  s.set({ running: { [id]: 'running' } }); await wait(); c.openCouch(); await wait(); c.couchCommand('menu');
+  if (name() !== 'cm-title') bad.push('the system menu does not open the rows of the running game');
+  s.set({ running: {} }); await wait();
+  if (name() !== 'cm-clock') bad.push('the system menu keeps the rows of a game that has ended');
+  c.closeCouch();
   return bad;
 })()`;
 
