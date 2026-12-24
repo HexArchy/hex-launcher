@@ -33,6 +33,7 @@ const EVERY: Duration = Duration::from_secs(6 * 3600);
 /// How long the page may take to say that it has the question on the screen.
 const PAGE: Duration = Duration::from_secs(8);
 const EVENT: &str = "update-changed";
+const CHECKED: &str = "update-checked";
 const RECORD: &str = "update.json";
 /// Beside it: where the window was when it closed for the installer.
 const PLACE: &str = "update.at";
@@ -51,6 +52,21 @@ pub struct State {
     error: Option<String>,
 }
 
+/// What the last look for a new version found; the row at the end of the menu says it. `phase`: `none` (this program cannot update itself:
+/// a development build, or a system the releases have nothing for), `idle` (not looked yet), `checking`, `newest`, `offline`, `failed`,
+/// `found`, `later` (found, but a game runs).
+#[derive(Clone, Serialize, PartialEq, Debug)]
+pub struct Check {
+    phase: &'static str,
+    version: String,
+}
+
+impl Default for Check {
+    fn default() -> Self {
+        Check { phase: "none", version: String::new() }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Answer {
     Yes,
@@ -60,12 +76,13 @@ enum Answer {
 #[derive(Default)]
 struct Desk {
     state: Option<State>,
+    check: Check,
     /// The page has the question.
     taken: bool,
     answer: Option<Answer>,
     /// Screen, page and focus to come back to; the page's own words, never read here.
     place: serde_json::Value,
-    /// "Look again now": the user opened the notification of an update put off earlier.
+    /// "Look again now": the user asked for a check, or opened the notification of an update put off earlier.
     again: bool,
 }
 
@@ -104,6 +121,25 @@ fn show(app: &AppHandle, state: Option<State>) {
         d.state = state.clone();
     }
     let _ = app.emit(EVENT, state);
+}
+
+fn checked(app: &AppHandle, phase: &'static str, version: &str) {
+    let c = Check { phase, version: version.into() };
+    if let Some(d) = desk().as_mut() {
+        d.check = c.clone();
+    }
+    let _ = app.emit(CHECKED, c);
+}
+
+/// What a check that failed means for the user.
+fn trouble(e: &tauri_plugin_updater::Error, offline: bool) -> &'static str {
+    use tauri_plugin_updater::Error as E;
+    match e {
+        E::TargetNotFound(_) | E::TargetsNotFound(_) | E::UnsupportedOs | E::UnsupportedArch | E::EmptyEndpoints => "none",
+        _ if offline => "offline",
+        E::Reqwest(e) if e.is_connect() || e.is_timeout() => "offline",
+        _ => "failed",
+    }
 }
 
 /// Kept from just before the installer starts until the next start of the program has told the user.
@@ -155,20 +191,21 @@ fn take_record(path: &Path, running: &str) -> Option<Outcome> {
 pub struct View {
     state: Option<State>,
     outcome: Option<Outcome>,
+    check: Check,
 }
 
 /// Asked once when the page starts: a question that is already open, and how the last update ended.
 #[tauri::command(async)]
 pub fn update_view(app: AppHandle) -> View {
     let outcome = record_path(&app).and_then(|p| take_record(&p, &app.package_info().version.to_string()));
-    let state = desk().as_ref().and_then(|d| d.state.clone());
-    View { state, outcome }
+    let (state, check) = desk().as_ref().map(|d| (d.state.clone(), d.check.clone())).unwrap_or_default();
+    View { state, outcome, check }
 }
 
 /// `taken`: the question is on the screen. `yes` (with the `place` to come back to) and `no` answer it. `place`: the user moved on
 /// during the download. `seen`: a failure was read.
 /// `page`: open the page of this release in the browser.
-/// `again`: ask about the update that was put off. Returns false when there is nothing to answer.
+/// `again`: look for a new version now, and ask even about one that was put off. Returns false when there is nothing to answer.
 #[tauri::command]
 pub fn update_answer(answer: String, place: Option<serde_json::Value>) -> bool {
     if answer == "page" {
@@ -221,8 +258,9 @@ pub fn start(app: &AppHandle) {
         return;
     }
     let app = app.clone();
+    checked(&app, "idle", "");
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(10));
+        wait_for(Some(Duration::from_secs(10)), |d| std::mem::take(&mut d.again).then_some(()));
         let mut declined: Option<String> = None;
         loop {
             let wait = match tauri::async_runtime::block_on(check_once(&app, declined.as_deref())) {
@@ -350,18 +388,29 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
     if let Some(arg) = place_file.as_deref().and_then(place_arg) {
         builder = builder.installer_arg(arg);
     }
-    let updater = builder.build().map_err(|e| e.to_string())?;
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+    checked(app, "checking", "");
+    let found = match builder.build() {
+        Ok(u) => u.check().await,
+        Err(e) => Err(e),
+    };
+    let found = found.map_err(|e| {
+        checked(app, trouble(&e, crate::online::offline()), "");
+        e.to_string()
+    })?;
+    let Some(update) = found else {
+        checked(app, "newest", "");
         crate::diag::step("update check: up to date");
         return Ok(Round::Done(None));
     };
     let (new, cur) = (update.version.clone(), update.current_version.clone());
+    checked(app, "found", &new);
     if declined == Some(new.as_str()) {
         return Ok(Round::Done(Some(new)));
     }
     crate::diag::step(&format!("update available: {cur} -> {new}"));
     crate::sysmod::announce(app, "update", &new, &new, "");
     if !good_moment(app) {
+        checked(app, "later", &new);
         crate::diag::step("update question postponed (game running or window not in front)");
         return Ok(Round::Later);
     }
@@ -490,6 +539,16 @@ mod tests {
         assert!(news(&"я".repeat(900), false).unwrap().ends_with('…'));
         assert_eq!(page_url("0.5.0").as_deref(), Some("https://github.com/HexArchy/hex-launcher/releases/tag/v0.5.0"));
         assert_eq!(page_url("0.5.0/../../x"), None);
+    }
+
+    #[test]
+    fn a_failed_check_says_why() {
+        use tauri_plugin_updater::Error as E;
+        assert_eq!(Check::default().phase, "none", "nobody looks: a development build");
+        assert_eq!(trouble(&E::UnsupportedOs, true), "none");
+        assert_eq!(trouble(&E::TargetNotFound("darwin-aarch64".into()), false), "none");
+        assert_eq!(trouble(&E::ReleaseNotFound, true), "offline");
+        assert_eq!(trouble(&E::ReleaseNotFound, false), "failed");
     }
 
     /// One test, because there is one desk.

@@ -35,6 +35,7 @@ export const ROWS = {
     'nav-gamepad': ['set.cat.gamepad', 'контроллер джойстик gamepad joystick xbox dualsense'],
     'nav-profiles': ['set.cat.profiles', 'семья ребёнок дети родители family child kids parents pin'],
     'nav-data': ['set.cat.data', 'бэкап'],
+    update: ['upd.check', 'обновить обновление версия update version upgrade', () => state.updCheck.phase !== 'none'],
     quit: ['set.cat.quit', 'закрыть close quit'],
   },
   launchers: {

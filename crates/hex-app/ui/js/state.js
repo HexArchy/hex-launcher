@@ -77,6 +77,7 @@ export const state = {
   dlRead: 'wait',      // the first downloads_view: wait | ok | lost
   dlStores: [],        // downloads_stores: what each store supports here
   prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
+  updCheck: { phase: 'none', version: '' },   // the last look for a newer Hex (src/updater.rs, Check)
   card: null,          // the card of parts/prompt.js on screen
   downloadsFrom: null, // overlay to go back to from Downloads
   artPickId: null,     // the game of the "Картинки игры" screen

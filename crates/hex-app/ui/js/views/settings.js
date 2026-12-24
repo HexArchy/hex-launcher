@@ -7,6 +7,7 @@ import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, insta
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
+import { updateRows } from '../parts/update.js';
 import { lostRows } from '../parts/lost.js';
 import { createRows } from '../parts/rows.js';
 import { saveShopSettings, loadRates, shopSources } from '../shop.js';
@@ -81,7 +82,7 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
 const SECTIONS = [
   ['games', ['launchers', 'accounts', 'shop', 'friends']],
   ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
-  ['app', ['profiles', 'links', 'data', 'quit', 'sandbox', 'about']],
+  ['app', ['profiles', 'links', 'data', 'update', 'quit', 'sandbox', 'about']],
 ];
 const LISTED = new Set(SECTIONS.flatMap(([, ids]) => ids));
 const pageOf = (r) => r.key.replace(/^nav-/, '');
@@ -94,7 +95,7 @@ const MOVED = { library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'] 
 
 /** The rows of a page: named from the index, without those this system or a child profile does not have, and no title over nothing. */
 const shownRows = (rows, page = 'root') => {
-  const left = named(page, rows).map((r) => (page !== 'root' || !isChild() ? r : ['nav-home', 'nav-pictures', 'nav-window'].includes(r.key) ? { ...r, desc: '' } : r.key === 'about' ? { ...r, label: t('set.about', { v: state.env.version }) } : r));
+  const left = named(page, rows).map((r) => (page !== 'root' || !isChild() ? r : ['nav-home', 'nav-pictures', 'nav-window'].includes(r.key) ? { ...r, desc: '' } : r));
   return isChild() ? left.filter((r, i) => r.kind !== 'head' || (left[i + 1] && left[i + 1].kind !== 'head')) : left;
 };
 
@@ -248,7 +249,7 @@ export function mountSettings(root) {
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
       { key: 'quit', kind: 'action', run: () => api.quitApp().catch(() => {}) },
       ...(state.env && state.env.sandboxOff ? [{ key: 'sandbox', kind: 'info', label: t('set.sandboxOff') }] : []),
-      ...(state.env ? [{ key: 'about', kind: 'info', quiet: true, label: t('set.about', { v: state.env.version }) + (state.env.dataDir ? '  ·  ' + t('set.dataDir', { dir: state.env.dataDir }) : '') }] : []),
+      ...updateRows(),
     ]);
   }
 
@@ -652,7 +653,7 @@ export function mountSettings(root) {
         if (at && at.key) { if (rl.el(at.key)) rl.focusKey(at.key); else wantKey = at.key; }
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || keys.has('family') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('updCheck') || keys.has('addonVer') || keys.has('family') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 

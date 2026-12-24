@@ -159,7 +159,7 @@ const ru = {
   'src.custom': 'Свои игры', 'src.customShort': 'Свои', 'app.custom': 'лаунчер',
   // wizard
   'wz.q.noVulkan': 'На этом компьютере не найден Vulkan, поэтому нейросеть работать не сможет.', 'wz.r.offline': 'Нет соединения с интернетом: картинки догрузятся позже, когда он появится.', 'wz.r.error': 'Не всё получилось: {e}',
-  'set.about': 'Hex Launcher {v}', 'set.sandboxOff': 'Окно запущено без защитной песочницы браузера (аварийный режим на этот запуск). Перезапустите лаунчер; если так каждый раз, обновите WebView2 или запустите без прав администратора.', 'set.dataDir': 'Данные: {dir}', 'toast.autostartFail': 'Не удалось включить автозапуск', 'set.p.noVulkan': 'Vulkan не найден: нейросеть работать не сможет',
+  'set.about': 'Hex Launcher {v}', 'set.sandboxOff': 'Окно запущено без защитной песочницы браузера (аварийный режим на этот запуск). Перезапустите лаунчер; если так каждый раз, обновите WebView2 или запустите без прав администратора.', 'toast.autostartFail': 'Не удалось включить автозапуск', 'set.p.noVulkan': 'Vulkan не найден: нейросеть работать не сможет',
   'wz.skipAll': 'Пропустить настройку', 'wz.next': 'Далее', 'wz.back': 'Назад', 'wz.skip': 'Пропустить', 'wz.step': 'Шаг {i} из {n}',
   'wz.w.title': 'Добро пожаловать', 'wz.w.text': 'Hex Launcher собирает игры из всех ваших лаунчеров на одном экране. Настройка займёт минуту, любой шаг можно пропустить.',
   'wz.w.lang': 'Язык интерфейса', 'wz.w.other': 'Другой язык',
@@ -759,7 +759,7 @@ const en = {
   'toast.compFail': 'Could not download the component', 'fatal': 'The interface could not start:',
   'src.custom': 'My games', 'src.customShort': 'Mine', 'app.custom': 'the launcher',
   'wz.q.noVulkan': 'Vulkan was not found on this computer, so the neural network cannot run.', 'wz.r.offline': 'No internet connection: pictures will be fetched later, once it is back.', 'wz.r.error': 'Not everything worked: {e}',
-  'set.about': 'Hex Launcher {v}', 'set.sandboxOff': 'The window runs without the browser sandbox (a fallback for this run only). Restart the launcher; if it keeps happening, update WebView2 or run without administrator rights.', 'set.dataDir': 'Data: {dir}', 'toast.autostartFail': 'Could not turn on autostart', 'set.p.noVulkan': 'Vulkan not found: the neural network cannot run',
+  'set.about': 'Hex Launcher {v}', 'set.sandboxOff': 'The window runs without the browser sandbox (a fallback for this run only). Restart the launcher; if it keeps happening, update WebView2 or run without administrator rights.', 'toast.autostartFail': 'Could not turn on autostart', 'set.p.noVulkan': 'Vulkan not found: the neural network cannot run',
   'wz.skipAll': 'Skip setup', 'wz.next': 'Next', 'wz.back': 'Back', 'wz.skip': 'Skip', 'wz.step': 'Step {i} of {n}',
   'wz.w.title': 'Welcome', 'wz.w.text': 'Hex Launcher puts the games from all your launchers on one screen. Setup takes a minute and every step can be skipped.',
   'wz.w.lang': 'Interface language', 'wz.w.other': 'Other language',
