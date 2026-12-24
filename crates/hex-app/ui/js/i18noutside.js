@@ -1,6 +1,6 @@
 // Strings of games started elsewhere (src/outside.rs) and of correcting a session (js/parts/sessionfix.js); i18n.js adds them to its two dictionaries.
 export const ru = {
-  'set.d.outside': 'Замечать игры, запущенные не из Hex',
+  'set.d.outside': 'Считать время и для игр, запущенных без Hex',
   'set.d.outsideHint': 'Считает и их время, пока Hex открыт или в трее. Другие программы не запоминает',
   'sf.short': 'Сократить', 'sf.shortTo': 'Сколько вы играли на самом деле?', 'sf.out': 'Убрать сеанс', 'sf.whole': 'Вернуть настоящую длину: {d}', 'sf.was': 'На самом деле {d}',
   'sf.open': 'Страница игры', 'sf.shortened': '«{t}»: теперь {d}', 'sf.gone': '«{t}»: сеанс убран', 'sf.back': '«{t}»: сеанс снова {d}', 'sf.fail': 'Не удалось исправить сеанс',
@@ -10,7 +10,7 @@ export const ru = {
   'fam.late': '{d} игру запустили не из Hex, когда время уже вышло. Всего так сыграно {n} мин. Hex это считает, но не может помешать: игры он не закрывает.',
 };
 export const en = {
-  'set.d.outside': 'Notice games started outside Hex',
+  'set.d.outside': 'Count time for games started without Hex',
   'set.d.outsideHint': 'Counts their time too while Hex is open or in the tray. Remembers no other programs',
   'sf.short': 'Shorten', 'sf.shortTo': 'How long did you really play?', 'sf.out': 'Remove session', 'sf.whole': 'Back to its real length: {d}', 'sf.was': 'It was {d}',
   'sf.open': 'Game page', 'sf.shortened': '"{t}": {d} now', 'sf.gone': '"{t}": session removed', 'sf.back': '"{t}": the session is {d} again', 'sf.fail': 'Could not correct the session',

@@ -357,7 +357,7 @@ export function mountSettings(root) {
       if (!c && parts.has('comp')) return [...rows, ...partRow('pictures', 'comp', t('set.p.net'))];
       const status = busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : ready ? t('set.p.ready') : failed ? t('set.p.retry') : t('set.p.netGet', { mb });
       rows.push({ key: 'comp', kind: 'action', value: status, bar: busy ? c.progress : null,
-        desc: failed ? plainError(c.error) : ready ? t('set.p.removeHint') : busy ? t('set.p.cancelHint') : t('set.p.compFacts', { mb }),
+        desc: failed ? plainError(c.error) : ready ? t('set.p.removeHint') : busy ? t('set.p.cancelHint') : '',
         run: () => (busy ? cancelComponent(AI) : failed ? installComponent(AI) : ready ? removeComponent(AI) : installComponent(AI)) });
       return rows;
     },
