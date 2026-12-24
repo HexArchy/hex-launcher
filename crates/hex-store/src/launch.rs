@@ -1482,6 +1482,16 @@ mod tests {
         }
     }
 
+    /// Counts how often somebody looked.
+    struct Seen(Mutex<(Vec<ProcInfo>, usize)>);
+    impl ProcessSource for Seen {
+        fn snapshot(&self) -> Vec<ProcInfo> {
+            let mut s = self.0.lock().unwrap();
+            s.1 += 1;
+            s.0.clone()
+        }
+    }
+
     fn fast() -> LaunchOptions {
         LaunchOptions {
             dry_run: true,
@@ -1662,20 +1672,29 @@ mod tests {
     #[test]
     fn redlauncher_next_to_a_steam_copy_is_neither_lost_nor_counted() {
         let rec = Arc::new(Rec::default());
-        let procs = Arc::new(Fake(Mutex::new(vec![])));
+        let procs = Arc::new(Seen(Mutex::new((vec![], 0))));
         let svc = LaunchService::with_options(rec.clone(), fast(), procs.clone());
+        // however busy the PC is: the watch has looked at this list and drawn its conclusions, which is so once it looks again
         let set = |v: Vec<ProcInfo>| {
-            *procs.0.lock().unwrap() = v;
-            std::thread::sleep(Duration::from_millis(200)); // well over exit_grace and after_prelauncher
+            let from = {
+                let mut s = procs.0.lock().unwrap();
+                s.0 = v;
+                s.1
+            };
+            wait_for(|| procs.0.lock().unwrap().1 >= from + 2 || svc.active().is_empty());
         };
+        // what must not happen gets well over exit_grace and after_prelauncher to happen
+        let linger = || std::thread::sleep(Duration::from_millis(200));
         let dir = p("D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077");
         let pre = || proc(20, p("D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077\\REDprelauncher.exe"));
         let exe = || proc(22, p("D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe"));
         let g = game("1091500", Some(dir), None);
         svc.play(&g, &LaunchCmd::uri("steam://rungameid/1091500")).unwrap();
         set(vec![pre()]);
+        linger();
         assert_eq!(svc.prelauncher_pids(&g.id), [20]);
         set(vec![proc(21, p(RED))]);
+        linger();
         assert_eq!(svc.prelauncher_pids(&g.id), [21], "outside the game folder, still seen");
         assert_eq!(*rec.events.lock().unwrap(), ["steam:1091500:Launching"], "a pre-launcher is not the game, and the launch is not over");
         set(vec![proc(21, p(RED)), exe()]);
@@ -1690,6 +1709,7 @@ mod tests {
         assert!(svc.prelauncher_pids(&g.id).is_empty(), "it may be open for another game");
         set(vec![proc(21, p(RED)), pre()]);
         set(vec![proc(21, p(RED))]);
+        linger();
         assert_eq!(svc.prelauncher_pids(&g.id), [21]);
         // closed without playing: over soon, and nothing was played
         set(vec![]);
