@@ -297,6 +297,16 @@ impl Controller {
         }
     }
 
+    /// A game that was found [`gone`](Self::gone) only started itself again: it gets its settings back, and its end is still to come.
+    pub fn came_back(&mut self, game: &str, pref: &Pref) -> Vec<&'static str> {
+        if !self.early.remove(game) {
+            return Vec::new();
+        }
+        let done = self.begin(game, pref);
+        self.runs(game);
+        done
+    }
+
     /// Something waits to be put back and nobody holds it any more.
     pub fn owes(&self) -> bool {
         self.record().is_some_and(|r| !self.held(&r))

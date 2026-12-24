@@ -389,6 +389,29 @@ fn a_headset_unplugged_while_playing() {
 }
 
 #[test]
+fn a_game_that_starts_itself_again_gets_its_screen_back() {
+    let mut r = rig("restart");
+    r.c.begin("a", &all_on_tv());
+    r.c.runs("a");
+    r.log();
+    r.c.gone_early("a");
+    assert_eq!(r.log(), BACK);
+    r.c.came_back("a", &all_on_tv());
+    assert_eq!(r.log(), SET);
+    assert!(r.c.came_back("a", &all_on_tv()).is_empty() && r.log().is_empty(), "once");
+    r.c.release("a");
+    assert_eq!(r.log(), BACK, "the one word about its end is about the second part");
+    assert!(!r.c.owes());
+    // its end was told meanwhile: a process that comes later is another run's
+    r.c.begin("a", &all_on_tv());
+    r.c.runs("a");
+    r.c.gone_early("a");
+    r.c.release("a");
+    r.log();
+    assert!(r.c.came_back("a", &all_on_tv()).is_empty() && r.log().is_empty());
+}
+
+#[test]
 fn a_system_that_saves_everything_gets_it_back_when_the_display_is_there_again() {
     let mut r = rig("lasting");
     r.pc.state().lasting = true;

@@ -483,7 +483,8 @@ pub fn holds_display(id: &str) -> bool {
 
 /// The game is over and Hex is about to return: its screen goes back now, while the picture is still black, not eight seconds later on Home.
 /// `None`: this game holds nothing, was never seen running, or the display is busy; then its end does it as always.
-pub fn give_back_now(id: &str) -> Option<std::sync::mpsc::Receiver<()>> {
+/// `then` runs after it, on the same thread.
+pub fn give_back_now(id: &str, then: impl FnOnce() + Send + 'static) -> Option<std::sync::mpsc::Receiver<()>> {
     if !holds_display(id) {
         return None;
     }
@@ -494,8 +495,15 @@ pub fn give_back_now(id: &str) -> Option<std::sync::mpsc::Receiver<()>> {
         let done = display_lock().gone_early(&id);
         told(&format!("given back after {id}, before the return"), &done);
         let _ = tx.send(());
+        then();
     });
     Some(rx)
+}
+
+/// It was not the end after all: see [`give_back_now`].
+pub fn display_came_back(app: &AppHandle, id: &str) {
+    let Some(pref) = app.state::<AppState>().display_prefs.get(id) else { return };
+    told(&format!("set again for {id}, which started itself again"), &display_lock().came_back(id, &pref));
 }
 
 /// The game ended, or its start failed.

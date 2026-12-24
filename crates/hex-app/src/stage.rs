@@ -72,6 +72,8 @@ static CAME: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(false), std::sync::
 /// What the display may take of the black before the return: so long for the last process of the game, so long in all.
 const LAST_PROCESS: Duration = Duration::from_millis(700);
 const DISPLAY_BACK: Duration = Duration::from_millis(1500);
+/// So long a game may take to start itself again: a little more than the launch service waits before it tells the end.
+const RESTART: Duration = Duration::from_secs(12);
 
 /// How many launch screens there were: a new one tells that another game starts.
 static BEGUN: AtomicU64 = AtomicU64::new(0);
@@ -844,7 +846,8 @@ fn display_back(app: &AppHandle, id: &str, launch: &hex_store::launch::LaunchSer
         emit(app, id, "front", "");
         std::thread::sleep(Duration::from_millis(100));
     }
-    let Some(done) = crate::sysmod::give_back_now(id) else { return };
+    let (a, game) = (app.clone(), id.to_string());
+    let Some(done) = crate::sysmod::give_back_now(id, move || set_again_if_restarted(&a, &game)) else { return };
     while from.elapsed() < DISPLAY_BACK {
         emit(app, id, "front", "");
         if done.recv_timeout(Duration::from_millis(100)) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
@@ -852,6 +855,28 @@ fn display_back(app: &AppHandle, id: &str, launch: &hex_store::launch::LaunchSer
         }
     }
     crate::diag::note(&format!("stage {id}: waited {} ms for the display", from.elapsed().as_millis()));
+}
+
+/// A game that closed to start itself again (new settings, an update) would play on without its screen mode. Ends with the launch
+/// service's word that the game is over.
+fn set_again_if_restarted(app: &AppHandle, id: &str) {
+    let launch = app.state::<AppState>().launch.clone();
+    let from = Instant::now();
+    while from.elapsed() < RESTART && launch.is_active(id) {
+        let pids = launch.game_pids(id);
+        if !pids.is_empty() {
+            let all = hex_platform::Platform::shared().launcher().processes().unwrap_or_default();
+            if all.iter().any(|p| pids.contains(&p.pid) && plays(&p.name)) {
+                return crate::sysmod::display_came_back(app, id);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Of the processes in a game's folder: the game, not what is left or comes after it (its launcher, a crash box, an anti-cheat service).
+fn plays(name: &str) -> bool {
+    !is_helper_exe(name) && !is_prelauncher_exe(name) && !hex_store::prelaunch::is_crash_box(name)
 }
 
 fn steam_appid(id: &str) -> Option<u32> {
@@ -1798,6 +1823,14 @@ mod tests {
         let from = Instant::now();
         play_pause();
         assert!(from.elapsed() >= SETTLE, "one window of the game made way for the next: {:?}", from.elapsed());
+    }
+
+    #[test]
+    fn what_comes_after_a_game_is_not_its_restart() {
+        assert!(plays("eldenring.exe") && plays("Cyberpunk2077.exe"));
+        for left in ["REDprelauncher.exe", "GameLauncher.exe", "UnityCrashHandler64.exe", "EasyAntiCheat_EOS.exe"] {
+            assert!(!plays(left), "{left}");
+        }
     }
 
     #[test]
