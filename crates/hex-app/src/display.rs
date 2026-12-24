@@ -219,6 +219,8 @@ pub struct Controller {
     wants: HashMap<String, Pref>,
     /// Those whose processes were seen: without them they have ended, not just not begun.
     ran: HashSet<String>,
+    /// Those that were found gone; the word about their end is still on its way (see `gone`).
+    early: HashSet<String>,
     trial: Option<(Instant, String, Mode)>,
     /// Modes the user saw and kept since the start.
     seen: Vec<(String, Mode)>,
@@ -230,7 +232,7 @@ impl Controller {
     pub fn new(pc: Pc, base_root: &Path) -> Controller {
         let pause = Duration::from_millis(500);
         let file = base_root.join("display-restore.json");
-        Controller { pc, file, live: HashMap::new(), wants: HashMap::new(), ran: HashSet::new(), trial: None, seen: Vec::new(), pause }
+        Controller { pc, file, live: HashMap::new(), wants: HashMap::new(), ran: HashSet::new(), early: HashSet::new(), trial: None, seen: Vec::new(), pause }
     }
 
     fn record(&self) -> Option<Record> {
@@ -274,12 +276,11 @@ impl Controller {
         self.live.keys().filter(|g| *g != than && self.ran.contains(*g)).cloned().collect()
     }
 
-    /// A game has ended, whatever was counted. Its `release` still comes and then finds nothing.
+    /// A running game has ended before anybody said so. The `release` that still comes for it is not for a new start of it.
     pub fn gone(&mut self, game: &str) -> Vec<&'static str> {
-        if let Some(n) = self.live.get_mut(game) {
-            *n = 1;
-        }
-        self.release(game)
+        let done = self.release(game);
+        self.early.insert(game.to_string());
+        done
     }
 
     /// Something waits to be put back and nobody holds it any more.
@@ -478,6 +479,9 @@ impl Controller {
 
     /// A game ended, or did not start.
     pub fn release(&mut self, game: &str) -> Vec<&'static str> {
+        if self.early.remove(game) {
+            return Vec::new();
+        }
         match self.live.get_mut(game) {
             None => {
                 self.wants.remove(game);

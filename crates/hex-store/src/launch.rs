@@ -277,7 +277,7 @@ impl LaunchService {
 
     /// The games that are launching or running.
     pub fn active(&self) -> Vec<String> {
-        lock(&self.active).iter().cloned().collect()
+        self.active.ids()
     }
 
     /// Whether an active game can be followed by its folder (false for a link with no install folder: its processes are unknown).

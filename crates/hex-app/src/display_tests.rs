@@ -307,6 +307,16 @@ fn one_game_right_after_the_other() {
     assert!(r.log().is_empty(), "the late word changes nothing for b");
     r.c.release("b");
     assert_eq!(r.log(), BACK);
+    // the first one is started again before that word
+    r.c.begin("a", &all_on_tv());
+    r.c.runs("a");
+    r.c.gone("a");
+    r.c.begin("a", &all_on_tv());
+    r.log();
+    r.c.release("a");
+    assert!(r.log().is_empty() && !r.c.owes(), "it was about the run before");
+    r.c.release("a");
+    assert_eq!(r.log(), BACK);
 }
 
 #[test]
