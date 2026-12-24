@@ -215,19 +215,6 @@ function candidates(game, square, wide) {
   return (square ? [sq, cv, hr] : [cv, sq, hr]).filter((c) => c && c.src);
 }
 
-// Pictures arrive while a list moves. Each one asks for the shape of its tile and then changes the page, which made every picture pay for a layout
-// of its own; together they pay for one, that of the frame. The work after it stays one task per picture.
-let arrived = [];
-function withBox(face, fn) {
-  if (!arrived.length) requestAnimationFrame(() => {
-    const all = arrived;
-    arrived = [];
-    const boxes = all.map(([f]) => f.getBoundingClientRect());
-    all.forEach(([, run], i) => setTimeout(run, 0, boxes[i]));
-  });
-  arrived.push([face, fn]);
-}
-
 /** Fills `face` with the square art (`square`), the wide art (`wide`) or the cover of `game`, or the placeholder. The crop keeps the most detailed part of a tall cover in view. */
 export function fillFace(face, game, { lazy = true, square = false, wide = false } = {}) {
   face.textContent = '';
@@ -241,11 +228,9 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
     img.addEventListener('error', () => next(i + 1), { once: true });
     img.addEventListener('load', () => {
-      if (own) img.classList.add('fade-in'); else withBox(face, shape);
-    }, { once: true });
-    const shape = (box) => {
-      if (img.parentElement !== face) return;   // the tile shows something else by now
+      if (own) { img.classList.add('fade-in'); return; }
       const ar = img.naturalWidth / img.naturalHeight;
+      const box = face.getBoundingClientRect();
       const boxAr = box.height > 0 ? box.width / box.height : 1;
       const crop = kind !== 'cover' || ar < 0.95 || boxAr < 0.9;
       if (kind === 'cover' && boxAr < 0.9 && ar > boxAr * 1.6) {
@@ -267,7 +252,7 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
       if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { next(i + 1); return; }
       if (a && a.detail < 0.06 && !wide) face.append(h('span', { class: 'cap' }, game.title));
       img.classList.add('fade-in');
-    };
+    }, { once: true });
     img.src = src;
     face.prepend(img);
   };
