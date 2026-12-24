@@ -1,7 +1,8 @@
 //! Timings of the library core on synthetic data: a fake Steam folder and a library in a throw-away folder (no real data, no network).
 //!
 //! `cargo run --release -p hex-store --example bench_core -- <scratch dir> [games] [reps]`, or
-//! `-- <scratch dir> squares` for the first composition of the square tiles.
+//! `-- <scratch dir> squares` for the first composition of the square tiles, or
+//! `-- <scratch dir> emulated [games] [emulated] [reps]` for a library with a large collection of old games.
 //! Prints the median (min-max) of each step in ms, and checksums of the results: two builds must print the same ones.
 
 use hex_core::{HeroArt, LauncherInfo, LibrarySource, ScannedGame, Session, Source};
@@ -226,9 +227,50 @@ fn bench<T>(name: &str, reps: usize, mut f: impl FnMut() -> T) {
     println!("{name:<26}{:>10.2}  ({:.2}-{:.2})", t[t.len() / 2], t[0], t[t.len() - 1]);
 }
 
+/// `n` games of the usual stores and `emu` of emulators, no art: what each scan costs after the reading, and what the page is sent.
+fn emulated(base: &Path, n: usize, emu: usize, reps: usize) {
+    let data = base.join("emulated");
+    let _ = std::fs::remove_dir_all(&data);
+    let game = |s: Source, i: usize| {
+        let mut g = ScannedGame::new(s, format!("native-{i:05}"), title(i), true);
+        g.exe_hint = Some(format!("D:/Games/{i}/game.exe"));
+        g
+    };
+    let reports = || -> Vec<ScanReport> {
+        let ok = |source, games| ScanReport { source, info: LauncherInfo { installed: true, exe: None }, result: Ok(games) };
+        let mut all: Vec<_> = Source::ALL.iter().filter(|s| !STORES.contains(s) && **s != Source::Emulators).map(|s| ok(*s, vec![])).collect();
+        all.extend(STORES.iter().enumerate().map(|(k, s)| ok(*s, (0..n).filter(|i| i % 4 == k).map(|i| game(*s, i)).collect())));
+        all.push(ok(Source::Emulators, (0..emu).map(|i| game(Source::Emulators, 200_000 + i)).collect()));
+        all
+    };
+    let mut st = Store::open(Paths::new(&data)).unwrap();
+    st.apply_scan(reports()).unwrap();
+    let mut t = Vec::new();
+    for _ in 0..reps {
+        let r = reports();
+        let s = Instant::now();
+        st.apply_scan(r).unwrap();
+        t.push(s.elapsed().as_secs_f64() * 1000.0);
+    }
+    t.sort_by(f64::total_cmp);
+    println!("games {n} + {emu} emulated, library.json {} KB", std::fs::metadata(data.join("library.json")).unwrap().len() / 1024);
+    println!("{:<26}{:>10.2}  ({:.2}-{:.2})", "apply_scan with save", t[t.len() / 2], t[0], t[t.len() - 1]);
+    let lib = st.library();
+    let json = serde_json::to_string(&lib).unwrap();
+    println!("payload {} KB, sum {:016x}", json.len() / 1024, fnv(json.as_bytes()));
+    bench("library()", reps, || st.library());
+    bench("payload to json", reps, || serde_json::to_string(&lib).unwrap());
+    bench("save", reps, || st.save().unwrap());
+    bench("copy_ids()", reps, || st.copy_ids());
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let base = PathBuf::from(a.get(1).expect("scratch dir"));
+    if a.get(2).is_some_and(|v| v == "emulated") {
+        let num = |i: usize, or| a.get(i).and_then(|v| v.parse().ok()).unwrap_or(or);
+        return emulated(&base, num(3, 3000), num(4, 10_000), num(5, 7));
+    }
     if a.get(2).is_some_and(|v| v == "squares") {
         return first_squares(&base);
     }
