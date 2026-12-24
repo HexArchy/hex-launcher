@@ -294,6 +294,7 @@ mod tests {
         // add-ons and assistants
         "addons_list",
         "addons_install",
+        "addons_pick",
         "addons_remove",
         "addons_set_enabled",
         "addons_set_permission",

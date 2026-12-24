@@ -445,6 +445,7 @@ export const api = {
   // addons (docs/addons.md)
   addonsList: () => call('addons_list'),
   addonsInstall: (path, older, otherAuthor) => call('addons_install', { path, older: !!older, otherAuthor: !!otherAuthor }),
+  addonsPick: (folder, title, filter, own) => call('addons_pick', { folder, title, filter, own: !!own }),
   addonsRemove: (id) => call('addons_remove', { id }),
   addonsSetEnabled: (id, enabled) => call('addons_set_enabled', { id, enabled }),
   addonsSetPermission: (id, perm, on) => call('addons_set_permission', { id, perm, on }),

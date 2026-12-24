@@ -15,7 +15,7 @@ pub enum Pick {
     /// An application or any other file, starting in /Applications.
     Game,
     /// Any file: what is in it is checked after the choice.
-    Picture,
+    File,
 }
 
 /// Shows the panel and waits for the answer. AppKit allows it on the main thread only; elsewhere, and when the user cancels: `None`.
