@@ -2,7 +2,7 @@
 // Focus moves between top bar and sub-tabs (zones, driven by input.js) and the content cells (driven here).
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
-import { state, set, subscribe, backToOverlay } from '../state.js';
+import { state, set, settingsFrom, isChild, subscribe, backToOverlay } from '../state.js';
 import { t, steamLang } from '../i18n.js';
 import { createStoreCard, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
@@ -86,6 +86,8 @@ export function mountStore(root) {
   }
   function closeList() { landing = left; left = null; focusKey = null; backToFront(); }
 
+  /** The last line of "Actions": where the prices come from. */
+  const withRegion = (list) => (isChild() ? list : [...list, { label: t('store.region'), sep: list.length > 0, run: () => settingsFrom('shop') }]);
   function itemMenu(item, ignorable = false, onWishlist = false) {
     const rows = onWishlist ? [] : [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;
@@ -418,7 +420,7 @@ export function mountStore(root) {
         const m = c.menu && c.menu();
         if (!m) return;
         e.preventDefault(); fr = r; fc = i; paint(false);
-        openMenu(null, m, { at: { x: e.clientX, y: e.clientY } });
+        openMenu(null, withRegion(m), { at: { x: e.clientX, y: e.clientY } });
       });
     }));
     let found = false;
@@ -549,7 +551,7 @@ export function mountStore(root) {
         case 'first': move(0, 0); return true;
         case 'last': move(cells.length - 1, 0); return true;
         case 'accept': { const c = cur(); c && c.activate && c.activate(); return true; }
-        case 'menu': { const c = cur(); const m = c && c.menu && c.menu(); if (m) openMenu(c.el, m); return true; }
+        case 'menu': { const c = cur(); const m = withRegion((c && c.menu && c.menu()) || []); if (m.length) openMenu(c ? c.el : null, m); return true; }
         case 'back':
           if (state.storeTab === 'catalog' && cat.mode === 'grid') { closeList(); return true; }
           if (!backToOverlay()) set({ screen: 'home' });

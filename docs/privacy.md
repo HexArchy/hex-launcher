@@ -9,17 +9,17 @@ A game's *title* below means its name in your library.
 
 **Hidden games** are never looked up in the background, whatever the feature: pictures, genres, trophies, play time, time to beat, places of saves.
 When you open the page of a hidden game, it is looked up like any other. The accounts you are signed in to know which games you own anyway.
-**Games you added yourself** may have a personal name. It is sent for pictures once, right after you add the game, and only while "Look for pictures by title"
-is on; and when you open the game's page.
+**Games you added yourself** may have a personal name. It is sent for pictures once, right after you add the game, and only while "Covers from the internet"
+is "By number and title"; and when you open the game's page.
 **Games of emulators** are looked up by their cleaned title like any other game; pictures in the background only when the emulator has no cover of its own. File names and folders are not sent.
 
 | when | hosts | what is sent |
 |---|---|---|
 | Update check, 10 s after the start and every 6 hours | `github.com`, and where it redirects | nothing about you |
-| Covers and backgrounds in the background, while "Download covers and backgrounds" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number |
-| The Steam app of a game from another store, while "Look for pictures by title" is on as well (default) | `store.steampowered.com` | title |
-| Square and wide pictures of all games, Steam games too, same two switches | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
-| Covers of itch.io games, while "Download covers and backgrounds" is on | `img.itch.zone` | address of the picture |
+| Covers and backgrounds in the background, while "Covers from the internet" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number |
+| The Steam app of a game from another store, while "Covers from the internet" is "By number and title" (default) | `store.steampowered.com` | title |
+| Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
+| Covers of itch.io games, while "Covers from the internet" is on | `img.itch.zone` | address of the picture |
 | Genres and facts of the library, in the background | `store.steampowered.com` | app number |
 | Age ratings on a child's page "Games for ...", for a parent and only while that page is open; pages Hex does not have yet, one after another, not for hidden games; kept with the other game pages | `store.steampowered.com` | app number |
 | Game page; choosing pictures by hand | `store.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
@@ -68,7 +68,7 @@ A screenshot or clip reaches a phone only when you send that one file with "To t
 A phone you chose for it also gets a child's question (the name of the child's profile, the minutes played today, the wished game), only while the question waits and only in the home network.
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
-computer, small copies into its cache (Settings > Data and backup empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
+computer, small copies into its cache ("Temporary files" on the page Disk space empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
 while a game ran that Hex counted are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
 A game key typed into the search is copied to the clipboard when you choose its store, and the store's own page or window opens. Hex sends the key nowhere, keeps it in no history and no log, and shows it neither to a paired phone nor to add-ons. The clipboard keeps it until you copy something else.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
@@ -76,17 +76,20 @@ and the name of the trophy. "Open on the phone" shows the link on the paired pho
 
 ## Which games run
 
-Hex looks at the list of running programs to see whether a game it started still runs. With "Notice games started outside Hex" (Settings > Launchers and library, on by default) it also looks from time to time, while it is open or in the tray, whether a game of
+Hex looks at the list of running programs to see whether a game it started still runs. With "Count time for games started without Hex" (Settings, System, Privacy, on by default) it also looks from time to time, while it is open or in the tray, whether a game of
 your library was started elsewhere, and counts its time. It compares names and folders of programs with the folders of your installed games. About any other program nothing is shown, stored or logged. No program is opened, read or changed.
 The result is a line in your play history. It stays on this PC; it leaves it only the ways the history always could and only if you turned them on: sync through your own folder, your paired phone. Hidden games are counted for you and named nowhere. Switched off, Hex counts only what it starts.
 It is on by default because the history and the year would otherwise be silently wrong, and because nothing is read that Hex does not read anyway.
 
-In a child's profile this is always on. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
+With "Watch how smoothly games run" (same page, off by default, Windows only) Hex also asks Windows at which moments a game of your library showed a picture, while that game runs and only for it. From that it keeps a few numbers of the last time you played it: average, slowest moments,
+stutters. They stay in your profile on this PC, go into no backup and no sync, and are deleted when you switch it off. The game is not opened or changed. Beside a protection against cheating nothing is measured.
+
+In a child's profile the counting of time is always on and the watching is not there. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
 see programs that are not in the library, or count while Hex is closed. It is an agreement with a reminder, not a lock; for a lock use the family settings of the system.
 
 ## The diagnostics report
 
-"Report a bug" has two choices, "Describe and send" and "Save the report to a file, send nothing"; both use the same report: version, system, number of games per launcher, settings, state of the sign-ins (not
+"Report a bug" (Settings, System) has "Describe and send" and "Save the report to a file, send nothing"; both use the same report: version, system, number of games per launcher, settings, state of the sign-ins (not
 names or keys), and the last 300 lines of the log. Of the settings only switches, numbers and fixed choices are written; of a collection, a
 pinned game or a wallpaper only that there is one. In the log, game titles and ids, folders and files, names of people, accounts and computers,
 e-mail and network addresses, links and keys are replaced (`crates/hex-app/src/scrub.rs`).
@@ -95,7 +98,7 @@ e-mail and network addresses, links and keys are replaced (`crates/hex-app/src/s
 words alone if you choose so. "Save the report to a file, send nothing" writes a file; it is not sent anywhere. The replacing knows your library and the usual forms of
 such data; look through the text all the same.
 
-"Copy the game detection report" (Settings, Launchers and library) is another text, for the clipboard only: it holds the **titles, ids and folders** of your
+"Copy the game detection report" (in the same menu) is another text, for the clipboard only: it holds the **titles, ids and folders** of your
 installed games, because that is what a fault in finding them is about. Account names are not in it. The log on your disk
 (`logs/startup.log`) holds folders and ids too; Hex never sends that file itself.
 

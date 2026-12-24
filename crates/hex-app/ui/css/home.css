@@ -66,7 +66,7 @@
 .play::after { border-radius: calc(55 * var(--u)); }
 .play:hover, html.kbd .play:focus-visible, .play.is-focus { transform: scale(1.03); }
 .play:active { transform: scale(.985); }
-.play[aria-disabled="true"] { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
+.play[aria-disabled="true"], .play.busy { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
 /* launch status: a ring and a label while a start is on its way; the stuck state is a quiet glass button that opens the help menu */
 .play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: var(--fs-ctl); }
 .play .plbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; padding: 0 calc(24 * var(--u)); }
@@ -99,9 +99,8 @@
 .peek.off { opacity: 0; pointer-events: none; }
 @keyframes bob { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, calc(8 * var(--u)), 0); } }
 
-.home-empty { top: calc(560 * var(--u)); }   /* under the tile of the library */
-.home.no-games .peek { visibility: hidden; }
-.home.no-games .tile.focus .ring { opacity: 0; }   /* the button has the ring */
+/* no games: the message is all there is; the library comes back with the first game */
+.home.no-games :is(.row, .titleline, .home-libline, .peek) { display: none; }
 
 
 /* library tile focused: the last game's backdrop stays, one line says what Enter does */
@@ -162,6 +161,7 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .hr-up { position: absolute; right: calc(120 * var(--u)); top: calc(186 * var(--u)); z-index: 3; display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u));
   font-size: var(--fs-ctl); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); }
 .hr-up .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); transform: rotate(180deg); }
+html.kbd :is(.home.moving .home-libline, .hr-up) { display: none; }   /* the hint bar says the same */
 .hr-up::after { inset: calc(-4 * var(--u)); border-radius: calc(46 * var(--u)); }
 /* with the hint bar showing (keyboard / gamepad) the chevron sits above it, not under it */
 html.kbd #home .peek { bottom: calc(112 * var(--u)); }

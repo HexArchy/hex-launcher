@@ -31,7 +31,12 @@ export function loadStore() {
 }
 
 export async function loadShopSettings() {
-  try { set({ shopSettings: await api.shopGetSettings() }); } catch (e) { console.error(e); }
+  try {
+    const s = await api.shopGetSettings(), src = (s && s.sources) || {};
+    set({ shopSettings: s });
+    // an older Hex could switch the Steam price off; there is no switch for it any more, so it must not stay off
+    if (src.steam === false && !isChild()) set({ shopSettings: await api.shopSetSettings({ ...s, sources: { ...src, steam: true } }) });
+  } catch (e) { console.error(e); }
   await loadRates();
   applyShownCurrency();
 }

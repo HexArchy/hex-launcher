@@ -94,7 +94,7 @@ export function mountTrophies(root) {
     items = []; tools.replaceChildren(); body.replaceChildren();
     if (loading && !data) body.append(emptyState({ title: t('store.loading'), wait: true }).el);
     else if (failed || !data) body.append(nothing(t('tro.loadFail'), '', t('cat.retry'), () => load('scan')));
-    else if (!data.available) body.append(nothing(t('tro.noAccount'), t('tro.noAccountHint'), t('tro.openAccounts'), () => settingsFrom('accounts')));
+    else if (!data.available) body.append(nothing(t('tro.noAccount'), t('tro.noAccountHint'), t('tro.openAccounts'), () => settingsFrom('store-steam')));
     else if (!data.games.length && !data.scanning) body.append(state.offline ? nothing(t('ap.offline'), '', t('cat.retry'), () => load('rescan')) : nothing(t('tro.none'), t('tro.noneHint'), t('tro.rescan'), () => load('rescan')));
     else {
       tools.append(action(t('tro.rescan'), () => load('rescan'), 'tro-refresh'));

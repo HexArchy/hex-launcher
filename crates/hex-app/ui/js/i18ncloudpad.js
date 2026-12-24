@@ -10,7 +10,7 @@ export const ru = {
   'pp.how.switch': 'Держите маленькую кнопку сверху, рядом с разъёмом, пока огоньки не побегут.',
   'pp.how.8bitdo': 'Включите геймпад и держите кнопку сопряжения три секунды, пока огоньки не замигают часто. Если есть переключатель режимов, поставьте X.', 'pp.how.8bitdoMac': 'Включите геймпад и держите кнопку сопряжения три секунды, пока огоньки не замигают часто. Если есть переключатель режимов, поставьте A.',
   'pp.then': 'Потом выберите геймпад в списке Bluetooth, вернитесь в Hex и нажмите на нём любую кнопку.', 'pp.open': 'Открыть Bluetooth', 'pp.fail': 'Не удалось открыть настройки Bluetooth', 'pp.came': 'Геймпад подключён: {name}', 'pp.cameAny': 'Геймпад подключён',
-  'snd.row': 'Звуки интерфейса', 'snd.hint': 'Тихие, только в меню Hex. Во время игры молчат',
+  'snd.row': 'Звуки меню',
 };
 export const en = {
   'gfn.any': 'Play from elsewhere', 'gfn.play': 'Play through GeForce NOW', 'gfn.open': 'Open GeForce NOW', 'gfn.playHint': 'With your shortcut. Hex cannot count the play time', 'gfn.openHint': 'You choose the game there. Hex cannot count the play time',
@@ -22,5 +22,5 @@ export const en = {
   'pp.how.switch': 'Hold the small button on the top, next to the port, until the lights run back and forth.',
   'pp.how.8bitdo': 'Turn the controller on and hold the pair button for three seconds until the lights flash quickly. If it has a mode switch, set it to X.', 'pp.how.8bitdoMac': 'Turn the controller on and hold the pair button for three seconds until the lights flash quickly. If it has a mode switch, set it to A.',
   'pp.then': 'Then choose it in the Bluetooth list, come back to Hex and press any button on it.', 'pp.open': 'Open Bluetooth', 'pp.fail': 'Could not open the Bluetooth settings', 'pp.came': 'Controller connected: {name}', 'pp.cameAny': 'Controller connected',
-  'snd.row': 'Interface sounds', 'snd.hint': 'Quiet, only in the menus of Hex. Silent during a game',
+  'snd.row': 'Menu sounds',
 };
