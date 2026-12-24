@@ -9,7 +9,6 @@ import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
-import { openFolderScan } from './folderscan.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
 import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, countText } from '../select.js';
 import { undoLast, canUndo } from '../undo.js';
@@ -101,7 +100,7 @@ export function mountLibrary(root) {
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
-      ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }]), { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
+      ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => import('./folderscan.js').then((m) => m.openFolderScan()) }]), { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);

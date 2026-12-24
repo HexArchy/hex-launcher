@@ -62,8 +62,9 @@ export function createMediaGrid({ scroll, space, caption }) {
     }
     return { el: h('div', { class: 'mg-row', role: 'presentation', style: `transform: translateY(calc(${r.y} * var(--u)))` }, cells.map((c) => c.el)), cells };
   }
-  // an address taken away cancels a picture that is still loading
-  const drop = (r) => { r.el.remove(); for (const c of r.cells) { c.img.onerror = c.img.onload = null; c.img.removeAttribute('src'); } };
+  // An address taken away cancels a picture that is still loading. Before the row leaves the page: Chromium keeps a picture whose address
+  // changes outside of it, and with it the whole row, for good.
+  const drop = (r) => { for (const c of r.cells) { c.img.onerror = null; if (c.img.onload) c.img.onload(); c.img.removeAttribute('src'); } r.el.remove(); };
 
   function fill() {
     const w = Math.round(TILE_W * unitPx() * (window.devicePixelRatio || 1));

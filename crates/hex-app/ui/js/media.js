@@ -7,7 +7,6 @@ import { toast } from './parts/toast.js';
 import { openMenu, openSub } from './parts/menu.js';
 import { isQuiet } from './parts/quiet.js';
 import { edit } from './edits.js';
-import { playDash } from './parts/dashplay.js';
 
 let hints = [];
 /** What the hint bar shows for the gallery right now (views/media.js sets it). */
@@ -104,6 +103,7 @@ export async function mediaMenu(anchor, it, { at, viewer = false, onfav, trim = 
 export async function startClip(video, it) {
   if (!it.rec) { video.src = imgUrl(it.path); return { destroy() { video.removeAttribute('src'); video.load(); } }; }
   const dir = it.path.slice(0, -'session.mpd'.length);
+  const { playDash } = await import('./parts/dashplay.js');
   return playDash(video, imgUrl(it.path), { maxHeight: 4320, resolve: (name) => imgUrl(dir + name) });
 }
 
@@ -132,6 +132,7 @@ async function next() {
     try {
       const blob = await still(it);
       api.mediaPoster(it.path, [...new Uint8Array(await blob.arrayBuffer())]).catch((e) => console.warn('poster', e));
+      if (!img.isConnected) continue;   // scrolled away meanwhile: the backend has the still now
       const url = URL.createObjectURL(blob);
       img.onload = img.onerror = () => { URL.revokeObjectURL(url); img.onload = img.onerror = null; };
       img.src = url;
