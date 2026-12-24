@@ -6,7 +6,8 @@ import { askText } from './parts/ask.js';
 import { toast } from './parts/toast.js';
 import { openSub } from './parts/menu.js';
 import { splitRules, rulesOf } from './rules.js';
-import { rulesText, editRules, currentRules, loadHours, loadGoodFor } from './libfilter.js';
+import { rulesText, editRules, currentRules } from './libfilter.js';
+import { loadHours, loadGoodFor } from './libdata.js';
 
 // each may be a row on Home (off until switched on in "Arrange Home")
 registerHomeRows(() => state.smart.map((s) => ({ id: 'smart:' + s.id, label: s.name, games: () => smartRowGames(s.id),

@@ -2,7 +2,8 @@
 // to open next, so Store, Home and a game page open with their art already there.
 // Bounded (counts per stage, memory cap in parts/artcache.js), paced and quiet: nothing runs while a game is running or
 // the window is hidden, and remote pictures are skipped with "download art" off.
-import { state, subscribe, homeRows, recentlyPlayed, warmSearch, isChild } from './state.js';
+import { state, subscribe, homeRows, recentlyPlayed, isChild } from './state.js';
+import { warmSearch } from './libsearch.js';
 import { imgUrl } from './ipc.js';
 import { warm, wireArtCache, stats } from './parts/artcache.js';
 import { isQuiet } from './parts/quiet.js';
