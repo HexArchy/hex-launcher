@@ -62,7 +62,7 @@ mod tests {
     fn every_place_is_fixed_and_carries_nothing() {
         for s in Source::ALL.iter().copied() {
             for steam in [true, false] {
-                let (Some(Place::Page(u)) | Some(Place::Client(u))) = place(s, steam) else { continue };
+                let Some(Place::Page(u) | Place::Client(u)) = place(s, steam) else { continue };
                 assert!(u.starts_with("https://") || u == STEAM, "{u}");
                 assert!(!u.contains(['?', '#', '=', '&']), "{u}");
             }

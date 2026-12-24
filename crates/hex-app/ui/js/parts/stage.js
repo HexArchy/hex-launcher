@@ -105,6 +105,7 @@ async function heroArt(game) {
 function statusText(game, phase) {
   // a pre-launcher or Steam's launch-arguments question is above the screen and waits for the user
   if (st && st.id === game.id && st.pre) return st.pre === 'steam' ? t('stage.preSteam') : st.pre === 'game' ? t('stage.preGame') : promptTitle(st.pre === 'store' ? 'window' : st.pre, game.source);
+  if (st && st.id === game.id && st.wake) return t('play.waking', { app: sourceShort(st.wake) });
   if (phase === 'stuck') return t('play.stuck');
   if (st && st.id === game.id && st.from) return t('sm.stage', { pc: st.from });
   if (phase === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
@@ -392,6 +393,7 @@ export function bindStage() {
   onStage(({ id, phase, reason }) => {
     if (phase === 'game') { prelaunch(id, 'gone'); toPlay(id); }
     else if (phase === 'launcher') prelaunch(id, reason);
+    else if (phase === 'wake') { if (st && st.id === id) { st.wake = reason; if (st.paint) st.paint(); } }
     // the game's minimised window is being restored: no return over it
     else if (phase === 'front') clearTimeout(focusTimer);
     else if (phase === 'cover') { clearTimeout(focusTimer); recover(id); }

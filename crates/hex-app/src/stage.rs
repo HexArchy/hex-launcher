@@ -25,6 +25,7 @@
 //! - `cover`: covering again
 //! - `launcher`: a window that wants the user is above the screen (reason: `game` a pre-launcher, `steam` the launch arguments,
 //!   `store` a store window that stays, or a `prompts` kind such as `agreement` or `admin`), or it closed (`gone`)
+//! - `wake`: the client of a store is being started in the tray first (reason: which one, or empty when that is over)
 //! - `front`: the game's minimised window is being restored, so the page must not start its return
 //!
 //! The page calls `stage_end` when its return animation is done or when the user leaves the launch screen.
@@ -629,6 +630,8 @@ pub fn stage_begin(app: AppHandle, id: String, away: Option<bool>) -> CmdResult<
 #[tauri::command]
 pub fn stage_end(app: AppHandle) -> CmdResult<()> {
     GEN.fetch_add(1, Ordering::SeqCst);
+    // left before the store was asked for the game: then it is not asked
+    crate::wakeup::cancel();
     PENDING_GAME.store(0, Ordering::SeqCst);
     ABOVE.store(0, Ordering::SeqCst);
     step_down(&app, None);
@@ -773,6 +776,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     let mut up_store = false;
     let mut up_label = "";
     let mut unmin = Unminimize::default();
+    let mut woken = None;
     loop {
         // ---- covering: wait for a window of the game to take the foreground
         let mut cover = Cover::new(limits, Instant::now());
@@ -793,6 +797,15 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
         loop {
             if !live() {
                 return;
+            }
+            // the store's client starts in the tray first (20 s at most): the game's own time begins after it
+            let waking = crate::wakeup::waking(&id);
+            if waking != woken {
+                woken = waking;
+                emit(&app, &id, "wake", waking.map_or("", |s| s.as_str()));
+            }
+            if waking.is_some() {
+                cover.rest(Instant::now());
             }
             refresh(Duration::from_millis(250), &mut pids, &mut real, &mut name_of);
             // until the game is tracked, any full-screen window of another program (a shell overlay) would count as the game's

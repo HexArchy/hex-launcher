@@ -234,6 +234,8 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     let bnet_cold = game.source == Source::BattleNet
         && matches!(cmd, hex_core::LaunchCmd::Exe { .. })
         && !state.launch.program_running(hex_sources::battlenet::client_process());
+    // a client that is not up yet starts in the tray first
+    crate::wakeup::before(state, &game, &cmd)?;
     let riot_was_running = riot_native.is_some() && hex_sources::riot::client_running();
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
     // a store may start the game through another client, which runs the copy it has installed itself (EA games on Epic and Steam)

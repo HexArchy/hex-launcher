@@ -84,6 +84,7 @@ mod trophies;
 mod updater;
 mod vibepollo;
 mod wake;
+mod wakeup;
 mod webview_block;
 mod webview_policy;
 mod webview_rt;
