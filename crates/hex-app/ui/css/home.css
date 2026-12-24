@@ -161,6 +161,7 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .hr-up { position: absolute; right: calc(120 * var(--u)); top: calc(186 * var(--u)); z-index: 3; display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u));
   font-size: var(--fs-ctl); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); }
 .hr-up .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); transform: rotate(180deg); }
+html.kbd :is(.home.moving .home-libline, .hr-up) { display: none; }   /* the hint bar says the same */
 .hr-up::after { inset: calc(-4 * var(--u)); border-radius: calc(46 * var(--u)); }
 /* with the hint bar showing (keyboard / gamepad) the chevron sits above it, not under it */
 html.kbd #home .peek { bottom: calc(112 * var(--u)); }
