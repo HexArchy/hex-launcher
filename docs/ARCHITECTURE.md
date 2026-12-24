@@ -913,7 +913,7 @@ Rules that must stay true:
 - "Running" is decided from the process list, Hex's own launches and Steam's `RunningAppID`; no process is ever opened. While a restore runs, Play is refused.
 - Registry saves are not copied, and the screen says so.
 - Going on on another PC: `hex-store::saves::travel` and `hex-app/src/saves/travel.rs`, rules in [SYNC.md](SYNC.md#game-saves). Files are replaced only when Play is pressed (`ui/js/savesgate.js`, or `play_asked` for a start from elsewhere), always
-  through the same restore. The folder is reached only through `Shelf`. Mock: `#page/<i>&saves&syncon`, and `&play=<id>` with `&svask`, `&svwait`, `&svtook`, `&svaway`.
+  through the same restore. The folder is reached only through `Shelf`; with a password its `Cover` is the key (`saves/sealed.rs`). Mock: `#page/<i>&saves&syncon`, and `&play=<id>` with `&svask`, `&svwait`, `&svtook`, `&svaway`.
 
 ## Family: PINs and child profiles
 

@@ -3,7 +3,8 @@
 //!
 //! Argon2id makes the key from the password, XChaCha20-Poly1305 seals every file, HMAC-SHA256 makes the file names. A sealed file:
 //! `HEXLOCK1 | key id (8) | nonce (24) | sealed name (96 + 16) | nonce (24) | sealed content (+ 16)`. Both seals also cover the kind of
-//! the file and its name in the folder, so a file put under another name or into another place does not open.
+//! the file and its name in the folder, so a file put under another name or into another place does not open. Game saves have, after the
+//! sealed name, 16 random bytes and the content in pieces of 1 MB, each sealed with its number and whether it is the last.
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
@@ -13,6 +14,7 @@ use hex_store::sealed::{self, BadFile};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use std::io::{self, Read, Write};
 
 const MAGIC: &[u8; 8] = b"HEXLOCK1";
 /// Letters of a sealed file's name, before `.hex`.
@@ -39,6 +41,29 @@ pub enum Kind {
     Library = 1,
     Picture = 2,
     Backup = 3,
+    /// Game saves: sealed in pieces, they can be large.
+    Saves = 4,
+}
+
+/// The most a sealed save has in memory at once.
+const PIECE: usize = 1 << 20;
+const RUN: usize = 16;
+
+/// How large `plain` bytes are after [`Key::seal_stream`].
+pub fn sealed_size(plain: u64) -> u64 {
+    let pieces = plain.div_ceil(PIECE as u64).max(1);
+    plain.saturating_add((HEAD + RUN) as u64 + pieces * (NONCE + TAG) as u64)
+}
+
+fn fill(from: &mut dyn Read, buf: &mut [u8]) -> io::Result<usize> {
+    let mut n = 0;
+    while n < buf.len() {
+        match from.read(&mut buf[n..])? {
+            0 => break,
+            k => n += k,
+        }
+    }
+    Ok(n)
 }
 
 fn random<const N: usize>() -> Option<[u8; N]> {
@@ -100,7 +125,7 @@ impl Key {
         format!("hex-sync/1/{part}/{}/{}/{stem}", self.id, kind as u8).into_bytes()
     }
 
-    fn stem(&self, kind: Kind, real: &str) -> String {
+    pub fn stem(&self, kind: Kind, real: &str) -> String {
         let mut m = <Hmac<sha2::Sha256> as Mac>::new_from_slice(&self.name).expect("any length is a key");
         m.update(&[kind as u8]);
         m.update(real.as_bytes());
@@ -112,7 +137,8 @@ impl Key {
         format!("{}.{EXT}", self.stem(kind, real))
     }
 
-    pub fn seal(&self, kind: Kind, real: &str, content: &[u8]) -> Option<Vec<u8>> {
+    /// Everything before the content.
+    fn head(&self, kind: Kind, real: &str) -> Option<Vec<u8>> {
         let stem = self.stem(kind, real);
         let mut meta = real.as_bytes().to_vec();
         if meta.len() > META || meta.contains(&0) {
@@ -122,8 +148,64 @@ impl Key {
         let mut out = MAGIC.to_vec();
         out.extend(u64::from_str_radix(&self.id, 16).ok()?.to_be_bytes());
         out.extend(encrypt(&self.seal, &self.aad("name", kind, &stem), &meta)?);
-        out.extend(encrypt(&self.seal, &self.aad("file", kind, &stem), content)?);
         Some(out)
+    }
+
+    pub fn seal(&self, kind: Kind, real: &str, content: &[u8]) -> Option<Vec<u8>> {
+        let mut out = self.head(kind, real)?;
+        out.extend(encrypt(&self.seal, &self.aad("file", kind, &self.stem(kind, real)), content)?);
+        Some(out)
+    }
+
+    fn piece_aad(&self, kind: Kind, stem: &str, run: &[u8], nr: u64, last: bool) -> Vec<u8> {
+        let mut a = self.aad("piece", kind, stem);
+        a.extend(run);
+        a.extend(nr.to_be_bytes());
+        a.push(last as u8);
+        a
+    }
+
+    /// Like [`Key::seal`] for what may not fit into memory.
+    pub fn seal_stream(&self, kind: Kind, real: &str, from: &mut dyn Read, to: &mut dyn Write) -> io::Result<()> {
+        let no = || io::Error::other("cannot seal");
+        let (stem, run) = (self.stem(kind, real), random::<RUN>().ok_or_else(no)?);
+        to.write_all(&self.head(kind, real).ok_or_else(no)?)?;
+        to.write_all(&run)?;
+        let (mut now, mut next) = (vec![0u8; PIECE], vec![0u8; PIECE]);
+        let mut n = fill(from, &mut now)?;
+        for nr in 0.. {
+            let after = if n < PIECE { 0 } else { fill(from, &mut next)? };
+            to.write_all(&encrypt(&self.seal, &self.piece_aad(kind, &stem, &run, nr, after == 0), &now[..n]).ok_or_else(no)?)?;
+            if after == 0 {
+                break;
+            }
+            std::mem::swap(&mut now, &mut next);
+            n = after;
+        }
+        Ok(())
+    }
+
+    /// The real name. What was written to `to` counts only when this succeeds: the end shows whether something is missing.
+    pub fn open_stream(&self, kind: Kind, file_name: &str, from: &mut dyn Read, to: &mut dyn Write, max: u64) -> io::Result<String> {
+        let bad = || io::Error::from(io::ErrorKind::InvalidData);
+        let mut head = [0u8; HEAD + RUN];
+        from.read_exact(&mut head)?;
+        let real = self.open_name(kind, file_name, &head[..HEAD]).ok_or_else(bad)?;
+        let (stem, run) = (self.stem(kind, &real), &head[HEAD..]);
+        let (mut now, mut next) = (vec![0u8; NONCE + PIECE + TAG], vec![0u8; NONCE + PIECE + TAG]);
+        let (mut n, mut left) = (fill(from, &mut now)?, max);
+        for nr in 0.. {
+            let after = if n < now.len() { 0 } else { fill(from, &mut next)? };
+            let plain = decrypt(&self.seal, &self.piece_aad(kind, &stem, run, nr, after == 0), &now[..n]).ok_or_else(bad)?;
+            left = left.checked_sub(plain.len() as u64).ok_or_else(bad)?;
+            to.write_all(&plain)?;
+            if after == 0 {
+                break;
+            }
+            std::mem::swap(&mut now, &mut next);
+            n = after;
+        }
+        Ok(real)
     }
 
     /// The real name of a file; `head` is its beginning or all of it. A conflict copy keeps the first letters of its name, so it opens.
@@ -339,6 +421,46 @@ mod tests {
         assert!(key().open(Kind::Library, &name, &b).is_none(), "the same password, set another time");
         assert_ne!(b, k.seal(Kind::Library, real, b"secret games").unwrap(), "never the same bytes twice");
         assert!(k.seal(Kind::Backup, &"x".repeat(META + 1), b"").is_none());
+    }
+
+    #[test]
+    fn a_large_file_is_sealed_in_pieces_that_belong_together() {
+        let k = key();
+        let real = "x".repeat(META);
+        let name = k.file_name(Kind::Saves, &real);
+        let seal = |b: &[u8]| {
+            let mut out = Vec::new();
+            k.seal_stream(Kind::Saves, &real, &mut &b[..], &mut out).unwrap();
+            assert_eq!(out.len() as u64, sealed_size(b.len() as u64), "{}", b.len());
+            out
+        };
+        let open = |name: &str, b: &[u8], max: u64| {
+            let mut out = Vec::new();
+            k.open_stream(Kind::Saves, name, &mut &b[..], &mut out, max).ok().map(|r| (r, out))
+        };
+        let text = |n: usize| (0..n).map(|i| (i / 7) as u8).collect::<Vec<u8>>();
+        for n in [0, 1, PIECE - 1, PIECE, PIECE + 1, 3 * PIECE, 3 * PIECE + 5] {
+            let (plain, b) = (text(n), seal(&text(n)));
+            assert!(open(&name, &b, n as u64) == Some((real.clone(), plain)), "{n}");
+            assert!(n == 0 || open(&name, &b, n as u64 - 1).is_none(), "more than was announced");
+        }
+        let (b, piece, start) = (seal(&text(3 * PIECE)), NONCE + PIECE + TAG, HEAD + RUN);
+        let gone = |b: &[u8]| assert!(open(&name, b, u64::MAX).is_none());
+        for cut in [0, 10, start, start + 5, start + piece, start + 2 * piece, b.len() - 1] {
+            gone(&b[..cut]);
+        }
+        for at in [0, 9, 40, HEAD + 1, start + 3, start + piece + 100, b.len() - 1] {
+            let mut x = b.clone();
+            x[at] ^= 1;
+            gone(&x);
+        }
+        // pieces in another order, twice, or of another file with the same name
+        let part = |b: &[u8], i: usize| b[start + i * piece..start + (i + 1) * piece].to_vec();
+        gone(&[&b[..start], &part(&b, 1), &part(&b, 0), &part(&b, 2)].concat());
+        gone(&[&b[..], &part(&b, 2)].concat());
+        let c = seal(&text(3 * PIECE));
+        gone(&[&b[..start], &part(&b, 0), &part(&c, 1), &part(&b, 2)].concat());
+        assert!(open(&k.file_name(Kind::Saves, "other"), &b, u64::MAX).is_none() && key().open_name(Kind::Saves, &name, &b).is_none());
     }
 
     #[test]

@@ -27,7 +27,7 @@ export async function savesGate(g) {
       clearTimeout(slow);
       if (r.state === 'go') {
         if (r.label) toast(t('svt.took', { pc: r.label }), 4000);
-        else if (r.why === 'away') toast(t('svt.away'), 5000);
+        else if (r.why) toast(t(r.why === 'password' ? 'svt.e.password' : 'svt.away'), 5000);
         return true;
       }
       const a = await (r.state === 'ask' ? choose(g, r) : wait(g, r));

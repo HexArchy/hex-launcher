@@ -681,6 +681,38 @@ fn links_are_not_followed() {
     assert!(!other.join("state.json").exists());
 }
 
+/// The folder was emptied, another one was chosen, a password was set while this PC was away, or somebody put an old file back.
+#[test]
+fn what_is_gone_from_the_folder_is_noticed() {
+    let w = world();
+    let (a, b) = (w.pc(1), w.pc(2));
+    let lost = |p: &Pc| p.with(|k, r| k.fetch_ahead(r)).unwrap();
+    assert!(!lost(&a), "never sent anything");
+    a.play("one", 60);
+    a.send();
+    let head = a.own().join("state.json");
+    let old = fs::read(&head).unwrap();
+    assert!(!lost(&a) && !lost(&b));
+    a.play("two", 60);
+    a.send();
+    a.to(&b);
+    b.take();
+    assert!(!lost(&a) && !lost(&b));
+    let new = fs::read(&head).unwrap();
+    fs::write(&head, old).unwrap();
+    assert!(lost(&a), "an old one");
+    fs::write(&head, new).unwrap();
+    assert!(!lost(&a));
+    fs::remove_dir_all(a.own()).unwrap();
+    assert!(lost(&a) && !lost(&b));
+    a.with(|k, r| {
+        r.owed = true;
+        k.send(r)
+    })
+    .unwrap();
+    assert!(!lost(&a));
+}
+
 #[test]
 fn a_pc_tidies_up_only_after_itself() {
     let w = world();

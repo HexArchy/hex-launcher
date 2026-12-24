@@ -282,14 +282,18 @@ impl Kit<'_> {
         }
     }
 
-    /// Asks the cloud program for everything that is new, so that it is here when Play is pressed.
-    pub fn fetch_ahead(&self, rec: &Rec) -> Result<()> {
-        for h in self.read_heads()?.0 {
+    /// Asks the cloud program for everything that is new, so that it is here when Play is pressed. `true`: what lies in the
+    /// folder for this PC is not what it sent last.
+    pub fn fetch_ahead(&self, rec: &Rec) -> Result<bool> {
+        let heads = self.read_heads()?.0;
+        let same = |h: &Head, last: &[(String, u64)]| wants(h).into_iter().collect::<HashSet<_>>() == last.iter().cloned().collect();
+        let lost = rec.sent.first().is_some_and(|last| !heads.iter().any(|h| h.device == self.device && same(h, last)));
+        for h in heads {
             if !rec.line.as_ref().is_some_and(|l| l.knows(&h.state.line.uid)) {
                 self.shelf.ready(&self.key(), &h.device, &wants(&h));
             }
         }
-        Ok(())
+        Ok(lost)
     }
 
     fn see(&self, rec: &mut Rec) -> Result<Seen> {

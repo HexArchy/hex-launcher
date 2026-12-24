@@ -104,11 +104,31 @@ pub fn is_on(root: &Path) -> bool {
     persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).is_some_and(|c| c.enabled)
 }
 
-/// The shared folder and the id of this PC in it, while the library is synced. The id is only good after the first run here.
-pub(crate) fn link(root: &Path) -> Option<(PathBuf, String)> {
+/// Where the saves of this PC go, while the library is synced.
+#[derive(Clone)]
+pub(crate) struct Link {
+    pub folder: PathBuf,
+    pub device: String,
+    guard: Guard,
+}
+
+impl Link {
+    /// Asks the folder whether it has a password, so it belongs into [`within`]. The error is one of `synclock` or `noFolder`; the next
+    /// run of the sync says it to the user.
+    pub fn key(&self) -> Result<Option<Key>, &'static str> {
+        synclock::look(&self.folder, &self.guard, &synclock::keys(), crate::platform::get().clouds()).1
+    }
+    /// The user has changed nothing about the folder or its password since.
+    pub fn holds(&self, root: &Path) -> bool {
+        link(root).is_some_and(|l| l.folder == self.folder && l.guard.id == self.guard.id)
+    }
+}
+
+/// The id of this PC is only good after the first run here.
+pub(crate) fn link(root: &Path) -> Option<Link> {
     let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).filter(|c| c.enabled)?;
     let known = c.device == load_config(root).device;
-    Some((c.folder?, c.device)).filter(|_| known)
+    Some(Link { folder: c.folder?, device: c.device, guard: c.guard }).filter(|_| known)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

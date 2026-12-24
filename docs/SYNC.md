@@ -54,7 +54,8 @@ Off by default. With it the folder is useless to whoever reads it, and nothing c
 
 * Argon2id (128 MB, 4 passes) makes the key from the password and a random salt, XChaCha20-Poly1305 seals every file, HMAC-SHA256 makes the file names. The password is kept nowhere. The key is in the secret store of the system (DPAPI, Keychain, Secret Service); without one Hex keeps it in memory and asks after each start.
 * `Sync/lock-<id>.json` holds the salt and the numbers for Argon2id. Every time a password is set there is a new key with a new id, also for the same password. Each PC remembers the id it uses in its `sync.json`.
-* Files are `<32 hex digits>.hex` in `Sync`, `Pictures` and `Backups`, 192 bytes longer than the open ones. The seal covers the content, the kind of file, the key id and the name in the folder.
+* Files are `<32 hex digits>.hex` in `Sync`, `Pictures`, `Backups` and `Saves`, 192 bytes longer than the open ones. The seal covers the content, the kind of file, the key id and the name in the folder.
+* Game saves can be large. They are sealed in pieces of 1 MB, each bound to its file, its number and whether it is the last, so a file never has to fit into memory and cannot be cut or put together from others. They lie in folders of 32 hex digits, one for a game and a PC.
 * **Setting or changing it** needs one complete run first, so that this PC has everything of the others. Then: the decision is saved here, the lock is written, everything is written sealed, and only then the open files (or those of the old key) go. A break anywhere goes on at the next run.
 * **A PC that was away** finds the lock, reads and writes nothing, and asks once. What it had is on its own disk and is merged after that.
 * **Removing it** leaves `Sync/open-<id>.json`, sealed with the key, so the others can tell a removal from a theft of the lock. They still ask before they go on without a password.
@@ -65,7 +66,7 @@ What somebody can do who has the folder but not the password:
 
 | Attack | What happens | Test (`synclock_tests.rs`, `synckey.rs`) |
 |---|---|---|
-| Read files and names | Sees how many files there are in the three folders, how large they are, when they change, and that it is Hex. Who knows the size of a picture may recognise it. Can try passwords offline: the length of the password is what protects then | `whoever_reads_the_folder_learns_nothing...` |
+| Read files and names | Sees how many files there are in the four folders, how large they are, when they change, and that it is Hex. Sees how many games on how many PCs have saves there (one folder each), not which. Who knows the size of a picture or a save may recognise it. Can try passwords offline: the length of the password is what protects then | `whoever_reads_the_folder_learns_nothing...` |
 | Add an open file, or one sealed with another password | Not read. An open one is mentioned on the page | `an_open_file_put_into_a_protected_folder...` |
 | Change, cut, swap or rename files | They do not open. What is missing is written again by the PC it belongs to | `files_that_are_changed_swapped_or_cut...` |
 | Put back old files | A PC that knows newer values keeps them, and its next run writes them again. A PC that is new sees the old state until another one has run. A list of installed games or a backup may be an old one | `an_old_file_put_back...` |
@@ -73,7 +74,9 @@ What somebody can do who has the folder but not the password:
 | Put another lock there, or a word that the password is gone | Sync stops and asks; nothing is written. The way out is to start the folder anew | the same |
 | Use an old password after a change | The old key opens nothing new and nothing sealed with it is read. What was in the folder before the change was readable, and a copy of it stays so | `a_new_password_locks_out...` |
 | Ask for much memory or fill the folder with locks | A lock may ask for 256 MB and 10 passes at most, else it is not tried. At most 12 lock files are read per run and a password is tried on 8 of them | `a_lock_file_that_asks_for_too_much...`, `a_folder_full_of_false_locks...` |
-| Slip a backup in while the password is being set | Only backups with the checksum noted at the decision are taken over | `a_backup_put_there_during_the_switch...` |
+| Slip a backup or a game save in while the password is being set | Only those with the checksum noted at the decision are taken over | `a_backup_put_there_during_the_switch...`, `a_save_changed_during_the_switch...` |
+| Add open game saves, change, cut or swap them, put them into the folder of another PC or game | Not read. Play starts with what is here, or says in one line that the other PC's saves have not arrived | `saves_that_do_not_belong_there...`, `a_large_file_is_sealed_in_pieces...` |
+| Put back an old game save | Its id is in the past of what the others have: nothing happens. The PC it belongs to writes the newest one again | `what_is_gone_from_the_folder...` |
 
 Not covered: a PC that joins **for the first time** cannot know that the folder should have a password. If it does not ask for one, somebody has taken the lock away: do not go on. The cloud may keep old versions of open files in its bin for some time. Whoever deletes files can hold sync up, with or without a password.
 
@@ -103,7 +106,13 @@ from an old copy cannot give the same name to two different states (a counter co
 * Content first, `state.json` last. A reader that finds a state whose content is missing, short or different knows that it has not arrived yet.
 * An unchanged file is there already and is not written again. The content of the last three states of a PC stays, so that a reader with an older `state.json` still finds it.
 * `state (1).json`, `state-LAPTOP.json`, "conflicted copy" and doubled folders are read like any other head. Mostly they are an older state and mean nothing; if not, they are a second line, and the user is asked.
-* All reading and writing goes through one interface, `Shelf`. Encryption can be put under it. While the folder has a password that this part does not know, saves do not travel: nothing is written in the open into a locked folder.
+* All reading and writing goes through one interface, `Shelf`; how names and bytes look is a `Cover`: open here, sealed with the key of the folder in `hex-app/src/saves/sealed.rs`.
+
+With a [password](#the-password-of-the-folder) nothing of this can be read: folders and files have names of 32 hex digits, and only sealed files count.
+
+* The folder is asked for its password before every look, and once more before a `state.json` goes out. A PC that does not know it yet neither reads nor writes saves; Play starts and one line says where to enter it.
+* **Setting, changing or removing it**: every whole state in the folder, also those of the other PCs, is written in the new form, a minute's worth per run, and only when all are through do the old files go. Every file is read back and compared first. The folder may hold the only copy of a PC that is gone, so nothing is decided while a state is on its way (the page says so). A state that is still not whole a day after it was written is left out; the PC it belongs to notices in its next round that the folder does not hold what it sent last, and sends it again.
+* **Started anew without the old password**: saves of other PCs in the folder are gone with everything else, until those PCs have entered the new password and sent theirs again. Files on the PCs are never touched by any of this. A child's profile takes no saves and sends none; only when the password is changed there does it write the sealed files of the folder again, unseen.
 
 ### One look
 

@@ -21,6 +21,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+mod sealed;
 pub mod travel;
 
 type CmdResult<T> = Result<T, String>;

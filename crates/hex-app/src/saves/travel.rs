@@ -6,11 +6,13 @@
 
 use super::{cfg, cloud, context_of, free, lock, row_fits, running_itself, store, Ctx, GameCfg, Op};
 use crate::state::AppState;
+use crate::sync::Link;
+use crate::synckey::Key;
 use hex_core::Source;
 use hex_platform::drives::{key_within, path_key};
 use hex_platform::Os;
 use hex_store::persist;
-use hex_store::saves::travel::shelf::{PlainShelf, RawHead, Shelf};
+use hex_store::saves::travel::shelf::{Cover, FolderShelf, Open, RawHead, Shelf};
 use hex_store::saves::travel::spots::{spots, NoFit, Spot};
 use hex_store::saves::travel::{stamp_of, state::game_key, Card, Kit, Look, Rec, MAX_BYTES, MAX_FILES};
 use hex_store::saves::{measure, no_fault, Env, SaveError};
@@ -75,24 +77,52 @@ fn edit(root: &Path, f: impl FnOnce(&mut Book)) -> CmdResult<()> {
 
 // ------------------------------------------------------------------ the folder, which may hang
 
-/// The shared folder with a limit on every wait. After the first one that ran out nothing is asked any more.
+/// The shared folder, open or with its password, and with a limit on every wait. After the first one that ran out nothing is asked any
+/// more.
 struct Patient {
-    folder: PathBuf,
+    root: PathBuf,
+    link: Link,
+    key: Option<Key>,
     dead: Cell<bool>,
 }
 
 impl Patient {
-    fn ask<T: Send + 'static>(&self, secs: u64, f: impl FnOnce(&PlainShelf) -> T + Send + 'static) -> Option<T> {
+    /// "away" or "password" when the folder cannot be used now.
+    fn open(root: &Path, link: Link) -> Result<Patient, &'static str> {
+        let l = link.clone();
+        let key = crate::syncfolder::within(LOOK_WAIT, move || l.key()).ok_or("away")?.map_err(|e| match e {
+            crate::synclock::ASK | crate::synclock::CHANGED | crate::synclock::GONE => "password",
+            _ => "away",
+        })?;
+        Ok(Patient { root: root.into(), link, key, dead: Cell::new(false) })
+    }
+
+    fn ask<T: Send + 'static>(&self, secs: u64, f: impl FnOnce(&FolderShelf) -> T + Send + 'static) -> Option<T> {
         if self.dead.get() {
             return None;
         }
-        let folder = self.folder.clone();
-        let r = crate::syncfolder::within(secs, move || f(&PlainShelf { folder, clouds: crate::platform::get().clouds() }));
+        let (folder, key) = (self.link.folder.clone(), self.key.clone());
+        let r = crate::syncfolder::within(secs, move || {
+            let cover: &dyn Cover = key.as_ref().map_or(&Open, |k| k);
+            f(&FolderShelf { folder, cover, clouds: crate::platform::get().clouds() })
+        });
         self.dead.set(r.is_none());
         r
     }
-    fn io<T: Send + 'static>(&self, secs: u64, f: impl FnOnce(&PlainShelf) -> io::Result<T> + Send + 'static) -> io::Result<T> {
+    fn io<T: Send + 'static>(&self, secs: u64, f: impl FnOnce(&FolderShelf) -> io::Result<T> + Send + 'static) -> io::Result<T> {
         self.ask(secs, f).unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()))
+    }
+    /// Before every write: a password set here meanwhile counts at once, one set on another PC before the word about the state goes out.
+    fn may_write(&self, ask_folder: bool) -> io::Result<()> {
+        let same = || {
+            let l = self.link.clone();
+            crate::syncfolder::within(LOOK_WAIT, move || l.key()).is_some_and(|k| k == Ok(self.key.clone()))
+        };
+        if self.link.holds(&self.root) && (!ask_folder || same()) {
+            Ok(())
+        } else {
+            Err(io::Error::other("the password of the folder has changed"))
+        }
     }
 }
 
@@ -111,10 +141,12 @@ impl Shelf for Patient {
     }
     fn put(&self, game: &str, device: &str, sum: &str, from: &Path) -> io::Result<bool> {
         let (game, device, sum, from) = (game.to_string(), device.to_string(), sum.to_string(), from.to_path_buf());
+        self.may_write(false)?;
         self.io(COPY_WAIT, move |s| s.put(&game, &device, &sum, &from))
     }
     fn put_head(&self, game: &str, device: &str, bytes: &[u8]) -> io::Result<()> {
         let (game, device, bytes) = (game.to_string(), device.to_string(), bytes.to_vec());
+        self.may_write(true)?;
         self.io(COPY_WAIT, move |s| s.put_head(&game, &device, &bytes))
     }
     fn tidy(&self, game: &str, device: &str, keep: &HashSet<String>) {
@@ -125,14 +157,14 @@ impl Shelf for Patient {
 
 // ------------------------------------------------------------------ which games may
 
-/// The folder and this PC's id in it. `None`: the library is not synced, or this is a child's profile.
-fn link(app: &AppHandle) -> Option<(PathBuf, PathBuf, String)> {
+/// The profile, and the folder with this PC's id in it. `None`: the library is not synced, or this is a child's profile.
+fn link(app: &AppHandle) -> Option<(PathBuf, Link)> {
     if crate::family::is_child() || crate::devenv::is_set("HEX_DRY_RUN") {
         return None;
     }
     let root = crate::sync::root_of(app).ok()?;
-    let (folder, device) = crate::sync::link(&root)?;
-    Some((root, folder, device))
+    let l = crate::sync::link(&root)?;
+    Some((root, l))
 }
 
 /// The same store on the other PC means the same game with the same save files; anything else would be a guess.
@@ -181,29 +213,28 @@ struct Job {
     ctx: Ctx,
     spots: Vec<Spot>,
     shelf: Patient,
-    device: String,
 }
 
 /// Everything for one game that is switched on and may travel. `ask`: the wiki may be asked when nothing is known yet.
 fn job(app: &AppHandle, id: &str, ask: bool) -> Result<Job, &'static str> {
-    let (root, folder, device) = link(app).ok_or("off")?;
+    let (root, link) = link(app).ok_or("off")?;
     if !store_fits(id) || !Book::load(&root).on(id) {
         return Err("off");
     }
     let ctx = context_of(app, id, true).map_err(|_| "gone")?;
     let wiki = ctx.appid.and_then(|a| crate::extras::pcgw_cached(app, a));
-    let shelf = Patient { folder: folder.clone(), dead: Cell::new(false) };
+    let shelf = Patient::open(&root, link)?;
     let wiki = match wiki {
-        None if ask && !ctx.quiet && others(&shelf, id, &device) => asked(app, id),
+        None if ask && !ctx.quiet && others(&shelf, id) => asked(app, id),
         w => w,
     };
     let g = cfg().games.get(id).cloned().unwrap_or_default();
-    let spots = places(&ctx, &g, wiki.as_ref(), &synced(&folder))?;
-    Ok(Job { root, ctx, spots, shelf, device })
+    let spots = places(&ctx, &g, wiki.as_ref(), &synced(&shelf.link.folder))?;
+    Ok(Job { root, ctx, spots, shelf })
 }
 
-fn others(shelf: &Patient, id: &str, device: &str) -> bool {
-    shelf.heads(&game_key(id)).is_ok_and(|h| h.iter().any(|h| h.device != device))
+fn others(shelf: &Patient, id: &str) -> bool {
+    shelf.heads(&game_key(id)).is_ok_and(|h| h.iter().any(|h| h.device != shelf.link.device))
 }
 
 fn asked(app: &AppHandle, id: &str) -> Option<crate::extras::Pcgw> {
@@ -225,10 +256,6 @@ impl Job {
     /// The caller holds an [`Op`].
     fn with<T>(&self, app: &AppHandle, f: impl FnOnce(&Kit, &mut Rec) -> Result<T, SaveError>) -> Result<T, SaveError> {
         let id = &self.ctx.game.id;
-        // where the folder is locked with a password, nothing may lie in it in the open
-        if self.shelf.io(LOOK_WAIT, |s| s.is_locked()).map_err(|_| SaveError::Unfit("away"))? {
-            return Err(SaveError::Unfit("password"));
-        }
         let may_write = || !running_itself(app, &self.ctx);
         let label = crate::platform::get().system().computer_name();
         let save = |r: &Rec| edit(&self.root, |b| b.games.entry(id.clone()).or_default().rec = r.clone()).map_err(SaveError::Io);
@@ -240,7 +267,7 @@ impl Job {
             env: &Env { free: &free, may_write: &may_write, fault: &no_fault },
             game_id: id,
             title: &self.ctx.game.title,
-            device: &self.device,
+            device: &self.shelf.link.device,
             label: &label,
             spots: &self.spots,
             now: hex_store::now_unix(),
@@ -260,7 +287,7 @@ pub struct Ready {
     state: &'static str,
     /// The PC whose saves were just put in place, or are waited for.
     label: String,
-    /// "go": worth one line ("away": the folder does not answer). "wait": the reason.
+    /// "go": worth one line ("away": the folder does not answer, "password": it asks for one). "wait": the reason.
     why: &'static str,
     cards: Vec<Card>,
     token: String,
@@ -285,6 +312,7 @@ fn wait_op(app: &AppHandle, id: &str) -> Option<Op> {
 fn ready(app: &AppHandle, id: &str) -> Ready {
     let job = match job(app, id, true) {
         Ok(j) => j,
+        Err(e @ ("away" | "password")) => return Ready::go(e),
         Err(_) => return Ready::go(""),
     };
     let Some(_op) = wait_op(app, id) else { return Ready { state: "wait", why: "busy", ..Default::default() } };
@@ -310,10 +338,9 @@ fn ready(app: &AppHandle, id: &str) -> Ready {
         crate::diag::note(&format!("saves {id}: look before the start failed: {}", e.code()));
         match e {
             // it runs already, or its saves are of a kind that never travels: the page of the saves says so
-            SaveError::Running | SaveError::Large { .. } | SaveError::Unfit("program" | "names" | "place" | "password") => Ready::go(""),
-            SaveError::Unfit("away") => Ready::go("away"),
+            SaveError::Running | SaveError::Large { .. } | SaveError::Unfit("program" | "names" | "place") => Ready::go(""),
             SaveError::Io(_) if job.shelf.dead.get() => Ready::go("away"),
-            SaveError::Io(_) if !job.shelf.folder.is_dir() => Ready::go("away"),
+            SaveError::Io(_) if !job.shelf.link.folder.is_dir() => Ready::go("away"),
             e => Ready { state: "wait", why: e.code(), ..Default::default() },
         }
     })
@@ -381,10 +408,10 @@ pub struct TravelView {
 
 /// `None` while the library is not synced.
 pub(super) fn view(app: &AppHandle, c: &Ctx, g: &GameCfg, wiki: Option<&crate::extras::Pcgw>) -> Option<TravelView> {
-    let (root, folder, _) = link(app)?;
+    let (root, l) = link(app)?;
     let b = Book::load(&root);
     let id = &c.game.id;
-    let no = match places(c, g, wiki, &synced(&folder)) {
+    let no = match places(c, g, wiki, &synced(&l.folder)) {
         Err(e) => e,
         Ok(list) => {
             let all = list.iter().filter_map(Spot::found).filter_map(|l| measure(&l).ok()).fold((0, 0), |(b, f), s| (b + s.bytes, f + s.files));
@@ -523,11 +550,12 @@ fn round(app: &AppHandle) {
             return; // the disk belongs to the game
         }
         let Ok(job) = job(app, &id, false) else { continue };
-        let _ = job.with(app, |kit, rec| kit.fetch_ahead(rec));
+        // not there any more: the folder was emptied, or another one or a password was chosen
+        let lost = job.with(app, |kit, rec| kit.fetch_ahead(rec)).unwrap_or(false);
         let one = b.games.get(&id);
         let changed = stamp_of(&job.spots).is_ok_and(|s| one.is_none_or(|o| o.rec.stamp != s));
-        if changed || one.is_some_and(|o| o.rec.owed) {
-            send(app, &id, one.is_none_or(|o| o.rec.line.is_none()));
+        if changed || lost || one.is_some_and(|o| o.rec.owed) {
+            send(app, &id, lost || one.is_none_or(|o| o.rec.line.is_none()));
         }
         if job.shelf.dead.get() {
             return;

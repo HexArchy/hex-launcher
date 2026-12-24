@@ -173,6 +173,15 @@ pub struct Kept {
     pub sum: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Carried {
+    Written,
+    /// It is there already, or there is nothing any more that could be carried.
+    Nothing,
+    /// Not on this disk yet.
+    Later,
+}
+
 fn is(p: &Path, name: &str) -> bool {
     p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(name))
 }
@@ -190,13 +199,22 @@ fn name_of(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// All of a folder or an error: what is left out in silence would be taken for "not there".
+fn list(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let all = fs::read_dir(dir)?.take(MAX_NAMES + 1).map(|e| Ok(e?.path())).collect::<io::Result<Vec<_>>>()?;
+    if all.len() > MAX_NAMES {
+        return Err(io::Error::other("too many files"));
+    }
+    Ok(all)
+}
+
 /// Every folder in every `Saves` of a shared folder.
 pub fn folders(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     for home in own_homes(folder, HOME)? {
         for saves in list_folders(&home).unwrap_or_default() {
             if (is(&saves, SAVES) || is_double(&name_of(&saves), SAVES)) && real_dir(&saves) {
-                out.extend(fs::read_dir(&saves)?.take(MAX_NAMES).flatten().map(|e| e.path()).filter(|p| real_dir(p)));
+                out.extend(list(&saves)?.into_iter().filter(|p| real_dir(p)));
             }
         }
     }
@@ -207,8 +225,8 @@ pub fn folders(folder: &Path) -> io::Result<Vec<PathBuf>> {
 /// Names in a folder; for a file that only the cloud has the one it will have.
 fn names(dir: &Path) -> io::Result<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
-    for e in fs::read_dir(dir)?.take(MAX_NAMES).flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
+    for p in list(dir)? {
+        let name = name_of(&p);
         out.push(stub_target(&name).unwrap_or(&name).to_string());
     }
     out.sort();
@@ -227,6 +245,12 @@ fn mark(p: &Path) -> String {
     let m = fs::symlink_metadata(p).ok();
     let t = m.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
     format!("{}-{}", m.map_or(0, |m| m.len()), t.map_or(0, |t| t.as_millis()))
+}
+
+/// Written within the last day, or nobody knows: the rest of it may be on its way.
+fn is_fresh(p: &Path) -> bool {
+    let at = fs::metadata(p).and_then(|m| m.modified()).ok();
+    at.and_then(|t| t.elapsed().ok()).is_none_or(|e| e.as_secs() < 86_400)
 }
 
 /// What a state file says about itself, before anything else in it is believed.
@@ -294,7 +318,8 @@ impl FolderShelf<'_> {
         (all, some)
     }
 
-    /// Every whole state in the folder. `None`: something is still in the cloud, and was asked for.
+    /// Every whole state in the folder. `None`: something is still in the cloud, and was asked for, or has not arrived in full. After a
+    /// day that is no longer waited for.
     pub fn kept(&self) -> io::Result<Option<Vec<Kept>>> {
         let (mut out, mut away): (Vec<Kept>, bool) = (Vec::new(), false);
         for dir in folders(&self.folder)? {
@@ -312,11 +337,16 @@ impl FolderShelf<'_> {
                     _ => continue,
                 }
                 let Some(game) = self.cover.game_of(&name_of(&dir), &name, &begin) else { continue };
-                let Ok(bytes) = self.read_head(&p) else { continue };
-                let Some(device) = device_in(&bytes).filter(|d| self.is_of(&dir, &game, d)) else { continue };
+                let Some((bytes, device)) = self.read_head(&p).ok().and_then(|b| device_in(&b).map(|d| (b, d))) else {
+                    away |= is_fresh(&p);
+                    continue;
+                };
+                if !self.is_of(&dir, &game, &device) {
+                    continue;
+                }
                 let Ok(h) = state::read_key(&game, &device, &bytes) else { continue };
                 let (whole, some) = self.look(&game, &device, &h.state.files.iter().map(|f| (f.sha256.clone(), f.size)).collect::<Vec<_>>());
-                away |= some;
+                away |= some || !whole && is_fresh(&p);
                 let k = Kept { sum: state::hex(&Sha256::digest(&bytes)), game, device };
                 if whole && !out.contains(&k) {
                     out.push(k);
@@ -326,40 +356,65 @@ impl FolderShelf<'_> {
         Ok((!away).then_some(out))
     }
 
-    /// Writes a state of any PC into `to`, content by content through `tmp`. `false`: try again later. What is no longer what `k` says
-    /// is left behind, and a newer state of that PC is not touched.
-    pub fn carry(&self, k: &Kept, to: &FolderShelf, tmp: &Path) -> io::Result<bool> {
-        if to.heads(&k.game)?.iter().any(|h| h.device == k.device && h.proper) {
-            return Ok(true);
+    /// The content is there and can be read back.
+    fn holds(&self, game: &str, device: &str, sum: &str) -> bool {
+        let name = self.cover.content(game, device, sum);
+        self.dirs(game, device).iter().any(|d| self.reads(&d.join(&name), sum))
+    }
+
+    fn reads(&self, p: &Path, sum: &str) -> bool {
+        let mut there = Hashed(io::sink(), Sha256::new());
+        let read = |f: fs::File| self.cover.read(&name_of(p), &mut { f }, &mut there, super::MAX_BYTES);
+        self.clouds.state(p) == FileState::Here && real_file(p) && fs::File::open(p).and_then(read).is_ok() && there.sum() == sum
+    }
+
+    /// Writes a state of any PC into `to`, content by content through `tmp`, and reads it back. What is no longer what `k` says is left
+    /// behind, and a newer state of that PC is not touched.
+    pub fn carry(&self, k: &Kept, to: &FolderShelf, tmp: &Path) -> io::Result<Carried> {
+        let there = to.dirs(&k.game, &k.device).into_iter().map(|d| d.join(to.cover.state(&k.game)));
+        if there.filter(|p| self.clouds.state(p) == FileState::CloudOnly).map(|p| self.clouds.request(&p)).count() > 0 {
+            return Ok(Carried::Later); // perhaps a newer one
         }
         let same = |h: &RawHead| h.device == k.device && h.bytes.as_ref().is_ok_and(|b| state::hex(&Sha256::digest(b)) == k.sum);
-        let Some(bytes) = self.heads(&k.game)?.into_iter().find(same).and_then(|h| h.bytes.ok()) else { return Ok(true) };
-        let Ok(head) = state::read_key(&k.game, &k.device, &bytes) else { return Ok(true) };
+        let whole = || -> io::Result<bool> {
+            let Some(b) = to.heads(&k.game)?.into_iter().find(|h| h.proper && same(h)).and_then(|h| h.bytes.ok()) else { return Ok(false) };
+            Ok(state::read_key(&k.game, &k.device, &b).is_ok_and(|h| h.state.files.iter().all(|f| to.holds(&k.game, &k.device, &f.sha256))))
+        };
+        if to.heads(&k.game)?.iter().any(|h| h.device == k.device && h.proper && !same(h)) || whole()? {
+            return Ok(Carried::Nothing);
+        }
+        let Some(bytes) = self.heads(&k.game)?.into_iter().find(same).and_then(|h| h.bytes.ok()) else { return Ok(Carried::Nothing) };
+        let Ok(head) = state::read_key(&k.game, &k.device, &bytes) else { return Ok(Carried::Nothing) };
         for f in &head.state.files {
-            if !self.ready(&k.game, &k.device, &[(f.sha256.clone(), f.size)]) {
-                return Ok(false);
+            let (here, away) = self.look(&k.game, &k.device, &[(f.sha256.clone(), f.size)]);
+            if !here {
+                return Ok(if away { Carried::Later } else { Carried::Nothing });
             }
             let _ = fs::remove_file(tmp);
             let r = self.fetch(&k.game, &k.device, &f.sha256, f.size, tmp).and_then(|()| to.put(&k.game, &k.device, &f.sha256, tmp));
             let _ = fs::remove_file(tmp);
             if !r? {
-                return Ok(true); // spoiled: nobody could take it either
+                return Ok(Carried::Nothing); // spoiled: nobody could take it either
             }
         }
         to.put_head(&k.game, &k.device, &bytes)?;
-        Ok(true)
+        Ok(if whole()? { Carried::Written } else { Carried::Later })
     }
 
-    /// Deletes everything that has this cover, and the folders that are empty then.
-    pub fn clear(&self, only: &dyn Fn(&Path) -> bool) {
-        for dir in folders(&self.folder).unwrap_or_default().into_iter().filter(|d| only(d)) {
-            for name in names(&dir).unwrap_or_default() {
+    /// Deletes everything that has this cover, and the folders that are empty then. `false`: something is left.
+    pub fn clear(&self) -> io::Result<bool> {
+        let mut done = true;
+        for dir in folders(&self.folder)? {
+            for name in names(&dir)? {
                 if self.cover.is_state("", &name) || self.cover.is_content(name.split('.').next().unwrap_or_default()) {
-                    remove(&dir.join(&name));
+                    let p = dir.join(&name);
+                    remove(&p);
+                    done &= self.clouds.state(&p) == FileState::Missing;
                 }
             }
             let _ = fs::remove_dir(&dir);
         }
+        Ok(done)
     }
 }
 
@@ -430,12 +485,7 @@ impl Shelf for FolderShelf<'_> {
         match self.clouds.state(&to) {
             FileState::CloudOnly => return Ok(true),
             // looked at in full: one that a cloud or a disk damaged would never arrive anywhere
-            FileState::Here if real_file(&to) => {
-                let mut there = Hashed(io::sink(), Sha256::new());
-                if self.cover.read(&name, &mut fs::File::open(&to)?, &mut there, super::MAX_BYTES).is_ok() && there.sum() == sum {
-                    return Ok(true);
-                }
-            }
+            FileState::Here if self.reads(&to, sum) => return Ok(true),
             _ => {}
         }
         let tmp = dir.join(format!("{name}.{}.tmp", std::process::id()));
