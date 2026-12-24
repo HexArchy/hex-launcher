@@ -52,9 +52,9 @@ function inPage() {
     const top = open.length ? el(open[0]) : app.overlay ? document.getElementById(app.overlay) : document.querySelector('.screen.active');
     const marks = top ? [...top.querySelectorAll('.is-focus, .focus, .on, .menu-item.on')].filter((e) => e instanceof HTMLElement && seen(e) && !e.matches('.sw, input')) : [];
     const ae = document.activeElement, dom = ae && ae !== document.body && ae.tagName !== 'BODY' && seen(ae) ? ae : null;
-    const f = dom || marks[0] || null;
+    const f = dom && dom !== top && !dom.contains(top) && !dom.matches('[role=dialog], .screen') ? dom : marks[0] || null;   // a layer that holds the focus itself has nothing to press
     const all = f && top ? [...top.querySelectorAll('button, input, textarea')] : [];
-    return { place: app.screen + (app.overlay ? '>' + app.overlay : '') + (document.querySelector('.yr.shown') ? '>year' : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null, fact: f?.dataset.kind === 'item',
+    return { place: app.screen + (app.overlay ? '>' + app.overlay : '') + (document.querySelector('.yr.shown') ? '>year' : '') + (document.querySelector('.pview:not([hidden])') ? '>pictures' : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null, fact: !!f && f.matches('[data-kind=item], .pfact'),
       text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button:not(.st-back)')].filter(seen).length : 0 };
   }
   async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; if (i > 20 && a.focus === null && a.controls > 1 && !a.waited) { await wait(900); a = look(); a.waited = 1; } } return a; }

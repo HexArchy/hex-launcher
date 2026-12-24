@@ -183,19 +183,19 @@ export function mountA11y(app) {
   app.setAttribute('role', 'application');   // the arrows belong to Hex, not to a reader's own cursor
   app.setAttribute('aria-label', t('a11y.app'));
   // Lists that arrive late, rows that are drawn anew, a dialog that opens by itself: the mark appears without a key.
-  let timer = 0, first = true;
+  let timer = 0, pointed = false;
+  window.addEventListener('pointermove', () => { pointed = true; }, { once: true, passive: true });   // until then nobody uses a mouse, whatever the input is called
   const check = () => {
     timer = 0;
     if (document.hidden) return;
     const was = shown, layer = top();
     if (!layer) return;
     if (layer !== was || state.input === 'mouse') enterLayer(layer);
-    if (state.input === 'mouse' && !first && layer === was && !root.classList.contains('kbd') && document.activeElement !== layer) {   // hovering is not moving the focus; the built-in speech names what is under the mouse
+    if (state.input === 'mouse' && pointed && layer === was && !root.classList.contains('kbd') && document.activeElement !== layer) {   // hovering is not moving the focus; the built-in speech names what is under the mouse
       const m = onFocus && marked(layer);
       if (m) tell(m, layer);
       return;
     }
-    first = false;
     follow();
   };
   const later = () => { if (!timer) timer = setTimeout(check, 60); };
