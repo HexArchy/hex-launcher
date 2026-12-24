@@ -7,7 +7,7 @@ import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js'
 import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, loadImg, analyze, focusPos, devW, rotationArt } from '../parts/art.js';
+import { pickHero, loadImg, analyze, focusPos, brightness, devW, rotationArt } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 import { onBattery } from '../power.js';
@@ -67,11 +67,16 @@ export function mountBackground(root) {
     key = k;
     const my = ++gen;
     const layer = h('div', { class: 'bg-layer' });
-    const finish = (tint) => {
+    const finish = (tint, light) => {
       if (my !== gen) return;
       layer.style.setProperty('--tint', tint);
       if (slow) layer.classList.add('dissolve');   // rotation: a long dissolve in place, no parallax slide
       layer.append(...scrims());
+      if (light && Object.values(light).some(Boolean)) {   // known before the picture is shown, so there is no second state
+        const more = h('i', { class: 'scrim s-bright' });
+        for (const [k, v] of Object.entries(light)) more.style.setProperty('--' + k, v);
+        layer.append(more);
+      }
       root.append(layer);
       latest = layer;
       paintTint(tint);
@@ -84,7 +89,7 @@ export function mountBackground(root) {
       const onStore = state.screen === 'store' || state.screen === 'storepage';   // store art has no portrait cover, so no floating tile
       const art = game ? (imgUrl(game.square, devW()) || coverSrc) : null;
       const floatSrc = !onStore ? (coverSrc || imgUrl(game && game.square, devW(0.35))) : null;
-      let tint = null;
+      let tint = null, light = null;
       if (art) {
         // no hero: a dimmed backdrop from the square or library art, so the screen is never empty
         try {
@@ -92,7 +97,7 @@ export function mountBackground(root) {
           if (my !== gen) return;
           b.className = 'hero backfill'; b.alt = ''; b.draggable = false;
           const a = analyze(b, 'h:' + art);
-          if (a) tint = a.tint;
+          if (a) { tint = a.tint; light = brightness(a.g, undefined, 0.5); }   // .backfill draws it at half its light
           layer.append(b);
         } catch { /* fall through to the plain layer */ }
       }
@@ -103,7 +108,7 @@ export function mountBackground(root) {
         c.src = floatSrc;
         layer.append(c);
       }
-      finish(tint || defaultTint());
+      finish(tint || defaultTint(), light);
     };
     if (!heroSrc) return fallback();
     let img;
@@ -125,7 +130,8 @@ export function mountBackground(root) {
     img.style.transformOrigin = `${Math.max(30, Math.min(70, px))}% 45%`;
     layer.append(img);
     if (img.decode) await img.decode().catch(() => {});
-    finish(a ? a.tint : defaultTint());
+    const fx = Math.min(1, va / ia), fy = Math.min(1, ia / va), x0 = ((1 - fx) * px) / 100, y0 = ((1 - fy) * py) / 100;
+    finish(a ? a.tint : defaultTint(), a && brightness(a.g, [x0, y0, x0 + fx, y0 + fy]));
     return true;
   }
 

@@ -659,6 +659,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 - `i18n.js` has `i18nGaps()` (ru and en must have the same keys; `node tools/i18n.mjs` for the other languages) and `setSystemLang()` (system language from `get_environment`).
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size and position are restored otherwise.
 - Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage).
+- Bright backgrounds: `analyze` also keeps how light the picture is in 12 x 8 cells; `brightness` turns the part in the window into three strengths (left, bottom, top) before the layer is shown, and `.s-bright` in `css/base.css` darkens only those edges. Below 130 of 255 there is no such layer. Mock: `&brightart`; check: `node tools/legible.mjs --contrast --low`.
 - `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy it to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.
 
 ## Installer notes
