@@ -5,7 +5,7 @@ import { api, onMediaChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { toast } from '../parts/toast.js';
 import { t, locale } from '../i18n.js';
-import { setMediaHints, loadMedia, mediaMenu, onMediaGone, canShow, whenText, gameTitle } from '../media.js';
+import { setMediaHints, loadMedia, mediaMenu, onMediaGone, pieceOf, canShow, whenText, gameTitle } from '../media.js';
 import { createMediaGrid } from '../parts/mediagrid.js';
 import { createMediaViewer } from '../parts/mediaviewer.js';
 import { openMenu } from '../parts/menu.js';
@@ -20,7 +20,12 @@ export function mountMedia(root) {
   const space = h('div', { class: 'mg-space' });
   const scroll = h('div', { class: 'mg-scroll' }, space);
   const empty = h('div', { class: 'lib-empty mg-empty', hidden: true });
-  const viewer = createMediaViewer({ onClose: (it) => afterViewer(it), onEdit: () => { stale = true; } });
+  const viewer = createMediaViewer({ onClose: (it) => afterViewer(it), onEdit: () => { stale = true; }, onHints: () => { if (viewer.isOpen()) paintHints(); }, onAdd: (made, of) => {
+    const n = pieceOf(of, made), i = data.items.indexOf(of);
+    if (!data.items.some((x) => x.path === n.path)) data.items = [...data.items.slice(0, i), n, ...data.items.slice(i)];
+    stale = true;
+    return n;
+  } });
   root.append(back, title, sub, bGroup, scroll, empty, viewer.el);
 
   let data = null, failed = false, ticket = 0;
@@ -106,7 +111,7 @@ export function mountMedia(root) {
     paintHints();
   }
   function paintHints() {
-    if (viewer.isOpen()) setMediaHints([['move', 'hint.flip'], ...(viewer.accepts() ? [['accept', 'hint.' + viewer.accepts()]] : []), ...(viewer.hasMenu() ? [['menu', 'hint.menu']] : []), ['back', 'hint.back']]);
+    if (viewer.isOpen()) setMediaHints(viewer.hints() || [['move', 'hint.flip'], ...(viewer.accepts() ? [['accept', 'hint.' + viewer.accepts()]] : []), ...(viewer.hasMenu() ? [['menu', 'hint.menu']] : []), ['back', 'hint.back']]);
     else if (grid.items.length && !onTop) setMediaHints(albums() ? [['accept', 'hint.open'], ['back', 'hint.back']] : [['accept', 'hint.open'], ['menu', 'hint.actions'], ['tabs', 'hint.month'], ['back', 'hint.back']]);
     else setMediaHints([['accept', 'hint.select'], ['back', 'hint.back']]);
   }
