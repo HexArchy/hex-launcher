@@ -346,9 +346,8 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const s = by.ran;
     clearSec(s);
     if (!r) return;
-    const all = cardsOf(r), how = all.length > 1 ? all.pop() : null;   // what the numbers mean is a quiet line under them, no card
-    rowOf(s, all.map(([label, value, wide]) => fact(label, value, wide ? 'wide' : '')), t('ran.title'));
-    if (how) s.el.append(h('p', { class: 'ranhow' }, how[1]));
+    rowOf(s, cardsOf(r).map(([label, value, wide]) => fact(label, value, wide ? 'wide' : '')), t('ran.title'));
+    if (r.word) s.el.append(h('p', { class: 'ranhow' }, t('ran.howText')));
   }
   /** Opened from a line on the page ("how it ran", "will it run"): its cards are there at once and keep the focus while the rest comes in above them. */
   function show(key, r) {

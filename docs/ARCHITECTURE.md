@@ -109,7 +109,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `separate_copy` | `{id}` | `null`, emits `library-changed` (undoes a join, else splits a same-title copy off) |
 | `join_games` | `{id, other}` | `null`, emits `library-changed` |
 | `set_user_title` | `{id, title: string\|null}` | `null`, emits `library-changed` (null, empty or the original: back to the original) |
-| `pick_user_art` | `{id, kind: "cover"\|"hero"\|"logo"\|"icon", title, filter}` | `bool` (false: the file dialog was cancelled) |
+| `pick_user_art` | `{id, kind: "cover"\|"hero"\|"logo"\|"icon", title, filter, own}` | `bool` (false: the file dialog was cancelled) |
 | `set_user_art_from_steam` | `{id, kind, appid}` | `null`, emits `library-changed` |
 | `reset_user_edit` | `{id, kind: "title"\|<picture>\|null}` | `null` (null: everything), emits `library-changed` |
 | `get_settings` | none | `Settings` |
@@ -311,7 +311,7 @@ Events (Tauri `listen`):
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
 | `phone-changed` | `{active, paired}`: the state of Settings > Phone and other PCs > Phone; `paired` = the name of a phone just let in |
 | `phone-step` / `phone-text` / `phone-play` / `phone-note` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id / a game id (its note was written on the phone): what an allowed phone asked for (main window only) |
-| `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
+| `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog, or a controller was used last: every command that opens a file or folder dialog takes `own: bool` for that, set in `ui/api.js`) |
 
 Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `launcher-setup-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
 `media-changed`, `trophies-changed`, `custom-drop`, `folder-scan`, `folder-drop`, `saves-changed`, `sync-changed`, `settings-changed`.
@@ -792,7 +792,7 @@ GOG `GalaxyClient.exe /gameId=<id> /command=installGame` (Windows; after ten sec
 * Sign-out generation (`Accounts::epoch`): `sign_out_keys` bumps it under the vault lock; a running sync or sign-in window stores nothing afterwards (`Cancelled`). One sync per store (`sync_lock`); sign-out waits for it, then clears the owned layer and removes the profile. If the profile folder cannot be removed the card says so and the next sign-in refuses to start on it (`purge_stale_profile`, also run at start). Epic's access token is also ended on the server (best effort).
 * Sign-in transfer to the user's other computer (`handover`, `signins.rs`, off by default; design and limits in `docs/SIGNIN-TRANSFER.md`): a key is never
   copied, the other device gets a second session of its own or a note to sign in by hand. Files in `<folder>/Hex Launcher/Sign-in/`, state in `accounts.dat`, switch and folder in
-  `signin-share.json`. Commands: `signin_share_status`, `signin_share_enable {on}`, `signin_share_folder {path: string|null, title}`, `signin_share_ask`, `signin_share_cancel`, `signin_share_ignore {id}`,
+  `signin-share.json`. Commands: `signin_share_status`, `signin_share_enable {on}`, `signin_share_folder {path: string|null, title, own}`, `signin_share_ask`, `signin_share_cancel`, `signin_share_ignore {id}`,
   `signin_share_unlink {id}` and `signin_share_skip {store: string|null}` return `{enabled, busy, folder, suggestions, offer[{store, name, byItself}], asks, pending: {code, until}|null, todo, links[{id, label, at, gave, items, leaving}], note}`;
   `signin_share_find` returns `{folder, name, devices[]}` or `null`, `signin_share_give {id, code}` returns `{status, byItself[], byHand[]}`. Event `signin-share-changed`. No answer holds a key; `status` holds the code of the open request, for this window only.
 * Degraded fetches (`Owned.complete == false`: Steam userdata fallback, failed Epic catalog chunks, GOG lookups, EA paging cut, empty list) are merged with `Store::merge_owned` (add/update only), never `set_owned`. Layer merge takes the larger playtime / last_played.
@@ -933,7 +933,7 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
 * **Folder of games** (`hex-store/src/folderscan.rs` finds, `hex-app/src/folderscan.rs` runs, `ui/js/views/folderscan.js`): one proposal per subfolder
   with title, program and `sure` (`high | medium | low`, plus `why`). Nothing is run or followed (links, junctions); caps: 2,000 folders, 500 rows,
   60 s, 4 levels. Folders of a store (install dirs, store marker files) and of existing custom games are left out. The list stays in the backend:
-  `folder_pick`, `folder_scan_start(path)` (picked, dropped or remembered paths only), `folder_scan_state`, `folder_scan_cancel`,
+  `folder_pick(title, own)`, `folder_scan_start(path)` (picked, dropped or remembered paths only), `folder_scan_state`, `folder_scan_cancel`,
   `folder_scan_edit(id, title?, program?, path?)`, `folder_scan_add(ids)`, `folder_scan_undo`; `folder_list` / `folder_forget` for the remembered
   folders (`gamefolders.json` per profile, with what was already offered). Events: `folder-scan` `{phase, done, total}` (any phase but `scan`: ask for
   the state again), `folder-drop` (path). 45 s after the start remembered folders are checked once; new games only give a note (kind `folder`).
@@ -1074,7 +1074,7 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 | `saves_skip` | `id` | start without what is not here yet |
 | `saves_place` | `id, key, what: "open" / "exclude" / "include" / "remove"` | - |
 | `saves_open_backups` | `id` | - |
-| `saves_pick_folder` | `id, title` | bool, false when cancelled |
+| `saves_pick_folder` | `id, title, own` | bool, false when cancelled |
 
 Errors are codes the UI words (`sv.e.*`): `broad path network link empty locked full large toobig changed damaged running unfinished io`. Event `saves-changed { id }`: a backup or restore ended, also an automatic one. `Pcgw.saveRows: [{ os, path }]` holds the save paths of the PCGamingWiki page the app already caches.
 
@@ -1306,7 +1306,7 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 | Command | Args | Returns |
 |---|---|---|
 | `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, away, newer, suggestions, backups, turnOn, noCloud}` |
-| `sync_choose` | `path` (one of `suggestions`) or null for the system dialog, `title` | the status; turns sync on |
+| `sync_choose` | `path` (one of `suggestions`) or null for the system dialog, `title`, `own` | the status; turns sync on |
 | `sync_enable` | `on` | the status |
 | `sync_now` | none | the status |
 | `sync_backups` | `on` | the status; keeps backups in the folder too |

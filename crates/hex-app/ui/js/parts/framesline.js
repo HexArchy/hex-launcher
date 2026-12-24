@@ -16,7 +16,7 @@ export function lostText(r) {
 /** The line: what it says, and what stands quietly behind it. */
 export const lineParts = (r) => (r.word ? [t('ran.w.' + r.word), lostText(r)] : [t('ran.w.unknown'), t('ran.y.' + r.why)]);
 
-/** The cards: [name, value, wide?]. The last one says what the numbers mean, or why there are none. */
+/** The cards: [name, value, wide?]; the wide one says why there are no numbers. What the numbers mean stands under them (`ran.howText`). */
 export function cardsOf(r) {
   if (!r.word) return [[t('ran.w.unknown'), t('ran.why.' + r.why), true]];
   const p = r.lost * 100;
@@ -25,7 +25,6 @@ export function cardsOf(r) {
     [t('ran.low'), t('ran.fps', { n: num(r.low) })],
     [t('ran.stutters', { d: fmtDur(r.secs) }), r.stutters ? `${num(r.stutters)} ${plural('ran.stutter', r.stutters)}` : t('ran.none')],
     [t('ran.time'), r.stutters && p < 0.1 ? t('ran.less', { p: num(0.1, 1) }) : t('ran.p', { p: num(p, p < 10 ? 1 : 0) })],
-    [t('ran.how'), t('ran.howText'), true],
   ];
 }
 

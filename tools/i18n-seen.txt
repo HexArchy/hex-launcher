@@ -274,7 +274,6 @@ ui:hint.games 07fc3e
 ui:hint.done 11a676
 ui:set.h.col 7b7907
 ui:set.h.empty 49abaf
-ui:set.h.moving adffa6
 ui:set.h.noRows e7cd91
 ui:set.h.reset ba83f3
 ui:set.h.move 6ecc3d
@@ -737,9 +736,6 @@ ui:osk.ime 3ef39a
 ui:osk.hType baaddf
 ui:osk.hDel e2d0a5
 ui:osk.hSpace 20eac5
-ui:osk.hMode 9491fc
-ui:osk.hDone 11a676
-ui:osk.hClose 19766e
 ui:set.w.text.standard ef6691
 ui:set.w.contrast 796d96
 ui:set.w.contrast.on 130011
@@ -2629,7 +2625,7 @@ ui:sys.hltbHint 833d04
 ui:sys.netNote 0a0bc7 ja=962cca ko=962cca tr=962cca uk=962cca zh-CN=962cca
 ui:sys.reportHint 4755da
 ui:dsk.temp 5e55ac
-ui:soc.mutedMenu 6419ca
+ui:soc.mutedMenu 2b703b de=6419ca es=6419ca fr=6419ca ja=6419ca ko=6419ca pl=6419ca pt-BR=6419ca tr=6419ca uk=6419ca zh-CN=6419ca
 ui:ran.row c61969
 ui:ran.rowHint d0f40b
 ui:ran.rowSoon 9e947a
@@ -3275,7 +3271,6 @@ mac:dl.restartNote b6a8a7
 mac:cg.dropRejected aa2179
 mac:cg.pickFilter aa1288
 mac:home.moving f48dd8
-mac:set.h.moving 1f57b2
 mac:wz.r.doneText ac01ce
 mac:fs.err.file 46ddb7
 mac:addon.dev.linkHint c07730
