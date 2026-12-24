@@ -3,7 +3,7 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
-import { t, plural, locale } from '../i18n.js';
+import { t, numbered, locale } from '../i18n.js';
 import { fmtSize } from '../util.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu } from '../parts/menu.js';
@@ -11,7 +11,7 @@ import { toast } from '../parts/toast.js';
 
 export const openMods = (id) => set({ manageId: id, overlay: 'mods' });
 
-const count = (n) => `${n} ${plural('u.mod', n)}`;
+const count = (n) => numbered('u.mod', n);
 const day = (at) => new Date(at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');   // a sentence goes on after it
 const wayName = (w) => (w.mods ? [w.name, w.detail].filter(Boolean).join(' · ') : t('mods.without'));
 const groupName = (g) => (g.kind === 'workshop' ? t('mods.workshop') : g.name || t('mods.folderMods'));

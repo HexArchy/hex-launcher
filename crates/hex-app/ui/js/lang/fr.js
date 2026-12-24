@@ -2644,6 +2644,7 @@ export const texts = {
   'mg.optsHint': 'Arguments, fichier du jeu, raccourci',
   'mg.optsOwn': 'Personnalisées',
   'lf.more': 'Plus de filtres',
+  'sv.all': 'Toutes les copies',
   'set.d.clear': 'Vider le cache',
   'set.d.clearHint': 'Il sera téléchargé à nouveau. Liste de souhaits et images personnelles restent',
   'set.d.cStore': 'Boutique',

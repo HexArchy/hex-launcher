@@ -2644,6 +2644,7 @@ export const texts = {
   'mg.optsHint': 'Argumente, Spieldatei, Verknüpfung',
   'mg.optsOwn': 'Eigene',
   'lf.more': 'Weitere Filter',
+  'sv.all': 'Alle Backups',
   'set.d.clear': 'Cache leeren',
   'set.d.clearHint': 'Wird neu geladen. Wunschliste und eigene Bilder bleiben',
   'set.d.cStore': 'Shop',

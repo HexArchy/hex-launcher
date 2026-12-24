@@ -26,6 +26,9 @@ test('plural forms follow the language', async () => {
   assert.equal(await words('uk'), 'ігор гра гри ігор гра ігор', '21 is "one" in Ukrainian, as in Russian');
   assert.equal(await words('pt-BR'), 'jogo jogo jogos jogos jogos jogos');
   assert.equal(await words('zh-CN'), Array(6).fill('款游戏').join(' '), 'one form for every number');
+  assert.equal(i18n.numbered('u.game', 1200, '1,200'), '1,200款游戏', 'no space before the word');
+  await i18n.loadLang('de');
+  assert.equal(i18n.numbered('u.game', 5), '5 Spiele');
 });
 
 test('Turkish: a dotted and a dotless i', async () => {

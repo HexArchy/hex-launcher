@@ -2,7 +2,7 @@
 // every change); the last change can be undone (undo.js).
 import { api } from './ipc.js';
 import { state, set, gameById, STATUSES } from './state.js';
-import { t, plural } from './i18n.js';
+import { t, numbered } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { openMenu, openSub } from './parts/menu.js';
@@ -34,7 +34,7 @@ export function toggleSelect(id) {
 export function addToSelection(games) { set({ sel: new Set([...(state.sel || []), ...games.filter(canSelect).map((g) => g.id)]) }); }
 export function setSelection(ids) { set({ sel: new Set(ids) }); }
 
-export const countText = (n) => `${n} ${plural('u.game', n)}`;
+export const countText = (n) => numbered('u.game', n);
 
 let busy = false;
 async function run(change, text) {

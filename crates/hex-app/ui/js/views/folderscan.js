@@ -3,7 +3,7 @@
 import { h, ico } from '../dom.js';
 import { api, onFolderScan, onFolderDrop } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
-import { t, plural, midSentence } from '../i18n.js';
+import { t, numbered, midSentence } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { askText } from '../parts/ask.js';
 import { openMenu } from '../parts/menu.js';
@@ -20,8 +20,8 @@ export function openFolderScan(path = null, from = null) {
   if (path && begin) begin(path);
 }
 
-const games = (n) => n + ' ' + plural('fs.u.games', n);
-const counted = (n, e) => { const list = [n || !e ? games(n) : '', e ? e + ' ' + plural('emu.u.emus', e) : ''].filter(Boolean); return list.length > 1 ? t('emu.and', { a: list[0], b: list[1] }) : list[0]; };
+const games = (n) => numbered('fs.u.games', n);
+const counted = (n, e) => { const list = [n || !e ? games(n) : '', e ? numbered('emu.u.emus', e) : ''].filter(Boolean); return list.length > 1 ? t('emu.and', { a: list[0], b: list[1] }) : list[0]; };
 const errText = (e) => { const s = String(e); return t(/network/.test(s) ? 'fs.err.network' : /missing/.test(s) ? 'fs.err.missing' : 'fs.err.other'); };
 
 export function mountFolderScan(root) {
