@@ -238,7 +238,11 @@ impl Clients {
         if !self.say(turn, Phase::Checking, None) {
             return Err(Issue::Other);
         }
-        self.hands.check(&file, d.signer).map_err(|_| Issue::Signature)
+        self.hands.check(&file, d.signer).map_err(|e| match e {
+            hex_platform::PlatformError::Invalid(_) => Issue::Signature,
+            // the system could not check it or mark it: not opened either, and no word against its maker
+            _ => Issue::Other,
+        })
     }
 
     /// The end of the download. A turn that is over cleans up after itself: its folder could not go while the file was being written.

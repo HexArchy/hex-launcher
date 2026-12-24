@@ -11,6 +11,7 @@ type Look = (bool, Option<bool>);
 struct Fake {
     fetch: Result<(), &'static str>,
     signed: bool,
+    unmarkable: bool,
     free: u64,
     /// The download waits here until the test lets it go.
     gate: Option<Mutex<mpsc::Receiver<()>>>,
@@ -27,6 +28,7 @@ impl Default for Fake {
         Fake {
             fetch: Ok(()),
             signed: true,
+            unmarkable: false,
             free: 1 << 40,
             gate: None,
             refuse: Mutex::default(),
@@ -73,6 +75,9 @@ impl Hands for Fake {
     }
     fn check(&self, file: &Path, _: Signer) -> hex_platform::Result<Box<dyn Setup>> {
         assert!(file.is_file());
+        if self.unmarkable {
+            return Err(PlatformError::Other("no mark".into()));
+        }
         if !self.signed {
             return Err(PlatformError::Invalid("signature".into()));
         }
@@ -181,6 +186,15 @@ fn a_file_that_is_not_the_companys_is_deleted_and_never_opened() {
     let b = Bench::new("sig", Fake { signed: false, ..Fake::default() });
     b.c.start(Source::Steam).unwrap();
     b.until(Phase::Failed, Some(Issue::Signature));
+    assert!(b.c.open().is_err());
+    assert_eq!((b.f.opened.load(SeqCst), b.files()), (0, 0));
+}
+
+#[test]
+fn a_file_the_system_cannot_check_or_mark_is_not_opened_either() {
+    let b = Bench::new("mark", Fake { unmarkable: true, ..Fake::default() });
+    b.c.start(Source::Steam).unwrap();
+    b.until(Phase::Failed, Some(Issue::Other));
     assert!(b.c.open().is_err());
     assert_eq!((b.f.opened.load(SeqCst), b.files()), (0, 0));
 }

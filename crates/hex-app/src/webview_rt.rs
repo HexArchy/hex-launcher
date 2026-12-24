@@ -277,25 +277,30 @@ pub fn system_version() -> Option<String> {
 }
 
 fn repair_inner() -> Result<(), String> {
-    let b = base();
-    std::fs::create_dir_all(&b).map_err(|e| e.to_string())?;
+    // a folder of its own: right before the start everything else in it goes
+    let b = base().join("setup");
+    let _ = std::fs::remove_dir_all(&b);
+    let r = repair_in(&b);
+    let _ = std::fs::remove_dir_all(&b);
+    r
+}
+
+fn repair_in(b: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(b).map_err(|e| e.to_string())?;
     set_phase(word(T::wv_get_setup));
     let exe = b.join("MicrosoftEdgeWebview2Setup.exe");
-    let _ = std::fs::remove_file(&exe);
     HttpDownloader.download(BOOTSTRAPPER_URL, &exe, 20 * 1024 * 1024, &mut |got, total| {
         GOT.store(got, Ordering::SeqCst);
         TOTAL.store(total.unwrap_or(0), Ordering::SeqCst);
         !CANCEL.load(Ordering::SeqCst)
     })?;
     TOTAL.store(0, Ordering::SeqCst);
-    // run only Microsoft-signed code
-    let sig = crate::platform::get().setups().signature(&exe).map_err(|e| e.to_string())?;
-    if !signature_ok(&sig) {
-        let _ = std::fs::remove_file(&exe);
-        return Err(format!("WebView2 installer signature check failed: {sig}"));
-    }
+    // run only Microsoft-signed code; nobody can change the file as long as `checked` lives
+    let signer = hex_platform::setups::Signer::Company("Microsoft Corporation");
+    let checked = crate::platform::get().setups().check(&exe, signer).map_err(|e| format!("WebView2 installer signature check failed: {e}"))?;
     crate::diag::step("WebView2 bootstrapper downloaded and signed by Microsoft, installing");
     set_phase(word(T::wv_run));
+    checked.clear_beside().map_err(|e| e.to_string())?;
     let mut child = std::process::Command::new(&exe).args(["/silent", "/install"]).spawn().map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
     let status = loop {
@@ -308,32 +313,12 @@ fn repair_inner() -> Result<(), String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
     };
-    let _ = std::fs::remove_file(&exe);
+    drop(checked);
     crate::diag::step(&format!("WebView2 bootstrapper exit {:?}, installed version {:?}", status.and_then(|s| s.code()), system_version()));
     match status {
         // 0 = installed; 0x8004xxxx-style codes (e.g. "already installed") still leave a runtime in place
         Some(_) if system_version().is_some() => Ok(()),
         Some(s) => Err(format!("WebView2 installer exit code {:?}", s.code())),
         None => Err("WebView2 installation cancelled or timed out".into()),
-    }
-}
-
-/// `Valid|<subject>` from Get-AuthenticodeSignature: the status must be Valid and the subject exactly Microsoft's (a substring match
-/// would accept any certificate that merely mentions it; audit L1).
-fn signature_ok(sig: &str) -> bool {
-    const SUBJECT: &str = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
-    sig.strip_prefix("Valid|").is_some_and(|s| s.trim() == SUBJECT)
-}
-
-#[cfg(test)]
-mod sig_tests {
-    use super::signature_ok;
-    #[test]
-    fn only_microsofts_exact_subject_passes() {
-        assert!(signature_ok("Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
-        assert!(!signature_ok("Valid|CN=Evil, O=Microsoft Corporation"));
-        assert!(!signature_ok("Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US, E=x"));
-        assert!(!signature_ok("NotSigned|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
-        assert!(!signature_ok(""));
     }
 }
