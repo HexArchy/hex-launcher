@@ -12,6 +12,7 @@ import { toast } from './toast.js';
 import { everySeen } from './quiet.js';
 import { gameNow, canReturn, returnToGame, lookForWindows } from '../gamereturn.js';
 import { isOutside } from '../copies.js';
+import { isQuitting } from '../actions.js';
 import { openGameHelp } from '../open.js';
 import { leftText, readLeft } from './timeleft.js';
 
@@ -19,7 +20,7 @@ const STEP = 5;
 const ARM_MS = 700;      // the question takes no "yes" for this long: a double press or double click never answers it
 const REFRESH_MS = 15000;
 const TIMER = [30, 60, 120];   // minutes
-const ICON = { sleep: 'moon', restart: 'restart', shutdown: 'power' };
+const ICON = { sleep: 'moon', restart: 'restart', shutdown: 'power', exit: 'exit' };
 
 let rows = [];
 let el = null, box = null, open = false, view = 'main', idx = 0, armedAt = 0;
@@ -30,7 +31,7 @@ export const isCouchOpen = () => open;
 /** What the main button does right now, for the hint bar. */
 export function couchHints() {
   const r = rows[idx] || {};
-  return [...(r.key === 'timer' ? [['move', 'hint.change']] : []), ['accept', r.key === 'volume' ? 'hint.mute' : r.key === 'game' && canReturn(gameId) ? 'play.back' : 'hint.select'], ...(r.more ? [['menu', 'hint.actions']] : []), ['back', view === 'main' ? 'hint.close' : 'hint.back']];
+  return [...(r.key === 'timer' || r.key === 'volume' ? [['move', 'hint.change']] : []), ['accept', r.key === 'volume' ? 'hint.mute' : r.key === 'game' && canReturn(gameId) ? 'play.back' : 'hint.select'], ...(r.more ? [['menu', 'hint.actions']] : []), ['back', view === 'main' ? 'hint.close' : 'hint.back']];
 }
 
 const games = () => Object.keys(state.running || {});
@@ -72,12 +73,24 @@ function paintVolume() {
   row.setAttribute('aria-valuenow', a.volume);
   row.setAttribute('aria-valuetext', a.muted ? t('couch.muted') : percent(a.volume));
 }
+/** What the outputs are called here: Windows says "device (driver)", the driver goes unless two would then read the same. */
+export function outputNames(names) {
+  const short = names.map((n) => (n.endsWith(')') && n.split(' (')[0].trim()) || n);
+  return names.map((n, i) => (short.filter((s) => s === short[i]).length > 1 ? n : short[i]));
+}
 async function pickOutput(id) {
   show('main', 'output');
   try { const a = await api.couchOutput(id); if (status) status.audio = a; if (view === 'main') paint('output'); } catch (e) { console.error(e); toast(t('couch.outputFail')); }
 }
 
 // ---- power
+
+/** Leaves Hex only: a running game goes on. */
+function exit() {
+  if (performance.now() < armedAt) return;
+  closeCouch();
+  api.quitApp().catch(() => {});
+}
 
 async function power(action) {
   if (performance.now() < armedAt) return;
@@ -107,12 +120,13 @@ function gameRows() {
 }
 function gameRow() {
   gameId = gameNow();
-  if (!gameId) return [];
+  if (!gameId || isQuitting(gameId)) return [];   // it is being closed: nothing leads back into it
   const there = canReturn(gameId), behind = gameRows().filter((r) => r.key !== 'back').length > 0, title = gameById(gameId).title;
   if (!there && !behind) return [];
   const more = () => show('game');
   const go = behind ? h('span', { class: 'cm-go', onclick: (e) => { e.stopPropagation(); more(); } }, ico('chevron')) : null;
-  const r = row('game', 'pad', title, there ? leaveTo(returnToGame) : more, go);
+  // the picture of a pad stands above for the battery of the controller, so the way back says what it does
+  const r = there ? row('game', 'play', t('play.back'), leaveTo(returnToGame), go) : row('game', 'pad', title, more, go);
   if (there) r.el.setAttribute('aria-label', t('play.back') + ': ' + title);
   return [{ ...r, ...(behind ? { more, side: (d) => { if (d > 0) more(); } } : {}) }];
 }
@@ -152,20 +166,24 @@ function mainRows() {
     track.addEventListener('click', (e) => e.stopPropagation());
     v.addEventListener('wheel', (e) => setVolume(s.audio.volume + (e.deltaY < 0 ? STEP : -STEP)), { passive: true });
     rows.push({ key: 'volume', el: v, run: toggleMute, side: (d) => setVolume(status.audio.volume + d * STEP) });
-    const outs = s.audio.outputs, now = outs.find((o) => o.current);
-    if (outs.length > 1) rows.push(row('output', 'speaker', now ? now.name : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
+    const outs = s.audio.outputs, now = outs.findIndex((o) => o.current);
+    if (outs.length > 1) rows.push(row('output', 'speaker', now >= 0 ? outputNames(outs.map((o) => o.name))[now] : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
   }
   const p = s.power || {};
   // Sleep keeps its distance from what ends the session
   const plan = (a) => (s.later && s.later.action === a ? h('span', { class: 'cm-when' }, s.later.at ? t('couch.timer.at', { t: clockText(new Date(s.later.at * 1000)) }) : t('couch.later.on')) : null);
   if (p.sleep) rows.push(row('sleep', 'moon', t('couch.sleep'), () => show('sleep'), plan('sleep')));
-  rows.push(row('exit', 'exit', t('couch.exit'), () => { closeCouch(); api.quitApp().catch(() => {}); }));
+  rows.push(row('exit', 'exit', t('couch.exit'), () => show('exit')));
   if (p.restart) rows.push(row('restart', 'restart', t('couch.restart'), () => show('restart')));
   if (p.shutdown) rows.push(row('shutdown', 'power', t('couch.shutdown'), () => show('shutdown'), plan('shutdown')));
   return rows;
 }
-const outputRows = () => status.audio.outputs.map((o) => row(o.id, o.current ? 'check' : null, o.name, () => pickOutput(o.id)));
+function outputRows() {
+  const outs = status.audio.outputs, names = outputNames(outs.map((o) => o.name));
+  return outs.map((o, i) => row(o.id, o.current ? 'check' : null, names[i], () => pickOutput(o.id)));
+}
 function askRows() {
+  if (view === 'exit') return [row('cancel', null, t('ask.cancel'), () => show('main', 'exit')), row('yes', ICON.exit, t('couch.exit'), exit)];
   const l = (view !== 'restart' && status && status.later) || {}, a = view;
   const out = [row('cancel', null, t('ask.cancel'), () => show('main', a)), row('yes', ICON[a], t('couch.' + a), () => power(a))];
   if (l.action === a) out.push(row('later', null, t(l.at ? 'couch.timer.off' : 'couch.later.off.' + a), () => later(null)));
@@ -199,7 +217,7 @@ function paint(focusKey) {
   const head = view === 'main'
     ? [h('div', { class: 'cm-clock' }, clockText(now)), h('div', { class: 'cm-date' }, now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })), h('div', { class: 'cm-facts' }, facts())]
     : [h('h2', { class: 'cm-title' }, view === 'output' ? t('couch.output') : view === 'game' ? (gameById(gameId) || {}).title : t('couch.ask.' + view))];
-  if (asking && games().length) {
+  if (asking && view !== 'exit' && games().length) {
     const g = gameNames();
     head.push(h('p', { class: 'cm-warn' }, (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost')));
   }

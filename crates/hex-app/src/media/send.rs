@@ -52,7 +52,7 @@ fn picture(app: &AppHandle, real: &Path) -> Result<(&'static str, &'static str, 
     if size <= AS_IT_IS {
         return Ok((mime, ext, bytes));
     }
-    let _slot = crate::images::Slot::take();
+    let _slot = crate::images::Slot::take(real.to_string_lossy().into_owned(), u32::MAX);
     let i = hex_store::images::decode_bytes(&bytes).map_err(|_| "kind")?.to_rgb8();
     let jpeg = hex_store::images::jpeg_of(i.as_raw(), i.width(), i.height(), 92).ok_or("kind")?;
     if jpeg.len() > hex_phone::sent::MAX_PICTURE {
