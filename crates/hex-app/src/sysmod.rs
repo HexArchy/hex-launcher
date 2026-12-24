@@ -375,6 +375,21 @@ fn told(what: &str, parts: &[&str]) {
 /// Hex or the PC goes down: everything goes back now.
 pub fn restore_display() {
     told("given back", &display_lock().release_all());
+    // it may stay open after all (an update that did not start), and then what could not be given back is still owed
+    display_job(DisplayJob::Look);
+}
+
+/// The PC did not go down after `restore_display`: the games that run on get their screen again.
+pub fn display_again(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    for id in state.launch.active() {
+        before_game(app, &id, !state.launch.is_away(&id) && state.launch.game_tracked(&id));
+    }
+}
+
+/// The computer woke up: a display or headset that was away may be back, and waiting on for minutes would show.
+pub fn display_look() {
+    display_job(DisplayJob::Look);
 }
 
 enum DisplayJob {
@@ -416,7 +431,8 @@ fn display_worker() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<Display
                             Some(_) => {}
                             None => {
                                 told("given back later", &c.settle());
-                                pause = (pause * 2).min(Duration::from_secs(300));
+                                // a headset or a monitor that comes back shows within a minute
+                                pause = (pause * 2).min(Duration::from_secs(60));
                             }
                         }
                     }
@@ -433,9 +449,21 @@ fn display_job(job: DisplayJob) {
     }
 }
 
+/// The processes of the game are there.
+pub fn game_runs(id: &str) {
+    display_lock().runs(id);
+}
+
 /// Right before the start command of a game runs, on its thread: the game must find the screen as it will stay.
 pub fn before_game(app: &AppHandle, id: &str, followed: bool) {
-    let Some(pref) = app.state::<AppState>().display_prefs.get(id) else { return };
+    let state = app.state::<AppState>();
+    // The end of a game is told some seconds late, in case it only starts itself again. Another one that starts now must not begin on
+    // its screen and then see it change.
+    let others = display_lock().others(id);
+    for other in others.iter().filter(|g| state.launch.game_pids(g).is_empty()) {
+        told(&format!("given back after {other}"), &display_lock().gone(other));
+    }
+    let Some(pref) = state.display_prefs.get(id) else { return };
     // nobody would see it end, so nothing could be given back in time
     if followed {
         told(&format!("set for {id}"), &display_lock().begin(id, &pref));
@@ -651,6 +679,8 @@ pub struct GameDisplay {
     #[serde(flatten)]
     pub pc: display::Info,
     pub pref: Option<Pref>,
+    /// What is chosen for other games of this library, to take over.
+    pub others: std::collections::BTreeMap<String, Pref>,
     /// The end of this game is seen, so its screen can be given back.
     pub followed: bool,
     /// PCGamingWiki says the game can do HDR; only from what is on this disk already.
@@ -662,11 +692,16 @@ pub struct GameDisplay {
 pub async fn display_info(app: AppHandle, id: String) -> CmdResult<GameDisplay> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let game = state.store.lock().map_err(err)?.game(&id).ok_or("unknown game")?;
+        let mut others = state.display_prefs.all();
+        let game = {
+            let st = state.store.lock().map_err(err)?;
+            others.retain(|g, _| *g != id && st.game(g).is_some_and(|g| !g.hidden));
+            st.game(&id).ok_or("unknown game")?
+        };
         let followed = crate::commands::plain_cmd(&state, &game).is_ok_and(|c| hex_store::LaunchService::can_follow(&game, &c));
         let hdr_game =
             crate::details::resolve_appid(&app, &id).and_then(|a| crate::extras::pcgw_cached(&app, a)).and_then(|p| p.hdr).as_deref() == Some("true");
-        Ok(GameDisplay { pc: display_lock().info(), pref: state.display_prefs.get(&id), followed, hdr_game })
+        Ok(GameDisplay { pc: display_lock().info(), pref: state.display_prefs.get(&id), others, followed, hdr_game })
     })
     .await
     .map_err(err)?
@@ -675,8 +710,8 @@ pub async fn display_info(app: AppHandle, id: String) -> CmdResult<GameDisplay> 
 /// Refused with "untried" for a resolution nobody has seen on that display yet (see `display_try`).
 #[tauri::command(async)]
 pub fn display_set_pref(state: State<'_, AppState>, id: String, pref: Option<Pref>) -> CmdResult<()> {
-    let old = state.display_prefs.get(&id);
-    let pref = pref.map(|p| display_lock().checked(p, old.as_ref()).ok_or("untried")).transpose()?;
+    let known = state.display_prefs.all();
+    let pref = pref.map(|p| display_lock().checked(p, known.values()).ok_or("untried")).transpose()?;
     state.display_prefs.set(&id, pref)
 }
 
