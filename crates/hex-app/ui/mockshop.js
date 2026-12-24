@@ -335,7 +335,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       { id: 'steamNextFest', store: 'steam', startsAt: NOW + 72 * DAY, endsAt: NOW + 79 * DAY, approx: true, active: false },
     ],
     shop_refresh: async () => { changed('home'); },
-    shop_wont_run: async () => { await sleep(80); return flag('wont') ? ['steam:1145350', 'steam:1623730'].filter((k) => wish.has(k)) : []; },   // &wont
+    shop_wont_run: async () => { await sleep(80); return flag('wont') ? ['steam:2050650'].filter((k) => wish.has(k)) : []; },   // &wont
     shop_hardware: async ({ key }) => {
       await sleep(500);
       if (flag('nohw') || ownership(key).installed) return null;
