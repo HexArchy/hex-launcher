@@ -4,9 +4,8 @@ import { unitPx } from '../scale.js';
 import { state, isAway } from '../state.js';
 import { t } from '../i18n.js';
 import { logoInfo } from './art.js';
-import { launchPhase } from '../actions.js';
+import { launchPhase, waitText } from '../actions.js';
 import { downloadOf, downloadLabel, launcherOf } from '../downloads.js';
-import { sourceShort } from '../util.js';
 import { promptOfGame } from '../prompts.js';
 import { canReturn } from '../gamereturn.js';
 
@@ -14,10 +13,7 @@ export function playLabel(game) {
   if (promptOfGame(game.id)) return t('pr.play');
   const r = state.running[game.id];
   if (r === 'launching') {
-    const ph = launchPhase(game.id);
-    if (ph === 'stuck') return t('play.stuck');
-    if (ph === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
-    return t('play.launching');
+    return launchPhase(game.id) === 'stuck' ? t('play.stuck') : waitText(game);
   }
   if (r === 'running') return t(canReturn(game.id) ? 'play.back' : 'play.running');
   if (isAway(game)) return t('emu.away');
@@ -81,8 +77,8 @@ export function createGameBlock({ onPlay, onMore }) {
     }
     play.classList.toggle('busy', busy);
     play.classList.toggle('stuck', ph === 'stuck');
-    // the stuck state stays pressable: it opens the help menu
-    play.setAttribute('aria-disabled', !asks && state.running[game.id] && state.running[game.id] !== 'closing' && ph !== 'stuck' && !canReturn(game.id) ? 'true' : 'false');
+    // a start that takes long stays pressable: the button opens the help menu
+    play.setAttribute('aria-disabled', !asks && state.running[game.id] && state.running[game.id] !== 'closing' && !['wait', 'stuck'].includes(ph) && !canReturn(game.id) ? 'true' : 'false');
     if (changed && animate) enter([art, actions], 0);
   }
   window.addEventListener('resize', () => { shownKey = ''; cur && paintArt(cur); });

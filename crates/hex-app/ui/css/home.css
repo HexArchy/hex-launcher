@@ -66,7 +66,7 @@
 .play::after { border-radius: calc(55 * var(--u)); }
 .play:hover, html.kbd .play:focus-visible, .play.is-focus { transform: scale(1.03); }
 .play:active { transform: scale(.985); }
-.play[aria-disabled="true"] { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
+.play[aria-disabled="true"], .play.busy { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
 /* launch status: a ring and a label while a start is on its way; the stuck state is a quiet glass button that opens the help menu */
 .play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: var(--fs-ctl); }
 .play .plbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; padding: 0 calc(24 * var(--u)); }
