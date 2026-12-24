@@ -23,7 +23,8 @@ export function mountFriends(root) {
   const title = h('h1', { class: 'fr-title' }, t('fr.title'));
   const sub = h('p', { class: 'fr-sub' });
   const more = h('button', { class: 'fr-more fr-menu ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => moreMenu() }, ico('dots'));
-  const head = h('div', { class: 'fr-head' }, h('div', { class: 'fr-ht' }, title, sub), more);
+  const face = h('span', { class: 'fr-face', hidden: true });
+  const head = h('div', { class: 'fr-head' }, face, h('div', { class: 'fr-ht' }, title, sub), more);
   const lines = h('div', { class: 'fr-lines' });
   const list = h('div', { class: 'fr-scroll', role: 'list' });
   const backBtn = h('button', { class: 'fr-more fr-back ringable', type: 'button', hidden: true, 'aria-label': t('hint.back'), onclick: () => back() }, ico('back'));
@@ -60,6 +61,7 @@ export function mountFriends(root) {
   let listAt = {}, fresh = false;
   /** Where the focus starts: on the first row that is not the menu above. */
   const first = () => (rows.length > 1 && rows[0].el === more ? 1 : rows.length ? 0 : -1);
+  const person = () => (data ? data.people.find((x) => x.key === who) : null);
   function openPerson(p) { who = p.key; go('person'); }
 
   const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list', overlayAt: state.friendsAt } : { overlay: null, overlayAt: null }); };
@@ -129,7 +131,7 @@ export function mountFriends(root) {
     const idx = rows.length;
     const el = h('button', { class: 'fr-row fr-do ringable' + (main ? ' main' : ''), type: 'button', role: check === undefined ? null : 'switch', 'aria-checked': check === undefined ? null : String(!!check) },
       h('span', { class: 'fr-tx' }, h('span', { class: 'fr-nm' }, label), desc ? h('span', { class: 'fr-s' }, desc) : null),
-      check === undefined ? null : h('span', { class: 'sw' + (check ? ' on' : ''), 'aria-hidden': 'true' }, h('i')), chev ? h('span', { class: 'fr-chev side' + (chev === 'menu' ? ' menu' : '') }, ico('chevron')) : null);
+      check === undefined ? null : h('span', { class: 'sw' + (check ? ' on' : ''), 'aria-hidden': 'true' }, h('i')), chev ? h('span', { class: 'fr-chev side' }, ico('chevron')) : null);
     el.addEventListener('click', () => { fi = idx; paint(); run(); });
     el.addEventListener('pointerenter', () => { fi = idx; paint(); });
     rows.push({ el, run, key });
@@ -137,8 +139,10 @@ export function mountFriends(root) {
   }
 
   function renderPage(p) {
-    const was = rows[fi] && rows[fi].key, top = list.scrollTop;
-    rows = [];
+    const was = rows[fi] && rows[fi].key, top = list.scrollTop, own = stack.length === 1;   // the friend's own page has a face and the "…" menu, the pages behind it have neither
+    rows = own ? [MORE()] : [];
+    more.hidden = face.hidden = !own;
+    if (own) face.replaceChildren(avatar(p));
     const page = pages.render(stack[stack.length - 1].kind, p);
     title.textContent = page.title; sub.textContent = page.sub;
     lines.replaceChildren();
@@ -201,11 +205,12 @@ export function mountFriends(root) {
   const connectedAny = () => { const c = state.friendsCfg; return !c || c.platforms.some((p) => p.connected && p.on); };
 
   function render() {
-    const p = stack.length && data ? data.people.find((x) => x.key === who) : null;
+    const p = stack.length ? person() : null;
     if (stack.length && !p) { stack = []; who = null; pages.forget(); }   // the friend left the list
     panel.classList.toggle('sub', !!p);
-    backBtn.hidden = !p; more.hidden = !!p;
+    backBtn.hidden = !p;
     if (p) { renderPage(p); return; }
+    more.hidden = false; face.hidden = true;
     title.textContent = t('fr.title');
     const was = rows[fi] && rows[fi].key;
     rows = loading ? [] : [MORE()];
@@ -248,6 +253,8 @@ export function mountFriends(root) {
   const openSettings = () => settingsFrom('friends');
 
   function moreMenu() {
+    const p = stack.length === 1 && person();
+    if (p) { openMenu(more, pages.menu(p), { title: p.name }); return; }
     openMenu(more, [
       { label: t('fr.refresh'), run: () => load(true) },
       { label: t('fr.open.settings'), run: openSettings },
@@ -312,7 +319,7 @@ export function mountFriends(root) {
       const by = { up: -1, down: 1, pageLeft: -5, pageRight: 5, first: -Infinity, last: Infinity }[cmd];
       if (by) { if (rows.length) { fi = Math.max(0, Math.min(rows.length - 1, fi + by)); paint(true); } }
       else if (cmd === 'accept') { const r = rows[fi]; r && r.run && r.run(); }
-      else if (cmd === 'menu') { if (!stack.length) moreMenu(); }
+      else if (cmd === 'menu') { if (!more.hidden) moreMenu(); }
       else if (cmd === 'back') back();
       else if (cmd === 'settings') close();
       return true;
