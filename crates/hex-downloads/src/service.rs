@@ -160,8 +160,9 @@ impl DownloadService {
         DownloadService { host, backends, dir, state, cancel: AtomicBool::new(false), wake: (Mutex::new(false), Condvar::new()) }
     }
 
-    /// Starts the polling thread. `background`: the window is hidden or a game is in front.
-    pub fn start(self: &Arc<Self>, background: fn() -> bool) {
+    /// Starts the polling thread. `background`: the window is hidden or a game is in front. `aligned` moves a wait to the moment at which the
+    /// other loops wake then, too.
+    pub fn start(self: &Arc<Self>, background: fn() -> bool, aligned: fn(Duration) -> Duration) {
         let me = self.clone();
         let _ = std::thread::Builder::new().name("hex-downloads".into()).spawn(move || {
             me.recover();
@@ -175,7 +176,8 @@ impl DownloadService {
                     let s = me.lock();
                     (s.op.is_some() || s.view.active.iter().any(|i| i.state.is_busy()), !s.saved.queue.is_empty() || !s.asked.is_empty())
                 };
-                me.sleep(interval(busy, waiting, me.host.game_running(), background()));
+                let d = interval(busy, waiting, me.host.game_running(), background());
+                me.sleep(if background() { aligned(d) } else { d });
             }
         });
     }

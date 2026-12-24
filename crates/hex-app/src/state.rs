@@ -124,6 +124,8 @@ impl LaunchSink for Sink {
             hex_core::GameRunState::Running => {}
             hex_core::GameRunState::Stopped => crate::family::game_over(&self.app),
         }
+        // after the clock of a child has booked the time until now
+        crate::pulse::ring();
         if event.outside && !self.app.try_state::<AppState>().is_some_and(|s| crate::outside::told(&s, &event.id)) {
             return;
         }
@@ -272,16 +274,20 @@ impl AppState {
     }
 }
 
-/// Favourite, hidden, status and collection clicks only mark the library dirty; this thread writes them about once a second,
+/// Favourite, hidden, status and collection clicks only mark the library dirty; this thread, asleep until then, writes them a second later,
 /// so a burst of clicks is one write. The exit path flushes too ([`crate::sysmod::shutdown_cleanup`]).
 /// The click itself has long answered "done", so a disk that refuses the write is told to the user here (`library-save`), once
 /// per trouble; the retries slow down so a full disk is not hammered and the log not flooded.
 fn start_library_flusher(app: &AppHandle, store: &Arc<Mutex<Store>>) {
     let weak = Arc::downgrade(store);
+    let Ok(bell) = store.lock().map(|s| s.bell()) else { return };
     let app = app.clone();
     std::thread::spawn(move || {
         let mut failed = 0u32;
         loop {
+            if failed == 0 {
+                bell.wait();
+            }
             std::thread::sleep(flush_pause(failed));
             let Some(store) = weak.upgrade() else { return };
             let (r, unused) = match store.lock() {

@@ -650,6 +650,8 @@ pub(crate) fn foreign_fullscreen() -> bool {
 }
 
 const PAD_POLL: std::time::Duration = std::time::Duration::from_millis(1500);
+/// While the option is off, which it is from the start.
+const OFF_POLL: std::time::Duration = std::time::Duration::from_secs(600);
 /// After a resume from sleep new pads are ignored for this long.
 const PAD_QUIET_AFTER_RESUME: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -676,6 +678,13 @@ pub fn start_pad_watch(app: &AppHandle) {
         let mut last = std::time::SystemTime::now();
         let mut quiet_until = last;
         loop {
+            let on = app.state::<AppState>().store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
+            if !on {
+                known = None;
+                crate::pulse::rest(OFF_POLL); // the switch rings
+                last = std::time::SystemTime::now();
+                continue;
+            }
             std::thread::sleep(PAD_POLL);
             let now_t = std::time::SystemTime::now();
             // The loop slept far longer than asked, so the PC was suspended. Pads re-appear on wake-up, which is not a new pad.
@@ -683,11 +692,6 @@ pub fn start_pad_watch(app: &AppHandle) {
                 quiet_until = now_t + PAD_QUIET_AFTER_RESUME;
             }
             last = now_t;
-            let on = app.state::<AppState>().store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
-            if !on {
-                known = None; // asking XInput for pads that are not there is the costly part
-                continue;
-            }
             let Some(now) = connected_pads() else { continue };
             let added = known.map_or(0, |k| now & !k);
             known = Some(now);

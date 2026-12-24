@@ -2,7 +2,7 @@
 //!
 //! The long waits of the background loops (`thread::sleep` for hours) stand still while the computer sleeps. On a handheld, which is
 //! put to sleep rather than switched off, "every six hours" would then never come: [`rest`] counts by the clock on the wall instead.
-//! The supervisor of `background.rs` looks at both every two seconds ([`tick`]); no timer of its own.
+//! The supervisor of `background.rs` looks at both ([`tick`]); no timer of its own.
 
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -15,7 +15,7 @@ const DRIVES: &str = "drives-changed";
 /// The page: `true` = the battery is being used.
 const POWER: &str = "power-source";
 
-/// A two-second nap that took this long by the clock was a sleep (or somebody set the clock, which asks for the same).
+/// A nap that took this much longer by the clock than it was meant to was a sleep (or somebody set the clock, which asks for the same).
 const SLEPT: Duration = Duration::from_secs(30);
 /// Wi-Fi needs a few seconds after waking up; after this long the loops try anyway.
 const NETWORK_WAIT: Duration = Duration::from_secs(60);
@@ -33,6 +33,8 @@ fn wakes() -> std::sync::MutexGuard<'static, u64> {
 
 /// Waits `d`. After a sleep of the computer the wait is over as soon as `at_least` has passed by the clock.
 pub fn rest(d: Duration, at_least: Duration) {
+    // while nobody looks, all of them wake together
+    let d = if crate::background::is_background() { crate::pulse::aligned(d) } else { d };
     let (from, wall) = (Instant::now(), SystemTime::now());
     let mut g = wakes();
     let mut seen = *g;
@@ -68,10 +70,10 @@ impl Watch {
     }
 
     /// Did the computer sleep since the last look?
-    fn slept(&mut self, now: SystemTime) -> bool {
+    fn slept(&mut self, now: SystemTime, meant: Duration) -> bool {
         let gap = now.duration_since(self.wall).unwrap_or_default();
         self.wall = now;
-        gap >= SLEPT
+        gap >= meant + SLEPT
     }
 
     /// Are the drives others than before, and have they stayed so? A card that is back within that time changed nothing.
@@ -91,9 +93,9 @@ impl Watch {
     }
 }
 
-/// One look, every two seconds. `quiet`: nobody looks at Hex (hidden, minimised, a game in front); then a changed drive waits.
-pub fn tick(app: &AppHandle, w: &mut Watch, quiet: bool) {
-    if w.slept(SystemTime::now()) {
+/// One look, after a nap that was `meant` to be that long. `quiet`: nobody looks at Hex (hidden, minimised, a game in front); then a changed drive waits.
+pub fn tick(app: &AppHandle, w: &mut Watch, quiet: bool, meant: Duration) {
+    if w.slept(SystemTime::now(), meant) {
         crate::diag::step("the computer slept (or the clock was set)");
         // a card can be exchanged and the charger pulled meanwhile
         w.power_in = 0;
@@ -160,12 +162,14 @@ mod tests {
     fn a_long_nap_was_a_sleep() {
         let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
         let mut w = Watch::new(t, 1);
-        assert!(!w.slept(t + Duration::from_secs(2)));
-        assert!(!w.slept(t + Duration::from_secs(12)), "a busy computer");
-        assert!(w.slept(t + Duration::from_secs(8 * 3600)));
-        assert!(!w.slept(t + Duration::from_secs(8 * 3600 + 2)), "once");
-        assert!(!w.slept(t), "the clock was set back");
-        assert!(!w.slept(t + Duration::from_secs(2)));
+        let nap = Duration::from_secs(2);
+        assert!(!w.slept(t + Duration::from_secs(2), nap));
+        assert!(!w.slept(t + Duration::from_secs(12), nap), "a busy computer");
+        assert!(!w.slept(t + Duration::from_secs(56), Duration::from_secs(30)), "a long nap in the tray");
+        assert!(w.slept(t + Duration::from_secs(8 * 3600), nap));
+        assert!(!w.slept(t + Duration::from_secs(8 * 3600 + 2), nap), "once");
+        assert!(!w.slept(t, nap), "the clock was set back");
+        assert!(!w.slept(t + Duration::from_secs(2), nap));
     }
 
     #[test]

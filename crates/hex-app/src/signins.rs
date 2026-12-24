@@ -235,15 +235,18 @@ fn sign_out(app: &AppHandle, key: &str) -> bool {
     accounts(app).named_credential(key).is_none()
 }
 
-/// Every 15 seconds while it is on, and never while a game runs. One small folder is listed; the network is not used.
+/// Every 15 seconds while it is on, every two minutes while nobody looks, and never while a game runs. One small folder is listed; the network
+/// is not used. While it is off only its switch is read, now and then: turning it on rings.
 pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(6));
         let mut last = String::new();
         loop {
+            let mut off = false;
             if !app.state::<AppState>().launch.any_active() {
                 let on = sync::root_of(&app).ok().map(|r| (load(&r), r)).filter(|(c, _)| c.enabled);
+                off = on.is_none();
                 if let Some(dir) = on.and_then(|(c, r)| folder(&r, &c)) {
                     let one = one();
                     run(&app, &dir);
@@ -256,7 +259,8 @@ pub fn start_background(app: &AppHandle) {
                     }
                 }
             }
-            std::thread::sleep(Duration::from_secs(15));
+            let (seen, away) = if off { (120, 600) } else { (15, 120) };
+            crate::pulse::nap(Duration::from_secs(seen), Duration::from_secs(away));
         }
     });
 }
@@ -297,6 +301,7 @@ pub async fn signin_share_enable(app: AppHandle, on: bool) -> CmdResult<Status> 
         note(None);
         c.enabled = on;
         save(&root, &c)?;
+        crate::pulse::ring();
         status(&app)
     })
     .await

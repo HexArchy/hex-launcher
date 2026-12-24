@@ -13,6 +13,7 @@ const STUBS = {
   './edits.js': none('storeTitle'),
   './i18n.js': 'export const lang = () => "en"; export const t = (k, v) => k + (v && v.n ? "(" + v.n + ")" : "");',
   './parts/toast.js': G + 'export const toast = (m) => x.toasts.push(m);',
+  './parts/quiet.js': 'export const everySeen = () => () => {};',
   // like the real menu: it closes, and says so, before the chosen item runs
   './parts/menu.js': G + 'export const openMenu = (at, list, o) => { x.menu = { title: o.title, labels: list.map((i) => i.label), pick: (n) => { o.onclose(); if (n !== null) list[n].run(); } }; };',
   './addonstores.js': none('storeGames', 'storesOf', 'activateStoreGame', 'forgetStores'),

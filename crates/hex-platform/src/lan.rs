@@ -44,6 +44,30 @@ impl LanNet {
     }
 }
 
+/// Sleeps until somebody connects to `socket` (which does not block), at most `most`. True = somebody is there. The standard library can
+/// only wait for ever or not at all.
+#[allow(unsafe_code, reason = "poll(2) and WSAPoll on one socket")]
+pub fn wait_for_caller(socket: &std::net::TcpListener, most: std::time::Duration) -> bool {
+    let ms = i32::try_from(most.as_millis()).unwrap_or(i32::MAX);
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::Networking::WinSock::{WSAPoll, POLLRDNORM, WSAPOLLFD};
+        let mut fd = WSAPOLLFD { fd: socket.as_raw_socket() as usize, events: POLLRDNORM, revents: 0 };
+        // SAFETY: `fd` is one valid entry that lives as long as the call, and `socket` is open behind the reference.
+        let n = unsafe { WSAPoll(&mut fd, 1, ms) };
+        n > 0
+    }
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let mut fd = libc::pollfd { fd: socket.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: `fd` is one valid entry that lives as long as the call, and `socket` is open behind the reference.
+        let n = unsafe { libc::poll(&mut fd, 1, ms) };
+        n > 0
+    }
+}
+
 pub trait LanInfo: Send + Sync {
     fn support(&self) -> Support;
     /// The network with the way to the internet first. Virtual adapters and VPNs are left out.

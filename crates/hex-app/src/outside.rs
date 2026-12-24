@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager, State};
 
 /// The start of Hex has other work.
 const FIRST: Duration = Duration::from_secs(20);
+const SOON: Duration = Duration::from_secs(2);
 /// While nothing is to be looked for, or the switch is off.
 const IDLE: Duration = Duration::from_secs(60);
 
@@ -29,9 +30,15 @@ impl Ticker {
         Ticker { next: Instant::now() + FIRST, watcher: Watcher::default() }
     }
 
-    /// Called every two seconds; nearly always it only compares two times.
+    /// Until the next look.
+    pub fn left(&self) -> Duration {
+        self.next.saturating_duration_since(Instant::now())
+    }
+
+    /// Called every two seconds, or twice a minute while Hex is hidden; nearly always it only compares two times.
     pub fn tick(&mut self, app: &AppHandle) {
-        if !NOW.swap(false, Ordering::Relaxed) && Instant::now() < self.next {
+        // a look that is due in a moment is taken now, instead of waking the computer once more for it
+        if !NOW.swap(false, Ordering::Relaxed) && self.left() > SOON {
             return;
         }
         self.next = Instant::now() + self.look(app);

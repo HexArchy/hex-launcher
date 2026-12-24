@@ -553,6 +553,9 @@ pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Setti
     if before.notice_outside != after.notice_outside {
         crate::outside::switched();
     }
+    if (before.notice_outside, before.big_screen_on_pad) != (after.notice_outside, after.big_screen_on_pad) {
+        crate::pulse::ring();
+    }
     if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
     }
