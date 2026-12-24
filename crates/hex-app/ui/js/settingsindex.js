@@ -207,7 +207,7 @@ function find(query, max) {
     const f = fits[i], n = f.filter(Boolean).length;
     if (!n) return;
     const starts = q.length <= l.own.length && q.every((x, k) => same(x, l.own[k]) > (k < q.length - 1 ? 0.8 : 0.7));
-    const rank = (starts ? 0.3 : 0) + (n === q.length ? 0.2 : 0)
+    const rank = (starts ? (l.kind === 'place' ? 0.33 : 0.3) : 0) + (n === q.length ? 0.2 : 0)
       + 0.3 * l.core.filter((w) => q.some((x) => same(x, w))).length / (l.core.length || 1);   // "профиль" is Profiles before Steam profile
     const score = sum && f.reduce((a, x, k) => a + x * weight[k], 0) / sum + rank;
     if (l.kind !== 'act') { if (known && there(l)) hits.push({ score, make: () => result(l) }); return; }
