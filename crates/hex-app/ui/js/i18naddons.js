@@ -15,6 +15,9 @@ export const ru = {
   'adu.unsignedWarn': 'Автор не подписал это дополнение. Кто его сделал, Hex подтвердить не может.', 'adu.from': 'Обновления', 'adu.fromNone': 'Только из файла', 'adu.fromCat': 'Из каталога',
   'adu.catHint': 'Дополнения, которые можно установить отсюда', 'adu.catEmpty': 'В каталоге пока пусто.', 'adu.catLost': 'Каталог не открылся.', 'adu.newLost': 'Дополнение не открылось.', 'adu.catHave': 'Установлено', 'adu.install': 'Установить', 'adu.installHint': 'Сначала оно выключено: разрешения вы дадите на следующем шаге', 'adu.openIt': 'Открыть', 'adu.needs': 'Попросит разрешения',
   'adu.key': 'Подпись автора', 'adu.keyMake': 'Создать подпись автора', 'adu.keyMakeHint': 'Одна на все ваши дополнения. С ней Hex узнаёт ваши обновления', 'adu.keyFile': 'Сделайте копию этого файла и никому его не показывайте: {p}', 'adu.keyMade': 'Подпись создана. Сохраните копию файла в надёжном месте',
+  'adu.stop.stolen-key': 'Остановлено: ключ автора украден', 'adu.stop.harmful': 'Остановлено: дополнение вредит', 'adu.stop.unsafe': 'Остановлено: в этой версии опасная ошибка', 'adu.stop.other': 'Остановлено владельцем каталога',
+  'adu.stopHint': 'Включить его нельзя. Данные на месте, а удалить его можете только вы.',
+  'adu.dailyCat': 'Hex спрашивает сайты авторов и каталог, есть ли новая версия и не остановлено ли дополнение. О вас не передаётся ничего, а сами обновления ставите вы',
   'adu.packed': 'Готово, с подписью: {p}', 'adu.packedBare': 'Готово, без подписи: {p}',
   'addon.state.otherAuthor': 'В папке дополнений одно из них заменили чужим. Оно выключено и начнёт с нуля',
 };
@@ -34,6 +37,9 @@ export const en = {
   'adu.unsignedWarn': 'The author did not sign this add-on. Hex cannot confirm who made it.', 'adu.from': 'Updates', 'adu.fromNone': 'From a file only', 'adu.fromCat': 'From the catalogue',
   'adu.catHint': 'Add-ons you can install from here', 'adu.catEmpty': 'The catalogue is empty so far.', 'adu.catLost': 'The catalogue did not open.', 'adu.newLost': 'The add-on did not open.', 'adu.catHave': 'Installed', 'adu.install': 'Install', 'adu.installHint': 'It is off at first: you allow what it needs in the next step', 'adu.openIt': 'Open', 'adu.needs': 'Will ask for',
   'adu.key': 'Author\'s signature', 'adu.keyMake': 'Create your author\'s signature', 'adu.keyMakeHint': 'One for all your add-ons. With it Hex recognises your updates', 'adu.keyFile': 'Keep a copy of this file and show it to nobody: {p}', 'adu.keyMade': 'The signature is ready. Keep a copy of the file in a safe place',
+  'adu.stop.stolen-key': 'Stopped: the author\'s key was stolen', 'adu.stop.harmful': 'Stopped: this add-on does harm', 'adu.stop.unsafe': 'Stopped: this version has a dangerous flaw', 'adu.stop.other': 'Stopped by the owner of the catalogue',
+  'adu.stopHint': 'It cannot be switched on. Its data is still there, and only you can remove it.',
+  'adu.dailyCat': 'Hex asks the authors\' sites and the catalogue whether there is a new version and whether an add-on was stopped. Nothing about you is sent, and you install the updates yourself',
   'adu.packed': 'Done, signed: {p}', 'adu.packedBare': 'Done, not signed: {p}',
   'addon.state.otherAuthor': 'One of the add-ons in the add-ons folder was replaced by somebody else\'s. It is off and starts from nothing',
 };

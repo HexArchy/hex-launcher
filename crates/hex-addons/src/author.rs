@@ -6,6 +6,8 @@ use crate::sign::{sha256_hex, AuthorKey, Handover, HANDOVER_FILE, SIGNATURE_FILE
 use std::path::{Path, PathBuf};
 
 const TEMPLATE_MANIFEST: &str = include_str!("../../../sdk/template/hexaddon.json");
+/// `new --theme`: colours only, so there is no script and no types.
+const TEMPLATE_THEME: &str = include_str!("../../../sdk/theme.json");
 const TEMPLATE_MAIN: &str = include_str!("../../../sdk/template/main.js");
 const TEMPLATE_JSCONFIG: &str = include_str!("../../../sdk/template/jsconfig.json");
 const TYPES: &str = include_str!("../../../sdk/hexaddon.d.ts");
@@ -54,12 +56,13 @@ pub fn id_for(name: &str) -> String {
 }
 
 /// Writes a new add-on into a folder that is new or empty.
-pub fn create_project(dir: &Path, name: &str, id: &str, author: Option<&str>) -> Result<(), String> {
+pub fn create_project(dir: &Path, name: &str, id: &str, author: Option<&str>, theme: bool) -> Result<(), String> {
     if dir.exists() && std::fs::read_dir(dir).map_err(|e| e.to_string())?.next().is_some() {
         return Err("the folder is not empty".into());
     }
     let quoted = |s: &str| serde_json::to_string(s).map_err(|e| e.to_string());
-    let mut manifest = TEMPLATE_MANIFEST.replace("dev.example.my-addon", id).replace("\"My add-on\"", &quoted(name)?);
+    let template = if theme { TEMPLATE_THEME } else { TEMPLATE_MANIFEST };
+    let mut manifest = template.replace("dev.example.my-addon", id).replace("\"My add-on\"", &quoted(name)?);
     if let Some(a) = author {
         manifest = manifest.replace("\"Your name\"", &quoted(a)?);
     }
@@ -72,6 +75,9 @@ pub fn create_project(dir: &Path, name: &str, id: &str, author: Option<&str>) ->
         ("hexaddon.d.ts", TYPES),
         ("hexaddon.schema.json", SCHEMA),
     ] {
+        if theme && !file.ends_with(".json") || theme && file == "jsconfig.json" {
+            continue;
+        }
         std::fs::write(dir.join(file), text).map_err(|e| e.to_string())?;
     }
     Ok(())

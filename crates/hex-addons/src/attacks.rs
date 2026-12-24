@@ -615,6 +615,124 @@ fn the_catalogue_updates_an_addon_without_an_address_but_only_its_authors() {
     assert_eq!(e.host.updates_ready()[0].to, "1.1.0");
 }
 
+/// The catalogue's text with a stop list, signed by `owner`.
+fn stop(w: &Web, owner: &AuthorKey, serial: u64, stops: Value) {
+    let text = json!({ "format": 1, "serial": serial, "addons": [], "stopped": stops }).to_string();
+    w.put(&format!("{LIST}.sig"), crate::registry::sign_catalog(text.as_bytes(), owner));
+    w.put(LIST, text);
+}
+
+#[test]
+fn a_stolen_key_is_stopped_and_only_the_named_heir_goes_on() {
+    let (e, k, heir, thief, owner, w) = (env("stop"), key(), key(), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    let get = |u: &str, m: u64| w.get(u, m);
+    used(&e, &k);
+    w.offer(&packed(&manifest("1.0.0", &["storage"]), Some(&k), vec![]));
+    stop(&w, &owner, 5, json!([{ "key": k.public(), "newKey": heir.public(), "reason": "stolen-key" }]));
+    // by itself, once a day, together with the look for updates
+    let l = e.host.look(false, DAY_SECS, Some(&src), &get);
+    assert_eq!(l.stopped, [ID]);
+    let a = e.host.info(ID).unwrap();
+    assert!(!a.enabled && a.stopped.as_deref() == Some("stolen-key") && a.permissions[0].granted, "off, and nothing is deleted");
+    assert!(data_file(&e).exists() && e.host.warnings().iter().any(|w| w.message == format!("{ID}:stolen-key")));
+    assert_eq!(e.host.call(ID, "storage.get", &json!({ "key": "k" }), 0).unwrap_err().code, "disabled");
+    assert_eq!(e.host.set_enabled(ID, true).unwrap_err(), "stopped:stolen-key");
+    // the thief: another version, or a handover to a key of their own
+    for p in [packed(&manifest("1.1.0", &[]), Some(&k), vec![]), packed(&manifest("1.2.0", &[]), Some(&thief), vec![k.hand_over(ID, &thief.public()).unwrap()])]
+    {
+        assert_eq!(install(&e, &p.archive, YES_OTHER).unwrap_err(), "stopped:stolen-key");
+        w.offer(&p);
+        assert_eq!(look(&e, &w, 9 * DAY_SECS).problems[0].message, "stopped:stolen-key");
+    }
+    // the author with the new key: offered, taken, and still off until the user says so
+    w.offer(&packed(&manifest("1.3.0", &["storage"]), Some(&heir), vec![k.hand_over(ID, &heir.public()).unwrap()]));
+    assert!(look(&e, &w, 9 * DAY_SECS).problems.is_empty());
+    e.host.take_update(ID, &[], false).unwrap();
+    let a = e.host.info(ID).unwrap();
+    assert!(a.stopped.is_none() && !a.enabled && a.version == "1.3.0");
+    e.host.set_enabled(ID, true).unwrap();
+    assert!(std::fs::read_to_string(data_file(&e)).unwrap().contains("mine"));
+}
+
+#[test]
+fn the_stop_list_stays_without_a_net_and_never_goes_back() {
+    let (e, k, owner, thief, w) = (env("stop2"), key(), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    let look = |h: &AddonHost, now: u64| h.look(true, now, Some(&src), &|u, m| w.get(u, m));
+    used(&e, &k);
+    stop(&w, &owner, 5, json!([{ "id": ID, "below": "1.0.1", "reason": "unsafe" }]));
+    assert_eq!(look(&e.host, 1).stopped, [ID]);
+    // gone from the web, an older list, one of somebody else, a broken one: the last good list counts, after a restart too
+    let still = |now: u64| {
+        let h = AddonHost::open(&e.root.join("addons"));
+        look(&h, now);
+        assert_eq!(h.info(ID).unwrap().stopped.as_deref(), Some("unsafe"));
+        assert!(h.set_enabled(ID, true).is_err());
+    };
+    w.pages.borrow_mut().clear();
+    still(2);
+    stop(&w, &owner, 4, json!([]));
+    still(3);
+    stop(&w, &thief, 9, json!([]));
+    still(4);
+    stop(&w, &owner, 9, json!([{ "reason": "unsafe" }]));
+    still(5);
+    // a repaired version may come in
+    install(&e, &packed(&manifest("1.0.1", &["storage"]), Some(&k), vec![]).archive, Yes::default()).unwrap();
+    assert!(e.host.info(ID).unwrap().stopped.is_none());
+    // lifting a stop starts nothing
+    stop(&w, &owner, 10, json!([{ "id": ID, "reason": "harmful" }]));
+    look(&e.host, 6);
+    stop(&w, &owner, 11, json!([]));
+    look(&e.host, 7);
+    let a = e.host.info(ID).unwrap();
+    assert!(a.stopped.is_none() && !a.enabled);
+    e.host.set_enabled(ID, true).unwrap();
+    // the user can always take a stopped one away
+    stop(&w, &owner, 12, json!([{ "id": ID, "reason": "harmful" }]));
+    look(&e.host, 8);
+    e.host.remove(ID).unwrap();
+}
+
+#[test]
+fn the_state_file_is_lost_and_the_stop_list_is_not() {
+    let (e, k, owner, w) = (env("stop3"), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    used(&e, &k);
+    stop(&w, &owner, 5, json!([{ "id": ID, "reason": "harmful" }]));
+    e.host.look(true, 1, Some(&src), &|u, m| w.get(u, m));
+    for f in ["state.json", "state.json.bak"] {
+        let _ = std::fs::remove_file(e.root.join("addons").join(f));
+    }
+    let h = AddonHost::open(&e.root.join("addons"));
+    h.rescan();
+    h.set_enabled(ID, true).unwrap();
+    // without a net: the signed file is still on the disk
+    assert_eq!(h.look(false, 2, Some(&src), &|_, _| Err("offline".into())).stopped, [ID]);
+}
+
+#[test]
+fn a_stop_says_exactly_what_it_means() {
+    use crate::stops::Stop;
+    let (k, k2) = (key().public(), key().public());
+    let ok = |v: Value| serde_json::from_value::<Stop>(v).map_err(|e| e.to_string()).and_then(|s| s.check());
+    assert!(ok(json!({ "id": ID, "reason": "harmful" })).is_ok() && ok(json!({ "key": k, "reason": "a-later-word" })).is_ok());
+    for bad in [
+        json!({ "reason": "harmful" }),
+        json!({ "id": "x", "reason": "harmful" }),
+        json!({ "id": ID }),
+        json!({ "id": ID, "reason": "Read <b>this</b>" }),
+        json!({ "key": "abc", "reason": "stolen-key" }),
+        json!({ "key": k, "below": "1.0.0", "reason": "unsafe" }),
+        json!({ "id": ID, "below": "one", "reason": "unsafe" }),
+        json!({ "id": ID, "newKey": k2, "reason": "stolen-key" }),
+        json!({ "key": k, "newKey": k, "reason": "stolen-key" }),
+    ] {
+        assert!(ok(bad.clone()).is_err(), "{bad}");
+    }
+}
+
 #[test]
 fn keys_and_their_files() {
     let (k, text) = AuthorKey::generate().unwrap();

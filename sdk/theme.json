@@ -1,0 +1,27 @@
+{
+  "$schema": "./hexaddon.schema.json",
+  "id": "dev.example.my-addon",
+  "name": "My add-on",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "Your name",
+  "description": "A colour theme",
+  "permissions": ["theme"],
+  "contributes": {
+    "themes": [
+      {
+        "id": "main",
+        "name": "My add-on",
+        "vars": {
+          "--bg-base": "#101114",
+          "--bg-layer": "#16181c",
+          "--bg-plain": "#1c1f24",
+          "--bg-settings": "#0f1013",
+          "--accent": "235 235 235",
+          "--accent-ink": "16 17 20",
+          "--tint": "16 17 20"
+        }
+      }
+    ]
+  }
+}
