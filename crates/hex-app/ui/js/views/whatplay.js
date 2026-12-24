@@ -69,7 +69,7 @@ export function mountWhatPlay(root) {
     root.classList.toggle('next', tab === 'next');
     root.classList.toggle('two', has);
     root.classList.toggle('moving', next.moving);
-    title.hidden = has; tabs.hidden = !has;
+    title.textContent = t(tab === 'next' ? 'nx.title' : 'wp.title'); title.classList.toggle('sr-only', has); tabs.hidden = !has;
     asks.hidden = row.hidden = tab === 'next'; next.el.hidden = tab !== 'next';
     tabEls.forEach((e, i) => { const on = (i === 0) === (tab === 'next'); e.classList.toggle('active', on); e.setAttribute('aria-selected', String(on)); e.classList.toggle('is-focus', zone === 'tab' && on); });
   }
@@ -181,7 +181,6 @@ export function mountWhatPlay(root) {
   }
 
   function render(animate = false) {
-    title.textContent = t('wp.title');
     paintAsks();
     cards = shown.map(card);
     emptyBtn = null;
