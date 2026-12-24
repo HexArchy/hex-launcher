@@ -2650,7 +2650,7 @@ ui:bug.write 49919d
 ui:bug.file c2f74d
 ui:fit.titleMac 1879fb
 ui:set.d.outside 658624
-ui:set.d.outsideHint f4ff62 ja=d80adf ko=d80adf zh-CN=d80adf
+ui:set.d.outsideHint f4ff62
 ui:sf.short b2e019
 ui:sf.shortTo d5e7ad
 ui:sf.out 21dddb
@@ -2766,7 +2766,7 @@ ui:yr.games 94b27e
 ui:yr.gamesSub 7b4330
 ui:yr.and 04f767
 ui:yr.since dd2c0c
-ui:yr.sinceOnly b4fc8f de=b3afc9 es=b3afc9 fr=b3afc9 ja=b3afc9 ko=b3afc9 pl=b3afc9 pt-BR=b3afc9 tr=b3afc9 uk=b3afc9 zh-CN=b3afc9
+ui:yr.sinceOnly b4fc8f de=b3afc9 es=b3afc9 fr=b3afc9 pl=b3afc9 pt-BR=b3afc9 tr=b3afc9 uk=b3afc9
 ui:yr.dated 10de1d
 ui:yr.keep 669281
 ui:yr.save 1509f5
@@ -2974,7 +2974,7 @@ ui:sync.e.failed 98a992
 ui:svt.row c24a6e
 ui:svt.rowHint 2afdd4
 ui:svt.all bcebff
-ui:svt.allHint 8dfbe3 ja=0c475c ko=0c475c zh-CN=0c475c
+ui:svt.allHint 8dfbe3
 ui:svt.look 5bb123
 ui:svt.putting a9aa68
 ui:svt.took 6b5019
@@ -3064,6 +3064,19 @@ ui:cut.hint ea7e97
 ui:cut.made 1d45bc
 ui:cut.fail 270469
 ui:cut.gone 6bd43b
+ui:yr.vsMore 9285ce
+ui:yr.vsLess 2c07a3
+ui:yr.vsFewer cc0ca9
+ui:yr.vsSame 7eaddb
+ui:pw.short 728578
+ui:pw.known 0b5fdd
+ui:pw.weak 8d6cea
+ui:pw.good c93932
+ui:pw.strong 30a04f
+ui:ctl.m.off ca7981
+ui:ctl.m.slow 4b2beb
+ui:ctl.m.standard ef6691
+ui:ctl.m.fast 6c582b
 ui:set.cat.gamepadHint 8ff978
 ui:ctl.try 759ee0
 ui:ctl.tryHint 8b1b54
