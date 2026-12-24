@@ -70,7 +70,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | command | args | returns |
 |---|---|---|
 | `get_library` | none | `LibraryPayload` |
-| `refresh` | none | `LibraryPayload` (rescans all launchers off the UI thread, emits `library-changed`) |
+| `refresh` | none | `null \| true \| LibraryPayload` (rescans all launchers off the UI thread; `null`: nothing new, `true`: the library went out as `library-changed`, `LibraryPayload`: the same for a page that does not listen yet) |
 | `library_heard` | none | `null` (called once per load of the page, after its `listen('library-changed')` has resolved: events sent before that were lost) |
 | `game_end_now` | `{id}` | `boolean` (Play was pressed while the last run of this game is only waited out: `true` when that run was ended now, `false` when nothing was ended) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
@@ -687,7 +687,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 - `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
 - `i18n.js` has `i18nGaps()` (ru and en must have the same keys; `node tools/i18n.mjs` for the other languages) and `setSystemLang()` (system language from `get_environment`).
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size and position are restored otherwise.
-- Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage).
+- Hero and logo choice, tint, crop analysis and the place of a picture in the window (`framing`) live in `parts/art.js` (cached in localStorage); `parts/nextup.js` loads the neighbours' ahead.
 - Bright backgrounds: `analyze` also keeps how light the picture is in 12 x 8 cells; `brightness` turns the part in the window into three strengths (left, bottom, top) before the layer is shown, and `.s-bright` in `css/base.css` darkens only those edges. Below 130 of 255 there is no such layer. "What to play?" (`TEXTS` in `js/views/whatplay.js`) darkens its whole background, the viewer of the gallery (`js/parts/mediaviewer.js`) only a narrow edge under its texts, by the picture as it is zoomed or the frame of the clip, and it fades away with them. Mock: `&brightart`; check: `node tools/legible.mjs --contrast --low`.
 - `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy it to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.
 

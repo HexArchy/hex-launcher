@@ -4,6 +4,7 @@ import { h, ico, enter, reducedMotion } from '../dom.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t, locale, plural } from '../i18n.js';
 import { imgUrl, api } from '../ipc.js';
+import { heroSrc, devW } from '../parts/art.js';
 import { openExternal } from '../shop.js';
 import { sinceLast } from '../parts/leftoff.js';
 
@@ -110,8 +111,8 @@ export function mountPatchNotes(root) {
     if (on === open) return;
     open = on;
     root.hidden = !on;
-    if (!on) { root.classList.remove('shown'); clearTimeout(fix); to = null; post.replaceChildren(); return; }
-    const g = gameById(ctx.id), src = g && imgUrl(g.hero || (g.heroes && g.heroes[0] && g.heroes[0].path) || g.cover);
+    if (!on) { root.classList.remove('shown'); clearTimeout(fix); to = null; post.replaceChildren(); pic.removeAttribute('src'); return; }
+    const g = gameById(ctx.id), src = g && (heroSrc(g) || imgUrl(g.cover, devW()));
     pic.hidden = !src;
     if (src) pic.src = src;
     draw();

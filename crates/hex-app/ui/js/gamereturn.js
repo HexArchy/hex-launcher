@@ -28,11 +28,10 @@ let going = false;
 export async function returnToGame(id) {
   if (going) return;
   going = true;
-  const said = canReturn(id);
   try {
     if (await api.gameReturn(copyOf(id))) return;
   } catch (e) { console.error(e); } finally { going = false; }
-  if (said) toast(t('play.backFail'), 5000);
+  toast(t('play.backFail'), 5000);
   lookForWindows();
 }
 
