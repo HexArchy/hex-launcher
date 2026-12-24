@@ -92,6 +92,12 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
       };
     },
+    // design-time: #screens = two displays, #screenaway = the chosen one is switched off, #oddscreens = displays without names
+    full_screen_displays: async () => {
+      const named = !flag('oddscreens'), one = { id: 'dell', name: named ? 'DELL U2723QE' : '', w: 2560, h: 1440 }, tv = { id: 'tv', name: named ? 'LG TV SSCR2' : '', w: 3840, h: 2160 };
+      const screens = flag('screens') || !named ? [one, tv] : [one], offered = screens.length > 1 || !!getSettings().fullScreenOn;
+      return { offered, screens: offered ? screens : [] };
+    },
     // design-time: #reader = a screen reader runs, #voice = the system speaks instead of the page (window.__spoken)
     screen_reader: async () => flag('reader'),
     speak_aloud: async ({ text }) => { if (flag('voice')) (window.__spoken = window.__spoken || []).push(text); return flag('voice'); },

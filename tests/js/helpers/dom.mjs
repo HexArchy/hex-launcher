@@ -10,6 +10,7 @@ class Node {
   }
   setAttribute(k, v) { if (k === 'class') this.className = v; else if (k === 'hidden') this.hidden = true; else this.attrs[k] = v; }
   getAttribute(k) { return this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(k, f) { (this.on[k] ||= []).push(f); }
   removeEventListener(k, f) { this.on[k] = (this.on[k] || []).filter((x) => x !== f); }
   click() { for (const f of this.on.click || []) f({ target: this, preventDefault() {}, stopPropagation() {} }); }
@@ -27,6 +28,7 @@ class Node {
   getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; }
   get offsetWidth() { return 0; }
   focus() {}
+  getClientRects() { return []; }
 }
 
 const root = new Node('html'), body = new Node('body');

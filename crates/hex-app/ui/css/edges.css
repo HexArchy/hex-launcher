@@ -1,0 +1,38 @@
+/* "Screen edges" (js/views/edges.js, js/scale.js): a television that cuts off the border. Everything lies inside #app, which ends before the
+   edge of the screen; what fills the screen (pictures, the ground of a page) goes on to the glass. Without the setting nothing here applies. */
+html.edges #app { inset: var(--ey) var(--ex); overflow: visible; }
+/* over the whole screen, but whatever is placed inside stays off the edge: a border takes the room, the ground is painted under it */
+html.edges :is(.screen, .pdet, .overlay, .couch, .goodnight, .upd-full, .op, .ask, .fsheet, .yr, .tr, .pview) { inset: calc(-1 * var(--ey)) calc(-1 * var(--ex)); border: 0 solid transparent; border-width: var(--ey) var(--ex); background-origin: border-box; overflow: visible; }
+html.edges .idle:not(.mv) { border: 0 solid transparent; border-width: var(--ey) var(--ex); overflow: visible; }
+/* pictures and shades: all of the screen */
+html.edges :is(.bg, .menu, .mv, .hr-scrim, .fr-scrim, .wz-bg, .wp-bg, .wp-scrim, .wp-bright, .op-back, .yr-bg, .yr-art, .yr-shade, .stt-art, .idle-slide, .pn-pic, .pn-scrim) { inset: calc(-1 * var(--ey)) calc(-1 * var(--ex)); }
+html.edges .osk { left: calc(-1 * var(--ex)); right: calc(-1 * var(--ex)); bottom: calc(-1 * var(--ey)); border: 0 solid transparent; border-width: 0 var(--ex) var(--ey); }
+html.edges .upd-room { width: calc(3440 * var(--u) / (1 - 2 * var(--edge))); height: calc(1440 * var(--u) / (1 - 2 * var(--edge))); }
+html.edges .mv > .tr { inset: 0; }
+/* panels at the right side of the screen */
+html.edges :is(.fs-panel, .fr-panel) { inset: calc(-1 * var(--ey)) calc(-1 * var(--ex)) calc(-1 * var(--ey)) auto; border: 0 solid transparent; border-width: var(--ey) var(--ex) var(--ey) 0; }
+html.edges .fs-panel { width: calc(1000 * var(--u) + var(--ex)); }
+html.edges .fr-panel { width: calc(960 * var(--u) + var(--ex)); }
+html.edges .patchnotes .pn-pic { width: calc(100% + 2 * var(--ex)); height: calc(100% + 2 * var(--ey)); }
+/* the viewer shows the picture as large as the screen; only its two lines come in */
+html.edges .mv-top { padding: calc(52 * var(--u) + var(--ey)) calc(110 * var(--u) + var(--ex)) calc(90 * var(--u)); }
+html.edges .mv-bottom { padding: calc(120 * var(--u)) calc(110 * var(--u) + var(--ex)) calc(130 * var(--u) + var(--ey)); }
+html.edges .vstage { max-width: calc(92vw - 2 * var(--ex)); max-height: calc(78vh - 2 * var(--ey)); }
+html.edges .vprog { width: min(calc(2000 * var(--u)), calc(92vw - 2 * var(--ex))); }
+/* these belong to the window, not to the picture */
+html.edges .winctl { top: calc(-1 * var(--ey)); left: calc(-1 * var(--ex)); right: calc(-1 * var(--ex)); }
+html.edges .touch-edge { left: calc(-1 * var(--ex)); }
+
+/* the page */
+.ed-corner { position: absolute; width: calc(150 * var(--u)); height: calc(150 * var(--u)); border: 0 solid #fff; }
+.ed-tl { left: 0; top: 0; border-width: calc(10 * var(--u)) 0 0 calc(10 * var(--u)); }
+.ed-tr { right: 0; top: 0; border-width: calc(10 * var(--u)) calc(10 * var(--u)) 0 0; }
+.ed-bl { left: 0; bottom: 0; border-width: 0 0 calc(10 * var(--u)) calc(10 * var(--u)); }
+.ed-br { right: 0; bottom: 0; border-width: 0 calc(10 * var(--u)) calc(10 * var(--u)) 0; }
+.ed-box { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 calc(200 * var(--u)); }
+.ed-title { font-size: calc(80 * var(--u)); font-weight: 300; line-height: 1.25; }
+.ed-text { margin-top: calc(24 * var(--u)); max-width: calc(1300 * var(--u)); font-size: calc(36 * var(--ut)); font-weight: 400; line-height: 1.45; color: var(--text-dim); }
+.ed-row { display: flex; align-items: center; gap: calc(32 * var(--u)); margin: calc(72 * var(--u)) 0 calc(64 * var(--u)); }
+.ed-value { min-width: calc(400 * var(--u)); font-size: calc(56 * var(--u)); font-weight: 400; }
+.ed-step { width: calc(96 * var(--u)); height: calc(96 * var(--u)); border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .12); font-size: calc(52 * var(--u)); font-weight: 300; line-height: 1; }
+.ed-step:disabled { opacity: .35; }
