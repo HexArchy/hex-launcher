@@ -22,10 +22,12 @@ import { mountTouch } from './touch.js';
 import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
-import { goToNext } from './undo.js';
+import { goToNext, canGoNext } from './undo.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
+/** Something lies over the screen or the overlay and has the keys. */
+const layerOpen = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isPinOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen();
 
 // ---- input mode (mouse | kbd | pad): only deliberate input switches it, not stick noise or a mouse sitting under changing content.
 const COOLDOWN = 350;        // ms: no second automatic switch right after one (no flapping between two devices)
@@ -142,7 +144,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isJoinFocused()) return joinCardCommand(cmd);
     if (cmd === 'undo' && !state.undo && isJoinCard()) return focusJoinCard();
     if (isPromptOpen()) return promptCommand(cmd);
-    if (cmd === 'filters' && !state.overlay && state.goNext) return goToNext();
+    if (cmd === 'filters' && canGoNext()) return goToNext();
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
@@ -323,7 +325,7 @@ export function mountInput(v) {   // v: the mounted views by name
   window.addEventListener('blur', closeMenu);
 
   // A swipe where nothing scrolls by itself does what the wheel or the arrow on the screen does.
-  const layered = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen() || state.overlay;
+  const layered = () => layerOpen() || state.opening || state.overlay;
   mountTouch({
     back: () => { if (layered() || state.screen !== 'home' || state.homeRows) dispatch('back'); },
     swipe: (dir) => {
@@ -456,7 +458,7 @@ function mountGamepad(dispatch, root, stick) {
   function fire(cmd) {
     lastPadAt = performance.now();
     if (idleInput(cmd === 'accept')) return false;
-    if (state.overlay === 'padtest' && !['accept', 'back'].includes(cmd)) return true;   // there every other button only lights
+    if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
     try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
     return true;
