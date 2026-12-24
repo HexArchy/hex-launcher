@@ -171,7 +171,14 @@ const BLUR = `(async () => {
   if (name() !== 'cm-title') bad.push('the system menu does not open the rows of the running game');
   s.set({ running: {} }); await wait();
   if (name() !== 'cm-clock') bad.push('the system menu keeps the rows of a game that has ended');
-  c.closeCouch();
+  // the update asks by itself: not over the system menu, and the press that was on its way is not its "yes"
+  const u = await import('/js/parts/update.js'), { api } = await import('/js/ipc.js'), long = (ms) => new Promise((r) => setTimeout(r, ms));
+  api.updateAnswer('again'); await long(850);
+  if (u.isUpdateOpen()) bad.push('the update asks over the system menu');
+  c.closeCouch(); for (let i = 0; i < 100 && !u.isUpdateOpen(); i++) await long(20);
+  u.updateCommand('accept'); await wait();
+  if (u.updateHints().length !== 2) bad.push('a press on its way starts the update');
+  u.updateCommand('back'); await wait();
   return bad;
 })()`;
 
