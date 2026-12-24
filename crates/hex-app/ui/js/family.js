@@ -53,6 +53,17 @@ export function switchProfile(p, ask) {
   askPin({ title: own ? t('pin.enter', { name: profileName(p) }) : t('pin.parent'), hint: t('pin.switchHint'), run: go });
 }
 
+/** No games are chosen for this child: the same words and the one way on wherever the games would stand. Choosing them needs a grown-up's profile. */
+export const childEmpty = () => ({ title: t('fam.empty'), hint: t('fam.emptyHint'), acts: [{ label: t('fam.emptyGo'), run: toGrownUp }] });
+export const childHasNone = () => isChild() && !state.games.length;
+async function toGrownUp() {
+  const pressedAt = performance.now(), kids = Object.keys(state.family.children), at = document.activeElement && document.activeElement.closest('.empty-btn');
+  const list = (await api.profilesList().catch((e) => { console.error(e); return []; })).filter((p) => !kids.includes(p.id));
+  const go = (p) => switchProfile(p, (restart) => restart());
+  if (list.length === 1) go(list[0]);
+  else openMenu(at, list.map((p) => ({ label: profileName(p), run: () => go(p) })), { title: at ? '' : t('fam.emptyGo'), pressedAt });   // the button above it says what the names are for
+}
+
 /** Runs `run(pin)` for a backup; one of a profile with a PIN asks for it first. Null: the user left. */
 export async function withBackupPin(run) {
   let id;
