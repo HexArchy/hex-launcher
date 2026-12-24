@@ -1,6 +1,12 @@
 // Strings of "install the launcher", "sleep when the downloads are done", the sleep timer, "download finished", the way back to a running game, an update before the game
 // and the shortcut on the desktop; i18n.js adds them to its two dictionaries.
 export const ru = {
+  // Settings > Launchers and accounts (parts/storepages.js)
+  'st.show': 'Показывать игры из {app}', 'st.off': 'Скрыты в Hex. Игры и лаунчер остаются на месте', 'st.hide': 'Скрыть игры в Hex', 'st.unhide': 'Показывать игры', 'st.emus': 'Показывать игры эмуляторов', 'st.prism': 'Показывать сборки Prism Launcher',
+  'st.launchers': 'Лаунчеры', 'st.friends': 'Друзья из {app}', 'st.friendsHint': 'В списке друзей Hex',
+  'st.closed': 'Закрытый профиль', 'st.closedHint': 'Если друзья и трофеи не видны', 'st.closedNone': 'Не настроен', 'st.closedOn': 'Настроен',
+  'st.add': 'Добавить лаунчер…', 'st.addHint': 'Установить или войти в магазин', 'st.which': 'Какой лаунчер добавить?', 'st.wait': 'Жду вход…',
+  'st.forGames': 'Чтобы видеть купленные игры', 'st.forFriends': 'Чтобы видеть купленные игры и друзей',
   'dl.after': 'Когда всё скачается', 'dl.after.nothing': 'Ничего не делать', 'dl.after.sleep': 'Уснуть', 'dl.after.shutdown': 'Выключить компьютер', 'dl.after.none': 'Сейчас ничего не скачивается', 'dl.after.set.sleep': 'Компьютер уснёт, когда всё скачается', 'dl.after.set.shutdown': 'Компьютер выключится, когда всё скачается',
   'couch.later.sleep': 'Уснуть после загрузок', 'couch.later.shutdown': 'Выключить после загрузок', 'couch.later.off.sleep': 'Не засыпать после них', 'couch.later.off.shutdown': 'Не выключать после них', 'couch.later.on': 'после загрузок',
   'couch.timer': 'Уснуть через', 'couch.timer.at': 'в {t}', 'couch.timer.off': 'Отменить таймер сна', 'night.timer': 'Таймер сна', 'night.no': 'Не сейчас', 'night.game': 'Идёт игра. Всё равно уснуть?',
@@ -30,6 +36,11 @@ export const ru = {
   'gl.done': '{app} готов', 'gl.signIn': 'Если он попросит войти, сначала войдите в нём', 'gl.playNow': 'Играть в {t}', 'gl.installNow': 'Установить {t}', 'gl.later': 'Позже',
 };
 export const en = {
+  'st.show': 'Show games from {app}', 'st.off': 'Hidden in Hex. The games and the launcher stay where they are', 'st.hide': 'Hide its games in Hex', 'st.unhide': 'Show its games', 'st.emus': 'Show games of emulators', 'st.prism': 'Show instances of Prism Launcher',
+  'st.launchers': 'Launchers', 'st.friends': 'Friends from {app}', 'st.friendsHint': 'In the friends list of Hex',
+  'st.closed': 'Private profile', 'st.closedHint': 'When friends and trophies do not show', 'st.closedNone': 'Not set up', 'st.closedOn': 'Set up',
+  'st.add': 'Add a launcher…', 'st.addHint': 'Install one or sign in to a store', 'st.which': 'Which launcher to add?', 'st.wait': 'Signing in…',
+  'st.forGames': 'To see the games you own', 'st.forFriends': 'To see the games you own and your friends',
   'dl.after': 'When everything is downloaded', 'dl.after.nothing': 'Do nothing', 'dl.after.sleep': 'Sleep', 'dl.after.shutdown': 'Shut down the computer', 'dl.after.none': 'Nothing is downloading now', 'dl.after.set.sleep': 'The computer sleeps when everything is downloaded', 'dl.after.set.shutdown': 'The computer shuts down when everything is downloaded',
   'couch.later.sleep': 'Sleep when downloads are done', 'couch.later.shutdown': 'Shut down when downloads are done', 'couch.later.off.sleep': 'Do not sleep afterwards', 'couch.later.off.shutdown': 'Do not shut down afterwards', 'couch.later.on': 'after downloads',
   'couch.timer': 'Sleep in', 'couch.timer.at': 'at {t}', 'couch.timer.off': 'Turn off the sleep timer', 'night.timer': 'Sleep timer', 'night.no': 'Not now', 'night.game': 'A game is running. Sleep anyway?',

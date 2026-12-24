@@ -220,8 +220,8 @@ export function mountSearch(root) {
     const at = { q: input.value, id: setId(s) };
     left = s.run ? { screen: state.screen, pageId: state.pageId, at, gone: false } : null;
     if (s.run) { s.run({ ...at, pasteKey }); return; }
-    const own = s.key.startsWith('nav-') && s.key !== 'nav-home';   // a page opens itself, a row is shown on its page
-    set({ overlay: 'settings', overlayAt: { page: own ? s.key.slice(4) : s.page === 'root' ? null : s.page, key: own ? null : s.key, from: at } });
+    const own = s.key.startsWith('nav-');   // a page opens itself, a row is shown on its page
+    set({ overlay: 'settings', overlayAt: { page: own ? s.key.slice(4) : s.page, key: own ? null : s.key, from: at } });
   }
   function openItem(x) {
     if (x.kind === 'q') { useQ(x.id); return; }

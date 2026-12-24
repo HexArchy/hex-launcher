@@ -135,6 +135,10 @@ pub async fn get_library(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
     .map_err(err)?
 }
 
+/// The page listens to `library-changed` now (called once per load of the page, after `listen` has resolved).
+#[tauri::command]
+pub fn library_heard() {}
+
 /// Rescan all launchers (off the UI thread), persist, emit `library-changed`, return the library, or `null` when the page already has it:
 /// most scans find nothing new, and a big library is megabytes to write, parse and draw.
 #[tauri::command]
