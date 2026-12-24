@@ -205,6 +205,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
+  if (isQuitting(id)) return;   // an impatient press does not go back into it
   if (state.running[id]) { if (['wait', 'stuck'].includes(launchPhase(id))) launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
   const fam = isChild() ? await import('./family.js') : null;
@@ -427,11 +428,17 @@ export const openDownload = (source, wanted = null, pressedAt = performance.now(
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quitting = new Set();
+/** Being closed on the user's wish: the button says so and does not lead back into the game. */
+export const isQuitting = (id) => quitting.has(id) && !!state.running[id] && state.running[id] !== 'closing';
+function markQuit(id, on) {
+  if (on) quitting.add(id); else quitting.delete(id);
+  if (state.running[id]) set({ running: { ...state.running } });   // repaints the Play buttons
+}
 
 export async function quitGame(id) {
   const g = gameById(id);
   if (!g || quitting.has(id) || !state.running[id] || isOutside(id)) return;
-  quitting.add(id);
+  markQuit(id, true);
   const copy = started.get(id) || id;
   try {
     let n;
@@ -453,16 +460,17 @@ export async function quitGame(id) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('quit.force'), run: () => forceQuit(id) },
     ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask'), byItself: true });
-  } finally { quitting.delete(id); }
+  } finally { markQuit(id, false); }
 }
 
 async function forceQuit(id) {
   const copy = started.get(id) || id;
+  markQuit(id, true);
   try {
     await api.quitGame(copy, true);
     await sleep(1500);
     if (state.running[id] && (await api.gameProcessCount(copy).catch(() => 1)) > 0) toast(t('toast.quitStill'));
-  } catch (e) { console.error(e); toast(t('toast.quitFail')); }
+  } catch (e) { console.error(e); toast(t('toast.quitFail')); } finally { markQuit(id, false); }
 }
 
 // ---- play status and collections

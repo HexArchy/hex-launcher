@@ -4,7 +4,7 @@ import { unitPx } from '../scale.js';
 import { state, isAway } from '../state.js';
 import { t } from '../i18n.js';
 import { logoInfo } from './art.js';
-import { launchPhase, waitText } from '../actions.js';
+import { launchPhase, waitText, isQuitting } from '../actions.js';
 import { downloadOf, downloadLabel, launcherOf } from '../downloads.js';
 import { promptOfGame } from '../prompts.js';
 import { canReturn } from '../gamereturn.js';
@@ -12,6 +12,7 @@ import { canReturn } from '../gamereturn.js';
 export function playLabel(game) {
   if (promptOfGame(game.id)) return t('pr.play');
   const r = state.running[game.id];
+  if (isQuitting(game.id)) return t('play.closing');
   if (r === 'launching') {
     return launchPhase(game.id) === 'stuck' ? t('play.stuck') : waitText(game);
   }
@@ -71,14 +72,15 @@ export function createGameBlock({ onPlay, onMore }) {
     const label = playLabel(game);
     const ph = launchPhase(game.id);
     const asks = !!promptOfGame(game.id);
-    const busy = !asks && state.running[game.id] === 'launching' && ph !== 'stuck';
+    const quits = isQuitting(game.id);
+    const busy = !asks && (quits || (state.running[game.id] === 'launching' && ph !== 'stuck'));
     if (play.textContent !== label || play.classList.contains('busy') !== busy) {
       play.replaceChildren(...(busy ? [h('i', { class: 'pspin', 'aria-hidden': 'true' })] : []), h('span', { class: 'plbl' }, label));
     }
     play.classList.toggle('busy', busy);
-    play.classList.toggle('stuck', ph === 'stuck');
+    play.classList.toggle('stuck', ph === 'stuck' && !quits);
     // a start that takes long stays pressable: the button opens the help menu
-    play.setAttribute('aria-disabled', !asks && state.running[game.id] && state.running[game.id] !== 'closing' && !['wait', 'stuck'].includes(ph) && !canReturn(game.id) ? 'true' : 'false');
+    play.setAttribute('aria-disabled', !asks && state.running[game.id] && state.running[game.id] !== 'closing' && (quits || (!['wait', 'stuck'].includes(ph) && !canReturn(game.id))) ? 'true' : 'false');
     if (changed && animate) enter([art, actions], 0);
   }
   window.addEventListener('resize', () => { shownKey = ''; cur && paintArt(cur); });
