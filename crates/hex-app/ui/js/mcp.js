@@ -13,7 +13,7 @@ function ask({ id, client, title }) {
     { label: t('ask.cancel'), run: () => answer('deny') },   // first: the focused default is the safe answer
     { label: t('mcp.once'), run: () => answer('once') },
     { label: t('mcp.always', { client }), run: () => answer('always') },
-  ], { at, title: t('mcp.ask', { client, game: title }), onclose: () => setTimeout(() => { if (!answered) answer('deny'); }, 0) });
+  ], { at, byItself: true, title: t('mcp.ask', { client, game: title }), onclose: () => setTimeout(() => { if (!answered) answer('deny'); }, 0) });
 }
 
 export function bindMcpEvents() {

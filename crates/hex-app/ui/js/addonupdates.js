@@ -90,7 +90,7 @@ export async function withYes(run) {
       const n = loc((addonById(id) || {}).name) || id;
       const yes = await new Promise((resolve) => {
         openMenu(null, [{ label: t('ask.cancel'), run: () => resolve(false) }, { label: t(what === 'older' ? 'adu.olderDo' : 'adu.otherDo'), run: () => resolve(true) }],
-          { full: true, title: what === 'older' ? t('adu.older', { n, v: have }) : t('adu.other', { n }), onclose: () => setTimeout(resolve, 0, false) });
+          { byItself: true, full: true, title: what === 'older' ? t('adu.older', { n, v: have }) : t('adu.other', { n }), onclose: () => setTimeout(resolve, 0, false) });
       });
       if (!yes) return null;
       if (what === 'older') older = true; else other = true;

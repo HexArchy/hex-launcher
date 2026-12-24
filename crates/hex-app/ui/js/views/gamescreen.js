@@ -73,7 +73,7 @@ export function mountGameScreen(root) {
       let yes = false;
       const late = setTimeout(closeMenu, secs * 1000);
       openMenu(null, [{ label: t('gs.revert'), run: () => {} }, { label: t('gs.keep'), run: () => { yes = true; } }], {
-        title: i.screens.length > 1 ? t('gs.askOn', { d: screenName(i, s), n: secs }) : t('gs.ask', { n: secs }), full: true,
+        title: i.screens.length > 1 ? t('gs.askOn', { d: screenName(i, s), n: secs }) : t('gs.ask', { n: secs }), full: true, byItself: true,
         onclose: () => { clearTimeout(late); setTimeout(() => done(yes)); },   // an item runs after the menu has closed
       });
     });
