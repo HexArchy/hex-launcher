@@ -1,4 +1,5 @@
-// The words of the phone page. The PC says which language Hex speaks; before pairing the phone's own counts.
+// The words of the phone page, Russian and English here, the others in lang/ and fetched when used (docs/languages.md). The PC says which
+// language Hex speaks; before pairing the phone's own counts.
 const TEXTS = {
   ru: {
     connecting: 'Подключение…',
@@ -125,13 +126,20 @@ const TEXTS = {
 let now = 'en';
 export const ALL = TEXTS;
 export const lang = () => now;
-export function setLang(l) {
-  const next = l === 'ru' ? 'ru' : 'en';
+const MORE = ['de', 'fr', 'es', 'pt-BR'];
+/** True when the words are other ones now. A language that does not load leaves English. */
+export async function setLang(l) {
+  let next = MORE.includes(l) || l === 'ru' ? l : 'en';
+  if (!TEXTS[next]) {
+    try { TEXTS[next] = (await import(`./lang/${next}.js`)).default; } catch { next = 'en'; }
+  }
   const changed = next !== now;
   now = next;
   return changed;
 }
-export const t = (k, v = {}) => (TEXTS[now][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
+/** The language of the phone, as far as Hex speaks it. */
+export const phoneLang = (tag) => { const first = String(tag || '').slice(0, 2).toLowerCase(); return [...MORE, 'ru'].find((l) => l.slice(0, 2) === first) || 'en'; };
+export const t = (k, v = {}) => (TEXTS[now][k] ?? TEXTS.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
 
 /** 4320 s -> "1 h 12 min" */
 export function span(secs) {

@@ -4,6 +4,8 @@
 use crate::display::{self, Pref};
 use crate::notify::NoteList;
 use crate::state::AppState;
+use crate::texts::{self, t, T};
+use hex_core::lang::{fill, Lang};
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -100,33 +102,26 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 
 // ---- notification text for the Windows toast -----------------------------------------------------------------------------------
 
-pub fn toast_text(ru: bool, kind: &str, title: &str, body: &str) -> (String, String) {
-    match (kind, ru) {
-        ("price", true) => ("Цена достигла цели".into(), format!("{title}: {body}")),
-        ("price", false) => ("Price target reached".into(), format!("{title}: {body}")),
-        ("free", true) => ("Бесплатная игра".into(), title.to_string()),
-        ("free", false) => ("Free game".into(), title.to_string()),
-        ("release", true) => ("Игра из желаемого вышла".into(), title.to_string()),
-        ("release", false) => ("A wished game is out".into(), title.to_string()),
-        ("found", true) => ("Найдены новые игры".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
-        ("found", false) => ("New games found".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
-        ("folder", true) => ("Новые игры в вашей папке".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
-        ("folder", false) => ("New games in your folder".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
-        ("update", true) => ("Доступно обновление".into(), format!("Hex Launcher {title}")),
-        _ => ("Update available".into(), format!("Hex Launcher {title}")),
-    }
+pub fn toast_text(lang: Lang, kind: &str, title: &str, body: &str) -> (String, String) {
+    let head = match kind {
+        "price" => T::note_price,
+        "free" => T::note_free,
+        "release" => T::note_release,
+        "found" => T::note_found,
+        "folder" => T::note_folder,
+        _ => T::note_update,
+    };
+    let line = match kind {
+        "price" => format!("{title}: {body}"),
+        "free" | "release" => title.to_string(),
+        "found" | "folder" if body.is_empty() => title.to_string(),
+        "found" | "folder" => fill(t(lang, T::note_more), &[("title", title), ("n", body)]),
+        _ => format!("Hex Launcher {title}"),
+    };
+    (t(lang, head).to_string(), line)
 }
 
 // ---- announce ---------------------------------------------------------------------------------------------------------------
-
-fn ui_ru(app: &AppHandle) -> bool {
-    let lang = app.state::<AppState>().store.lock().map(|s| s.settings().language).unwrap_or_default();
-    match lang.as_str() {
-        "ru" => true,
-        "en" => false,
-        _ => crate::setup::system_language() == "ru",
-    }
-}
 
 /// Adds a note to the centre, tells the UI, and shows a toast if enabled, the window is not in front and no game runs.
 pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str) {
@@ -140,8 +135,8 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
         .unwrap_or(false);
     // a running game is never interrupted; the note waits in the centre
     if toast_on && !in_front && !st.launch.any_active() {
-        let (t, b) = toast_text(ui_ru(app), &note.kind, &note.title, &note.body);
-        let _ = crate::platform::get().notifier().notify(&t, &b);
+        let (head, line) = toast_text(texts::lang(app), &note.kind, &note.title, &note.body);
+        let _ = crate::platform::get().notifier().notify(&head, &line);
     }
 }
 
@@ -151,6 +146,7 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
 pub static TRAY_ON: AtomicBool = AtomicBool::new(false);
 
 const TRAY_ID: &str = "hex-tray";
+static TRAY_LANG: std::sync::Mutex<Lang> = std::sync::Mutex::new(Lang::En);
 
 /// Set by `set_webview_visible`, read by the background-mode supervisor.
 pub static WEBVIEW_HIDDEN: AtomicBool = AtomicBool::new(false);
@@ -273,8 +269,16 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         }
         return;
     }
+    let lang = texts::lang(app);
+    // in another language the icon is made anew: the entries of a native menu keep their words
     if app.tray_by_id(TRAY_ID).is_some() {
-        return;
+        if TRAY_LANG.lock().is_ok_and(|l| *l == lang) {
+            return;
+        }
+        app.remove_tray_by_id(TRAY_ID);
+    }
+    if let Ok(mut l) = TRAY_LANG.lock() {
+        *l = lang;
     }
     if !crate::platform::get().system().tray_ready() {
         // building an icon would "work" and show nothing: the window must not hide
@@ -282,8 +286,7 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         wait_for_tray(app);
         return;
     }
-    let ru = ui_ru(app);
-    let (open_l, quit_l) = if ru { ("Открыть Hex Launcher", "Выйти") } else { ("Open Hex Launcher", "Quit") };
+    let (open_l, quit_l) = (t(lang, T::tray_open), t(lang, T::tray_quit));
     let build = || -> tauri::Result<()> {
         use tauri::menu::{Menu, MenuItem};
         use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -614,14 +617,14 @@ mod tests {
     }
 
     #[test]
-    fn toast_text_both_languages() {
-        let (t, b) = toast_text(true, "price", "Elden Ring", "1 999 ₽");
+    fn toast_text_in_every_language() {
+        let (t, b) = toast_text(Lang::Ru, "price", "Elden Ring", "1 999 ₽");
         assert!(t.contains("Цена") && b.starts_with("Elden Ring"));
-        let (t, b) = toast_text(false, "found", "Hades", "3");
+        let (t, b) = toast_text(Lang::En, "found", "Hades", "3");
         assert_eq!((t.as_str(), b.as_str()), ("New games found", "Hades and 3 more"));
         for k in crate::notify::KINDS {
-            for ru in [true, false] {
-                assert!(!toast_text(ru, k, "x", "").0.is_empty());
+            for l in Lang::ALL {
+                assert!(!toast_text(l, k, "x", "").0.is_empty());
             }
         }
     }

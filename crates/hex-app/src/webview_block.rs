@@ -35,12 +35,7 @@ pub fn offer_fix(found: &[(String, String)]) -> bool {
         return true;
     }
     let list = found.iter().map(|(f, d)| format!("  {f}  →  {d}")).collect::<Vec<_>>().join("\n");
-    let ru = crate::setup::system_language() == "ru";
-    let body = if ru {
-        format!("Запуск Microsoft Edge WebView2 заблокирован в реестре Windows (так делают программы-«оптимизаторы»):\n\n{list}\n\nИз-за этого Hex Launcher не может открыть окно.\n\nСнять блокировку? Windows спросит разрешение администратора. Будут удалены только эти записи «Debugger»; Edge и WebView2 снова смогут запускаться.")
-    } else {
-        format!("Starting Microsoft Edge WebView2 is blocked in the Windows registry (\"optimizer\" tools do this):\n\n{list}\n\nBecause of this Hex Launcher cannot open its window.\n\nRemove the block? Windows will ask for administrator permission. Only these \"Debugger\" entries are removed; Edge and WebView2 can start again.")
-    };
+    let body = crate::texts::say_early(crate::texts::T::web_blocked, &[("list", &list)]);
     crate::diag::set_busy(true);
     let yes = crate::setup::ask_yes_no(&body);
     if !yes {

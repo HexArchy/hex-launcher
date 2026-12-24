@@ -3,6 +3,7 @@
 //! (text, pictures, videos). Only https pictures and videos of Riot's CDN are kept. The page part is cached for 3 days.
 
 use crate::details::{html_to_paragraphs, read_cache, write_cache, GameDetails, Movie, Shot};
+use hex_core::Lang;
 use hex_shop::net::{Http, UreqHttp};
 use serde_json::Value;
 use std::path::Path;
@@ -164,8 +165,16 @@ fn fetch(http: &dyn Http, url: &str) -> Option<Value> {
 /// Details of a Riot game from its site (cache first; a failed fetch falls back to a stale copy).
 pub(crate) fn details(dir: &Path, id: &str, lang: &str) -> Result<GameDetails, String> {
     let p = product_of(id).ok_or("not a Riot game with a site")?;
-    let ru = lang != "en";
-    let loc = if ru { "ru-ru" } else { "en-us" };
+    let lang = Lang::from_tag(lang).unwrap_or_default();
+    let ru = lang == Lang::Ru;
+    let loc = match lang {
+        Lang::En => "en-us",
+        Lang::Ru => "ru-ru",
+        Lang::De => "de-de",
+        Lang::Fr => "fr-fr",
+        Lang::Es => "es-es",
+        Lang::PtBr => "pt-br",
+    };
     let path = dir.join(format!("riot-{}-{loc}.json", p.id));
     if let Some(v) = read_cache(&path, TTL, false) {
         return Ok(parse(id, &v, ru));

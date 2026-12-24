@@ -508,7 +508,7 @@ pub async fn phone_remove(id: String) -> CmdResult<Status> {
 #[tauri::command]
 pub fn phone_report(report: Ui, lang: String) -> CmdResult<()> {
     let s = shared()?;
-    *lock(&s.lang) = if lang == "ru" { "ru".into() } else { "en".into() };
+    *lock(&s.lang) = hex_core::Lang::from_tag(&lang).unwrap_or_default().code().into();
     let mut now = lock(&s.ui);
     if *now != report {
         *now = report;

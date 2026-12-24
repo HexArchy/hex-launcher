@@ -391,6 +391,9 @@ pub struct ShopSettings {
     /// The sources in effect now (hand choice, else the region's default). Filled for the UI; ignored when read back.
     #[serde(skip_deserializing)]
     pub active: SourceFlags,
+    /// The language of the interface, put in by the service.
+    #[serde(skip)]
+    pub ui_lang: Option<hex_core::Lang>,
 }
 
 impl Default for ShopSettings {
@@ -404,6 +407,7 @@ impl Default for ShopSettings {
             currency: String::new(),
             sources: PriceSources::default(),
             active: PriceSources::auto("RU"),
+            ui_lang: None,
         }
     }
 }
@@ -456,6 +460,11 @@ impl ShopSettings {
             Source::Epic => self.sources.epic.unwrap_or(auto.epic),
             Source::Plati => self.sources.plati.unwrap_or(auto.plati),
         }
+    }
+
+    /// The language for names of games: that of the interface when it is one of the newer ones, else Russian (Steam falls back to English).
+    pub fn names_lang(&self) -> &'static str {
+        self.ui_lang.filter(|l| l.is_newer()).unwrap_or(hex_core::Lang::Ru).code()
     }
 
     /// Fills `active` from the region and the hand choices.

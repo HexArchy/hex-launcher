@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Reiniciar y Apagar, en el menú del sistema, se hacen mediante «System Events» de macOS.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher solo lee la carpeta que elijas: juegos, partidas guardadas o copias de seguridad.";
+"NSDocumentsFolderUsageDescription" = "Muchos juegos guardan las partidas en Documentos. Hex Launcher muestra las partidas de tus juegos y hace copias.";
+"NSDownloadsFolderUsageDescription" = "Hex Launcher solo lee la carpeta que elijas: juegos, partidas guardadas o copias de seguridad.";
+"NSRemovableVolumesUsageDescription" = "Tus juegos de este disco aparecen en Hex Launcher.";
+"NSNetworkVolumesUsageDescription" = "Hex Launcher solo lee la carpeta que elijas en este disco de red.";
+"NSFileProviderDomainUsageDescription" = "Hex Launcher sincroniza tu biblioteca mediante la carpeta en la nube que elijas.";

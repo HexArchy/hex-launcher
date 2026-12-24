@@ -3,6 +3,7 @@
 //! (Epic's store search, GOG's catalogue). Every answer, "nothing found" too, is cached; a failed request is not, and fails quietly.
 
 use crate::details::{read_cache, write_cache, GameDetails, Shot};
+use hex_core::Lang;
 use hex_shop::net::{enc, Http};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -139,8 +140,9 @@ pub(crate) fn steam_appid(dir: &Path, http: Option<&dyn Http>, title: &str) -> O
 const EPIC_QUERY: &str = "query($k:String,$c:String,$l:String){Catalog{searchStore(keywords:$k,count:8,country:$c,locale:$l,category:\"games/edition/base|bundles/games|games/edition\"){elements{title description seller{name} keyImages{type url}}}}}";
 
 /// Epic's store search (unofficial graphql, may sit behind a bot check): the short description, the seller and a wide picture.
-pub(crate) fn epic_details(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetails> {
-    let vars = json!({ "k": crate::wikiinfo::clean_title(title), "c": "US", "l": if ru { "ru" } else { "en-US" } }).to_string();
+pub(crate) fn epic_details(http: &dyn Http, title: &str, lang: Lang) -> Option<GameDetails> {
+    let vars =
+        json!({ "k": crate::wikiinfo::clean_title(title), "c": "US", "l": match lang { Lang::En => "en-US", Lang::Es => "es-ES", l => l.code() } }).to_string();
     let url = format!("https://store.epicgames.com/graphql?query={}&variables={}", enc(EPIC_QUERY), enc(&vars));
     let v: Value = serde_json::from_slice(&http.get(&url).ok()?).ok()?;
     let list = v.pointer("/data/Catalog/searchStore/elements")?.as_array()?;
@@ -209,18 +211,18 @@ pub(crate) fn gog_details(http: &dyn Http, title: &str) -> Option<GameDetails> {
 }
 
 /// The game's own store catalogue for a library id (`epic:` / `gog:`), cached a week; anything else, or a failure, is None.
-pub(crate) fn store_catalog(dir: &Path, http: Option<&dyn Http>, id: &str, title: &str, ru: bool) -> Option<GameDetails> {
+pub(crate) fn store_catalog(dir: &Path, http: Option<&dyn Http>, id: &str, title: &str, lang: Lang) -> Option<GameDetails> {
     let store = id.split(':').next().unwrap_or("");
     if !matches!(store, "epic" | "gog") {
         return None;
     }
-    let path = dir.join(cache_key(&format!("{store}cat-{}", if ru { "ru" } else { "en" }), title));
+    let path = dir.join(cache_key(&format!("{store}cat-{}", lang.code()), title));
     let from = |v: Value| serde_json::from_value::<GameDetails>(v).ok();
     if let Some(v) = read_cache(&path, CATALOG_TTL, false) {
         return from(v);
     }
     let fresh = match store {
-        "epic" => epic_details(http?, title, ru),
+        "epic" => epic_details(http?, title, lang),
         _ => gog_details(http?, title),
     };
     match fresh {
@@ -305,15 +307,17 @@ mod tests {
               {"title":"STAR WARS™ Battlefront™ II: Celebration Edition","description":"Be the hero in the ultimate STAR WARS battle fantasy.","seller":{"name":"Electronic Arts"},
                "keyImages":[{"type":"OfferImageWide","url":"https://cdn1.epicgames.com/x.jpg"},{"type":"Thumbnail","url":"https://evil.example/y.jpg"}]}]}}}}"#,
         );
-        let d = epic_details(&epic, "STAR WARS™ Battlefront™ II: Celebration Edition", false).unwrap();
+        let d = epic_details(&epic, "STAR WARS™ Battlefront™ II: Celebration Edition", Lang::En).unwrap();
         assert!(d.has_data);
         assert_eq!(d.source, "epic");
         assert_eq!(d.publishers, ["Electronic Arts"]);
         assert_eq!(d.screenshots.len(), 1, "pictures from Epic's own CDN only");
         assert!(
-            !epic_details(&FakeHttp::new().with_contains("graphql", r#"{"data":{"Catalog":{"searchStore":{"elements":[]}}}}"#), "X", true).unwrap().has_data
+            !epic_details(&FakeHttp::new().with_contains("graphql", r#"{"data":{"Catalog":{"searchStore":{"elements":[]}}}}"#), "X", Lang::Ru)
+                .unwrap()
+                .has_data
         );
-        assert!(epic_details(&FakeHttp::new().with_contains("graphql", "<html>Just a moment</html>"), "X", true).is_none(), "bot check: no answer");
+        assert!(epic_details(&FakeHttp::new().with_contains("graphql", "<html>Just a moment</html>"), "X", Lang::Ru).is_none(), "bot check: no answer");
 
         let gog = FakeHttp::new().with_contains(
             "catalog.gog.com",
@@ -325,6 +329,6 @@ mod tests {
             (d.developers[0].as_str(), d.release_date.as_str(), d.genres[0].as_str(), d.source.as_str()),
             ("CD PROJEKT RED", "2015-05-18", "Role-playing", "gog")
         );
-        assert!(store_catalog(Path::new("."), Some(&gog), "ea:Origin.OFR.1", "X", true).is_none(), "EA has no public catalogue here");
+        assert!(store_catalog(Path::new("."), Some(&gog), "ea:Origin.OFR.1", "X", Lang::Ru).is_none(), "EA has no public catalogue here");
     }
 }

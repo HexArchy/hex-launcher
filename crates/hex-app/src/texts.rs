@@ -1,0 +1,93 @@
+//! Every sentence the native side says itself: tray, notifications, message boxes, hints over a sign-in page. The page has its own
+//! (`ui/js/i18n*.js`). Russian and English here, the other languages in `lang/<code>.txt`; see `docs/languages.md`.
+
+use crate::state::AppState;
+use hex_core::lang::{fill, Lang, Words};
+use tauri::{AppHandle, Manager};
+
+hex_core::lang_texts! {
+    tray_open: "Открыть Hex Launcher", "Open Hex Launcher";
+    tray_quit: "Выйти", "Quit";
+
+    note_price: "Цена достигла цели", "Price target reached";
+    note_free: "Бесплатная игра", "Free game";
+    note_release: "Игра из желаемого вышла", "A wished game is out";
+    note_found: "Найдены новые игры", "New games found";
+    note_folder: "Новые игры в вашей папке", "New games in your folder";
+    note_update: "Доступно обновление", "Update available";
+    note_more: "{title} и ещё {n}", "{title} and {n} more";
+    note_answer: "{store} ждёт вашего ответа", "{store} needs your answer";
+
+    pad_hint: "Правый стик двигает указатель, триггер нажимает", "The right stick moves the pointer, the trigger clicks";
+    pad_admin: "Это окно открыто с правами администратора. Здесь нужна мышь", "This window runs as administrator. It needs a mouse";
+    pad_no_keyboard: "В системе нет экранной клавиатуры", "This system has no on-screen keyboard";
+
+    sign_title: "Hex Launcher - {store} вход на сайте: {host}", "Hex Launcher - {store} sign in at: {host}";
+    sign_secure: "{host}  (HTTPS, защищённое соединение)", "{host}  (HTTPS, secure connection)";
+    sign_insecure: "{host}  (НЕ защищено)", "{host}  (NOT secure)";
+    sign_foreign: "Вход через сторонний сайт ({host}) здесь недоступен. Войдите по e-mail и паролю или по QR-коду на странице магазина.", "Signing in through another site ({host}) is not possible here. Use e-mail and password or the QR code on the store's page.";
+    sign_google: "Google не пускает вход во встроенном окне. Войдите по e-mail и паролю.", "Google does not allow signing in inside an embedded window. Sign in with e-mail and password.";
+    sign_google_or: "Google не пускает вход во встроенном окне. Войдите по e-mail и паролю или через {others}.", "Google does not allow signing in inside an embedded window. Sign in with e-mail and password or through {others}.";
+    sign_done: "Готово. Вернитесь в Hex Launcher, эту вкладку можно закрыть.", "Done. Go back to Hex Launcher, you can close this tab.";
+
+    update_ask: "Вышла новая версия Hex Launcher: {new} (у вас {old}).\n\n{notes}\n\nОбновить сейчас? Hex Launcher закроется, установит обновление и откроется снова.", "A new version of Hex Launcher is out: {new} (you have {old}).\n\n{notes}\n\nUpdate now? Hex Launcher closes, installs the update and opens again.";
+
+    fatal: "Hex Launcher не удалось запуститься.\n\n{why}\n\nПапка данных: {dir}\nФайлы в ней не изменены. Если данные записаны более новой версией, установите её; иначе сообщите об ошибке вместе с этим текстом.", "Hex Launcher could not start.\n\n{why}\n\nData folder: {dir}\nNothing in it was changed. If the data was written by a newer version, install that version; otherwise report the problem together with this text.";
+    undo_failed: "Восстановление из копии прервалось, и вернуть прежние данные пока не удалось ({why}). Закройте программы, которые могут держать файлы в папке данных, и запустите Hex Launcher ещё раз.", "Restoring a backup was interrupted, and the previous data could not be put back yet ({why}). Close programs that may be using files in the data folder and start Hex Launcher again.";
+    web_linux: "Hex Launcher не смог открыть окно: не запустился компонент WebKitGTK.\n\n{why}\n\nЧто помогает:\n1. Установить обновления системы (пакет webkit2gtk-4.1).\n2. Запустить с переменной WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nЖурнал: {log}", "Hex Launcher could not open its window: the WebKitGTK component did not start.\n\n{why}\n\nWhat helps:\n1. Install the system updates (package webkit2gtk-4.1).\n2. Start it with the variable WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nLog: {log}";
+    web_mac: "Hex Launcher не смог открыть окно.\n\n{why}\n\nПерезагрузите Mac и установите обновления macOS.\n\nЖурнал: {log}", "Hex Launcher could not open its window.\n\n{why}\n\nRestart the Mac and install the macOS updates.\n\nLog: {log}";
+    web_antivirus: "Hex Launcher не смог открыть окно: антивирус «{av}» не даёт ему запустить компонент Windows WebView2 (Hex Launcher пока без цифровой подписи, поэтому антивирус ограничивает его).\n\nКак разрешить:\n{how}\n\nПрограмма: {exe}\n\nПодробности: {why}\n\nЖурнал: {log}", "Hex Launcher could not open its window: the antivirus \"{av}\" does not let it start the Windows component WebView2 (Hex Launcher has no digital signature yet, so the antivirus restricts it).\n\nHow to allow it:\n{how}\n\nProgram: {exe}\n\nDetails: {why}\n\nLog: {log}";
+    web_kaspersky: "1. Откройте Kaspersky → Настройки → Безопасность (или «Параметры безопасности»).\n2. «Исключения и действия при обнаружении объектов» → «Указать доверенные программы» → «Добавить».\n3. Выберите файл программы (путь ниже) и отметьте «Не ограничивать активность программы» и «Не проверять открываемые файлы».\n4. Сохраните и запустите Hex Launcher снова.", "1. Open Kaspersky → Settings → Security settings.\n2. \"Exclusions and actions on object detection\" → \"Specify trusted applications\" → \"Add\".\n3. Choose the program file (path below), tick \"Do not restrict application activity\" and \"Do not scan opened files\".\n4. Save and start Hex Launcher again.";
+    web_trust: "Добавьте файл программы (путь ниже) в доверенные программы / исключения антивируса, разрешите ему запускать другие программы, затем запустите Hex Launcher снова.", "Add the program file (path below) to the antivirus' trusted applications / exclusions, allow it to start other programs, then start Hex Launcher again.";
+    web_windows: "Hex Launcher не смог открыть окно: компонент Windows «Microsoft Edge WebView2» не запустился.\n\n{why}\n\nЧто помогает:\n1. Перезагрузить ПК (часто WebView2 как раз обновлялся).\n2. Переустановить WebView2 Runtime с сайта Microsoft (кнопка «Да»).\n3. Не запускать Hex Launcher от имени администратора.\n4. Если стоит антивирус, разрешить msedgewebview2.exe.\n\nЖурнал: {log}\n\nОткрыть страницу WebView2 у Microsoft?", "Hex Launcher could not open its window: the Windows component \"Microsoft Edge WebView2\" did not start.\n\n{why}\n\nWhat helps:\n1. Restart the PC (WebView2 is often in the middle of an update).\n2. Reinstall the WebView2 Runtime from Microsoft (button \"Yes\").\n3. Do not run Hex Launcher as administrator.\n4. If an antivirus is installed, allow msedgewebview2.exe.\n\nLog: {log}\n\nOpen Microsoft's WebView2 page?";
+    web_blocked: "Запуск Microsoft Edge WebView2 заблокирован в реестре Windows (так делают программы-«оптимизаторы»):\n\n{list}\n\nИз-за этого Hex Launcher не может открыть окно.\n\nСнять блокировку? Windows спросит разрешение администратора. Будут удалены только эти записи «Debugger»; Edge и WebView2 снова смогут запускаться.", "Starting Microsoft Edge WebView2 is blocked in the Windows registry (\"optimizer\" tools do this):\n\n{list}\n\nBecause of this Hex Launcher cannot open its window.\n\nRemove the block? Windows will ask for administrator permission. Only these \"Debugger\" entries are removed; Edge and WebView2 can start again.";
+
+    wv_download: "Загрузка WebView2 от Microsoft", "Downloading WebView2 from Microsoft";
+    wv_install: "Установка WebView2 от Microsoft", "Installing WebView2 from Microsoft";
+    wv_connect: "Подключение к серверу Microsoft…", "Connecting to Microsoft's server…";
+    wv_get: "Скачивание…", "Downloading…";
+    wv_get_setup: "Скачивание установщика…", "Downloading the installer…";
+    wv_unpack: "Распаковка (около минуты)…", "Unpacking (about a minute)…";
+    wv_run: "Установка (1–3 минуты)…", "Installing (1–3 minutes)…";
+    megabyte: "МБ", "MB";
+}
+
+/// The language of the interface: the setting, or the system's for "auto".
+pub fn lang(app: &AppHandle) -> Lang {
+    let set = app.state::<AppState>().store.lock().map(|st| st.settings().language).unwrap_or_default();
+    Lang::choose(&set, crate::setup::system_language())
+}
+
+/// Before the settings are read (and when they cannot be): the language of the system.
+pub fn system() -> Lang {
+    Lang::from_tag(crate::setup::system_language()).unwrap_or_default()
+}
+
+/// A text with values in its places, in the language of the interface.
+pub fn say(app: &AppHandle, key: T, values: &[(&str, &str)]) -> String {
+    fill(t(lang(app), key), values)
+}
+
+/// The same in the language of the system.
+pub fn say_early(key: T, values: &[(&str, &str)]) -> String {
+    fill(t(system(), key), values)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_language_keeps_the_places() {
+        let places = |s: &str| {
+            let mut v: Vec<String> = s.split('{').skip(1).filter_map(|p| p.split_once('}')).map(|p| p.0.to_string()).collect();
+            v.sort();
+            v
+        };
+        for &k in T::ALL {
+            for l in Lang::ALL {
+                assert_eq!(places(t(l, k)), places(t(Lang::En, k)), "{l:?} {k:?}");
+            }
+        }
+    }
+}

@@ -34,6 +34,11 @@ pub fn parse_requirements(html: &str) -> Requirements {
                 &low,
                 &[
                     "memory",
+                    "arbeitsspeicher",
+                    "mémoire vive",
+                    "mémoire",
+                    "memoria",
+                    "memória",
                     "ram",
                     "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430}\u{44f} \u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
                     "\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
@@ -44,7 +49,20 @@ pub fn parse_requirements(html: &str) -> Requirements {
             }
         }
         if r.cpu.is_none() {
-            r.cpu = labelled(&line, &low, &["processor", "cpu", "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{441}\u{43e}\u{440}"]).map(clip);
+            r.cpu = labelled(
+                &line,
+                &low,
+                &[
+                    "processor",
+                    "cpu",
+                    "prozessor",
+                    "processeur",
+                    "procesador",
+                    "processador",
+                    "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{441}\u{43e}\u{440}",
+                ],
+            )
+            .map(clip);
         }
         if r.gpu.is_none() {
             r.gpu = labelled(
@@ -52,6 +70,13 @@ pub fn parse_requirements(html: &str) -> Requirements {
                 &low,
                 &[
                     "graphics",
+                    "grafikkarte",
+                    "grafik",
+                    "graphiques",
+                    "carte graphique",
+                    "gráficos",
+                    "tarjeta gráfica",
+                    "placa de vídeo",
                     "video card",
                     "gpu",
                     "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43a}\u{430}\u{440}\u{442}\u{430}",
@@ -279,5 +304,19 @@ mod tests {
         assert_eq!(vram_need_gb("GeForce GTX 1060"), None);
         assert_eq!(vram_need_gb("GTX 970 or equivalent"), None);
         assert_eq!(vram_need_gb("GTX 1060 (6GB) or RX 580 (4GB)"), Some(4));
+    }
+
+    /// The lines as Steam writes them (Elden Ring, December 2026).
+    #[test]
+    fn requirements_in_every_language() {
+        for html in [
+            "<ul><li><strong>Prozessor:</strong> INTEL CORE I5-8400<br></li><li><strong>Arbeitsspeicher:</strong> 12 GB RAM<br></li><li><strong>Grafik:</strong> GTX 1060 3 GB<br></li><li><strong>Speicherplatz:</strong> 60 GB verfügbarer Speicherplatz</li></ul>",
+            "<ul><li><strong>Processeur :</strong> INTEL CORE I5-8400<br></li><li><strong>Mémoire vive :</strong> 12 GB de mémoire<br></li><li><strong>Graphiques :</strong> GTX 1060 3 GB<br></li><li><strong>Espace disque :</strong> 60 GB d'espace disque disponible</li></ul>",
+            "<ul><li><strong>Procesador:</strong> INTEL CORE I5-8400<br></li><li><strong>Memoria:</strong> 12 GB de RAM<br></li><li><strong>Gráficos:</strong> GTX 1060 3 GB<br></li><li><strong>Almacenamiento:</strong> 60 GB de espacio disponible</li></ul>",
+            "<ul><li><strong>Processador:</strong> INTEL CORE I5-8400<br></li><li><strong>Memória:</strong> 12 GB de RAM<br></li><li><strong>Placa de vídeo:</strong> GTX 1060 3 GB<br></li><li><strong>Armazenamento:</strong> 60 GB de espaço disponível</li></ul>",
+        ] {
+            let r = parse_requirements(html);
+            assert_eq!((r.cpu.as_deref(), r.ram_gb, r.gpu.as_deref(), r.storage_gb), (Some("INTEL CORE I5-8400"), Some(12), Some("GTX 1060 3 GB"), Some(60)), "{html}");
+        }
     }
 }

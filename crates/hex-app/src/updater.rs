@@ -253,7 +253,7 @@ fn page_url(version: &str) -> Option<String> {
 }
 
 /// The block of the release notes in this language (`ui/js/notes.js` reads the same for the card). Russian without a block has nothing:
-/// foreign words are not shown. The rest of the notes is English.
+/// foreign words are not shown. The rest of the notes is English, and so are the news for every other language.
 fn news(notes: &str, russian: bool) -> Option<String> {
     let title = if russian { "Коротко" } else { "In short" };
     let mut lines = notes.lines().skip_while(|l| l.strip_prefix("###").map(str::trim) != Some(title)).skip(1).take_while(|l| !l.starts_with('#')).peekable();
@@ -277,14 +277,10 @@ fn ask(app: &AppHandle, ask: &State) -> bool {
     crate::diag::step("the page did not take the update question: asking with a system box");
     show(app, None);
     let State { version, current, notes, .. } = ask;
-    let russian = crate::setup::system_language() == "ru";
+    let russian = crate::texts::system() == hex_core::Lang::Ru;
     // without news in this language: only the version and where to read about it
     let notes = news(notes, russian).or_else(|| page_url(version)).unwrap_or_default();
-    crate::setup::ask_yes_no(&if russian {
-        format!("Вышла новая версия Hex Launcher: {version} (у вас {current}).\n\n{notes}\n\nОбновить сейчас? Hex Launcher закроется, установит обновление и откроется снова.")
-    } else {
-        format!("A new version of Hex Launcher is out: {version} (you have {current}).\n\n{notes}\n\nUpdate now? Hex Launcher closes, installs the update and opens again.")
-    })
+    crate::setup::ask_yes_no(&crate::texts::say_early(crate::texts::T::update_ask, &[("new", version), ("old", current), ("notes", &notes)]))
 }
 
 /// Where the window is, in the pixels of the screen: the installer's picture takes its place.

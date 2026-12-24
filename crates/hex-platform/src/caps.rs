@@ -192,7 +192,7 @@ pub trait SystemInfo: Send + Sync {
     fn support(&self) -> Support {
         Support::Full
     }
-    /// UI language of the user, reduced to what Hex ships: `"ru"` or `"en"`.
+    /// UI language of the user, reduced to what Hex ships: a code of `hex_core::Lang`, `"en"` for every other.
     fn language(&self) -> &'static str;
     /// Text size the user chose in the OS, in percent; 100 where Hex cannot tell.
     fn text_scale(&self) -> u32 {

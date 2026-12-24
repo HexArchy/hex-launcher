@@ -92,7 +92,7 @@ fn text_scale_default() -> u32 {
 #[serde(rename_all = "camelCase")]
 pub struct Environment {
     pub version: String,
-    /// `ru` when the Windows UI language is Russian, else `en`.
+    /// The language of the system when Hex speaks it (a code of [`crate::Lang`]), else `en`.
     pub system_language: String,
     /// Text size the user chose in the OS, in percent (Windows: Accessibility > Text size, 100..=225); 100 where it is not known.
     #[serde(default = "text_scale_default")]
