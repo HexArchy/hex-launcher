@@ -25,7 +25,7 @@ Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. 
 - `font-size` under 60u is `calc(N * var(--ut))`, not `--u`; the same for a `line-height` or `height` given in units that has to follow the text. Titles of 60u and more, tiles, icons and margins stay in `--u`.
 - A box that holds text has `min-height` or room for 125 %; a row of text and controls may wrap or shorten its longest part with an ellipsis. A list scrolls, a screen without a scroll area leaves about 15 % of its height free.
 - A row height known to JS is computed with `textScale()` (`js/scale.js`, like `tileRowU()` in `vgrid.js`) and measured again on `resize`, which both settings of size fire.
-- Secondary text is `var(--text-dim)` or `rgba(255, 255, 255, max(.72, var(--dim)))`, never dimmed with `opacity`. Text on a picture stands on a scrim or a plate that `css/access.css` can make denser (`html.hc`).
+- Secondary text is `var(--text-dim)` or `rgba(255, 255, 255, max(.72, var(--dim)))`, never dimmed with `opacity`. Text on a picture stands on a scrim or a plate that `css/access.css` can make denser (`html.hc`). Text that cuts itself with an ellipsis cuts its wide shadow too, a grey box on bright art: give it room as in `css/base.css`.
 - What has to give way only at the larger sizes goes to `css/access.css` under `.big-text`.
 
 Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` reports what gets cut, overlaps, stays small or falls under 4.5:1 compared with the standard size. Add the route to the list in that file.
