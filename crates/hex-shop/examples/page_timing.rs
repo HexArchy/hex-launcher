@@ -1,6 +1,6 @@
 //! Times a cold store page and its second screen against recorded answers: every host has its delay and Steam its real pause between
 //! two calls (`RateGate::steam`). Nothing is asked of a real store.
-//!   cargo run --release -p hex-shop --example page_timing -- <empty-temp-dir>
+//!   cargo run --release -p hex-shop --example page_timing -- <empty-temp-dir> [ms Steam takes for an answer]
 use hex_shop::net::{FakeHttp, Http, NetError, RateGate};
 use hex_shop::{Owned, PageAsk, ShopService, ShopSettings};
 use hex_store::Paths;
@@ -17,6 +17,7 @@ struct Slow {
     /// Address, start and end of every call to Steam.
     steam: Mutex<Vec<(String, u128, u128)>>,
     cbr: Duration,
+    steam_ms: Duration,
 }
 
 impl Slow {
@@ -48,7 +49,7 @@ impl Http for Slow {
             "www.cbr.ru" => self.cbr,
             "plati.market" | "plati.io" => Duration::from_millis(900),
             "store.epicgames.com" => Duration::from_millis(500),
-            _ => Duration::from_millis(180),
+            _ => self.steam_ms,
         });
         let r = self.inner.get(url);
         if steam {
@@ -75,11 +76,19 @@ fn shop(root: &Path, name: &str, cbr_ms: u64) -> (Arc<ShopService>, Arc<Slow>, P
         .with_contains("appdetails?appids=1245620&cc=", price("USD"))
         .with_contains("IStoreBrowseService", fx("steam_items.json"))
         .with_contains("IStoreQueryService", fx("steam_query.json"))
+        .with_contains("search/results/?developer=", br#"{"items":[{"name":"x","logo":"https://x/apps/361420/a.jpg"}]}"#.to_vec())
         .with_contains("GetTagList", fx("steam_taglist.json"))
         .with_contains("plati.market/api/search.ashx", fx("plati_search.json"))
         .with_contains("catalog.gog.com", fx("gog_catalog.json"))
         .with_contains("cbr.ru", fx("cbr_xml_daily.xml"));
-    let http = Arc::new(Slow { inner, gate: RateGate::steam(), zero: Mutex::new(Instant::now()), steam: Mutex::default(), cbr: Duration::from_millis(cbr_ms) });
+    let http = Arc::new(Slow {
+        inner,
+        gate: RateGate::steam(),
+        zero: Mutex::new(Instant::now()),
+        steam: Mutex::default(),
+        cbr: Duration::from_millis(cbr_ms),
+        steam_ms: Duration::from_millis(std::env::args().nth(2).and_then(|a| a.parse().ok()).unwrap_or(180)),
+    });
     let dir = root.join(name);
     let s = ShopService::with_http(&Paths::new(&dir), http.clone());
     s.set_settings(ShopSettings { region: "RU".into(), ..Default::default() }).unwrap();

@@ -205,6 +205,11 @@ pub async fn shop_wishlist_add(app: AppHandle, key: String, title: String) -> Cm
     let a = app.clone();
     let item = blocking(move || shop(&a).wishlist_add(&key, &title, &owned_snapshot(&a))).await??;
     emit_changed(&app, "wishlist");
+    // the price of the new one comes behind the answer
+    std::thread::spawn(move || {
+        shop(&app).wishlist(&owned_snapshot(&app));
+        emit_changed(&app, "wishlist");
+    });
     Ok(item)
 }
 

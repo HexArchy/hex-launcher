@@ -237,7 +237,9 @@ fn wishlist_history_drop_badge_and_hero() {
     let (s, d) = svc("wish", http.clone());
     let w = s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
     assert!(w.item.in_wishlist && !w.dropped);
-    assert_eq!(w.price_now.as_ref().unwrap().rub, Some(359900));
+    // the answer does not wait for Steam
+    assert!(w.price_now.is_none() && http.count() == 0);
+    assert_eq!(s.wishlist(&nothing())[0].price_now.as_ref().unwrap().rub, Some(359900));
     assert!(!s.badge());
     // day 3: the price falls
     s.set_fixed_now(parse_iso("2026-12-15T12:00:00Z").unwrap());
@@ -656,7 +658,8 @@ fn a_wished_game_that_comes_out_is_told_once() {
     let out = day("2026-12-14T17:00:00Z");
     let http = Arc::new(FakeHttp::new().with_contains("include_release", release(true, out)).with_contains("IStoreBrowseService", fx("steam_getitems.json")));
     let (s, d) = svc("release", http.clone());
-    let w = s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    let w = s.wishlist(&nothing()).remove(0);
     assert!(w.item.coming_soon && w.item.release_at == Some(out) && w.item.release_by.as_deref() == Some("day"));
     assert!(s.refresh_all(&nothing()).unwrap().released.is_empty(), "still ahead");
     s.set_fixed_now(day("2026-12-15T12:00:00Z"));

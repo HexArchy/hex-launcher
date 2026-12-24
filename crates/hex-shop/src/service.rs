@@ -644,6 +644,7 @@ impl ShopService {
         })
     }
 
+    /// Saves the game and answers with what is known about it here; the caller asks for its price with `wishlist` afterwards.
     pub fn wishlist_add(&self, key: &str, title: &str, owned: &Owned) -> Result<WishItem, String> {
         let appid = steam_app_id(key).filter(|_| valid_key(key)).ok_or("only steam:<appid> can be added to the wishlist")?;
         let title = title.trim();
@@ -658,7 +659,7 @@ impl ShopService {
             w.add(key, &name, self.now());
             self.save(&w);
         }
-        let items = self.wishlist(owned);
+        let items = self.with_ctx(false, |ctx| self.wish_items(ctx, owned, false));
         items.into_iter().find(|i| i.item.key == key).ok_or_else(|| "not added".to_string())
     }
 

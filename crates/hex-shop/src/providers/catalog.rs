@@ -521,6 +521,9 @@ fn items_url(ids: &[u32], region: &str, lang: &str, prices: bool) -> String {
     format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&input))
 }
 
+/// Files kept per game cache. More than a large library or wishlist has: a pass over one must not throw out its own beginning.
+const KEPT_GAMES: usize = 4000;
+
 /// Facts of one game (cached a day). Used for the store game page.
 pub fn game_info(ctx: &Ctx, appid: u32, region: &str, lang: &str, network: bool) -> Cached<RawGame> {
     let key = format!("info/{}/{appid}", lang_name(lang));
@@ -540,7 +543,7 @@ pub fn game_info(ctx: &Ctx, appid: u32, region: &str, lang: &str, network: bool)
         }
     }
     ctx.cache.put(&key, &g, ctx.now);
-    ctx.cache.prune("info", 300);
+    ctx.cache.prune("info", KEPT_GAMES);
     Cached { value: Some(g), fetched_at: ctx.now, stale: false }
 }
 
@@ -568,12 +571,12 @@ pub fn games_by_id(ctx: &Ctx, wanted: &[u32], region: &str, lang: &str, network:
         {
             for g in games {
                 ctx.cache.put(&format!("rel/{cc}/{}/{}", lang_name(lang), g.id), &g, ctx.now);
-                ctx.cache.prune("rel", 600);
                 match out.iter_mut().find(|o| o.id == g.id) {
                     Some(o) => *o = g,
                     None => out.push(g),
                 }
             }
+            ctx.cache.prune("rel", KEPT_GAMES);
         }
     }
     // keep the caller's order
