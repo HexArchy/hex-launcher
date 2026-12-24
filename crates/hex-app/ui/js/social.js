@@ -20,15 +20,17 @@ export const joinError = (e) => t(JOIN_ERR[String(e && e.message ? e.message : e
 /** Starts the friend's game in their session, with the launch screen and play time of a normal start. `gameId`: the Steam copy. */
 export async function joinFriend(key, gameId) {
   const tile = gameById(gameId);
-  const start = async () => { try { await api.socialJoin(key); } catch (e) { console.error(e); throw Object.assign(new Error('join'), { said: joinError(e) }); } };
+  const join = async () => { try { await api.socialJoin(key); } catch (e) { console.error(e); throw Object.assign(new Error('join'), { said: joinError(e) }); } };
   if (!tile) { toast(t('soc.e.install')); return; }
-  if (state.running[tile.id]) { start().catch((e) => toast(e.said)); return; }   // the game runs already: Steam hands the session to it
+  if (state.running[tile.id]) { join().catch((e) => toast(e.said)); return; }   // the game runs already: Steam hands the session to it
   if (Object.keys(state.running).length) { toast(t('soc.e.busy')); return; }
   const c = tile.id === gameId ? tile : (tile.copies || []).find((x) => x.id === gameId);
   if (!c || !c.installed) { pageFromOverlay(tile.id); toast(t('soc.e.install'), 5000); return; }
-  if (state.overlay) set({ friendsFrom: null, overlay: null });
-  await play(tile.id, null, tile.id === gameId ? null : { ...tile, id: c.id, source: c.source, installed: true, away: !!c.away }, start);
+  await playFromPanel(tile, tile.id === gameId ? null : { ...tile, id: c.id, source: c.source, installed: true, away: !!c.away }, join);
 }
+
+/** Starts a game from the panel. play() may ask first (the account of Steam, newer saves): the panel stays until all is answered, so that "Cancel" leads back to it. */
+export const playFromPanel = (tile, copy, start) => play(tile.id, null, copy, () => { if (state.overlay) set({ friendsFrom: null, overlay: null }); return start(); });
 
 /** The invitation the user will send. No word about the friend. */
 export function inviteText(c, session = null) {

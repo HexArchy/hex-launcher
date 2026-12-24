@@ -840,7 +840,7 @@ pub async fn friends_get(app: AppHandle, refresh_now: bool) -> CmdResult<View> {
         let mut v = st.friends.view();
         let clients = clients_here(&st);
         for a in v.people.iter_mut().flat_map(|p| p.accounts.iter_mut()) {
-            a.can_client = v.social && !a.can_chat && clients.contains(&a.platform);
+            a.can_client = !a.can_chat && clients.contains(&a.platform);
         }
         v
     })

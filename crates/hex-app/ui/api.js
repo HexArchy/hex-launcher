@@ -57,7 +57,9 @@ const ask = async (cmd, args) => {
   if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && TMOCK && ['get_trophies', 'trophies_overview', 'get_trophy_pins', 'set_trophy_pins'].includes(cmd)) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && FMOCK && (cmd.startsWith('friends_') || cmd.startsWith('social_'))) return (await import('./mock.js')).mockInvoke(cmd, args);
-  const r = await (await getBackend()).invoke(cmd, args);
+  const early = isTauri && !args && window.__early && window.__early[cmd];   // asked by js/head.js; its answer counts once
+  if (early) delete window.__early[cmd];
+  const r = await (early || (await getBackend()).invoke(cmd, args));
   return cmd.startsWith('shop_') ? stripMarks(r) : r;
 };
 
@@ -173,8 +175,8 @@ export const api = {
   shopSearch: (term) => call('shop_search', { term }),
   shopTitleArt: (title) => call('shop_title_art', { title }),
   shopArtSearch: (term) => call('shop_art_search', { term }),
-  /** `cached`: only what is on disk, at once. */
-  shopPage: (key, title, lang, cached) => call('shop_page', { key, title, lang, ...(cached ? { cached } : {}) }),
+  /** `cached`: only what is on disk, at once; without it the shops are asked. Both name the shops still to come in `pending`. */
+  shopPage: (key, title, lang, cached = false) => call('shop_page', { key, title, lang, cached }),
   /** The same game in other regions: [{ region, price }]. */
   shopPageRegions: (key) => call('shop_page_regions', { key }),
   shopCatalog: (query) => call('shop_catalog', { query }),
@@ -507,13 +509,21 @@ export async function onBackendEvent(name, fn) {
   return (await getBackend()).listen(name, (e) => fn(e.payload));
 }
 
-let heard = false;
+let heard = null;
+const libraryFns = new Set();   // one listener for all: thousands of games are parsed once
 /** Subscribe to `library-changed` (payload: LibraryPayload, or the same as a JSON string). Returns Promise<unlisten>.
  *  The backend is told once that this page listens: what it sent before was lost. */
 export async function onLibraryChanged(fn) {
-  const off = await (await getBackend()).listen('library-changed', (e) => fn(typeof e.payload === 'string' ? JSON.parse(e.payload) : e.payload));
-  if (!heard) { heard = true; call('library_heard').catch(() => { /* a locked profile: the library is read after the PIN */ }); }
-  return off;
+  libraryFns.add(fn);
+  heard ||= (async () => {
+    await (await getBackend()).listen('library-changed', (e) => {
+      const p = typeof e.payload === 'string' ? JSON.parse(e.payload) : e.payload;
+      for (const f of [...libraryFns]) try { f(p); } catch (x) { console.error(x); }
+    });
+    call('library_heard').catch(() => { /* a locked profile: the library is read after the PIN */ });
+  })();
+  await heard;
+  return () => libraryFns.delete(fn);
 }
 
 /** Subscribe to `details-updated` (payload: { id, kind: 'details' | 'reviews' }): a newer answer is on disk. */

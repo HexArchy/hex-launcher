@@ -102,7 +102,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   const edge = at || !anchor || tile ? W - m : W - Math.round(220 * unitPx());
   x = Math.max(left, Math.min(edge - bw, x));
   y = Math.max(top, Math.min(H - bh - m, y));
-  box.style.transform = `translate(${x}px, ${y}px)`;
+  box.style.transform = at && at.right ? `translate(calc(${x + bw}px - 100%), ${y}px)` : `translate(${x}px, ${y}px)`;   // hung by its right corner, it grows to the left with larger text
   // the menu grows out of what it hangs on, not out of its own corner
   const ar = !at && anchor ? anchor.getBoundingClientRect() : null;
   const ax = at ? at.x : ar ? ar.left + ar.width / 2 : x, ay = at ? at.y : ar ? ar.top + ar.height / 2 : y;

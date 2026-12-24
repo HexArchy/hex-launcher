@@ -1,9 +1,10 @@
-// One game's trophies (overlay): a list with categories (all / earned / not earned), rarity tier filters and a sort.
-// Opened from the game page and from the trophies overview. LB / RB switch the category, Enter shows a full description.
+// One game's trophies (overlay): a list with categories (all / earned / not earned) and a sort.
+// Opened from the game page and from the trophies overview. LB / RB switch the category. Every row shows all there is to know; only one that
+// is still to earn opens something, its menu (pin, search for help).
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, isChild } from '../state.js';
 import { t, locale } from '../i18n.js';
-import { TIERS, tierName, gradeName, pinsOf, pinnedOf, togglePinned, cup, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf } from '../trophies.js';
+import { TIERS, pinsOf, pinnedOf, togglePinned, cup, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf, forgetTrophies, dayOf } from '../trophies.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
 import { openTrophyHelp } from '../gamehelp.js';
@@ -12,6 +13,8 @@ import { beside } from '../sections.js';
 
 const CATS = ['all', 'earned', 'locked'];
 const SORTS = ['default', 'rare', 'common', 'name'];
+/** The categories of a list: none while they would all show the same (nothing earned yet, or everything). */
+export const catsOf = (items) => (items.some((x) => x.unlocked) && items.some((x) => !x.unlocked) ? CATS : []);
 
 let ctx = { id: null, focus: null, from: null };
 /** Open the list of `id`'s trophies; `focus` = a trophy id or name to start on, `from` = 'trophies' when the overview opened it. */
@@ -19,8 +22,6 @@ export function openGameTrophies(id, { focus = null, from = null } = {}) {
   ctx = { id, focus, from };
   set({ overlay: 'gametro' });
 }
-
-const when = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 export function mountGameTrophies(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
@@ -30,8 +31,8 @@ export function mountGameTrophies(root) {
   const scroller = h('div', { class: 'stat-scroll gtro-scroll' }, body);
   root.append(back, title, tools, scroller);
 
-  let data = null, pins = [], failed = false, my = 0;
-  let cat = 'all', tier = null, sort = 'default';
+  let data = null, pins = [], loading = false, failed = false, my = 0;
+  let cat = 'all', sort = 'default';
   let zone = 'list', ti = 0, ri = 0;
   let tbtns = [], rows = [];   // focusable: the row of categories / the trophy rows (or the one empty-state action)
 
@@ -42,16 +43,16 @@ export function mountGameTrophies(root) {
 
   async function load() {
     const k = ++my;
-    data = null; failed = false;
+    data = null; failed = false; loading = true;
     render();
     let r = null;
     let p = [];
     try { [r, p] = await Promise.all([trophiesOf(ctx.id), pinsOf(ctx.id)]); } catch { failed = true; }
     if (k !== my) return;
-    data = r; pins = p; failed = failed || !r;
+    loading = false; data = r; pins = p; failed = failed || (!r && state.offline);   // no answer while online means "none known", and asking again would not change it
     if (data && ctx.focus != null) {
       const x = data.items.find((y) => y.id === ctx.focus || (y.name && y.name === ctx.focus));
-      if (x) { cat = 'all'; tier = null; }
+      if (x) cat = 'all';
     }
     render(true);
     if (data && ctx.focus != null) {
@@ -61,7 +62,8 @@ export function mountGameTrophies(root) {
     }
   }
 
-  const matches = (x) => (cat === 'all' || (cat === 'earned') === !!x.unlocked) && (!tier || x.tier === tier);
+  const has = () => !!data && data.items.length > 0, cats = () => (has() ? catsOf(data.items) : []);
+  const matches = (x) => cat === 'all' || (cat === 'earned') === !!x.unlocked;
   function shown() {
     if (!data) return [];
     const list = data.items.filter(matches);
@@ -88,8 +90,7 @@ export function mountGameTrophies(root) {
     render(); paint(true);
   }
   let places = {};   // category -> the row one was on
-  function setCat(k) { places[cat] = ri; cat = k; ri = places[k] || 0; render(); }
-  function setTier(k) { tier = tier === k ? null : k; ri = 0; places = {}; render(); }
+  function setCat(k) { if (k === cat) return; places[cat] = ri; cat = k; ti = CATS.indexOf(k); ri = places[k] || 0; render(); }
   function openSort(anchor) {
     openMenu(anchor, SORTS.map((k) => ({ label: t('gtro.sort.' + k), check: k === sort, run: () => { sort = k; ri = 0; places = {}; render(); } })), { title: t('gtro.sortTitle') });
   }
@@ -97,46 +98,34 @@ export function mountGameTrophies(root) {
   function drawTools() {
     tools.replaceChildren();
     tbtns = [];
-    if (!data || !data.total) return;
-    const n = { all: data.items.length, earned: data.unlocked, locked: data.items.length - data.unlocked };
-    for (const k of CATS) {
+    if (!has()) return;
+    const got = data.items.filter((x) => x.unlocked).length, n = { all: data.items.length, earned: got, locked: data.items.length - got };
+    for (const k of cats()) {
       const b = h('button', { class: 'stt-tab' + (k === cat ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': String(k === cat), onclick: () => setCat(k) },
         t('gtro.' + k), h('i', { class: 'gtro-n' }, String(n[k])));
       tools.append(tool(b, () => setCat(k)));
     }
+    tools.setAttribute('role', cats().length ? 'tablist' : 'group');
+    // nothing to choose from: how far one is stands in the place of the categories
+    if (!cats().length) tools.append(h('div', { class: 'gtro-all' }, data.platinum ? [platinumBadge(), h('span', null, data.unlocked + '/' + data.total)] : h('b', null, lineText(data))));
     tools.append(h('i', { class: 'gtro-gap' }));
-    for (const k of TIERS) {
-      const all = data.items.filter((x) => x.tier === k);
-      if (!all.length) continue;
-      const got = all.filter((x) => x.unlocked).length;
-      const label = t('gtro.tierCount', { t: (data.items[0].graded ? gradeName : tierName)(k), u: got, n: all.length });
-      const b = h('button', { class: 'stt-tab gtro-tier' + (k === tier ? ' active' : ''), type: 'button', 'aria-pressed': String(k === tier), 'aria-label': label, title: label, onclick: () => setTier(k) },
-        cup(k), h('span', null, got + '/' + all.length));
-      tools.append(tool(b, () => setTier(k)));
-    }
     const s = h('button', { class: 'stt-tab gtro-sort', type: 'button', onclick: (e) => openSort(e.currentTarget) }, t('gtro.sort.' + sort), ico('chevron', 'down'));
     tools.append(tool(s, () => openSort(s)));
-    fitTools.disconnect();
-    fitTools.observe(s);   // also when the text size changes
   }
-  /** One line is too short for all of them: the cups and the order go under the categories. */
-  const fitTools = new ResizeObserver(() => {
-    root.classList.remove('two');
-    root.classList.toggle('two', tools.scrollWidth > tools.clientWidth + 1);
-  });
 
   function trophyRow(x) {
-    const secret = x.hidden && !x.unlocked;
-    const sub = x.unlocked ? (x.at ? t('tro.at', { date: when(x.at) }) : '') : t(pins.includes(x.id) ? 'tro.pinned' : 'tro.locked');
+    const secret = x.hidden && !x.unlocked, pinned = !x.unlocked && pins.includes(x.id), known = !secret && !!x.name;
+    const sub = x.unlocked ? (x.at ? dayOf(x.at) : '') : pinned ? t('tro.pinned') : '';
     const desc = secret ? t('tro.hiddenHint') : x.desc || '';
-    const b = h('button', { class: 'gtro-r ringable' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), type: 'button' },
+    // earned, or nobody may know yet what it is: a row to read, as in Settings
+    const opens = !x.unlocked && (known || pinned);
+    const b = h('button', { class: 'gtro-r ringable' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), type: 'button', 'data-kind': opens ? null : 'item', 'aria-description': x.unlocked ? null : t('tro.locked') },
       trophyIcon(x),
       h('span', { class: 'gtro-rb' }, h('b', null, trophyName(x)), desc ? h('span', { class: 'gtro-d' }, desc) : null,
-        h('span', { class: 'gtro-m' }, h('span', { class: 'trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'gtro-at' }, sub) : null)));
-    // earned, or nobody may know yet what it is: the row only shows its whole text. A child has no way to the open web
-    const pinned = pins.includes(x.id), known = !secret && !!x.name;
+        h('span', { class: 'gtro-m' }, h('span', { class: 'trar' }, x.graded ? cup(x.tier) : null, h('em', null, rarityText(x))), sub ? h('span', { class: 'gtro-at' }, sub) : null)));
+    if (!opens) return rowReg(b, null);
     const pin = { label: t(pinned ? 'tro.unpin' : 'tro.pin'), run: () => togglePin(x) };
-    const run = () => (x.unlocked || !(known || pinned) ? b.classList.toggle('open') : openTrophyHelp(ctx.id, x, b, { pin, web: known && !isChild() }));
+    const run = () => openTrophyHelp(ctx.id, x, b, { pin, web: known && !isChild() });   // a child has no way to the open web
     b.addEventListener('click', () => { ri = rows.findIndex((r) => r.el === b); zone = 'list'; run(); paint(false); });
     return rowReg(b, run);
   }
@@ -152,16 +141,14 @@ export function mountGameTrophies(root) {
     title.textContent = g ? t('gtro.title', { g: g.title }) : t('tro.title');
     rows = [];
     body.replaceChildren();
+    if (!cats().includes(cat)) cat = 'all';
     drawTools();
-    if (!data && !failed) body.append(emptyState({ title: t('store.loading'), wait: true }).el);
-    else if (failed || !data.total) body.append(failed ? nothing(t('tro.loadFail'), t('cat.retry'), load) : nothing(t('tro.none'), t('tro.rescan'), load));
+    if (loading) body.append(emptyState({ title: t('store.loading'), wait: true }).el);
+    else if (failed) body.append(nothing(t('tro.loadFail'), t('cat.retry'), () => { forgetTrophies(ctx.id); load(); }));   // the empty answer is remembered
+    else if (!has()) body.append(nothing(t('tro.none'), t('set.back'), leave));
     else {
-      const bar = h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(data.unlocked ? 3 : 0, data.percent)}%` }));
-      body.append(h('div', { class: 'gtro-sum' }, data.platinum ? platinumBadge() : h('span', { class: 'tsum-top' }, cup('common', 'big'), h('b', null, lineText(data))),
-        h('span', { class: 'stt-l' }, t('tro.summary', { u: data.unlocked, n: data.total })), bar));
-      const list = shown();
-      if (list.length) body.append(h('div', { class: 'gtro-list' }, list.map(trophyRow)));
-      else body.append(nothing(t('gtro.empty'), t('gtro.showAll'), () => { cat = 'all'; tier = null; ri = 0; render(); }));
+      if (cats().length) body.append(h('div', { class: 'gtro-sum' }, h('b', null, lineText(data)), h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(3, data.percent)}%` }))));
+      body.append(h('div', { class: 'gtro-list' }, shown().map(trophyRow)));
     }
     if (zone === 'list' && !rows.length && tbtns.length) zone = 'tools';
     ti = Math.max(0, Math.min(ti, tbtns.length - 1));
@@ -185,7 +172,7 @@ export function mountGameTrophies(root) {
       const on = state.overlay === 'gametro';
       if (on && prev !== 'gametro') {
         root.hidden = false;
-        cat = 'all'; tier = null; sort = 'default'; zone = 'list'; ti = 0; ri = 0; places = {}; scroller.scrollTop = 0;
+        cat = 'all'; sort = 'default'; zone = 'list'; ti = 0; ri = 0; places = {}; scroller.scrollTop = 0;
         load();
         requestAnimationFrame(() => root.classList.add('shown'));
       } else if (!on) { root.hidden = true; root.classList.remove('shown'); }
@@ -196,23 +183,29 @@ export function mountGameTrophies(root) {
     }
   });
 
+  /** Left / right among the tools: a category opens when one comes to it, as in Statistics; the order waits for OK. */
+  function toolStep(d) {
+    ti = Math.max(0, Math.min(tbtns.length - 1, ti + d));
+    const k = cats()[ti];
+    if (k) setCat(k);
+  }
   // the list is a grid of two columns (one for the single empty-state action)
   const cols = () => (rows.length && rows[0].el.classList.contains('gtro-r') ? 2 : 1);
-  const step = (d) => { const k = beside(CATS, cat, d); if (k) { setCat(k); if (rows.length) zone = 'list'; paint(true); } };
+  const step = (d) => { const k = beside(cats(), cat, d); if (k) { setCat(k); if (rows.length) zone = 'list'; paint(true); } };
 
   return {
     command(cmd) {
       const ri0 = ri;
       switch (cmd) {
         case 'left':
-          if (zone === 'tools') { if (ti > 0) ti--; } else if (ri % cols() > 0) ri--;
+          if (zone === 'tools') toolStep(-1); else if (ri % cols() > 0) ri--;
           paint(true); return true;
         case 'right':
-          if (zone === 'tools') { if (ti < tbtns.length - 1) ti++; } else if (ri % cols() < cols() - 1 && ri < rows.length - 1) ri++;
+          if (zone === 'tools') toolStep(1); else if (ri % cols() < cols() - 1 && ri < rows.length - 1) ri++;
           paint(true); return true;
         case 'up':
           if (zone === 'list' && ri >= cols()) ri -= cols();
-          else if (zone === 'list' && tbtns.length) zone = 'tools';
+          else if (zone === 'list' && tbtns.length) { zone = 'tools'; ti = Math.max(0, cats().indexOf(cat)); }
           paint(true); return true;
         case 'down':
           if (zone === 'tools') { if (rows.length) { zone = 'list'; ri = 0; } }
@@ -223,9 +216,14 @@ export function mountGameTrophies(root) {
         case 'last': if (rows.length) { zone = 'list'; ri = rows.length - 1; } paint(true); return true;
         case 'pageLeft': if (zone === 'list') { ri = Math.max(ri % cols(), ri - 5 * cols()); paint(true); } return true;
         case 'pageRight': if (zone === 'list') { while (ri + cols() < rows.length && ri < ri0 + 5 * cols()) ri += cols(); paint(true); } return true;
-        case 'prevTab': if (data && data.total) step(-1); return true;
-        case 'nextTab': if (data && data.total) step(1); return true;
-        case 'accept': { const x = zone === 'tools' ? tbtns[ti] : rows[ri]; x && x.run(); return true; }
+        case 'prevTab': step(-1); return true;
+        case 'nextTab': step(1); return true;
+        case 'accept': {
+          if (zone === 'tools' && cats()[ti] === cat) { zone = 'list'; ri = 0; paint(true); return true; }   // the open category: into it
+          const x = zone === 'tools' ? tbtns[ti] : rows[ri];
+          if (x && x.run) x.run();
+          return true;
+        }
         case 'back': case 'settings': leave(); return true;
         default: return true;
       }
