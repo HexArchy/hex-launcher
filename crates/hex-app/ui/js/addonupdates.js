@@ -16,21 +16,27 @@ export async function loadUpdates() {
 }
 
 export const readyFor = (id) => state.addonUpdates.ready.find((r) => r.id === id) || null;
+/** Is there anything to look for: an update, or with a catalogue whether an add-on has to be stopped. */
+export const watched = () => (state.addonUpdates.catalog ? state.addons.filter((a) => !a.devPath) : updatable());
 /** The add-ons a look can ask about: signed ones that say where, or all signed ones when there is a catalogue. */
 export const updatable = () => state.addons.filter((a) => a.fingerprint && !a.devPath && (a.updateHost || state.addonUpdates.catalog));
 
 async function tick() {
   timer = setTimeout(tick, EVERY);
   // nothing while a game runs or the launcher is idle
-  if (!state.addonUpdates.on || !updatable().some((a) => a.enabled) || document.documentElement.classList.contains('quiet')) return;
-  try { if ((await api.addonsLook(false)).asked) await loadUpdates(); } catch (e) { console.warn('addon updates', e); }
+  if (!state.addonUpdates.on || !watched().some((a) => a.enabled) || document.documentElement.classList.contains('quiet')) return;
+  try { await looked(await api.addonsLook(false)); } catch (e) { console.warn('addon updates', e); }
 }
 export function bootUpdates() { if (isTauri && !timer) timer = setTimeout(tick, FIRST_LOOK); }
+
+/** What a look brought. Stopped add-ons lose their sandboxes with the new list; addons.js says which and why. */
+const looked = (r) => (r.stopped.length ? loadAddons() : r.asked ? loadUpdates() : null);
 
 /** The user asks. Says how it went: found, nothing new, or what kept Hex from finding out. */
 export async function lookNow() {
   const r = await api.addonsLook(true);
-  await loadUpdates();
+  await (r.stopped.length ? loadAddons() : loadUpdates());
+  if (r.stopped.length) return;   // that was said already, and matters more
   const names = (kind) => r.problems.filter((p) => p.kind === kind).map((p) => { const a = addonById(p.id); return a ? loc(a.name) : p.id; }).join(', ');
   const refused = names('refused'), offline = names('offline');
   if (refused) toast(t('adu.refused', { n: refused }), 9000);

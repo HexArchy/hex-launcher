@@ -2,7 +2,7 @@
 // `mockHandle` (called by js/addons.js instead of the iframe) plays the part of the sample addons from examples/addons.
 // Design-time flags in the hash: #noaddons (empty list), #addonslow (the random-game addon never answers: shows the timeout path), &aupd (three
 // signed add-ons with updates; the third does not start and the old version comes back), &acat (a catalogue; &acat=lost: it does not open),
-// &aother / &aolder (an install asks: another author, an older version), &akey (the author's key exists).
+// &aother / &aolder (an install asks: another author, an older version), &akey (the author's key exists), &astop (one add-on is on the stop list).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -90,6 +90,7 @@ export function makeAddonCommands() {
   const keyInfo = () => ({ fingerprint: '3fa9 12c0 88be 57d4 e016', file: 'C:\\Users\\Me\\.hex-addon\\author.key' });
   const shelf = () => { if (!flag('acat')) throw 'there is no catalogue'; if (flag('acat=lost')) throw 'offline'; return SHELF(); };
   let addons = flag('noaddons') ? [] : [...SAMPLES(), ...(flag('aupd') ? [CLOCKS()] : []), EA_FIX(), ...(flag('addondev') ? [MOCK_STORE()] : [])];
+  if (flag('astop')) Object.assign(addons[0], { enabled: false, stopped: 'stolen-key' });
   let dev = flag('addondev');
   const logs = {};   // id -> lines
   const write = (id, level, source, text) => { const l = (logs[id] = logs[id] || []); l.push({ seq: (l.length ? l[l.length - 1].seq : 0) + 1, at: Date.now(), level, source, text }); };
@@ -117,7 +118,7 @@ export function makeAddonCommands() {
   };
 
   return {
-    addons_list: () => JSON.parse(JSON.stringify(addons.map((a) => ({ fingerprint: null, updateHost: null, whatsNew: '', ...a })))),
+    addons_list: () => JSON.parse(JSON.stringify(addons.map((a) => ({ fingerprint: null, updateHost: null, whatsNew: '', stopped: null, ...a })))),
     addons_install: async ({ path, older, otherAuthor }) => {
       if (!String(path || '').trim()) throw 'empty path';
       if (/bad/i.test(path)) throw 'file type not allowed in an addon: tool.exe';
@@ -198,7 +199,7 @@ export function makeAddonCommands() {
     addons_open_folder: () => {},
     // updates and the catalogue (crates/hex-app/src/addons_updates.rs)
     addons_updates: () => ({ on: looks, catalog: flag('acat'), trials: [], ready: ready.filter((r) => find(r.id)).map((r) => ({ ...r, name: find(r.id).name, from: find(r.id).version })) }),
-    addons_look: async ({ pressed }) => { if (pressed) await later(900); return { asked: addons.filter((a) => a.fingerprint).length, problems: [] }; },
+    addons_look: async ({ pressed }) => { if (pressed) await later(900); return { asked: addons.filter((a) => a.fingerprint).length, problems: [], stopped: [] }; },
     addons_set_looks: ({ on }) => { looks = !!on; },
     addons_update: async ({ id, seen, grant }) => {
       const a = need(id), r = ready.find((x) => x.id === id);

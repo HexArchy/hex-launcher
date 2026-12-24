@@ -80,7 +80,7 @@ pub(crate) struct AddonState {
     exe_roots: Vec<String>,
     /// Commands the user has confirmed, each a JSON list of the program and its arguments.
     exe_confirmed: Vec<String>,
-    error: Option<String>,
+    pub(crate) error: Option<String>,
     settings: Map<String, Value>,
     /// The folder a developer loaded this addon from (developer mode, see `dev.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -113,6 +113,9 @@ pub(crate) struct StateFile {
     /// the user switched the daily look for updates off
     pub(crate) no_looks: bool,
     pub(crate) catalog: crate::updates::CatalogSeen,
+    /// the last good stop list, see `stops.rs`
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) stops: Vec<crate::stops::Stop>,
 }
 
 pub(crate) struct Inner {
@@ -129,7 +132,7 @@ pub(crate) struct Inner {
     /// failures of an overriding addon per built-in integration (timestamps, ms)
     provider_strikes: HashMap<String, Vec<u64>>,
     /// problems with the state file or saving it (shown by the app, never fatal)
-    warnings: Vec<Warning>,
+    pub(crate) warnings: Vec<Warning>,
     /// what the package checks said about each folder, until its files change
     checked: HashMap<String, (u64, Checked)>,
     /// parsed language files: addon id -> language -> key -> text
@@ -213,6 +216,8 @@ pub struct AddonInfo {
     pub fingerprint: Option<String>,
     /// The host Hex asks for updates of this addon.
     pub update_host: Option<String>,
+    /// Why it may not run (`stops.rs`): it is off and cannot be switched on.
+    pub stopped: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -275,6 +280,8 @@ pub enum WarningKind {
     NotSaved,
     /// Somebody put another author's addon in the place of an installed one: it starts from nothing.
     OtherAuthor,
+    /// The stop list switched an addon off; the message is `<id>:<reason>`.
+    Stopped,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -284,7 +291,7 @@ pub struct Warning {
     pub message: String,
 }
 
-fn note(warnings: &mut Vec<Warning>, kind: WarningKind, message: String) {
+pub(crate) fn note(warnings: &mut Vec<Warning>, kind: WarningKind, message: String) {
     eprintln!("hex-addons: {message}");
     let w = Warning { kind, message };
     if warnings.len() < 8 && !warnings.contains(&w) {
@@ -520,6 +527,7 @@ impl AddonHost {
             g.state.addons.remove(&k);
             changed = true;
         }
+        changed |= Self::keep_stops(&mut g);
         if changed {
             self.save(&mut g);
         }
@@ -579,6 +587,7 @@ impl AddonHost {
             whats_new: m.whats_new.clone(),
             fingerprint: st.key.as_deref().map(sign::fingerprint),
             update_host: m.update_host().filter(|_| st.key.is_some()),
+            stopped: Self::stopped(g, id),
         })
     }
 
@@ -627,6 +636,9 @@ impl AddonHost {
         let id = pkg.manifest.id.clone();
         let (old, known) = {
             let g = self.lock();
+            if dev_path.is_none() {
+                crate::stops::refuse(&g.state.stops, &pkg)?;
+            }
             (g.addons.get(&id).map(|m| m.version.clone()), g.state.addons.get(&id).and_then(|s| s.key.clone()))
         };
         // the state counts even when the folder could not be read just now: its grants are still there
@@ -721,6 +733,10 @@ impl AddonHost {
         if on && st.dev_path.is_some() && !dev_mode {
             return Err("turn on developer mode first".into());
         }
+        if let Some(why) = Self::stopped(&g, id).filter(|_| on) {
+            return Err(format!("stopped:{why}"));
+        }
+        let st = g.state.addons.entry(id.to_string()).or_default();
         st.enabled = on;
         if on {
             st.error = None;

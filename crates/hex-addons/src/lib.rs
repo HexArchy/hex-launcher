@@ -34,6 +34,7 @@ pub mod registry;
 pub mod schema;
 pub mod semver;
 pub mod sign;
+pub mod stops;
 pub mod storage;
 pub mod store;
 #[cfg(test)]

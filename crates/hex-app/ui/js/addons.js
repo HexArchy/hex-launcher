@@ -267,10 +267,22 @@ export async function loadAddons(only) {
   return true;
 }
 
+/** Why an add-on is stopped, as one line; with its name `n` where the line stands alone. */
+export function stopText(why, n) {
+  const text = t('adu.stop.' + (['stolen-key', 'harmful', 'unsafe'].includes(why) ? why : 'other'));
+  return n ? n + '. ' + text : text;
+}
+
 /** What happened to the file with the user's choices about add-ons, each kind once and in its own words (restored, lost, not saved). */
 const warned = new Set();
 function tellWarnings(list) {
-  for (const w of list || []) if (!warned.has(w.kind)) { warned.add(w.kind); toast(t('addon.state.' + w.kind), 9000); }
+  for (const w of list || []) {
+    const once = w.kind === 'stopped' ? w.message : w.kind;
+    if (warned.has(once)) continue;
+    warned.add(once);
+    const [id, why] = w.message.split(':'), a = addonById(id);
+    toast(w.kind === 'stopped' ? stopText(why, a ? loc(a.name) : id) : t('addon.state.' + w.kind), 9000);
+  }
 }
 
 /** A deal of a store source as a tile: "-50% · 7.50 EUR" under the title, the https page of the offer as its target. */
