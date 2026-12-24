@@ -1,0 +1,107 @@
+# A hundred wishes in the manner of five people, written down before any of them was tried. "wish -> place | another place that fulfils it".
+# Do not teach the search these words one by one: the list measures the rules (tests/js/searchwishes.test.mjs).
+# a teenager
+ачивы -> place/trophies
+скок я наиграл -> place/stats
+скрины где лежат -> place/media
+снести игру -> place/storage
+халявные игры -> place/free
+распрадажа -> place/deals
+хотелки -> place/wishlist
+закинуть экзешник -> place/add
+геймпад не коннектится -> gamepad/pair | root/nav-gamepad | gamepad/try
+темная темка -> pictures/theme
+поставить свой фон -> pictures/wall
+врубить вибрацию -> gamepad/vib
+друзья из стима -> place/friends | root/nav-friends | root/nav-accounts
+игра вылетает -> data/bug | */verify | */opts
+поменять обложку киберпанка -> cyberpunk/look
+моды на элден ринг -> elden/mods
+lhepmz -> place/friends | root/nav-friends
+обнова хекса -> root/update
+запуск в окне -> window/fs
+нет звука -> place/output | place/volume | gamepad/sounds
+# a parent
+сын играет слишком много -> root/nav-profiles | profiles/addchild
+ограничение времени для дочки -> root/nav-profiles | profiles/addchild
+поставить пароль чтобы ребёнок не заходил -> root/nav-profiles | profiles/addchild
+запретить покупки -> root/nav-profiles | profiles/addchild
+спрятать игру от детей -> place/hidden | root/nav-profiles | profiles/addchild
+сколько времени играл ребёнок -> place/stats | root/nav-profiles
+отдельная учётка для сына -> root/nav-profiles | profiles/addchild
+убрать игру с компьютера -> place/storage
+выключи комп сам после закачки -> place/shutdown | place/sleep
+закончилось место -> place/storage
+где посмотреть что качается -> place/downloads
+перенести всё на новый компьютер -> devices/nav-sync | devices/nav-signins | data/bk-make | data/bk-restore
+сохранить настройки на флешку -> data/bk-make
+выйти из программы -> root/quit
+отключить уведомления -> root/nav-notifications | notifications/toast | place/notifications
+сменить язык на русский -> root/nav-language
+ввести код с карточки -> place/redeem
+цены в рублях -> shop/currency | shop/region
+подарочный код -> place/redeem
+какую игру выбрать на вечер -> place/whatplay
+# an older beginner
+очень мелко ничего не видно -> screen/text | screen/scale
+сделайте буквы побольше -> screen/text
+как выключить компьютер отсюда -> place/shutdown
+как мне закрыть эту программу -> root/quit
+где мои игры -> place/installed | place/owned
+не могу войти в свой аккаунт -> root/nav-accounts | devices/nav-signins
+забыл пароль от стима -> root/nav-accounts
+подключить джостик -> root/nav-gamepad | gamepad/pair
+пусть сам включается вместе с компьютером -> window/auto
+всё пропало верните как было -> data/bk-restore
+куда деваются фотографии из игры -> place/media
+читать вслух что написано -> screen/read
+телевизор не показывает края -> screen/edges
+на каком мониторе открывать -> window/screen
+убрать мельтешение -> screen/motion
+проверить обновления программы -> root/update
+написать разработчикам -> data/bug
+звук слишком тихий -> place/volume
+как скачать игру заново -> place/owned | place/downloads
+купить новую игру -> place/catalog | place/deals
+# a console player
+режим покоя -> place/sleep
+призы -> place/trophies
+платина -> place/trophies
+захваты экрана -> place/media
+dualsence -> root/nav-gamepad | gamepad/pair
+геймпад от плойки -> root/nav-gamepad | gamepad/pair
+иксбокс геймпад -> root/nav-gamepad | gamepad/pair
+стики дрифтят -> gamepad/dead
+поменять x и o местами -> gamepad/confirm
+стримить с компа на телек -> devices/nav-stream
+играть с телефона -> devices/nav-phone | devices/nav-stream
+позвать друга в игру -> friends/social | place/friends | root/nav-friends
+кто в сети -> place/friends
+хранилище -> place/storage
+сохранения в облаке -> devices/nav-sync | data/saves | */saves
+epic games store -> root/nav-launchers | root/nav-accounts | shop/epic | place/free
+батлнет -> root/nav-launchers | root/nav-accounts
+юбисофт коннект -> root/nav-launchers | root/nav-accounts
+акцентный цвет -> pictures/accent
+подсветка геймпада -> gamepad/light | root/nav-gamepad
+# somebody who writes English, fast
+turn my pc off when the download is done -> place/shutdown
+screenshoots -> place/media
+setings backup -> data/bk-make
+how do i get rid of a game -> place/storage
+make text biger -> screen/text
+my controller wont connect -> gamepad/pair | root/nav-gamepad | gamepad/try
+sticks are drifting -> gamepad/dead
+free stuff -> place/free
+whats on sale -> place/deals
+game keeps crashing -> data/bug | */verify | */opts
+where are my saves -> data/saves | */saves
+change the launguage -> root/nav-language
+kid account -> root/nav-profiles | profiles/addchild
+how much have i played -> place/stats
+wich game should i play -> place/whatplay
+log out of steam -> root/nav-accounts
+show my wishlst -> place/wishlist
+move game to ssd -> place/storage | */move
+no sound -> place/output | place/volume | gamepad/sounds
+quit hex -> root/quit
