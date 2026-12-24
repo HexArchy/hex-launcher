@@ -103,7 +103,7 @@ export function createStorePages(s) {
       const n = g.launchers.length, own = hasPrism(g.id) && !isOff('prism') && launcherGameCount('prism');
       rows.push(row(g.id, { label: g.name, desc: (own ? gamesCountText(own) + ', ' : '') + t('tp.count', { n, w: plural('u.launcher', n) }) }));
     }
-    rows.push(...s.partRow('stores', 'tp', t('set.l.tp')));
+    rows.push(...s.partRow('stores', 'tp', t('set.l.tp')).map((r) => ({ ...r, icon: 'restart' })));
     if (e) rows.push(row('emulators', { desc: isOff('emulators') ? t('wz.l.off') : gamesCountText(e.n), more: quick('emulators') }));
     if (!rows.length) rows.push({ key: 'none', kind: 'info', label: t('set.l.none') });
     if (state.accLost) rows.push({ key: 'part-acc', kind: 'action', icon: 'restart', label: t('wz.s.accounts'), desc: t('set.partFail'), value: t('cat.retry'), run: loadAccounts });
