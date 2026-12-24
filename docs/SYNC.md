@@ -34,6 +34,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | What a child plays, and everything else in a child's profile | stays | no | sync and restore are closed for a child, and do not run in its profile: its play time never reaches another one |
 | Paired phones, streaming PCs, MCP | stays | no | a pairing is for one PC |
 | "What to play?": what you put off | stays | no | promised in [privacy.md](privacy.md) |
+| Game saves | asks, see "Game saves" below | no | off until switched on for a game or for all |
 | Notifications, optional keys, friends, caches, copies of game saves | stays | no | keys never leave the PC |
 
 ## When two PCs differ
@@ -50,3 +51,98 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 ## How long it takes
 
 Hex looks every 10 seconds, but runs at most every 30: a change is written after 10 seconds typically and 40 at most, and noticed on the other PC as fast once the cloud program has brought the file. On top comes the time of that program, mostly seconds. Nothing runs while a game does; the session goes out when it ends. While the window is hidden or minimised Hex leaves the folder alone, so no disk or network drive is kept awake: only what changed here goes out, and what the other PCs wrote is fetched as soon as the window is looked at again (or once an hour). Closing Hex sends what is left, for at most two seconds.
+
+## Game saves
+
+Off by default. On for one game (Manage game, Saves) or for every game it is safe for (Settings, Sync between PCs). The wish: stop on one PC, press Play on the other, go on.
+The engine is `hex-store/src/saves/travel` (no Tauri, tested with pairs of made-up PCs), the app side `hex-app/src/savetravel.rs`. Losing a save is the worst thing Hex can do, so everything below prefers a question to a guess.
+
+### Words
+
+* A **state** is all save files of one game together. It has a random id (`uid`), a checksum over the names and contents of its files, and its **past**: the ids of the states it came from (the newest 1000).
+* The **line** of a PC is the state its files were last known to be in. It is kept in `save-travel.json` of the profile, on that PC.
+* The **head** of a PC is the newest state it wrote into the shared folder.
+
+State B follows state A when A's id is in B's past. That is the only thing that decides: **no clock is ever compared**. Times are shown, never used. An id is random and new for every change, so a PC whose data was put back
+from an old copy cannot give the same name to two different states (a counter could).
+
+### What is in the folder
+
+`Hex Launcher/Saves/<game>-<device>/`: `state.json` and one file per content, named by its SHA-256. `<game>` is a checksum of the game's id: no title and no id is in the folder in plain text.
+
+* A PC writes and deletes only in its own folders. Two PCs that tidy up at once cannot take a file from each other, and there is nothing to lock.
+* Content first, `state.json` last. A reader that finds a state whose content is missing, short or different knows that it has not arrived yet.
+* An unchanged file is there already and is not written again. The content of the last three states of a PC stays, so that a reader with an older `state.json` still finds it.
+* `state (1).json`, `state-LAPTOP.json`, "conflicted copy" and doubled folders are read like any other head. Mostly they are an older state and mean nothing; if not, they are a second line, and the user is asked.
+* All reading and writing goes through one interface, `Shelf`. Encryption can be put under it. While the folder has a password that this part does not know, saves do not travel: nothing is written in the open into a locked folder.
+
+### One look
+
+A look happens when Play is pressed, when a game has ended, and in the background for what could not be sent. Never while a game runs.
+
+1. An interrupted restore is undone first.
+2. The files are read and compared with the line. Different: a new state with a new id, whose past is the line. This is also what happens after a restore of an old backup and after playing without Hex.
+   Files equal to a head that is no older state of ours: that head becomes the line (the second PC was filled by hand, or the power failed right after a take).
+3. Heads that are the line, equal to it or in its past are dropped, and heads in the past of another head. What is left is new here.
+
+| here | new heads | what happens |
+|---|---|---|
+| any | none | nothing; the own state is sent when no head has it |
+| no files, never had any | one | **take** |
+| files, the line is in the past of the head | one | **take** |
+| files, the line is not in its past | one | **ask**: this PC or the other |
+| no files, but there were some (game deleted, folder emptied) | one, or a head with the state that was here | **ask**. A deletion is never sent |
+| files that every head follows | two or more | **ask** between the two PCs, the rest at the next look |
+| files | two or more | **ask**: this PC or the other, the rest at the next look |
+| any | one that cannot be read, has not fully arrived, does not fit or is too large | **say so** in one line; the user may start anyway |
+
+Taking happens only when Play is pressed. In the background Hex just asks the cloud program for the files, so that they are here in time.
+
+**Take**: the content is copied out of the shared folder into Hex's own backup folder and checked; then it is an ordinary restore: a copy of what is here, staging beside the saves, a last look that nothing changed and no game runs, a journal, renames.
+A failure or a crash is undone. The copy is in the list of backups ("Before the other PC's saves", the last five).
+
+**Ask**: the chosen side gets a new id whose past is both sides, so the question is answered for every PC. The other side is kept as a backup of its own kind ("Not chosen", the last ten, not pushed out by anything else), here and on the PC it came from.
+Two PCs that answer differently at the same moment make two new lines, and are asked again.
+
+**Start anyway**: that head is not mentioned again until it has arrived. Playing on makes a second line, and then the question comes.
+
+### When it goes wrong
+
+| what | what happens |
+|---|---|
+| a month offline, the other PC played on | its head has our line in its past: take. After more than 1000 states: ask |
+| both played | ask |
+| the game deleted on one PC | nothing is sent; the other PC keeps its saves. Installed again: ask, because it may have been on purpose |
+| a copy cut off, half a file, a `state.json` before its content | not there yet: one line, start anyway possible |
+| conflict copies, doubled folders | read as heads, see above |
+| an older backup restored on one PC | a new state that follows the present one: the other PC takes it and keeps its own as a copy |
+| Hex's own data put back or a PC cloned | the old line is missing newer ids: ask at worst |
+| wrong clocks | only the time on the card is wrong; one in the future is not shown |
+| power off while taking | undone at the next start, or finished if everything was in place |
+| the folder gone or not answering | Hex waits four seconds, starts the game, says so in one line, and sends later |
+
+### Which games
+
+The same game of the same store, where PCGamingWiki names every place of its saves, and every PC finds those places itself. The shared folder never names a folder: it holds the wiki's words (`%appdata%\game\saves\`), and a state with a place this PC does not
+expect does not fit.
+
+In: Steam, Epic and GOG games without a cloud of their own; Windows to Windows; Windows to and from the Windows build under Proton, Wine or CrossOver (the same program with the same places inside its prefix); Linux to Linux and macOS to macOS for native builds;
+Epic and GOG through Heroic. Places with a Steam account number in them, when the same account is signed in.
+
+Out, each for a reason:
+
+* the store syncs it (Steam Cloud, GOG Galaxy, Epic), or it is not known whether it does: two clouds for one folder undo each other;
+* a native Linux or Mac build and the Windows build: nobody promises that the files are the same;
+* saves partly in the registry, or in a place the wiki describes with an open pattern in a folder name: a part would be missing;
+* saves in the game's own folder: programs are loaded from there;
+* a folder picked by hand: the other PC cannot know that it is the same;
+* saves that OneDrive or another cloud program carries already (a redirected Documents folder);
+* games added by hand, emulators, Hydra, Lutris and other launchers: nothing says that both PCs have the same version;
+* more than 256 MB or 2000 files, names Windows cannot write, programs or scripts among the files.
+
+Not checked: the version of the game. A save of a newer version can be refused by an older one, as with every cloud; the copy from before is in the list.
+
+### Input from outside
+
+Everything in the folder is untrusted: `state.json` up to 4 MB with a checksum, 16 PCs per game, 8 files that call themselves a state per PC, names checked against the rules of Windows and of this system, no two names that differ only in case,
+every file read up to its announced size and compared with its SHA-256, no links, no program by name or by content. What does not pass is not taken in part.
