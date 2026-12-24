@@ -7,7 +7,7 @@ import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, refresh, loadComponents, loadThirdParty } from './actions.js';
 import { toast } from './parts/toast.js';
-import { loadLang, setSystemLang, t } from './i18n.js';
+import { loadLang, setSystemLang, t, warmLang } from './i18n.js';
 import { bindFamily, showLock } from './family.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
@@ -46,6 +46,7 @@ import { bootAddons } from './addons.js';
 const $ = (id) => document.getElementById(id);
 
 async function boot() {
+  warmLang();
   let refused = null;   // a locked profile gives out no library
   const [settings, lib, env, platform, family] = await Promise.all([api.getSettings(), api.getLibrary().catch((e) => { refused = e; }), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null), api.familyState().catch(() => null)]);
   const locked = !!family && family.mode === 'locked', child = !!family && family.child;

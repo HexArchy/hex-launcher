@@ -1324,7 +1324,15 @@ export async function loadLang(setting) {
   if (!DICTS[id]) {
     try { DICTS[id] = forThisOs(await import(`./lang/${id}.js`)); } catch (e) { console.error(e); }
   }
+  try { if (id in OWN) localStorage.removeItem(LAST); else localStorage.setItem(LAST, id); } catch { /* no storage */ }
   return setLang(setting);
+}
+const LAST = 'hex.lang', OWN = { ru, en };
+/** Reads the language file of the last start before the settings have answered. */
+export function warmLang() {
+  let id = null;
+  try { id = localStorage.getItem(LAST); } catch { /* no storage */ }
+  if (id && !(id in OWN) && langInfo(id)) import(`./lang/${id}.js`).catch(() => {});
 }
 export const lang = () => current;
 /** The second language of the keyboard: English, and next to English that of the system. */
