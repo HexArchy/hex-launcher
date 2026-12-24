@@ -1,7 +1,7 @@
 // The user's note on the game page: one quiet line under the facts, there only when a note was written. View / F2 on the page or "Manage game"
 // writes the first one. After a longer break the page also learns when and how long the last session was: with the note that answers "where was I?".
 import { h } from '../dom.js';
-import { api } from '../ipc.js';
+import { api, onPhone } from '../ipc.js';
 import { t } from '../i18n.js';
 import { askNote } from '../usernote.js';
 
@@ -37,5 +37,6 @@ export function createNoteLine(show, onLast) {
     if (last) onLast(last);
     api.gameSessions(g.id).then((r) => { if (mine()) { last = (r && r.sessions || []).find((s) => s.secs >= 60) || null; if (last) onLast(last); } }).catch(() => {});
   }
+  onPhone('note', (id) => { if (game && game.id === id) fill(game); });
   return { el: line, fill, edit };
 }

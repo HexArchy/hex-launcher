@@ -614,7 +614,7 @@ export async function onSavesChanged(fn) {
   return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));
 }
 
-/** Hex on the phone. `phone-changed` { active, paired }, `phone-step` { step, screen, overlay, layer }, `phone-text` { field, text, done }, `phone-play` a game id. */
+/** Hex on the phone. `phone-changed` { active, paired }, `phone-step` { step, screen, overlay, layer }, `phone-text` { field, text, done }, `phone-play` and `phone-note` a game id. */
 export async function onPhone(name, fn) {
   return (await getBackend()).listen('phone-' + name, (e) => fn(e.payload));
 }

@@ -29,6 +29,8 @@ pub mod couch_macos;
 pub mod desk;
 #[cfg(target_os = "linux")]
 pub mod desktop;
+#[cfg(target_os = "linux")]
+mod display_linux;
 pub mod drives;
 pub mod error;
 pub mod fakepc;
@@ -38,10 +40,12 @@ pub mod gamefiles;
 pub mod gamepad;
 pub mod hardware;
 pub mod host;
+pub mod kscreen;
 pub mod lan;
 pub mod lnk;
 pub mod modtools;
 pub mod moonlight;
+pub mod mutter;
 pub mod packages;
 pub mod padread;
 #[cfg(target_os = "linux")]
@@ -58,6 +62,7 @@ mod pointer_macos;
 pub mod prefixes;
 pub mod qini;
 pub mod reg;
+pub mod screens;
 pub mod secret;
 pub mod steam;
 #[cfg(target_os = "linux")]

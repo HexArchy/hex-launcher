@@ -57,7 +57,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Capability | Linux | macOS |
 |---|---|---|
 | `secretStore` | Partial: needs a Secret Service | Full |
-| `displayControl` | Partial under X11 with `xrandr` (no HDR), else Unsupported (`NotImplemented`, `MissingDependency`) | Unsupported (`NotOnThisOs`) |
+| `displayControl` | Partial: X11 with `xrandr` (no HDR), Plasma under Wayland with `kscreen-doctor`, GNOME under Wayland over D-Bus; else Unsupported (`NotImplemented`: Game Mode, other compositors; `MissingDependency`) | Unsupported (`NotOnThisOs`) |
 | `gamepad` | Partial: Sony pads, needs udev access | Partial: Sony pads |
 | `notifier` | Full with `notify-send`; else, and in Game Mode, `MissingDependency` | Partial: shown as Script Editor |
 | `elevation` | Partial with `pkexec`, else `MissingDependency`; nothing in Hex needs root | Unsupported (`NotImplemented`) |
@@ -108,8 +108,8 @@ What `support()` answers (Windows: `Full` for all of them):
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`, checked against the documentation and the full `pci.ids`, not on a real machine; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |
-| Screen of a game: display, resolution, refresh rate | ✓ DisplayConfig, `ChangeDisplaySettingsEx` | ◐ X11 with `xrandr`, untested; — Wayland (KDE, GNOME and others each have a tool of their own) | — Game Mode sets it per game | — `CGDisplaySetDisplayMode` exists; that a scaled (HiDPI) mode comes back exactly is unproven |
-| Screen of a game: HDR | ✓ DisplayConfig | — X11 has none, Wayland no common API | — Game Mode | — no public switch |
+| Screen of a game: display, resolution, refresh rate | ✓ DisplayConfig, `ChangeDisplaySettingsEx` | ◐ X11 `xrandr`; Wayland: Plasma `kscreen-doctor`, GNOME Mutter; all three untested on a real desktop. — other compositors | — Game Mode: Steam sets it per game and gamescope has no documented way in; ◐ Desktop Mode as Plasma | — `CGDisplaySetDisplayMode` exists; that a scaled (HiDPI) mode comes back exactly is unproven |
+| Screen of a game: HDR | ✓ DisplayConfig | ◐ Plasma 6 (with wide colours, as its own settings do) and GNOME versions that report colour modes, untested; — X11 has none | — Game Mode | — no public switch |
 | Sound output of a game | ✓ undocumented `IPolicyConfig`, as in the system menu: Windows has no documented way | ✓ `pactl` | ◐ same, untested | ✓ Core Audio (`kAudioHardwarePropertyDefaultOutputDevice`), compiled only |
 | Power of a game | ✓ power plans (`powrprof`); the "power mode" slider has no documented API; many laptops have one plan only, then no row | ◐ `powerprofilesctl`, untested | ◐ same, if installed | — `pmset` needs an administrator |
 | A stream from this PC is seen (screen and sound are left alone) | ✓ UDP port of Sunshine, Apollo, Vibepollo; remote desktop | ◐ `/proc/net/udp`, untested | ◐ same | ◐ `netstat`, untested |
@@ -195,6 +195,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | No dialog on this system | list of folders in the page, tried with keys against the mock at 1280x800 | with the Deck's own controls |
 | Tray | compiles (`StatusNotifierWatcher` is asked; hidden without one) | GNOME with and without the extension |
 | System menu | `pactl` and `wpctl` parsers | sound, logind |
+| Displays under Wayland | what is read (made-up desks after the serializer of libkscreen and Mutter's interface description), the arrangement after a change and the way back, the words for `kscreen-doctor` | every change: a mode, HDR, the main display on Plasma and GNOME, two displays with different scales, a display pulled out during a game |
 | Windows of store clients | compiles (X11: EWMH lists, XRes for the process) | everything. Wayland and Game Mode: not available, the page asks the user to switch |
 | Flatpak Heroic and Lutris | location rules | opening them, `--list-games` in the sandbox |
 | Packages | names of the packages | installing them |
