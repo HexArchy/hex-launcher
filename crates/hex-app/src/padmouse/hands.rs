@@ -52,6 +52,15 @@ const SETTLE: Duration = Duration::from_millis(350);
 const SPEED: f32 = 1.25;
 const NOTCHES: f32 = 14.0;
 
+/// How the setting changes [`SPEED`]; the wheel stays as it is.
+pub fn speed(s: &str) -> f32 {
+    match s {
+        "slow" => 0.6,
+        "fast" => 1.7,
+        _ => 1.0,
+    }
+}
+
 /// Nothing up to `dead`, then rising from zero, so the smallest push past it is a small move. Round: a stick held straight stays straight.
 pub fn past_dead_zone((x, y): (f32, f32), dead: f32) -> (f32, f32) {
     let len = x.hypot(y);
@@ -99,8 +108,8 @@ impl Hands {
         best
     }
 
-    /// `window`: the store's window in front, `None` when the pad may do nothing. `dt` in seconds.
-    pub fn step(&mut self, now: Instant, dt: f32, window: Option<u64>, pads: &[PadFrame], confirm: Confirm, dead: f32) -> Vec<Act> {
+    /// `window`: the store's window in front, `None` when the pad may do nothing. `dt` in seconds, `speed` from [`speed`].
+    pub fn step(&mut self, now: Instant, dt: f32, window: Option<u64>, pads: &[PadFrame], confirm: Confirm, dead: f32, speed: f32) -> Vec<Act> {
         let mut out = Vec::new();
         self.rested.retain(|(id, _)| pads.iter().any(|p| p.id == *id));
         let (look, roll) = (self.stick(pads, false, dead), self.stick(pads, true, dead));
@@ -123,7 +132,7 @@ impl Hands {
         }
         if look != (0.0, 0.0) {
             let (x, y) = curve(look);
-            out.push(Act::Move(x * SPEED * dt, y * SPEED * dt));
+            out.push(Act::Move(x * SPEED * speed * dt, y * SPEED * speed * dt));
         }
         if !self.ready {
             self.ready = on == 0 && self.since.is_some_and(|t| now.duration_since(t) >= SETTLE);
@@ -187,14 +196,15 @@ mod tests {
         h: Hands,
         t: Instant,
         confirm: Confirm,
+        speed: f32,
     }
     impl Sofa {
         fn new() -> Sofa {
-            Sofa { h: Hands::default(), t: Instant::now(), confirm: Confirm::Auto }
+            Sofa { h: Hands::default(), t: Instant::now(), confirm: Confirm::Auto, speed: 1.0 }
         }
         fn go(&mut self, w: Option<u64>, p: &[PadFrame]) -> Vec<Act> {
             self.t += Duration::from_millis(10);
-            self.h.step(self.t, DT, w, p, self.confirm, 0.15)
+            self.h.step(self.t, DT, w, p, self.confirm, 0.15, self.speed)
         }
         fn rest(&mut self, w: u64) {
             for _ in 0..40 {
@@ -274,6 +284,11 @@ mod tests {
         assert!((x - SPEED * DT).abs() < 1e-5 && y == 0.0);
         let Act::Move(slow, _) = s.go(Some(5), &p((0.0, 0.0), (0.5, 0.0)))[0] else { panic!() };
         assert!(slow > 0.0 && slow < x * 0.25, "fine near the middle");
+        for name in ["slow", "fast"] {
+            s.speed = speed(name);
+            let Act::Move(v, _) = s.go(Some(5), &p((0.0, 0.0), (1.0, 0.0)))[0] else { panic!() };
+            assert!(if name == "slow" { v < x * 0.8 } else { v > x * 1.3 }, "{name}");
+        }
         let mut n = 0;
         for _ in 0..100 {
             for a in s.go(Some(5), &p((0.0, 1.0), (0.0, 0.0))) {

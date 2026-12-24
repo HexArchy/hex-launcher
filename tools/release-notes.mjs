@@ -1,4 +1,5 @@
 // The release notes of one version: its section of CHANGELOG.md, printed. Fails when the news for the update card is missing in a language.
+// Warns, on stderr, when a list of others that Hex carries is old (tools/data.mjs): that stops no release.
 //   node tools/release-notes.mjs 0.5.0 [CHANGELOG.md]
 // The section starts with the same news twice, a few short lines each (the card in Hex reads them with ui/js/notes.js):
 //   ### In short
@@ -10,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NEWS, shortNotes } from '../crates/hex-app/ui/js/notes.js';
+import { stale } from './data.mjs';
 
 const MOST = 6, LONG = 90;
 
@@ -49,5 +51,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const b of bad) console.error(`CHANGELOG.md, ${version}: ${b}`);
     process.exit(1);
   }
+  for (const s of stale()) console.error((process.env.GITHUB_ACTIONS ? '::warning::' : 'warning: ') + s);
   process.stdout.write(notes + '\n');
 }

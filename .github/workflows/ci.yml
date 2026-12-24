@@ -1,5 +1,5 @@
 # Hex Launcher CI: format, lints, tests on three OSes, supply-chain checks, JS lint, UI end-to-end.
-# One workflow, so the required checks (branch protection) have stable names: fmt, clippy, test (<os>), deny, audit, eslint, ui-e2e.
+# One workflow, so the required checks (branch protection) have stable names: fmt, clippy, test (<os>), deny, audit, eslint, ui-e2e. ui-walk runs beside them.
 # Never uses pull_request_target and never sees release secrets (those live in the `release` environment, see release.yml).
 name: ci
 
@@ -30,7 +30,8 @@ jobs:
   # Decides what is worth running. Jobs it skips report "skipped", which counts as passed for required checks.
   #  - draft PR or docs-only PR (only *.md / LICENSE*): nothing runs;
   #  - PR: tests on Windows + Linux only (the supported platforms; macOS is a phase 2 target and is covered by the push build);
-  #  - push to master / next, manual run, schedule: the full matrix.
+  #  - push to master / next, manual run, schedule: the full matrix;
+  #  - ui-walk: only a PR that touches the interface or these two tools, and a manual run.
   plan:
     name: plan
     runs-on: ubuntu-24.04
@@ -41,6 +42,7 @@ jobs:
     outputs:
       run: ${{ steps.plan.outputs.run }}
       os: ${{ steps.plan.outputs.os }}
+      ui: ${{ steps.plan.outputs.ui }}
     steps:
       - id: plan
         env:
@@ -52,6 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           run=true
+          ui=false
           os='["windows-latest","ubuntu-24.04","macos-latest"]'
           if [ "$EVENT" = pull_request ]; then
             os='["windows-latest","ubuntu-24.04"]'
@@ -60,10 +63,14 @@ jobs:
             else
               files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')   # an API failure fails the job, never skips CI
               printf '%s\n' "$files" | grep -Eqv '\.md$|^LICENSE' || run=false
+              if grep -Eq '^crates/hex-app/ui/|^tools/(walk|a11y)\.mjs$|^tools/site/cdp\.mjs$|^\.github/workflows/ci\.yml$' <<< "$files"; then ui=true; fi
             fi
+          elif [ "$EVENT" = workflow_dispatch ]; then
+            ui=true
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "os=$os" >> "$GITHUB_OUTPUT"
+          echo "ui=$ui" >> "$GITHUB_OUTPUT"
   fmt:
     name: fmt
     needs: plan
@@ -178,6 +185,32 @@ jobs:
       # the public demo answers or deliberately hides every command of the interface
       - run: node tools/site/check-demo.mjs
       - run: npm test
+
+  ui-walk:
+    # The interface on its mocks in the headless Edge of the runner: every row with a gamepad, and what a screen reader gets. No build.
+    # A short list of screens; the whole walk (tools/walk.mjs, tools/a11y.mjs without --routes) belongs to a developer PC.
+    # Windows, because the interface takes its wording and its rows from the system the browser names.
+    name: ui-walk
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.ui == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Walk with a gamepad
+        shell: bash
+        timeout-minutes: 5
+        run: node tools/walk.mjs --jobs=2 --routes='settings,settings/gamepad,settings/window,settings/sync&syncon,home/0&manage,page/1&help,stats,wizard,downloads,library/all'
+      - name: What a screen reader gets
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 5
+        run: node tools/a11y.mjs --jobs=2 --routes='home/0,library/all,page/7&info,search/an,store/deals,settings,settings/gamepad,downloads,wizard,whatplay'
 
   ui-e2e:
     name: ui-e2e

@@ -157,5 +157,5 @@ firewall rule. If the question was answered with "no", the phone cannot reach th
 
 ## Systems
 
-On a network Windows calls public, Settings > Phone shows one sentence and a button to the page of Windows where that is changed (with a cable the page of the cable, else the network overview). Hex never changes it.
+On a network Windows calls public, Settings > Connections and add-ons > Phone shows one sentence and a button to the page of Windows where that is changed (with a cable the page of the cable, else the network overview). Hex never changes it.
 The kind of network (private / public) is known on Windows only. macOS and Linux answer "not known", then only the address rules hold and Settings says so.

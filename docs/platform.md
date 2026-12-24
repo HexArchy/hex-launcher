@@ -1,7 +1,8 @@
 # Platform layer: Windows, Linux (incl. Steam Deck), macOS
 
 Everything OS-specific goes through `crates/hex-platform`. Windows is the main target; `ci.yml` has jobs that test and bundle on Linux and macOS
-(`test (<os>)`, `bundle (linux|macos-arm64)`). Hex has never run on a real Linux computer or Steam Deck. On a Mac it compiles and its tests pass, but its window was never opened.
+(`test (<os>)`, `bundle (linux|macos-arm64)`). Hex has never run on a real Linux computer or Steam Deck. On a Mac with Apple Silicon its tests pass and its window was opened
+and its screens compared with those in Edge; the look of the disk image, a signed build, Intel, sound, a pad and full screen were not checked.
 
 - Crate: `crates/hex-platform` (capability traits in `caps.rs`, the `Platform` facade, adapters `windows` / `linux` / `macos`, store locators in `stores/`)
 - Packaging overlays: `crates/hex-app/tauri.linux.conf.json`, `crates/hex-app/tauri.macos.conf.json` (Tauri merges them on that OS)
@@ -289,7 +290,7 @@ Nothing of this was seen on a real device. Please write down what happens at eac
 9. Leave Hex on Home, sleep for ten minutes, wake. Do the buttons work at once? Does the Store load within a minute?
 10. On Home take the memory card out: within ten seconds its games are no longer "installed". Put it in: they come back (perhaps after Steam has seen the card).
 11. On battery leave Hex on Home for half an hour with the performance overlay at level 2: note the watts, and those of Steam's own home for comparison.
-12. Dock it to a television: is the text too large there? Settings > Appearance changes it.
+12. Dock it to a television: is the text too large there? Settings > Window and startup changes it.
 
 ## Packaging and updates
 

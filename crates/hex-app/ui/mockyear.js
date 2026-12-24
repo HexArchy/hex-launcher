@@ -1,6 +1,6 @@
 // Mock of "Your year in games" (crates/hex-app/src/yearreview.rs, crates/hex-store/src/wrapup.rs): a rough stand-in with the same shapes.
 // Design-time: #stats&year=2026[-11][&yp=<page>] opens it at a page; &yrart (also with &year=) paints landscapes instead of the plain mock
-// art; &yrthin (too little to tell), &yrmin (six pages only), &yrnotro (no trophies), &yrlong (long names), &yrnocopy (no clipboard).
+// art; &yrthin (too little to tell), &yrmin (six pages only), &yrnotro (no trophies), &yrlong (long names), &yrbefore (the year before was counted too), &yrnocopy (no clipboard).
 import { playLog } from './mockextras.js';
 
 const flag = (f) => location.hash.includes(f);
@@ -68,7 +68,7 @@ export function makeYearCommands({ games }) {
       ]),
       page('games', at(7), { title: '', count: by.size }),
     ];
-    return { period, since: date(log), soFar: false, secs, games: by.size, activeDays: days.size, top: top.slice(0, 5).map(({ id, title, secs: s }) => ({ id, title, secs: s })), pages };
+    return { period, since: date(log), soFar: false, secs, games: by.size, activeDays: days.size, before: !month && flag('yrbefore') ? { year: +period - 1, secs: secs - 38 * 3600, games: by.size + 2 } : null, top: top.slice(0, 5).map(({ id, title, secs: s }) => ({ id, title, secs: s })), pages };
   }
 
   return {

@@ -42,7 +42,18 @@ export function withTrophies(pages, trophies) {
   return out.length > MOST - 1 ? out.filter((p) => p.kind !== 'games').slice(0, MOST - 1) : out;
 }
 
-/** What one page says: { over, big, unit, sub, note }. `name`: the fact is the name of a game, set smaller. */
+/** "На 38 ч больше, чем в 2025": one line against the year before; '' when there is none, or when a year that still runs would only look small. */
+export function against(kind, r) {
+  const b = r.before;
+  if (!b) return '';
+  const d = kind === 'games' ? r.games - b.games : Math.trunc((r.secs - b.secs) / 3600);
+  if (r.soFar && d <= 0) return '';
+  const y = b.year, n = Math.abs(d);
+  if (kind === 'games') return d ? t(d > 0 ? 'yr.vsMore' : 'yr.vsFewer', { y, n: `${num(n)} ${plural('fs.u.games', n)}` }) : '';
+  return d ? t(d > 0 ? 'yr.vsMore' : 'yr.vsLess', { y, n: t('fmt.h', { h: num(n) }) }) : t('yr.vsSame', { y });
+}
+
+/** What one page says: { over, big, unit, sub, than, note }. `name`: the fact is the name of a game, set smaller. */
 export function pageWords(p, r) {
   const { year, month, inside: monthIn } = periodWords(r.period), M = month ? 'M' : '';
   const date = (iso) => { const d = day(iso); return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(String(d.getFullYear()) === year ? {} : { year: 'numeric' }) }); };
@@ -50,7 +61,7 @@ export function pageWords(p, r) {
   switch (p.kind) {
     case 'hours': {
       const sinceThen = r.since.startsWith(r.period);
-      return { over: t('yr.hours' + M, { y: year, m: monthIn }), ...hours(p.secs), sub: t('yr.hoursSub', many('u.day', p.count)), note: sinceThen ? t('yr.since', { d: date(r.since) }) : t('yr.sinceOnly') };
+      return { over: t('yr.hours' + M, { y: year, m: monthIn }), ...hours(p.secs), sub: t('yr.hoursSub', many('u.day', p.count)), than: against('hours', r), note: sinceThen ? t('yr.since', { d: date(r.since) }) : t('yr.sinceOnly') };
     }
     case 'top': return { over: t('yr.top' + M), big: p.title, name: true, sub: t('yr.topSub', { h: hoursText(p.secs), ...many('u.day', p.count) }) };
     case 'month': {
@@ -72,7 +83,7 @@ export function pageWords(p, r) {
     default: {
       const top = r.top.slice(0, 3).map((g) => g.title);
       const list = top.length > 1 ? t('yr.and', { a: top.slice(0, -1).join(', '), b: top[top.length - 1] }) : top[0];
-      return { over: t('yr.games'), big: num(p.count), sub: list ? t('yr.gamesSub', { g: list }) : '' };
+      return { over: t('yr.games'), big: num(p.count), sub: list ? t('yr.gamesSub', { g: list }) : '', than: against('games', r) };
     }
   }
 }
@@ -142,6 +153,7 @@ export function openYear(root, period, onClose) {
       h('p', { class: 'yr-over' }, w.over),
       h('h2', { class: 'yr-big' + (w.name ? ' name' : w.word ? ' word' : '') + size }, h('span', null, w.big), w.unit ? h('small', null, w.unit) : null),
       w.sub ? h('p', { class: 'yr-sub' }, w.sub) : null,
+      w.than ? h('p', { class: 'yr-sub than' }, w.than) : null,
       w.note ? h('p', { class: 'yr-note' }, w.note) : null);
   }
 

@@ -33,6 +33,7 @@
 .yr-big.name.s2 { font-size: calc(150 * var(--u)); }
 .yr-big.name.s3 { font-size: calc(104 * var(--u)); }
 .yr-sub { font-size: calc(46 * var(--ut)); font-weight: 400; line-height: 1.32; max-width: calc(1700 * var(--u)); color: rgba(255, 255, 255, max(.94, var(--dim))); }
+.yr-sub.than { margin-top: calc(8 * var(--u)); }
 .yr-note { margin-top: calc(18 * var(--u)); font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.35; color: rgba(255, 255, 255, max(.78, var(--dim))); }
 .yr-marks { position: absolute; left: calc(230 * var(--u)); bottom: calc(170 * var(--u)); display: flex; gap: calc(14 * var(--u)); }
 .yr-marks i { width: calc(48 * var(--u)); height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: #fff; opacity: .3; transition: opacity 300ms ease; }

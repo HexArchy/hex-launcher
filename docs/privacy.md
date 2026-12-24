@@ -66,7 +66,7 @@ A screenshot or clip reaches a phone only when you send that one file with "To t
 A phone you chose for it also gets a child's question (the name of the child's profile, the minutes played today, the wished game), only while the question waits and only in the home network.
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
-computer, small copies into its cache (Settings > Data empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
+computer, small copies into its cache (Settings > Data and backup empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
 while a game ran that Hex counted are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
@@ -108,7 +108,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   played by day). They stay on this computer and are in no backup, sync file or diagnostics. A PIN guards the screen of Hex, not the files.
   A backup made in a profile with a PIN asks for that PIN before Hex shows or restores it on this computer. The file itself is not encrypted: whoever can open the folder can read it with
   another program, or change it so that Hex no longer asks. To know it again, a backup carries a random number of its profile (kept in `profiles.json`). On another computer, and after the PINs were reset, no PIN is asked.
-* Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted unless you set a password (Settings, Sync between PCs, "Protect with a password"): without one whoever can open the shared folder can read your games (hidden ones too), play time,
+* Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted unless you set a password (Settings, Data and backup, Sync between PCs, "Protect with a password"): without one whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. With one the cloud provider still sees how many files there are, how large they are
   and when they change ([SYNC.md](SYNC.md#the-password-of-the-folder)). The password itself is kept nowhere; the key made from it is in the secret store of your system. The full list of what is shared: [SYNC.md](SYNC.md).
 * "Continue on another PC" (off by default) puts copies of the saves of those games into your shared folder, with the name of this computer and how long you played since the last copy. Without a password on that folder they are not encrypted: whoever can open it

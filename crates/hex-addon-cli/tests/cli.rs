@@ -142,6 +142,44 @@ fn mistakes_are_said_plainly() {
 }
 
 #[test]
+fn pack_tests_first() {
+    let t = dir("first");
+    let d = t.0.as_path();
+    assert_eq!(run(d, &["new", "hello"], None).0, 0);
+    // without Node.js it says so and packs
+    let o = Command::new(env!("CARGO_BIN_EXE_hex-addon"))
+        .args(["pack", "hello", "--unsigned", "--out", "bare"])
+        .current_dir(d)
+        .env("HOME", d)
+        .env("USERPROFILE", d)
+        .env("PATH", d)
+        .output()
+        .unwrap();
+    assert!(o.status.success() && String::from_utf8_lossy(&o.stdout).contains("Not tested"), "{o:?}");
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("skipped: no Node.js here");
+        return;
+    }
+    let (code, text) = run(d, &["pack", "hello", "--unsigned"], None);
+    assert!(code == 0 && text.contains("answered home.section"), "{text}");
+    std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => nope);").unwrap();
+    let (code, text) = run(d, &["pack", "hello", "--unsigned", "--out", "bad"], None);
+    assert!(code == 1 && text.contains("nope is not defined") && text.contains("--no-test"), "{text}");
+    assert!(!d.join("bad").exists(), "nothing was written");
+    let (code, text) = run(d, &["pack", "hello", "--unsigned", "--no-test", "--out", "bad"], None);
+    assert!(code == 0 && !text.contains("Testing"), "{text}");
+    // beside a key in the variable the code of the add-on does not run
+    run(d, &["key", "new", "--key", "author.key"], None);
+    let key = std::fs::read_to_string(d.join("author.key")).unwrap();
+    let (code, text) = run(d, &["pack", "hello", "--out", "ci"], Some(&key));
+    assert!(code == 0 && text.contains("Not tested") && !text.contains("nope"), "{text}");
+    // and when the author runs it with the variable set, the code does not find it there
+    std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => { const p = hex.log.constructor.constructor('return typeof process === \"undefined\" ? 0 : process.env.HEX_ADDON_KEY')(); if (p) throw new Error('sees the key'); return []; });").unwrap();
+    let text = run(d, &["test", "hello"], Some(&key)).1;
+    assert!(!text.contains("sees the key"), "{text}");
+}
+
+#[test]
 fn the_add_on_runs_in_the_sandbox() {
     if Command::new("node").arg("--version").output().is_err() {
         eprintln!("skipped: no Node.js here");
