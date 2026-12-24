@@ -37,7 +37,7 @@ is on; and when you open the game's page.
 | Time to beat (off by default): game page, and the library in the background | `howlongtobeat.com` | title; in the background never hidden games or games you added yourself |
 | AI pictures, when you download the component (about 45 MB) | `github.com` | nothing about you |
 | Windows: WebView2 is missing or does not start | `go.microsoft.com`, `msedge.sf.dl.delivery.mp.microsoft.com` | nothing about you |
-| New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
+| New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Connections and add-ons > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
 | "Report a bug", when you press Send | `hexlauncher.hexarch.me` (the developer) | your text and the diagnostics report, see below |
 
 ## With a sign-in
@@ -72,16 +72,16 @@ and the name of the trophy. "Open on the phone" shows the link on the paired pho
 
 ## The diagnostics report
 
-"Report a bug" and "Save diagnostics" use the same report: version, system, number of games per launcher, settings, state of the sign-ins (not
+"Report a bug" has two choices, "Describe and send" and "Save the report to a file, send nothing"; both use the same report: version, system, number of games per launcher, settings, state of the sign-ins (not
 names or keys), and the last 300 lines of the log. Of the settings only switches, numbers and fixed choices are written; of a collection, a
 pinned game or a wallpaper only that there is one. In the log, game titles and ids, folders and files, names of people, accounts and computers,
 e-mail and network addresses, links and keys are replaced (`crates/hex-app/src/scrub.rs`).
 
 "Report a bug" shows the whole text before it is sent, together with your own words, which go as you typed them; exactly that is sent, or your
-words alone if you choose so. "Save diagnostics" writes a file; it is not sent anywhere. The replacing knows your library and the usual forms of
+words alone if you choose so. "Save the report to a file, send nothing" writes a file; it is not sent anywhere. The replacing knows your library and the usual forms of
 such data; look through the text all the same.
 
-"Copy the game detection report" (Settings, Launchers) is another text, for the clipboard only: it holds the **titles, ids and folders** of your
+"Copy the game detection report" (Settings, Launchers and library) is another text, for the clipboard only: it holds the **titles, ids and folders** of your
 installed games, because that is what a fault in finding them is about. Account names are not in it. The log on your disk
 (`logs/startup.log`) holds folders and ids too; Hex never sends that file itself.
 
@@ -120,7 +120,7 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
 | Restore a game's saves | the save files; the current ones are backed up first |
-| Show Hex, or single games, on other screens (Settings, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
+| Show Hex, or single games, on other screens (Settings, Connections and add-ons, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
 
 Before a launcher's record is changed, Hex keeps a copy, writes the new file in one step and reads it back; a failure or a crash is rolled back. A file Hex does not
 recognise is left alone and the store's own window is offered. Purchases, sign-ins and licence agreements stay with you. Hex never opens or changes a game's process.

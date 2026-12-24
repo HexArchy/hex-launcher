@@ -22,7 +22,7 @@ export const en = {
   'pr.h.window': 'Answer in that window. Hex comes back by itself.', 'pr.h.agreement': 'Read it and decide in that window. Hex comes back by itself.',
   'pr.h.signIn': 'Sign in in that window. Only {app} sees your password and code.', 'pr.h.admin': 'Only you decide. If you cannot see the permission window, it is blinking among the open programs.',
   'pr.h.silent': 'Open {app} and see whether it wants you to choose something.',
-  'pr.pad': 'That window needs a mouse or keyboard: a gamepad does not work in it.',
+  'pr.pad': 'That window needs a mouse or keyboard: a controller does not work in it.',
   'pr.show': 'Show the window', 'pr.open': 'Open {app}', 'pr.stop': 'Stop waiting', 'pr.play': 'Needs your answer',
   'pr.refused': 'Could not bring the {app} window forward. Switch to it yourself', 'pr.died': '{app} closed before it got an answer', 'pr.top': 'Downloads: a store needs your answer',
   'dl.wait.yourAnswer': 'Needs your answer in {app}',

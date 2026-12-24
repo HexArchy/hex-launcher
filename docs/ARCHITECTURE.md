@@ -234,7 +234,7 @@ Events (Tauri `listen`):
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
-| `phone-changed` | `{active, paired}`: the state of Settings > Phone; `paired` = the name of a phone just let in |
+| `phone-changed` | `{active, paired}`: the state of Settings > Connections and add-ons > Phone; `paired` = the name of a phone just let in |
 | `phone-step` / `phone-text` / `phone-play` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id: what an allowed phone asked for (main window only) |
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
@@ -589,7 +589,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 - All strings go through `js/i18n.js` (ru, en; `settings.language` = auto/ru/en, change reloads the page).
 - The background art pass starts only when `downloadArt && setupDone`.
 - First run (`!setupDone`) shows three steps of the setup wizard (`views/wizard.js`): welcome, launchers, preparing. The others wait behind one row of the menu ("Finish setup",
-  `parts/places.js`, `setupOffer`). Settings > Setup runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
+  `parts/places.js`, `setupOffer`). "Run the setup again" (Settings > Data and backup) runs all of them; every step can be skipped and changed later: welcome + language (default `Environment.systemLanguage`),
   launchers (`detect_launchers`, toggles write `disabledSources`), accounts, friends, Playnite import (only when `detect_playnite.found`), picture quality (Steam art, opt-in Real-ESRGAN,
   Vulkan warning from `Environment.vulkan`), window (fullscreen, autostart), preparing (`start_preparation`, progress from `prepare-progress`; can be left running).
   The choices are committed in one `set_settings` when the last step starts.
@@ -1166,7 +1166,7 @@ detection in `hex-sources/src/thirdparty/`, `Source::Thirdparty` (wire `thirdpar
 * **Commands:** `third_party_groups` (-> `LauncherGroup[]`: `id`, `name`, `launchers[{id,name,needsJava}]`, `current`, `chosen`), `third_party_open(group, launcher)`
   (Settings list: no session, nothing remembered), `third_party_play(group, launcher)` (remember + start with session tracking). Mock: `mock.js`,
   `&mock=thirdparty` inside the real app (`&tp=one` / `&tp=none` for one launcher / nothing found).
-* **UI.** Settings > Launchers: the row "Сторонние лаунчеры" (hidden when nothing is found) opens an accordion: families > launchers, each launchable;
+* **UI.** Settings > Launchers and library: the row "Сторонние лаунчеры" (hidden when nothing is found) opens an accordion: families > launchers, each launchable;
   rows are keyed `tp`, `tpg-<group>`, `tpl-<group>-<launcher>`; works with keyboard and gamepad like the rest of the list.
 
 ## Games of emulators
@@ -1189,5 +1189,5 @@ ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Ever
   (`emulated`, by id). In Storage games of 100 MB and more get rows (300 at most), the others one line. Hex deletes none: disc files can be shared by several lists.
 * **Pictures:** the emulator's own covers first, then RetroArch's of the same game under another name (`retroarch::covers`); a later release on Steam counts as the same game (`pick_console`); the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
 * **Left out on purpose:** launch arguments, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
-* **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers, hidden when there is no emulator; the row `system`
+* **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers and library, hidden when there is no emulator; the row `system`
   in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&emuaway`, `&fsemu`, `&lfp=<console>`.

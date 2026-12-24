@@ -23,10 +23,8 @@
 
 /* the user's note: a quiet line, cut to one row */
 .pnl { max-width: 100%; }
-.pnl .pnl-k, .pnl .pnl-l { flex: none; font-weight: 400; color: rgba(255, 255, 255, max(.78, var(--dim))); }
+.pnl .pnl-k { flex: none; font-weight: 400; color: rgba(255, 255, 255, max(.78, var(--dim))); }
 .ptro.pnl b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
-.ptro.pnl b.new { color: rgba(255, 255, 255, max(.78, var(--dim))); }
-.pnl .pnl-l::before { content: '·'; margin-right: calc(18 * var(--u)); }
 
 /* "..." and quit buttons must stay visible on bright art */
 .more { background: rgba(14, 17, 23, .62); box-shadow: inset 0 0 0 calc(2 * var(--u)) rgba(255, 255, 255, .34), 0 calc(6 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, .35);

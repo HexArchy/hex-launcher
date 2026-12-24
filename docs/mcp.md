@@ -44,7 +44,7 @@ Typical run: `build_selftest` (repeat until `done`), `launch` with a route, `scr
 
 ### Using it
 
-Settings > "ИИ-ассистенты (MCP)" / "AI assistants (MCP)": switch it on, "Скопировать настройку" copies a snippet for Claude Desktop (`claude_desktop_config.json`), Claude Code (`claude mcp add ...`) or any other stdio client. The snippet holds only the path to the exe and `--mcp`; **no key is typed or pasted**. Hex has to be running with the switch on; otherwise the assistant gets a clear message and nothing starts.
+Settings > "Подключения и дополнения" / "Connections and add-ons" > "ИИ-ассистенты (MCP)" / "AI assistants (MCP)": switch it on, "Скопировать настройку" copies a snippet for Claude Desktop (`claude_desktop_config.json`), Claude Code (`claude mcp add ...`) or any other stdio client. The snippet holds only the path to the exe and `--mcp`; **no key is typed or pasted**. Hex has to be running with the switch on; otherwise the assistant gets a clear message and nothing starts.
 
 Tools (read-mostly; all annotated with `readOnlyHint` / `destructiveHint: false` / `idempotentHint` / `openWorldHint`):
 
