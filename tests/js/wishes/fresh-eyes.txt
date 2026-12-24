@@ -1,0 +1,92 @@
+# The ninety wishes of a tester who had not seen Hex, written before the first menu (24 December 2026). "?" : Hex has nothing of the kind, so
+# no row can be right. Before the rules of js/searchfind.js: 43 in the first place, 53 in the first five.
+размер шрифта -> screen/size
+крупные буквы -> screen/size
+буквы мелкие не вижу -> screen/size
+удалить игру -> place/storage | */uninstall
+освободить место -> place/storage
+мало места на диске -> place/storage
+где мои сохранения -> */saves | backups/saves
+облачные сейвы -> devices/nav-sync | */saves | backups/saves
+родительский контроль -> root/nav-profiles | profiles/addchild
+ограничить время ребенку -> root/nav-profiles | profiles/addchild
+пароль на вход -> root/nav-profiles
+трофеи -> place/trophies
+ачивки -> place/trophies
+платина -> place/trophies
+друзья онлайн -> place/friends | net/master
+пригласить друга -> place/friends | net/master | net/social
+голосовой чат -> ?
+геймпад не работает -> root/nav-gamepad | gamepad/try | gamepad/pair
+джойстик -> root/nav-gamepad | gamepad/pair
+дуалсенс -> root/nav-gamepad | gamepad/pair
+вибрация -> gamepad/vib
+поменять крестик и нолик -> gamepad/confirm
+скачать игру -> place/downloads | place/owned | place/catalog
+загрузки -> place/downloads
+ограничить скорость скачивания -> ?
+качать ночью -> ?
+выключить компьютер -> place/shutdown
+спящий режим -> place/sleep
+таймер сна -> place/sleep
+скриншоты -> place/media
+записать видео -> ?
+галерея -> place/media
+играть на телевизоре -> devices/nav-stream | root/nav-devices | screen/fs | screen/edges
+играть на другом компе -> devices/nav-stream | root/nav-devices
+перенести на новый компьютер -> devices/nav-sync | devices/nav-signins | backups/bk-make | backups/folder
+русский язык -> region/lang
+язык -> region/lang
+звук тише -> place/volume | pictures/sounds
+отключить музыку в меню -> pictures/sounds | place/volume
+не беспокоить -> menu/nav-notifications | start/notices
+сменить фон -> pictures/wall
+темная тема -> pictures/theme
+добавить свою игру -> place/add
+эмулятор -> place/folder | place/add | root/nav-stores
+бесплатные игры -> place/free
+скидки -> place/deals
+список желаний -> place/wishlist
+стим -> root/nav-stores
+эпик геймс -> root/nav-stores
+игра не запускается -> system/bug | */verify | */opts
+проверить файлы -> */verify
+сколько часов наиграл -> place/stats
+моды -> */mods
+обновить игры -> place/downloads | start/notices | stores/lib-now
+запускать вместе с виндой -> start/auto
+cemejhf -> root/nav-profiles
+yfcnhjqrb -> root/* | system/*
+полноэкранный режим -> screen/fs
+чёрный экран hdr -> */screen
+убрать анимации -> screen/motion
+text size -> screen/size
+bigger font -> screen/size
+parental controls -> root/nav-profiles | profiles/addchild
+remote play -> devices/nav-stream | root/nav-devices
+big picture -> screen/fs | start/auto
+cloud saves -> devices/nav-sync | */saves | backups/saves
+delete game -> place/storage | */uninstall
+free up space -> place/storage
+trophys -> place/trophies
+acheivements -> place/trophies
+vibration -> gamepad/vib
+dualsense -> root/nav-gamepad | gamepad/pair
+rest mode -> place/sleep
+capture gallery -> place/media
+share play -> ?
+console storage -> place/storage
+invite freind -> place/friends | net/master | net/social
+download speed -> ?
+startup -> start/auto | start/start
+languge -> region/lang
+hidden games -> place/hidden
+family sharing -> root/nav-profiles
+controler -> root/nav-gamepad | gamepad/pair
+refund -> ?
+save backup -> */saves | backups/saves | backups/bk-make
+wallpaper -> pictures/wall
+mute -> place/volume
+new pc -> devices/nav-sync | devices/nav-signins | backups/bk-make | backups/folder
+turn off pc -> place/shutdown
+update -> system/update

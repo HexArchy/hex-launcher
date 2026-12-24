@@ -11,7 +11,8 @@ location.hash = '#home&screens&nonotes';
 const { api } = await import(ui + 'ipc.js');
 const { state } = await import(ui + 'state.js');
 const { setLang, i18nTables } = await import(ui + 'i18n.js');
-const { findSettings, learn, ROWS } = await import(ui + 'settingsindex.js');
+const { learn, ROWS } = await import(ui + 'settingsindex.js');
+const { findPlaces: findSettings } = await import(ui + 'searchfind.js');
 const { WORDS, nameIn } = await import(ui + 'searchwords.js');
 const { PLACES, ACTIONS } = await import(ui + 'searchplaces.js');
 

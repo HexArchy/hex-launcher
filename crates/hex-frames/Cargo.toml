@@ -1,0 +1,16 @@
+[package]
+name = "hex-frames"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "From the moments a game showed its frames to a few honest numbers: how fast, how many stutters, how much time they took"
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

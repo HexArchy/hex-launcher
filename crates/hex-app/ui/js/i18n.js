@@ -60,9 +60,9 @@ const ru = {
   'det.mute': 'Включить звук', 'det.unmute': 'Выключить звук', 'det.volume': 'Громкость', 'det.close': 'Закрыть', 'det.play': 'Воспроизвести', 'det.pause': 'Пауза', 'det.openInBrowser': 'Открыть в браузере', 'det.noPlay': 'Встроенный плеер не смог воспроизвести этот трейлер.',
   'det.hint': 'Вниз: подробности',
   // play
-  'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась',
+  'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.closing': 'Закрываю...', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась',
   'launch.why.launcher': 'Лаунчер этой игры не установлен', 'launch.why.file': 'Файл игры не найден: диск отключён или игру удалили', 'launch.why.denied': 'Windows не разрешила запуск',
-  'stage.back': 'В лаунчер', 'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
+  'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
   'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam',
   // info
   'info.time': 'Время в игре', 'info.timeHex': 'Сыграно через Hex', 'info.timeIn': 'Время в {s}', 'info.timePlaynite': 'Playnite и Hex', 'info.last': 'Последний запуск', 'info.size': 'Размер', 'info.mac': 'На Mac', 'mac.native': 'Нативно', 'mac.crossover': 'Через CrossOver', 'mac.maybe': 'С оговорками', 'mac.no': 'Не пойдёт', 'info.launcher': 'Лаунчер', 'info.hltb': 'Пройти', 'page.friendsIn': 'Сейчас играют: {names}',
@@ -116,7 +116,7 @@ const ru = {
   'set.h.col': 'Коллекция', 'set.h.empty': 'Пока пусто', 'set.h.moving': 'Стрелки двигают, Enter или B — готово',
   'set.h.noRows': 'Здесь появятся ваши коллекции и ряды дополнений. Коллекцию можно создать в меню игры «Статус и коллекции».', 'set.h.reset': 'Вернуть порядок и набор по умолчанию', 'set.h.move': 'Переместить',
   // search
-  'search.placeholder': 'Игры, настройки, действия', 'search.hint': 'Начните вводить название. На геймпаде A открывает экранную клавиатуру.', 'search.recent': 'Недавние игры', 'search.none': 'Ничего не найдено', 'search.noneHint': 'Проверьте написание или поищите в каталоге магазина', 'search.noneChild': 'Проверьте написание', 'search.noneOffline': 'Нет сети, поэтому в магазине не искали', 'search.openCatalog': 'Открыть каталог магазина',
+  'search.placeholder': 'Игры, настройки, действия', 'search.hint': 'Начните вводить название. На геймпаде A открывает экранную клавиатуру.', 'search.recent': 'Недавние игры', 'search.none': 'Ничего не найдено', 'search.noneChild': 'Проверьте написание', 'search.noneOffline': 'Нет сети, поэтому в магазине не искали',
   // settings
   'set.title': 'Настройки', 'set.loadFail': 'Не удалось загрузить данные этой страницы.', 'set.partFail': 'Не удалось загрузить',
   'set.p.addonThemes': 'Темы дополнений', 'set.p.wallList': 'Список обоев', 'set.l.scanFail': 'Не удалось найти лаунчеры. Попробуйте ещё раз',
@@ -619,7 +619,7 @@ const ru = {
   // system menu (js/parts/couch.js)
   'couch.title': 'Система', 'hint.system': 'Система', 'hint.mute': 'Звук вкл/выкл', 'couch.volume': 'Громкость', 'couch.muted': 'Без звука', 'couch.output': 'Куда выводить звук',
   'couch.sleep': 'Спящий режим', 'couch.restart': 'Перезагрузить', 'couch.shutdown': 'Выключить', 'couch.exit': 'Выйти из Hex Launcher',
-  'couch.ask.sleep': 'Перевести компьютер в спящий режим?', 'couch.ask.restart': 'Перезагрузить компьютер?', 'couch.ask.shutdown': 'Выключить компьютер?',
+  'couch.ask.sleep': 'Перевести компьютер в спящий режим?', 'couch.ask.restart': 'Перезагрузить компьютер?', 'couch.ask.shutdown': 'Выключить компьютер?', 'couch.ask.exit': 'Выйти из Hex Launcher?',
   'couch.game': 'Сейчас запущена игра: {g}.', 'couch.gameUnknown': 'Сейчас запущена игра.', 'couch.gameLost': 'Несохранённый прогресс пропадёт.', 'couch.gameSleep': 'Сетевая игра прервётся.',
   'couch.net.wifi': 'Wi‑Fi', 'couch.net.wired': 'Кабель', 'couch.net.other': 'Сеть есть', 'couch.net.local': 'Без интернета', 'couch.net.offline': 'Нет сети',
   'couch.charging': 'заряжается', 'couch.level.empty': 'почти разряжен', 'couch.level.low': 'низкий заряд', 'couch.level.medium': 'средний заряд', 'couch.level.full': 'заряжен',
@@ -643,9 +643,9 @@ const en = {
   'det.positive': '{p}% positive', 'det.total': '{n} in total', 'det.hours': '{h} h played', 'det.up': 'Recommended', 'det.down': 'Not recommended',
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.volume': 'Volume', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.',
   'det.hint': 'Down: details',
-  'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start',
+  'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.closing': 'Closing...', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start',
   'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
-  'stage.back': 'Back to launcher', 'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
+  'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
   'stage.preGame': 'Press Play in the game\'s launcher', 'stage.preSteam': 'Confirm the launch in Steam\'s window',
   'info.time': 'Time played', 'info.timeHex': 'Played via Hex', 'info.timeIn': 'Time in {s}', 'info.timePlaynite': 'Playnite and Hex', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
   'info.notInstalled': 'Not installed', 'info.details': 'Details',
@@ -695,7 +695,7 @@ const en = {
   'home.moving': 'Move left and right, Enter or A when done', 'hint.rows': 'Rows', 'hint.games': 'To games', 'hint.done': 'Done',
   'set.h.col': 'Collection', 'set.h.empty': 'Nothing here yet', 'set.h.moving': 'Arrows move it, Enter or B when done',
   'set.h.noRows': 'Your collections and add-on rows will appear here. To make a collection, open a game\'s menu and choose "Status and collections".', 'set.h.reset': 'Restore the default rows and order', 'set.h.move': 'Move',
-  'search.placeholder': 'Games, settings, actions', 'search.hint': 'Start typing a title. On a controller, A opens the on-screen keyboard.', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneHint': 'Check the spelling or look in the store catalog', 'search.noneChild': 'Check the spelling', 'search.noneOffline': 'No network, so the store was not searched', 'search.openCatalog': 'Open the store catalog',
+  'search.placeholder': 'Games, settings, actions', 'search.hint': 'Start typing a title. On a controller, A opens the on-screen keyboard.', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneChild': 'Check the spelling', 'search.noneOffline': 'No network, so the store was not searched',
   'set.title': 'Settings', 'set.loadFail': 'Could not load the data of this page.', 'set.partFail': 'Could not load',
   'set.p.addonThemes': 'Add-on themes', 'set.p.wallList': 'List of wallpapers', 'set.l.scanFail': 'Could not look for launchers. Try again',
   'sync.lost': 'Could not read the state of the sync. The sync itself is not affected.', 'sg.lost': 'Could not read the state of the transfer. The transfer itself is not affected.',
@@ -1195,7 +1195,7 @@ const en = {
 
   'couch.title': 'System', 'hint.system': 'System', 'hint.mute': 'Mute', 'couch.volume': 'Volume', 'couch.muted': 'Muted', 'couch.output': 'Sound output',
   'couch.sleep': 'Sleep', 'couch.restart': 'Restart', 'couch.shutdown': 'Shut down', 'couch.exit': 'Exit Hex Launcher',
-  'couch.ask.sleep': 'Put the computer to sleep?', 'couch.ask.restart': 'Restart the computer?', 'couch.ask.shutdown': 'Shut down the computer?',
+  'couch.ask.sleep': 'Put the computer to sleep?', 'couch.ask.restart': 'Restart the computer?', 'couch.ask.shutdown': 'Shut down the computer?', 'couch.ask.exit': 'Exit Hex Launcher?',
   'couch.game': 'A game is running: {g}.', 'couch.gameUnknown': 'A game is running.', 'couch.gameLost': 'Unsaved progress will be lost.', 'couch.gameSleep': 'An online match will be cut off.',
   'couch.net.wifi': 'Wi‑Fi', 'couch.net.wired': 'Cable', 'couch.net.other': 'Connected', 'couch.net.local': 'No internet', 'couch.net.offline': 'No network',
   'couch.charging': 'charging', 'couch.level.empty': 'almost empty', 'couch.level.low': 'low', 'couch.level.medium': 'medium', 'couch.level.full': 'full',

@@ -283,6 +283,30 @@ impl Controller {
         done
     }
 
+    /// One run of this game, seen running, holds the settings.
+    pub fn holds(&self, game: &str) -> bool {
+        self.live.get(game) == Some(&1) && self.ran.contains(game)
+    }
+
+    /// [`gone`](Self::gone), only for a game that [`holds`](Self::holds): a mark for any other would swallow the end of its next run.
+    pub fn gone_early(&mut self, game: &str) -> Vec<&'static str> {
+        if self.holds(game) {
+            self.gone(game)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// A game that was found [`gone`](Self::gone) only started itself again: it gets its settings back, and its end is still to come.
+    pub fn came_back(&mut self, game: &str, pref: &Pref) -> Vec<&'static str> {
+        if !self.early.remove(game) {
+            return Vec::new();
+        }
+        let done = self.begin(game, pref);
+        self.runs(game);
+        done
+    }
+
     /// Something waits to be put back and nobody holds it any more.
     pub fn owes(&self) -> bool {
         self.record().is_some_and(|r| !self.held(&r))
