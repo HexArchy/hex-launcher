@@ -272,6 +272,15 @@ pub struct RegionPrice {
     pub price: Price,
 }
 
+/// How much of a store page is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageAsk {
+    /// Everything in one answer, the other regions too: for a page that does not ask for them by itself.
+    Whole,
+    /// Without the other regions: five calls to Steam fewer, see `ShopService::regions`.
+    Short,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorePage {

@@ -4,8 +4,8 @@
 use crate::state::AppState;
 use hex_core::{LaunchCmd, Source};
 use hex_shop::{
-    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, DropReport, ImportResult, Owned, OwnedRef, Related, SaleEvent, ShopSettings, StoreFront, StoreHome,
-    StoreItem, StorePage, WishItem,
+    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, DropReport, ImportResult, Owned, OwnedRef, PageAsk, Related, SaleEvent, ShopSettings, StoreFront,
+    StoreHome, StoreItem, StorePage, WishItem,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -139,18 +139,25 @@ pub async fn shop_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreIte
     blocking(move || shop(&app).search(&term, &owned_snapshot(&app))).await
 }
 
+/// A page that says `cached` at all asks for the other regions by itself (`shop_page_regions`); one that does not gets them in the answer.
+fn page_ask(cached: Option<bool>) -> PageAsk {
+    match cached {
+        None => PageAsk::Whole,
+        Some(_) => PageAsk::Short,
+    }
+}
+
 #[tauri::command]
 pub async fn shop_page(app: AppHandle, key: String, title: Option<String>, lang: Option<String>, cached: Option<bool>) -> CmdResult<StorePage> {
-    // `cached`: what is on disk is enough, for the first frame. Until the shop can tell the two apart, both get the full answer.
-    let _ = cached;
+    let ask = page_ask(cached);
     let lang = lang.unwrap_or_else(|| "ru".into());
-    blocking(move || shop(&app).game_page_lang(&key, title.as_deref(), &lang, &owned_snapshot(&app))).await?
+    blocking(move || shop(&app).game_page_as(ask, &key, title.as_deref(), &lang, &owned_snapshot(&app))).await?
 }
 
 /// What the game costs in other regions, for the folded row of its store page.
 #[tauri::command]
 pub async fn shop_page_regions(app: AppHandle, key: String) -> CmdResult<Vec<hex_shop::RegionPrice>> {
-    blocking(move || shop(&app).game_page(&key, None, &owned_snapshot(&app)).map(|p| p.regions)).await?
+    blocking(move || shop(&app).regions(&key)).await?
 }
 
 /// One page of the catalogue (filters, sort, paging by `start`). The filters are validated: bad values are an `Err`.

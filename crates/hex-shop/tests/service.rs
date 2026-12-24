@@ -74,6 +74,29 @@ fn page_best_price_is_buyable_only_and_typed() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+/// Calls to Steam for other regions than the user's.
+fn other_regions(http: &FakeHttp) -> usize {
+    http.calls.lock().unwrap().iter().filter(|u| u.contains("price_overview") && !u.contains("cc=ru")).count()
+}
+
+#[test]
+fn other_regions_are_a_question_of_their_own() {
+    let http = net();
+    let (s, d) = svc("regions", http.clone());
+    let p = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(p.regions.is_empty() && p.steam.is_some() && p.title == "ELDEN RING");
+    assert_eq!(other_regions(&http), 0);
+    let r = s.regions("steam:1245620").unwrap();
+    assert_eq!(r.iter().map(|r| r.region.as_str()).collect::<Vec<_>>(), ["KZ"], "the others answered in a currency that is not theirs");
+    assert_eq!(other_regions(&http), 5);
+    // a page that does not know the question still finds them in its answer, from the disk by now
+    assert_eq!(s.game_page("steam:1245620", None, &nothing()).unwrap().regions, r);
+    assert_eq!(other_regions(&http), 5);
+    assert!(s.regions("gog:x").unwrap().is_empty());
+    assert!(s.regions("steam:abc").is_err() && s.regions("../x").is_err());
+    let _ = std::fs::remove_dir_all(d);
+}
+
 #[test]
 fn owned_games_are_not_offered_for_purchase() {
     let (s, d) = svc("owned", net());
