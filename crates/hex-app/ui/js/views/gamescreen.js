@@ -5,6 +5,7 @@ import { api } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
+import { emptyPage } from '../parts/empty.js';
 import { openMenu, closeMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { choices, sentence, suggestion, takeFrom, targetOf, screenName, soundName, planName, modeText, sameMode, shortModes } from '../gamescreen.js';
@@ -19,7 +20,7 @@ export function mountGameScreen(root) {
   const sub = h('p', { class: 'st-sub' });
   const list = h('div', { class: 'st-list', role: 'group' });
   root.append(back, h('h1', { class: 'st-title' }, t('gs.title')), sub, list);
-  const rl = createRows(list);
+  const rl = createRows(list), empty = emptyPage(root, list);
 
   let info = null, failed = false, seq = 0, busy = false;
   const shown = () => state.overlay === 'gamescreen';
@@ -116,13 +117,14 @@ export function mountGameScreen(root) {
     if (tip.kind === 'hdr') save({ hdr: true }); else chooseMode(tip.mode);
   }
 
+  /** What the page says when there is nothing to list. */
+  function nothing() {
+    if (!info) return failed ? { title: t('gs.loadFail'), acts: [{ label: t('cat.retry'), run: () => { failed = false; render(); load(); } }] } : { title: t('store.loading'), wait: true };
+    return sentence(info) || Object.values(choices(info)).some(Boolean) ? null : { title: t('gs.none'), hint: t('gs.noneHint'), acts: [{ label: t('md.rescan'), run: () => load().then(() => { if (shown() && !failed) toast(t('toast.upToDate')); }) }] };
+  }
+
   function rows() {
-    if (!info) {
-      if (!failed) return [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
-      return [{ key: 'fail', kind: 'info', label: t('gs.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => { failed = false; render(); load(); } }];
-    }
     const p = info.pref || {}, has = choices(info), s = targetOf(info, p), said = sentence(info), tip = suggestion(info);
-    if (!said && !Object.values(has).some(Boolean)) return [{ key: 'none', kind: 'info', label: t('gs.none') }];
     const out = [{ key: 'now', kind: 'info', label: said ? t('gs.will', { s: said }) : t('gs.about') }];
     const away = [p.screen && !s && screenName(info, p.screen), p.sound && !info.outputs.some((o) => o.id === p.sound.id) && soundName(info, p.sound)].filter(Boolean);
     if (info.streaming) out.push({ key: 'stream', kind: 'info', quiet: true, label: t('gs.streaming') });
@@ -159,6 +161,9 @@ export function mountGameScreen(root) {
     if (!g) return;
     const cur = rl.current();
     sub.textContent = g.title;
+    const none = nothing();
+    empty.show(none);
+    if (none) return;
     rl.render(rows(), { scope: g.id, animate });
     if (cur && rl.fi) rl.focusKey(cur.key);
   }
@@ -176,7 +181,7 @@ export function mountGameScreen(root) {
 
   return {
     command(cmd) {
-      if (rl.command(cmd)) return true;
+      if (empty.command(cmd) || rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },

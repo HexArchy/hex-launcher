@@ -7,6 +7,7 @@ import { state, set, settingsFrom, subscribe, takeOverlayAt } from '../state.js'
 import { t, midSentence, locale } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
+import { emptyState } from '../parts/empty.js';
 import { openMenu, openSub } from '../parts/menu.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { makeFriendPages } from '../parts/friendpages.js';
@@ -34,7 +35,7 @@ export function mountFriends(root) {
 
   let stack = [], who = null;   // the open pages of one friend: [{ kind, fi, top }], and the friend's key
   const pages = makeFriendPages({
-    row: pageRow, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
+    row: pageRow, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), empty, head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
     sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, same: sameMenu,
     social: () => !!(data && data.social), muted: () => (data && data.muted) || [],
   });
@@ -170,15 +171,12 @@ export function mountFriends(root) {
     return h('section', { class: 'fr-sec' }, hd, offOpen ? children() : null);   // the rows of a folded list are not built: Down must not walk into hidden rows
   }
 
-  /** One clear action for the empty / failed states. */
-  function action(label, run) {
-    const idx = rows.length;
-    const el = h('button', { class: 'cbtn ringable fr-act', type: 'button', onclick: run }, label);
-    el.addEventListener('pointerenter', () => { fi = idx; paint(); });
-    rows.push({ el, run });
-    return el;
+  /** Nothing to show, not read, still loading: said the way every other page says it. */
+  function empty(title, hint = '', label = '', run = null) {
+    const e = emptyState({ title, hint, acts: label ? [{ label, run }] : [], wait: !hint && !label }), idx = rows.length;
+    for (const el of e.btns) { el.addEventListener('pointerenter', () => { fi = idx; paint(); }); rows.push({ el, run, key: 'act' }); }
+    return e.el;
   }
-  const message = (head, text, btn) => h('div', { class: 'fr-msg' }, h('p', { class: 'fr-mh' }, head), text ? h('p', { class: 'fr-mt' }, text) : null, btn || null);
 
   function platformLines(v) {
     const out = [];
@@ -211,11 +209,11 @@ export function mountFriends(root) {
     sub.textContent = v && v.updatedAt ? t('fr.updated', { when: midSentence(fmtLastPlayed(v.updatedAt)) }) : '';
     lines.replaceChildren(...(v && v.enabled ? platformLines(v).map((s) => h('p', { class: 'fr-line' }, s)) : []));
     const kids = [];
-    if (loading) kids.push(message(t('fr.loading'), ''));
-    else if (failed && !v) kids.push(message(t('fr.failed'), t('fr.failedHint'), action(t('fr.retry'), () => { untouched = true; load(true); })));
-    else if (!v || !v.enabled) kids.push(h('div', { class: 'fr-off' }, message(t('fr.off'), t('wz.f.local')), pageRow(t('wz.f.master'), t('wz.f.masterHint'), turnOn, { check: false })));
-    else if (!connectedAny()) kids.push(message(t('fr.noAcc'), t('fr.noAccHint'), action(t('fr.open.settings'), openSettings)));
-    else if (!v.people.length) kids.push(message(t('fr.none'), t('fr.noneHint'), action(t('fr.refresh'), () => load(true))));
+    if (loading) kids.push(empty(t('fr.loading')));
+    else if (failed && !v) kids.push(empty(t('fr.failed'), t('fr.failedHint'), t('cat.retry'), () => { untouched = true; load(true); }));
+    else if (!v || !v.enabled) kids.push(h('div', { class: 'fr-off' }, empty(t('fr.off'), t('wz.f.local')), pageRow(t('wz.f.master'), t('wz.f.masterHint'), turnOn, { check: false })));
+    else if (!connectedAny()) kids.push(empty(t('fr.noAcc'), t('fr.noAccHint'), t('fr.open.settings'), openSettings));
+    else if (!v.people.length) kids.push(empty(t('fr.none'), t('fr.noneHint'), t('fr.refresh'), () => load(true)));
     else {
       const ing = v.people.filter((p) => p.game);
       const up = v.people.filter((p) => !p.game && (p.state === 'online' || p.state === 'away'));

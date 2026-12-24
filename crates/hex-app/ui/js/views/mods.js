@@ -6,6 +6,7 @@ import { state, set, subscribe, gameById } from '../state.js';
 import { t, numbered, locale } from '../i18n.js';
 import { fmtSize } from '../util.js';
 import { createRows } from '../parts/rows.js';
+import { emptyPage } from '../parts/empty.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 
@@ -32,7 +33,7 @@ export function mountMods(root) {
   const sub = h('p', { class: 'st-sub' });
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, title, sub, list);
-  const rl = createRows(list);
+  const rl = createRows(list), empty = emptyPage(root, list);
 
   let info = null, failed = false, seq = 0, saving = false;
   let page = null;    // id of the open group
@@ -98,12 +99,14 @@ export function mountMods(root) {
     return count(g.total) + (g.on < g.total ? ', ' + t('mods.onOf', { n: g.on }) : '');
   }
 
+  /** What the page says when there is nothing to list. */
+  function nothing() {
+    if (!info) return failed ? { title: t('mods.loadFail'), acts: [{ label: t('cat.retry'), run: () => { failed = false; render(); load(); } }] } : { title: t('mods.searching'), wait: true };
+    if (info.waiting) return { title: t('mods.paused') };
+    return gameRows().length ? null : { title: t('mods.nothing'), hint: t('mods.nothingHint'), acts: [{ label: t('md.rescan'), run: () => load().then(() => { if (shown() && !failed) toast(t('toast.upToDate')); }) }] };
+  }
+
   function gameRows() {
-    if (!info) {
-      if (!failed) return [{ key: 'wait', kind: 'info', quiet: true, label: t('mods.searching') }];
-      return [{ key: 'fail', kind: 'info', label: t('mods.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => { failed = false; render(); load(); } }];
-    }
-    if (info.waiting) return [{ key: 'pause', kind: 'info', label: t('mods.paused') }];
     const rows = [], w = info.warning, play = playRow();
     if (w) {
       rows.push({ key: 'warn', kind: 'info', label: w.kind === 'anticheat' ? t('mods.w.anticheat', { a: w.anticheat, l: w.loader }) : t('mods.w.older', { l: w.loader, g: day(w.gameAt), o: day(w.loaderAt) }) });
@@ -116,7 +119,6 @@ export function mountMods(root) {
     for (const g of info.groups) {
       rows.push({ key: 'g-' + g.id, kind: 'nav', label: groupName(g), desc: [g.detail, amount(g)].filter(Boolean).join(' · '), value: g.bytes ? fmtSize(g.bytes) : '', run: () => openGroup(g.id) });
     }
-    if (!rows.length) rows.push({ key: 'none', kind: 'info', label: t('mods.nothing') });
     return rows;
   }
 
@@ -145,6 +147,9 @@ export function mountMods(root) {
     const group = page && info && info.groups.find((x) => x.id === page);
     title.textContent = group ? groupName(group) : t('mods.title');
     sub.textContent = group && group.detail ? g.title + ' · ' + group.detail : g.title;
+    const none = group ? null : nothing();
+    empty.show(none);
+    if (none) return;
     rl.render(group ? groupRows(group) : gameRows(), { scope: g.id + '/' + (page || ''), animate });
     if (cur) rl.focusKey(cur.key);
   }
@@ -163,7 +168,7 @@ export function mountMods(root) {
 
   return {
     command(cmd) {
-      if (rl.command(cmd)) return true;
+      if (empty.command(cmd) || rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },

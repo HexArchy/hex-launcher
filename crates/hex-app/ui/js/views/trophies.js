@@ -7,6 +7,7 @@ import { toast } from '../parts/toast.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, tierName, tlang, cup, lineText, trophyIcon, rarityText } from '../trophies.js';
 import { reveal } from '../nav.js';
+import { emptyState } from '../parts/empty.js';
 import { openGameTrophies } from './gametro.js';
 
 let from = 'settings';   // where the screen was opened from: 'settings' | null (Home)
@@ -50,6 +51,12 @@ export function mountTrophies(root) {
   };
   const action = (label, run, cls = '') => reg(h('button', { class: 'cbtn ringable stt-retry ' + cls, type: 'button', onclick: run }, label), run);
 
+  function nothing(title, hint, label, run) {
+    const e = emptyState({ title, hint, acts: [{ label, run }] });
+    reg(e.btns[0], run);
+    return e.el;
+  }
+
   const tile = (tier, n) => h('div', { class: 'stt-tile tro-tile' }, h('span', { class: 'tro-th' }, cup(tier, 'big'), h('b', { class: 'stt-big' }, String(n))), h('span', { class: 'stt-l' }, tierName(tier)));
   const plain = (big, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, String(big)));
 
@@ -85,17 +92,14 @@ export function mountTrophies(root) {
     title.textContent = t('tro.title');
     const keep = scroller.scrollTop;
     items = []; tools.replaceChildren(); body.replaceChildren();
-    if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('store.loading')));
-    else if (failed || !data) { body.append(h('p', { class: 'stt-none big' }, t('tro.loadFail'))); body.append(action(t('cat.retry'), () => load('scan'))); }
-    else if (!data.available) {
-      body.append(h('p', { class: 'stt-none big' }, t('tro.noAccount')), h('p', { class: 'stt-none flush' }, t('tro.noAccountHint')));
-      body.append(action(t('tro.openAccounts'), () => settingsFrom('accounts')));
-    } else {
+    if (loading && !data) body.append(emptyState({ title: t('store.loading'), wait: true }).el);
+    else if (failed || !data) body.append(nothing(t('tro.loadFail'), '', t('cat.retry'), () => load('scan')));
+    else if (!data.available) body.append(nothing(t('tro.noAccount'), t('tro.noAccountHint'), t('tro.openAccounts'), () => settingsFrom('accounts')));
+    else if (!data.games.length && !data.scanning) body.append(state.offline ? nothing(t('ap.offline'), '', t('cat.retry'), () => load('rescan')) : nothing(t('tro.none'), t('tro.noneHint'), t('tro.rescan'), () => load('rescan')));
+    else {
       tools.append(action(t('tro.rescan'), () => load('rescan'), 'tro-refresh'));
       if (data.scanning) tools.append(h('span', { class: 'tro-scan' }, t('tro.scan', { d: data.scanDone, n: data.scanTotal })));
-      if (!data.games.length && !data.scanning && state.offline) body.append(h('p', { class: 'stt-none big' }, t('ap.offline')));
-      else if (!data.games.length && !data.scanning) body.append(h('p', { class: 'stt-none big' }, t('tro.none')), h('p', { class: 'stt-none flush' }, t('tro.noneHint')));
-      else body.append(...(data.publicGone ? [h('p', { class: 'stt-none tro-gone' }, t('tro.gone'))] : []), content(data));
+      body.append(...(data.publicGone ? [h('p', { class: 'stt-none tro-gone' }, t('tro.gone'))] : []), content(data));
     }
     fi = Math.max(0, Math.min(fi, items.length - 1));
     paint(false);

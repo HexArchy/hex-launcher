@@ -7,6 +7,7 @@ import { t, plural, midSentence } from '../i18n.js';
 import { fmtSize, fmtLast, neverKnown, originName, sourceApp } from '../util.js';
 import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
+import { emptyPage, emptyState } from '../parts/empty.js';
 import { askUninstall } from '../parts/uninstallask.js';
 import { toast } from '../parts/toast.js';
 import { refresh, openFolder } from '../actions.js';
@@ -34,6 +35,7 @@ export function mountStorage(root) {
   const gameList = h('div', { class: 'dsk-games' });
   const body = h('div', { class: 'dsk-body' }, driveList, h('div', { class: 'dsk-right' }, head, gameList));
   root.append(back, title, tools, body);
+  const empty = emptyPage(root, body);
 
   let data = null, failed = false, ticket = 0, timer = 0;
   let again = null;                       // { id, only }: where the user was before a game's page
@@ -143,8 +145,8 @@ export function mountStorage(root) {
 
   function renderTools() {
     const m = data ? data.measure : { state: 'idle' };
-    tool.textContent = !data ? t('cat.retry') : busy() ? t('dsk.stop') : t('dsk.refresh');
-    tools.hidden = !data && !failed;
+    tool.textContent = busy() ? t('dsk.stop') : t('dsk.refresh');
+    tools.hidden = !data;
     note.textContent = state.refreshing ? t('store.retrying') : m.state === 'running' ? t('dsk.measuring', { d: Math.min(m.done + 1, m.total), n: m.total }) : m.state === 'paused' ? t('dsk.paused') : '';
   }
 
@@ -153,13 +155,11 @@ export function mountStorage(root) {
     renderTools();
     const keepId = shown[at.games] && shown[at.games].id, top = gameList.scrollTop;
     if (!data) {
-      driveList.replaceChildren();
-      head.textContent = '';
-      gameList.replaceChildren(h('p', { class: 'stt-none big' }, t(failed ? 'dsk.fail' : 'store.loading')));
-      els = { tool: failed ? [tool] : [], drives: [], games: [] }; shown = []; zone = 'tool';
-      paint(false);
+      empty.show(failed ? { title: t('dsk.fail'), acts: [{ label: t('cat.retry'), run: runTool }] } : { title: t('store.loading'), wait: true });
+      els = { tool: [], drives: [], games: [] }; shown = []; zone = 'tool';
       return;
     }
+    empty.show(null);
     if (only && !data.drives.some((d) => d.id === only)) only = null;
     const fresh = !els.drives.length && !els.games.length;
     shown = data.games.filter((g) => !only || g.drive === only);
@@ -172,7 +172,13 @@ export function mountStorage(root) {
     driveList.replaceChildren(...els.drives);
     const small = (data.small || []).filter((s) => !only || s.drive === only), n = small.reduce((a, s) => a + s.count, 0);
     const rest = n ? [h('p', { class: 'stt-none' }, t('emu.small', { n, w: plural('u.game', n), s: fmtSize(small.reduce((a, s) => a + s.bytes, 0)) }))] : [];
-    gameList.replaceChildren(...(els.games.length || n ? [...els.games, ...rest] : [h('p', { class: 'stt-none big' }, t(only ? 'dsk.noneHere' : 'dsk.none'))]));
+    if (els.games.length || n) gameList.replaceChildren(...els.games, ...rest);
+    else {
+      const e = emptyState(only ? { title: t('dsk.noneHere'), acts: [{ label: t('lib.showAll'), run: () => { only = null; render(); } }] } : { title: t('dsk.none'), hint: t('lib.emptyScanHint'), acts: [{ label: t('lib.rescan'), run: () => refresh() }] });
+      els.games = e.btns;
+      e.btns[0].addEventListener('pointerenter', () => focus('games', 0, false));
+      gameList.replaceChildren(e.el);
+    }
     gameList.scrollTop = top;
     const k = keepId ? shown.findIndex((g) => g.id === keepId) : -1;
     if (k >= 0) at.games = k;
@@ -226,6 +232,7 @@ export function mountStorage(root) {
 
   return {
     command(cmd) {
+      if (empty.command(cmd)) return true;
       switch (cmd) {
         case 'up':
           if (zone !== 'tool' && at[zone] === 0) focus('tool', 0); else move(-1);
@@ -239,7 +246,7 @@ export function mountStorage(root) {
         case 'pageRight': move(6); return true;
         case 'first': focus(zone, 0); return true;
         case 'last': focus(zone, els[zone].length - 1); return true;
-        case 'accept': case 'menu': { const e = els[zone][at[zone]]; if (e && (cmd === 'accept' || zone === 'games')) e.click(); return true; }
+        case 'accept': case 'menu': { const e = els[zone][at[zone]]; if (e && (cmd === 'accept' || zone === 'games' && shown.length)) e.click(); return true; }
         case 'back': case 'settings': leave(); return true;
         default: return true;
       }

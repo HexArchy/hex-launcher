@@ -4,6 +4,7 @@ import { flyToPage } from '../parts/fly.js';
 import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, isChild, cmpTitles, titlesLang } from '../state.js';
 import { hiddenWaiting, openHidden } from '../family.js';
 import { play, refresh } from '../actions.js';
+import { emptyState } from '../parts/empty.js';
 import { t } from '../i18n.js';
 import { beside } from '../sections.js';
 import { letterOf, jump, SIGNS, IDEOGRAPHS } from '../letters.js';
@@ -53,11 +54,11 @@ export function mountLibrary(root) {
   const picking = [selN, h('div', { class: 'ldrops' }, selAct, selAll, selDone)];
   const head = h('div', { class: 'lib-head', id: 'lib-head' }, normal, picking);
   const grid = h('div', { class: 'lib-grid', role: 'listbox', 'aria-label': t('lib.title') });
-  const empty = h('div', { class: 'lib-empty', hidden: true });
-  const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
+  const empty = h('div', { class: 'empty-page lib-empty', hidden: true });
+  const scroll = h('div', { class: 'lib-scroll' }, grid);
   const back = h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => (selecting() ? stopSelect() : set({ screen: 'home' })) }, ico('back'));
   const plate = h('div', { class: 'lib-letter', 'aria-hidden': 'true' });
-  root.append(back, head, scroll, plate);
+  root.append(back, head, scroll, empty, plate);
 
   const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId, decorate: drawMark });
   let list = [];
@@ -115,7 +116,7 @@ export function mountLibrary(root) {
 
   const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
   /** What an empty list says and what to do about it: one thing, or `more` beside it. */
-  function emptyState() {
+  function whyEmpty() {
     if (libraryFiltersActive()) return { text: t('lib.emptyFiltered'), hint: t('lib.emptyFilteredHint'), act: { label: t('lib.reset'), run: resetAll } };
     if (state.segment === 'hidden') return { text: t('lib.emptyHidden'), hint: t('lib.emptyHiddenHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'favorites') return { text: t('lib.emptyFav'), hint: t('lib.emptyFavHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
@@ -126,11 +127,12 @@ export function mountLibrary(root) {
 
   function drawEmpty() {
     if (list.length || state.loading) { empty.hidden = true; emptyBtns = []; empty.textContent = ''; return; }
-    const e = emptyState();
+    const e = whyEmpty();
     const acts = [e.act, e.more].filter(Boolean);
     if (acts.length !== emptyBtns.length) emptyAt = 0;
-    emptyBtns = acts.map((a, i) => h('button', { class: 'play sempty-btn ringable' + (i ? ' alt' : ''), type: 'button', tabindex: '-1', onclick: a.run }, a.label));
-    empty.replaceChildren(h('b', null, e.text), h('span', null, e.hint), h('div', { class: 'sempty-act' }, emptyBtns));
+    const say = emptyState({ title: e.text, hint: e.hint, acts });
+    emptyBtns = say.btns;
+    empty.replaceChildren(say.el);
     moveEmpty(0);
     empty.hidden = false;
   }

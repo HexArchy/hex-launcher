@@ -6,6 +6,7 @@ import { api, imgUrl } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
+import { emptyPage } from '../parts/empty.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { edit } from '../edits.js';
@@ -22,7 +23,7 @@ export function mountArtPick(root) {
   const sub = h('p', { class: 'st-sub' });
   const list = h('div', { class: 'st-list', role: 'group' });
   root.append(back, title, sub, list);
-  const rl = createRows(list);
+  const rl = createRows(list), empty = emptyPage(root, list);
 
   let choice = null, busy = false, failed = false, query = null, field = null, taking = null;
   const leave = () => { const p = prev; prev = null; set({ overlay: p }); };
@@ -66,12 +67,18 @@ export function mountArtPick(root) {
     if (v != null && v.trim()) load(v.trim(), false);
   }
 
+  /** What the page says when there is nothing to choose from. */
+  function nothing() {
+    const byName = { label: t('ap.other'), run: other }, again = { label: t('cat.retry'), run: () => load(query, false) };
+    if (busy && !choice) return { title: t('ap.searching'), wait: true };
+    if (failed || !choice) return { title: t('ap.loadFail'), acts: [again, byName] };
+    if (choice.candidates.length || choice.current && !field) return null;
+    return choice.offline ? { title: t('ap.offline'), acts: [again] } : { title: t('ap.none', { q: choice.query }), acts: [byName] };
+  }
+
   function rowsOf() {
     const rows = [];
-    if (busy && !choice) { rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('ap.searching') }, { key: 'other', kind: 'action', chev: true, label: t('ap.other'), run: other }); return rows; }   // never an inert screen: another name can be typed while the first search runs
-    if (failed || !choice) { rows.push({ key: 'fail', kind: 'info', quiet: true, label: t('ap.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => load(query, false) }); return rows; }
-    if (choice.offline) rows.push({ key: 'off', kind: 'info', label: t('ap.offline') });
-    else if (!choice.candidates.length) rows.push({ key: 'none', kind: 'info', label: t('ap.none', { q: choice.query }) });
+    if (!choice.candidates.length) rows.push({ key: 'none', kind: 'info', label: t('ap.none', { q: choice.query }) });
     else rows.push({ key: 'intro', kind: 'info', label: t(field ? 'ed.from' : 'ap.intro') });
     for (const c of choice.candidates) {
       if (field) { rows.push({ key: 'c-' + c.appid, kind: 'action', thumb: c.image ? imgUrl(c.image) : null, label: c.name, desc: 'Steam · ' + c.appid, value: taking === c.appid ? t('ed.working') : '', run: () => take(c.appid) }); continue; }
@@ -86,6 +93,9 @@ export function mountArtPick(root) {
     const g = game();
     title.textContent = field ? t('ed.fromTitle', { f: t('ed.' + field) }) : t('ap.title');
     sub.textContent = g ? g.title : '';
+    const none = nothing();
+    empty.show(none);
+    if (none) return;
     rl.render(rowsOf(), { scope: state.artPickId + ':' + (choice ? choice.candidates.length : 'x') + (busy ? 'b' : ''), animate });
   }
 
@@ -106,7 +116,7 @@ export function mountArtPick(root) {
 
   return {
     command(cmd) {
-      if (rl.command(cmd)) return true;
+      if (empty.command(cmd) || rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },

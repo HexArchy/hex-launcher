@@ -7,6 +7,7 @@ import { t } from '../i18n.js';
 import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
 import { lostRows } from '../parts/lost.js';
+import { emptyPage } from '../parts/empty.js';
 import { allDownloads, describe, downloadMenu, retryAction, isBusy, readDownloads, reloadStores, whenDone, downloading } from '../downloads.js';
 import { promptTitle, showLabel, showPrompt } from '../prompts.js';
 import { clearStoreDownloads } from '../addonstores.js';
@@ -16,7 +17,7 @@ export function mountDownloads(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, h('h1', { class: 'st-title' }, t('dl.title')), list);
-  const rl = createRows(list);
+  const rl = createRows(list), empty = emptyPage(root, list);
   const leave = () => set({ overlay: state.downloadsFrom, settingsPage: state.downloadsFrom ? 'downloads' : null });
 
   function row(d, sec) {
@@ -52,12 +53,21 @@ export function mountDownloads(root) {
     section('recent', t('dl.recent'), recent.filter((d) => !stuck.includes(d)));
     if (recent.length) out.push({ key: 'clear', kind: 'action', icon: 'close', label: t('dl.clear'), run: () => { clearStoreDownloads(); if (recent.some((d) => d.own)) cancelSetup(); api.downloadsClear().catch((e) => console.error(e)); } });
     if (state.dlRead !== 'wait') lost = state.dlRead === 'lost';
-    if (lost) out.unshift(...lostRows(t(out.length ? 'dl.old' : 'dl.lost'), retry, state.dlRead === 'wait'));
-    else if (!out.length) out.push(state.dlRead === 'wait' ? { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') } : { key: 'none', kind: 'info', label: t('dl.none') });
+    if (lost && out.length) out.unshift(...lostRows(t('dl.old'), retry, state.dlRead === 'wait'));
     return out;
   }
-  // with nothing to choose the focus is on Back, not nowhere
-  const render = (animate = false) => { rl.render(rows(), { scope: 'downloads', animate }); back.classList.toggle('is-focus', !rl.current()); };
+  /** What the page says instead of rows. */
+  function nothing() {
+    const reading = state.dlRead === 'wait';
+    if (lost) return { title: t('dl.lost'), hint: t('dl.lostHint'), acts: [{ label: t(reading ? 'store.loading' : 'cat.retry'), run: retry }] };
+    if (reading) return { title: t('store.loading'), wait: true };
+    return { title: t('dl.none'), hint: t('dl.noneHint'), acts: [{ label: t('stats.openGames'), run: () => set({ overlay: null, screen: 'library' }) }] };
+  }
+  function render(animate = false) {
+    const out = rows();
+    empty.show(out.length ? null : nothing());
+    rl.render(out, { scope: 'downloads', animate });
+  }
 
   subscribe((keys) => {
     if (keys.has('overlay')) {
@@ -70,7 +80,8 @@ export function mountDownloads(root) {
 
   return {
     command(cmd) {
-      if (cmd === 'back' || cmd === 'settings' || (cmd === 'accept' && !rl.current())) { leave(); return true; }
+      if (cmd === 'back' || cmd === 'settings' || (cmd === 'accept' && !rl.current() && !empty.btn)) { leave(); return true; }
+      if (empty.command(cmd)) return true;
       if (cmd === 'menu') { if (downloading()) whenDone(rl.el(rl.current()?.key) || root); return true; }
       rl.command(cmd);
       return true;

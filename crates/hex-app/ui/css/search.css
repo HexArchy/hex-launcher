@@ -27,7 +27,7 @@ html.osk-open .s-qrow { display: none; }
 /* the settings that match: at most three rows of the settings list */
 .s-sets { display: flex; flex-direction: column; width: calc(1560 * var(--u)); margin: 0 calc(190 * var(--u)); }
 .s-scroll .s-sets + .s-head { margin-top: calc(56 * var(--u)); }
-.s-scroll .lib-empty { padding-top: calc(120 * var(--u)); }
+.s-none .empty { padding-top: calc(120 * var(--u)); }
 
 /* on-screen keyboard open: the results end above the panel (they scroll there) and the titles under the tiles are not cut through */
 html.osk-open .s-scroll { bottom: calc(560 * var(--u)); }
