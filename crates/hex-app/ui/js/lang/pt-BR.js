@@ -2665,7 +2665,6 @@ export const texts = {
   'ran.stutters': 'Engasgos em {d}',
   'ran.stutter': 'engasgo|engasgos',
   'ran.time': 'Tempo com engasgos',
-  'ran.how': 'O que conta',
   'ran.howText': 'Engasgo: um quadro que demora muito mais que os vizinhos. Momentos mais lentos: o pior quadro em cada cem. Carregamentos e pausas não contam. Quadros que o próprio jogo cria no meio (DLSS, FSR) podem entrar no número.',
   'set.d.outside': 'Contar o tempo de jogos abertos sem o Hex',
   'set.d.outsideHint': 'Conta o tempo deles com o Hex em execução. Não registra outros programas',

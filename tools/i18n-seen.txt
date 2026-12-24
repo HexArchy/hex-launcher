@@ -2663,7 +2663,6 @@ ui:ran.fps 2d4afe
 ui:ran.stutters 487a84
 ui:ran.stutter 58bf68
 ui:ran.time 568e4c
-ui:ran.how c1fcce
 ui:ran.howText a802f3
 ui:set.d.outside 95f2ee
 ui:set.d.outsideHint f4ff62

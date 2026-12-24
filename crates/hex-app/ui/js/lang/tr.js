@@ -2657,7 +2657,6 @@ export const texts = {
   'ran.stutters': '{d} içindeki takılmalar',
   'ran.stutter': 'takılma|takılma',
   'ran.time': 'Takılmalarda geçen süre',
-  'ran.how': 'Neler sayılır',
   'ran.howText': 'Takılma: çevresindekilerden çok daha uzun süren kare. En yavaş anlar: yüz kareden en kötüsü. Yüklemeler ve duraklatmalar sayılmaz. Oyunun araya kendi eklediği kareler (DLSS, FSR) sayıya girebilir.',
   'set.d.outside': 'Hex dışında başlatılan oyunların süresini de say',
   'set.d.outsideHint': 'Hex açıkken veya tepsideyken onların süresini de sayar. Başka programları kaydetmez',

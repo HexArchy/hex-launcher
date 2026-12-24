@@ -2665,7 +2665,6 @@ export const texts = {
   'ran.stutters': 'Przycięcia przez {d}',
   'ran.stutter': 'przycięcie|przycięcia|przycięć|przycięcia',
   'ran.time': 'Czas przycięć',
-  'ran.how': 'Co się liczy',
   'ran.howText': 'Przycięcie: klatka, która trwa dużo dłużej niż sąsiednie. Najwolniejsze chwile: najgorsza klatka na sto. Wczytywanie i pauzy się nie liczą. Klatki dorysowane przez samą grę (DLSS, FSR) mogą wchodzić do wyniku.',
   'set.d.outside': 'Licz czas gier uruchomionych bez Hex',
   'set.d.outsideHint': 'Liczy ich czas, gdy Hex działa, także w zasobniku. Innych programów nie pamięta',

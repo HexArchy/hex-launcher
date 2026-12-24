@@ -2658,7 +2658,6 @@ export const texts = {
   'ran.stutters': '{d} 동안의 끊김',
   'ran.stutter': '회',
   'ran.time': '끊긴 시간',
-  'ran.how': '계산 방법',
   'ran.howText': '끊김: 앞뒤 프레임보다 훨씬 오래 걸리는 프레임. 가장 느린 순간: 100개 중 가장 나쁜 프레임. 로딩과 일시 정지는 포함하지 않습니다. 게임이 직접 중간에 생성한 프레임(DLSS, FSR)은 수치에 포함될 수 있습니다.',
   'set.d.outside': 'Hex 없이 시작한 게임의 시간도 기록',
   'set.d.outsideHint': 'Hex 실행 중이나 트레이에 있을 때의 시간도 계산. 다른 프로그램은 기록 안 함',

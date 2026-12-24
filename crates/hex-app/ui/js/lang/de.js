@@ -2665,7 +2665,6 @@ export const texts = {
   'ran.stutters': 'Ruckler in {d}',
   'ran.stutter': 'Ruckler|Ruckler',
   'ran.time': 'Zeit mit Rucklern',
-  'ran.how': 'Was zählt',
   'ran.howText': 'Ruckler: ein Bild, das viel länger dauert als die daneben. Langsamste Momente: das schlechteste von hundert Bildern. Laden und Pausen zählen nicht. Bilder, die das Spiel selbst dazwischen berechnet (DLSS, FSR), können in der Zahl enthalten sein.',
   'set.d.outside': 'Spielzeit auch ohne Hex zählen',
   'set.d.outsideHint': 'Zählt ihre Zeit mit, solange Hex läuft. Andere Programme merkt es sich nicht',

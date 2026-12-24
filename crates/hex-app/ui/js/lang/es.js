@@ -2665,7 +2665,6 @@ export const texts = {
   'ran.stutters': 'Tirones en {d}',
   'ran.stutter': 'tirón|tirones',
   'ran.time': 'Tiempo con tirones',
-  'ran.how': 'Qué cuenta',
   'ran.howText': 'Tirón: un fotograma que tarda mucho más que los de al lado. Momentos más lentos: el peor fotograma de cada cien. Las cargas y las pausas no cuentan. Los fotogramas que añade el propio juego (DLSS, FSR) pueden entrar en la cifra.',
   'set.d.outside': 'Contar el tiempo de juegos abiertos sin Hex',
   'set.d.outsideHint': 'Cuenta su tiempo con Hex en marcha. No recuerda otros programas',

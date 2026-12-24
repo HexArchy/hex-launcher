@@ -2658,7 +2658,6 @@ export const texts = {
   'ran.stutters': '{d}内的卡顿',
   'ran.stutter': '次',
   'ran.time': '卡顿所占时间',
-  'ran.how': '如何计算',
   'ran.howText': '卡顿：明显比前后更久的帧。最慢的时刻：一百帧中最差的一帧。加载和暂停不计算在内。游戏自己插入的帧（DLSS、FSR）可能包含在数字中。',
   'set.d.outside': '也统计不从 Hex 启动的游戏时间',
   'set.d.outsideHint': 'Hex 打开或在托盘中时，也会计算它们的时间。不会记录其他程序',

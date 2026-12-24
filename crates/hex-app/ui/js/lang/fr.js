@@ -2665,7 +2665,6 @@ export const texts = {
   'ran.stutters': 'Saccades en {d}',
   'ran.stutter': 'saccade|saccades',
   'ran.time': 'Temps en saccades',
-  'ran.how': 'Ce qui compte',
   'ran.howText': 'Saccade : une image bien plus longue que ses voisines. Moments les plus lents : la pire image sur cent. Les chargements et les pauses ne comptent pas. Les images que le jeu ajoute lui-même (DLSS, FSR) peuvent être comprises dans le chiffre.',
   'set.d.outside': 'Compter le temps des jeux lancés sans Hex',
   'set.d.outsideHint': 'Compte leur temps tant que Hex tourne. Ne retient aucun autre programme',
