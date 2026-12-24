@@ -320,6 +320,35 @@ fn one_game_right_after_the_other() {
 }
 
 #[test]
+fn the_screen_goes_back_before_the_return() {
+    let mut r = rig("black");
+    // not seen running, and a game without settings: nothing happens and no mark is left behind
+    r.c.begin("a", &all_on_tv());
+    r.log();
+    assert!(!r.c.holds("a") && r.c.gone_early("a").is_empty() && r.log().is_empty());
+    r.c.runs("plain");
+    assert!(!r.c.holds("plain") && r.c.gone_early("plain").is_empty());
+    r.c.runs("a");
+    assert!(r.c.holds("a"));
+    r.c.gone_early("a");
+    assert_eq!(r.log(), BACK);
+    // the late word, and the return that asks twice
+    assert!(r.c.gone_early("a").is_empty());
+    r.c.release("a");
+    assert!(r.log().is_empty() && !r.c.owes());
+    // its end was told first: the next run still ends with its own end
+    r.c.begin("a", &all_on_tv());
+    r.c.runs("a");
+    r.c.release("a");
+    r.log();
+    assert!(r.c.gone_early("a").is_empty());
+    r.c.begin("a", &all_on_tv());
+    r.log();
+    r.c.release("a");
+    assert_eq!(r.log(), BACK);
+}
+
+#[test]
 fn a_shutdown_that_did_not_happen() {
     let mut r = rig("stays");
     r.c.begin("a", &all_on_tv());

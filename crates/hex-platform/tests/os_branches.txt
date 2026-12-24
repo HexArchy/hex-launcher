@@ -14,7 +14,7 @@ hex-app/src/setup.rs 3 where the Vulkan loader lies on each system
 hex-app/src/stage.rs 9 z-order of our own window and the game's; should become a capability
 hex-app/src/state.rs 2 language of the user on macOS; should move into SystemInfo
 hex-app/src/storage.rs 1 a Windows path without its long prefix is the real one
-hex-app/src/sysmod.rs 5 tray click habits and hiding the WebView2 of our own window
+hex-app/src/sysmod.rs 3 tray click habits
 hex-app/src/vibepollo.rs 16 the streaming hosts and their files differ per system
 hex-app/src/webview_block.rs 3 WebView2 exists on Windows only
 hex-app/src/webview_policy.rs 4 WebView2 exists on Windows only
