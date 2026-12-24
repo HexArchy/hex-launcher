@@ -56,7 +56,7 @@
       "nsis": {
         "installMode": "perMachine",
         "startMenuFolder": "Hex Launcher",
-        "languages": ["English", "Russian", "German", "French", "Spanish", "PortugueseBR", "SimpChinese"],
+        "languages": ["English", "Russian", "German", "French", "Spanish", "PortugueseBR", "SimpChinese", "Japanese"],
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
@@ -64,7 +64,7 @@
         "uninstallerHeaderImage": "installer/header.bmp",
         "sidebarImage": "installer/side.bmp",
         "installerHooks": "installer/hooks.nsh",
-        "customLanguageFiles": { "Russian": "installer/Russian.nsh", "English": "installer/English.nsh", "German": "installer/German.nsh", "French": "installer/French.nsh", "Spanish": "installer/Spanish.nsh", "PortugueseBR": "installer/PortugueseBR.nsh", "SimpChinese": "installer/SimpChinese.nsh" },
+        "customLanguageFiles": { "Russian": "installer/Russian.nsh", "English": "installer/English.nsh", "German": "installer/German.nsh", "French": "installer/French.nsh", "Spanish": "installer/Spanish.nsh", "PortugueseBR": "installer/PortugueseBR.nsh", "SimpChinese": "installer/SimpChinese.nsh", "Japanese": "installer/Japanese.nsh" },
         "compression": "lzma"
       }
     }

@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "システムメニューの再起動とシステム終了は、macOSの「System Events」を使って行います。";
+"NSDesktopFolderUsageDescription" = "Hex Launcherは、選択したフォルダーのみを読み取ります。対象は中にあるゲーム、セーブデータ、バックアップです。";
+"NSDocumentsFolderUsageDescription" = "多くのゲームは「書類」にセーブデータを保存します。Hex Launcherはゲームのセーブデータを表示し、バックアップします。";
+"NSDownloadsFolderUsageDescription" = "Hex Launcherは、選択したフォルダーのみを読み取ります。対象は中にあるゲーム、セーブデータ、バックアップです。";
+"NSRemovableVolumesUsageDescription" = "このドライブにあるゲームがHex Launcherに表示されます。";
+"NSNetworkVolumesUsageDescription" = "Hex Launcherは、このネットワークドライブで選択したフォルダーのみを読み取ります。";
+"NSFileProviderDomainUsageDescription" = "Hex Launcherは、選択したクラウドフォルダーを使ってライブラリーを同期します。";

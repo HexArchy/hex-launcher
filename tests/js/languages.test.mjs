@@ -7,8 +7,8 @@ globalThis.document ||= { documentElement: {} };
 const i18n = await import(new URL('i18n.js', UI)), { LANGS, langOfTag } = await import(new URL('langs.js', UI)), tool = await import(new URL('tools/i18n.mjs', ROOT));
 
 test('the system language, also a neighbour of one Hex speaks', () => {
-  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'zh-TW', 'ja', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'ru', 'en', 'zh-CN', null, null, null]);
-  i18n.setSystemLang('ja');
+  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'zh-TW', 'ja-JP', 'eu', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'ru', 'en', 'zh-CN', 'ja', null, null, null]);
+  i18n.setSystemLang('eu');
   assert.ok(LANGS.some((l) => l.id === i18n.resolveLang('auto')));
   i18n.setSystemLang('fr');
   assert.equal(i18n.resolveLang('auto'), 'fr');
@@ -47,7 +47,8 @@ test('every language file is sound', async () => {
 test('on a Mac no text says "this PC"', async () => {
   const mac = await import(new URL('i18nmac.js', UI)), src = await tool.originals();
   for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i],
-    ['zh-CN', /这台(电脑|PC)/]]) {
+    ['zh-CN', /这台(电脑|PC)/],
+    ['ja', /この(PC|パソコン|コンピューター)/]]) {
     const own = await tool.language(id), dict = { ...own.ui, ...own.mac };
     mac.fixKeys(dict, own.macFix);
     for (const [k, v] of Object.entries(dict)) assert.ok(!wrong.test(v), `${id} ${k}: ${v}`);
