@@ -351,7 +351,17 @@ impl Shared {
     }
 
     fn card(&self, g: &Game) -> GameCard {
-        GameCard { id: g.id.clone(), title: g.title.clone(), installed: g.installed, favorite: g.favorite, minutes: g.playtime_secs / 60, note: String::new() }
+        // an emulated game that is not installed waits for its drive too
+        let away = g.away || (g.system.is_some() && !g.installed);
+        GameCard {
+            id: g.id.clone(),
+            title: g.title.clone(),
+            installed: g.is_ready(),
+            away,
+            favorite: g.favorite,
+            minutes: g.playtime_secs / 60,
+            note: String::new(),
+        }
     }
 }
 

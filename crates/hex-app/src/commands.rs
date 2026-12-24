@@ -187,10 +187,19 @@ pub(crate) fn plain_cmd(state: &AppState, game: &hex_core::Game) -> CmdResult<he
     source_of(state, game.source).and_then(|s| s.launch_cmd(game).map_err(err))
 }
 
+/// Looks again: the drive can be back, or gone, since the library was read. The store's client would offer to install such a game anew.
+fn out_of_reach(game: &hex_core::Game) -> bool {
+    game.away && game.install_dir.as_deref().is_none_or(hex_platform::drives::is_away)
+}
+
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     crate::family::may_start(id)?;
     crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
+    if out_of_reach(&game) {
+        crate::diag::note(&format!("play {}: its drive is not connected", game.id));
+        return Err("the drive of this game is not connected".into());
+    }
     let mut cmd = match plain_cmd(state, &game) {
         Ok(c) => c,
         Err(e) => {
@@ -229,7 +238,7 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
     // a store may start the game through another client, which runs the copy it has installed itself (EA games on Epic and Steam)
     let also: Vec<std::path::PathBuf> =
-        state.store.lock().map_err(err)?.copies(&game.id).into_iter().filter(|c| c.id != game.id && c.installed).filter_map(|c| c.install_dir).collect();
+        state.store.lock().map_err(err)?.copies(&game.id).into_iter().filter(|c| c.id != game.id && c.is_ready()).filter_map(|c| c.install_dir).collect();
     let out = state.launch.play_with(&game, &cmd, &also).map_err(err);
     crate::diag::note(&format!(
         "play {}: {described}{}{} -> {}",
@@ -354,7 +363,7 @@ pub fn open_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {
         return if f.is_dir() { crate::platform::get().launcher().open_path(f) } else { crate::platform::get().launcher().reveal(f) }.map_err(err);
     }
     let dir = game.install_dir.ok_or("game has no install folder")?;
-    if !dir.is_dir() {
+    if hex_platform::drives::is_away(&dir) || !dir.is_dir() {
         return Err("install folder does not exist".into());
     }
     // The dir comes from the store, not the UI.
@@ -846,6 +855,25 @@ pub fn emulators_info() -> hex_sources::emulators::Info {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_game_on_a_missing_drive_is_not_started_until_the_drive_answers() {
+        let game = |away: bool, dir: Option<std::path::PathBuf>| {
+            let mut g: hex_core::Game =
+                serde_json::from_value(json!({ "id": "steam:1", "source": "steam", "title": "One", "installed": true, "playtimeSecs": 0,
+                "sizeBytes": null, "installDir": null, "lastPlayed": null, "cover": null, "hero": null, "logo": null, "icon": null, "exeHint": null, "favorite": false, "hidden": false }))
+                .unwrap();
+            (g.away, g.install_dir) = (away, dir);
+            g
+        };
+        let here = std::env::temp_dir();
+        assert!(!out_of_reach(&game(false, Some(here.clone()))));
+        assert!(!out_of_reach(&game(true, Some(here))), "the drive came back after the last look");
+        assert!(out_of_reach(&game(true, None)));
+        if let Some(root) = hex_platform::drives::unused_root() {
+            assert!(out_of_reach(&game(true, Some(root.join("Games")))));
+        }
+    }
 
     #[test]
     fn patch_changes_only_what_it_names() {
