@@ -22,7 +22,7 @@ export function mountFriends(root) {
   const scrim = h('div', { class: 'fr-scrim', onclick: () => close() });
   const title = h('h1', { class: 'fr-title' }, t('fr.title'));
   const sub = h('p', { class: 'fr-sub' });
-  const more = h('button', { class: 'fr-more ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => moreMenu() }, ico('dots'));
+  const more = h('button', { class: 'fr-more fr-menu ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => moreMenu() }, ico('dots'));
   const head = h('div', { class: 'fr-head' }, h('div', { class: 'fr-ht' }, title, sub), more);
   const lines = h('div', { class: 'fr-lines' });
   const list = h('div', { class: 'fr-scroll', role: 'list' });
@@ -31,19 +31,21 @@ export function mountFriends(root) {
   const panel = h('aside', { class: 'fr-panel', role: 'dialog', 'aria-label': t('fr.title') }, head, lines, list);
   root.append(scrim, panel);
 
-  let data = null, loading = false, failed = false, offOpen = false, fi = 0, timer = 0, ticket = 0;
-  let rows = [];   // focusable: [{ el, run, person }]; rows[0] is the "…" button
+  let data = null, loading = false, failed = false, offOpen = false, fi = -1, timer = 0, ticket = 0;
+  let rows = [];   // focusable: [{ el, run, key, person }]; the "…" button comes first where there is one. Nothing while something loads: a second press must not hit what stood there before
+  const MORE = () => ({ el: more, key: 'more', run: () => moreMenu() });
 
-  let stack = [], who = null;   // the open pages of one friend: [{ kind, fi, top }], and the friend's key
+  let stack = [], who = null;   // the open pages of one friend: [{ kind, at, fi, top }], and the friend's key
   const pages = makeFriendPages({
     row: pageRow, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), empty, head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
     sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, same: sameMenu,
     social: () => !!(data && data.social), muted: () => (data && data.muted) || [],
   });
   function go(kind) {
-    if (stack.length) Object.assign(stack[stack.length - 1], { fi, top: list.scrollTop });
-    else listAt = { fi, top: list.scrollTop };
-    stack.push({ kind }); fi = 0; fresh = true;
+    const here = { at: rows[fi] && rows[fi].key, fi, top: list.scrollTop };
+    if (stack.length) Object.assign(stack[stack.length - 1], here);
+    else listAt = here;
+    stack.push({ kind }); fi = -1; fresh = true;
     render();
   }
   function back() {
@@ -52,9 +54,12 @@ export function mountFriends(root) {
     const to = stack.length ? stack[stack.length - 1] : listAt;
     if (!stack.length) { who = null; pages.forget(); }
     render();
-    fi = Math.min(to.fi || 0, rows.length - 1); list.scrollTop = to.top || 0; paint();
+    const same = to.at ? rows.findIndex((r) => r.key === to.at) : -1;   // the page may have other rows by now
+    fi = same >= 0 ? same : Math.max(first(), Math.min(to.fi || 0, rows.length - 1)); list.scrollTop = to.top || 0; paint();
   }
-  let listAt = { fi: 0, top: 0 }, fresh = false;
+  let listAt = {}, fresh = false;
+  /** Where the focus starts: on the first row that is not the menu above. */
+  const first = () => (rows.length > 1 && rows[0].el === more ? 1 : rows.length ? 0 : -1);
   function openPerson(p) { who = p.key; go('person'); }
 
   const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list', overlayAt: state.friendsAt } : { overlay: null, overlayAt: null }); };
@@ -134,16 +139,14 @@ export function mountFriends(root) {
   function renderPage(p) {
     const was = rows[fi] && rows[fi].key, top = list.scrollTop;
     rows = [];
-    backBtn.classList.remove('on', 'is-focus');
     const page = pages.render(stack[stack.length - 1].kind, p);
     title.textContent = page.title; sub.textContent = page.sub;
     lines.replaceChildren();
     list.replaceChildren(h('div', { class: 'fr-items fr-page' }, page.kids));
-    if (!rows.length) rows.push({ el: backBtn, run: back });   // something is loading: Enter goes back
-    const at = fresh ? -1 : rows.findIndex((r) => r.key && r.key === was);
-    fi = at >= 0 ? at : fresh ? 0 : Math.max(0, Math.min(fi, rows.length - 1));
+    const at = rows.findIndex((r) => r.key && r.key === (fresh ? page.start : was));
+    fi = at >= 0 ? at : fresh || fi < 0 ? first() : Math.min(fi, rows.length - 1);
     list.scrollTop = fresh ? 0 : top;
-    fresh = false;
+    if (rows.length) fresh = false;   // still loading: the first row gets the focus when it comes
     paint();
   }
 
@@ -157,7 +160,7 @@ export function mountFriends(root) {
       inGame ? artTile(p) : null);
     el.addEventListener('click', () => { fi = idx; paint(); openPerson(p); });
     el.addEventListener('pointerenter', () => { fi = idx; paint(); });
-    rows.push({ el, run: () => openPerson(p), person: p });
+    rows.push({ el, run: () => openPerson(p), key: 'f-' + p.key, person: p });
     return el;
   }
 
@@ -168,7 +171,7 @@ export function mountFriends(root) {
     const hd = h('button', { class: 'fr-h fr-toggle ringable' + (offOpen ? ' open' : ''), type: 'button', 'aria-expanded': String(offOpen),
       onclick: () => { offOpen = !offOpen; fi = idx; render(); } }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
     hd.addEventListener('pointerenter', () => { fi = idx; paint(); });
-    rows.push({ el: hd, run: () => { offOpen = !offOpen; fi = idx; render(); } });
+    rows.push({ el: hd, key: 'off', run: () => { offOpen = !offOpen; fi = idx; render(); } });
     return h('section', { class: 'fr-sec' }, hd, offOpen ? children() : null);   // the rows of a folded list are not built: Down must not walk into hidden rows
   }
 
@@ -204,8 +207,8 @@ export function mountFriends(root) {
     backBtn.hidden = !p; more.hidden = !!p;
     if (p) { renderPage(p); return; }
     title.textContent = t('fr.title');
-    const keepKey = rows[fi] && rows[fi].person ? rows[fi].person.key : null;
-    rows = [{ el: more, run: () => moreMenu() }];
+    const was = rows[fi] && rows[fi].key;
+    rows = loading ? [] : [MORE()];
     const v = data;
     sub.textContent = v && v.updatedAt ? t('fr.updated', { when: midSentence(fmtLastPlayed(v.updatedAt)) }) : '';
     lines.replaceChildren(...(v && v.enabled ? platformLines(v).map((s) => h('p', { class: 'fr-line' }, s)) : []));
@@ -226,8 +229,8 @@ export function mountFriends(root) {
     const top = list.scrollTop;
     list.replaceChildren(...kids);
     list.scrollTop = top;
-    const at = keepKey ? rows.findIndex((r) => r.person && r.person.key === keepKey) : -1;
-    fi = at >= 0 ? at : untouched && rows.length > 1 ? 1 : Math.min(fi, rows.length - 1);   // "Try again" or the first friend, not the menu above
+    const at = was && !(untouched && was === 'more') ? rows.findIndex((r) => r.key === was) : -1;
+    fi = at >= 0 ? at : untouched || fi < 0 ? first() : Math.min(fi, rows.length - 1);
     paint();
   }
 
@@ -274,14 +277,13 @@ export function mountFriends(root) {
   function onOpen() {
     const at = takeOverlayAt();   // back from a game's page: the same friend, on the row that opened it
     stack = []; who = null; pages.forget();
-    data = null; failed = false; offOpen = false; untouched = true; fi = 0; sig = ''; rows = [{ el: more, run: () => moreMenu() }];
+    data = null; failed = false; offOpen = false; untouched = true; fi = -1; sig = ''; rows = [];
     loadFriendsCfg();
     render();
     load(false).then(() => {
       if (state.overlay !== 'friends') return;
       const p = at && at.friend && data && data.people.find((x) => x.key === at.friend);
-      if (p) { fi = Math.max(1, rows.findIndex((r) => r.person === p)); openPerson(p); fi = Math.max(0, rows.findIndex((r) => r.key === 'game')); paint(true); }
-      else if (fi === 0) { fi = rows.length > 1 ? 1 : 0; paint(); }
+      if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); }
       load(true);
     });
     clearInterval(timer);
@@ -307,12 +309,8 @@ export function mountFriends(root) {
   return {
     command(cmd) {
       untouched = false;
-      if (cmd === 'up') { fi = Math.max(0, fi - 1); paint(true); }
-      else if (cmd === 'down') { fi = Math.min(rows.length - 1, fi + 1); paint(true); }
-      else if (cmd === 'first') { fi = 0; paint(true); }
-      else if (cmd === 'last') { fi = rows.length - 1; paint(true); }
-      else if (cmd === 'pageLeft') { fi = Math.max(0, fi - 5); paint(true); }
-      else if (cmd === 'pageRight') { fi = Math.min(rows.length - 1, fi + 5); paint(true); }
+      const by = { up: -1, down: 1, pageLeft: -5, pageRight: 5, first: -Infinity, last: Infinity }[cmd];
+      if (by) { if (rows.length) { fi = Math.max(0, Math.min(rows.length - 1, fi + by)); paint(true); } }
       else if (cmd === 'accept') { const r = rows[fi]; r && r.run && r.run(); }
       else if (cmd === 'menu') { if (!stack.length) moreMenu(); }
       else if (cmd === 'back') back();
