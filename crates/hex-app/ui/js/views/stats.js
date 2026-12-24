@@ -14,6 +14,7 @@ import { beside } from '../sections.js';
 import { historyDays, dayOf, dayTitle, titleOf } from './history.js';
 import { toast } from '../parts/toast.js';
 import { emptyState } from '../parts/empty.js';
+import { keeper, same } from '../parts/kept.js';
 import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
 import { undoLast } from '../undo.js';
 
@@ -39,6 +40,10 @@ export function mountStats(root) {
 
   const PAGES = ['overview', 'history', 'months'];
   let hist = null, histFailed = false;
+  // the last answers, for the first frame of the next visit; the history only as deep as it opens
+  const kept = keeper(), keptMonth = keeper(), keptHist = keeper();
+  const thisMonth = () => todayIso().slice(0, 7), keptOf = (m) => (m === thisMonth() ? kept : keptMonth);
+  let histOld = false, far = false;   // the history shown is that of the last visit; days further back were asked for
   let data = null, loading = false, failed = false, page = 'overview', month = null;   // month: 'YYYY-MM' of the month view (null = the current one)
   let again = 0;      // fi to go back to once the numbers are there
   const resume = () => { if (again && data && page !== 'history') { fi = again; again = 0; } };
@@ -58,16 +63,18 @@ export function mountStats(root) {
 
   let seq = 0;
   async function load() {
-    const my = ++seq;
-    loading = true; failed = false; render();
+    const my = ++seq, asked = kept.mark(), had = data;
+    loading = true; failed = false; resume(); render();
     let d = null, bad = false;
     try { d = await api.getStats(month); } catch (e) { console.error(e); bad = true; }
     if (my !== seq) return;   // a newer month was requested meanwhile
-    if (!bad) data = d; failed = bad;
+    if (!bad) { data = d; if (d) keptOf(d.monthly.month).put(asked, d); } failed = bad;
     loading = false;
     if (month == null && data) month = data.monthly.month;
     resume();
-    render(true);
+    // what stood already stays; another month comes in with its entrance
+    const stood = had && data && had.monthly.month === data.monthly.month;
+    if (bad || !stood || !same(had, data)) render(!stood, stood);
   }
 
   /** A session was corrected: the same place, with the new numbers. */
@@ -76,14 +83,16 @@ export function mountStats(root) {
   let hseq = 0;
   /** `to`: a day that has to be there; without it as deep as it was. */
   async function loadHistory(to = null) {
-    const my = ++hseq, deep = to || (hist && hist.days.length ? hist.days[hist.days.length - 1].date : null);
+    const my = ++hseq, asked = keptHist.mark(), had = histOld && hist, deep = to || (!histOld && hist && hist.days.length ? hist.days[hist.days.length - 1].date : null);
+    if (to) far = true;
     histFailed = false;
     let d = null, bad = false;
     try { d = await api.playHistory(deep); } catch (e) { console.error(e); bad = true; }
     if (my !== hseq || state.overlay !== 'stats') return;
     histFailed = bad;
-    hist = d;
-    if (page === 'history') render(true);
+    hist = d; histOld = false;
+    if (d && !far) keptHist.put(asked, d); else keptHist.clear();
+    if (page === 'history' && !(had && d && same(had, d))) render(!had, !!had);
   }
   /** The history at a day. Back returns to where it was asked for. */
   function openDay(date) {
@@ -102,11 +111,12 @@ export function mountStats(root) {
   /** Days older than the ones the history has; the focus goes to the first of them. */
   async function earlier() {
     const old = hist, n = old.days.length, my = ++hseq;
+    far = true;
     let d = null;
     try { d = await api.playHistory(old.days[n - 1].date); } catch (e) { console.error(e); }
     if (my !== hseq || state.overlay !== 'stats' || page !== 'history') return;
     if (!d) { toast(t('stats.loadFail')); return; }
-    hist = d;
+    hist = d; histOld = false;
     if (d.days[n]) at = { date: d.days[n].date, n: 0 };
     render();
   }
@@ -187,7 +197,7 @@ export function mountStats(root) {
     if (day === 'first') day = past[0].date;
     if (day === 'last') day = past[past.length - 1].date;
     if (!past.some((d) => d.date === day)) day = ([...past].reverse().find((d) => d.secs) || past[past.length - 1]).date;
-    games.push({ el: cells[0], run, chart });
+    games.push({ key: 'days', el: cells[0], run, chart });
     return box;
   }
   let stepAt = 0;
@@ -206,7 +216,7 @@ export function mountStats(root) {
     const el = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { stand(el); openGame(g); } },
       gameIcon(gameOf(g)), h('span', { class: 'stt-gn' }, titleOf(g)), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)));
     el.addEventListener('pointerenter', () => stand(el));
-    games.push({ el, run: () => openGame(g), top: true });
+    games.push({ key: 'g ' + (g.id || g.title), el, run: () => openGame(g), top: true });
     return el;
   }
 
@@ -214,7 +224,7 @@ export function mountStats(root) {
   function lead(label, period) {
     const el = h('button', { class: 'stt-lead ringable', type: 'button', onclick: () => { stand(el); openYearOf(period); } }, h('span', null, label), ico('chevron'));
     el.addEventListener('pointerenter', () => stand(el));
-    games.push({ el, run: () => openYearOf(period), way: true });
+    games.push({ key: 'y ' + period, el, run: () => openYearOf(period), way: true });
     return el;
   }
 
@@ -255,12 +265,12 @@ export function mountStats(root) {
   }
 
   let sink = null;   // rows that come in above the others
-  function reach(el, run, menu, row) {
+  function reach(el, run, menu, row, key) {
     const here = () => stand(el);
     el.addEventListener('click', (e) => { here(); if (e.target.closest('.hist-more')) menu(); else run(); });
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); here(); menu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined); });
     el.addEventListener('pointerenter', here);
-    (sink || games).push({ el, run, menu, row });
+    (sink || games).push({ key, el, run, menu, row });
     return el;
   }
 
@@ -272,7 +282,7 @@ export function mountStats(root) {
     days = historyDays(hist, gameOf, (el, x, date, n) => {
       const s = { copy: x.copy, title: x.title, start: x.session, secs: x.now, full: x.full };
       const page = gameOf(x) ? () => openGame(x) : null, menu = (pos) => sessionMenu(el, s, { at: pos, align: 'right', open: page, done: corrected });
-      return reach(el, page || (() => menu()), menu, { date, n });   // a game that left the library has no page
+      return reach(el, page || (() => menu()), menu, { date, n }, `s ${x.session} ${x.copy} ${date}`);   // a game that left the library has no page
     }, { earlier: (el) => reach(el, earlier, earlier), removed: (el) => { const run = () => removedMenu(el, hist.removed, { align: 'right', done: corrected }); return reach(el, run, run); } }, from < 0 ? hist.days.length - 1 : from);
     if (at) fi = segs.length + Math.max(0, Math.min(at.n, games.filter((x) => x.row && x.row.date === games[0].row.date).length - 1));
     while (fi >= segs.length + games.length && days.more()) { /* a correction far down */ }
@@ -302,7 +312,9 @@ export function mountStats(root) {
   }
 
   // ---- render
-  function render(animate = false) {
+  /** `hold`: the numbers changed under the reader, who stays on the same row. */
+  function render(animate = false, hold = false) {
+    const on = hold && games[fi - segs.length];
     title.textContent = t('stats.title');
     segs = []; games = []; lit = null; days = null; chart = null;
     tabs.replaceChildren();
@@ -326,6 +338,8 @@ export function mountStats(root) {
       body.append(...parts);
     }
     art.classList.toggle('lit', !!body.querySelector('.stt-sum'));
+    const row = on && on.key ? games.findIndex((x) => x.key === on.key) : -1;
+    if (row >= 0) fi = segs.length + row;
     if (into && games.length) { fi = segs.length; into = false; }
     if (games[0] && games[0].only && !moved) fi = segs.length;
     else if (!games.length && fi >= segs.length) fi = PAGES.indexOf(page);
@@ -371,7 +385,7 @@ export function mountStats(root) {
     if (page === p) return;
     page = p; fi = PAGES.indexOf(p); jump = at = start = null;
     scroller.scrollTop = 0;
-    if (p === 'history' && !hist) loadHistory();
+    if (p === 'history' && (!hist || histOld)) loadHistory();
     if (p === 'months' && data && month == null) month = data.monthly.month;
     // a month that has only begun, or a long break: the last month with games, not an empty page
     if (p === 'months' && !stepped && data && !data.monthly.sessions && data.months[1]) { month = data.months[1]; stepped = true; load(); return; }
@@ -385,9 +399,15 @@ export function mountStats(root) {
     root.hidden = !on;
     if (on) {
       const was = takeOverlayAt();   // back from a game: the same section, month and row
-      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = null; hist = null; histFailed = false; moved = false;
+      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = keptOf(month || thisMonth()).take(); hist = keptHist.take(); histOld = !!hist; far = false; histFailed = false; moved = false;
       day = was ? was.day : null; jump = was ? was.jump : null; at = was && page === 'history' ? was.row || null : null; start = null; stepped = !!was;
-      if (page === 'history') { fi = 1; loadHistory(at && at.date); }
+      if (page === 'history') {
+        fi = 1;
+        const there = !at || !!hist && hist.days.some((d) => d.date === at.date);   // the row is on a day that is kept
+        if (!there) { hist = null; histOld = false; }
+        loadHistory(there ? null : at.date);
+      }
+      if (data && data.monthly.month !== (month || thisMonth())) data = null;   // another month was looked at last
       const flags = was ? '' : location.hash;   // back from a game the address is an old story
       const m = /[?&]month=(\d{4}-\d{2})/.exec(flags);   // design-time only: #stats&month=2026-11 opens the month view there
       if (m) { page = 'months'; month = m[1]; fi = 2; }

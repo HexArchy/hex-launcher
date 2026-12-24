@@ -132,6 +132,9 @@ html.hc .s-bright { display: none; }   /* its scrims are dense enough for white 
   transition: opacity 120ms ease-out, transform var(--dur-page) var(--ease), visibility 0s linear 120ms; }
 /* the old screen is gone before the words of the new one come: two texts never lie on each other */
 .screen.active { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity var(--dur-fade) ease 90ms, transform var(--dur-page) var(--ease), visibility 0s; }
+/* the first screen of a start: one short fade, nothing slides */
+.screen.active.first { transition: opacity 140ms ease-out; }
+.screen.first img.fade-in { animation-duration: 140ms !important; }
 /* page slides: store and library rise a little, a store page comes from the right */
 .library:not(.active), .store:not(.active) { transform: translate3d(0, calc(32 * var(--u)), 0); }
 .storepage:not(.active) { transform: translate3d(calc(90 * var(--u)), 0, 0); }
