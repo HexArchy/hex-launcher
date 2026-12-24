@@ -4,7 +4,7 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { t, locale } from '../i18n.js';
-import { state, gameById, isChild } from '../state.js';
+import { state, subscribe, gameById, isChild } from '../state.js';
 import { clockText, fmtDur, percent } from '../util.js';
 import { closeMenu } from './menu.js';
 import { isStageOpen } from './stage.js';
@@ -286,5 +286,10 @@ export function couchCommand(cmd, repeat) {
   return true;
 }
 
+// the game ended while the menu is open: nothing leads back to it any more
+subscribe((keys) => {
+  if (!open || !keys.has('running')) return;
+  if (view === 'game' && !state.running[gameId]) show('main'); else if (view === 'main') paint(rows[idx] && rows[idx].key);
+});
 // the user went elsewhere: an open question does not wait for them
 window.addEventListener('blur', () => { if (open && view in ICON) show('main', view); });

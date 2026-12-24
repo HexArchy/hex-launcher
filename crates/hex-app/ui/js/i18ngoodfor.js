@@ -16,6 +16,6 @@ export const en = {
   'fit.anti.deck': 'Not supported on Steam Deck: its anti-cheat blocks Linux', 'fit.antiSrc': 'About anti-cheat: the AreWeAntiCheatYet list, {d}',
   'pt.row': 'Proton version', 'pt.hint': 'Try another one when the game does not start', 'pt.steam': 'As Steam decides', 'pt.inSteam': 'Changed in Steam: Properties > Compatibility',
   'pt.note': 'With Denuvo, change rarely: each version counts as a new PC, and only a few are allowed a day', 'pt.ask': 'Steam will close for a few seconds and open again', 'pt.do': 'Change the version',
-  'pt.working': 'Copying the saves and changing the version...', 'pt.saved': 'Version changed. The saves were copied first', 'pt.done': 'Version changed. Hex found no saves, so there is no copy',
-  'pt.noCopy': 'The saves could not be copied', 'pt.anyway': 'Change without a copy', 'pt.err.gone': 'Steam no longer has this version', 'pt.err.file': 'Steam\'s settings cannot be read. Hex did not change them', 'pt.err.other': 'Could not change the Proton version',
+  'pt.working': 'Backing up the saves and changing the version...', 'pt.saved': 'Version changed. The saves were backed up first', 'pt.done': 'Version changed. Hex found no saves, so there is no backup',
+  'pt.noCopy': 'Could not back up the saves', 'pt.anyway': 'Change without a backup', 'pt.err.gone': 'Steam no longer has this version', 'pt.err.file': 'Steam\'s settings cannot be read. Hex did not change them', 'pt.err.other': 'Could not change the Proton version',
 };

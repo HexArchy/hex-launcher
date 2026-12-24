@@ -18,22 +18,22 @@ const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
-const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'kidgames&kidparent&agesfail', 'library/all&child', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&saves&syncon', 'page/gog:1207658924&saves&syncon', 'home/0&play=gog:1207658924&svask', 'home/0&play=gog:1207658924&svwait', 'home/0&manage&hasmods', 'library/all&lfgood=pad&sheet', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'kidgames&kidparent&agesfail', 'library/all&child', 'search/zzzz&child', 'search/zzzz&offline&fail=shop_search', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&saves&syncon', 'page/gog:1207658924&saves&syncon', 'home/0&play=gog:1207658924&svask', 'home/0&play=gog:1207658924&svwait', 'home/0&manage&hasmods', 'library/all&lfgood=pad&sheet', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
   'page/1&tropins', 'trophies&trogone', 'settings/accounts&emus', 'settings/accounts&emus&ranokey', 'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere', 'page/1&phnote',
   'library/all/31&gfn&lowram&keys=Enter.ArrowDown', 'settings/gamepad&keys=ArrowDown.Enter.Enter', 'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&year=2026&yp=0&yrbefore', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'media&favs&phon', 'media&child', 'media&kbd&trimfull&keys=ArrowDown.Enter.ContextMenu.Enter',  'arrange&colls&pins', 'padtest', 'edges', 'settings/window&screens', 'settings/window&edges=50', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&away&info', 'page/1&news=2&ago=90', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
-  'home/0&offline', 'page/4&offline', 'page/4&info&offline&fail=get_game_details', 'whatplay&offline', 'whatplay&offline&wpnone', 'library/all&lfgood=offline&offline', 'friends&fmock&offline',
+  'home/0&offline', 'page/4&offline', 'page/4&info&offline&fail=get_game_details', 'whatplay', 'whatplay&offline', 'whatplay&offline&wpnone', 'library/all&lfgood=offline&offline', 'friends&fmock&offline',
   'stats&keys=ArrowDown', 'stats&month=2026-03&keys=ArrowDown.Enter', 'stats&lastplay=95', 'stats&histp&lastplay=425', 'stats&histp', 'stats&histp&child', 'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_', 'page/0&away',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
   'settings/sync&syncon&fail=sync_status', 'settings/signins&sgon&fail=signin_share_status', 'downloads&fail=downloads_view', 'settings/launchers&fail=third_', 'settings/pictures&fail=addons_themes.list_wall.get_components', 'settings/data&fail=cache_.saves_.backup_list.sync_', 'store/catalog&fail=shop_front',
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
-/** Rows that start a game or leave the page for good. */
+/** Rows that start a game or leave the page for good; the pictures of "What to play?" start one too (`starts`). */
 const SKIP = /^(История$|History$|Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
 const OUTSIDE = /^(Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
-const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background|Kontynuuj w tle|Gotowe|Arka planda devam et|Bitti|Продовжити у фоні)/;
+const MOVES = /^(Открыть игры|Open games|Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background|Kontynuuj w tle|Gotowe|Arka planda devam et|Bitti|Продовжити у фоні)/;
 /** The same three in Chinese, Japanese and Korean, where the verb often stands at the end. */
 const CJK = { skip: /^(开始游戏|立即锁定|退出|重新启动|与 .*相同|プレイ|今すぐロック|.*を終了$|再起動|.*と同じ|플레이|지금 잠그기|.*종료$|다시 시작|.*동일|简体中文|日本語|한국어)/,
   outside: /^(开头|结尾|加入收藏|取消收藏|快进|复制|重试|刷新|概览|按月|打开|在.*(打开|发消息)|.*上的个人资料|选择|测试振动|地图|如何|通过 Hex|推荐|不推荐|存档|无法加载|開始|終了|お気に入り|再生位置|.*(コピー|開く|を送る|のプロフィール|を選択)( |$)|もう一度試す|更新|概要|月別|振動を|マップ|トロフィーの獲得|Hex Launcher経由|おすすめ|セーブデータ|.*読み込めません|시작|끝|즐겨찾기|탐색|.*(복사|열기|보내기|프로필|선택)( |$)|다시 시도|새로 고침|개요|월별|진동|지도|트로피 획득|Hex Launcher 사용|추천|비추천|저장 파일|.*불러올 수 없)/,
@@ -61,7 +61,7 @@ function inPage() {
     const f = dom && dom !== top && !dom.contains(top) && !dom.matches('[role=dialog], .screen') ? dom : marks[0] || null;   // a layer that holds the focus itself has nothing to press
     const all = f && top ? [...top.querySelectorAll('button, input, textarea')] : [];
     const title = ['settings', 'manage'].includes(app.overlay) ? '#' + document.getElementById(app.overlay).querySelector('.st-title')?.textContent : '';   // their pages are places too
-    return { place: app.screen + (app.overlay ? '>' + app.overlay + title : '') + (document.querySelector('.yr.shown') ? '>year' : '') + (document.querySelector('.pview:not([hidden])') ? '>pictures' : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null, fact: !!f && f.matches('[data-kind=item], .pfact'),
+    return { starts: !!f && f.matches('.wp-art'), place: app.screen + (app.overlay ? '>' + app.overlay + title : '') + (document.querySelector('.yr.shown') ? '>year' : '') + (document.querySelector('.pview:not([hidden])') ? '>pictures' : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null, fact: !!f && f.matches('[data-kind=item], .pfact'),
       text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button:not(.st-back)')].filter(seen).length : 0 };
   }
   async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; if (i > 20 && a.focus === null && a.controls > 1 && !a.waited) { await wait(900); a = look(); a.waited = 1; } } return a; }
@@ -114,10 +114,12 @@ async function walk(b, open, route, lang, put) {
     if (done.has(key)) break;
     done.add(key);
     const at = `"${s.focus.slice(0, 44)}"`;
-    if (!SKIP.test(s.focus) && !CJK.skip.test(s.focus)) {
+    if (!SKIP.test(s.focus) && !CJK.skip.test(s.focus) && !s.starts) {
       // the message of the row before may say the same: it goes first, or this row would look dead
       s.toast = await b.js('document.getElementById("toast")?.classList.remove("show", "act"); ""');
-      const a = await press('A');
+      let a = await press('A');
+      const still = () => a.place === s.place && a.layers === s.layers && a.text === s.text && a.state === s.state && a.toast === s.toast;
+      if (still()) { await b.sleep(500); a = await b.js('__walk.look()'); }   // a switch that asks the backend first
       await holes();
       if (VERBOSE) console.log(`   ${route} ${at} -> ${a.place} ${a.layers} "${(a.focus || '').slice(0, 40)}" ${a.toast}`);
       if (inSheet && !a.layers) break;   // the sheet was closed on purpose
@@ -145,7 +147,7 @@ async function walk(b, open, route, lang, put) {
   return done.size;
 }
 
-/** Runs in the page: a question stays when the window loses the focus (a new screen mode takes it), the menu of a thing goes. */
+/** Runs in the page: what may close a question and what may not. It stays when the window loses the focus (a new screen mode takes it), the menu of a thing goes. */
 const BLUR = `(async () => {
   const m = await import('/js/parts/menu.js'), blur = () => dispatchEvent(new Event('blur')), bad = [];
   let said = 0;
@@ -153,6 +155,30 @@ const BLUR = `(async () => {
   if (!m.isMenuOpen() || said) bad.push('losing the focus answers a question');
   m.closeMenu(); m.openMenu(null, [{ label: 'x', run() {} }]); blur();
   if (m.isMenuOpen()) bad.push('losing the focus leaves the menu of a thing open');
+  // the sleep timer runs out over a game: it neither takes the place of another question nor answers itself when it asks twice
+  const { showNight } = await import('/js/parts/goodnight.js'), wait = () => new Promise((r) => setTimeout(r, 50)), title = () => document.querySelector('.menu-title')?.textContent;
+  said = 0; m.openMenu(null, [{ label: 'yes', run() {} }], { title: 'question', onclose: () => { said++; } });
+  showNight({ action: 'sleep', ask: true }); await wait();
+  if (said || title() !== 'question') bad.push('the sleep timer takes the place of another question');
+  m.closeMenu(); window.__couch = [];
+  showNight({ action: 'sleep', ask: true }); showNight({ action: 'sleep', ask: true }); await wait();
+  if (!m.isMenuOpen() || window.__couch.length) bad.push('the sleep timer asks twice and answers itself');
+  showNight(null); await wait();
+  if (m.isMenuOpen() || window.__couch.length) bad.push('the question of the sleep timer outlives the game');
+  // the game ends while the system menu shows its rows
+  const s = await import('/js/state.js'), c = await import('/js/parts/couch.js'), id = s.state.games.find((g) => g.installed).id, name = () => document.querySelector('.cm-title, .cm-clock')?.className;
+  s.set({ running: { [id]: 'running' } }); await wait(); c.openCouch(); await wait(); c.couchCommand('menu');
+  if (name() !== 'cm-title') bad.push('the system menu does not open the rows of the running game');
+  s.set({ running: {} }); await wait();
+  if (name() !== 'cm-clock') bad.push('the system menu keeps the rows of a game that has ended');
+  // the update asks by itself: not over the system menu, and the press that was on its way is not its "yes"
+  const u = await import('/js/parts/update.js'), { api } = await import('/js/ipc.js'), long = (ms) => new Promise((r) => setTimeout(r, ms));
+  api.updateAnswer('again'); await long(850);
+  if (u.isUpdateOpen()) bad.push('the update asks over the system menu');
+  c.closeCouch(); for (let i = 0; i < 100 && !u.isUpdateOpen(); i++) await long(20);
+  u.updateCommand('accept'); await wait();
+  if (u.updateHints().length !== 2) bad.push('a press on its way starts the update');
+  u.updateCommand('back'); await wait();
   return bad;
 })()`;
 
