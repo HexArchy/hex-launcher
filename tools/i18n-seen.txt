@@ -2645,7 +2645,7 @@ ui:bug.write 49919d
 ui:bug.file c2f74d
 ui:fit.titleMac 1879fb
 ui:set.d.outside 658624
-ui:set.d.outsideHint d80adf
+ui:set.d.outsideHint f4ff62 ja=d80adf ko=d80adf zh-CN=d80adf
 ui:sf.short b2e019
 ui:sf.shortTo d5e7ad
 ui:sf.out 21dddb
@@ -2969,7 +2969,7 @@ ui:sync.e.failed 98a992
 ui:svt.row c24a6e
 ui:svt.rowHint 2afdd4
 ui:svt.all bcebff
-ui:svt.allHint 0c475c
+ui:svt.allHint 8dfbe3 ja=0c475c ko=0c475c zh-CN=0c475c
 ui:svt.look 5bb123
 ui:svt.putting a9aa68
 ui:svt.took 6b5019
