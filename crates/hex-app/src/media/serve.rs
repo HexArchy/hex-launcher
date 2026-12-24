@@ -107,7 +107,7 @@ fn video_mime(p: &Path) -> &'static str {
 }
 
 /// None = not one of the gallery's files; the caller goes on with its own rules.
-pub fn serve(app: &tauri::AppHandle, path: &Path, w: Option<u32>, range: Option<&str>, origin: Option<&str>) -> Option<Response<Vec<u8>>> {
+pub fn serve(app: &tauri::AppHandle, path: &Path, (w, h): (Option<u32>, Option<u32>), range: Option<&str>, origin: Option<&str>) -> Option<Response<Vec<u8>>> {
     let m = app.try_state::<Media>()?;
     let look = last_look(app);
     let name = path.file_name()?.to_str()?;
@@ -166,7 +166,7 @@ pub fn serve(app: &tauri::AppHandle, path: &Path, w: Option<u32>, range: Option<
             Some(f) => f,
             None => return empty(404),
         },
-        Some(w) => crate::images::copy_of(&real, w, &thumbs, || prune_sometimes(&thumbs)).unwrap_or(real),
+        Some(w) => crate::images::copy_of(&real, w, h, &thumbs, || prune_sometimes(&thumbs)).unwrap_or(real),
         None => real,
     };
     match std::fs::read(&file) {

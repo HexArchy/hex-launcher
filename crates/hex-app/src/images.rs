@@ -65,15 +65,21 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
     }
     let raw = request.uri().path().trim_start_matches('/').to_string();
     let origin = request.headers().get("origin").and_then(|v| v.to_str().ok()).and_then(cors_origin).map(str::to_string);
-    let w = wanted_width(request.uri().query());
+    let (w, h) = wanted_size(request.uri().query());
     let range = request.headers().get("range").and_then(|v| v.to_str().ok()).map(str::to_string);
     let app = ctx.app_handle().clone();
-    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &raw, w, range.as_deref(), origin.as_deref())));
+    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &raw, (w, h), range.as_deref(), origin.as_deref())));
 }
 
-/// `?w=<px>` of the request: the width the picture is shown at (device pixels). Anything else is ignored.
-fn wanted_width(query: Option<&str>) -> Option<u32> {
-    query?.split('&').find_map(|kv| kv.strip_prefix("w=")).and_then(|v| v.parse::<u32>().ok()).filter(|w| (16..=16_384).contains(w))
+/// `?w=<px>&h=<px>` of the request: the width the picture is shown at (device pixels), and the height of the box when it has to fill one.
+/// Anything else is ignored, a height without a width too.
+fn wanted_size(query: Option<&str>) -> (Option<u32>, Option<u32>) {
+    let px = |name: &str| {
+        let v = query?.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('='))?;
+        v.parse::<u32>().ok().filter(|n| (16..=16_384).contains(n))
+    };
+    let w = px("w");
+    (w, w.and_then(|_| px("h")))
 }
 
 /// At most this many pictures are decoded and shrunk at once: a library with hundreds of big covers must not run every
@@ -168,22 +174,26 @@ impl Drop for Slot {
 }
 
 /// The display-size copy of `path` in `dir`, made now if there is none; `None`: the original does. `made` is called after a new one.
-pub(crate) fn copy_of(path: &Path, w: u32, dir: &Path, made: impl FnOnce()) -> Option<PathBuf> {
+pub(crate) fn copy_of(path: &Path, w: u32, h: Option<u32>, dir: &Path, made: impl FnOnce()) -> Option<PathBuf> {
     use hex_store::images::{thumb_lookup, thumbnail, Thumb};
     // a copy that exists (almost every request) must not queue behind the ones being made, nor drop its thread's priority
-    let name = match thumb_lookup(path, w, dir) {
+    let name = match thumb_lookup(path, w, h, dir) {
         Ok(Thumb::Ready(p)) => return Some(p),
         Ok(Thumb::Make { key, .. }) => key,
         _ => return None,
     };
     let _slot = Slot::take(name, w);
-    let copy = thumbnail(path, w, dir).ok()??;
+    let copy = thumbnail(path, w, h, dir).ok()??;
     made();
     Some(copy)
 }
 
 /// The file to send: a cached display-size copy when `w` asks for one and the original is clearly bigger, else the original.
 pub(crate) fn pick_file(state: &AppState, path: PathBuf, w: Option<u32>) -> PathBuf {
+    pick_sized(state, path, w, None)
+}
+
+fn pick_sized(state: &AppState, path: PathBuf, w: Option<u32>, h: Option<u32>) -> PathBuf {
     static MADE: AtomicUsize = AtomicUsize::new(0);
     let Some(w) = w else { return path };
     let dir = state.images.thumbs_dir();
@@ -192,23 +202,23 @@ pub(crate) fn pick_file(state: &AppState, path: PathBuf, w: Option<u32>) -> Path
             hex_store::images::prune_thumbs(&dir, 400 * 1024 * 1024);
         }
     };
-    copy_of(&path, w, &dir, made).unwrap_or(path)
+    copy_of(&path, w, h, &dir, made).unwrap_or(path)
 }
 
-fn serve(app: &tauri::AppHandle, raw: &str, w: Option<u32>, range: Option<&str>, origin: Option<&str>) -> Response<Vec<u8>> {
+fn serve(app: &tauri::AppHandle, raw: &str, (w, h): (Option<u32>, Option<u32>), range: Option<&str>, origin: Option<&str>) -> Response<Vec<u8>> {
     let path = PathBuf::from(percent_decode(raw));
     let Some(state) = app.try_state::<AppState>() else { return status(503) };
     if hex_store::is_unc(&path) {
         return status(403);
     }
     // the user's screenshots and clips: its own index is the allow-list (media/mod.rs)
-    if let Some(r) = crate::media::serve(app, &path, w, range, origin) {
+    if let Some(r) = crate::media::serve(app, &path, (w, h), range, origin) {
         return r;
     }
     if !state.images.allowed(&path) && !crate::emutrophies::picture_allowed(&path) {
         return status(403);
     }
-    let path = pick_file(&state, path, w);
+    let path = pick_sized(&state, path, w, h);
     match std::fs::read(&path) {
         Ok(bytes) => {
             let mut r = Response::builder()
@@ -227,7 +237,7 @@ fn serve(app: &tauri::AppHandle, raw: &str, w: Option<u32>, range: Option<&str>,
 
 #[cfg(test)]
 mod tests {
-    use super::{cors_origin, label_allowed, percent_decode, wanted_width, Line, Slot};
+    use super::{cors_origin, label_allowed, percent_decode, wanted_size, Line, Slot};
     #[test]
     fn only_the_main_window_may_read_images() {
         assert!(label_allowed("main"));
@@ -246,11 +256,13 @@ mod tests {
     }
 
     #[test]
-    fn width_query() {
-        assert_eq!(wanted_width(Some("w=640")), Some(640));
-        assert_eq!(wanted_width(Some("a=1&w=1920")), Some(1920));
-        for q in [None, Some(""), Some("w="), Some("w=abc"), Some("w=0"), Some("w=999999"), Some("x=5")] {
-            assert_eq!(wanted_width(q), None, "{q:?}");
+    fn size_query() {
+        assert_eq!(wanted_size(Some("w=640")), (Some(640), None));
+        assert_eq!(wanted_size(Some("a=1&w=1920")), (Some(1920), None));
+        assert_eq!(wanted_size(Some("w=1920&h=1080")), (Some(1920), Some(1080)));
+        assert_eq!(wanted_size(Some("w=1920&h=0")), (Some(1920), None), "a bad height is no height");
+        for q in [None, Some(""), Some("w="), Some("w=abc"), Some("w=0"), Some("w=999999"), Some("x=5"), Some("h=1080"), Some("ww=5")] {
+            assert_eq!(wanted_size(q), (None, None), "{q:?}");
         }
     }
 

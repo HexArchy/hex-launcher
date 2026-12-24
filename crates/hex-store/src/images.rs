@@ -151,18 +151,69 @@ fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
 
-/// A cached copy of `src` scaled to the thumbnail step for `w`, or `None` when the original should be served: not a jpg / png,
-/// undecodable, or less than 40 % wider than the step (not worth a second copy). Alpha pictures stay PNG, the rest becomes JPEG.
+/// Wider steps for pictures that fill the window (requests with a height): there a 4K screen gets its own size.
+const WINDOW_STEPS: [u32; 2] = [3840, 5120];
+/// Heights a copy cut to the window may have.
+const HEIGHT_STEPS: [u32; 10] = [540, 720, 800, 900, 1080, 1200, 1440, 1600, 2160, 2880];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cut {
+    /// The whole picture, this wide.
+    Width(u32),
+    /// The full height and the middle of the width.
+    Middle { w: u32, h: u32 },
+}
+
+impl Cut {
+    fn key(self) -> String {
+        match self {
+            Cut::Width(w) => w.to_string(),
+            Cut::Middle { w, h } => format!("{w}x{h}"),
+        }
+    }
+}
+
+/// The copy of a `sw` x `sh` picture for a request; `None`: the original does.
+/// With a height the picture has to fill the box `w` x `h`: it is scaled to cover it, never enlarged, and one wider than the box is cut
+/// to the box and 30 % of what is left over. The page moves a wide picture between 35 and 65 % of its way, which is just that part.
+fn cut_for((sw, sh): (u32, u32), w: u32, h: Option<u32>) -> Option<Cut> {
+    let (sw, sh, w) = (u64::from(sw), u64::from(sh), u64::from(w));
+    let whole = |step: u32| (sw * 10 > u64::from(step) * 14).then_some(Cut::Width(step));
+    let Some(h) = h.map(u64::from).filter(|h| *h > 0 && sw > 0 && sh > 0) else { return whole(thumb_step(w as u32)) };
+    // the shape of the box in twentieths, rounded up: a window that is resized makes few copies, and none is too narrow
+    let shape = (w * 20).div_ceil(h);
+    if shape * sh >= sw * 20 {
+        // not wider than the box; 3 % too small is not seen and not worth the next step
+        let need = w.max(sw * h * 97 / (sh * 100));
+        return THUMB_STEPS.into_iter().chain(WINDOW_STEPS).find(|s| u64::from(*s) >= need).and_then(whole);
+    }
+    let ch = HEIGHT_STEPS.into_iter().map(u64::from).find(|s| *s >= h).unwrap_or(sh).min(sh);
+    let (full, view) = (sw * ch / sh, (ch * shape).div_ceil(20));
+    let cw = (view + full.saturating_sub(view) * 3 / 10).min(full);
+    // under 4 MB of decoded pixels saved: not worth a second compression
+    (cw * ch + 1_000_000 < sw * sh).then_some(Cut::Middle { w: cw as u32, h: ch as u32 })
+}
+
+/// A cached copy of `src` for a request of `w` device pixels (and `h`, see [`cut_for`]), or `None` when the original should be served: not a
+/// jpg / png, undecodable, or less than 40 % wider than the step (not worth a second copy). Alpha pictures stay PNG, the rest becomes JPEG.
 /// Pays off for big heroes: a 5000 px one is 45 MB decoded, its 1920 px copy 9 MB.
-pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> {
-    let (key, w) = match thumb_lookup(src, w, dir)? {
+pub fn thumbnail(src: &Path, w: u32, h: Option<u32>, dir: &Path) -> io::Result<Option<PathBuf>> {
+    let (key, cut) = match thumb_lookup(src, w, h, dir)? {
         Thumb::Ready(p) => return Ok(Some(p)),
         Thumb::Original => return Ok(None),
-        Thumb::Make { key, step } => (key, step),
+        Thumb::Make { key, cut } => (key, cut),
     };
     let Ok(Ok(img)) = ImageReader::open(src).and_then(ImageReader::with_guessed_format).map(|r| r.lim().decode()) else { return Ok(None) };
     fs::create_dir_all(dir)?;
-    let small = img.resize(w, u32::MAX, FilterType::CatmullRom);
+    let (small, quality) = match cut {
+        Cut::Width(w) => (img.resize(w, u32::MAX, FilterType::CatmullRom), 88),
+        Cut::Middle { w, h } => {
+            let part = (u64::from(w) * u64::from(img.height()) / u64::from(h)).clamp(1, u64::from(img.width())) as u32;
+            let mid = img.crop_imm((img.width() - part) / 2, 0, part, img.height());
+            // often the size of the original: better quality, so that it does not lose by being cut
+            (if (mid.width(), mid.height()) == (w, h) { mid } else { mid.resize_exact(w, h, FilterType::CatmullRom) }, 92)
+        }
+    };
     drop(img);
     let alpha = small.color().has_alpha();
     let dest = dir.join(format!("{key}.{}", if alpha { "png" } else { "jpg" }));
@@ -175,7 +226,7 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
         if alpha {
             small.write_to(&mut f, image::ImageFormat::Png).map_err(bad)?;
         } else {
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, 88).encode_image(&small.to_rgb8()).map_err(bad)?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, quality).encode_image(&small.to_rgb8()).map_err(bad)?;
         }
         io::Write::flush(&mut f)?;
         drop(f);
@@ -189,15 +240,17 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
     Ok(Some(dest))
 }
 
+/// How the names of all copies of `src` begin: they change with its path, size and date.
+fn thumb_stem(src: &Path) -> io::Result<String> {
+    let meta = fs::metadata(src)?;
+    let stamp = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    Ok(format!("{:016x}-{stamp:x}-{:x}-", fnv(&src.to_string_lossy()), meta.len()))
+}
+
 /// Every small copy there is of `src`; asked while `src` is still there, since they are found by its size and date.
 pub fn thumbs_of(src: &Path, dir: &Path) -> Vec<PathBuf> {
-    THUMB_STEPS
-        .iter()
-        .filter_map(|s| match thumb_lookup(src, *s, dir) {
-            Ok(Thumb::Ready(p)) => Some(p),
-            _ => None,
-        })
-        .collect()
+    let (Ok(stem), Ok(rd)) = (thumb_stem(src), fs::read_dir(dir)) else { return Vec::new() };
+    rd.flatten().filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with(&stem))).map(|e| e.path()).collect()
 }
 
 /// What [`thumbnail`] will answer, found without decoding anything.
@@ -207,33 +260,43 @@ pub enum Thumb {
     /// The original is served as it is.
     Original,
     /// A copy has to be made: the slow case.
-    Make { key: String, step: u32 },
+    Make { key: String, cut: Cut },
+}
+
+/// A copy with this key. [`prune_thumbs`] goes by the date, so one still in use gets a new one, once a day.
+fn ready(dir: &Path, key: &str) -> Option<PathBuf> {
+    let (p, m) = ["jpg", "png"].iter().find_map(|e| {
+        let p = dir.join(format!("{key}.{e}"));
+        fs::metadata(&p).ok().map(|m| (p, m))
+    })?;
+    if m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() > 24 * 3600)) {
+        let _ = fs::File::options().write(true).open(&p).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    }
+    Some(p)
 }
 
 /// Looks a thumbnail up (a few `stat` calls and the picture's header).
-pub fn thumb_lookup(src: &Path, w: u32, dir: &Path) -> io::Result<Thumb> {
+pub fn thumb_lookup(src: &Path, w: u32, h: Option<u32>, dir: &Path) -> io::Result<Thumb> {
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
         return Ok(Thumb::Original);
     }
-    let w = thumb_step(w);
-    let meta = fs::metadata(src)?;
-    let stamp = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-    let key = format!("{:016x}-{stamp:x}-{:x}-{w}", fnv(&src.to_string_lossy()), meta.len());
-    for e in ["jpg", "png"] {
-        let p = dir.join(format!("{key}.{e}"));
-        if p.exists() {
+    let stem = thumb_stem(src)?;
+    // without a height the name follows from the request alone
+    if h.is_none() {
+        if let Some(p) = ready(dir, &format!("{stem}{}", thumb_step(w))) {
             return Ok(Thumb::Ready(p));
         }
     }
-    let Ok((sw, _)) = image::image_dimensions(src) else { return Ok(Thumb::Original) };
-    if (sw as u64) * 10 <= (w as u64) * 14 {
-        return Ok(Thumb::Original);
-    }
-    Ok(Thumb::Make { key, step: w })
+    let Some(cut) = image::image_dimensions(src).ok().and_then(|size| cut_for(size, w, h)) else { return Ok(Thumb::Original) };
+    let key = format!("{stem}{}", cut.key());
+    Ok(match ready(dir, &key).filter(|_| h.is_some()) {
+        Some(p) => Thumb::Ready(p),
+        None => Thumb::Make { key, cut },
+    })
 }
 
-/// Keeps the thumbnail folder under `max_bytes`: the least recently written files go first.
+/// Keeps the thumbnail folder under `max_bytes`: the files longest not used go first (see [`ready`]).
 pub fn prune_thumbs(dir: &Path, max_bytes: u64) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> =
@@ -473,20 +536,81 @@ mod tests {
         assert_eq!(thumb_step(1000), 1024);
         assert_eq!(thumb_step(99_999), 2560);
 
-        let p = thumbnail(&big, 1900, &out).unwrap().expect("a 1920 px copy");
+        let p = thumbnail(&big, 1900, None, &out).unwrap().expect("a 1920 px copy");
         assert_eq!(image::image_dimensions(&p).unwrap(), (1920, 883));
-        assert_eq!(thumbnail(&big, 1900, &out).unwrap().as_deref(), Some(p.as_path()), "second call hits the cache");
+        assert_eq!(thumbnail(&big, 1900, None, &out).unwrap().as_deref(), Some(p.as_path()), "second call hits the cache");
         // 600 px for a 512 px slot: within 40 %, the original is served
-        assert!(thumbnail(&near, 500, &out).unwrap().is_none());
+        assert!(thumbnail(&near, 500, None, &out).unwrap().is_none());
         // a transparent logo stays PNG
-        let l = thumbnail(&logo, 512, &out).unwrap().unwrap();
+        let l = thumbnail(&logo, 512, None, &out).unwrap().unwrap();
         assert_eq!(l.extension().unwrap(), "png");
         assert_eq!(image::image_dimensions(&l).unwrap().0, 512);
         // not an image / not a supported kind
         fs::write(d.join("x.jpg"), b"nope").unwrap();
-        assert!(thumbnail(&d.join("x.jpg"), 256, &out).unwrap().is_none());
+        assert!(thumbnail(&d.join("x.jpg"), 256, None, &out).unwrap().is_none());
         prune_thumbs(&out, 1);
         assert!(fs::read_dir(&out).unwrap().count() <= 1);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_cut_to_the_window_covers_it_and_keeps_room_to_move() {
+        const HERO: (u32, u32) = (3840, 1240);
+        let mid = |w, h| Some(Cut::Middle { w, h });
+        assert_eq!(cut_for(HERO, 1920, Some(1080)), mid(2364, 1080));
+        // taller windows than the picture: its own height, one copy for both
+        assert_eq!(cut_for(HERO, 2560, Some(1440)), mid(2714, 1240));
+        assert_eq!(cut_for(HERO, 3840, Some(2160)), mid(2714, 1240));
+        assert_eq!(cut_for(HERO, 1024, Some(768)), mid(1499, 800));
+        assert_eq!(cut_for((5000, 1240), 3440, Some(1440)), mid(3583, 1240));
+        // 32:9 is wider than the picture, which has no more pixels to give
+        assert_eq!(cut_for(HERO, 5120, Some(1440)), None);
+        // nothing much to save
+        assert_eq!(cut_for((1920, 620), 1920, Some(1080)), None);
+        // as wide as the window or narrower: whole, the same copy as without a height
+        assert_eq!(cut_for((3840, 2160), 1920, Some(1080)), Some(Cut::Width(1920)));
+        assert_eq!(cut_for((3840, 2160), 1920, Some(1032)), Some(Cut::Width(1920)));
+        assert_eq!(cut_for((3840, 2160), 3840, Some(2160)), None, "a 4K picture on a 4K screen is not made smaller");
+        assert_eq!(cut_for((1200, 1800), 256, Some(100)), Some(Cut::Width(256)));
+        assert_eq!((cut_for(HERO, 1920, None), cut_for(HERO, 1920, Some(0))), (Some(Cut::Width(1920)), Some(Cut::Width(1920))));
+        assert_eq!(cut_for((0, 0), 1920, Some(1080)), None);
+        for (sw, sh) in [HERO, (3840, 2160), (5120, 1440), (2000, 3000), (7680, 1000), (16_000, 300), (300, 16_000)] {
+            for (w, h) in [(1920u32, 1080u32), (3440, 1440), (5120, 1440), (1024, 768), (1280, 800), (3840, 2160), (900, 1600), (16_384, 16)] {
+                // how much the original has to be enlarged to fill the box, and how much the copy
+                let up = |cw: u32, ch: u32| (f64::from(w) / f64::from(cw)).max(f64::from(h) / f64::from(ch));
+                let own = up(sw, sh).max(1.0);
+                let Some(cut) = cut_for((sw, sh), w, Some(h)) else { continue };
+                let (cw, ch) = match cut {
+                    Cut::Width(cw) => (cw, (f64::from(cw) * f64::from(sh) / f64::from(sw)) as u32),
+                    Cut::Middle { w, h } => (w, h),
+                };
+                assert!(cw <= sw && ch <= sh, "never enlarged: {sw}x{sh} for {w}x{h}: {cut:?}");
+                assert!(up(cw, ch) <= own * 1.04, "as sharp as the original: {sw}x{sh} for {w}x{h}: {cut:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_cut_is_the_middle_and_every_copy_is_found_again() {
+        let d = tmp("cut");
+        let (src, out) = (d.join("hero.png"), d.join("thumbs"));
+        // three stripes: the outer ones are 15 % of the width each, outside the part that is kept
+        image::RgbImage::from_fn(2400, 400, |x, _| if (360..2040).contains(&x) { image::Rgb([0, 200, 0]) } else { image::Rgb([200, 0, 0]) })
+            .save(&src)
+            .unwrap();
+        assert!(thumbnail(&src, 640, Some(360), &out).unwrap().is_none(), "small: the original");
+        image::RgbImage::from_fn(4800, 800, |x, _| if (720..4080).contains(&x) { image::Rgb([0, 200, 0]) } else { image::Rgb([200, 0, 0]) })
+            .save(&src)
+            .unwrap();
+        let p = thumbnail(&src, 640, Some(360), &out).unwrap().unwrap();
+        let i = decode(&p).unwrap().to_rgb8();
+        assert_eq!(i.dimensions(), (1652, 540));
+        for x in [0, 800, 1651] {
+            assert!(i.get_pixel(x, 200).0[1] > 180, "column {x}: {:?}", i.get_pixel(x, 200));
+        }
+        assert_eq!(thumbnail(&src, 640, Some(360), &out).unwrap().as_deref(), Some(p.as_path()));
+        thumbnail(&src, 640, None, &out).unwrap().unwrap();
+        assert_eq!(thumbs_of(&src, &out).len(), 2, "both go when the picture is deleted");
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -502,13 +626,34 @@ mod tests {
                 for _ in 0..4 {
                     s.spawn(|| {
                         gate.wait();
-                        let p = thumbnail(&src, 256, &out).unwrap().expect("a copy");
+                        let p = thumbnail(&src, 256, None, &out).unwrap().expect("a copy");
                         assert_eq!(decode(&p).expect("whole").width(), 256);
                     });
                 }
             });
             assert_eq!(fs::read_dir(&out).unwrap().count(), 1, "nothing half made is left");
         }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn copies_in_use_outlive_new_ones_nobody_asked_for_again() {
+        let d = tmp("used");
+        let (src, out) = (d.join("a.jpg"), d.join("thumbs"));
+        image::RgbImage::from_pixel(900, 900, image::Rgb([1, 2, 3])).save(&src).unwrap();
+        let used = thumbnail(&src, 256, None, &out).unwrap().unwrap();
+        let day = std::time::Duration::from_secs(24 * 3600);
+        let date = |p: &Path, days: u32| fs::File::options().write(true).open(p).unwrap().set_modified(std::time::SystemTime::now() - day * days).unwrap();
+        date(&used, 90);
+        for i in 0..20 {
+            let p = out.join(format!("old{i}.jpg"));
+            fs::write(&p, vec![0; 10_000]).unwrap();
+            date(&p, 2);
+        }
+        assert!(thumbnail(&src, 256, None, &out).unwrap().is_some());
+        prune_thumbs(&out, 100_000);
+        assert!(used.is_file());
+        assert!(fs::read_dir(&out).unwrap().count() < 12);
         let _ = fs::remove_dir_all(&d);
     }
 }
