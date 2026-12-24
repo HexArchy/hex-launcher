@@ -67,6 +67,10 @@ test('the words people type lead to the setting', () => {
   assert.ok(findSettings('экран').length <= 3);
 });
 
+test('a parent finds the child profile', () => {
+  for (const q of ['родительский контроль', 'parental', 'дети', 'child']) assert.ok(found(q).includes('profiles/addchild'), q);
+});
+
 test('short or foreign queries bring no settings', () => {
   for (const q of ['', '  ', 'э', 'эк', 'half-life', 'ведьмак', '!!!', 'рифт']) assert.deepEqual(found(q), [], q);
 });

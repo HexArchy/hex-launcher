@@ -32,7 +32,7 @@ export const ROWS = {
     'nav-language': ['set.cat.language', 'english русский перевод translation'],
     'nav-window': ['set.cat.window', 'экран дисплей display screen'],
     'nav-gamepad': ['set.cat.gamepad', 'контроллер джойстик gamepad joystick xbox dualsense'],
-    'nav-profiles': ['set.cat.profiles', 'семья ребёнок дети родители family child kids parents pin'],
+    'nav-profiles': ['set.cat.profiles', 'семья родители family parents pin'],
     'nav-data': ['set.cat.data', 'бэкап'],
     update: ['upd.check', 'обновить обновление версия update version upgrade', () => state.updCheck.phase !== 'none'],
     quit: ['set.cat.quit', 'закрыть close quit'],
@@ -99,7 +99,9 @@ export const ROWS = {
     toast: ['set.n.toast', 'всплывающие сообщения popup messages', () => feature('notifications')],
     updates: ['set.n.updates', 'патчи patches'],
   },
-  profiles: {},
+  profiles: {
+    addchild: ['fam.add.kid', 'родительский контроль ребёнок дети ограничения parental controls child kids limits'],
+  },
   data: {
     'bk-make': ['bk.make', 'бэкап сохранить backup save'],
     'bk-restore': ['set.cat.restore', 'вернуть бэкап backup'],
@@ -112,7 +114,7 @@ export const ROWS = {
 };
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
 const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
-const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'screen'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
+const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'screen'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
 const childKeeps = (page, key) => (page === 'root' ? CHILD_KEEPS.has(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
 
 const entry = (page, key) => (ROWS[page] || {})[key];

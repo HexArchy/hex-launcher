@@ -91,8 +91,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const made = list.find((p) => !before.has(p.id));
     if (child && made) { openPage(made.id); rl.focusKey('games'); } else rerender();
   }
-  const addMenu = () => openMenu(rl.el('add'), [{ label: t('fam.add.plain'), run: () => add(false) },
-    { label: t('fam.add.child'), run: async () => { try { if (await becomeParent()) await add(true); } catch (e) { failed(e); } } }], { title: t('prof.addTitle') });
+  const addChild = async () => { try { if (await becomeParent()) await add(true); } catch (e) { failed(e); } };
 
   // ---- a child's page
 
@@ -178,7 +177,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
           const facts = [p.active && t('prof.current'), isKid(p.id) && t('fam.d.child'), !isKid(p.id) && f.pins.includes(p.id) && t('fam.d.pin')].filter(Boolean).join('  ·  ');
           rows.push({ key: 'pf-' + p.id, kind: 'nav', label: profileName(p), desc: facts, run: () => (isChild() && !p.active ? switchTo(p, 'pf-' + p.id) : openPage(p.id)) });
         }
-        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', label: t('prof.add'), run: addMenu });
+        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', label: t('prof.add'), run: () => add(false) }, { key: 'addchild', kind: 'action', label: t('fam.add.kid'), desc: t('fam.add.kidHint'), run: addChild });
         return rows;
       },
       profile: () => { const p = at(); return !p ? [] : p.active ? ownRows(p) : isKid(p.id) ? kidRows(p) : plainRows(p); },

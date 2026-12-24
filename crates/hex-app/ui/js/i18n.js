@@ -313,7 +313,7 @@ const ru = {
   // system: notification centre, look, startup, data, profiles, display per game
   'top.notes': 'Уведомления: {n}', 'exit.toTray': 'Закрыть в трей', 'exit.quit': 'Выйти из Hex Launcher',
   'set.cat.notifications': 'Уведомления',
-  'set.cat.profiles': 'Профили', 'set.cat.profilesHint': 'Несколько человек на одном ПК',
+  'set.cat.profiles': 'Профили', 'set.cat.profilesHint': 'Несколько человек на одном ПК, родительский контроль',
   'set.cat.data': 'Данные и резервные копии', 'set.cat.dataHint': 'Резервная копия, кэш, повторная настройка',
   'set.n.toast': 'Уведомления Windows', 'set.n.toastHint': 'Всплывающее окно, когда Hex Launcher не на переднем плане',
   'set.n.readAll': 'Отметить всё прочитанным', 'set.n.clearAsk': 'Очистить все уведомления?', 'set.n.clearDo': 'Очистить',
@@ -913,7 +913,7 @@ const en = {
   // system: notification centre, look, startup, data, profiles, display per game
   'top.notes': 'Notifications: {n}', 'exit.toTray': 'Close to tray', 'exit.quit': 'Exit Hex Launcher',
   'set.cat.notifications': 'Notifications',
-  'set.cat.profiles': 'Profiles', 'set.cat.profilesHint': 'Several people on one PC',
+  'set.cat.profiles': 'Profiles', 'set.cat.profilesHint': 'Several people on one PC, parental controls',
   'set.cat.data': 'Data and backup', 'set.cat.dataHint': 'Backup, cache, running the setup again',
   'set.n.toast': 'Windows notifications', 'set.n.toastHint': 'A pop-up when Hex Launcher is not in front',
   'set.n.readAll': 'Mark all as read', 'set.n.clearAsk': 'Clear all notifications?', 'set.n.clearDo': 'Clear',
