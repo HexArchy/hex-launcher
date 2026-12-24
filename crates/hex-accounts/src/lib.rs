@@ -18,6 +18,7 @@ pub mod nav;
 pub mod playtimes;
 pub use hex_platform::steam::registry_vdf;
 pub mod steam;
+pub mod steamcompat;
 pub mod steamentry;
 pub mod steamshortcuts;
 pub mod steamstats;
