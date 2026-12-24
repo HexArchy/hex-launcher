@@ -3,13 +3,14 @@
 import { h, ico } from '../dom.js';
 import { api, onFolderScan, onFolderDrop } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
-import { t, numbered, midSentence } from '../i18n.js';
+import { t, cap, numbered, midSentence } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { emptyPage } from '../parts/empty.js';
 import { askText } from '../parts/ask.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { artByTitle } from '../custom.js';
+import { resetLibraryFilters } from '../libfilter.js';
 import { fmtLastPlayed } from '../util.js';
 
 let over = null;    // { overlay, at }: what Back opens again, null: the screen below
@@ -38,7 +39,9 @@ export function mountFolderScan(root) {
   let ticks = new Map();   // row id -> ticked
   let busy = false;
   const open = () => state.overlay === 'folderscan';
+  let touched = false;     // switches were changed and nothing was added yet
   const leave = () => {
+    if (job.phase === 'review' && touched) { touched = false; toast(t('fs.waits')); }
     if (job.phase === 'done') reset();
     set(over ? { overlay: over.overlay, overlayAt: over.at } : { overlay: null });
   };
@@ -47,6 +50,7 @@ export function mountFolderScan(root) {
 
   function take(next) {
     const fresh = next.phase === 'review' && (job.phase !== 'review' || job.root !== next.root);
+    if (fresh) touched = false;
     if (fresh) ticks = new Map(next.rows.map((r) => [r.id, r.on]));
     job = next;
     return fresh;
@@ -80,13 +84,24 @@ export function mountFolderScan(root) {
     loadFolders();
   }
 
+  let before = new Set();   // the library before something was added: what is new in it was found here
+  /** The library, on the first of the new games. */
+  function openLibrary() {
+    const g = state.games.find((x) => x.source === 'custom' && !before.has(x.id));
+    reset();
+    if (g) resetLibraryFilters();
+    set({ overlay: null, screen: 'library', ...(g ? { segment: g.installed ? 'installed' : 'all', libFocusId: g.id } : {}) });
+  }
+
   const ticked = () => job.rows.filter((r) => ticks.get(r.id));
 
   async function add() {
     if (busy) return;
     busy = true; render();
+    before = new Set(state.games.map((g) => g.id));
     try {
       const r = await api.folderScanAdd(ticked().map((x) => x.id));
+      touched = false;
       if (r.failed.length) toast(t('fs.failed', { title: r.failed[0], n: r.failed.length }));
       job = await api.folderScanState();
       rl.fi = 0; rl.reset();
@@ -113,7 +128,7 @@ export function mountFolderScan(root) {
     try {
       const next = await api.folderScanEdit(r.id, change);
       job.rows = job.rows.map((x) => (x.id === r.id ? next : x));
-      if (!next.args) ticks.set(r.id, true);   // a corrected row is a wanted one
+      if (!next.args) { ticks.set(r.id, true); touched = true; }   // a corrected row is a wanted one
     } catch (e) { console.error(e); toast(t('fs.err.file')); }
     render();
   }
@@ -140,32 +155,23 @@ export function mountFolderScan(root) {
     { label: t('fs.none'), run: () => tickAll(false) },
     { label: t('fs.other'), sep: true, run: reset },
   ], { align: 'right' });
-  const tickAll = (on) => { job.rows.forEach((r) => { if (!on || !r.args) ticks.set(r.id, on); }); render(); };   // arguments are confirmed one by one
+  const tickAll = (on) => { touched = true; job.rows.forEach((r) => { if (!on || !r.args) ticks.set(r.id, on); }); render(); };   // arguments are confirmed one by one
   /** A row with arguments shows the whole command before it is ticked: the line in the list may be cut. */
   function tick(r) {
     const on = !ticks.get(r.id);
-    const go = () => { ticks.set(r.id, on); render(); };
+    const go = () => { ticks.set(r.id, on); touched = true; render(); };
     if (!on || !r.args) { go(); return; }
     openMenu(rl.el('g-' + r.id), [{ label: t('ask.cancel'), run: () => {} }, { label: t('fs.tick'), run: go }], { full: true, title: t('fs.argsAsk', { cmd: (r.programs[r.pick] || '') + ' ' + r.args }), align: 'right' });
   }
 
-  /** The program as seen from the chosen folder, then its arguments, then why Hex is not sure. */
-  function describe(r) {
-    const file = r.programs[r.pick] || '';
-    const loose = r.why === 'loose';
-    const dir = r.dir.startsWith(job.root) ? r.dir.slice(job.root.length).replace(/^[\\/]+/, '') : r.dir;
-    const sep = r.dir.includes('\\') ? '\\' : '/';
-    const inside = !/^([a-z]:|[\\/])/i.test(file);
-    const path = (loose || !dir || !inside ? file : dir + sep + file) + (r.args ? ' ' + r.args : '');
-    return path + (r.why && !r.edited ? ' · ' + t('fs.why.' + r.why) : '');
-  }
+  /** Why Hex is not sure; nothing for a sure find or one the user has corrected. The folder is the title of the row's menu, the program is in it. */
+  const doubt = (r) => (r.edited || r.sure === 'high' ? '' : r.why ? cap(t('fs.why.' + r.why)) : t('fs.sure.' + r.sure));
   const gameRow = (r) => ({
-    key: 'g-' + r.id, kind: 'toggle', on: !!ticks.get(r.id), label: r.title, desc: describe(r), value: r.edited ? t('fs.sure.edited') : t('fs.sure.' + r.sure),
-    letter: r.title.slice(0, 1).toUpperCase(),
+    key: 'g-' + r.id, kind: 'toggle', on: !!ticks.get(r.id), label: r.title, desc: doubt(r),
     run: () => tick(r), more: () => rowMenu(r),
   });
 
-  const emulatorRow = (r) => ({ key: 'g-' + r.id, kind: 'toggle', on: !!ticks.get(r.id), label: r.title, desc: t('emu.joins'), letter: r.title.slice(0, 1).toUpperCase(), run: () => tick(r) });
+  const emulatorRow = (r) => ({ key: 'g-' + r.id, kind: 'toggle', on: !!ticks.get(r.id), label: r.title, desc: t('emu.joins'), run: () => tick(r) });
 
   // ---- the page in its phases
 
@@ -181,7 +187,7 @@ export function mountFolderScan(root) {
       rows.push({ key: 'h', kind: 'head', label: t('fs.mine') });
       for (const f of folders) {
         rows.push({
-          key: 'f-' + f.path, kind: 'action', chev: !f.missing, label: f.path, desc: f.missing ? t('fs.missing') : t('fs.looked', { when: midSentence(fmtLastPlayed(f.lastScan)) }),
+          key: 'f-' + f.path, kind: f.missing ? 'action' : 'nav', label: f.path, desc: f.missing ? t('fs.missing') : t('fs.looked', { when: midSentence(fmtLastPlayed(f.lastScan)) }),
           value: f.fresh && !f.missing ? t('fs.fresh', { n: f.fresh }) : '', run: () => begin(f.path),
           more: () => openMenu(rl.el('f-' + f.path), [{ label: t('fs.again'), run: () => begin(f.path) }, { label: t('fs.forget'), run: () => forget(f) }], { title: f.path, align: 'right' }),
         });
@@ -226,7 +232,7 @@ export function mountFolderScan(root) {
 
   const doneRows = () => [
     { key: 'ok', kind: 'info', label: t(job.emulators ? 'emu.doneGames' : 'fs.done', { n: counted(job.added, job.emulators) }) },
-    { key: 'lib', kind: 'nav', label: t('fs.library'), run: () => { reset(); set({ overlay: null, screen: 'library' }); } },
+    { key: 'lib', kind: 'nav', label: t('fs.library'), run: openLibrary },
     { key: 'other', kind: 'nav', label: t('fs.other'), run: reset },
     { key: 'undo', kind: 'action', label: t('fs.undo', { n: counted(job.added, job.emulators) }), desc: t(job.emulators ? 'emu.undoHint' : 'fs.undoHint'), run: undo },
   ];

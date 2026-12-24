@@ -13,7 +13,6 @@ import { canGoNext } from '../undo.js';
 import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
 import { mediaHints } from '../media.js';
-import { downloading } from '../downloads.js';
 import { everySeen } from './quiet.js';
 
 function whatPlayHints() {
@@ -45,8 +44,8 @@ export function currentHints() {
   if (state.overlay === 'copies') return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
+  if (state.overlay === 'downloads' && document.querySelector('#downloads .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-tabs:not([hidden])')) return [['accept', 'hint.select'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
-  if (state.overlay === 'downloads' && document.querySelector('#downloads .st-row.on') && downloading()) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'downloads' && !document.querySelector('#downloads :is(.st-row.on, .empty-page:not([hidden]) .empty-btn)')) return [['back', 'hint.back']];
   if (state.overlay === 'kidgames') return [['accept', 'hint.mark'], ['back', 'hint.done']];
   if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'mods' || state.overlay === 'gamescreen' || state.overlay === 'gamehelp' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
