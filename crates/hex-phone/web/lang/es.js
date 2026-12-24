@@ -50,6 +50,7 @@ export default {
   play: 'Jugar en el PC',
   started: 'Iniciando en el PC',
   notInstalled: 'No instalado en el PC',
+  driveOff: 'La unidad con este juego no está conectada',
   played: 'Jugado: {t}',
   never: 'Aún sin jugar',
   close: 'Cerrar',

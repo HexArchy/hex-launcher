@@ -171,11 +171,15 @@ struct AppBackend {
 }
 
 fn game_json(g: &hex_core::Game) -> Value {
-    json!({
+    let mut v = json!({
         "id": g.id, "title": g.title, "launcher": g.source.as_str(), "installed": g.installed, "owned": g.owned,
         "favorite": g.favorite, "status": g.status, "collections": g.collections,
         "playtimeMin": g.playtime_secs / 60, "playtimeFrom": g.playtime_from, "lastPlayed": g.last_played,
-    })
+    });
+    if g.away {
+        v["driveOffline"] = json!(true);
+    }
+    v
 }
 
 fn money(m: &hex_shop::money::Money) -> Value {
@@ -346,7 +350,7 @@ impl Backend for AppBackend {
     fn game_title(&self, id: &str) -> Option<String> {
         let state = self.state();
         let st = state.store.lock().ok()?;
-        st.game(id).filter(|g| !g.hidden && g.installed)?;
+        st.game(id).filter(|g| !g.hidden && g.is_ready())?;
         st.shown_title(id)
     }
 

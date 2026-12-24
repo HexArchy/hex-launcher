@@ -1,7 +1,7 @@
 // Playing from another PC: which PCs offer a game, for the "..." menu of a game and Settings. The words and the launch itself are in
 // parts/streamplay.js, loaded when somebody uses it. Nothing here shows for a user without Moonlight, a host program or a second PC.
 import { api, onSyncChanged } from './ipc.js';
-import { state, set, subscribe } from './state.js';
+import { state, set, subscribe, isReady } from './state.js';
 import { t } from './i18n.js';
 
 const START_DELAY = 5000;   // after the first screens and their pictures
@@ -29,7 +29,7 @@ export function routeOf(pc, g) {
   if (!pc.paired) return null;
   if (pc.games.includes(g.id)) return 'game';
   // a PC that does not say what it has: worth a try only for a game that is not here
-  if (pc.known ? !pc.has.includes(g.id) : g.installed) return null;
+  if (pc.known ? !pc.has.includes(g.id) : isReady(g)) return null;
   return pc.hex ? 'hex' : pc.desktop ? 'desktop' : null;
 }
 

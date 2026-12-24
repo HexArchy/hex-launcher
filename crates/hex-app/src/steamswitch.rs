@@ -139,7 +139,7 @@ pub async fn steam_accounts(app: AppHandle) -> CmdResult<SteamAccountsView> {
 pub async fn steam_game_owner(app: AppHandle, id: String) -> CmdResult<Option<GameOwner>> {
     tauri::async_runtime::spawn_blocking(move || {
         let appid = crate::details::resolve_appid(&app, &id)?;
-        let installed = app.state::<AppState>().store.lock().ok()?.game(&id).is_some_and(|g| g.source == Source::Steam && g.installed);
+        let installed = app.state::<AppState>().store.lock().ok()?.game(&id).is_some_and(|g| g.source == Source::Steam && g.is_ready());
         if !installed {
             return None;
         }

@@ -4,7 +4,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
 import { state, set, subscribe, takeOverlayAt } from '../state.js';
-import { t, midSentence } from '../i18n.js';
+import { t, midSentence, locale } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
 import { openMenu, openSub } from '../parts/menu.js';
@@ -253,7 +253,7 @@ export function mountFriends(root) {
   }
 
   function sameMenu(p) {
-    const others = (data ? data.people : []).filter((x) => x.key !== p.key).sort((a, b) => a.name.localeCompare(b.name, 'ru', { sensitivity: 'base' }));
+    const others = (data ? data.people : []).filter((x) => x.key !== p.key).sort((a, b) => a.name.localeCompare(b.name, locale(), { sensitivity: 'base' }));
     if (!others.length) { toast(t('fr.noOthers')); return; }
     openSub(others.map((x) => ({
       label: x.name + '  ·  ' + x.accounts.map((a) => platformName(a.platform)).join(', '),

@@ -12,7 +12,7 @@ export const ru = {
   'svt.no.synced': 'Папку с этими сохранениями уже переносит ваше облако', 'svt.no.large': 'Сохранения больше {size}: на другой ПК Hex их не переносит',
   'svt.no.own': 'На другой ПК не переносятся: папки для этой игры выбраны вручную', 'svt.no.registry': 'На другой ПК не переносятся: часть сохранений лежит в реестре',
   'svt.no.any': 'На другой ПК не переносятся: Hex не уверен, где эта игра хранит всё нужное',
-  'svt.e.away': 'Общая папка сейчас недоступна. Отправлю позже', 'svt.e.password': 'Чтобы сохранения переносились, введите пароль общей папки: Настройки, Синхронизация между ПК', 'svt.e.program': 'Среди сохранений есть программа. Такие Hex не переносит', 'svt.e.names': 'Имена некоторых файлов подходят не для всех систем',
+  'svt.e.away': 'Общая папка сейчас недоступна. Отправлю позже', 'svt.e.password': 'Чтобы сохранения переносились, введите пароль общей папки: Настройки, Данные и резервные копии, Синхронизация', 'svt.e.program': 'Среди сохранений есть программа. Такие Hex не переносит', 'svt.e.names': 'Имена некоторых файлов подходят не для всех систем',
   'sv.k.before': 'До сохранений с другого ПК', 'sv.k.choice': 'Вариант, который вы не выбрали',
 };
 export const en = {
@@ -28,6 +28,6 @@ export const en = {
   'svt.no.synced': 'Your cloud already carries the folder with these saves', 'svt.no.large': 'The saves are larger than {size}: Hex does not carry them to another PC',
   'svt.no.own': 'Not carried to another PC: the folders of this game were chosen by hand', 'svt.no.registry': 'Not carried to another PC: some of the saves are in the registry',
   'svt.no.any': 'Not carried to another PC: Hex is not sure where this game keeps everything',
-  'svt.e.away': 'The shared folder is not available now. Hex will send them later', 'svt.e.password': 'To bring saves over, enter the password of the shared folder: Settings, Sync between PCs', 'svt.e.program': 'There is a program among the saves. Hex does not carry those', 'svt.e.names': 'Some file names do not work on every system',
+  'svt.e.away': 'The shared folder is not available now. Hex will send them later', 'svt.e.password': 'To bring saves over, enter the password of the shared folder: Settings, Data and backup, Sync between PCs', 'svt.e.program': 'There is a program among the saves. Hex does not carry those', 'svt.e.names': 'Some file names do not work on every system',
   'sv.k.before': 'Before the saves of another PC', 'sv.k.choice': 'The one you did not choose',
 };

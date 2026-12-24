@@ -7,7 +7,7 @@
 
 use crate::reg;
 use crate::report;
-use crate::util::{program_data, read_text, win_path};
+use crate::util::{in_reach, is_away, kept, program_data, read_text, there, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -199,7 +199,7 @@ pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
                 continue;
             };
             let dir = win_path(&path);
-            if !dir.is_dir() {
+            if !kept(&dir) {
                 continue;
             }
             let (title, exe) = product_info(&product);
@@ -349,7 +349,14 @@ impl LibrarySource for RiotSource {
             }
         }
         for (native, dir) in extra {
-            if games.iter().any(|g| g.native_id == native) || !dir.is_dir() {
+            if let Some(g) = games.iter_mut().find(|g| g.native_id == native) {
+                // moved from a drive that is not connected now
+                if !in_reach(g) && there(&dir) {
+                    g.install_dir = Some(dir);
+                }
+                continue;
+            }
+            if !kept(&dir) {
                 continue;
             }
             let product = native.rsplit_once('.').map_or(native.as_str(), |(p, _)| p);
@@ -363,7 +370,7 @@ impl LibrarySource for RiotSource {
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
         for g in &mut games {
             let product = g.native_id.split('.').next().unwrap_or("");
-            g.last_played = last_played(product, g.install_dir.as_deref(), local.as_deref());
+            g.last_played = last_played(product, g.install_dir.as_deref().filter(|d| !is_away(d)), local.as_deref());
             // no size: Riot's EstimatedSize in the uninstall entry is stale (seen: 72 MB for a 35 GB VALORANT), so the app measures the
             // folder when no game runs (`hex_store::diskuse`)
         }
@@ -469,7 +476,8 @@ mod tests {
         std::fs::write(meta.join("valorant.live.ico"), b"i").unwrap();
         let gone = base.join("Meta").join("league_of_legends.live");
         std::fs::create_dir_all(&gone).unwrap();
-        std::fs::write(gone.join("league_of_legends.live.product_settings.yaml"), "product_install_full_path: \"Z:/nope\"\n").unwrap();
+        let nope = base.join("nope").to_string_lossy().replace('\\', "/");
+        std::fs::write(gone.join("league_of_legends.live.product_settings.yaml"), format!("product_install_full_path: \"{nope}\"\n")).unwrap();
         let rc = base.join("Meta").join("Riot Client");
         std::fs::create_dir_all(&rc).unwrap();
         std::fs::write(rc.join("riot_client.live.product_settings.yaml"), format!("product_install_full_path: \"{}\"\n", install.to_string_lossy())).unwrap();

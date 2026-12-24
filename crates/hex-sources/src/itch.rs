@@ -6,7 +6,7 @@
 use crate::reg;
 use crate::report;
 use crate::sqlite::{Db, Value};
-use crate::util::{exe_from_command, unix_config_dir, unix_home, unix_seconds, win_path};
+use crate::util::{exe_from_command, is_away, kept, there, unix_config_dir, unix_home, unix_seconds, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -80,7 +80,7 @@ impl HexLibrary {
         std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
     pub fn cave(&self, game_id: &str) -> Option<&HexCave> {
-        self.caves.iter().find(|c| c.game_id.to_string() == game_id && c.dir.is_dir())
+        self.caves.iter().find(|c| c.game_id.to_string() == game_id && there(&c.dir))
     }
     pub fn covers(&self) -> BTreeMap<String, String> {
         let owned = self.owned.iter().map(|o| (o.game_id, &o.cover));
@@ -256,7 +256,8 @@ fn playable(mut caves: Vec<Cave>, dir_exists: impl Fn(&Path) -> bool) -> Vec<Cav
         }
         true
     });
-    caves.sort_by(|a, b| a.game_id.cmp(&b.game_id).then(b.touched.cmp(&a.touched)).then(a.id.cmp(&b.id)));
+    let away: BTreeMap<PathBuf, bool> = caves.iter().map(|c| (c.dir.clone(), is_away(&c.dir))).collect();
+    caves.sort_by(|a, b| a.game_id.cmp(&b.game_id).then(away[&a.dir].cmp(&away[&b.dir])).then(b.touched.cmp(&a.touched)).then(a.id.cmp(&b.id)));
     caves
 }
 
@@ -315,10 +316,10 @@ impl LibrarySource for ItchSource {
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let hex = self.hex();
         match self.scan_app() {
-            Ok(v) => Ok(merge(v, &hex, |p| p.is_dir())),
+            Ok(v) => Ok(merge(v, &hex, kept)),
             Err(e) if !hex.caves.is_empty() => {
                 report::problem("butler.db (the itch app)", e.to_string());
-                Ok(merge(Vec::new(), &hex, |p| p.is_dir()))
+                Ok(merge(Vec::new(), &hex, kept))
             }
             Err(e) => Err(e),
         }
@@ -329,7 +330,7 @@ impl LibrarySource for ItchSource {
             return hex.launch(c).ok_or_else(|| SourceError::Unsupported("this itch.io game has no program to start".into()));
         }
         let db = open_db().ok_or(SourceError::NotInstalled)??;
-        playable(read_caves(&db)?, |p| p.is_dir())
+        playable(read_caves(&db)?, there)
             .iter()
             .find(|c| c.game_id.to_string() == game.native_id())
             .and_then(|c| launch_uri(&c.id))
@@ -365,7 +366,7 @@ impl ItchSource {
             return Ok(Vec::new());
         }
         let Some(db) = open_db() else { return Ok(Vec::new()) };
-        Ok(games(read_caves(&db?)?, |p| p.is_dir()))
+        Ok(games(read_caves(&db?)?, kept))
     }
 }
 
@@ -426,6 +427,18 @@ mod tests {
         assert_eq!(short, [("1", true), ("2", true), ("3", false)]);
         assert_eq!(v[0].install_dir, Some(PathBuf::from("D:/g/1")));
         assert_eq!(hex.covers().len(), 3);
+    }
+
+    #[test]
+    fn a_game_on_a_missing_drive_is_kept_but_one_that_is_here_goes_first() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let here = std::env::temp_dir();
+        let cave = |id: i64, dir: PathBuf| HexCave { id: format!("c-{id}"), game_id: id, title: format!("G{id}"), dir, ..Default::default() };
+        let gone = here.join("hex-no-such-folder");
+        let hex = HexLibrary { caves: vec![cave(1, root.join("1")), cave(2, root.join("2")), cave(2, here.clone()), cave(3, gone)], ..Default::default() };
+        let got: Vec<_> = merge(Vec::new(), &hex, kept).into_iter().map(|g| (g.native_id, g.install_dir)).collect();
+        assert_eq!(got, [("1".to_string(), Some(root.join("1"))), ("2".to_string(), Some(here))]);
+        assert!(hex.cave("1").is_none(), "nothing to start");
     }
 
     #[test]

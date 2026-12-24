@@ -6,7 +6,7 @@
 
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// The page: ask again for what is on the screen, the network is back.
 const WOKE: &str = "system-woke";
@@ -114,6 +114,7 @@ pub fn tick(app: &AppHandle, w: &mut Watch, quiet: bool) {
         if w.battery.replace(now) != Some(now) {
             let _ = app.emit(POWER, now);
         }
+        look_for_shares(app);
     }
     w.power_in -= 1;
 }
@@ -132,6 +133,22 @@ fn after_sleep(app: &AppHandle) {
     ring();
     crate::updater::after_sleep();
     let _ = app.emit(WOKE, ());
+}
+
+/// A network share that answers again is no new drive to the system. Only while games wait for one; off this thread, because a dead
+/// server takes its time.
+fn look_for_shares(app: &AppHandle) {
+    let Some(roots) = app.try_state::<crate::state::AppState>().and_then(|s| s.store.try_lock().ok().map(|st| st.away_roots())) else { return };
+    if roots.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("away-drives".into()).spawn(move || {
+        if roots.iter().any(|r| !hex_platform::drives::is_away(r)) {
+            crate::diag::step("a missing drive answers again: reading the libraries again");
+            let _ = app.emit(DRIVES, ());
+        }
+    });
 }
 
 #[cfg(test)]

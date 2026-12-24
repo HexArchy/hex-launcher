@@ -356,7 +356,17 @@ impl Shared {
     }
 
     fn card(&self, g: &Game) -> GameCard {
-        GameCard { id: g.id.clone(), title: g.title.clone(), installed: g.installed, favorite: g.favorite, minutes: g.playtime_secs / 60, note: String::new() }
+        // an emulated game that is not installed waits for its drive too
+        let away = g.away || (g.system.is_some() && !g.installed);
+        GameCard {
+            id: g.id.clone(),
+            title: g.title.clone(),
+            installed: g.is_ready(),
+            away,
+            favorite: g.favorite,
+            minutes: g.playtime_secs / 60,
+            note: String::new(),
+        }
     }
 }
 
@@ -374,8 +384,13 @@ fn next_of(games: &[Game]) -> Vec<&Game> {
     v
 }
 
+/// For comparing: small letters, and the Turkish dotted and dotless i are one letter.
+fn plain(text: &str) -> String {
+    text.to_lowercase().replace('ı', "i").replace("i\u{307}", "i")
+}
+
 fn matches(g: &Game, text: &str) -> bool {
-    let has = |t: &str| t.to_lowercase().contains(text);
+    let has = |t: &str| plain(t).contains(text);
     text.is_empty() || has(&g.title) || g.original_title.as_deref().is_some_and(has)
 }
 
@@ -417,7 +432,7 @@ impl Backend for Shared {
     }
 
     fn games(&self, text: &str, installed: bool, from: usize, count: usize) -> (usize, Vec<GameCard>) {
-        let (all, text) = (self.games(from == 0), text.to_lowercase());
+        let (all, text) = (self.games(from == 0), plain(text));
         let hits: Vec<&Game> = all.iter().filter(|g| (g.installed || !installed) && matches(g, &text)).collect();
         (hits.len(), hits.iter().skip(from).take(count).map(|g| self.card(g)).collect())
     }
@@ -669,6 +684,11 @@ pub fn phone_network_settings() -> CmdResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turkish_keyboard_finds_an_english_title() {
+        assert_eq!(["INSIDE", "ınside", "İnside"].map(plain), ["inside", "inside", "inside"]);
+    }
 
     #[test]
     fn a_public_network_is_never_listened_on() {

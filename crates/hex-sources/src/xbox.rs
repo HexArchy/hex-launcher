@@ -13,7 +13,7 @@
 
 use crate::reg::{self, Hive};
 use crate::report;
-use crate::util::read_text;
+use crate::util::{is_away, read_text};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use hex_platform::packages::{self, AppPackage};
 use std::collections::BTreeMap;
@@ -342,6 +342,17 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
             continue;
         }
         let folder = folders.get(&id.to_lowercase());
+        // The package stays registered while its drive is away, but what tells a game from an app is on the drive. Without a title:
+        // the library keeps it if it knew it as a game.
+        if folder.is_none() && p.root.as_deref().is_some_and(is_away) {
+            report::dropped(id, "its drive is not connected (kept if it is a known game)");
+            if pc.registered(&family).iter().any(|f| f.eq_ignore_ascii_case(&p.full_name)) && !out.iter().any(|f| f.game.native_id == family) {
+                let mut game = ScannedGame::new(Source::Xbox, family, "", true);
+                game.install_dir = p.root.clone();
+                out.push(Found { game, app: String::new() });
+            }
+            continue;
+        }
         let dirs: Vec<&Path> = folder.map(|f| f.0.as_path()).into_iter().chain(p.root.as_deref()).collect();
         let config = dirs.iter().find_map(|d| read_in(d, "MicrosoftGame.config"));
         if config.as_ref().is_some_and(|x| parse_config(x).is_none()) {
@@ -386,10 +397,6 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
             report::dropped(name, "no install folder");
             continue;
         };
-        if drive_gone(dir, Path::exists) {
-            report::dropped(name, "its drive is not connected");
-            continue;
-        }
         if out.iter().any(|f| f.game.native_id == family) {
             continue;
         }
@@ -401,11 +408,6 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
     }
     out.sort_by_key(|f| f.game.title.to_lowercase());
     out
-}
-
-/// The drive of this folder is not connected: the package stays registered, but the game cannot start.
-fn drive_gone(dir: &Path, exists: impl Fn(&Path) -> bool) -> bool {
-    dir.is_absolute() && dir.ancestors().last().is_some_and(|root| !exists(root))
 }
 
 /// The sizes of its games are measured by the app when no game runs (`hex_store::diskuse`): Windows does not state them.
@@ -449,7 +451,7 @@ impl LibrarySource for XboxSource {
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         let family = game.native_id();
-        let f = discover(&RealPc).into_iter().find(|f| f.game.native_id == family).ok_or(SourceError::NotInstalled)?;
+        let f = discover(&RealPc).into_iter().find(|f| f.game.native_id == family && !f.app.is_empty()).ok_or(SourceError::NotInstalled)?;
         Ok(packages::shell_cmd(format!(r"shell:AppsFolder\{family}!{}", f.app)))
     }
     /// The game's Microsoft Store page, which offers the install.
@@ -607,10 +609,14 @@ mod tests {
     }
 
     #[test]
-    fn an_unplugged_drive_hides_its_games() {
-        let d = Path::new(if cfg!(windows) { r"X:\WindowsApps\Contoso.Racer_2.0.0.0_x64__8wekyb3d8bbwe" } else { "/x/y" });
-        assert!(drive_gone(d, |_| false));
-        assert!(!drive_gone(d, |p| p.parent().is_none()), "an unreadable package folder on a present drive counts");
+    fn a_package_on_a_missing_drive_is_left_to_the_library() {
+        let Some(root) = hex_platform::drives::unused_root() else { return };
+        let pkg = |full: &str| AppPackage { root: Some(root.join("WindowsApps").join(full)), name: Some("x".into()), apps: vec![], full_name: full.into() };
+        let (racer, removed) = ("Contoso.Racer_2.0.0.0_x64__8wekyb3d8bbwe", "Contoso.Cards_1.0.0.0_x64__abcdefgh12345");
+        let dir = std::env::temp_dir().join("hex-xbox-no-such-folder");
+        let pc = Fake { dir, packages: vec![pkg(racer), pkg(removed)], services: vec![], gone: vec![removed.into()] };
+        let found = discover(&pc);
+        assert_eq!(found.iter().map(|f| (f.game.native_id.as_str(), f.game.title.as_str())).collect::<Vec<_>>(), [("Contoso.Racer_8wekyb3d8bbwe", "")]);
     }
 
     #[test]

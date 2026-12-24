@@ -1,6 +1,7 @@
 // The single store and its selectors. Views subscribe and patch their DOM; nothing here touches it.
 import { api } from './ipc.js';
 import { debounce } from './util.js';
+import { locale } from './i18n.js';
 import { searchTitles, warmTitles } from './searchindex.js';
 import { matcher, rulesOf, needsData } from './rules.js';
 import { tileOfCopy, followTiles } from './copies.js';
@@ -194,6 +195,10 @@ export function setLibrary(payload) {
 // `games` is always replaced, never changed in place, so its identity tells whether the index is current
 let indexed = null, byId = new Map();
 /** A tile by its id or by the id of any of its copies. */
+/** Its drive is not connected: neither to be started nor installed nor removed now. An emulated game is reported as not installed then. */
+export const isAway = (g) => !!g.away || (!!g.system && !g.installed);
+export const isReady = (g) => !!g.installed && !g.away;
+
 export const gameById = (id) => {
   if (indexed !== state.games) { indexed = state.games; byId = new Map(); for (const g of indexed) if (!byId.has(g.id)) byId.set(g.id, g); }
   return byId.get(id) || tileOfCopy(indexed, id);
@@ -366,7 +371,7 @@ export const hiddenCount = () => state.games.filter((g) => g.hidden && launcherO
 export function knownGenres() {
   const m = new Map();
   for (const l of Object.values(state.genres)) for (const x of l) if (!m.has(x.id)) m.set(x.id, x.name);
-  return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, locale()));
 }
 
 /** Consoles of the emulated games in the library, by name. */

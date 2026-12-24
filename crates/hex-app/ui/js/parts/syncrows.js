@@ -71,7 +71,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
     { label: t('sync.p.off'), run: () => openUp('lock', t('sync.p.offTitle'), t('sync.p.offNote'), t('sync.p.off')) },
   ], { title: t('sync.p.enter') });
   function lockRow() {
-    if (ASKS.includes(s.error)) return { key: 'lost', kind: 'action', label: t('sync.lost'), desc: t('sync.lostHint'), run: () => setPassword(t('sync.lostTitle'), t('sync.lostText')) };
+    if (ASKS.includes(s.error)) return { key: 'lost', kind: 'action', label: t('sync.forgot'), desc: t('sync.lostHint'), run: () => setPassword(t('sync.lostTitle'), t('sync.lostText')) };
     if (s.error === 'passwordGone') return null;
     const desc = !s.protected ? 'sync.lockHint' : s.askAgain ? 'sync.lockAgain' : 'sync.lockOn';
     return { key: 'lock', kind: 'toggle', label: t('sync.lock'), desc: t(desc), on: s.protected, run: () => (s.protected ? lockMenu() : setPassword(t('sync.lock'), t('sync.p.newHint'))) };
