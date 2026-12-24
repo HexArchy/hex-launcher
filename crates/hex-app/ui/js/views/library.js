@@ -1,7 +1,7 @@
 // PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles (virtualised: only the rows in view are in the DOM).
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
-import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, isChild, cmpTitles, titlesLang } from '../state.js';
+import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, isChild, cmpTitles, titlesLang, backToOverlay } from '../state.js';
 import { hiddenWaiting, openHidden, childEmpty, childHasNone } from '../family.js';
 import { play, refresh } from '../actions.js';
 import { emptyState } from '../parts/empty.js';
@@ -95,7 +95,7 @@ export function mountLibrary(root) {
   function resetAll() { resetLibraryFilters(); persistView(); }
 
   /** One step: out of choosing, out of the opened collection, then Home. */
-  function goBack() { if (selecting()) stopSelect(); else if (openedCollection()) resetAll(); else set({ screen: 'home' }); }
+  function goBack() { if (selecting()) stopSelect(); else if (openedCollection()) resetAll(); else if (!backToOverlay()) set({ screen: 'home' }); }
 
   // the "…" of the library: things that are not about the list itself
   function openMore(anchor) {
@@ -251,6 +251,7 @@ export function mountLibrary(root) {
     if (keys.has('screen') && state.screen !== 'library') stopSelect();
     if (keys.has('screen') && state.screen === 'library') {
       catchUp();
+      if (list.length && idx() < 0) rebuild(true);   // opened anew by the search, with a list that was ready
       paintFocus(true);
       if (!warmed) { warmed = true; loadGenres({ warm: true }); }
     }

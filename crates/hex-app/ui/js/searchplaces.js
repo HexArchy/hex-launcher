@@ -2,7 +2,7 @@
 // done with one game. Each opens the place where it is done; nothing here installs, deletes or switches anything by itself.
 // Names are the names of the places (i18n), the words people use for them are in searchwords.js.
 import { api } from './ipc.js';
-import { state, set, isChild, isReady, hiddenCount, persistView, pageFromOverlay } from './state.js';
+import { state, set, isChild, isReady, hiddenCount, persistView, pageFromOverlay, screenFromOverlay } from './state.js';
 import { hiddenWaiting, openHidden } from './family.js';
 import { openWhatPlay, openStats, openTrophies, openStorage, openTemp, openManage, openGameHelp, openGameTrophies } from './open.js';
 import { openFriends } from './friends.js';
@@ -19,13 +19,15 @@ const adult = () => !isChild();
 let playnite = null;
 export async function lookForPlaynite() { if (playnite == null && adult()) { playnite = false; const p = await api.detectPlaynite(); playnite = !!(p && p.found); } }
 const playniteFound = () => !!playnite;
-const tab = (segment) => async () => {
+// Back on the tab leads to the results again
+const toTab = (patch, { q = '', id = null } = {}) => screenFromOverlay(patch, { q, id });
+const tab = (segment) => async (at) => {
   if (segment === 'hidden' && !(await openHidden())) return;   // they may ask for the PIN first
-  set({ overlay: null, screen: 'library', segment, libFocusId: null });
+  toTab({ screen: 'library', segment, libFocusId: null }, at);
   persistView();
 };
-const library = () => set({ overlay: null, screen: 'library', libFocusId: null });
-const store = (storeTab) => () => set({ overlay: null, screen: 'store', storeTab });
+const library = (at) => toTab({ screen: 'library', libFocusId: null }, at);
+const store = (storeTab) => (at) => toTab({ screen: 'store', storeTab }, at);
 
 /** id -> [name, run or { page, key } of the settings, condition, the name of the screen it stands on: the menu, when left out]. */
 export const PLACES = {
