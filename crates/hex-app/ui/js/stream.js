@@ -63,7 +63,9 @@ export function streamItem(g, sub) {
   if (!list.length) return sky;
   const start = ({ pc, how }) => import('./parts/streamplay.js').then((m) => m.playFrom(g, pc, how));
   const row = (o) => ({ label: t('sm.from.' + o.how, { pc: o.pc.name }), run: () => start(o) });
-  return list.length === 1 && !sky ? row(list[0]) : { label: t('sm.fromAny'), run: () => sub([...list.map(row), ...(sky ? [sky] : [])], t('sm.fromAny')) };
+  if (list.length === 1 && !sky) return row(list[0]);
+  const label = t(sky ? 'gfn.any' : 'sm.fromAny');
+  return { label, run: () => sub([...list.map(row), ...(sky ? [sky] : [])], label) };
 }
 
 export function bindStream() {

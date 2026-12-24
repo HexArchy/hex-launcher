@@ -1,7 +1,7 @@
 // Strings of GeForce NOW in a game's menu (js/stream.js), of connecting a game pad (js/parts/padpair.js) and of the interface sounds
 // (js/sounds.js); i18n.js adds them to its two dictionaries.
 export const ru = {
-  'gfn.play': 'Играть через GeForce NOW', 'gfn.open': 'Открыть GeForce NOW', 'gfn.playHint': 'По вашему ярлыку. Время игры Hex не увидит', 'gfn.openHint': 'Игру выберете там. Время игры Hex не увидит',
+  'gfn.any': 'Играть не на этом ПК', 'gfn.play': 'Играть через GeForce NOW', 'gfn.open': 'Открыть GeForce NOW', 'gfn.playHint': 'По вашему ярлыку. Время игры Hex не увидит', 'gfn.openHint': 'Игру выберете там. Время игры Hex не увидит',
   'gfn.starting': 'Запускаю в GeForce NOW', 'gfn.opened': 'Найдите игру в GeForce NOW', 'gfn.openedTip': 'Найдите игру в GeForce NOW. Если создать там её ярлык, Hex будет запускать её сразу',
   'gfn.gone': 'GeForce NOW на этом компьютере не найден', 'gfn.fail': 'Не удалось открыть GeForce NOW', 'gfn.fit': '{fit}. Возможно, она есть в GeForce NOW', 'gfn.fitHas': '{fit}. Можно играть через GeForce NOW',
   'pp.row': 'Подключить геймпад', 'pp.rowHint': 'Без провода, по Bluetooth', 'pp.which': 'Какой у вас геймпад?', 'pp.8bitdo': '8BitDo и похожие',
@@ -13,7 +13,7 @@ export const ru = {
   'snd.row': 'Звуки интерфейса', 'snd.hint': 'Тихие, только в меню Hex. Во время игры молчат',
 };
 export const en = {
-  'gfn.play': 'Play through GeForce NOW', 'gfn.open': 'Open GeForce NOW', 'gfn.playHint': 'With your shortcut. Hex cannot count the play time', 'gfn.openHint': 'You choose the game there. Hex cannot count the play time',
+  'gfn.any': 'Play from elsewhere', 'gfn.play': 'Play through GeForce NOW', 'gfn.open': 'Open GeForce NOW', 'gfn.playHint': 'With your shortcut. Hex cannot count the play time', 'gfn.openHint': 'You choose the game there. Hex cannot count the play time',
   'gfn.starting': 'Starting in GeForce NOW', 'gfn.opened': 'Find the game in GeForce NOW', 'gfn.openedTip': 'Find the game in GeForce NOW. Create a shortcut to it there, and Hex will start it directly',
   'gfn.gone': 'GeForce NOW was not found on this computer', 'gfn.fail': 'Could not open GeForce NOW', 'gfn.fit': '{fit}. GeForce NOW may have it', 'gfn.fitHas': '{fit}. You can play it through GeForce NOW',
   'pp.row': 'Connect a controller', 'pp.rowHint': 'Without a cable, over Bluetooth', 'pp.which': 'Which controller do you have?', 'pp.8bitdo': '8BitDo and similar',
