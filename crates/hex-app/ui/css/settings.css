@@ -28,7 +28,6 @@ html.kbd .st-row.on::after { opacity: .9 !important; }
    something away (after a question); a lock asks for the PIN; nothing: it acts at once. A row that does nothing has a lighter name */
 .st-go .ico { transform: rotate(-90deg); opacity: .7; }
 .st-row:is([data-end="choice"], [data-end="bin"], [data-end="lock"]) .st-go .ico { transform: none; }
-.st-row[data-end=""] .st-v { margin-right: calc(66 * var(--u)); }   /* values stand under each other, with a mark behind them or not */
 /* what a command under a list of things does, as wide as their pictures */
 .st-row:not([data-kind="tile"]) > .st-lead > .ico { display: grid; place-items: center; width: calc(var(--lead, 68) * var(--u)); height: calc(68 * var(--u)); opacity: .8; }
 .st-list:has(.st-thumb[data-shape="addon"]) { --lead: 84; }
@@ -36,7 +35,8 @@ html.kbd .st-row.on::after { opacity: .9 !important; }
 /* a mark beside the value; without a value it ends where values do */
 .st-mk { flex: none; margin-right: calc(-14 * var(--u)); }
 .st-mk .lmark, .st-mk .swav { display: grid; width: calc(48 * var(--u)); height: calc(48 * var(--u)); font-size: var(--fs-note); }
-.st-row[data-end=""] .st-mk:has(+ .st-v[hidden]) { margin-right: calc(66 * var(--u)); }
+.st-row[data-end=""] .st-mk:has(+ .st-v[hidden]) { margin-right: 0; }
+.st-row[data-kind="toggle"] .st-mk:has(+ .st-v[hidden]) { margin-right: calc(20 * var(--u)); }   /* 48 to the switch */
 .st-row[data-kind="item"] .st-l { font-weight: 400; }
 .st-bar { position: absolute; left: calc(40 * var(--u)); right: calc(40 * var(--u)); bottom: calc(10 * var(--u)); height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, .16); overflow: hidden; }
 .st-bar i { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 0; transition: transform 300ms linear; }
