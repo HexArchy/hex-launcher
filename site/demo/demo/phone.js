@@ -56,6 +56,13 @@ export function makePhone({ games, find, emit, commands, running, note }) {
       case 'cover': return picture(cmd.id, cmd.wide);
       case 'next': return { games: next().map(card) };
       case 'place': try { await commands.set_play_next({ id: cmd.id, on: cmd.on, before: cmd.before || null }); check(); return {}; } catch (e) { return { e: e === 'full' ? 'full' : 'failed' }; }
+      case 'note': {
+        const g = find(cmd.id), is = g && note(g.id) || '';
+        if (!g || g.hidden) return { e: 'gone' };
+        if (is !== cmd.v && is !== cmd.was) return { e: 'changed', note: is };
+        await commands.set_game_note({ id: g.id, note: cmd.v }); emit('phone-note', g.id); check();
+        return { ok: true, note: note(g.id) || '' };
+      }
       case 'play': if (running()) return { e: 'game' }; emit('phone-play', cmd.id); return {};
       case 'power': say('power'); return {};
       case 'leave': close(); return {};
