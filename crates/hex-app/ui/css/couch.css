@@ -44,7 +44,7 @@
 .gn-any { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
 /* one focus on screen: the ring below goes out; the hint bar and messages stay readable */
 html.couch-open .ringable::after { opacity: 0 !important; }
-html.couch-open .hints { z-index: 65; }
+html.couch-open .hints { z-index: 65; left: calc((100% - 900 * var(--u)) / 2); max-width: calc(100% - 980 * var(--u)); }   /* beside the panel, not across its edge */
 html.couch-open .toast { z-index: 66; }
 button.clock { border-radius: var(--r-pic); padding: calc(12 * var(--u)) calc(16 * var(--u)); margin-right: calc(-16 * var(--u)); position: relative; transition: background-color 160ms ease; }
 button.clock:hover { background: rgba(255, 255, 255, .16); }
