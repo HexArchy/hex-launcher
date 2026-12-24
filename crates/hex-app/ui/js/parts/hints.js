@@ -84,7 +84,7 @@ export function currentHints() {
   if (ROWS.includes(state.overlay)) return [...rowHints(state.overlay), ['back', 'hint.back']];
   if (state.overlay === 'edges') return [['move', 'ed.move'], ['accept', 'hint.done']];
   if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['menu', 'ctl.deadShort'], ['back', 'hint.back']];
-  if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [...(document.querySelector('#stats .yr-row.on') ? [] : [['move', 'yr.h.page']]), ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
+  if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [$('#stats .yr-keep') ? ['accept', 'hint.select'] : ['sides', 'yr.h.page'], ['back', 'hint.back']];
   if (state.overlay === 'stats') return statsHints();
   if (state.overlay === 'whatplay') return whatPlayHints();
   if (state.overlay === 'storage') return [['accept', 'hint.select'], ['back', 'hint.back']];
