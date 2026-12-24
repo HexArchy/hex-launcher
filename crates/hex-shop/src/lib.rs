@@ -23,5 +23,5 @@ pub mod types;
 pub mod wishlist;
 
 pub use backup::{BackupItem, BackupMerge, ShopBackup};
-pub use service::{steam_app_id, ShopService};
+pub use service::{steam_app_id, LateNews, ShopService};
 pub use types::*;

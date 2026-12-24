@@ -4,8 +4,8 @@
 use crate::state::AppState;
 use hex_core::{LaunchCmd, Source};
 use hex_shop::{
-    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, DropReport, ImportResult, Owned, OwnedRef, Related, SaleEvent, ShopSettings, StoreFront, StoreHome,
-    StoreItem, StorePage, WishItem,
+    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, DropReport, ImportResult, LateNews, Owned, OwnedRef, PageAsk, Related, SaleEvent, ShopSettings,
+    StoreFront, StoreHome, StoreItem, StorePage, WishItem,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -23,6 +23,9 @@ const FOCUS_MIN_AGE_SECS: i64 = 2 * 60;
 #[derive(Serialize, Clone)]
 struct Changed {
     what: &'static str,
+    /// Of the store page it is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
 }
 
 pub(crate) fn shop(app: &AppHandle) -> Arc<hex_shop::ShopService> {
@@ -58,7 +61,7 @@ fn steam_id(app: &AppHandle) -> Option<String> {
 }
 
 fn emit_changed(app: &AppHandle, what: &'static str) {
-    let _ = app.emit("shop-changed", Changed { what });
+    let _ = app.emit("shop-changed", Changed { what, key: None });
 }
 
 fn emit_badge(app: &AppHandle) {
@@ -139,18 +142,26 @@ pub async fn shop_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreIte
     blocking(move || shop(&app).search(&term, &owned_snapshot(&app))).await
 }
 
+/// A page that says `cached` at all asks for the other regions by itself (`shop_page_regions`); one that does not gets them in the answer.
+fn page_ask(cached: Option<bool>) -> PageAsk {
+    match cached {
+        None => PageAsk::Whole,
+        Some(false) => PageAsk::Short,
+        Some(true) => PageAsk::Disk,
+    }
+}
+
 #[tauri::command]
 pub async fn shop_page(app: AppHandle, key: String, title: Option<String>, lang: Option<String>, cached: Option<bool>) -> CmdResult<StorePage> {
-    // `cached`: what is on disk is enough, for the first frame. Until the shop can tell the two apart, both get the full answer.
-    let _ = cached;
+    let ask = page_ask(cached);
     let lang = lang.unwrap_or_else(|| "ru".into());
-    blocking(move || shop(&app).game_page_lang(&key, title.as_deref(), &lang, &owned_snapshot(&app))).await?
+    blocking(move || shop(&app).game_page_as(ask, &key, title.as_deref(), &lang, &owned_snapshot(&app))).await?
 }
 
 /// What the game costs in other regions, for the folded row of its store page.
 #[tauri::command]
 pub async fn shop_page_regions(app: AppHandle, key: String) -> CmdResult<Vec<hex_shop::RegionPrice>> {
-    blocking(move || shop(&app).game_page(&key, None, &owned_snapshot(&app)).map(|p| p.regions)).await?
+    blocking(move || shop(&app).regions(&key)).await?
 }
 
 /// One page of the catalogue (filters, sort, paging by `start`). The filters are validated: bad values are an `Err`.
@@ -194,6 +205,11 @@ pub async fn shop_wishlist_add(app: AppHandle, key: String, title: String) -> Cm
     let a = app.clone();
     let item = blocking(move || shop(&a).wishlist_add(&key, &title, &owned_snapshot(&a))).await??;
     emit_changed(&app, "wishlist");
+    // the price of the new one comes behind the answer
+    std::thread::spawn(move || {
+        shop(&app).wishlist(&owned_snapshot(&app));
+        emit_changed(&app, "wishlist");
+    });
     Ok(item)
 }
 
@@ -356,6 +372,11 @@ pub fn start_background(app: &AppHandle) {
     if switched_off() {
         return;
     }
+    let a = app.clone();
+    shop(app).on_late_news(move |news| match news {
+        LateNews::Rates => emit_changed(&a, "rates"),
+        LateNews::Page(key) => _ = a.emit("shop-changed", Changed { what: "page", key: Some(key) }),
+    });
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(20));

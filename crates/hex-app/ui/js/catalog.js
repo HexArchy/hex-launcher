@@ -111,7 +111,7 @@ export function loadMore() {
 async function loadPage(first, hops = 0) {
   const my = ++token;
   cat.loading = true; cat.query = { ...cat.query, lang: lang(), start: first ? 0 : cat.nextStart };
-  bump();
+  if (first || !cat.items.length) bump(); else set({ catMore: (state.catMore || 0) + 1 });   // a next page: only the button below the list says so
   let p = null;
   try { p = await api.shopCatalog(cat.query); } catch (e) { console.error(e); }
   if (my !== token) return;

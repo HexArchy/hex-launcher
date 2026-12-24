@@ -11,11 +11,12 @@ const ACTIONABLE = 'button:not([disabled]), input:not([disabled]):not([type=hidd
 
 const visible = (el) => el.isConnected && !el.closest('[inert],[hidden]') && el.getClientRects().length > 0;
 
+const CARDS = '.lcell, .scard, .tile, .wtile, .pcard';
 /** Visible scroll containers inside `layer` (also the ones the app scrolls by script: overflow hidden with more content). */
 export function scrollersIn(layer) {
   const out = [];
   if (!layer) return out;
-  for (const e of [layer, ...layer.querySelectorAll('*:not(.lcell, .lcell *, svg *)')]) {   // a tile never scrolls, and a library has hundreds of their elements
+  for (const e of [layer, ...layer.querySelectorAll(`*:not(${CARDS}, :is(${CARDS}) *, svg *)`)]) {   // a tile never scrolls, and a library or a catalogue has thousands of their elements
     if (e.id === 'app' || e === document.body) continue;
     const cs = getComputedStyle(e);
     if (cs.overflowY === 'visible' && cs.overflowX === 'visible') continue;
@@ -29,7 +30,7 @@ export function scrollersIn(layer) {
 
 // Scanning a layer walks every element, and a held arrow fires 30 times a second: reuse the scan for a moment.
 let scanLayer = null, scanAt = 0, scanned = [];
-function cachedScrollers(layer) {
+export function cachedScrollers(layer) {
   const now = performance.now();
   if (layer !== scanLayer || now - scanAt > 700 || scanned.some((e) => !e.isConnected)) { scanLayer = layer; scanAt = now; scanned = scrollersIn(layer); }
   return scanned;

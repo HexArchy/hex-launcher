@@ -5,12 +5,12 @@ import { api } from '../ipc.js';
 import { state, set, leavePage, subscribe, isChild } from '../state.js';
 import { t, lang } from '../i18n.js';
 import { play } from '../actions.js';
-import { fillStoreFace, ownedText } from '../parts/storecard.js';
+import { fillStoreFace, storeArtUrls, ownedText } from '../parts/storecard.js';
 import { priceHistory } from '../parts/pricehistory.js';
 import { priceLine, plainPrice, moneyText, ageText, dateYearText, dateText, untilText } from '../parts/priceline.js';
 import { releaseWords } from '../parts/release.js';
-import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey, onBought, loadStore } from '../shop.js';
-import { giveawayOf, offersOf } from '../storeoffers.js';
+import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey, onBought, onLateShops, shopSources, loadStore } from '../shop.js';
+import { giveawayOf, offersOf, offerKey, tilePage, overTile, waitsAt } from '../storeoffers.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
 import { ignoreItem } from '../catalog.js';
@@ -41,26 +41,27 @@ export function mountStorePage(root) {
   const headName = h('span', { class: 'ptitle' });
   const head = h('div', { class: 'sphead' }, h('span', { class: 'ptile' }, headFace), headName);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('sp.hint'), onclick: () => openDetails() }, ico('chevron'));
-  const det = createDetails({ onUp: () => closeDetails(), onOpenItem: (it) => { closeDetails(); openStorePage(it.key, it.title); } });
+  const det = createDetails({ onUp: () => closeDetails(), onOpenItem: (it) => { closeDetails(); openStorePage(it.key, it.title, it); } });
   const back = h('button', { class: 'st-back pback ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => self.command('back') }, ico('back'));
   root.append(left, right, peek, head, det.el, back);
   const app = document.getElementById('app');
   right.addEventListener('scroll', () => right.classList.toggle('scrolled', right.scrollTop > 2), { passive: true });
   let inDetails = false;
 
+  let mine = {};             // what was changed here meanwhile (wishlist, target, ignored): an answer asked for before does not know it
   let page = null, token = 0, moreOpen = false, hw = null, hwOpen = false;
-  let rows = [];             // focusable rows of the right column: { el, activate }
+  let rows = [];             // focusable rows of the right column: { key, el, activate }
   let f = 0;                 // focused row; -1 = the main button, -2 = "..." button
-  let lastRight = 0;
+  let lastRight = null;      // the key of the row the focus was on last
 
   // Block builders push their focusable rows into `rows` in reading order.
-  function rowBtn(cls, children, activate) {
+  function rowBtn(key, cls, children, activate) {
     const el = h('button', { class: 'srow ringable ' + cls, type: 'button', tabindex: '-1', onclick: () => { focusRow(rows.findIndex((r) => r.el === el), false); activate(); } }, children);
     el.addEventListener('pointerenter', () => focusRow(rows.findIndex((r) => r.el === el), false));
-    rows.push({ el, activate });
+    rows.push({ key, el, activate });
     return el;
   }
-  const notOut = () => !!(page && page.info && page.info.comingSoon);
+  const notOut = () => !!(page && (page.info ? page.info.comingSoon : page.comingSoon));
   const info = (text, cls = '') => h('p', { class: 'sinfo ' + cls }, text);
   const section = (heading, ...kids) => h('section', { class: 'sblock' }, heading ? h('h2', null, heading) : null, ...kids);
   /** Arrow down: a menu, or more of this page folds open below. */
@@ -74,7 +75,7 @@ export function mountStorePage(root) {
     if (o.provider === 'plati' && !(o.regions || []).includes(region)) bits.push((o.regions || []).length ? t('store.regionsOf', { r: o.regions.slice(0, 3).join(', ') }) : t('store.regionUnknown'));
     if (o.price.stale) bits.push(ageText(o.price.fetchedAt));
     const name = (o.seller && o.seller.name) || PROVIDER[o.provider] || o.provider;
-    return rowBtn('soffer', [
+    return rowBtn(offerKey(o), 'soffer', [
       h('span', { class: 'srow-l' }, h('b', { class: 'sotitle' }, name), bits.length ? h('span', { class: 'sdim' }, bits.join(' · ')) : null),
       h('span', { class: 'srow-r sval' }, priceLine(honest(o).price), h('span', { class: 'schev', 'aria-hidden': 'true' }, '↗')),
     ], () => openExternal(o.url));
@@ -95,12 +96,14 @@ export function mountStorePage(root) {
 
   /** All prices in one list: the best one, Steam, the other stores; more sellers of keys fold open below one row. */
   function pricesBlock() {
-    const { first, more } = offersOf(page);
+    const { first, more } = offersOf(page), at = waitsAt(page);
+    const wait = at && h('div', { class: 'srow swait', role: 'status' }, h('span', { class: 'srow-l' }, h('b', { class: 'sotitle' }, t('store.comparing')), at === 'top' ? h('span', { class: 'sdim' }, '\u00a0') : null));   // as high as the row that takes its place
     const kids = first.map(offerRow);
-    if (!first.length) kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
+    if (wait) kids[at === 'top' ? 'unshift' : 'push'](wait);
+    else if (!first.length) kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
     if (more.length === 1) kids.push(offerRow(more[0]));
     else if (more.length) {
-      kids.push(rowBtn('sfold', [h('span', { class: 'srow-l' }, h('b', null, t('store.moreOffers', { n: more.length }))), h('span', { class: 'srow-r' }, chev(moreOpen))], () => { moreOpen = !moreOpen; build(f); }));
+      kids.push(rowBtn('fold', 'sfold', [h('span', { class: 'srow-l' }, h('b', null, t('store.moreOffers', { n: more.length }))), h('span', { class: 'srow-r' }, chev(moreOpen))], () => { moreOpen = !moreOpen; build(); }));
       if (moreOpen) {
         kids.push(...more.map(offerRow));
         if (page.plati.hiddenCount > 0) kids.push(info(t('store.hiddenOffers', { n: page.plati.hiddenCount }), 'sdim'));
@@ -116,12 +119,12 @@ export function mountStorePage(root) {
   // Opens the menu of ready-made target prices.
   function targetRow() {
     const t0 = page.target;
-    return rowBtn('starget', [
+    return rowBtn('target', 'starget', [
       h('span', { class: 'srow-l' }, h('b', null, t('store.targetTitle')), t0 ? null : h('span', { class: 'sdim' }, t('store.targetHint'))),
       h('span', { class: 'srow-r sval' }, h('span', null, t0 ? moneyText(t0) : t('store.targetNone')), chev(false)),
     ], () => {
-      const p = page;
-      openTargetMenu({ key: p.key, title: p.title, priceNow: p.steam.price, target: t0 }, rows.find((r) => r.el.classList.contains('starget')).el, (target) => { p.target = target; if (page === p) build(f); });
+      const p = page, my = token;
+      openTargetMenu({ key: p.key, title: p.title, priceNow: p.steam.price, target: t0 }, rows.find((r) => r.key === 'target').el, (target) => change(my, { target }));
     });
   }
 
@@ -130,7 +133,7 @@ export function mountStorePage(root) {
     if (!hw) return null;
     const full = fitDetails(hw), text = h('b', null, withCloud(fitText(hw), hw));
     const row = full
-      ? rowBtn('sreq', [h('span', { class: 'srow-l' }, text), h('span', { class: 'srow-r' }, chev(hwOpen))], () => { hwOpen = !hwOpen; build(f); if (hwOpen) showSection(); })
+      ? rowBtn('req', 'sreq', [h('span', { class: 'srow-l' }, text), h('span', { class: 'srow-r' }, chev(hwOpen))], () => { hwOpen = !hwOpen; build(); if (hwOpen) showSection(); })
       : h('p', { class: 'sinfo' }, text);
     return section(fitTitle(), row, hwOpen ? full : null);
   }
@@ -141,28 +144,37 @@ export function mountStorePage(root) {
     if (s) right.scrollTo({ top: s.offsetTop - 40 * unitPx(), behavior: document.documentElement.classList.contains('reduce-motion') ? 'auto' : 'smooth' });
   }
 
-  function build(keepRow = 0) {
+  /** Draws the right column. The focus stays on the row it was on, wherever that row stands now. */
+  function build() {
+    const on = f >= 0 && rows[f] ? rows[f].key : null;
     rows = [];
     const kids = [];
     if (!page) {
       const e = emptyState(loadingFailed ? { title: t('store.pageFail'), hint: t('store.offlineHint'), acts: [{ label: t('cat.retry'), run: load }] } : { title: t('store.loading'), wait: true });
-      for (const el of e.btns) { rows.push({ el, activate: load }); el.addEventListener('pointerenter', () => focusRow(0, false)); }
+      for (const el of e.btns) { rows.push({ key: 'retry', el, activate: load }); el.addEventListener('pointerenter', () => focusRow(0, false)); }
       blocks.replaceChildren(e.el);
       return;
     }
     if (!isOwned() && !gift) kids.push(pricesBlock());   // nothing to buy when it is yours or costs nothing
     const hwb = hwBlock();
     if (hwb) kids.push(hwb);
-    blocks.replaceChildren(...kids);
-    f = Math.max(-1, Math.min(rows.length - 1, keepRow));
+    // a section on show stays the same element: it may still be fading in
+    const had = [...blocks.children];
+    kids.forEach((k, i) => { if (had[i] && had[i].matches('.sblock')) had[i].replaceChildren(...k.childNodes); else if (had[i]) had[i].replaceWith(k); else blocks.append(k); });
+    had.slice(kids.length).forEach((e) => e.remove());
+    const now = on == null ? -1 : rows.findIndex((r) => r.key === on);
+    if (now >= 0) f = now;
+    else if (f >= 0) f = rows.length ? Math.min(f, rows.length - 1) : !main.hidden ? -1 : -2;
     paintFocus(false);
   }
 
   // Three lines from page.info: when it came out, how it is liked, Russian. The rest is on the second screen.
   function paintInfo() {
     const i = page && page.info;
-    facts.replaceChildren();
-    facts.hidden = !i;
+    // on their way: the lines keep their place, the button below does not move when they come
+    const wait = !i && page && isSteamKey(page.key) && !settled;
+    facts.replaceChildren(...(wait ? Array.from({ length: page.comingSoon ? 2 : 3 }, () => h('p', { class: 'spfact' }, '\u00a0')) : []));
+    facts.hidden = !i && !wait;
     if (!i) return;
     // always show a release line: the date, the studio's own wording ("Q4 2026"), or "not announced"
     const words = releaseWords(i), future = !!words;
@@ -203,14 +215,25 @@ export function mountStorePage(root) {
     paintFocus(false);
   }
 
+  let artShown = '';
   function paintHeader() {
     const name = (page && page.title) || state.storePageTitle || '';
     title.textContent = name;
     headName.textContent = name;
-    fillStoreFace(headFace, artOf(), name, { fit: false });
     desc.textContent = (page && !isSteamKey(page.key) && page.description) || '';   // a Steam game tells it on its second screen
     desc.hidden = !desc.textContent;
-    fillStoreFace(art, artOf(), name, { fit: true });
+    const sig = JSON.stringify([artOf().find(Boolean), name]);   // the same picture is not loaded again
+    if (sig !== artShown) {
+      artShown = sig;
+      const fill = () => { fillStoreFace(headFace, artOf(), name, { fit: false }); fillStoreFace(art, artOf(), name, { fit: true }); };
+      const next = page && art.classList.contains('loaded') && storeArtUrls(artOf())[0];
+      if (!next) fill();
+      else {   // another picture of the same game: the one on show stays until it is here
+        const im = new Image();
+        im.onload = () => { if (artShown === sig) fill(); };
+        im.src = next;
+      }
+    }
     paintMain();
     more.hidden = !page || !pageMenuItems().length;
   }
@@ -237,7 +260,7 @@ export function mountStorePage(root) {
     if (i < -2 || i >= rows.length) return;
     fresh = false;
     f = i;
-    if (i >= 0) lastRight = i;
+    if (i >= 0) lastRight = rows[i].key;
     paintFocus(scrollIt);
   }
   function paintFocus(scrollIt) {
@@ -246,6 +269,8 @@ export function mountStorePage(root) {
     more.classList.toggle('is-focus', f === -2 && !more.hidden);
     if (scrollIt && f >= 0 && rows[f]) reveal(rows[f].el);
   }
+
+  const lastRow = () => Math.max(0, rows.findIndex((r) => r.key === lastRight));
 
   // The "..." menu: wishlist, ignore, the store site, a key bought elsewhere.
   function pageMenuItems() {
@@ -267,25 +292,30 @@ export function mountStorePage(root) {
   }
   async function toggleIgnored() {
     if (!page) return;
-    const p = page, on = !p.ignored;
-    if (await ignoreItem(p.key, on)) { p.ignored = on; toast(t(on ? 'store.ignored' : 'store.unignored')); }
+    const my = token, on = !page.ignored;
+    if (await ignoreItem(page.key, on)) { change(my, { ignored: on }); toast(t(on ? 'store.ignored' : 'store.unignored')); }
   }
 
   async function doWish() {
     if (!page) return;
-    const p = page;
-    const show = () => { if (page === p) { paintHeader(); build(f); } };   // another page may be open meanwhile
-    p.inWishlist = await toggleWish(p.key, p.title, p.inWishlist, { target: p.target, onback: (target) => { p.inWishlist = true; p.target = target; show(); } });
-    if (!p.inWishlist) p.target = null;
-    show();
+    const p = page, my = token;
+    const on = await toggleWish(p.key, p.title, p.inWishlist, { target: p.target, onback: (target) => change(my, { inWishlist: true, target }) });
+    change(my, on ? { inWishlist: true } : { inWishlist: false, target: null });
+  }
+  /** Something changed by hand on the page of `my`; another page may be open meanwhile. */
+  function change(my, patch) {
+    if (my !== token || !page) return;
+    Object.assign(mine, patch); Object.assign(page, patch);
+    paintHeader(); build();
   }
 
   // The first focus is the main button. A wished game starts on its first price: a second press may not take it off the list.
-  // Re-checked when the hardware block lands, until the user moves.
+  // Re-checked when more of the page lands, until the user moves; a row that has the focus keeps it.
   let fresh = false;
   function settleFirst() {
     if (!rows.length && main.hidden && more.hidden) return;
     const wished = !gift && !isOwned() && page && page.inWishlist && rows.length;
+    if (wished && f >= 0 && rows[f]) { paintFocus(false); return; }
     f = !main.hidden && !wished ? -1 : rows.length ? 0 : !more.hidden ? -2 : 0;
     paintFocus(false);
   }
@@ -294,42 +324,76 @@ export function mountStorePage(root) {
   let seed = null;
   const artOf = () => (page ? [page.image, page.hero] : []).concat(seed ? [seed.cover, seed.hero] : []);
 
-  let loadingFailed = false;
+  let loadingFailed = false, settled = false, late = false, shownSig = '';   // settled: the shops have answered; late: the slow ones too
+  const drawn = (p) => JSON.stringify(p, (k, v) => (k === 'fetchedAt' || k === 'historySeenAt' ? undefined : v));
+
+  /** Shows an answer: the tile's, the disk's, the shops'. What stands already stays where it is. */
+  function show(p) {
+    const first = !page;
+    page = Object.assign(p, mine);
+    readGift();
+    const sig = drawn(page) + settled;
+    if (!first && sig === shownSig) return;
+    shownSig = sig;
+    peek.style.display = isSteamKey(p.key) ? '' : 'none';   // the second screen is Steam-only
+    paintHeader(); paintInfo(); build();
+    if (first) fresh = true;
+    if (fresh) settleFirst();
+    if (inDetails) det.setPrices(priceHistory(page));
+    setBackdrop({ key: p.key, hero: p.hero || p.image || (seed && (seed.hero || seed.cover)), image: p.image || (seed && (seed.cover || seed.hero)) });
+    if (first && state.screen === 'storepage') enter([...blocks.children].slice(0, 6), 0);
+  }
+
+  /** The slow shops have answered: once more from the disk. Who is missing there has nothing. */
+  async function readLate(my) {
+    let p = null;
+    try { p = await api.shopPage(state.storePageKey, state.storePageTitle, lang(), true); } catch (e) { console.error(e); }
+    if (my === token && page) show({ ...(p || page), pending: [] });
+  }
+
   async function load() {
     const key = state.storePageKey;
     if (!key) return;
     // the tile's art, else the backdrop it set (epic / gog), else Steam's standard addresses, so the previous backdrop never shows
     const app = /^steam:(\d+)$/.exec(key);
-    seed = (state.storePageArt && state.storePageArt.key === key ? state.storePageArt : null) || (/^(epic|gog):/.test(key) && state.backdrop ? state.backdrop : null)
+    const from = state.storePageArt && state.storePageArt.key === key ? state.storePageArt : null;
+    seed = (from && from.cover ? from : null) || (/^(epic|gog):/.test(key) && state.backdrop ? state.backdrop : null)
       || (app ? { cover: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/header.jpg`, hero: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/library_hero.jpg` } : null);
     if (seed) setBackdrop({ key, hero: seed.hero || seed.cover, image: seed.cover || seed.hero });
     const my = ++token;
-    page = null; gift = null; hw = null; hwOpen = false; loadingFailed = false; moreOpen = false; lastRight = 0;
+    page = null; gift = null; hw = null; hwOpen = false; loadingFailed = false; moreOpen = false; lastRight = null;
+    mine = {}; settled = false; late = false; shownSig = ''; artShown = ''; rows = []; f = 0;
     peek.style.display = 'none';
     closeDetails();
-    paintHeader(); paintInfo(); build(0);
+    const tile = from && tilePage(key, state.storePageTitle, from.item, storeUrl(key), state.shopSettings, shopSources(state.shopSettings));
+    if (tile) show(tile); else { paintHeader(); paintInfo(); build(); }
+    // the disk and the shops at once: what is on disk shows only while the shops are asked
+    api.shopPage(key, state.storePageTitle, lang(), true).then((d) => { if (my === token && !settled && d) show(overTile(d, tile)); }).catch((e) => console.error(e));
     let p = null;
     try { p = await api.shopPage(key, state.storePageTitle, lang()); } catch (e) { console.error(e); }
     if (my !== token) return;
-    page = p; loadingFailed = !p;
-    readGift();
+    settled = true;
+    if (p) show(p);
+    else if (page && (page.info || offersOf(page).first.length)) show({ ...page, pending: [] });   // no answer: what is known stays
+    else { page = null; loadingFailed = true; paintHeader(); paintInfo(); build(); settleFirst(); peek.style.display = 'none'; }
+    if (p && (p.pending || []).length && late) readLate(my);
     if (p && !state.store) loadStore();   // opened from elsewhere: the giveaways are not known yet
-    peek.style.display = p && String(p.key).startsWith('steam:') ? '' : 'none';   // the second screen is Steam-only
-    paintHeader(); paintInfo();
-    build(0);
-    fresh = true; settleFirst();
-    if (p) setBackdrop({ key: p.key, hero: p.hero || p.image || (seed && (seed.hero || seed.cover)), image: p.image || (seed && (seed.cover || seed.hero)) });
     if (p && String(p.key).startsWith('steam:')) {
-      api.shopHardware(key, storeLang()).then((r) => { if (my === token && r) { hw = r; build(f); if (fresh) settleFirst(); } }).catch(() => {});
+      api.shopHardware(key, storeLang()).then((r) => { if (my === token && r) { hw = r; build(); if (fresh) settleFirst(); } }).catch(() => {});
     }
-    if (state.screen === 'storepage') enter([...blocks.children].slice(0, 6), 0);
   }
+
+  onLateShops((key) => {
+    if (key !== state.storePageKey) return;
+    late = true;   // it may come before the answer it completes
+    if (settled && page && (page.pending || []).length) readLate(token);
+  });
 
   subscribe((keys) => {
     if (keys.has('store') && page && state.screen === 'storepage') {
       const was = JSON.stringify(gift);
       readGift();
-      if (JSON.stringify(gift) !== was) { paintHeader(); build(f); if (fresh) settleFirst(); }
+      if (JSON.stringify(gift) !== was) { paintHeader(); build(); if (fresh) settleFirst(); }
     }
     if (keys.has('screen') && state.screen !== 'storepage') closeDetails();
     if (keys.has('storePageKey') || (keys.has('screen') && state.screen === 'storepage')) {
@@ -345,8 +409,7 @@ export function mountStorePage(root) {
     let p = null;
     try { p = await api.shopPage(was.key, state.storePageTitle, lang()); } catch (e) { console.warn(e); }
     if (my !== token || page !== was || !p || !p.ownership || !p.ownership.owned) return;
-    page = p; readGift();
-    paintHeader(); build(0); settleFirst();
+    f = -1; show(p); settleFirst();
   });
 
   const self = {
@@ -365,7 +428,7 @@ export function mountStorePage(root) {
       switch (cmd) {
         case 'up': if (f > 0) focusRow(f - 1); return true;
         case 'down':
-          if (f < 0) { if (rows.length) focusRow(lastRight); else openDetails(); }
+          if (f < 0) { if (rows.length) focusRow(lastRow()); else openDetails(); }
           else if (f >= rows.length - 1) openDetails();      // past the last row: the second screen
           else focusRow(f + 1);
           return true;
@@ -375,7 +438,7 @@ export function mountStorePage(root) {
           return true;
         case 'right':
           if (f === -1 && !more.hidden) focusRow(-2);
-          else if (f < 0 && rows.length) focusRow(Math.min(lastRight, rows.length - 1));
+          else if (f < 0 && rows.length) focusRow(lastRow());
           return true;
         case 'first': focusRow(rows.length ? 0 : -1); return true;
         case 'last': focusRow(rows.length - 1); return true;
