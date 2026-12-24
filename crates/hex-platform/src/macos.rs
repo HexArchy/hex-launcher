@@ -138,6 +138,9 @@ impl Dialogs for MacDialogs {
             (true, "fr") => ("Oui", Some("Non")),
             (true, "es") => ("Sí", Some("No")),
             (true, "pt-BR") => ("Sim", Some("Não")),
+            (true, "pl") => ("Tak", Some("Nie")),
+            (true, "tr") => ("Evet", Some("Hayır")),
+            (true, "uk") => ("Так", Some("Ні")),
             (true, _) => ("Yes", Some("No")),
         };
         crate::macos_desk::message(tone, text, buttons)

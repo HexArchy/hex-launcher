@@ -3,9 +3,9 @@
 //   * a sound skeleton: Cyrillic is transliterated, vowels and y/j/h/w dropped, look-alike consonants merged, doubles collapsed;
 //   * per word, an edit distance of 1 (2 for long words), with swapped neighbours counting as one edit.
 
-const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'j', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'u', я: 'a' };
+const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'j', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'u', я: 'a', і: 'i', ї: 'i', є: 'e', ґ: 'g' };
 
-export const translit = (s) => s.replace(/[а-я]/g, (c) => CYR[c] ?? c);
+export const translit = (s) => s.replace(/[а-яіїєґ]/g, (c) => CYR[c] ?? c);
 
 /** Consonant skeleton of one word: "minecraft" and "майнкрафт" both give "mnkrft". */
 export function skeleton(w) {

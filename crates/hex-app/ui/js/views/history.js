@@ -1,13 +1,12 @@
 // Play history: what was played, day by day. A page of the statistics screen (stats.js) and the "sessions" row of the
 // game's second screen (details.js) share the wording here.
 import { h } from '../dom.js';
-import { t, plural, locale } from '../i18n.js';
+import { t, plural, locale, cap } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { gameIcon } from '../parts/art.js';
 
 const time = (ts) => new Date(ts * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Сегодня", "Вчера", "Пятница, 11 декабря"; the year only when it is not this one. */
 export function dayTitle(date) {

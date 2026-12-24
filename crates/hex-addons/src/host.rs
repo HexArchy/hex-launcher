@@ -89,6 +89,9 @@ pub(crate) struct AddonState {
     /// another addon. `None`: installed unsigned.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) key: Option<String>,
+    /// How it came to that key, for the stop list (`stops.rs`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) handovers: Vec<crate::sign::Handover>,
     /// When Hex last looked for an update, seconds since 1970.
     pub(crate) looked_at: u64,
     /// An update that did not start here: not offered again.
@@ -520,6 +523,9 @@ impl AddonHost {
                 st.key = key;
                 changed = true;
             }
+            if let Some(st) = g.state.addons.get_mut(id) {
+                changed |= crate::stops::remember(&mut st.handovers, signer, id);
+            }
         }
         // state (enabled, grants, settings) goes only when the folder itself is gone; an unreadable manifest (a lock, a half-written file) keeps it
         let gone: Vec<String> = g.state.addons.keys().filter(|k| !ids.contains(k) && !self.root.join(k.as_str()).is_dir()).cloned().collect();
@@ -665,6 +671,7 @@ impl AddonHost {
         st.error = None;
         st.dev_path = dev_path;
         st.key = pkg.signer.as_ref().map(|s| s.key.clone());
+        crate::stops::remember(&mut st.handovers, pkg.signer.as_ref(), &id);
         st.skip = None;
         let replaced = old.filter(|_| !other);
         if replaced.is_none() {

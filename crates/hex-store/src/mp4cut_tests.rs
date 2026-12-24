@@ -100,6 +100,20 @@ fn what_is_not_understood_is_refused() {
     no("clock", with(b"mdhd", |b| b[16..20].copy_from_slice(&[0; 4])));
 }
 
+#[test]
+fn numbers_at_the_edge_and_boxes_without_end() {
+    // a list of contents of nothing but empty boxes takes many times its size in memory
+    let mut many = CLIP[..CLIP.windows(4).position(|w| w == b"moov").unwrap() - 4].to_vec();
+    many.extend(boxed(b"moov", &b"\0\0\0\x08free".repeat(20_000)));
+    let t = Tmp::new("many", &many);
+    assert!(matches!(Clip::open(&t.0), Err(CutError::Kind("too many boxes"))));
+    // a start that no clock reaches
+    for wait in [u64::MAX, 1 << 62] {
+        let b = [&[1, 0, 0, 0, 0, 0, 0, 2][..], &wait.to_be_bytes(), &[0xff; 8], &[0, 1, 0, 0], &1000u64.to_be_bytes(), &[0; 8], &[0, 1, 0, 0]].concat();
+        assert!(matches!(edit(Some(&b), 1), Err(CutError::Kind(_))), "{wait}");
+    }
+}
+
 /// Broken files end in an error or in a piece no bigger than the file. Small data, a fixed number of rounds.
 #[test]
 fn hostile_files_are_harmless() {
