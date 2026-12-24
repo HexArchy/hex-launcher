@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 
 const short = (p, n = 56) => (p.length <= n ? p : '…' + p.slice(-(n - 1)));
 
-async function show(ask, dir, byItself = false) {
+async function show(ask, dir) {
   let l;
   try { l = await api.pathList(dir); } catch (e) { console.error(e); api.pathPicked(null).catch(() => {}); return; }
   let went = false;
@@ -21,10 +21,10 @@ async function show(ask, dir, byItself = false) {
   ];
   if (!items.length) items.push({ label: t('ask.cancel'), run: () => {} });
   // choosing an item closes the menu first, so "cancelled" is known a moment later
-  openMenu(null, items, { byItself, title: l.path ? short(l.path) : ask.title, onclose: () => setTimeout(() => { if (!went) api.pathPicked(null).catch(() => {}); }, 0) });
+  openMenu(null, items, { title: l.path ? short(l.path) : ask.title, onclose: () => setTimeout(() => { if (!went) api.pathPicked(null).catch(() => {}); }, 0) });
 }
 
 export function mountPathPicker() {
   // the menu that asked closes first
-  onPickPath((ask) => setTimeout(() => show(ask, null, true), 0)).catch(() => {});
+  onPickPath((ask) => setTimeout(() => show(ask, null), 0)).catch(() => {});
 }

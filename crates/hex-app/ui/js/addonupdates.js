@@ -81,7 +81,7 @@ export async function updateAll() {
 
 /** Runs an install and asks what it needs asked: another author's add-on under a known id, or an older version. `run(older, other)`. Null: the user said no. */
 export async function withYes(run) {
-  let older = false, other = false;
+  let older = false, other = false, pressedAt = performance.now();
   for (;;) {
     try { return await run(older, other); }
     catch (e) {
@@ -90,9 +90,10 @@ export async function withYes(run) {
       const n = loc((addonById(id) || {}).name) || id;
       const yes = await new Promise((resolve) => {
         openMenu(null, [{ label: t('ask.cancel'), run: () => resolve(false) }, { label: t(what === 'older' ? 'adu.olderDo' : 'adu.otherDo'), run: () => resolve(true) }],
-          { byItself: true, full: true, title: what === 'older' ? t('adu.older', { n, v: have }) : t('adu.other', { n }), onclose: () => setTimeout(resolve, 0, false) });
+          { pressedAt, full: true, title: what === 'older' ? t('adu.older', { n, v: have }) : t('adu.other', { n }), onclose: () => setTimeout(resolve, 0, false) });
       });
       if (!yes) return null;
+      pressedAt = performance.now();
       if (what === 'older') older = true; else other = true;
     }
   }

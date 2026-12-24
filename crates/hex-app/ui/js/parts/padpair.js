@@ -24,7 +24,7 @@ export function pairCard([kind, name, caps]) {
   const came = (e) => { end(); const n = padName(e.gamepad && e.gamepad.id); toast(n ? t('pp.came', { name: n }) : t('pp.cameAny'), 5000); };
   const open = () => api.bluetoothOpen().catch((e) => { console.error(e); toast(t('pp.fail'), 5000); });
   const how = t('pp.how.' + kind + (kind === '8bitdo' && onMac() ? 'Mac' : ''));
-  card = holdCard({ title: name || t('pp.' + kind), buttons: [[t('pp.open'), open], [t('launch.close'), end]], back: end });
+  card = holdCard({ title: name || t('pp.' + kind), byItself: false, buttons: [[t('pp.open'), open], [t('launch.close'), end]], back: end });
   card.add(h('div', { class: 'pp-caps', role: 'img', 'aria-label': caps.join(' + ') }, pills(caps)));
   card.add(h('p', { class: 'pp-how' }, how));
   card.add(h('p', null, t('pp.then')));

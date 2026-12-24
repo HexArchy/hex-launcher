@@ -92,7 +92,7 @@ function launchReason(e) {
 }
 
 /** Help when a game did not start: again, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
-export function launchHelp(id, failed = false, error = null, copy = null) {
+export function launchHelp(id, failed = false, error = null, copy = null, pressedAt = null) {
   const g = copy || gameById(id);
   if (!g) return;
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
@@ -101,7 +101,7 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
-  if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }); return; }
+  if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }, pressedAt ?? undefined); return; }
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
   if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
   if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
@@ -110,7 +110,7 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
   const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
-  openMenu(anchor || null, list, { byItself: failed, title, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  openMenu(anchor || null, list, { pressedAt, title, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
 }
 
 /** Saves the diagnostics as a file and shows it in its folder. */
@@ -147,7 +147,7 @@ export async function reportBug(typed = '') {
 }
 
 /** An error with a way out: a menu titled with what went wrong, its one clear action first, then the report and Close. */
-export function errorHelp(title, action = null) {
+export function errorHelp(title, action = null, pressedAt = null) {
   if (helpBusy()) { toast(title); return; }
   const anchor = focusedButton();
   const list = [];
@@ -155,11 +155,11 @@ export function errorHelp(title, action = null) {
   if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
   list.push({ label: t('launch.close'), run: () => {} });
   buzz('error');
-  openMenu(anchor, list, { byItself: true, title, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  openMenu(anchor, list, { pressedAt, title, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
 }
 const retry = (run) => ({ label: t('err.retry'), run });
 /** The same for what goes over the internet: without a network the reason is known, and there is nothing to report. */
-const netHelp = (title, action) => (state.offline ? toast(t('ap.offline')) : errorHelp(title, action));
+const netHelp = (title, action, pressedAt) => (state.offline ? toast(t('ap.offline')) : errorHelp(title, action, pressedAt));
 
 /** Waits (up to 12 s) until a game that is closing has stopped. */
 function settled(id) {
@@ -189,7 +189,7 @@ async function playAway(g, copy) {
 /** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. `from`: the name of the PC the game runs on (parts/streamplay.js). */
 export async function play(id, via = null, copy = null, start = null, from = '') {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
-  const tile = gameById(id), g = copy || tile;
+  const tile = gameById(id), g = copy || tile, pressedAt = performance.now();
   if (!tile) return;
   id = tile.id;
   const asks = promptOfGame(id);
@@ -204,7 +204,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
   const fam = isChild() ? await import('./family.js') : null;
   const again = () => play(id, via, copy, start);
-  if (fam && !(await fam.timeLeft(again))) return;   // the time of the day is over: says so before the launch screen comes
+  if (fam && !(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
   if (!(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
   // newer saves on another PC come first (off unless the user turned it on)
@@ -231,14 +231,14 @@ export async function play(id, via = null, copy = null, start = null, from = '')
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     if (e && e.said) { toast(e.said, 6000); return; }
-    if (fam && fam.refused(e, again, g.id)) return;
+    if (fam && fam.refused(e, again, g.id, pressedAt)) return;
     if (from) { toast(t('sm.e.failed', { pc: from }), 6000); return; }
-    launchHelp(id, true, e, copy);
+    launchHelp(id, true, e, copy, pressedAt);
   }
 }
 
 export async function install(id, { anyway = false } = {}) {
-  const g = gameById(id);
+  const g = gameById(id), pressedAt = performance.now();
   if (!g) return;
   const going = downloadOf(g);
   if (going) { openDownloads(going.id); return; }
@@ -250,19 +250,20 @@ export async function install(id, { anyway = false } = {}) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) },
       { label: t('dsk.installAnyway'), run: () => install(id, { anyway: true }) },
-    ], { title: shortageText(lack), index: 1, byItself: true });
+    ], { title: shortageText(lack), index: 1, pressedAt });
     return;
   }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
   catch (e) {
     console.error(e);
-    netHelp(t('toast.installFail', { t: g.title }), retry(() => install(id, { anyway: true })));
+    netHelp(t('toast.installFail', { t: g.title }), retry(() => install(id, { anyway: true })), pressedAt);
   }
 }
 
 export async function openLauncher(source) {
+  const pressedAt = performance.now();
   try { await api.openLauncher(source); }
-  catch (e) { console.error(e); errorHelp(t('toast.launcherFail', { app: sourceApp(source) }), { label: t('err.getApp', { app: sourceApp(source) }), run: () => openDownload(source) }); }
+  catch (e) { console.error(e); errorHelp(t('toast.launcherFail', { app: sourceApp(source) }), { label: t('err.getApp', { app: sourceApp(source) }), run: () => openDownload(source) }, pressedAt); }
 }
 
 export async function openFolder(id) {
@@ -289,9 +290,10 @@ export async function setHidden(id, hidden) {
 
 export async function refresh({ silent = false } = {}) {
   if (state.refreshing) return;
+  const pressedAt = performance.now();
   set({ refreshing: true });
   try { const lib = await api.refresh(); if (lib) setLibrary(lib); if (!silent) toast(t(state.games.length ? 'toast.refreshed' : 'home.empty')); return true; }
-  catch (e) { console.error(e); if (!silent) errorHelp(t('toast.refreshFail'), retry(() => refresh())); return false; }
+  catch (e) { console.error(e); if (!silent) errorHelp(t('toast.refreshFail'), retry(() => refresh()), pressedAt); return false; }
   finally { set({ refreshing: false }); }
 }
 
@@ -389,14 +391,14 @@ export async function loadAccounts() {
 
 /** Opens the store's login window; resolves when it is closed. */
 export async function accountSignIn(source) {
-  const cur = state.accounts.find((a) => a.source === source);
+  const cur = state.accounts.find((a) => a.source === source), pressedAt = performance.now();
   if (cur) putAccount({ ...cur, state: 'signingIn', error: null });
   try {
     const a = await api.signIn(source);
     putAccount(a);
     if (source === 'itch') reloadStores();
     if (a && a.state === 'signedIn') toast(t('toast.signedIn', { name: sourceName(source) }));
-  } catch (e) { console.error(e); if (cur) putAccount(cur); netHelp(t('acc.err.other'), retry(() => accountSignIn(source))); }
+  } catch (e) { console.error(e); if (cur) putAccount(cur); netHelp(t('acc.err.other'), retry(() => accountSignIn(source)), pressedAt); }
 }
 export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }
 export async function accountSignOut(source) {
@@ -404,7 +406,8 @@ export async function accountSignOut(source) {
   catch (e) { console.error(e); toast(t('toast.accFail')); }
 }
 export async function accountSync(source) {
-  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); netHelp(t('acc.err.sync'), retry(() => accountSync(source))); }
+  const pressedAt = performance.now();
+  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); netHelp(t('acc.err.sync'), retry(() => accountSync(source)), pressedAt); }
 }
 /** The network is back: the stores that did not answer are asked once more, one after the other and without a word. */
 export async function syncMissed() {
@@ -413,7 +416,7 @@ export async function syncMissed() {
   }
 }
 /** The launcher of a store is missing: offers to install it. `wanted`: the game it is for, { id, act }. */
-export const openDownload = (source, wanted = null) => import('./getlauncher.js').then((m) => m.askLauncher(source, wanted));
+export const openDownload = (source, wanted = null, pressedAt = performance.now()) => import('./getlauncher.js').then((m) => m.askLauncher(source, wanted, pressedAt));
 
 // ---- quit a running game: a polite close first, a force only after 5 s and the user's yes
 
@@ -551,21 +554,22 @@ const groupOf = (g) => state.thirdParty.find((x) => 'thirdparty:' + x.id === g.i
 
 /** The launcher for a group tile: the only one, or the last picked. With several and no pick yet it opens the picker and returns null. */
 async function thirdPartyLauncher(g) {
+  const pressedAt = performance.now();
   if (!state.thirdParty.length) await loadThirdParty();
   const grp = groupOf(g);
   if (!grp) { toast(t('tp.gone', { g: g.title })); return null; }
   const ok = grp.launchers.filter((l) => !l.needsJava);
   if (!ok.length) { toast(t('tp.needJava', { g: grp.name })); return null; }
   if (ok.length === 1 || grp.chosen) return grp.current;
-  pickThirdParty(g, grp);
+  pickThirdParty(g, grp, pressedAt);
   return null;
 }
 
 /** "Which launcher?" picker. Picking starts the game and is remembered. */
-export function pickThirdParty(g, grp = groupOf(g)) {
+export function pickThirdParty(g, grp = groupOf(g), pressedAt = null) {
   if (!grp) return;
   const at = { x: Math.round(innerWidth * 0.34), y: Math.round(innerHeight * 0.3) };
-  openMenu(null, grp.launchers.filter((l) => !l.needsJava).map((l) => ({ label: l.name, check: grp.chosen ? l.id === grp.current : undefined, run: () => play(g.id, l.id) })), { at, title: t('tp.pick', { g: grp.name }), byItself: true });
+  openMenu(null, grp.launchers.filter((l) => !l.needsJava).map((l) => ({ label: l.name, check: grp.chosen ? l.id === grp.current : undefined, run: () => play(g.id, l.id) })), { at, title: t('tp.pick', { g: grp.name }), pressedAt });
 }
 
 /** Starts one launcher from the Settings list; nothing is remembered. */
