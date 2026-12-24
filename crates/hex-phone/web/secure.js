@@ -33,7 +33,7 @@ export const codeKey = (code) => hmac(sha256, utf8.encode('hex-phone/1/code'), u
 
 /** What people type instead of what is written: Crockford's rules. '' = not a code. */
 export function cleanCode(s) {
-  const c = s.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  const c = s.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[İIL]/g, '1');
   return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(c) ? c : '';
 }
 

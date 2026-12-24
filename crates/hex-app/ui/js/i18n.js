@@ -155,7 +155,7 @@ const ru = {
   'set.about': 'Hex Launcher {v}', 'set.sandboxOff': 'Окно запущено без защитной песочницы браузера (аварийный режим на этот запуск). Перезапустите лаунчер; если так каждый раз, обновите WebView2 или запустите без прав администратора.', 'set.dataDir': 'Данные: {dir}', 'toast.autostartFail': 'Не удалось включить автозапуск', 'set.p.noVulkan': 'Vulkan не найден: нейросеть работать не сможет',
   'wz.skipAll': 'Пропустить настройку', 'wz.next': 'Далее', 'wz.back': 'Назад', 'wz.skip': 'Пропустить', 'wz.later': 'Не сейчас', 'wz.step': 'Шаг {i} из {n}',
   'wz.w.title': 'Добро пожаловать', 'wz.w.text': 'Hex Launcher собирает игры из всех ваших лаунчеров на одном экране. Настройка займёт минуту, любой шаг можно пропустить.',
-  'wz.w.lang': 'Язык интерфейса',
+  'wz.w.lang': 'Язык интерфейса', 'wz.w.other': 'Другой язык',
   'wz.l.title': 'Ваши лаунчеры', 'wz.l.text': 'Hex Launcher читает списки игр и ничего не запускает без вашей команды. Войти в аккаунты можно на следующем шаге, по желанию.', 'wz.l.short': 'Hex Launcher читает списки игр и ничего не запускает без вашей команды. Ненужные можно выключить.',
   'wz.l.scanning': 'Ищу лаунчеры...', 
   'wz.l.missing': 'Не найдены на этом компьютере: {list}.', 'wz.l.none': 'Ни одного лаунчера не нашлось. Установите любой и нажмите «Найти заново».',
@@ -759,7 +759,7 @@ const en = {
   'set.about': 'Hex Launcher {v}', 'set.sandboxOff': 'The window runs without the browser sandbox (a fallback for this run only). Restart the launcher; if it keeps happening, update WebView2 or run without administrator rights.', 'set.dataDir': 'Data: {dir}', 'toast.autostartFail': 'Could not turn on autostart', 'set.p.noVulkan': 'Vulkan not found: the neural network cannot run',
   'wz.skipAll': 'Skip setup', 'wz.next': 'Next', 'wz.back': 'Back', 'wz.skip': 'Skip', 'wz.later': 'Not now', 'wz.step': 'Step {i} of {n}',
   'wz.w.title': 'Welcome', 'wz.w.text': 'Hex Launcher puts the games from all your launchers on one screen. Setup takes a minute and every step can be skipped.',
-  'wz.w.lang': 'Interface language',
+  'wz.w.lang': 'Interface language', 'wz.w.other': 'Other language',
   'wz.l.title': 'Your launchers', 'wz.l.text': 'Hex Launcher reads game lists and starts nothing without your command. You can sign in to your accounts on the next step, if you like.', 'wz.l.short': 'Hex Launcher reads game lists and starts nothing without your command. Switch off the ones you do not need.',
   'wz.l.scanning': 'Looking for launchers...', 
   'wz.l.missing': 'Not found on this computer: {list}.', 'wz.l.none': 'No launchers found. Install any of them and choose "Look again".',
@@ -1373,6 +1373,9 @@ export function plural(key, n) {
 export const quoted = (s) => { const q = langInfo(current).quotes; return q[0] + s + q[1]; };
 /** "Yesterday" as it stands within a sentence. Months and weekdays keep their capital in German. */
 export const midSentence = (s) => (current === 'de' && /^(Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez|Mon|Die|Mit|Don|Fre|Sam|Son)/.test(s) ? s : s.charAt(0).toLocaleLowerCase(locale()) + s.slice(1));
+
+/** A word of the interface with a capital first letter: Turkish makes "İ" of "i". Names of games and people keep `toUpperCase()`. */
+export const cap = (s) => s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1);
 
 /** For Intl: dates, numbers, money. The country of the system when it speaks the same language (German in Austria, Spanish in Mexico). */
 export function locale() {

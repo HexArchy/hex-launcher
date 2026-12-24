@@ -2,6 +2,7 @@
 // Back applies and closes.
 import { h, ico } from '../dom.js';
 import { t, lang } from '../i18n.js';
+import { normalize } from '../util.js';
 import { openOsk, closeOsk } from './osk.js';
 import { moneyText } from './priceline.js';
 import { defaultQuery, DISCOUNTS, RATINGS } from '../catalog.js';
@@ -201,8 +202,8 @@ function drawAllTags(press = false) {
   const inputCell = { b: find, id: null, kind: 'input' }, doneCell = { b: done, id: null, kind: 'done' };
   const all = sortTags(tagList());
   const fill = () => {
-    const q = find.value.trim().toLowerCase();
-    const chips = all.filter((x) => !q || x.name.toLowerCase().includes(q)).map(chip);
+    const q = normalize(find.value.trim());
+    const chips = all.filter((x) => !q || normalize(x.name).includes(q)).map(chip);
     grid.replaceChildren(...chips.map((c) => c.b));
     none.hidden = chips.length > 0;
     tagCells = [inputCell, ...chips, doneCell];
