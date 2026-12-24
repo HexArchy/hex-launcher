@@ -16,6 +16,7 @@ export const filterRows = (fn) => { filter = fn; };
 export function createRows(list) {
   let rows = [], fIdx = [], fi = 0, sig = '', tiles = 0, col = 0;   // tiles: how many the list starts with; col: the column to return to
   const els = new Map();   // key -> element
+  let held = null, place = null;   // the key in focus and the page it is on: rows that arrive later above it do not move the focus
 
   const rowOf = (el) => rows.find((x) => x.key === el.dataset.key);
   const focusKeyIdx = (key) => fIdx.findIndex((x) => rows[x].key === key);
@@ -61,14 +62,18 @@ export function createRows(list) {
     const cur = fIdx[fi];
     rows.forEach((r, i) => { const el = els.get(r.key); if (el && focusable(r)) el.classList.toggle('on', i === cur); });
     const sel = rows[cur] && els.get(rows[cur].key);
+    held = rows[cur] ? rows[cur].key : null;
     if (sel) reveal(sel);
   }
+
+  // a window that became smaller must not leave the row in focus under its edge
+  addEventListener('resize', () => requestAnimationFrame(() => { const el = list.querySelector('.st-row.on'); if (el && el.getClientRects().length) reveal(el); }));
 
   return {
     el: (key) => els.get(key),
     get fi() { return fi; },
-    set fi(v) { fi = v; },
-    reset() { sig = ''; },
+    set fi(v) { fi = v; held = null; },
+    reset() { sig = ''; held = null; },
     get rows() { return rows; },
     /** The focused row. */
     current: () => rows[fIdx[fi]] || null,
@@ -78,7 +83,9 @@ export function createRows(list) {
     render(next, { scope = '', animate = false } = {}) {
       rows = filter ? filter(next) : next;
       fIdx = rows.map((r, i) => (focusable(r) ? i : -1)).filter((i) => i >= 0);
-      fi = Math.max(0, Math.min(fi, fIdx.length - 1));
+      const at = scope === place && held ? focusKeyIdx(held) : -1;
+      place = scope;
+      fi = at >= 0 ? at : Math.max(0, Math.min(fi, fIdx.length - 1));
       tiles = rows.filter((r) => r.kind === 'tile').length;
       list.classList.toggle('tiled', tiles > 0);
       const nsig = scope + ':' + rows.map((r) => r.key).join(',');
