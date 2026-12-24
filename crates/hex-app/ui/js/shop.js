@@ -10,7 +10,6 @@ import { askText } from './parts/ask.js';
 import { openMenu } from './parts/menu.js';
 import { moneyText, setShownCurrency } from './parts/priceline.js';
 import { shownCurrency } from './regions.js';
-import { watchStores } from './shopback.js';
 
 const EMPTY_HOME = { region: 'RU', ratesDate: null, hero: null, badge: false, wishlist: [], free: [], deals: [], steamSignedIn: false, updatedAt: 0, offline: true, lost: true };   // lost: nothing could be read, so an empty wishlist says nothing
 
@@ -74,12 +73,13 @@ const accountOf = async (source) => (isChild() ? null : ((await api.getAccounts(
 const boughtFns = new Set();
 /** `fn` runs when an account has new games after a visit to its store. */
 export const onBought = (fn) => { boughtFns.add(fn); };
-const bought = watchStores({
+let bought = null;   // nothing of it before the first visit to a store
+const watchBought = async () => bought || (bought = (await import('./shopback.js')).watchStores({
   ready: async (s) => { const a = state.offline ? null : await accountOf(s); return !!a && a.state === 'signedIn' && (!a.error || a.error === 'network') ? { had: a.ownedCount } : null; },
   seen: () => !document.hidden,
   sync: async (s, { had }) => { const a = await api.syncAccount(s); return !!a && !a.error && a.ownedCount !== had; },   // the card itself comes as an event
   found: () => { loadStore(); boughtFns.forEach((fn) => fn()); },
-});
+}));
 
 export function bindShopEvents() {
   onShopChanged(() => loadStore());
@@ -92,7 +92,7 @@ export function bindShopEvents() {
   let lastFocus = 0;
   const back = () => {
     const now = Date.now();
-    if (!document.hidden) bought.back();
+    if (bought && !document.hidden) bought.back();
     if (document.hidden || now - lastFocus < 20000) return;
     lastFocus = now;
     if (state.screen === 'store' || state.screen === 'storepage') { api.shopRefresh(false).catch(() => {}); loadStore(); }
@@ -114,7 +114,7 @@ export function openStorePage(key, title = null, item = null, at = null) {
 
 export async function openExternal(url) {
   if (!url) return;
-  try { await api.shopOpenExternal(url); bought.opened(url); } catch (e) { console.error(e); toast(t('store.openFail')); }
+  try { await api.shopOpenExternal(url); (await watchBought()).opened(url); } catch (e) { console.error(e); toast(t('store.openFail')); }
 }
 
 /** Add to or remove from the wishlist. Returns the new on/off state. */
