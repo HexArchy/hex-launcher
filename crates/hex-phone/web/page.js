@@ -1,4 +1,5 @@
 // What every part of the page needs: elements, the sheet from below, short messages.
+import { settle } from './back.js';
 import { t } from './texts.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -61,6 +62,7 @@ export function openSheet(parts, name, cls = '') {
   show('sheet', true);
   document.body.style.overflow = 'hidden';
   $('sheetBody').querySelector('textarea, .main, button')?.focus({ preventScroll: true });
+  settle();
   return ++run;
 }
 export const isSheet = (n) => n === run && !$('sheet').hidden;
@@ -70,6 +72,7 @@ export function closeSheet() {
   show('sheet', false);
   document.body.style.overflow = '';
   before?.focus?.({ preventScroll: true });
+  settle();
 }
 export const cross = () => icon('close', t('close'), closeSheet);
 

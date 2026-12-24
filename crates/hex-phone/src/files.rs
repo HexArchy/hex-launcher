@@ -8,6 +8,7 @@ const FILES: &[File] = &[
     ("/", "text/html; charset=utf-8", include_bytes!("../web/index.html")),
     ("/app.css", "text/css; charset=utf-8", include_bytes!("../web/app.css")),
     ("/app.js", JS, include_bytes!("../web/app.js")),
+    ("/back.js", JS, include_bytes!("../web/back.js")),
     ("/link.js", JS, include_bytes!("../web/link.js")),
     ("/note.js", JS, include_bytes!("../web/note.js")),
     ("/page.js", JS, include_bytes!("../web/page.js")),
