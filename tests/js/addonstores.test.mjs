@@ -11,7 +11,7 @@ const STUBS = {
   './i18n.js': 'export const lang = () => "en"; export const t = (k) => k;',
   './util.js': 'export const fmtSize = String, percent = (n) => n + "%";',
   './parts/toast.js': 'export const toast = () => {};',
-  './parts/menu.js': 'export const openMenu = () => {};',
+  './parts/menu.js': 'export const openMenu = () => {}; export const setStoreMenu = () => {};',
   './addons.js': 'const x = globalThis.hexStub; export const invoke = (...a) => x.invoke(...a); export const loc = (s) => s; export const addonById = () => x.addon; export const hasPerm = () => true; export const assetUrl = () => ""; export const follow = () => {}; export const speaker = (s) => s; export const whyNot = () => ""; export const refreshContent = () => {}; export const note = () => {};',
   './addonevents.js': 'export const emitAddonEvent = () => {};',
 };
