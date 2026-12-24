@@ -110,6 +110,8 @@ async function walk(b, open, route, lang, put) {
     done.add(key);
     const at = `"${s.focus.slice(0, 44)}"`;
     if (!SKIP.test(s.focus)) {
+      // the message of the row before may say the same: it goes first, or this row would look dead
+      s.toast = await b.js('document.getElementById("toast")?.classList.remove("show", "act"); ""');
       const a = await press('A');
       await holes();
       if (VERBOSE) console.log(`   ${route} ${at} -> ${a.place} ${a.layers} "${(a.focus || '').slice(0, 40)}" ${a.toast}`);
