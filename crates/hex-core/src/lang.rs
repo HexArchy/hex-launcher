@@ -14,10 +14,11 @@ pub enum Lang {
     Es,
     PtBr,
     Pl,
+    Tr,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 7] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr, Lang::Pl];
+    pub const ALL: [Lang; 8] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr, Lang::Pl, Lang::Tr];
 
     /// The value of `settings.language` and `<html lang>`.
     pub fn code(self) -> &'static str {
@@ -29,6 +30,7 @@ impl Lang {
             Lang::Es => "es",
             Lang::PtBr => "pt-BR",
             Lang::Pl => "pl",
+            Lang::Tr => "tr",
         }
     }
 
@@ -47,6 +49,7 @@ impl Lang {
             Lang::Es => "spanish",
             Lang::PtBr => "brazilian",
             Lang::Pl => "polish",
+            Lang::Tr => "turkish",
         }
     }
 
@@ -76,6 +79,7 @@ impl Lang {
             0x0a => Lang::Es,
             0x16 => Lang::PtBr,
             0x15 => Lang::Pl,
+            0x1f => Lang::Tr,
             _ => return None,
         })
     }
@@ -150,6 +154,7 @@ macro_rules! lang_texts {
             static ES: Words = Words::new(include_str!("../lang/es.txt"));
             static PT_BR: Words = Words::new(include_str!("../lang/pt-BR.txt"));
             static PL: Words = Words::new(include_str!("../lang/pl.txt"));
+            static TR: Words = Words::new(include_str!("../lang/tr.txt"));
             let own = match lang {
                 Lang::Ru | Lang::En => None,
                 Lang::De => DE.get(key.key()),
@@ -157,6 +162,7 @@ macro_rules! lang_texts {
                 Lang::Es => ES.get(key.key()),
                 Lang::PtBr => PT_BR.get(key.key()),
                 Lang::Pl => PL.get(key.key()),
+                Lang::Tr => TR.get(key.key()),
             };
             own.unwrap_or(match (key, lang == Lang::Ru) { $((T::$name, true) => $ru, (T::$name, false) => $en),* })
         }
@@ -176,6 +182,7 @@ mod tests {
             ("fr:en", Some(Lang::Fr)),
             ("brazilian", Some(Lang::PtBr)),
             ("ES", Some(Lang::Es)),
+            ("tr_TR.UTF-8", Some(Lang::Tr)),
             ("est", None),
             ("ja-JP", None),
             ("", None),

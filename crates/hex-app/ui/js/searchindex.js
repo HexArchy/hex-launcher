@@ -29,7 +29,7 @@ const ALIAS = {
 };
 const ALIASES = Object.entries(ALIAS).sort((a, b) => b[0].length - a[0].length);
 
-const plain = (s) => normalize(s).replace(/[™®©]/g, '').replace(/['’`´]/g, '').normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC')
+const plain = (s) => normalize(s).replace(/ł/g, 'l').replace(/[™®©]/g, '').replace(/['’`´]/g, '').normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC')
   .replace(/(^|[^\p{L}])((?:\p{L}\.){2,}\p{L}?)/gu, (_, a, b) => a + b.replace(/\./g, ''));   // S.T.A.L.K.E.R. is one word
 /** Words in Latin letters; "gta5" is two. */
 const words = (s) => translit(s).match(/[a-z]+|\d+/g) || [];

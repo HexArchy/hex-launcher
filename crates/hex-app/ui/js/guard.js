@@ -15,7 +15,8 @@
       fr: ['Hex Launcher n’a pas pu ouvrir son interface.', 'Journal : .hex-launcher\\logs\\startup.log dans votre dossier utilisateur.'],
       es: ['Hex Launcher no ha podido abrir su interfaz.', 'Registro: .hex-launcher\\logs\\startup.log en tu carpeta de usuario.'],
       pt: ['O Hex Launcher não conseguiu abrir a interface.', 'Registro: .hex-launcher\\logs\\startup.log na sua pasta de usuário.'],
-      pl: ['Nie udało się otworzyć interfejsu Hex Launcher.', 'Dziennik: .hex-launcher\\logs\\startup.log w twoim folderze użytkownika.']
+      pl: ['Nie udało się otworzyć interfejsu Hex Launcher.', 'Dziennik: .hex-launcher\\logs\\startup.log w twoim folderze użytkownika.'],
+      tr: ['Hex Launcher arayüzü açılamadı.', 'Günlük: kullanıcı klasöründe .hex-launcher\\logs\\startup.log.']
     }, say = words[(navigator.language || '').toLowerCase().slice(0, 2)] || words.en;
     f.hidden = false;
     f.textContent = say.join('\n') + '\n\n' + msg;

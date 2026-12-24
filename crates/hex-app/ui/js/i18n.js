@@ -1372,6 +1372,9 @@ export const quoted = (s) => { const q = langInfo(current).quotes; return q[0] +
 /** "Yesterday" as it stands within a sentence. Months and weekdays keep their capital in German. */
 export const midSentence = (s) => (current === 'de' && /^(Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez|Mon|Die|Mit|Don|Fre|Sam|Son)/.test(s) ? s : s.charAt(0).toLocaleLowerCase(locale()) + s.slice(1));
 
+/** A word of the interface with a capital first letter: Turkish makes "İ" of "i". Names of games and people keep `toUpperCase()`. */
+export const cap = (s) => s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1);
+
 /** For Intl: dates, numbers, money. The country of the system when it speaks the same language (German in Austria, Spanish in Mexico). */
 export function locale() {
   const own = langInfo(current).locale, sys = navigator.language || '';

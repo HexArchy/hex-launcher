@@ -8,8 +8,11 @@ export const LANGS = [   // each by its own name, in the order of the list in Se
   { id: 'fr', name: 'Français', locale: 'fr-FR', steam: 'french', quotes: ['«\u00a0', '\u00a0»'] },
   { id: 'pl', name: 'Polski', locale: 'pl-PL', steam: 'polish', quotes: '„”' },
   { id: 'pt-BR', name: 'Português (Brasil)', locale: 'pt-BR', steam: 'brazilian', quotes: '“”' },
+  { id: 'tr', name: 'Türkçe', locale: 'tr-TR', steam: 'turkish', quotes: '“”' },
   { id: 'ru', name: 'Русский', locale: 'ru-RU', steam: 'russian', quotes: '«»' },
 ];
+/** The capital of a letter in a language: "i" gives "İ" in Turkish, and "ı" gives "I". */
+export const capital = (ch, id) => (ch === 'ß' ? 'ẞ' : ch.toLocaleUpperCase(id));
 export const langInfo = (id) => LANGS.find((l) => l.id === id);
 
 /** `de-AT` -> 'de', `pt-PT` -> 'pt-BR' (nearer than English); null for a language Hex does not speak. */

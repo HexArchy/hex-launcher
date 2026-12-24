@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Sistem menüsündeki yeniden başlatma ve kapatma işlemleri macOS System Events üzerinden yapılır.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher yalnızca senin seçtiğin klasörü okur: içindeki oyunları, kayıtları veya yedekleri.";
+"NSDocumentsFolderUsageDescription" = "Birçok oyun kayıtlarını Belgeler klasöründe tutar. Hex Launcher oyunlarının kayıtlarını gösterir ve yedekler.";
+"NSDownloadsFolderUsageDescription" = "Hex Launcher yalnızca senin seçtiğin klasörü okur: içindeki oyunları, kayıtları veya yedekleri.";
+"NSRemovableVolumesUsageDescription" = "Bu diskteki oyunların Hex Launcher içinde görünür.";
+"NSNetworkVolumesUsageDescription" = "Hex Launcher bu ağ sürücüsünde yalnızca senin seçtiğin klasörü okur.";
+"NSFileProviderDomainUsageDescription" = "Hex Launcher kütüphaneni, bulutta senin seçtiğin klasör üzerinden eşitler.";

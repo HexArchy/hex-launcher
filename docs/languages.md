@@ -1,6 +1,6 @@
 # Languages
 
-Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese and Polish. Settings, Language: "same as the system" first, then every
+Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, Polish and Turkish. Settings, Language: "same as the system" first, then every
 language by its own name. The first start takes the language of the system; a system language Hex does not speak gives English.
 
 ## Where the texts are
@@ -29,6 +29,9 @@ Release notes ("In short") are written in Russian and English; the other languag
 * Dates, numbers and money: `Intl` with `locale()`. For German, French and Spanish that is the country of the system when it speaks the language.
 * Wording per system: what `i18nmac.js` / `i18nlinux.js` say otherwise has a twin in `mac` / `linux` of the language file. If it is missing the
   English one for that system is shown, never the Windows text. `macFix` turns "this PC" into "this Mac" in all other texts.
+* Upper and lower case: words of the interface through `cap()` or `midSentence()` in `i18n.js`, keys of the on-screen keyboard through `capital()` in
+  `langs.js`, so that Turkish gets İ from i. Names of games and people keep the plain `toUpperCase()`: they are mostly English. What somebody typed is
+  compared through `normalize()` in `util.js` (`plain` in `phone.rs`), where all four Turkish letters are one. CSS `text-transform` follows `<html lang>`.
 * The keys `sheet.ru*` and `sp.ru*` are about the language whose support the store filters and shows: Russian in Russian and English, the
   player's own in every newer language (`wanted_language` in `hex-shop`).
 * Names of games and facts from Steam, Epic, Riot, Wikipedia are asked for in the language of the interface.
@@ -56,6 +59,7 @@ which English a text was made, so a later change of the English shows up as open
 | Spanish | tú | biblioteca, tienda, deseados, trofeos, mando, complemento, partidas guardadas |
 | Portuguese (Brazil) | você | biblioteca, loja, lista de desejos, troféus, controle, complemento, saves |
 | Polish | ty, small letters; no form that tells man from woman ("nie udało się", "zapisano") | biblioteka, sklep, lista życzeń, trofea (Steam: osiągnięcia), kontroler, dodatek, zapisy, launcher, zwiastun, kafelek; "Hex" and names of stores do not decline |
+| Turkish | sen; "you" is mostly in the ending of the verb; no suffix on a `{place}`, a noun after it takes the ending ("{app} uygulamasını"); `%{p}` before the number | kütüphane, mağaza, istek listesi, kupalar (Steam: başarımlar), oyun kolu, eklenti, kayıtlar, başlatıcı, fragman, kutucuk; "PC" is "bilgisayar" |
 
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
 `node tools/legible.mjs --fit --langs=de --text=largest`. `--fit` compares every screen with the English one and names only what is new: cut texts,
@@ -76,8 +80,6 @@ What the next ones need beyond that:
 
 * **Ukrainian**: nothing but the texts and a keyboard row for і ї є ґ. Four plural forms (one, few, many, other). The fonts have
   the letters. A Ukrainian or Belarusian system gets Russian today (`langOfTag`); that line goes when Ukrainian comes.
-* **Turkish**: `toUpperCase()` makes I from i; every place that changes case has to use `toLocaleUpperCase(locale())`, CSS `text-transform` follows
-  `<html lang>`. Keyboard with ı ğ ş ç ö ü.
 * **Japanese, Korean, Chinese**: Hex brings no font of its own. Windows has Yu Gothic UI, Malgun Gothic and Microsoft YaHei UI, macOS its own; a Linux without
   Noto Sans CJK shows boxes, and bringing that font costs about 15 to 20 MB per language and weight range. The font of the system must be named before the
   Latin one per language, because Chinese and Japanese draw the same character differently (`<html lang>` decides). Lines break between any two characters:

@@ -17,7 +17,7 @@ const at = (...p) => path.join(ROOT, 'crates', ...p);
 const read = (f) => fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n');
 const load = (f) => import(pathToFileURL(f).href);
 const SEEN = path.join(ROOT, 'tools', 'i18n-seen.txt');
-const NSIS = { de: ['German', 'GERMAN'], fr: ['French', 'FRENCH'], es: ['Spanish', 'SPANISH'], 'pt-BR': ['PortugueseBR', 'PORTUGUESEBR'], pl: ['Polish', 'POLISH'] };
+const NSIS = { de: ['German', 'GERMAN'], fr: ['French', 'FRENCH'], es: ['Spanish', 'SPANISH'], 'pt-BR': ['PortugueseBR', 'PORTUGUESEBR'], pl: ['Polish', 'POLISH'], tr: ['Turkish', 'TURKISH'] };
 
 const { LANGS } = await load(at('hex-app/ui/js/langs.js'));
 export const IDS = LANGS.map((l) => l.id).filter((id) => id !== 'ru' && id !== 'en');

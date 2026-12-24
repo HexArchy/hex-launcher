@@ -26,6 +26,7 @@ test('what people type instead of the code', async () => {
   const { cleanCode } = await import(WEB + 'secure.js');
   assert.equal(cleanCode(' k7m2-xq4d '), 'K7M2XQ4D');
   assert.equal(cleanCode('OIL0 1234'), '01101234');
+  assert.equal(cleanCode('oıİ0 1234'), '01101234', 'a Turkish keyboard');
   for (const bad of ['', 'K7M2XQ4', 'K7M2XQ4DD', 'K7M2XQ4U', 'К7М2ХQ4D']) assert.equal(cleanCode(bad), '', bad);
 });
 

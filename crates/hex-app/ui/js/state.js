@@ -1,6 +1,7 @@
 // The single store and its selectors. Views subscribe and patch their DOM; nothing here touches it.
 import { api } from './ipc.js';
 import { debounce } from './util.js';
+import { locale } from './i18n.js';
 import { searchTitles, warmTitles } from './searchindex.js';
 import { matcher, rulesOf, needsData } from './rules.js';
 import { tileOfCopy, followTiles } from './copies.js';
@@ -366,7 +367,7 @@ export const hiddenCount = () => state.games.filter((g) => g.hidden && launcherO
 export function knownGenres() {
   const m = new Map();
   for (const l of Object.values(state.genres)) for (const x of l) if (!m.has(x.id)) m.set(x.id, x.name);
-  return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, locale()));
 }
 
 /** Consoles of the emulated games in the library, by name. */

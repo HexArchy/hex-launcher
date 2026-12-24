@@ -3,7 +3,7 @@
 import { h, ico, reducedMotion } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { gameById, isChild } from '../state.js';
-import { t, plural, locale, lang } from '../i18n.js';
+import { t, plural, locale, lang, cap } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { heroSrc, loadImg, pickHero, devW } from '../parts/art.js';
 import { toast } from '../parts/toast.js';
@@ -13,7 +13,6 @@ const MOST = 9;               // pages with the picture
 const TROPHIES_WAIT = 1500;   // ms: the first page does not wait longer for them
 const FADE = 900;
 
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const num = (n) => n.toLocaleString(locale());
 const many = (key, n) => ({ n: num(n), w: plural(key, n) });
 const day = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
