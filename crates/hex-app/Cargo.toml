@@ -52,6 +52,10 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 objc2 = "0.6"
 block2 = "0.6"
 
+# Linux: tells that the process of the page ended (src/webcrash.rs); the version and the feature Tauri uses
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"] }
+
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62"

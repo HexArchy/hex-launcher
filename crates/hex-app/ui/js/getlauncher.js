@@ -124,7 +124,7 @@ function ownActions(v) {
   if (v.phase === 'failed') {
     // the first one is what helps: the same again fails until there is room, and a file of somebody else is no reason to try again
     const again = { label: t('err.retry'), run: () => start(v.source, v.app) };
-    const room = { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage(state.overlay === 'downloads' ? 'downloads' : undefined)) };
+    const room = { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage(state.overlay, null, { at: 'launcher:' + v.source })) };
     return { signature: [close(), site], address: [site, close()], space: [room, again, site, close()] }[v.issue] || [again, site, close()];
   }
   if (v.phase === 'ready') return [{ label: t(v.issue ? 'gl.again' : 'gl.open'), run: openSetup }, site, stop];

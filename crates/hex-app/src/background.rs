@@ -162,6 +162,21 @@ pub fn page_asked(app: &AppHandle) {
     look(app);
 }
 
+/// Whether the page would be drawn now, and whether our window is in front.
+pub fn page_now() -> (bool, bool) {
+    let p = page();
+    if p.window == 0 {
+        return (true, true);
+    }
+    (p.shown, crate::stage::own_window(p.window).0)
+}
+
+/// Another page was loaded into the window: it needs the keyboard like one that came back.
+pub fn page_is_new() {
+    page().keyboard = KEYBOARD;
+    CHANGED.notify_all();
+}
+
 /// Looks at the window and tells the page when the answer is another one. Any thread; never waits for the UI thread.
 fn look(app: &AppHandle) {
     let seen = {
@@ -270,6 +285,9 @@ enum Tell {
 /// the page `hidden`, which stops frames and animation timers.
 #[allow(unsafe_code, reason = "WebView2 COM call")]
 fn webview(w: &tauri::WebviewWindow, tell: Tell) {
+    if crate::webcrash::engine_is_gone() {
+        return;
+    }
     #[cfg(windows)]
     {
         // SAFETY: runs on the UI thread with the live WebView2 controller; the COM calls follow the interface contract.
