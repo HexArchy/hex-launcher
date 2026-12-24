@@ -1,7 +1,7 @@
 // Strings of "Экран и звук" of a game (js/views/gamescreen.js, js/gamescreen.js); i18n.js adds them to its two dictionaries.
 export const ru = {
-  'gs.title': 'Экран и звук', 'gs.rowHint': 'Только на время этой игры', 'gs.asis': 'Как есть', 'gs.hz': 'Гц',
-  'gs.about': 'Сейчас всё остаётся как есть. То, что вы выберете здесь, включится перед запуском игры и вернётся обратно после неё.',
+  'gs.title': 'Экран и звук', 'gs.rowHint': 'Только на время этой игры', 'gs.asis': 'Не менять', 'gs.hz': 'Гц',
+  'gs.about': 'То, что вы выберете здесь, включится перед игрой и вернётся обратно после неё.',
   'gs.will': 'На время игры: {s}. После неё всё вернётся как было.',
   'gs.s.screen': 'экран «{n}»', 'gs.s.sound': 'звук: {n}', 'gs.s.plan': 'питание: {n}',
   'gs.screen': 'Дисплей', 'gs.screenHint': 'Игра откроется на нём', 'gs.screenMain': 'Основной', 'gs.screenN': 'Дисплей {n}',
@@ -12,7 +12,7 @@ export const ru = {
   'gs.tip.hdr': 'Включать HDR для этой игры', 'gs.tip.hdrHint': 'Дисплей умеет HDR, и игра его поддерживает',
   'gs.tip.hz': 'Включать {hz} Гц для этой игры', 'gs.tip.hzHint': 'Дисплей умеет {hz} Гц, а сейчас работает на {now}',
   'gs.same': 'Как у другой игры', 'gs.sameHint': 'Взять то, что вы уже выбрали для неё',
-  'gs.reset': 'Оставить всё как есть', 'gs.streaming': 'Сейчас с этого компьютера играют на другом устройстве. Экраном и звуком управляет программа трансляции, Hex их не меняет.',
+  'gs.reset': 'Ничего не менять', 'gs.streaming': 'Сейчас с этого компьютера играют на другом устройстве. Экраном и звуком управляет программа трансляции, Hex их не меняет.',
   'gs.away': 'Не подключено: {n}. Пока это так, Hex ничего вместо него не меняет.', 'gs.otherScreen': 'Это разрешение выбрано для другого дисплея и сейчас не включится. Выберите его заново.',
   'gs.ask': 'Видно картинку? Если не ответить, через {n} секунд всё вернётся', 'gs.askOn': 'Видно картинку на «{d}»? Если не ответить, через {n} секунд всё вернётся', 'gs.keep': 'Да, выбрать этот режим', 'gs.revert': 'Вернуть как было',
   'gs.back': 'Режим не выбран, экран вернулся как был', 'gs.saved': 'Сохранено', 'gs.off': 'Экран и звук не будут меняться',
@@ -20,8 +20,8 @@ export const ru = {
   'gs.loadFail': 'Не удалось узнать, что умеет этот компьютер', 'gs.none': 'Выбирать здесь пока нечего',
 };
 export const en = {
-  'gs.title': 'Screen and sound', 'gs.rowHint': 'Only while this game runs', 'gs.asis': 'As it is', 'gs.hz': 'Hz',
-  'gs.about': 'Everything stays as it is now. What you choose here is set right before the game starts and put back after it.',
+  'gs.title': 'Screen and sound', 'gs.rowHint': 'Only while this game runs', 'gs.asis': 'Leave as is', 'gs.hz': 'Hz',
+  'gs.about': 'What you choose here is set before the game and put back after it.',
   'gs.will': 'While the game runs: {s}. Everything goes back afterwards.',
   'gs.s.screen': 'on {n}', 'gs.s.sound': 'sound on {n}', 'gs.s.plan': 'power: {n}',
   'gs.screen': 'Display', 'gs.screenHint': 'The game opens on it', 'gs.screenMain': 'The main one', 'gs.screenN': 'Display {n}',
@@ -32,7 +32,7 @@ export const en = {
   'gs.tip.hdr': 'Turn HDR on for this game', 'gs.tip.hdrHint': 'This display can do HDR and the game supports it',
   'gs.tip.hz': 'Use {hz} Hz for this game', 'gs.tip.hzHint': 'This display can do {hz} Hz and runs at {now} now',
   'gs.same': 'Same as another game', 'gs.sameHint': 'Take what you already chose for it',
-  'gs.reset': 'Leave everything as it is', 'gs.streaming': 'Somebody is playing from this PC on another device. The streaming program controls the screen and sound, so Hex leaves them alone.',
+  'gs.reset': 'Change nothing', 'gs.streaming': 'Somebody is playing from this PC on another device. The streaming program controls the screen and sound, so Hex leaves them alone.',
   'gs.away': 'Not connected: {n}. Until it is, Hex changes nothing in its place.', 'gs.otherScreen': 'This resolution was chosen for another display and will not be used now. Choose it again.',
   'gs.ask': 'Can you see the picture? Without an answer it goes back in {n} seconds', 'gs.askOn': 'Can you see the picture on {d}? Without an answer it goes back in {n} seconds', 'gs.keep': 'Yes, use this mode', 'gs.revert': 'Go back',
   'gs.back': 'The mode was not chosen, the screen is as it was', 'gs.saved': 'Saved', 'gs.off': 'The screen and sound will not be changed',

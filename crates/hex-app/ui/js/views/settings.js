@@ -60,6 +60,8 @@ const uiLang = lang;
 const regionName = (r) => { try { return new Intl.DisplayNames([uiLang()], { type: 'region' }).of(r); } catch { return r; } };
 const currencyName = (c) => { let n = c; try { n = new Intl.DisplayNames([uiLang()], { type: 'currency' }).of(c); } catch { /* the code */ } return n === c ? c : `${cap(n)} (${c})`; };
 const byName = (name) => (a, b) => name(a).localeCompare(name(b), uiLang());
+/** A value of the text size or the contrast; what follows the system has one name everywhere. */
+const wordOf = (key, x) => t(x === 'auto' ? 'set.lang.auto' : key + x);
 const langName = (l) => (l === 'auto' ? t('set.lang.auto') : langInfo(l)?.name || l);
 
 /**
@@ -409,10 +411,10 @@ export function mountSettings(root) {
       { key: 'scale', kind: 'action', chev: true, desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
       { key: 'edges', kind: 'nav', desc: t('set.w.edgesHint'), value: edgeText(state.settings.screenEdges), run: () => openEdges({ page: 'window', key: 'edges' }) },
-      { key: 'text', kind: 'action', chev: true, desc: t('set.w.textHint'), value: t('set.w.text.' + (state.settings.textSize || 'auto')),
-        run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ check: (state.settings.textSize || 'auto') === x, label: t('set.w.text.' + x), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
-      { key: 'contrast', kind: 'action', chev: true, desc: t('set.w.contrastHint'), value: t('set.w.contrast.' + (state.settings.contrast || 'auto')),
-        run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ check: (state.settings.contrast || 'auto') === x, label: t('set.w.contrast.' + x), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
+      { key: 'text', kind: 'action', chev: true, desc: t('set.w.textHint'), value: wordOf('set.w.text.', state.settings.textSize || 'auto'),
+        run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ check: (state.settings.textSize || 'auto') === x, label: wordOf('set.w.text.', x), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
+      { key: 'contrast', kind: 'action', chev: true, desc: t('set.w.contrastHint'), value: wordOf('set.w.contrast.', state.settings.contrast || 'auto'),
+        run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ check: (state.settings.contrast || 'auto') === x, label: wordOf('set.w.contrast.', x), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
       { key: 'read', kind: 'toggle', desc: t('set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
       { key: 'motion', kind: 'toggle', desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
     ],

@@ -17,7 +17,7 @@ export const en = {
   'set.cat.gamepadHint': 'Buttons, sticks and vibration',
   'ctl.try': 'Try the controller', 'ctl.tryHint': 'Buttons, sticks, vibration and charge',
   'ctl.confirm': 'Confirm button',
-  'ctl.c.auto': 'Auto', 'ctl.c.bottom': 'Bottom', 'ctl.c.right': 'Right', 'ctl.c.autoWhat': 'Auto: right on Nintendo, bottom on others',
+  'ctl.c.auto': 'Automatic', 'ctl.c.bottom': 'Bottom', 'ctl.c.right': 'Right', 'ctl.c.autoWhat': 'Automatic: right on Nintendo, bottom on others',
   'ctl.dead': 'Stick dead zone', 'ctl.deadHint': 'Raise it if the selection moves by itself', 'ctl.d.small': 'Small', 'ctl.d.standard': 'Standard', 'ctl.d.large': 'Large',
   'ctl.mouse': 'Controller instead of a mouse', 'ctl.mouseHint': 'In store windows that Hex opens: the right stick moves the pointer, the trigger clicks',
   'ctl.mouseAsk': 'macOS will ask for permission: Privacy → Accessibility',
