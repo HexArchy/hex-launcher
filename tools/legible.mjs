@@ -197,7 +197,7 @@ function ratioOf(img, t) {
 }
 
 const FLAT = '*, *::before, *::after { transition: none !important; animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }';
-const WHITE = '.bg-layer { background: #fff !important; } .bg-layer img, .wp-bg img, .mv-media, .mface img { opacity: 0 !important; } .wp-bg, .mv, .mface { background: #fff !important; } .mv.idle .mv-chrome { opacity: 1 !important; }';
+const WHITE = '.bg-layer:has(img.hero) { background: #fff !important; } .bg-layer img, .wp-bg img, .mv-media, .mface img { opacity: 0 !important; } .wp-bg:has(img), .mv, .mface { background: #fff !important; } .mv.idle .mv-chrome { opacity: 1 !important; }';
 const BLANK = '*, *::before, *::after { color: transparent !important; text-shadow: none !important; }';
 
 async function main() {

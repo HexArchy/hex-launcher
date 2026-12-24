@@ -31,3 +31,13 @@ test('what counts is the part of the picture in the window', () => {
 });
 
 test('a picture that is drawn at half its light needs nothing', () => assert.deepEqual(brightness(picture(() => 250), undefined, 0.5), { left: 0, bottom: 0, top: 0 }));
+
+test('another screen names its own places, and beside the picture nothing is darkened', () => {
+  const white = 'z'.repeat(96), black = '0'.repeat(96), texts = { top: [0, 0, 1, 0.11, 130], low: [0, 0.8, 1, 0.9, 130] };
+  assert.deepEqual(brightness(white, undefined, 1, texts), { top: 0.49, low: 0.49 });
+  assert.deepEqual(brightness(black, undefined, 1, texts), { top: 0, low: 0 });
+  // a very wide screenshot: the window's top and bottom are its black bars
+  assert.deepEqual(brightness(white, [0, -0.5, 1, 1.5], 1, texts), { top: 0, low: 0 });
+  // only the upper part of the picture is bright
+  assert.deepEqual(brightness('z'.repeat(24) + '0'.repeat(72), undefined, 1, texts), { top: 0.49, low: 0 });
+});

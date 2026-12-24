@@ -10,9 +10,12 @@ import { unitPx } from '../scale.js';
 import { mediaMenu, whenText, gameTitle, setFav, startClip, canShow } from '../media.js';
 import { isChild } from '../state.js';
 import { isQuiet } from './quiet.js';
+import { lightOf, brightness, CORS } from './art.js';
 import { TILE_W } from './mediagrid.js';
 
 const MAX_ZOOM = 6, STEP_ZOOM = 1.5, SEEK = 5, IDLE_MS = 2600;
+// where the texts stand, in parts of the window, and how light the picture may be there: the usual shade does the rest. Below, only a clip has a text (its time).
+const TEXTS = { left: [0, 0, 0.42, 0.11, 130], right: [0.72, 0, 1, 0.11, 130], bottom: [0.12, 0.8, 0.88, 0.9, 112] };
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 let muted = false;
 
@@ -35,6 +38,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
 
   let list = [], idx = 0, dir = 1, video = null, playing = null, img = null, cur = null, idle = 0, ahead = null;   // cur: the focused control, null = the picture
   let z = 1, x = 0, y = 0;
+  let light = null, size = null;   // how light the picture is (parts/art.js lightOf) and its [width, height]
   let trim = null, trimming = 0;   // the page that cuts a clip (parts/cliptrim.js); trimming: counts its openings
 
   const buttons = () => all.filter((b) => !b.disabled && !b.hidden && (video || ![bSeek, bPlay, bMute].includes(b)));
@@ -43,10 +47,27 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
 
   /** The controls fade away while nothing happens; not while one of them is focused or a clip is paused. */
   function wake() {
-    el.classList.remove('idle');
+    if (el.classList.contains('idle')) { el.classList.remove('idle'); frame(); }
     clearTimeout(idle);
     if (trim) return;
     idle = setTimeout(() => { if (!cur && !(video && video.paused)) el.classList.add('idle'); }, IDLE_MS);
+  }
+
+  /** The edge under the texts is darkened only where the picture, as it lies in the window now, is bright. */
+  function edge() {
+    let e = { left: 0, right: 0, bottom: 0 };
+    if (light && size[0] && size[1]) {
+      const k = Math.min(innerWidth / size[0], innerHeight / size[1]) * z, w = size[0] * k, hh = size[1] * k, l = (innerWidth - w) / 2 + x, u = (innerHeight - hh) / 2 + y;
+      e = brightness(light, [-l / w, -u / hh, (innerWidth - l) / w, (innerHeight - u) / hh], 1, TEXTS);
+    }
+    chrome.style.setProperty('--edge-top', Math.max(e.left, e.right));
+    chrome.style.setProperty('--edge-bottom', video ? e.bottom : 0);
+  }
+  /** A clip changes: its frame is looked at while the texts show. */
+  function frame() {
+    if (!video || video.readyState < 2 || el.classList.contains('idle')) return;
+    light = lightOf(video); size = [video.videoWidth, video.videoHeight];
+    edge();
   }
 
   function paint() {
@@ -79,12 +100,13 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
 
   function free() {
     if (video) { const v = video; video = null; v.pause(); if (playing) playing.destroy(); playing = null; }
-    img = null; ahead = null;
+    img = null; ahead = null; light = null;
     stage.textContent = '';
   }
 
   function broken(key) {
     free();
+    edge();
     prog.hidden = bPlay.hidden = bMute.hidden = true;
     stage.append(h('p', { class: 'mv-fail' }, t(key)));
     if (cur) focus(last());
@@ -103,17 +125,22 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     prog.hidden = bPlay.hidden = bMute.hidden = !it.clip;
     if (it.clip) {
       const v = video = h('video', { class: 'mv-media', playsinline: true, preload: 'auto' });
+      if (CORS) v.crossOrigin = 'anonymous';   // its frames are measured
       v.muted = muted;
       const mine = (fn) => () => { if (video === v) fn(); };
       v.addEventListener('error', mine(() => broken('md.brokenVideo')));
       for (const ev of ['play', 'pause', 'ended']) v.addEventListener(ev, mine(() => { paint(); wake(); }));
       for (const ev of ['timeupdate', 'loadedmetadata']) v.addEventListener(ev, mine(paintTime));
+      for (const ev of ['loadeddata', 'timeupdate', 'seeked']) v.addEventListener(ev, mine(frame));
       stage.append(v);
       startClip(v, it).then((p) => { if (video !== v) { p.destroy(); return; } playing = p; if (!isQuiet()) v.play().catch(() => {}); }, mine(() => broken('md.brokenVideo')));
     } else if (!canShow(it)) broken('md.brokenHdr');
     else {
       // the small copy of the grid is there at once, the full picture takes its place when it is decoded
-      const low = h('img', { class: 'mv-media', alt: '', draggable: 'false', src: imgUrl(it.path, Math.round(TILE_W * unitPx() * (devicePixelRatio || 1))) });
+      const low = h('img', { class: 'mv-media', alt: '', draggable: 'false' });
+      if (CORS) low.crossOrigin = 'anonymous';
+      low.onload = () => { if (img !== full) return; light = lightOf(low); size = [low.naturalWidth, low.naturalHeight]; edge(); };
+      low.src = imgUrl(it.path, Math.round(TILE_W * unitPx() * (devicePixelRatio || 1)));
       const full = img = h('img', { class: 'mv-media', alt: '', draggable: 'false' });
       full.onerror = () => { if (img === full) broken('md.broken'); };
       full.src = imgUrl(it.path);
@@ -142,6 +169,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y));
     for (const m of stage.children) { m.classList.toggle('drag', !smooth); m.style.transform = zoomed() ? `translate(${x}px, ${y}px) scale(${z})` : ''; }
     el.classList.toggle('zoomed', zoomed());
+    edge();
   }
   function zoomTo(n, cx = innerWidth / 2, cy = innerHeight / 2, smooth = true) {
     if (!img) return;
@@ -186,6 +214,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     const it = empty ? null : list[idx];
     uncut();
     free();
+    edge();
     clearTimeout(idle);
     el.hidden = true;
     list = [];

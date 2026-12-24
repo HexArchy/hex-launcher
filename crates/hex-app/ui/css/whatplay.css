@@ -3,6 +3,10 @@
 .wp-bg { position: absolute; inset: 0; }
 .wp-bg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; opacity: 0; transition: opacity 520ms ease; }
 .wp-bg img.in { opacity: 1; }
+/* only over a bright picture (js/parts/art.js brightness), and part of it: both fade together */
+.wp-bright { position: absolute; inset: 0; background: rgba(6, 8, 13, var(--all)); opacity: 0; transition: opacity 520ms ease; }
+.wp-bright.in { opacity: 1; }
+html.hc .wp-bright { display: none; }
 .wp-scrim { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(6, 8, 13, .78) 0%, rgba(6, 8, 13, .34) 26%, rgba(6, 8, 13, .5) 52%, rgba(6, 8, 13, .92) 84%); }
 .whatplay .st-title { text-shadow: var(--shadow-text); }
 .wp-asks { position: absolute; left: calc(230 * var(--u)); top: calc(180 * var(--u)); display: flex; gap: calc(20 * var(--u)); }
@@ -24,7 +28,8 @@
 .wp-art.focus .wp-ring { opacity: 1; }
 html:not(.kbd) .wp-art.focus .wp-ring { opacity: 0; }
 html:not(.kbd) .wp-art:hover .wp-ring { opacity: 1; }
-.wp-t { margin-top: calc(34 * var(--u)); font-size: calc(42 * var(--ut)); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
+/* 24px: room for the shadow, see css/base.css */
+.wp-t { padding: 24px; margin: calc(34 * var(--u) - 24px) -24px -24px; font-size: calc(42 * var(--ut)); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
 .wp-w { margin-top: calc(6 * var(--u)); min-height: calc(88 * var(--ut)); font-size: calc(32 * var(--ut)); font-weight: 400; line-height: calc(44 * var(--ut)); color: rgba(255, 255, 255, max(.88, var(--dim))); text-shadow: var(--shadow-text); overflow-wrap: anywhere; }
 .wp-btns { margin-top: calc(30 * var(--u)); display: flex; gap: calc(28 * var(--u)); visibility: hidden; }
 .wp-card.cur .wp-btns { visibility: visible; }
@@ -51,7 +56,8 @@ html:not(.kbd) .wp-art:hover .wp-ring { opacity: 1; }
 .nx-tile.cur .nx-art { opacity: 1; }
 .nx-art.focus { transform: scale(1.05); }
 .nx.carry .nx-art { opacity: max(.46, var(--dim)); }
-.nx.carry .nx-tile.cur .nx-art { opacity: 1; transform: translateY(calc(-26 * var(--u))) scale(1.1); }
+.whatplay.bright .nx.carry .nx-art { opacity: max(.62, var(--dim)); }
+.whatplay .nx.carry .nx-tile.cur .nx-art { opacity: 1; transform: translateY(calc(-26 * var(--u))) scale(1.1); }
 .nx-art .face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: #1a1f28; display: block; box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .38); }
 .nx-art .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
 .nx-art .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(20 * var(--u)); text-align: center; font-size: calc(36 * var(--ut)); font-weight: 600; line-height: 1.22; overflow: hidden; }
@@ -60,7 +66,7 @@ html:not(.kbd) .nx-art.focus .wp-ring { opacity: 0; }
 html:not(.kbd) .nx-art:hover .wp-ring { opacity: 1; }
 .nx-info { position: absolute; left: 0; right: calc(230 * var(--u)); top: calc(388 * var(--u)); text-shadow: var(--shadow-text); }
 .nx-at { font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.3; color: rgba(255, 255, 255, max(.8, var(--dim))); }
-.nx-t { margin-top: calc(8 * var(--u)); font-size: calc(64 * var(--u)); font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nx-t { padding: 24px; margin: calc(8 * var(--u) - 24px) -24px -24px; font-size: calc(64 * var(--u)); font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nx-w { margin-top: calc(8 * var(--u)); font-size: calc(32 * var(--ut)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, max(.88, var(--dim))); }
 .nx .wp-btns { margin-top: calc(40 * var(--u)); visibility: visible; transition: opacity 160ms ease; }
 .nx.carry .wp-btns { opacity: 0; pointer-events: none; }
