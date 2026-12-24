@@ -9,6 +9,7 @@ Code: `crates/hex-phone` (server, protocol, page), `crates/hex-app/src/phone.rs`
 * Steers Hex: a touch pad (swipe = one step, tap = confirm), Back, volume.
 * Types into the text field that has the focus in Hex.
 * Shows the library with covers, starts an installed game, shows the user's own note of a game.
+* Shows a screenshot or a clip that somebody sent to it at the PC ("To the phone" in the gallery), to be saved with the phone's own long press, or with the button under it.
 * Shows "Play next" as a page of its own once there is a game in it: one up, one down, off; a game is added from its sheet in the library.
 * While a game runs: only looking (which game, for how long, the note), volume, and sleep / shut down after a question.
 
@@ -29,7 +30,7 @@ key press of the system. It never opens, reads or ends a process.
 | 8 | A stolen or lent phone | "Remove" in Settings > Phone ends its session at once and forgets its key. A phone not seen for 90 days is forgotten by itself. What a phone can do is bounded by the list of commands below. |
 | 9 | A public network (hotel, cafe) | Hex does not listen on a network Windows calls public. It listens only on private IPv4 addresses (RFC 1918) of Ethernet and Wi-Fi adapters, never on all addresses, and drops callers from outside the adapter's own subnet. Addresses are looked at again every few seconds. |
 | 10 | Many or slow connections | 32 connections in total, 10 per caller, 8 KB of headers, 16 KB of body, 5 seconds for a whole request, 60 commands a second per phone. The rest of Hex never waits for this server. |
-| 11 | A hostile *paired* phone or a stolen key | The list of commands is fixed and checked in Rust: no command for files, programs, settings, accounts; hidden games are never listed, shown, named or started. |
+| 11 | A hostile *paired* phone or a stolen key | The list of commands is fixed and checked in Rust: no command for files, programs, settings, accounts; hidden games are never listed, shown, named or started. `sent` takes a number, not a name, and knows only what was sent to this phone at the PC in the last ten minutes: a phone cannot ask for a picture, list the gallery or learn that there is one. |
 | 12 | A child answers its own question, or one answer is used twice | Only a phone with "Answers the child" may, which is off for every phone and needs a parent's PIN in a grown-up profile; the others are not even told the question. The answer names the question by 128 random bits, counts once, for five minutes, and only as what was asked for (time, or this one game). A recorded answer is refused like any replay (4). |
 | 13 | A child uses the opened port as a way around its profile | In a child's profile the server knows two commands, `wait` and `answer`. No code can be shown, so no phone comes in; no phone can be removed or given rights; the parent's list is read and never written. The port is open only while a question waits. |
 
@@ -87,9 +88,24 @@ No key, code, or typed text is ever logged.
 | `play` an installed, visible game | no game runs |
 | `next` the "Play next" list; `place` puts one game into it, before another or last, or takes it off | always, a running game included: it changes only this order. Hidden games and switched-off stores are not in the list and cannot be named, not even as the neighbour (the same answer as for an unknown id); with ten games in it a new one is refused |
 | `volume`, `mute` | always |
+| `sent` one piece of something sent to this phone, `got` done with it | always; only numbers that `wait` told this phone |
 | `power` sleep, shutdown | in two steps: the first answer is a question with a one-time number valid for 20 s, the second sends it back |
 | `leave` | always: the phone forgets itself |
 | `answer` a child's question: 15 or 30 minutes, this game, or no | only in a child's profile, by a phone that may, once per question |
+
+## Pictures and clips from the PC
+
+"To the phone" is in the menu of a picture while a phone has the page open. It is a push: the choice is made at the PC, the phone's part is to fetch what was put in
+its box (`crates/hex-phone/src/sent.rs`). The next answer to `wait` names it (number, game, file name, type, size), the page fetches it in pieces of 1 MB through the
+same encrypted session as everything else and keeps it in its memory until the sheet is closed. Nothing is written on the PC, no address of a picture exists that could be opened
+without the session, and nothing leaves the home network.
+
+* **Limits**: a picture 8 MB (one over 6 MB, such as a 4K PNG, goes as a JPEG of the same size in pixels; an HDR one as the ordinary copy the gallery shows), a clip 200 MB as MP4 or MOV: the phone holds
+  it in memory, and a page over plain HTTP may not write to the phone's storage by itself. WebM and the piecewise recordings of Steam are not sent; the menu or a message says so.
+* **Life**: 10 things for each phone, 10 minutes, gone earlier when the phone says it has them, is removed, or the server stops. A clip that changes on the disk meanwhile is not sent on.
+* **Who**: not a child's profile. Whatever changes who may see what (a PIN, another profile, a locked Hex) empties all boxes. A picture of a hidden game can be sent by the one who sees it at the PC; neither the title nor the file name goes with it.
+
+Never tried on a real iPhone or Android phone yet: the long press on such a picture, and what "Save" does there with a clip.
 
 A report to the developer ("Report a bug") can be written from the phone, but the yes to sending it is given on the PC.
 

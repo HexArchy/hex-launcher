@@ -28,6 +28,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
   };
 
   // ---- gallery: the demo games' own screenshots, dated by the demo's play log
+  const favs = new Set();
   const shots = () => {
     const dirs = playables.map((g) => abs(`../games/${g.meta.key}/art`)), items = [];
     playables.forEach((g, i) => {
@@ -53,8 +54,11 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     quit_app: async () => { say('quit'); },
     ...saves,
     mods_info: async () => ({ waiting: false, groups: [], ways: [], chosen: '', gone: false, warning: null }),   // no mods here, so no row leads to them
-    media_list: async () => shots(),
-    media_game: async () => ({ items: [], total: 0 }),   // the page already shows these pictures as the game's screenshots
+    media_list: async () => { const r = shots(); return { ...r, favourites: r.items.flatMap((it, i) => (favs.has(r.dirs[it[0]] + r.sep + it[1]) ? [i] : [])) }; },
+    media_favourite: async ({ path, on }) => { if (on) favs.add(path); else favs.delete(path); },
+    media_seen: async () => {},
+    phone_here: async () => [],
+    media_game: async () => ({ items: [], total: 0, fresh: 0 }),   // the page already shows these pictures as the game's screenshots
     media_reveal: async () => { say('folder'); },
     media_copy: copyPicture,
     media_set_backdrop: async ({ id, path }) => setHero(id, path),

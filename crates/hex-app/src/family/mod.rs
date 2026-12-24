@@ -836,6 +836,7 @@ fn show(app: &AppHandle) {
     if let Ok(mut st) = app.state::<AppState>().store.lock() {
         st.set_view(view());
     }
+    crate::media::forget(app);
     let _ = crate::commands::emit_library_changed(app);
 }
 
