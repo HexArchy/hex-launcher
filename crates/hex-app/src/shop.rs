@@ -357,13 +357,14 @@ pub fn start_background(app: &AppHandle) {
             if ready && !playing {
                 run_refresh(&app);
             }
-            std::thread::sleep(if !ready {
+            let every = if !ready {
                 Duration::from_secs(60)
             } else if playing {
                 Duration::from_secs(300)
             } else {
                 REFRESH_EVERY
-            });
+            };
+            crate::wake::rest(every, every);
         }
     });
 }

@@ -268,6 +268,23 @@ Rules that keep it so:
 * The page subscribes to events after its first `get_library`; events sent before that are repeated after 5 s and 20 s (`repeat_early_events`).
 * `cover-checks.json` is a cache of the Steam stand-in verdicts; deleting it costs one full check.
 
+## On battery (December 2026)
+
+Headless Edge, mock backend with pictures, 1280x800, software drawing, no pad, 45 to 60 s each, two interleaved rounds of the same code with and without
+`html.battery`. On a real GPU the share is smaller; watts were not measured, no handheld was at hand.
+
+| standing still on | GPU process, % of a core | page, ms per second |
+|---|---|---|
+| Home, a game with several pictures | 18.8 / 20.6 -> 10.7 / 9.7 | 1.8 / 1.9 -> 1.5 / 1.5 |
+| Library | 23.0 / 21.7 -> 9.6 / 9.4 | 1.9 / 1.8 -> 1.1 / 1.4 |
+| Game page | 16.5 / 16.1 -> 6.6 / 6.1 | 1.4 / 1.4 -> 0.9 / 0.8 |
+
+* The backdrop moves in 5 steps a second instead of 10 (each under half a pixel up to 2560 px width; not on macOS, where WebKit draws steps itself) and changes every 30 s instead of 15 s.
+* A pad nobody has touched for 30 s is read 20 times a second, not 40. The first press brings the full rate back.
+* On mains as well: the watcher of a running game looked for the end of the program every 20 ms, 50 wake-ups a second for as long as the game ran; now 5 (counted in
+  the code, not measured).
+* Still running beside a game: the launch stage 6.7 times a second, the library writer once, the supervisor every 2 s; the phone page, when it is on, 3.3 times.
+
 ## Background mode, threads, weak PCs
 
 * `background.rs`: one supervisor thread (wakes every 2 s) puts the launcher in background mode while the window is hidden / minimised or a game runs:

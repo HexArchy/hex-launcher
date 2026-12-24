@@ -1,6 +1,7 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
+import { onBattery } from './power.js';
 import { state, set, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
@@ -17,6 +18,7 @@ import { wheelSteps } from './wheel.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
+import { mountTouch } from './touch.js';
 import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 
@@ -318,6 +320,19 @@ export function mountInput(v) {   // v: the mounted views by name
   }, { passive: true });
   window.addEventListener('blur', closeMenu);
 
+  // A swipe where nothing scrolls by itself does what the wheel or the arrow on the screen does.
+  const layered = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen() || state.overlay;
+  mountTouch({
+    back: () => { if (layered() || state.screen !== 'home' || state.homeRows) dispatch('back'); },
+    swipe: (dir) => {
+      if (layered()) return false;
+      if (state.screen === 'home') { if (state.homeRows) { v.home.wheel(dir); return state.homeRows; } if (dir > 0) v.home.command('down'); }
+      else if (state.screen === 'page') { if (dir > 0) v.page.wheel(1); else if (!v.page.leaveInfo()) leavePage(); }
+      else if (state.screen === 'storepage') { if (dir > 0) v.storepage.wheel(1); else if (!v.storepage.leaveInfo() && v.storepage.atTop()) leavePage(state.storeFrom || 'store'); }
+      return false;
+    },
+  });
+
   // Right stick: lists scroll for real (the focus ring stays), game pages step like the wheel.
   let scroller = null, scrollerAt = 0, armed = true;
   const findScroller = () => {
@@ -357,6 +372,8 @@ function mountGamepad(dispatch, root, stick) {
   const dueAt = new Array(17).fill(0);    // when a held button fires again
   const downAt = new Array(17).fill(0);
   const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a 40 Hz timer; active: every frame while buttons or sticks moved lately
+  const REST_MS = 50, REST_AFTER = 30000;   // on battery, and nobody has touched the pad for a while (a handheld's pad is always connected)
+  let every = IDLE_MS;
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
   const REPEAT = BIT.up | BIT.down | BIT.left | BIT.right | BIT.page;
   const pads = createPads();
@@ -419,7 +436,12 @@ function mountGamepad(dispatch, root, stick) {
     raf = 0;
     if (parked()) { stop(); last = 0; return; }
     if (t < activeUntil) { if (timer) { clearInterval(timer); timer = 0; } raf = requestAnimationFrame(poll); }
-    else if (!timer) timer = setInterval(idlePoll, IDLE_MS);
+    else {
+      const ms = onBattery() && t - activeUntil > REST_AFTER ? REST_MS : IDLE_MS;
+      if (timer && ms === every) return;
+      clearInterval(timer);
+      timer = setInterval(idlePoll, every = ms);
+    }
   }
   /** The hint glyphs follow the pad in use (Gamepad API id, else what the Rust HID scan found). */
   function noteActive(p) {
@@ -439,7 +461,7 @@ function mountGamepad(dispatch, root, stick) {
   }
   const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
-  const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, IDLE_MS); };
+  const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, every = IDLE_MS); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (connected()) start(); });
   new MutationObserver(() => { if (parked()) stop(); else if (connected()) start(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('gamepadconnected', start);

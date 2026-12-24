@@ -48,6 +48,7 @@ pub mod padread;
 mod padread_linux;
 #[cfg(target_os = "macos")]
 mod padread_macos;
+pub mod panel;
 pub mod paths;
 pub mod pointer;
 #[cfg(target_os = "linux")]

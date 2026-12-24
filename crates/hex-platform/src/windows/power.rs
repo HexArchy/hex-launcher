@@ -239,6 +239,13 @@ impl SystemStatus for WinStatus {
         (unsafe { GetSystemPowerStatus(&mut s) } != 0).then(|| battery_from(&s)).flatten()
     }
 
+    fn on_battery(&self) -> bool {
+        let mut s = SYSTEM_POWER_STATUS::default();
+        // SAFETY: a valid out-pointer.
+        let ok = unsafe { GetSystemPowerStatus(&mut s) } != 0;
+        ok && s.ACLineStatus == 0 && battery_from(&s).is_some()
+    }
+
     fn network(&self) -> Option<Network> {
         let (connected, internet) = internet().ok()?;
         Some(Network { kind: if connected { route_kind() } else { NetworkKind::Offline }, internet })

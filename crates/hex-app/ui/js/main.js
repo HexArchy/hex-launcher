@@ -5,7 +5,7 @@ import { staggerIn } from './parts/stagger.js';
 import { landOnTile } from './parts/fly.js';
 import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
-import { bindBackendEvents, refresh, loadComponents, loadThirdParty } from './actions.js';
+import { bindBackendEvents, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { setLang, setSystemLang, t } from './i18n.js';
 import { bindFamily, showLock } from './family.js';
@@ -38,7 +38,8 @@ import { mountAnnounce } from './parts/announce.js';
 import { mountQuiet } from './parts/quiet.js';
 import { mountIdle } from './parts/idle.js';
 import { startPreload } from './preload.js';
-import { setUiScale, setTextSize } from './scale.js';
+import { setUiScale, setTextSize, sizeForPanel } from './scale.js';
+import { mountPower } from './power.js';
 import { applyTheme } from './theme.js';
 import { loadNotes, bindSystemEvents } from './system.js';
 import { bootAddons } from './addons.js';
@@ -61,7 +62,11 @@ async function boot() {
   setUiScale(hs ? +hs[1] : settings.uiScale);
   const ht = /[&#]text=(\w+)/.exec(location.hash);   // design-time: #home/0&text=largest
   const syncText = () => setTextSize(ht ? ht[1] : state.settings.textSize, state.env?.textScale);
+  // a small screen held in the hands: the very first start picks the text size, from then on it is the user's setting
+  const small = !isOnboarded(settings) && (settings.textSize || 'auto') === 'auto' && sizeForPanel(env?.panelMm, screen.width, screen.height, env?.textScale);
+  if (small) patchSettings({ textSize: small });
   syncText();
+  mountPower();
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
   if (locked) {

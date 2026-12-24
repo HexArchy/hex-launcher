@@ -227,6 +227,19 @@ pub trait SystemInfo: Send + Sync {
     fn tray_ready(&self) -> bool {
         true
     }
+    /// The tray is out of reach right now although Hex has an icon there (the full screen experience of Windows handhelds).
+    fn tray_hidden(&self) -> bool {
+        false
+    }
+    /// Diagonal of the built-in screen in mm, when it is the only one that is on. `None` = not built in, several, or unknown (macOS:
+    /// Apple's own screens need no other text size).
+    fn panel_mm(&self) -> Option<u32> {
+        None
+    }
+    /// Changes when a drive or a memory card comes or goes. Cheap: the drives themselves are not asked. 0 = cannot tell.
+    fn drives_key(&self) -> u64 {
+        0
+    }
     /// Another Hex with this identifier runs already (Linux: it owns a name on the session bus).
     fn instance_running(&self, _identifier: &str) -> bool {
         false

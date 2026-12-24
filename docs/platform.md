@@ -216,6 +216,63 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | Windows-only items | Playnite import shows when `detect_playnite.found`; WebView2 repair and its help only exist on Windows |
 | Texts | i18n keys that say "Windows" have per-OS variants (`set.w.autostart`, `set.lang.auto`, `acc.privacy`, `set.n.toast`) |
 
+## Handhelds
+
+**Text size.** A first start with one screen that is built in and small picks the text size by itself: the smallest size at which the smallest text (28 units) is
+at least 2 mm high (`sizeForPanel` in `js/scale.js`). It is saved as the ordinary setting; an existing install is never changed. The size of the panel is
+`SystemInfo::panel_mm`: the EDID out of `/sys/class/drm` (Linux) or the registry key of the active screen (Windows); on macOS nothing. Screens that give an
+aspect ratio instead of a size count as unknown.
+
+| Screen | smallest text, standard | picked |
+|---|---|---|
+| Steam Deck 7" / OLED 7.4", 1280x800 | 1.65 / 1.74 mm | largest: 2.06 / 2.18 mm |
+| ROG Ally 7", 1920x1080 | 1.69 mm | largest: 2.12 mm |
+| Legion Go S 8", 1920x1200 | 1.88 mm | large: 2.11 mm |
+| Legion Go 8.8", 2560x1600 | 2.07 mm | standard |
+
+**Touch** is in `js/touch.js`, the rule in ui-rules.md, the check in `tools/touch.mjs`. gamescope may hand a finger over as the left mouse button, so in Game Mode
+the mouse counts as a finger.
+
+**Sleep.** A wait of hours stands still while the computer sleeps. `wake.rs` notices a sleep (the clock jumped by 30 s or more between two looks of the supervisor), waits
+up to a minute for the network, then lets the background loops check whether they are due by the clock and tells the page (`system-woke`). Play time across a sleep is
+the tracker's (`hex-store/src/launch.rs`). A store client reconnects by itself; Hex does not touch it.
+
+**Memory cards.** The supervisor compares the mounted places (`SystemInfo::drives_key`). When they changed and stayed so for three looks, the libraries are
+read again (`drives-changed`); while a game is in front or Hex is hidden, that waits. A Steam game on a card that was taken out stays in the library, not installed.
+
+**SteamOS: the AppImage is the right package.** The system is read-only, so deb and rpm do not apply and would be lost with the next system update. A Flatpak would
+stand between Hex and what it needs: `/proc` of other programs, `hidraw`, Steam and Heroic as programs to start.
+The AppImage also updates itself. Not possible to say from here: whether its bundled libraries get along with the graphics driver of SteamOS (step 2 below).
+
+**Into Steam, by hand**, in Desktop Mode: make the AppImage executable, then Steam > Games > "Add a Non-Steam Game to My Library" > Browse. Pictures: open its page in the
+library, right-click the wide picture > "Set Custom Background" and "Set Custom Logo"; right-click its tile > Manage > "Set custom artwork". Hex does not write Steam's
+`shortcuts.vdf`; it has no "add Hex to Steam" of its own.
+
+**On-screen keyboard.** `steam://open/keyboard` is not on Valve's list of Steam links, so Hex does not use it. A text field touched in Game Mode opens Hex's own keyboard;
+the Steam button with X opens Steam's over it.
+
+**Windows, full screen experience.** An ordinary app cannot register as the home app (public documentation as of December 2026): the device maker sets it
+(`Microsoft-Windows-Gaming-Configuration`, `GamingHomeApp`), and the user may choose among "supported" apps, a word Microsoft does not explain. Tools that do it anyway use
+undocumented ways; Hex does not. It only asks `IsGamingFullScreenExperienceActive`: there is no tray in that mode, so closing Hex ends it instead of hiding it where
+nobody can find it.
+
+### For a person with a Steam Deck
+
+Nothing of this was seen on a real device. Please write down what happens at each step, with a photo where something looks wrong.
+
+1. Desktop Mode: copy the AppImage to `~/Applications`, make it executable, start it. Is the first screen there within ten seconds?
+2. A white or black window: start it in Konsole and keep the text (`EGL_BAD_PARAMETER`?). Then try `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Hex*.AppImage`.
+3. Is the text easy to read at arm's length? Settings should say "Largest" for the text size. Is anything cut off?
+4. Add it to Steam (above), go to Game Mode, start it. Does it fill the screen, 1280x800, without a border? Do the sticks and buttons work?
+5. Touch: tap a game; hold a finger on it (its menu opens); swipe the Library; swipe from the left edge (back); swipe up on Home. Touch the search field: does a keyboard come?
+6. Start a Steam game from Hex, play a minute, quit it. Does Steam ask something first? Is Hex in front again, and do the buttons work at once?
+7. During a game press the Steam button: Steam's menu must come, not something of Hex.
+8. Start a game, put the Deck to sleep for ten minutes, wake it, play five minutes, quit. The play time must have grown by about the minutes played, not by the sleep.
+9. Leave Hex on Home, sleep for ten minutes, wake. Do the buttons work at once? Does the Store load within a minute?
+10. On Home take the memory card out: within ten seconds its games are no longer "installed". Put it in: they come back (perhaps after Steam has seen the card).
+11. On battery leave Hex on Home for half an hour with the performance overlay at level 2: note the watts, and those of Steam's own home for comparison.
+12. Dock it to a television: is the text too large there? Settings > Appearance changes it.
+
 ## Packaging and updates
 
 | Overlay | Targets | Notes |
