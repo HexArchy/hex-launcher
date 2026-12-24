@@ -5,7 +5,7 @@
 use crate::desk::Tone;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSModalResponseOK, NSOpenPanel, NSPasteboard};
-use objc2_foundation::{MainThreadMarker, NSArray, NSData, NSString, NSURL};
+use objc2_foundation::{MainThreadMarker, NSArray, NSData, NSFileManager, NSString, NSURL};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
@@ -71,6 +71,13 @@ pub fn message(tone: Tone, text: &str, (yes, no): (&str, Option<&str>)) -> Optio
     };
     // the low two bits name the button: 0 = the default one
     (r == 0).then_some(answer & 3 == 0)
+}
+
+/// Moves the file to the Trash; an error where the volume has none.
+pub fn trash(path: &Path) -> Result<(), String> {
+    let p = path.to_str().ok_or("not a text path")?;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(p));
+    NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None).map_err(|e| e.localizedDescription().to_string())
 }
 
 /// Puts the file (for chats and the Finder) and, for a picture, its content (for editors) on the clipboard.

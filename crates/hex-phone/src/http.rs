@@ -149,7 +149,7 @@ impl Response {
     }
 }
 
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// Every answer, errors too, goes out with the same guards. False: the connection is of no more use.
 pub fn write(s: &mut TcpStream, r: &Response, keep: bool, limit: Duration) -> bool {

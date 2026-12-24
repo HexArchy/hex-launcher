@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { launch } from './site/cdp.mjs';
 
@@ -27,6 +27,9 @@ for (let i = 0; i < 9; i++) {
     return c.toDataURL('image/jpeg', .85).split(',')[1]; })()`);
   fs.writeFileSync(path.join(tmp, (wide ? 'wide' : 'cover') + i + '.jpg'), Buffer.from(data, 'base64'));
 }
+
+// a small clip when ffmpeg is here, else only its size matters
+if (spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=6', '-b:v', '4M', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(tmp, 'clip.mp4')], { windowsHide: true }).status !== 0) fs.writeFileSync(path.join(tmp, 'clip.mp4'), Buffer.alloc(2.5e6, 7));
 
 const pc = spawn('cargo', ['run', '-q', '-p', 'hex-phone', '--example', 'demo', '--', tmp, LANG], { cwd: ROOT, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
 const lines = [];
@@ -146,6 +149,20 @@ try {
   await tap('#sheetBody .main'); check('yes', await said('power Sleep true'));
   show('stop');
 
+  // a picture and a clip from the gallery of the PC
+  await until(() => seen('pad'));
+  show('send');
+  check('a sent picture opens by itself', await until(() => b.js(`document.querySelector('#sheetBody img.gift')?.naturalWidth === 1280`)));
+  check('and can be saved', await b.js(`document.querySelector('#sheetBody a[download]')?.download === 'Hades II.jpg'`));
+  await fits('sent');
+  await shot('sent');
+  await tap('#sheetBody .plain');
+  check('it closes', await until(async () => !(await seen('sheet'))));
+  show('clip');
+  check('a clip of several pieces arrives', await until(() => b.js(`!!document.querySelector('#sheetBody video.gift') && document.querySelector('#sheetBody a[download]')?.download === 'Hades II.mp4'`)));
+  await b.sleep(400); await shot('clip');
+  await tap('#sheetBody .plain');
+  await until(async () => !(await seen('sheet')));
   // a child's profile is open: its question, and nothing else of Hex
   show('child');
   check('a child\'s question takes the whole page', await until(async () => (await seen('child')) && !(await seen('app')) && (await b.js(`document.querySelectorAll('#childAnswers button').length === 3`))));
@@ -163,6 +180,7 @@ try {
   check('the remote is back in a grown-up profile', await until(() => seen('remote')));
 
   await b.go(origin + '/', 700);
+  check('nothing sent comes twice', (await until(() => seen('remote'))) && !(await seen('sheet')));
   check('the next visit needs no code', await until(() => seen('remote')));
   show('kick');
   check('a removed phone is back at the code', await until(() => seen('pair')));

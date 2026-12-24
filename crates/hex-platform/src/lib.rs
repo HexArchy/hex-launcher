@@ -83,6 +83,7 @@ mod unix;
 pub mod windows;
 pub mod xrandr;
 
+pub mod pictures;
 mod platform;
 
 pub use caps::*;
@@ -97,6 +98,7 @@ pub use hardware::{Gpu, Hardware};
 pub use host::{app_exe, host_command};
 pub use moonlight::StreamClient;
 pub use padread::PadReader;
+pub use pictures::{HdrPictures, Trash};
 pub use platform::{CapabilityStatus, Os, Parts, Platform};
 pub use pointer::PointerControl;
 pub use steam::{StaysUp, SteamClient};

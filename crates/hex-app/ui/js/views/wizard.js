@@ -5,7 +5,7 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts, copyDetectionReport } from '../actions.js';
-import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey, openSteamKeyHelp } from '../friends.js';
+import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts, usesStore } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
@@ -184,7 +184,8 @@ export function mountWizard(root) {
             if (now && now.connected && !was) { fd.enabled = true; render(false); }   // signed in here: the friends are wanted
           } }))),
       ];
-      // the optional Steam Web API key: friends of hidden profiles without a Steam sign-in (the key stays on this PC)
+      // the optional Steam Web API key is for those who did not sign in to Steam; how to get one is said in Settings > Friends
+      const needsKey = !plats.some((p) => p.platform === 'steam' && p.connected) || state.steamKeySet;
       const keyRow = goRow({ k: 'f-key', r: 'fkey', label: t('wz.f.key'), hintText: state.steamKeySet ? t('wz.f.keySet') : t('wz.f.keyHint'), lead: launcherMark('steam'), action: state.steamKeySet ? t('wz.f.keyChange') : t('wz.f.keyEnter'), on: async () => {
         await askSteamKey();
         if (state.steamKeySet) fd.enabled = true;   // a key was saved here: the friends are wanted
@@ -193,8 +194,7 @@ export function mountWizard(root) {
       return {
         title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
         body: [
-          h('div', { class: 'wz-rows fr' }, [...rows, keyRow]),
-          h('div', { class: 'wz-keyhow' }, btn(t('wz.f.keyHow'), { on: openSteamKeyHelp, k: 'keyhow', cls: 'quiet' })),
+          h('div', { class: 'wz-rows fr' }, [...rows, ...(needsKey ? [keyRow] : [])]),
           note(t('wz.f.local'))],
         foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
@@ -394,8 +394,7 @@ export function mountWizard(root) {
     paint();
   }
   function paint() {
-    const on = document.documentElement.classList.contains('kbd');
-    nav.forEach((row, r) => row.forEach((el, c) => el.classList.toggle('is-focus', on && r === fr && c === fc)));
+    nav.forEach((row, r) => row.forEach((el, c) => el.classList.toggle('is-focus', r === fr && c === fc)));
   }
 
   /** What changes the structure of the current step; progress ticks only patch bars in place. */

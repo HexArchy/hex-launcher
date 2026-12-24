@@ -10,14 +10,14 @@ import { unitPx } from '../scale.js';
 import { state, subscribe, gameById, isChild } from '../state.js';
 import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
-import { openMedia, mediaCard } from '../media.js';
+import { openMedia, mediaCard, onMediaGone } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
-import { fitText, fitDetails } from '../parts/willrun.js';
+import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -159,7 +159,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const show = (on) => { full.hidden = !on; chev.classList.toggle('open', on); };
     if (full) { show(false); folds.fit = () => show(false); }
     register(s, row, () => { if (full) { show(full.hidden); requestAnimationFrame(() => pos && focusAt(pos.key, pos.c)); } });
-    s.el.append(heading(t('fit.title')), row, ...(full ? [full] : []));
+    s.el.append(heading(fitTitle()), row, ...(full ? [full] : []));
   }
 
   const thumb = (src) => (src ? h('img', { alt: '', draggable: 'false', decoding: 'async', src }) : h('i', { class: 'pnoimg' }));
@@ -276,6 +276,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (r.total > 3) row.append(register(s, card('pshot pall', t('md.allN', { n: r.total })), () => openMedia({ game })));
     s.el.append(heading(t('det.myShots')), row);
   }
+
+  onMediaGone(() => {
+    for (const k of [...memo.keys()]) if (k.startsWith('mine|')) memo.delete(k);
+    if (!cur) return;
+    const my = token;
+    api.mediaGame(cur.id).then((r) => { if (my === token) { fillMine(r); refocus(); } }).catch(() => {});
+  });
 
   // a summary card (the cup, or the platinum badge at 100 %), then the earned trophies latest first, then the locked ones;
   // a hidden one that is still locked is blurred
@@ -415,12 +422,12 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const child = isChild();   // only what belongs to the game and this player: no reviews, forums, screenshots of the computer or friends
     if (!child && (game.source === 'steam' || /^steam:/.test(game.id))) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my);
+    run('mine', api.mediaGame, fillMine);
     if (!child) {
       if (gameById(game.id) && !gameById(game.id).installed) run('fit', askFit, fillFit);
       if (gameById(game.id)) run('news', api.getGameNews, (posts) => fillNews(posts, game.id));
       run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
       run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
-      run('mine', api.mediaGame, fillMine);
     }
     trophiesOf(game.id).then((r) => { if (my !== token) return; fillTrophies(r); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
     if (!child) run('friends', api.getFriends, fillFriends);

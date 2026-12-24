@@ -8,6 +8,8 @@ const TIER = { platinum: 'good', gold: 'good', silver: 'mixed', bronze: 'mixed',
 const macVersion = (v) => { const minor = Math.round((v % 1) * 100); return Math.floor(v) + (minor ? '.' + minor : ''); };
 const gb = (n) => new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: n < 10 ? 1 : 0 }).format(n);
 
+export const fitTitle = () => t(onMac() ? 'fit.titleMac' : 'fit.title');
+
 /** The sentence, only when it warns: before installing. Too little space is no reason (the choice of a drive shows it), a Windows game on
  * a Mac without good reports is one. */
 export const fitWarning = (fit) => (fit.wont || (fit.via === 'crossover' && TIER[fit.tier] !== 'good') ? fitText(fit) : null);
