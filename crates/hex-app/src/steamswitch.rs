@@ -21,6 +21,22 @@ const SIGN_IN_WAIT: Duration = Duration::from_secs(120);
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
+/// Held by whoever closes Steam and starts it again.
+pub(crate) struct OnlyOne;
+
+pub(crate) fn only_one() -> CmdResult<OnlyOne> {
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return Err("busy".into());
+    }
+    Ok(OnlyOne)
+}
+
+impl Drop for OnlyOne {
+    fn drop(&mut self) {
+        BUSY.store(false, Ordering::SeqCst);
+    }
+}
+
 pub struct RealEnv {
     root: PathBuf,
 }
@@ -31,7 +47,7 @@ impl RealEnv {
     }
 }
 
-fn client() -> &'static dyn hex_platform::SteamClient {
+pub(crate) fn client() -> &'static dyn hex_platform::SteamClient {
     crate::platform::get().steam()
 }
 
@@ -77,7 +93,7 @@ impl SteamEnv for RealEnv {
     }
 }
 
-fn env(app: &AppHandle) -> Option<RealEnv> {
+pub(crate) fn env(app: &AppHandle) -> Option<RealEnv> {
     hex_store::steamart::steam_root_from(&app.state::<AppState>().sources).map(RealEnv::new)
 }
 
@@ -105,7 +121,7 @@ fn emit_view(app: &AppHandle) {
 }
 
 /// Steam games that are launching or running through Hex: closing Steam under them would end them.
-fn steam_game_active(app: &AppHandle) -> bool {
+pub(crate) fn steam_game_active(app: &AppHandle) -> bool {
     let st = app.state::<AppState>();
     // every copy, not only the tiles: a Steam copy runs too when another store's one is the tile
     let ids: Vec<String> = st.store.lock().map(|s| s.every_copy().into_iter().map(|g| g.id).collect()).unwrap_or_default();
@@ -147,12 +163,8 @@ pub async fn steam_switch(app: AppHandle, steam_id: String, play_id: Option<Stri
     if crate::devenv::is_set("HEX_DRY_RUN") {
         return Err("dry-run".into());
     }
-    if BUSY.swap(true, Ordering::SeqCst) {
-        return Err("busy".into());
-    }
-    let r = tauri::async_runtime::spawn_blocking(move || run_switch(&app, &steam_id, play_id.as_deref())).await.map_err(|e| e.to_string());
-    BUSY.store(false, Ordering::SeqCst);
-    r?
+    let _only = only_one()?;
+    tauri::async_runtime::spawn_blocking(move || run_switch(&app, &steam_id, play_id.as_deref())).await.map_err(|e| e.to_string())?
 }
 
 fn run_switch(app: &AppHandle, steam_id: &str, play_id: Option<&str>) -> CmdResult<SwitchReply> {
