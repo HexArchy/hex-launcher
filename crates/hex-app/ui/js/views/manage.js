@@ -104,8 +104,9 @@ export function mountManage(root) {
   }
   function pickExe(g) {
     if (!info.exes.length && !info.exe) { toast(t('lo.noExes')); return; }
+    const files = info.exe && !info.exes.includes(info.exe) ? [info.exe, ...info.exes] : info.exes;   // a chosen one that is not found stays in the list
     const items = [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
-      ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))];
+      ...files.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))];
     openMenu(rl.el('exe'), items, { title: t('lo.exeTitle'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
