@@ -1375,6 +1375,9 @@ export function plural(key, n) {
   return forms[Math.min(r.cats.indexOf(r.pr.select(Math.abs(n))), forms.length - 1)];
 }
 
+/** "5 games": a number and its word. Chinese, Japanese and Korean write them without a space. */
+export const numbered = (key, n, shown = n) => shown + (['zh-CN', 'ja', 'ko'].includes(source(key)) ? '' : ' ') + plural(key, n);
+
 /** What somebody typed, in the quotation marks of the language. */
 export const quoted = (s) => { const q = langInfo(current).quotes; return q[0] + s + q[1]; };
 /** "Yesterday" as it stands within a sentence. Months and weekdays keep their capital in German. */

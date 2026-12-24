@@ -1569,7 +1569,7 @@ export const texts = {
   'mg.verifyHint': 'Kontrolü {app} yapar',
   'mg.remove': 'Kaldırma',
   'mg.uninstallHint': 'Oyunu {app} kaldırır',
-  'sw.ownerAway': 'etkin değil: başlatırken değiştirilecek',
+  'sw.ownerAway': 'etkin değil: başlatırken sorulacak',
   'sw.forgot': '{name} hesabı bu bilgisayardaki Steam listesinden kaldırıldı',
   'sw.forget.running': 'Önce Steam\'i kapat: çalışırken hesap listesi değişemez',
   'sw.forget.active': 'Bu, etkin hesap. Önce başka birine geç',

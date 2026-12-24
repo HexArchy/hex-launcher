@@ -1569,7 +1569,7 @@ export const texts = {
   'mg.verifyHint': 'Sprawdza {app}',
   'mg.remove': 'Usuwanie',
   'mg.uninstallHint': 'Grę usuwa {app}',
-  'sw.ownerAway': 'nieaktywne: przełączy się przy uruchomieniu',
+  'sw.ownerAway': 'nieaktywne: Hex zapyta przy uruchomieniu',
   'sw.forgot': 'Usunięto konto {name} z listy Steam na tym PC',
   'sw.forget.running': 'Najpierw zamknij Steam: gdy działa, listy kont nie można zmienić',
   'sw.forget.active': 'To jest aktywne konto. Najpierw przełącz na inne',

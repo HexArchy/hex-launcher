@@ -1,7 +1,7 @@
 // Collections of the library as the user meets them: opening one, and smart ones (saved filters): save, rename, change, delete.
 import { api } from './ipc.js';
 import { state, set, NO_FILTER, persistView, smartById, smartGames, smartRowGames, collectionGames, registerHomeRows } from './state.js';
-import { t, plural } from './i18n.js';
+import { t, numbered } from './i18n.js';
 import { askText } from './parts/ask.js';
 import { toast } from './parts/toast.js';
 import { openSub } from './parts/menu.js';
@@ -10,7 +10,7 @@ import { rulesText, editRules, currentRules, loadHours, loadGoodFor } from './li
 
 // each may be a row on Home (off until switched on in "Arrange Home")
 registerHomeRows(() => state.smart.map((s) => ({ id: 'smart:' + s.id, label: s.name, games: () => smartRowGames(s.id),
-  get hint() { const n = smartRowGames(s.id).length; return t('set.h.smart') + '  ·  ' + (n ? `${n} ${plural('u.game', n)}` : t('set.h.empty')); } })));
+  get hint() { const n = smartRowGames(s.id).length; return t('set.h.smart') + '  ·  ' + (n ? numbered('u.game', n) : t('set.h.empty')); } })));
 
 /** Show one collection in the library: every other filter goes, the tab becomes the widest one. */
 export function openCollection(filter) {
