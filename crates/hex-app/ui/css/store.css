@@ -76,7 +76,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .spart { position: relative; display: block; width: calc(660 * var(--u)); height: calc(330 * var(--u)); border-radius: calc(30 * var(--u)); overflow: hidden; background: #1a1f28; box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .4); }
 .spart > img:not(.fit-bg) { width: 100%; height: 100%; object-fit: cover; display: block; }
 .spart .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(30 * var(--u)); text-align: center; font-size: var(--fs-head); font-weight: 600; background: #181d26; }
-.sptitle { margin-top: calc(18 * var(--u)); font-size: var(--fs-name); font-weight: 600; line-height: 1.22; letter-spacing: -.01em; text-shadow: var(--shadow-text);
+.sptitle { margin-top: calc(18 * var(--u)); font-size: var(--fs-name); font-weight: 600; line-height: 1.22; letter-spacing: -.01em; overflow-wrap: anywhere; text-shadow: var(--shadow-text);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .spdesc { font-size: var(--fs-note); font-weight: 400; line-height: 1.38; color: var(--text-quiet); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .spwish { width: auto; min-width: calc(400 * var(--u)); height: calc(94 * var(--u)); padding: 0 calc(48 * var(--u)); border-radius: calc(47 * var(--u)); margin-top: calc(14 * var(--u));
@@ -263,7 +263,9 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ssales p { font-weight: 400; color: var(--text-quiet); }
 
 /* store page: the wishlist button and the "..." menu button side by side */
-.spbtns { display: flex; align-items: center; gap: calc(28 * var(--u)); margin-top: calc(14 * var(--u)); }
+.spbtns { display: flex; flex-wrap: wrap; align-items: center; gap: calc(20 * var(--u)) calc(28 * var(--u)); width: max-content; max-width: calc(750 * var(--u)); margin-top: calc(14 * var(--u)); }   /* a long word goes over the edge of the column, never into the prices */
+.big-text .spbtns { column-gap: calc(16 * var(--u)); }
+.big-text .spwish { padding: 0 calc(30 * var(--u)); }
 .spbtns .spwish { margin-top: 0; }
 .fs-foot { flex: none; }
 .sphead { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(var(--head-mid) - 57 * var(--u)); height: calc(114 * var(--u)); display: flex; align-items: center; z-index: 4; opacity: 0; pointer-events: none;
