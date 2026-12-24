@@ -8,7 +8,7 @@ import { normalize } from './util.js';
 import { translit, matcherFor } from './fuzzy.js';
 
 const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU = 'йцукенгшщзхъфывапролджэячсмитьбюё';
-const SWAP = new Map([...EN].flatMap((c, i) => [[c, RU[i]], [RU[i], c]]));
+const SWAP = new Map([...EN].flatMap((c, i) => [[c, RU[i]], [RU[i], c]]).concat([['і', 's'], ['ї', ']'], ['є', "'"], ['ґ', '\\']]));   // and the four keys a Ukrainian keyboard has instead
 /** The same keys in the other layout: "цшескук" <-> "witcrer". */
 export const swapLayout = (s) => [...s.toLowerCase()].map((c) => SWAP.get(c) ?? c).join('');
 
@@ -26,6 +26,10 @@ const ALIAS = {
   'элден ринг': 'elden ring', 'дарк соулс': 'dark souls', 'хогвартс': 'hogwarts legacy', 'принц персии': 'prince of persia', 'космические рейнджеры': 'space rangers', 'тихий холм': 'silent hill',
   майн: 'minecraft', овер: 'overwatch', 'врата балдура': 'baldurs gate', 'балдурс гейт': 'baldurs gate', балда: 'baldurs gate', старкрафт: 'starcraft', варкрафт: 'warcraft', метро: 'metro', мафия: 'mafia', симс: 'sims', форза: 'forza', раст: 'rust',
   роблокс: 'roblox', валик: 'valorant',
+  // Ukrainian, where the name is another one than in Russian
+  відьмак: 'witcher', кібер: 'cyberpunk', кіберпанк: 'cyberpunk', 'останні з нас': 'last of us', 'бог війни': 'god of war', 'світ танків': 'world of tanks', 'світ кораблів': 'world of warships', 'ліга легенд': 'league of legends',
+  герої: 'heroes', 'герої меча і магії': 'heroes of might and magic', 'герої меча та магії': 'heroes of might and magic', цивілізація: 'civilization', 'оселя зла': 'resident evil', 'кредо асасина': 'assassins creed',
+  'смертельна битва': 'mortal kombat', гогвортс: 'hogwarts legacy', гоґвортс: 'hogwarts legacy', 'принц персії': 'prince of persia', 'космічні рейнджери': 'space rangers', 'тихий пагорб': 'silent hill', 'брама балдура': 'baldurs gate', мафія: 'mafia',
 };
 const ALIASES = Object.entries(ALIAS).sort((a, b) => b[0].length - a[0].length);
 
@@ -68,7 +72,7 @@ const names = (g) => (g.originalTitle ? [entry(g.title), entry(g.originalTitle)]
 function parse(text) {
   const p = plain(text), all = words(p), some = all.filter((w) => !STOP.has(w)), ws = some.length ? some : all;
   const nums = ws.map((w, i) => (i ? ROMAN[w] || w : w));
-  return { raw: normalize(text.trim()), ws, nums, folded: /[а-я]/.test(p) ? ws.map(fold) : null, glued: all.join(''), letters: /[a-z]/.test(all.join('')) };
+  return { raw: normalize(text.trim()), ws, nums, folded: /[а-яіїєґ]/.test(p) ? ws.map(fold) : null, glued: all.join(''), letters: /[a-z]/.test(all.join('')) };
 }
 
 const number = (q, e) => e.nums.some((t) => t === q || (t.length > 3 && t.startsWith(q)));

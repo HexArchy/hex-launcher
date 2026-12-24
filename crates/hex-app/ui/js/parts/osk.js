@@ -16,6 +16,7 @@ const ROWS = {
   'pt-BR': ['qwertyuiopáâãà', 'asdfghjklçéêí', '^zxcvbnmóôõú<'],
   pl: ['qwertyuiopęó', 'asdfghjklłąś', '^zxcvbnmżźćń<'],
   tr: ['qwertyuıopğü', 'asdfghjklşi', '^zxcvbnmöç<'],
+  uk: ['йцукенгшщзхї', "фівапролджє'", '^ячсмитьбюґ<'],
   sym: ['1234567890', '-_.,:/@#&+', '?!%=()~*"\''],
   num: ['123', '456', '789', '.0<'],
 };
@@ -43,7 +44,7 @@ function labelOf(k) {
     case 'ch': return shift ? capital(k.ch, letters) : k.ch;
     case 'shift': return ico('shiftkey');
     case 'bksp': return ico('backspace');
-    case 'mode': return layout === 'sym' ? t(letters === 'ru' ? 'osk.abcRu' : 'osk.abcEn') : '123';
+    case 'mode': return layout === 'sym' ? t(letters === 'ru' || letters === 'uk' ? 'osk.abcRu' : 'osk.abcEn') : '123';
     case 'lang': return letters.slice(0, 2).toUpperCase();
     case 'space': return t('osk.space');
     case 'done': return t('osk.done');

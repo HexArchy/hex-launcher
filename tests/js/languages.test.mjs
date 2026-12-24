@@ -7,7 +7,7 @@ globalThis.document ||= { documentElement: {} };
 const i18n = await import(new URL('i18n.js', UI)), { LANGS, langOfTag } = await import(new URL('langs.js', UI)), tool = await import(new URL('tools/i18n.mjs', ROOT));
 
 test('the system language, also a neighbour of one Hex speaks', () => {
-  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'ja', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'ru', 'en', null, null, null]);
+  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'ja', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'uk', 'en', null, null, null]);
   i18n.setSystemLang('ja');
   assert.ok(LANGS.some((l) => l.id === i18n.resolveLang('auto')));
   i18n.setSystemLang('fr');
@@ -23,6 +23,7 @@ test('plural forms follow the language', async () => {
   assert.equal(await words('fr'), 'jeu jeu jeux jeux jeux jeux', 'nought is singular in French');
   assert.equal(await words('pl'), 'gier gra gry gier gier gier', '21 is "many" in Polish');
   assert.equal(await words('tr'), 'oyun oyun oyun oyun oyun oyun', 'no plural after a number in Turkish');
+  assert.equal(await words('uk'), 'ігор гра гри ігор гра ігор', '21 is "one" in Ukrainian, as in Russian');
   assert.equal(await words('pt-BR'), 'jogo jogo jogos jogos jogos jogos');
 });
 
@@ -38,6 +39,16 @@ test('Turkish: a dotted and a dotless i', async () => {
   assert.deepEqual(['ınside', 'İnside', 'lıght', 'isik', 'IŞIK'].map((q) => searchTitles(q, games, () => 0)[0]?.title), ['INSIDE', 'INSIDE', 'Dying Light', 'Gülümse Işık', 'Gülümse Işık']);
   await i18n.loadLang('en');
   assert.equal(i18n.cap('indirme'), 'Indirme');
+});
+
+test('Ukrainian: its own letters, not the Russian ones', async () => {
+  assert.deepEqual(tool.faults('uk', 'ui', 'x', 'Play the game', 'Грати, їхній ґанок'), []);
+  for (const wrong of ['Играть вместе с другом, это объём', 'Выйти', 'Ёлка', 'Объект']) assert.deepEqual(tool.faults('uk', 'ui', 'x', 'Play', wrong), ['Russian letters'], wrong);
+  assert.deepEqual(tool.faults('pl', 'ui', 'x', 'Play', 'Грати'), ['Cyrillic letters']);
+  const { searchTitles, swapLayout } = await import(new URL('searchindex.js', UI));
+  const games = ['The Witcher 3: Wild Hunt', 'Minecraft', 'Resident Evil 4', 'Spelunky', 'INSIDE'].map((title) => ({ title }));
+  assert.deepEqual(['відьмак', 'майнкрафт', 'оселя зла', 'іздгтлн'].map((q) => searchTitles(q, games, () => 0)[0]?.title), ['The Witcher 3: Wild Hunt', 'Minecraft', 'Resident Evil 4', 'Spelunky']);
+  assert.equal(swapLayout('іфмуі'), 'saves', 'typed on the Ukrainian keyboard');
 });
 
 test('a text a language lacks is English, with English plural rules; a missing key shows itself', async () => {
@@ -61,7 +72,7 @@ test('every language file is sound', async () => {
 
 test('on a Mac no text says "this PC"', async () => {
   const mac = await import(new URL('i18nmac.js', UI)), src = await tool.originals();
-  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i], ['pl', /\bt(en|ym|ego) PC\b/i], ['tr', /\bbu (bilgisayar|PC\b)/i]]) {
+  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i], ['pl', /\bt(en|ym|ego) PC\b/i], ['tr', /\bbu (bilgisayar|PC\b)/i], ['uk', /це(й|ого|ому) ПК/i]]) {
     const own = await tool.language(id), dict = { ...own.ui, ...own.mac };
     mac.fixKeys(dict, own.macFix);
     for (const [k, v] of Object.entries(dict)) assert.ok(!wrong.test(v), `${id} ${k}: ${v}`);

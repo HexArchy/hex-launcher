@@ -3023,10 +3023,10 @@ export const linux = {
 };
 // the computer in every other text on macOS
 export const macFix = [
-  [/\b([Bb]u|[Tt]ek) bilgisayarda/g, "$1 Mac'te"],
-  [/\b([Bb]u) bilgisayardan/g, "$1 Mac'ten"],
-  [/\b([Bb]u) bilgisayarın/g, "$1 Mac'in"],
-  [/\b([Bb]u) bilgisayarı/g, "$1 Mac'i"],
-  [/\b([Bb]u) bilgisayara/g, "$1 Mac'e"],
+  [/\b([Bb]u|[Tt]ek) bilgisayarda/g, '$1 Mac\'te'],
+  [/\b([Bb]u) bilgisayardan/g, '$1 Mac\'ten'],
+  [/\b([Bb]u) bilgisayarın/g, '$1 Mac\'in'],
+  [/\b([Bb]u) bilgisayarı/g, '$1 Mac\'i'],
+  [/\b([Bb]u) bilgisayara/g, '$1 Mac\'e'],
   [/\b([Bb]u) bilgisayar(?!\p{L})/gu, '$1 Mac'],
 ];

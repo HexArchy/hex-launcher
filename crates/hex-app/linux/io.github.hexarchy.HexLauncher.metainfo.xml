@@ -13,6 +13,7 @@
   <summary xml:lang="pt-BR">Os jogos de todos os seus launchers em um só lugar</summary>
   <summary xml:lang="pl">Gry ze wszystkich twoich launcherów w jednym miejscu</summary>
   <summary xml:lang="tr">Tüm başlatıcılarının oyunları tek yerde</summary>
+  <summary xml:lang="uk">Ігри з усіх ваших лаунчерів в одному місці</summary>
   <developer id="io.github.hexarchy">
     <name>HexArchy</name>
   </developer>
@@ -25,6 +26,7 @@
     <p xml:lang="pt-BR">O Hex Launcher é uma tela inicial de jogos no estilo de um console. Ele encontra os jogos dos launchers do seu computador e reúne tudo em uma só biblioteca.</p>
     <p xml:lang="pl">Hex Launcher to ekran główny dla gier w stylu konsoli. Znajduje gry z launcherów na twoim komputerze i łączy je w jedną bibliotekę.</p>
     <p xml:lang="tr">Hex Launcher, konsol tarzında bir oyun ana ekranıdır. Bilgisayarındaki başlatıcıların oyunlarını bulur ve tek bir kütüphanede toplar.</p>
+    <p xml:lang="uk">Hex Launcher — це головний екран для ігор у стилі консолі. Він знаходить ігри з лаунчерів на вашому комп'ютері й збирає їх в одну бібліотеку.</p>
     <ul>
       <li>Works with a gamepad, a keyboard and a mouse</li>
       <li xml:lang="ru">Работает с геймпада, клавиатуры и мыши</li>
@@ -34,6 +36,7 @@
       <li xml:lang="pt-BR">Funciona com controle, teclado e mouse</li>
       <li xml:lang="pl">Działa z kontrolerem, klawiaturą i myszą</li>
       <li xml:lang="tr">Oyun kolu, klavye ve fareyle çalışır</li>
+      <li xml:lang="uk">Працює з контролером, клавіатурою й мишею</li>
       <li>Play time, trophies, friends and a store page with prices and free games</li>
       <li xml:lang="ru">Время в играх, трофеи, друзья и магазин с ценами и бесплатными играми</li>
       <li xml:lang="de">Spielzeit, Trophäen, Freunde und ein Shop mit Preisen und Gratisspielen</li>
@@ -42,6 +45,7 @@
       <li xml:lang="pt-BR">Tempo de jogo, troféus, amigos e uma loja com preços e jogos grátis</li>
       <li xml:lang="pl">Czas gry, trofea, znajomi oraz sklep z cenami i darmowymi grami</li>
       <li xml:lang="tr">Oynama süresi, kupalar, arkadaşlar ve fiyatlarla ücretsiz oyunların olduğu bir mağaza</li>
+      <li xml:lang="uk">Час у грі, трофеї, друзі та крамниця з цінами й безкоштовними іграми</li>
       <li>Your library stays on this computer, there is no Hex account</li>
       <li xml:lang="ru">Библиотека хранится на этом компьютере, аккаунт Hex не нужен</li>
       <li xml:lang="de">Deine Bibliothek bleibt auf diesem Computer, ein Hex-Konto gibt es nicht</li>
@@ -50,6 +54,7 @@
       <li xml:lang="pt-BR">Sua biblioteca fica neste computador, não existe conta Hex</li>
       <li xml:lang="pl">Twoja biblioteka zostaje na tym komputerze, konto Hex nie istnieje</li>
       <li xml:lang="tr">Kütüphanen bu bilgisayarda kalır, Hex hesabı yoktur</li>
+      <li xml:lang="uk">Ваша бібліотека залишається на цьому комп'ютері, облікового запису Hex немає</li>
     </ul>
   </description>
   <launchable type="desktop-id">Hex Launcher.desktop</launchable>
@@ -70,6 +75,7 @@
       <caption xml:lang="pt-BR">Início</caption>
       <caption xml:lang="pl">Ekran główny</caption>
       <caption xml:lang="tr">Ana ekran</caption>
+      <caption xml:lang="uk">Головний екран</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/home.png</image>
     </screenshot>
     <screenshot>
@@ -81,6 +87,7 @@
       <caption xml:lang="pt-BR">Biblioteca</caption>
       <caption xml:lang="pl">Biblioteka</caption>
       <caption xml:lang="tr">Kütüphane</caption>
+      <caption xml:lang="uk">Бібліотека</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/library.png</image>
     </screenshot>
     <screenshot>
@@ -92,6 +99,7 @@
       <caption xml:lang="pt-BR">Página do jogo</caption>
       <caption xml:lang="pl">Strona gry</caption>
       <caption xml:lang="tr">Oyun sayfası</caption>
+      <caption xml:lang="uk">Сторінка гри</caption>
       <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/game.png</image>
     </screenshot>
   </screenshots>

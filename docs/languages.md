@@ -1,6 +1,6 @@
 # Languages
 
-Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, Polish and Turkish. Settings, Language: "same as the system" first, then every
+Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese, Polish, Turkish and Ukrainian. Settings, Language: "same as the system" first, then every
 language by its own name. The first start takes the language of the system; a system language Hex does not speak gives English.
 
 ## Where the texts are
@@ -47,7 +47,8 @@ node tools/i18n.mjs --accept de           the English changed, the translation s
 node tools/i18n.mjs --format              every file in the order of the English one, without texts that are gone
 ```
 
-It refuses a text that lost a `{place}`, has the wrong number of forms, Cyrillic letters or spaces at its ends. `tools/i18n-seen.txt` remembers from
+It refuses a text that lost a `{place}`, has the wrong number of forms, spaces at its ends or Cyrillic letters
+(in Ukrainian: ы э ё ъ, which only Russian has). `tools/i18n-seen.txt` remembers from
 which English a text was made, so a later change of the English shows up as open. On a merge conflict in it take either side and run `--format`.
 
 ## Tone
@@ -60,6 +61,7 @@ which English a text was made, so a later change of the English shows up as open
 | Portuguese (Brazil) | você | biblioteca, loja, lista de desejos, troféus, controle, complemento, saves |
 | Polish | ty, small letters; no form that tells man from woman ("nie udało się", "zapisano") | biblioteka, sklep, lista życzeń, trofea (Steam: osiągnięcia), kontroler, dodatek, zapisy, launcher, zwiastun, kafelek; "Hex" and names of stores do not decline |
 | Turkish | sen; "you" is mostly in the ending of the verb; no suffix on a `{place}`, a noun after it takes the ending ("{app} uygulamasını"); `%{p}` before the number | kütüphane, mağaza, istek listesi, kupalar (Steam: başarımlar), oyun kolu, eklenti, kayıtlar, başlatıcı, fragman, kutucuk; "PC" is "bilgisayar" |
+| Ukrainian | ви, small letters; what happened is said without a person ("не вдалося", "збережено"); its own words, not Russian ones respelled | бібліотека, крамниця, список бажаного, трофеї (Steam: досягнення), контролер, доповнення, збереження, лаунчер, обліковий запис, знімок / скріншот, кліп, сеанс, сповіщення, перенесення; straight apostrophe (комп'ютер), quotes «» |
 
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
 `node tools/legible.mjs --fit --langs=de --text=largest`. `--fit` compares every screen with the English one and names only what is new: cut texts,
@@ -78,8 +80,6 @@ buttons in two lines, rows that break. Shorten the wording before you touch the 
 
 What the next ones need beyond that:
 
-* **Ukrainian**: nothing but the texts and a keyboard row for і ї є ґ. Four plural forms (one, few, many, other). The fonts have
-  the letters. A Ukrainian or Belarusian system gets Russian today (`langOfTag`); that line goes when Ukrainian comes.
 * **Japanese, Korean, Chinese**: Hex brings no font of its own. Windows has Yu Gothic UI, Malgun Gothic and Microsoft YaHei UI, macOS its own; a Linux without
   Noto Sans CJK shows boxes, and bringing that font costs about 15 to 20 MB per language and weight range. The font of the system must be named before the
   Latin one per language, because Chinese and Japanese draw the same character differently (`<html lang>` decides). Lines break between any two characters:
