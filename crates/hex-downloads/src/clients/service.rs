@@ -88,6 +88,8 @@ struct Inner {
     view: Option<View>,
     setup: Option<Box<dyn Setup>>,
     dir: PathBuf,
+    /// Cancelled while the company's window was open: it still reads its file, so the hold on it stays until that window is gone.
+    open_still: Vec<(Box<dyn Setup>, PathBuf)>,
 }
 
 pub struct Clients {
@@ -117,11 +119,8 @@ impl Clients {
 
     /// What a Hex that was closed in the middle left behind. Off the UI thread, before the first [`Self::start`].
     pub fn tidy_leftovers(&self) {
-        let _still = self.lock();
-        let Ok(dirs) = std::fs::read_dir(&self.root) else { return };
-        for d in dirs.flatten() {
-            self.hands.tidy(&d.path());
-        }
+        // not the folder of a download that has begun meanwhile
+        self.tidy_others();
         let _ = std::fs::remove_dir(&self.root);
     }
 
@@ -177,9 +176,14 @@ impl Clients {
     fn clear(&self, i: &mut Inner) {
         i.turn += 1;
         i.view = None;
-        // first the hold on the file, then the file
-        i.setup = None;
         let dir = std::mem::take(&mut i.dir);
+        if let Some(mut setup) = i.setup.take() {
+            if setup.running() == Some(true) {
+                i.open_still.push((setup, dir));
+                return;
+            }
+            // first the hold on the file, then the file
+        }
         if dir != PathBuf::new() {
             self.hands.tidy(&dir);
         }
@@ -261,9 +265,10 @@ impl Clients {
 
     /// Every folder but the current one.
     fn tidy_others(&self) {
-        let i = self.lock();
+        let mut i = self.lock();
+        i.open_still.retain_mut(|(setup, _)| setup.running() == Some(true));
         for d in std::fs::read_dir(&self.root).into_iter().flatten().flatten().map(|d| d.path()) {
-            if d != i.dir {
+            if d != i.dir && !i.open_still.iter().any(|(_, used)| *used == d) {
                 self.hands.tidy(&d);
             }
         }
