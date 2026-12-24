@@ -101,7 +101,7 @@ pub struct Offer {
 }
 
 /// What Hex can do to bring the launcher of this store; `null`: nothing.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn launcher_setup_info(app: AppHandle, source: Source) -> Option<Offer> {
     let can = crate::platform::get().setups().support().is_usable();
     clients(&app).client(source).map(|c| Offer {
@@ -112,7 +112,7 @@ pub fn launcher_setup_info(app: AppHandle, source: Source) -> Option<Offer> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn launcher_setup_view(app: AppHandle) -> Option<View> {
     clients(&app).view()
 }

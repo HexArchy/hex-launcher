@@ -260,3 +260,30 @@ fn leftovers_go_at_the_next_start() {
     b.c.tidy_leftovers();
     assert!(!b.root.exists());
 }
+
+/// Asks the real addresses: downloads every setup of this system, reads its signature, deletes it. Nothing is opened. About 650 MB:
+/// `cargo test -p hex-downloads real_addresses -- --ignored --nocapture`, before a release or when a line of the table changes.
+#[test]
+#[ignore = "network"]
+fn real_addresses() {
+    use hex_store::components::{Downloader, PinnedDownloader};
+    let p = hex_platform::Platform::shared();
+    let root = std::env::temp_dir().join(format!("hex-real-setups-{}", std::process::id()));
+    let mut bad = Vec::new();
+    for s in Source::ALL {
+        let Some(d) = client(p.os(), s).and_then(|c| c.download) else { continue };
+        let dir = root.join(s.as_str());
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(d.file);
+        let got = PinnedDownloader(d.hosts).download(d.url, &file, super::super::table::MAX_BYTES, &mut |_, _| true);
+        let size = std::fs::metadata(&file).map_or(0, |m| m.len());
+        let r = got.and_then(|()| p.setups().check(&file, d.signer).map(drop).map_err(|e| e.to_string()));
+        println!("{s:?}: {} MB, table {} MB, {r:?}", size >> 20, d.bytes >> 20);
+        if r.is_err() || size.abs_diff(d.bytes) > d.bytes / 4 + (2 << 20) {
+            bad.push(s);
+        }
+        p.setups().tidy(&dir);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(bad.is_empty(), "{bad:?}");
+}

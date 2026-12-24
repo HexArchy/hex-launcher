@@ -62,4 +62,4 @@ Programs come from the distribution or Flathub, so Hex opens the page there: Ste
 ## When an address or a name changes
 
 The download ends with "The setup is no longer at its address" or "was not signed by its maker", and the official page is one press away. Then check the new
-file as above (`Get-AuthenticodeSignature`, without running it) and change the line in `table.rs` and here.
+file as above (`cargo test -p hex-downloads real_addresses -- --ignored --nocapture` does it for the whole table and runs nothing) and change the line in `table.rs` and here.
