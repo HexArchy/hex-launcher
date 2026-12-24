@@ -547,6 +547,16 @@ impl Inner {
                 }
                 done(b.play(&id))
             }
+            Command::Next {} => Ok(Out::Json(json!({ "games": b.next() }))),
+            Command::Place { id, on, before } => {
+                // a hidden game must not be told from an unknown one, not even as a neighbour
+                if [Some(&id), before.as_ref()].into_iter().flatten().any(|id| b.game(id).is_none()) {
+                    return Err(Refusal::Gone);
+                }
+                b.place(&id, on, before.as_deref())?;
+                self.poke();
+                done(true)
+            }
             Command::Volume { v } => done(b.set_volume(v)),
             Command::Mute { on } => {
                 let ok = b.set_muted(on);
@@ -617,6 +627,7 @@ impl Inner {
         let (ui, game) = (b.ui(), b.game_active());
         Ok(Out::Json(json!({
             "rev": at, "lang": b.lang(), "zone": policy::zone(&ui, game), "field": policy::shown_field(&ui, game),
+            "next": b.next().into_iter().map(|g| g.id).collect::<Vec<_>>(),
             "now": b.playing(), "link": b.link().filter(|l| l.url.starts_with("https://")), "volume": b.volume(), "power": b.power(),
         })))
     }

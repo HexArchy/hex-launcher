@@ -57,6 +57,8 @@ fn send_library(app: &AppHandle, always: bool) -> CmdResult<bool> {
     app.emit_str(EVENT_LIBRARY_CHANGED, json).map_err(err)?;
     EVENTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     *sent = Some(sum);
+    drop(sent);
+    crate::phone::on_library();
     Ok(true)
 }
 

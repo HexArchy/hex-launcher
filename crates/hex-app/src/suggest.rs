@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use hex_core::{Game, PlayedFrom, Source};
-use hex_store::suggest::{self, Ask, Candidate, Memory, Mode, Pick};
+use hex_store::suggest::{self, Ask, Candidate, Memory, Mode, Pick, With};
 use hex_store::{now_unix, persist};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -57,6 +57,8 @@ pub struct Suggestions {
     pub refused: u32,
     /// Games in the library (not hidden), so an empty answer can say why.
     pub library: u32,
+    /// There are games to play with others, so that can be asked for.
+    pub together: bool,
     /// Something was turned down, now or earlier, and can be forgotten.
     pub learned: bool,
 }
@@ -93,7 +95,7 @@ fn gather(app: &AppHandle, lang: &str, memory: &Memory) -> Result<Vec<(Candidate
         (tiles, by, st.shown_titles())
     };
     let genres = crate::details::genres_by_id(app, lang);
-    let online = crate::details::online_only(app, lang);
+    let others = crate::details::with_others(app, lang);
     let story = stories(app, tiles.iter().map(|(g, _)| g.title.clone()));
     Ok(tiles
         .into_iter()
@@ -102,11 +104,13 @@ fn gather(app: &AppHandle, lang: &str, memory: &Memory) -> Result<Vec<(Candidate
         .map(|(g, ids)| {
             let busy = g.play_next.is_some() || ids.iter().any(|id| state.launch.is_active(id));
             let (skips, seen) = memory.counts(&ids, g.last_played);
+            let with = others.get(&g.id).copied().or((g.source == Source::Riot).then_some((With::Online, true)));
             let c = Candidate {
                 sessions: ids.iter().filter_map(|id| sessions.get(id)).flatten().copied().collect(),
                 full_time: full_time(&g),
                 story_hours: story.get(&g.title).copied().flatten(),
-                online: online.contains(&g.id) || (g.source == Source::Riot),
+                online: with.is_some_and(|w| w.1),
+                with: with.map(|w| w.0),
                 added_at: g.added_at.filter(|t| *t > 0),
                 rating: g.rating,
                 skips,
@@ -144,6 +148,11 @@ pub async fn suggest_games(app: AppHandle, minutes: Option<u32>, mode: Option<Mo
         let state: HashMap<&str, (bool, bool)> =
             all.iter().map(|(c, ids, busy)| (c.id.as_str(), (*busy, file.memory.rests(ids, c.last_played, now)))).collect();
         let games: Vec<Candidate> = all.iter().map(|x| x.0.clone()).collect();
+        // the answer may be older than the library: a question that is not offered any more is not answered with nothing
+        let together = games.iter().any(|c| c.with.is_some());
+        if file.mode == Mode::Together && !together {
+            file.mode = Mode::Any;
+        }
         let ask = Ask { minutes: file.minutes, mode: file.mode, now };
         let of = |c: &Candidate| state.get(c.id.as_str()).copied().unwrap_or_default();
         let picks = suggest::suggest(&games, |c| of(c) == (false, false), &ask, PICKS);
@@ -154,7 +163,7 @@ pub async fn suggest_games(app: AppHandle, minutes: Option<u32>, mode: Option<Mo
                 f.memory.show(&on_screen, now);
             });
         }
-        Ok(Suggestions { picks, minutes: file.minutes, mode: file.mode, refused, library: games.len() as u32, learned: !file.memory.is_empty() })
+        Ok(Suggestions { picks, minutes: file.minutes, mode: file.mode, refused, library: games.len() as u32, together, learned: !file.memory.is_empty() })
     })
     .await
     .map_err(|e| e.to_string())?
