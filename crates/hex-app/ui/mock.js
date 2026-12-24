@@ -13,6 +13,7 @@ import { makePhoneCommands } from './mockphone.js';
 import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeMediaCommands } from './mockmedia.js';
+import { makeGoodForCommands } from './mockgoodfor.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
@@ -355,6 +356,7 @@ const commands = {
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero, child: () => { const l = library().games; return l.length < everything().games.length ? l.map((g) => g.id) : null; } }),
   ...edits.commands,
   ...makeSteamCommands({ games, find, emit }),
+  ...makeGoodForCommands({ games, find }),
   ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeModsCommands({ find, NOW }),

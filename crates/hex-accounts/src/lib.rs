@@ -20,6 +20,7 @@ pub use hex_platform::steam::registry_vdf;
 pub mod ps3trophy;
 pub mod retroach;
 pub mod steam;
+pub mod steamcompat;
 pub mod steamentry;
 pub mod steamshortcuts;
 pub mod steamstats;
