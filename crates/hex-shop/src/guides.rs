@@ -114,7 +114,7 @@ pub fn allowed(kind: Kind, url: &str) -> bool {
         Kind::Fixes => host == "www.pcgamingwiki.com" && path.starts_with("/wiki/"),
         Kind::Discord => host == "discord.com" && path.starts_with("/invite/"),
         Kind::Wiki | Kind::WikiRu => under(host, "fandom.com") || under(host, "wiki.gg") || !redirects(),
-        Kind::Site => !redirects() && !(under(host, "playstation.com") && no_country(path)),
+        Kind::Site => !redirects() && !(host == "www.playstation.com" && no_country(path)),
     }
 }
 

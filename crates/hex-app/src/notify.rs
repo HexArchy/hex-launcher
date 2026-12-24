@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const MAX_NOTES: usize = 100;
-pub const KINDS: [&str; 6] = ["price", "free", "release", "found", "update", "folder"];
+pub const KINDS: [&str; 7] = ["price", "free", "release", "found", "update", "folder", "time"];
 /// A price target can come round again after a day (the shop re-arms it); everything else is told once for as long as it is in the list.
 const DEDUPE_SECS: i64 = 24 * 3600;
 
@@ -47,6 +47,15 @@ pub struct NoteList {
     pub unread: u32,
 }
 
+impl NoteList {
+    /// Without the kinds this profile is not told about.
+    pub fn only(mut self, kind: impl Fn(&str) -> bool) -> NoteList {
+        self.items.retain(|n| kind(&n.kind));
+        self.unread = self.items.iter().filter(|n| !n.read).count() as u32;
+        self
+    }
+}
+
 pub struct Notes {
     path: PathBuf,
     inner: Mutex<NoteFile>,
@@ -81,6 +90,10 @@ impl Notes {
         let mut f = self.lock();
         if !key.is_empty() && f.items.iter().any(|n| n.kind == kind && n.key == key && hex_core::age_secs(now, n.at) < dedupe_window(kind)) {
             return None;
+        }
+        // "1 minute left" makes "10 minutes left" old
+        if kind == "time" {
+            f.items.retain(|n| n.kind != "time");
         }
         f.next_id += 1;
         let note = Note { id: f.next_id, kind: kind.into(), title: clip(title, 120), body: clip(body, 240), at: now, read: false, key: key.to_string() };

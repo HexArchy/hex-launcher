@@ -231,7 +231,9 @@ function emit(event, payload) {
 
 const edits = makeEdits({ games, find: (id) => find(id), emit, library: () => library(), art });
 const libMock = makeLibraryCommands({ games, find: (id) => find(id), library: () => library(), emit, collections: () => collections, setCollections: (v) => { collections = v; } });
-function library() {
+let family = null;   // PINs and child profiles (mockfamily.js, made with the system commands)
+const library = () => (family ? family.view(everything()) : everything());
+function everything() {
   const off = settings.disabledSources || [];
   const all = games.filter((g) => !off.includes(g.source));
   if (realLaunchers) return { games: edits.shown(structuredClone(games)), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
@@ -317,7 +319,7 @@ function mockReviews(g) {
 const extra = makeExtraCommands({ games, find, NOW, emit }), year = makeYearCommands({ games });
 const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
-  ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
+  ...makeSysCommands({ emit, NOW, library: () => everything(), onFamily: (f) => { family = f; }, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...extra,
   ...makePlayCommands({ games, find, NOW }),
   ...year.commands,
@@ -520,6 +522,7 @@ export async function mockInvoke(cmd, args = {}) {
   const named = (k) => (new RegExp('[&#]' + k + '=([a-z0-9_.]+)').exec(location.hash) || ['', ''])[1].split('.').some((x) => x && cmd.startsWith(x));
   if (named('fail')) throw 'mock: failed';   // &fail=get_stats.media_: every command that starts so fails
   if (named('hang')) await new Promise(() => {});   // &hang=...: it never answers
+  if (family) family.gate(cmd, args);
   return fn(args);
 }
 

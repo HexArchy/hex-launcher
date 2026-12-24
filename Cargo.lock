@@ -1846,6 +1846,7 @@ dependencies = [
 name = "hex-app"
 version = "0.4.9"
 dependencies = [
+ "argon2",
  "base64 0.22.1",
  "block2",
  "getrandom 0.3.4",

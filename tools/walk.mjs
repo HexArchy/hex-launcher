@@ -18,7 +18,7 @@ const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
-const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'library/all&child', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
   'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere',
   'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'padtest', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
@@ -28,7 +28,7 @@ const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
-const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
+const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
 /** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
 const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
@@ -127,7 +127,7 @@ async function walk(b, open, route, lang, put) {
         }
       } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true' && !s.fact) put(`${at} does nothing`); } else {
         if (!a.focus && !(await b.js('new Promise((r) => setTimeout(() => r(__walk.look().focus), 1500))'))) put(`${at}: pressing it loses the focus`);
-        if (a.state != null && a.state !== s.state) await press('A');   // put a switch back
+        if (a.state != null && a.state !== s.state && (await press('A')).layers !== inSheet) await press('B');   // put a switch back (it may ask for a PIN)
       }
     }
     s = await press('D');

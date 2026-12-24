@@ -1,7 +1,7 @@
 // One game's trophies (overlay): a list with categories (all / earned / not earned), rarity tier filters and a sort.
 // Opened from the game page and from the trophies overview. LB / RB switch the category, Enter shows a full description.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, subscribe, isChild } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, tierName, cup, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf } from '../trophies.js';
 import { openMenu } from '../parts/menu.js';
@@ -111,8 +111,8 @@ export function mountGameTrophies(root) {
       trophyIcon(x),
       h('span', { class: 'gtro-rb' }, h('b', null, trophyName(x)), desc ? h('span', { class: 'gtro-d' }, desc) : null,
         h('span', { class: 'gtro-m' }, h('span', { class: 'trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'gtro-at' }, sub) : null)));
-    // earned, or nobody may know yet what it is: the row only shows its whole text
-    const run = () => (x.unlocked || secret || !x.name ? b.classList.toggle('open') : openTrophyHelp(ctx.id, x, b));
+    // earned, or nobody may know yet what it is, or a child (no way to the open web): the row only shows its whole text
+    const run = () => (x.unlocked || secret || !x.name || isChild() ? b.classList.toggle('open') : openTrophyHelp(ctx.id, x, b));
     b.addEventListener('click', () => { ri = rows.findIndex((r) => r.el === b); zone = 'list'; run(); paint(false); });
     return rowReg(b, run);
   }

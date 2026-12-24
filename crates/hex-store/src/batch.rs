@@ -130,7 +130,8 @@ impl Store {
         // a collection deleted meanwhile must not come back as a name on games only
         let live = collection.as_deref().is_some_and(|n| self.collections().iter().any(|c| c == n));
         for (id, v) in old {
-            let Ok(u) = self.user_state_mut(&id) else { continue };
+            // also a game this very change took out of the view
+            let Ok(u) = self.any_user_mut(&id) else { continue };
             match v {
                 Old::Favorite(x) => u.favorite = x,
                 Old::Hidden(x) => u.hidden = x,

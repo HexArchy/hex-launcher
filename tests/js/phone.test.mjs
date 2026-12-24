@@ -49,11 +49,12 @@ test('the QR code (this one was read back with a decoder)', async () => {
 });
 
 // ---- js/phone.js with everything around it replaced
-const x = (globalThis.hexPhone = { did: [], menu: false, review: false, idle: false, woke: [], focus: true, games: new Map(), state: { screen: 'home', overlay: null, focusId: 'a' } });
+const x = (globalThis.hexPhone = { did: [], menu: false, review: false, pin: false, idle: false, woke: [], focus: true, games: new Map(), state: { screen: 'home', overlay: null, focusId: 'a' } });
 const G = 'const x = globalThis.hexPhone;', no = (...n) => n.map((k) => `export const ${k} = () => false;`).join('');
 const STUBS = {
   './ipc.js': 'export const api = { phoneReport: async () => {} }; export const onPhone = () => {};',
-  './state.js': G + 'export const state = x.state; export const set = (s) => Object.assign(x.state, s); export const feature = () => true; export const gameById = (id) => x.games.get(id);',
+  './state.js': G + 'export const state = x.state; export const set = (s) => Object.assign(x.state, s); export const feature = () => true; export const gameById = (id) => x.games.get(id); export const isChild = () => false;',
+  './parts/pinpad.js': G + 'export const isPinOpen = () => x.pin;',
   './i18n.js': 'export const t = (k) => k; export const lang = () => "en";',
   './actions.js': no('play'), './input.js': G + 'export const remoteCommand = (c) => x.did.push(c);', './parts/toast.js': no('toast'),
   './parts/ask.js': G + 'export const isAskOpen = () => x.review; export const isReviewOpen = () => x.review;', './parts/idle.js': G + 'export const idleInput = (ok) => { x.woke.push(!!ok); const was = x.idle; x.idle = false; return was; };', './parts/couch.js': no('isCouchOpen'), './parts/filtersheet.js': no('isSheetOpen'), './parts/joincard.js': no('isJoinFocused'),
@@ -70,6 +71,7 @@ test('a step is dropped when the screen it was allowed on is gone', async () => 
   const home = { screen: 'home', overlay: '', layer: '' };
   assert.ok(onStep({ step: 'ok', ...home }));
   x.menu = true; assert.ok(!onStep({ step: 'ok', ...home }), 'a menu opened meanwhile'); x.menu = false;
+  x.pin = true; assert.ok(!onStep({ step: 'ok', ...home }), 'a PIN is typed at the screen'); assert.equal(look().layer, 'pin'); x.pin = false;
   x.state.overlay = 'settings'; assert.ok(!onStep({ step: 'ok', ...home })); x.state.overlay = null;
   x.focus = false; assert.ok(!onStep({ step: 'ok', ...home }), 'another window is in front'); x.focus = true;
   assert.ok(!onStep({ step: 'settings', ...home }), 'not a step');

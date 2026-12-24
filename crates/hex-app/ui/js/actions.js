@@ -2,7 +2,7 @@
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
-import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo } from './state.js';
+import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild } from './state.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
@@ -67,11 +67,13 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
   const list = [];
-  if (failed && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
+  if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
-  if (hasLauncherApp(g)) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  list.push({ label: t('bug.report'), run: () => reportBug() });
-  list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
+  if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+  if (!isChild()) {
+    list.push({ label: t('bug.report'), run: () => reportBug() });
+    list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
+  }
   if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
   list.push({ label: t('launch.close'), run: () => {} });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
@@ -120,8 +122,10 @@ export function errorHelp(title, action = null) {
   const anchor = ae && ae !== document.body && ae.offsetParent ? ae : null;
   const list = [];
   if (action) list.push(action);
-  list.push({ label: t('bug.report'), run: () => reportBug() });
-  list.push({ label: t('launch.diag'), run: () => saveDiag(anchor) });
+  if (!isChild()) {
+    list.push({ label: t('bug.report'), run: () => reportBug() });
+    list.push({ label: t('launch.diag'), run: () => saveDiag(anchor) });
+  }
   list.push({ label: t('launch.close'), run: () => {} });
   buzz('error');
   openMenu(anchor, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
@@ -152,11 +156,14 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   id = tile.id;
   const asks = promptOfGame(id);
   if (asks) return showPrompt(asks);   // the button says "needs your answer"
-  if (!g.installed) return install(g.id);
+  if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
+  const fam = isChild() ? await import('./family.js') : null;
+  const again = () => play(id, via, copy, start);
+  if (fam && !(await fam.timeLeft(again))) return;   // the time of the day is over: says so before the launch screen comes
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
   if (!(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
   if (state.running[id]) return;
@@ -180,6 +187,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     if (e && e.said) { toast(e.said, 6000); return; }
+    if (fam && fam.refused(e, again)) return;
     if (from) { toast(t('sm.e.failed', { pc: from }), 6000); return; }
     launchHelp(id, true, e, copy);
   }
