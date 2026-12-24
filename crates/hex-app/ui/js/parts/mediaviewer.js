@@ -188,9 +188,9 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   function toggle() { if (video) (video.paused ? video.play().catch(() => {}) : video.pause()); }
   function seekTo(s) { if (video && video.duration) { video.currentTime = Math.max(0, Math.min(video.duration - 0.05, s)); paintTime(); wake(); } }
   const seek = (d) => { if (video) seekTo(video.currentTime + d); };
-  function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; idx = n; dir = d; show(); }
+  function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; only = false; idx = n; dir = d; show(); }
   const step = (d) => go(idx + d, d);
-  function more() { if (bMore.hidden) return; if (video) video.pause(); const it = list[idx]; mediaMenu(bMore, it, { viewer: true, trim: cut, still: () => !el.hidden && !trim && list[idx] === it }); }
+  function more() { if (bMore.hidden) return; if (video) video.pause(); const it = list[idx]; mediaMenu(bMore, it, { viewer: true, trim: video ? cut : null, still: () => !el.hidden && !trim && list[idx] === it }); }
 
   // ---- "Trim": a page of its own over the picture
   async function cut(info) {

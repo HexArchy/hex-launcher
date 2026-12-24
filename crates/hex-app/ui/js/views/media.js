@@ -115,17 +115,19 @@ export function mountMedia(root) {
     bGroup.classList.toggle('focus', onTop);
     paintHints();
   }
+  /** Nothing to show and nothing to press yet. */
+  const waiting = () => !failed && (!data || (data.scanning && !data.items.length));
   function paintHints() {
     if (viewer.isOpen()) setMediaHints(viewer.hints());
     else if (grid.items.length && !onTop && !pick) setMediaHints(albums() ? [['accept', 'hint.open'], ['back', 'hint.back']] : [['accept', 'hint.open'], ['menu', 'hint.actions'], ...(grid.sections() > 1 ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']]);
-    else setMediaHints([['accept', 'hint.select'], ['back', 'hint.back']]);
+    else setMediaHints([...(waiting() ? [] : [['accept', 'hint.select']]), ['back', 'hint.back']]);
   }
 
   function paintEmpty() {
     if (mine().length) { empty.show(null); return; }
     const say = (title, hint, label, run) => empty.show({ title, hint, acts: [{ label, run }] });
     if (failed) say(t('md.fail'), '', t('cat.retry'), () => load(true));
-    else if (!data || (data.scanning && !data.items.length)) empty.show({ title: t('md.first'), wait: true });
+    else if (waiting()) empty.show({ title: t('md.first'), wait: true });
     else if (pick) say(t('md.emptyGame'), '', t('hint.back'), leave);
     else if (only) say(t('md.emptyGame'), t('md.emptyHint'), t('md.all'), () => { only = null; data = null; load(); });
     else say(t('md.empty'), t('md.emptyHint'), t('md.rescan'), () => load(true));
