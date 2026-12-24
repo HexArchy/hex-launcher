@@ -22,7 +22,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 - **Capability traits**: `SecretStore` (named secrets), `Sealer` (whole-blob encryption for `accounts.dat`), `Paths`, `ProcessLauncher`
   (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl`, `GamepadIo` (find pads, write output reports; the report
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
-  (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
+  (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `CloudPlay` (`geforcenow.rs`: is NVIDIA's app here, and the user's own shortcuts to games in it), `BluetoothPage` (`bluetooth.rs`: opens the system's page, pairs nothing), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients and their installers; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
   `PadReader` (`padread.rs`: buttons and sticks while another program is in front) and `PointerControl` (`pointer.rs`: pointer, click, wheel, Escape, on-screen keyboard; it sends what it is told, `hex-app/src/padmouse` decides when),
   `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `KeepAwake` (`awake.rs`: no sleep by itself while a hold lives; how long nobody touched the computer), `Shortcuts` (`shortcut.rs`: a file on the desktop that starts one game through Hex), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login, where it looks for versions of Proton).
@@ -30,7 +30,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 - **Typed "not here".** Every trait except `SteamClient` has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
   `PlatformError::Unsupported { capability, reason }` with `Reason` = `NotOnThisOs`, `NotImplemented` or `MissingDependency`.
   `Platform::capabilities()` serialises to camelCase JSON for the UI. The command `platform_capabilities` returns `{os, capabilities: [{capability, support: {level, note?}}], features}`; `features` are the yes / no answers
-  of the app: `display haptics notifications tray streaming phone mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed shortcuts`.
+  of the app: `display haptics notifications tray streaming phone mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed bluetooth shortcuts`.
 - **Facade.** `Platform::native()` picks the adapter, `Platform::from_parts(Parts{..})` builds one from fakes for tests, and `with_display /
   with_gamepad / with_notifier / with_elevation / with_stores / with_streaming` swap single parts.
 - **The rule: code that differs between systems lives here.** Other crates ask a capability, or call a pure function that takes `Os` and folders
@@ -72,6 +72,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | `pointer` | Full on X11 (XTEST), Unsupported on Wayland and in Game Mode; the keyboard is `onboard` or `florence` when installed | Partial: needs the Accessibility permission; Keyboard Viewer |
 | `tray` | Partial; Unsupported in Game Mode | Full |
 | `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
+| `bluetoothPage` | Full with the settings of GNOME, Plasma, COSMIC or Budgie, or with `blueman-manager` or `blueberry`, else `MissingDependency`; Unsupported in Game Mode | Full: System Settings |
 | `streamClient` | Full: PATH, Flatpak, Snap; `Moonlight.conf` | Full: `/Applications`; the preferences file |
 
 ### Stores and libraries
@@ -225,6 +226,7 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | `shortcuts` false (Game Mode) | the row "Shortcut on the desktop" of "Manage game" hides |
 | `keepAwake` unsupported (Linux without logind) | nothing changes in the UI: the computer sleeps as its own settings say; the reason is in the log |
 | `steamSwitch` false (Steam runs the session or started Hex) | no switching between Steam accounts |
+| `bluetooth` false | "Connect a controller" in Settings hides |
 | `padWatch` false | "big screen when a controller connects" hides |
 | `streamingHost` not found or unsupported | the Moonlight section hides; the label is the product name (Vibepollo / Sunshine) |
 | `mcp` false; `windowsGames` false | the page for AI assistants hides; "Управление игрой" offers another program only when it found some |

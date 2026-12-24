@@ -7,6 +7,7 @@
 //! What Moonlight and the sync folder say is untrusted: a name goes to a program only as one whole argument and only when it cannot be
 //! read as an option, and the page never names an app, it only chooses between "the game", "Hex" and "the desktop".
 
+pub mod cloud;
 pub mod host;
 pub mod wake;
 
@@ -72,6 +73,8 @@ pub struct View {
     pub tell: bool,
     /// Another PC shares the sync folder.
     pub others: bool,
+    /// The GeForce NOW app, when it is installed.
+    pub cloud: Option<cloud::Cloud>,
 }
 
 /// A computer's name without its domain, case and punctuation.
@@ -194,7 +197,7 @@ fn view(app: &AppHandle) -> CmdResult<View> {
         let tiles = state.store.lock().map_err(|e| e.to_string())?.games_with_copies();
         pcs_of(&hosts, &others, &tiles, &load_config(&root).macs, steam_here(&state), &me)
     };
-    Ok(View { client, pcs, sync, tell, others: !others.is_empty() })
+    Ok(View { client, pcs, sync, tell, others: !others.is_empty(), cloud: cloud::view(&state)? })
 }
 
 /// The other PCs and what can be played from them. Reads settings of Moonlight on this disk; asks no network.

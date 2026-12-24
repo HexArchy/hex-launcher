@@ -174,6 +174,15 @@ impl Sealer for Unsupported {
     }
 }
 
+impl crate::BluetoothPage for Unsupported {
+    fn support(&self) -> Support {
+        Support::Unsupported(self.0)
+    }
+    fn open(&self) -> Result<()> {
+        self.err(Capability::BluetoothPage)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -90,6 +90,15 @@ pub fn couch_output(id: String) -> Result<AudioState, String> {
     audio().set_output(&id).and_then(|()| audio().state()).map_err(|e| e.to_string())
 }
 
+/// Shows the system's Bluetooth page, where the user pairs a new game pad.
+#[tauri::command(async)]
+pub fn bluetooth_open() -> Result<(), String> {
+    if dry().is_some() {
+        return Ok(());
+    }
+    crate::platform::get().bluetooth().open().map_err(|e| e.to_string())
+}
+
 /// The second line of defence behind the UI's question: `with_game` must be set while a game runs, and one request is enough.
 fn may_run(game_active: bool, with_game: bool, since_last: Option<Duration>) -> Result<(), &'static str> {
     if game_active && !with_game {

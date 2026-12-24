@@ -19,6 +19,7 @@ import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
 import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
+import { withCloud } from '../stream.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -158,7 +159,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (!r) return;
     const full = fitDetails(r);
     const chev = h('span', { class: 'schev' }, ico('chevron'));
-    const row = card('pfit', h('b', null, fitText(r)), full ? chev : null);
+    const row = card('pfit', h('b', null, withCloud(fitText(r), r, state.pageId)), full ? chev : null);
     const show = (on) => { full.hidden = !on; chev.classList.toggle('open', on); };
     if (full) { show(false); folds.fit = () => show(false); }
     register(s, row, () => { if (full) { show(full.hidden); requestAnimationFrame(() => pos && focusAt(pos.key, pos.c)); } });
