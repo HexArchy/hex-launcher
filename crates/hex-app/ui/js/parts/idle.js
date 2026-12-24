@@ -6,6 +6,7 @@ import { state, set, subscribe } from '../state.js';
 import { isStageOpen } from './stage.js';
 import { isAskOpen } from './ask.js';
 import { isPromptOpen } from './prompt.js';
+import { isPinOpen } from './pinpad.js';
 import { isUpdateOpen } from './update.js';
 import { isMenuOpen } from './menu.js';
 import { isSheetOpen } from './filtersheet.js';
@@ -24,7 +25,7 @@ export const isIdle = () => !!scene;
 function busy() {
   const ae = document.activeElement;
   return document.hidden || (!anyFocus && !document.hasFocus()) || Object.keys(state.running || {}).length > 0 || isStageOpen() || !!state.opening
-    || state.overlay === 'downloads' || state.overlay === 'wizard' || isAskOpen() || isPromptOpen() || isUpdateOpen() || isOskOpen()
+    || state.overlay === 'downloads' || state.overlay === 'wizard' || isAskOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen() || isOskOpen()
     || !!(ae && ae.matches('input:not([type=checkbox]), textarea, iframe'))
     || [...document.querySelectorAll('video')].some((v) => !v.paused) || !!document.querySelector('.pview:not([hidden]) iframe');
 }

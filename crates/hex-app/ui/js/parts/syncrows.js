@@ -47,8 +47,9 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
     const again = () => act(() => api.syncNow());
     const row = (label, desc, run = again) => ({ key: 'now', kind: 'action', label, desc, value: s.lastOk ? fmtLastPlayed(s.lastOk) : '', run });
     if (busy || (s.running && !lost)) return { ...row(t('sync.st.run'), ''), value: '' };
-    if (s.error) return ['noFolder', 'inHex', 'otherProfile'].includes(s.error) ? row(errorText(s.error), t('sync.act.folder'), () => chooseMenu('now')) : row(errorText(s.error), t('sync.act.again'));
-    if (s.newer) return row(t('sync.st.new'), t('sync.act.new'), () => show('about'));
+    const bad = (e, desc, run) => ({ ...row(errorText(e), desc, run), value: s.lastOk ? t('sync.st.last', { d: fmtLastPlayed(s.lastOk).toLowerCase() }) : '' });
+    if (s.error) return ['noFolder', 'inHex', 'otherProfile'].includes(s.error) ? bad(s.error, t('sync.act.folder'), () => chooseMenu('now')) : bad(s.error, t('sync.act.again'));
+    if (s.newer) return row(t('sync.st.new'), t('sync.act.new'));
     if (s.away || s.waiting) return row(t('sync.st.wait'), t('sync.act.wait'));
     return row(t(s.lastOk ? 'sync.st.ok' : 'sync.st.soon'), t('sync.act.now'));
   }

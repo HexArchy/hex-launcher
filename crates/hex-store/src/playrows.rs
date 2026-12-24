@@ -57,7 +57,7 @@ fn count_once(rows: &mut Vec<(usize, LogRow)>) {
 
 impl Store {
     pub fn play_log(&self) -> PlayLog {
-        let played: Vec<_> = self.lib.user.iter().filter(|(_, u)| !u.sessions.is_empty()).collect();
+        let played: Vec<_> = self.lib.user.iter().filter(|(id, u)| !u.sessions.is_empty() && self.in_view(id)).collect();
         // a copy only another PC has counts for the tile of its title here
         let far = |id: &str| self.lib.elsewhere.get(id).filter(|_| !self.lib.copy_rules.is_split(id)).map(|t| fold_key(id, t));
         let key = |id: &str| self.strongest(id).map(|g| fold_key(id, &g.title)).or_else(|| far(id));
@@ -168,6 +168,32 @@ mod tests {
         let l = st.play_log();
         assert_eq!(rows(&l), [("Hades", 1000, 600)]);
         assert!(!format!("{l:?}").contains("Secret"));
+    }
+
+    #[test]
+    fn a_narrowed_view_leaves_other_games_out_everywhere() {
+        use crate::View;
+        let mut st = store("view");
+        add(&mut st, "steam:1", 1000, 600);
+        add(&mut st, "steam:2", 2000, 600);
+        st.set_hidden("steam:2", true).unwrap();
+        st.set_view(View::NoHidden);
+        assert!(st.has_hidden() && st.is_veiled("steam:2") && !st.is_veiled("steam:1"));
+        assert!(st.game("steam:2").is_none() && st.set_hidden("steam:2", false).is_err());
+        st.set_view(View::Only(["steam:1".to_string()].into()));
+        assert_eq!(rows(&st.play_log()), [("Hades", 1000, 600)]);
+        assert_eq!(st.all_sessions().len(), 1);
+        let shown = format!("{:?}{:?}", st.library(), st.source_counts());
+        assert!(!shown.contains("Secret") && !shown.contains("epic:h"), "{shown}");
+        assert!(st.game("epic:h").is_none() && st.tile("epic:h").is_none() && st.copies("steam:2").is_empty());
+        assert!(st.set_favorite("steam:2", true).is_err() && st.set_status("steam:2", Some("done")).is_err());
+        // a game that runs is still recognised, and what is written stays whole
+        assert_eq!(st.every_copy().len(), 3);
+        assert_eq!(st.copy_groups(), [["steam:1", "epic:h"]]);
+        st.record_session("steam:2", Session { start: 5000, secs: 60 }).unwrap();
+        st.set_view(View::All);
+        assert_eq!(st.all_sessions().len(), 3);
+        assert!(st.game("steam:2").unwrap().hidden && !st.game("steam:2").unwrap().favorite);
     }
 
     #[test]

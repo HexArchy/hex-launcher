@@ -112,7 +112,6 @@ fn the_second_pc_becomes_like_the_first_and_keeps_what_is_about_itself() {
     assert_eq!(a.set.vibration, "off", "a choice is worth more than a value nobody chose");
     assert_eq!((a.wish.len(), &a.wish), (2, &b.wish));
     // back to the standard value is a choice as well, once both are together
-    let mut pcs = pcs;
     pcs[1].set.theme = "dark".into();
     pcs[1].set.home_rows.clear();
     round(&mut pcs, &mut f, T + HOUR);
@@ -321,7 +320,7 @@ fn a_picture_waits_for_its_file_and_is_no_deletion_meanwhile() {
     assert_eq!(pictures_named(&f.values().collect::<Vec<_>>()).len(), 2);
     for p in &mut pcs {
         for h in [&one, &two] {
-            p.pics.insert(h.to_string(), (format!("{h}.png"), 5, 5));
+            p.pics.insert(h.clone(), (format!("{h}.png"), 5, 5));
         }
     }
     round(&mut pcs, &mut f, T + HOUR);

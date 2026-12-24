@@ -105,6 +105,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open` | ✓ | ✓ `open` |
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
+| "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |
 | Per-game HDR / resolution | ✓ | — (no common API) | — (gamescope handles it per game) | — (no public HDR switch) |
 | Haptics, DualSense / DS4 | ✓ HID | ◐ `/dev/hidraw` (needs Steam's udev rules) | ◐ external pads only; built-in controls go through Steam Input | ✓ hidapi (IOKit) |
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
@@ -137,8 +138,9 @@ Steam Input's virtual pad, so rumble goes through the Gamepad API. The AppImage 
 
 ### macOS: what is confirmed and what is only read in code
 
-Checked on a real Mac (macOS 27.2, Apple Silicon) without opening the app: clippy, all workspace tests, an unsigned release bundle. Nothing in the
-third column has been seen on a screen yet.
+Checked on a real Mac (macOS 27.2, Apple Silicon): clippy, all workspace tests, a release bundle without an Apple identity, every route of the
+interface in WKWebView (`docs/testing.md`, "The engine of macOS"), and the app itself off-screen with empty data: the opening of the first start, the
+scan of Steam and CrossOver, Home, a clean exit. Nothing in the third column has been seen running yet.
 
 | Feature | Confirmed by a build or a test there | Read in code or in the system's documentation, not seen running |
 |---|---|---|
@@ -154,6 +156,7 @@ third column has been seen on a screen yet.
 | Gallery | Steam's folders only; files iCloud took off the disk are skipped | copying through the clipboard, video in WKWebView (mp4 and mov play; webm depends on the macOS version) |
 | Folder of games | `.app` bundles, ticked only when the app calls itself a game | |
 | Open and folder panels | compiles (`macos_desk.rs`: `NSOpenPanel` in Hex's own process) | the panel itself |
+| "Will it run here" | parser of `system_profiler` (sample texts) | the call itself, an external card (compiled for macOS from Windows only) |
 | System menu | `pmset`, `networksetup` parsing | volume, sleep, restart and shut down (Automation question on first use); switching the output is not offered |
 | Text size, contrast | `FontSizeCategory` parser | the value of a changed setting; `prefers-contrast` in WKWebView |
 | Keys, trackpad, full screen | step counter for wheel and trackpad (Node) | ⌘ shortcuts against the menu bar, green button |
@@ -172,6 +175,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 |---|---|---|
 | Steam: which one, state, close, start | choice between native, Flatpak and Snap; command line of each; parsers of `/proc` | `steam -shutdown`, `-silent`; a real game running |
 | Downloads: other libraries, moving a game | links and the Proton prefix go along or the move is refused; nothing that closes Steam in Game Mode | a move onto an SD card; exFAT has no links, so a Proton game stays where it is |
+| "Will it run here" | parsers of `/proc/cpuinfo`, `/sys/class/drm` and `pci.ids` (sample trees) | names of real cards, two cards in a laptop |
 | Drives | `mountinfo` parser: network, rclone, read-only and image mounts | names on the screen |
 | Save copies | folder rules, prefix of Steam, Heroic (a game's own setting) and Lutris, home of a sandboxed Steam | a copy and a restore with a real game |
 | Gallery | Steam's folders | GStreamer codecs |
@@ -212,7 +216,7 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | Overlay | Targets | Notes |
 |---|---|---|
 | `tauri.linux.conf.json` | AppImage (GStreamer bundled for trailers), deb and rpm (WebKitGTK 4.1, appindicator; codecs, portal, `pactl`, `notify-send` and fonts are recommended) | PNG icons, AppStream metainfo and desktop entry in `linux/`; drops the Playnite PowerShell resource |
-| `tauri.macos.conf.json` | `app` + `dmg` | macOS 11+, hardened runtime, dmg layout and background (`installer/dmg.tiff`, 1x and 2x); the bundler builds `.icns` from `icon.png` |
+| `tauri.macos.conf.json` | `app` + `dmg` | macOS 11+, hardened runtime, dmg layout and background (`installer/dmg.tiff`, 1x and 2x); `icon.icns` holds every size up to 1024. The layout is set by the Finder through AppleScript; with `CI=true` Tauri leaves it out unless `TAURI_BUNDLER_DMG_IGNORE_CI=true` (`release.yml` sets it). A build without an Apple identity needs `"signingIdentity": "-"`, or macOS calls the downloaded app damaged |
 
 - `release.yml` runs on a `v*` tag: Windows always, as two files (the setup program with the NSIS installer inside, and the NSIS installer alone for the updater and winget); macOS dmg signed and notarized when the `APPLE_*` secrets exist (otherwise an unsigned
   arm64 dmg that `latest.json` never lists); Linux AppImage / deb / rpm only when the repository variable `BUILD_LINUX` is `true`.

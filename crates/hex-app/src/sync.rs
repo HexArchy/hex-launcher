@@ -490,6 +490,11 @@ pub(crate) fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.paths().root.clone())
 }
 
+/// A child's profile takes part in nothing, whatever its `sync.json` says: what a child plays stays out of every other profile.
+fn takes_part(child: bool, c: &Config) -> bool {
+    c.enabled && !child
+}
+
 /// A run with everything around it. Waits for a restore or another run to end.
 fn run(app: &AppHandle) -> CmdResult<()> {
     // also keeps a second run out while the folder is read
@@ -499,7 +504,7 @@ fn run(app: &AppHandle) -> CmdResult<()> {
     let c = {
         let _one = backup::exclusive();
         let c = load_config(&d.root);
-        if !c.enabled {
+        if !takes_part(crate::family::is_child(), &c) {
             return Ok(());
         }
         save_config(&d.root, &c)?; // a new id (see `machine`) has to stay
@@ -519,7 +524,10 @@ fn run(app: &AppHandle) -> CmdResult<()> {
             }
             if let Some((before, after)) = &r.rest.settings {
                 crate::commands::settings_changed(app, before, after);
-                let _ = app.emit("settings-changed", after);
+                // a locked page learns nothing; it reads everything anew after the PIN
+                if !crate::family::is_locked() {
+                    let _ = app.emit("settings-changed", after);
+                }
             }
             if r.rest.shop {
                 crate::shop::synced(app, r.rest.region);
@@ -599,7 +607,7 @@ pub fn start_background(app: &AppHandle) {
 /// The last session and clicks go out before the PC is switched off, if the folder answers within two seconds. A run that is cut
 /// off is safe: every file is written as a whole, and the next start goes on from there.
 pub fn on_exit(app: &AppHandle) {
-    if app.try_state::<AppState>().is_none() {
+    if app.try_state::<AppState>().is_none() || crate::family::is_child() {
         return;
     }
     let changed = Data::of(app).is_ok_and(|d| pending(&d));
@@ -1021,6 +1029,26 @@ mod tests {
         std::fs::File::options().write(true).open(&file).unwrap().set_modified(old).unwrap();
         a.sync(T + 9).unwrap();
         assert!(!file.exists() && dir.join(format!("{sha}.png")).is_file());
+    }
+
+    #[test]
+    fn a_child_takes_part_in_nothing() {
+        let on = Config { enabled: true, ..Default::default() };
+        assert!(takes_part(false, &on) && !takes_part(true, &on) && !takes_part(false, &Config::default()));
+    }
+
+    /// The lock of a profile is no part of what it shares.
+    #[test]
+    fn no_pin_and_no_rule_is_in_the_folder() {
+        let t = Tmp::new("family");
+        let mut a = t.pc("a");
+        for f in ["pins.json", "family.json", "family-time.json"] {
+            std::fs::write(a.root.join(f), "{\"secret-mark\":1}").unwrap();
+        }
+        a.sync(T).unwrap();
+        let text = String::from_utf8(std::fs::read(a.file()).unwrap()).unwrap();
+        assert!(!text.contains("secret-mark") && !text.contains("familyLock") && !text.contains("argon"));
+        assert_eq!(std::fs::read_dir(a.file().parent().unwrap()).unwrap().count(), 1);
     }
 
     #[test]

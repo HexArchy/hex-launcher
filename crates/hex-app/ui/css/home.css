@@ -177,4 +177,4 @@ html.kbd.in-zone .scard.call.focus .call-in { background: rgba(255, 255, 255, .1
 
 /* a group tile without a picture (Minecraft): the logo of the family above the title */
 .ph.has-glyph { align-content: center; row-gap: calc(12 * var(--u)); }
-.ph-glyph { width: 54%; max-height: 56%; color: #fff; opacity: .88; filter: drop-shadow(0 calc(4 * var(--u)) calc(14 * var(--u)) rgba(0, 0, 0, .35)); }
+.ph-glyph { width: 54%; aspect-ratio: 1; padding: 11.9%; color: #fff; opacity: .88; filter: drop-shadow(0 calc(4 * var(--u)) calc(14 * var(--u)) rgba(0, 0, 0, .35)); }

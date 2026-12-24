@@ -49,14 +49,15 @@ test('the QR code (this one was read back with a decoder)', async () => {
 });
 
 // ---- js/phone.js with everything around it replaced
-const x = (globalThis.hexPhone = { did: [], menu: false, focus: true, games: new Map(), state: { screen: 'home', overlay: null, focusId: 'a' } });
+const x = (globalThis.hexPhone = { did: [], menu: false, review: false, pin: false, idle: false, woke: [], focus: true, games: new Map(), state: { screen: 'home', overlay: null, focusId: 'a' } });
 const G = 'const x = globalThis.hexPhone;', no = (...n) => n.map((k) => `export const ${k} = () => false;`).join('');
 const STUBS = {
   './ipc.js': 'export const api = { phoneReport: async () => {} }; export const onPhone = () => {};',
-  './state.js': G + 'export const state = x.state; export const feature = () => true; export const gameById = (id) => x.games.get(id);',
+  './state.js': G + 'export const state = x.state; export const feature = () => true; export const gameById = (id) => x.games.get(id); export const isChild = () => false;',
+  './parts/pinpad.js': G + 'export const isPinOpen = () => x.pin;',
   './i18n.js': 'export const t = (k) => k; export const lang = () => "en";',
   './actions.js': no('play'), './input.js': G + 'export const remoteCommand = (c) => x.did.push(c);', './parts/toast.js': no('toast'),
-  './parts/ask.js': no('isAskOpen'), './parts/couch.js': no('isCouchOpen'), './parts/filtersheet.js': no('isSheetOpen'), './parts/joincard.js': no('isJoinFocused'),
+  './parts/ask.js': G + 'export const isAskOpen = () => x.review; export const isReviewOpen = () => x.review;', './parts/idle.js': G + 'export const idleInput = (ok) => { x.woke.push(!!ok); const was = x.idle; x.idle = false; return was; };', './parts/couch.js': no('isCouchOpen'), './parts/filtersheet.js': no('isSheetOpen'), './parts/joincard.js': no('isJoinFocused'),
   './parts/menu.js': G + 'export const isMenuOpen = () => x.menu;', './parts/osk.js': no('isOskOpen', 'oskTarget', 'closeOsk'), './parts/prompt.js': no('isPromptOpen'), './parts/stage.js': no('isStageOpen'), './parts/update.js': no('isUpdateOpen'),
 };
 registerHooks({
@@ -70,6 +71,7 @@ test('a step is dropped when the screen it was allowed on is gone', async () => 
   const home = { screen: 'home', overlay: '', layer: '' };
   assert.ok(onStep({ step: 'ok', ...home }));
   x.menu = true; assert.ok(!onStep({ step: 'ok', ...home }), 'a menu opened meanwhile'); x.menu = false;
+  x.pin = true; assert.ok(!onStep({ step: 'ok', ...home }), 'a PIN is typed at the screen'); assert.equal(look().layer, 'pin'); x.pin = false;
   x.state.overlay = 'settings'; assert.ok(!onStep({ step: 'ok', ...home })); x.state.overlay = null;
   x.focus = false; assert.ok(!onStep({ step: 'ok', ...home }), 'another window is in front'); x.focus = true;
   assert.ok(!onStep({ step: 'settings', ...home }), 'not a step');
@@ -77,6 +79,33 @@ test('a step is dropped when the screen it was allowed on is gone', async () => 
   x.games.set('a', { hidden: true }); assert.equal(look().hidden, true);
   Object.assign(x.state, { screen: 'library', segment: 'hidden' }); assert.equal(look().hidden, true);
   Object.assign(x.state, { screen: 'home', segment: 'all' }); x.games.clear(); assert.equal(look().hidden, false);
+});
+
+test('steps sent in a burst do not walk into the hidden games or say yes to a report', async () => {
+  const { onStep, look } = await import(UI + 'phone.js');
+  x.did.length = 0;
+  Object.assign(x.state, { screen: 'library', segment: 'all' });
+  const at = { screen: 'library', overlay: '', layer: '' };   // what Rust allowed them on
+  assert.ok(onStep({ step: 'right', ...at }));
+  x.state.segment = 'hidden';   // the first step went there; the report about it is still on its way
+  assert.ok(!onStep({ step: 'down', ...at }) && !onStep({ step: 'ok', ...at }));
+  assert.ok(onStep({ step: 'back', ...at }), 'the way out stays');
+  assert.deepEqual(x.did, ['right', 'back']);
+  Object.assign(x.state, { screen: 'home', segment: 'all' });
+  x.review = true;
+  assert.equal(look().layer, 'review', 'not a layer policy.rs knows, so only Back');
+  assert.ok(!onStep({ step: 'ok', screen: 'home', overlay: '', layer: 'ask' }), 'confirmed on the question before it');
+  x.review = false;
+});
+
+test('a step while the idle pictures are up only wakes the screen', async () => {
+  const { onStep } = await import(UI + 'phone.js');
+  const home = { screen: 'home', overlay: '', layer: '' };
+  x.did.length = 0; x.woke.length = 0; x.idle = true;
+  assert.ok(onStep({ step: 'ok', ...home }));
+  assert.deepEqual([x.did, x.woke], [[], [true]], 'nothing is pressed under the picture');
+  assert.ok(onStep({ step: 'down', ...home }));
+  assert.deepEqual([x.did, x.woke], [['down'], [true, false]], 'and steering counts as being there');
 });
 
 test('text goes only into the field it was typed for', async () => {

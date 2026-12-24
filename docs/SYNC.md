@@ -30,6 +30,8 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | Mods and which of them are on | stays | no | files of the game on that PC |
 | Add-ons and their settings | stays | no | an add-on gets its permissions on each PC anew |
 | Profiles | stays | the active one | each profile picks its own folder |
+| PINs, child profiles: chosen games, limits, time used | stays | no; a backup only says that there was a lock | a lock is set by hand on each PC |
+| What a child plays, and everything else in a child's profile | stays | no | sync and restore are closed for a child, and do not run in its profile: its play time never reaches another one |
 | Paired phones, streaming PCs, MCP | stays | no | a pairing is for one PC |
 | "What to play?": what you put off | stays | no | promised in [privacy.md](privacy.md) |
 | Notifications, optional keys, friends, caches, copies of game saves | stays | no | keys never leave the PC |

@@ -69,6 +69,12 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())
 }
 
+/// `HEX_NO_SHOP=1`: no request for the store in this run, neither from the background nor from the page. `shop/wishlist.json` is still written:
+/// it also holds the settings of the store (the region found at the first start).
+pub fn switched_off() -> bool {
+    std::env::var("HEX_NO_SHOP").as_deref() == Ok("1")
+}
+
 /// A network pass (rates, free games, specials, wishlist prices, drop check) off the UI thread; announces what changed.
 fn refresh_in_background(app: &AppHandle) {
     let app = app.clone();
@@ -76,7 +82,7 @@ fn refresh_in_background(app: &AppHandle) {
 }
 
 fn run_refresh(app: &AppHandle) -> Option<DropReport> {
-    if std::env::var("HEX_NO_SHOP").as_deref() == Ok("1") {
+    if switched_off() {
         return None;
     }
     let owned = owned_snapshot(app);
@@ -337,7 +343,7 @@ pub async fn shop_mark_seen(app: AppHandle) -> CmdResult<()> {
 
 /// First pass 20 s after start, then every 6 h (while the app runs). `HEX_NO_SHOP=1` disables it. Never during the wizard.
 pub fn start_background(app: &AppHandle) {
-    if std::env::var("HEX_NO_SHOP").as_deref() == Ok("1") {
+    if switched_off() {
         return;
     }
     let app = app.clone();
@@ -368,7 +374,7 @@ pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<S
     if title.len() > 200 {
         return Err("title too long".into());
     }
-    if std::env::var("HEX_NO_SHOP").as_deref() == Ok("1") {
+    if switched_off() {
         return Ok(None);
     }
     blocking(move || shop(&app).title_art(&title)).await

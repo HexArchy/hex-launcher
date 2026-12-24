@@ -28,7 +28,7 @@ is on; and when you open the game's page.
 | "Mods" of a Steam game with Workshop items, when you open that page; the answer is kept for two weeks | `api.steampowered.com` | numbers of the Workshop items |
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
 | "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `*.steamstatic.com` (pictures inside the notes) | app number |
-| macOS: "On Mac" label | `www.protondb.com` | app number |
+| macOS: "On Mac" label. macOS and Linux: "Will it run here" for a game without a version for the system (what your PC is made of is compared on it and never sent) | `www.protondb.com` | app number |
 | Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist and, once a week, of up to 30 games you played most (to choose discounts; hidden games excluded), search text, title |
 | Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |
 | Wishlist import, when you ask for it | `api.steampowered.com`, `steamcommunity.com` | the Steam profile |
@@ -84,6 +84,8 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   The sign-in windows keep the cookies of the store's site in their own browser profile (`webview/accounts/<store>`) until you sign out.
 * **Exception: itch.io.** Its tool butler keeps the access key itself, **unencrypted**, in `itch/butler.db`. Hex closes that folder to other users of the
   computer and overwrites the key when you sign out. A program running as you can read it.
+* PINs of profiles and the rules of a child's profile: `pins.json` (only a salted hash, never the PIN), `family.json` (chosen games and limits) and `family-time.json` (minutes
+  played by day). They stay on this computer and are in no backup, sync file or diagnostics. A PIN guards the screen of Hex, not the files.
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. The full list of what is shared: [SYNC.md](SYNC.md).
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.

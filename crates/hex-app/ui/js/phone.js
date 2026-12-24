@@ -1,13 +1,15 @@
 // Hex on the phone, the side of the launcher's page: while a phone is connected it says what is on screen, and does the steps the phone
 // sends. What a phone may do is decided in Rust (crates/hex-phone/src/policy.rs); here a step is only checked against the screen it was meant for.
 import { api, onPhone } from './ipc.js';
-import { state, feature, gameById } from './state.js';
+import { state, feature, gameById, isChild } from './state.js';
+import { isPinOpen } from './parts/pinpad.js';
 import { t, lang } from './i18n.js';
 import { play } from './actions.js';
 import { remoteCommand } from './input.js';
 import { toast } from './parts/toast.js';
-import { isAskOpen } from './parts/ask.js';
+import { isAskOpen, isReviewOpen } from './parts/ask.js';
 import { isCouchOpen } from './parts/couch.js';
+import { idleInput } from './parts/idle.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isJoinFocused } from './parts/joincard.js';
 import { isMenuOpen } from './parts/menu.js';
@@ -30,6 +32,8 @@ function layer() {
   if (isStageOpen()) return 'stage';
   if (isUpdateOpen()) return 'update';
   if (isOskOpen()) return 'keys';
+  if (isPinOpen()) return 'pin';   // closed to the phone: a PIN is typed at the screen it guards
+  if (isReviewOpen()) return 'review';   // its yes sends something away: that is for the PC only
   if (isAskOpen()) return 'ask';
   if (isSheetOpen()) return 'filters';
   if (isMenuOpen()) return 'menu';
@@ -82,7 +86,10 @@ function setActive(on) {
 export function onStep({ step, screen, overlay, layer: at }) {
   const now = look();
   if (!COMMANDS[step] || !now.front || now.screen !== screen || now.overlay !== overlay || now.layer !== at) return false;
-  remoteCommand(COMMANDS[step]);
+  // the steps before this one may have led to a hidden game, and the report about that is still on its way
+  if (now.hidden && step !== 'back') return false;
+  // under the idle pictures nobody sees what a step does: the first one only wakes the screen, as with a gamepad
+  if (!idleInput(step === 'ok')) remoteCommand(COMMANDS[step]);
   report();
   return true;
 }
@@ -90,6 +97,7 @@ export function onStep({ step, screen, overlay, layer: at }) {
 export function onText({ field: id, text, done }) {
   const f = field();
   if (!f || f.id !== id || !document.hasFocus()) return false;
+  idleInput();
   const el = fieldEl;
   if (el.value !== text) {
     el.value = text;
@@ -112,5 +120,5 @@ export function bindPhone() {
   onPhone('text', onText);
   onPhone('play', (id) => { if (gameById(id)) play(id); });
   // a phone may have come back before this page was ready
-  setTimeout(() => { if (feature('phone')) api.phoneStatus().then((s) => setActive(s.active)).catch(() => {}); }, 3000);
+  setTimeout(() => { if (feature('phone') && !isChild()) api.phoneStatus().then((s) => setActive(s.active)).catch(() => {}); }, 3000);
 }

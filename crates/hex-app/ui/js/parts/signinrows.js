@@ -2,7 +2,7 @@
 // The backend (signins.rs) never hands out a key; the code of the open request is the only secret that reaches this page.
 import { t } from '../i18n.js';
 import { api, onSigninShareChanged } from '../ipc.js';
-import { state } from '../state.js';
+import { state, isChild } from '../state.js';
 import { sourceName } from '../util.js';
 import { accountSignIn } from '../actions.js';
 import { xboxSignIn, loadFriendsCfg } from '../friends.js';
@@ -39,6 +39,7 @@ export function createSigninPage({ rl, show, isPage, rerender }) {
   function take(n) { const old = s; s = n; tell(old, n); }
 
   async function load() {
+    if (isChild()) return;
     const my = ++turn;
     reading = true;
     if (lost) rerender();   // tried again: the row says so

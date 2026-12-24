@@ -79,6 +79,7 @@ export const state = {
   prepare: null,       // prepare-progress (first scan, art pass)
   platform: null,      // platform_capabilities: what this OS can do (features.*); null until loaded = show everything
   env: null,           // get_environment
+  family: null,        // family_state: PINs, the child profile, what waits for a PIN (js/family.js)
   scanFailed: false,
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
   padSwap: false,      // "yes" is the right button on the pad in use
@@ -219,6 +220,8 @@ export function tabLaunchers() {
 
 /** False when this system has no such part (platform_capabilities); everything is shown until that is known. */
 export const feature = (k) => !state.platform || state.platform.features[k] !== false;
+/** A child's profile is open: no store, friends, add-ons or anything that manages the computer. The backend refuses those too. */
+export const isChild = () => !!state.family && state.family.child;
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');
 /** CrossOver or Whisky is on this Mac (its source was detected). */
 export const hasCrossover = () => (state.launchers || []).some((l) => l.source === 'crossover' && l.installed);

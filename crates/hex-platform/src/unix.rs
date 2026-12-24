@@ -21,6 +21,25 @@ pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<(
     Ok(())
 }
 
+/// Minutes the local clock is ahead of UTC now. `tzset` first: the zone may have changed since the program started.
+#[allow(unsafe_code)]
+pub(crate) fn utc_offset_min() -> Result<i32> {
+    extern "C" {
+        fn tzset();
+    }
+    // SAFETY: `tm` is a plain struct for which zeroes are valid; both pointers are to live values on this stack.
+    let tm = unsafe {
+        tzset();
+        let now = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&now, &mut tm).is_null() {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        tm
+    };
+    Ok((tm.tm_gmtoff / 60) as i32)
+}
+
 /// Gives `data` to a command on its stdin and waits until it exits 0 (killed after `timeout`).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn feed(program: &str, args: &[&str], data: &[u8], timeout: Duration) -> Result<()> {
