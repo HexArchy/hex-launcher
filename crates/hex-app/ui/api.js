@@ -69,6 +69,8 @@ export const api = {
   getLibrary: () => call('get_library'),
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
+  /** The last run of this game is only waited out: end it now. False when nothing was ended. */
+  gameEndNow: (id) => call('game_end_now', { id }),
   /** "Start without Galaxy" (after the `stage` event `late`). */
   playDirect: (id) => call('play_direct', { id }),
   // launch screen (src/stage.rs)
@@ -171,7 +173,10 @@ export const api = {
   shopSearch: (term) => call('shop_search', { term }),
   shopTitleArt: (title) => call('shop_title_art', { title }),
   shopArtSearch: (term) => call('shop_art_search', { term }),
-  shopPage: (key, title, lang) => call('shop_page', { key, title, lang }),
+  /** `cached`: only what is on disk, at once. */
+  shopPage: (key, title, lang, cached) => call('shop_page', { key, title, lang, ...(cached ? { cached } : {}) }),
+  /** The same game in other regions: [{ region, price }]. */
+  shopPageRegions: (key) => call('shop_page_regions', { key }),
   shopCatalog: (query) => call('shop_catalog', { query }),
   shopCatalogMeta: (lang) => call('shop_catalog_meta', { lang }),
   shopFront: (lang) => call('shop_front', { lang }),
@@ -325,6 +330,10 @@ export const api = {
   /** `id`: the copy it was played on; `secs`: how long the session counts from now on (0 takes it out). */
   sessionFix: (id, start, secs, pin = null) => call('session_fix', { id, start, secs, pin }),
   gamesRunning: () => call('games_running'),
+  /** How games run (src/frames.rs): `{ available, on, access }`; the last time of one game, or null. */
+  framesView: () => call('frames_view'),
+  framesSet: (on) => call('frames_set', { on }),
+  framesLast: (id) => call('frames_last', { id }),
   // game saves (src/saves.rs)
   savesInfo: (id) => call('saves_info', { id }),
   savesBackup: (id, allowLarge) => call('saves_backup', { id, allowLarge: !!allowLarge }),
@@ -360,7 +369,7 @@ export const api = {
   mediaPoster: (path, jpeg) => call('media_poster', { path, jpeg }),
   mediaSetBackdrop: (id, path) => call('media_set_backdrop', { id, path }),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }),
-  steamAccounts: () => call('steam_accounts'),
+  steamAccounts: (light) => call('steam_accounts', { light: !!light }),   // light: without `avatar` and `games`
   steamGameOwner: (id) => call('steam_game_owner', { id }).catch(() => null),
   steamSwitch: (steamId, playId) => call('steam_switch', { steamId, playId: playId || null }),
   steamForget: (steamId) => call('steam_forget', { steamId }),
@@ -498,9 +507,18 @@ export async function onBackendEvent(name, fn) {
   return (await getBackend()).listen(name, (e) => fn(e.payload));
 }
 
-/** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
+let heard = false;
+/** Subscribe to `library-changed` (payload: LibraryPayload, or the same as a JSON string). Returns Promise<unlisten>.
+ *  The backend is told once that this page listens: what it sent before was lost. */
 export async function onLibraryChanged(fn) {
-  return (await getBackend()).listen('library-changed', (e) => fn(e.payload));
+  const off = await (await getBackend()).listen('library-changed', (e) => fn(typeof e.payload === 'string' ? JSON.parse(e.payload) : e.payload));
+  if (!heard) { heard = true; call('library_heard').catch(() => { /* a locked profile: the library is read after the PIN */ }); }
+  return off;
+}
+
+/** Subscribe to `details-updated` (payload: { id, kind: 'details' | 'reviews' }): a newer answer is on disk. */
+export async function onDetailsUpdated(fn) {
+  return (await getBackend()).listen('details-updated', (e) => fn(e.payload));
 }
 /** Subscribe to `storage-changed` (payload: the measuring progress; sizes or removals may have changed too). */
 export async function onStorageChanged(fn) {
@@ -522,12 +540,12 @@ export async function onGameState(fn) {
 
 /** Turn a Game image field into an <img src>: file paths go through the `heximg` protocol
  *  (Windows http://heximg.localhost/<path>, Linux and macOS heximg://localhost/<path>); data:/http(s): pass through. */
-export function imgUrl(path, width) {
+export function imgUrl(path, width, height) {
   if (!path) return null;
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path;
-  // `?w=` asks for a copy no wider than needed (device pixels)
+  // `?w=` asks for a copy no wider than needed (device pixels), `&h=` for one cut to about that shape
   const base = location.protocol === 'tauri:' ? 'heximg://localhost/' : 'http://heximg.localhost/';
-  return base + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) : '');
+  return base + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) + (height > 0 ? '&h=' + Math.round(height) : '') : '');
 }
 
 /** Subscribe to `component-progress` (payload: ComponentInfo). Returns Promise<unlisten>. */

@@ -452,6 +452,16 @@ impl Family {
         true
     }
 
+    /// The page is gone and another one starts: what the old one had opened is closed, as at a start of Hex.
+    fn close_all(&self) {
+        if self.relock() {
+            return;
+        }
+        let mut i = lock(&self.inner);
+        (i.hidden_open, i.parent_until, i.asked, i.backups_of) = (false, None, None, None);
+        self.publish(&i);
+    }
+
     /// The profile may be opened next; the caller switches and restarts.
     fn switch(&self, to: &str, pin: Option<&str>, now: Now, clock: Instant) -> CmdResult<()> {
         let asks = {
@@ -896,6 +906,14 @@ pub fn put_away(app: &AppHandle) {
     }
     if FAMILY.get().is_some_and(Family::relock) {
         shut(app);
+    }
+}
+
+/// The page stopped (`webcrash.rs`): the next one asks for the PIN again, also while a game runs.
+pub fn page_lost(app: &AppHandle) {
+    if let Some(f) = FAMILY.get() {
+        f.close_all();
+        show(app);
     }
 }
 

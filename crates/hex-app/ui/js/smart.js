@@ -6,7 +6,8 @@ import { askText } from './parts/ask.js';
 import { toast } from './parts/toast.js';
 import { openSub } from './parts/menu.js';
 import { splitRules, rulesOf } from './rules.js';
-import { rulesText, editRules, currentRules, loadHours, loadGoodFor } from './libfilter.js';
+import { rulesText, editRules, currentRules } from './libfilter.js';
+import { loadHours, loadGoodFor } from './libdata.js';
 
 // each may be a row on Home (off until switched on in "Arrange Home")
 registerHomeRows(() => state.smart.map((s) => ({ id: 'smart:' + s.id, label: s.name, games: () => smartRowGames(s.id),
@@ -24,7 +25,7 @@ const failed = (e) => { console.error(e); const s = String(e); toast(t(/name tak
 /** Ask for a name and save `rules` (default: what narrows the library now) as a smart collection, then show it. */
 export async function saveSmart(rules = currentRules()) {
   if (!Object.keys(rules).length) { toast(t('sc.nothing')); return; }
-  const name = await askText({ title: t('sc.newTitle'), hint: rulesText(rules), placeholder: t('coll.placeholder'), okLabel: t('lo.save'), maxLength: 40 });
+  const name = await askText({ title: t('coll.newTitle'), hint: rulesText(rules), placeholder: t('coll.placeholder'), okLabel: t('lo.save'), maxLength: 40 });
   if (!name) return;
   try {
     const s = await api.saveSmartCollection(null, name, rules);

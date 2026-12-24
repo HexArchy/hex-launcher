@@ -15,8 +15,8 @@ use std::fmt::Write as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 pub const HOSTS: [&str; 2] = ["shared.steamstatic.com", "cdn.cloudflare.steamstatic.com"];
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
@@ -147,16 +147,146 @@ impl HttpFetcher {
     }
 }
 
+/// How an art pass behaves towards the rest: it stands still while a game runs, and its picture work steps back for everything else.
+#[derive(Clone)]
+pub struct Manners {
+    /// True while a game runs.
+    playing: Arc<dyn Fn() -> bool + Send + Sync>,
+    /// Lowest priority for the calling thread, or its usual one again.
+    low: Arc<dyn Fn(bool) + Send + Sync>,
+    poll: Duration,
+    longest: Duration,
+    /// One of the waiting threads looks, the others wait for it. True: a game was "running" for too long, it is not waited for any more.
+    turn: Arc<Mutex<bool>>,
+}
+
+impl Default for Manners {
+    /// Waits for nothing.
+    fn default() -> Self {
+        Manners::new(|| false, |_| {})
+    }
+}
+
+impl std::fmt::Debug for Manners {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Manners")
+    }
+}
+
+impl Manners {
+    pub fn new(playing: impl Fn() -> bool + Send + Sync + 'static, low: impl Fn(bool) + Send + Sync + 'static) -> Manners {
+        // nobody plays for twelve hours: then a launch was never seen to end
+        let longest = Duration::from_secs(12 * 3600);
+        Manners { playing: Arc::new(playing), low: Arc::new(low), poll: Duration::from_secs(5), longest, turn: Arc::default() }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn quick(playing: impl Fn() -> bool + Send + Sync + 'static, longest: Duration) -> Manners {
+        Manners { poll: Duration::from_millis(5), longest, ..Manners::new(playing, |_| {}) }
+    }
+
+    /// Comes back when no game runs. `first` is called before a wait.
+    pub(crate) fn wait(&self, first: impl FnOnce()) {
+        if !(self.playing)() {
+            if let Ok(mut given_up) = self.turn.try_lock() {
+                *given_up = false;
+            }
+            return;
+        }
+        first();
+        let mut given_up = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let since = Instant::now();
+        while (self.playing)() {
+            if *given_up {
+                return;
+            }
+            *given_up = since.elapsed() >= self.longest;
+            std::thread::sleep(self.poll);
+        }
+        *given_up = false;
+    }
+
+    /// Runs picture work at the lowest priority. Never with the store locked: the page would wait for a thread that gets no core.
+    pub(crate) fn calm<T>(&self, work: impl FnOnce() -> T) -> T {
+        (self.low)(true);
+        let r = work();
+        (self.low)(false);
+        r
+    }
+}
+
+/// What a pass has found and not yet passed on. The first picture is shown at once, then the page hears of new ones every few seconds
+/// (each time it reads and draws the whole library), and the file, for which nobody waits, is written less often still.
+pub(crate) struct News<'a> {
+    store: &'a SharedStore,
+    on_change: &'a (dyn Fn() + Sync),
+    state: Mutex<Pending>,
+}
+struct Pending {
+    show: bool,
+    save: bool,
+    shown: Option<Instant>,
+    saved: Instant,
+}
+const SHOW_EVERY: Duration = Duration::from_secs(4);
+const SAVE_EVERY: Duration = Duration::from_secs(15);
+
+impl<'a> News<'a> {
+    pub(crate) fn new(store: &'a SharedStore, on_change: &'a (dyn Fn() + Sync)) -> News<'a> {
+        News { store, on_change, state: Mutex::new(Pending { show: false, save: false, shown: None, saved: Instant::now() }) }
+    }
+    /// The store has new art.
+    pub(crate) fn art(&self) {
+        let mut p = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        (p.show, p.save) = (true, true);
+    }
+    /// The store remembers something the page does not show.
+    pub(crate) fn note(&self) {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner).save = true;
+    }
+    /// Passes on what is due.
+    pub(crate) fn tell(&self) {
+        self.pass_on(false);
+    }
+    /// Passes on everything: the pass ends or will stand still.
+    pub(crate) fn all(&self) {
+        self.pass_on(true);
+    }
+    fn pass_on(&self, now: bool) {
+        let (show, save) = {
+            let mut p = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            let show = p.show && (now || p.shown.is_none_or(|t| t.elapsed() >= SHOW_EVERY));
+            let save = p.save && (now || p.saved.elapsed() >= SAVE_EVERY);
+            if show {
+                (p.show, p.shown) = (false, Some(Instant::now()));
+            }
+            if save {
+                (p.save, p.saved) = (false, Instant::now());
+            }
+            (show, save)
+        };
+        if show {
+            (self.on_change)();
+        }
+        if save {
+            if let Ok(st) = self.store.lock() {
+                let _ = st.save();
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Options {
     pub workers: usize,
     /// Pause after each network request, per worker.
     pub delay: Duration,
+    pub manners: Manners,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { workers: 4, delay: Duration::from_millis(150) }
+        Options { workers: 4, delay: Duration::from_millis(150), manners: Manners::default() }
     }
 }
 
@@ -607,8 +737,7 @@ pub fn run_pass(store: &SharedStore, steam_root: Option<PathBuf>, fetcher: Arc<d
 }
 
 /// Runs one pass over every Steam game (and same-title copies on other launchers). Blocks; the app uses [`spawn_pass`].
-/// `on_change` is called once the store is updated and saved: after every 20 finished apps (at most once a second) and at the end,
-/// but only when something changed. `on_step` is called after every app.
+/// `on_change` is called once the store has new art: at once for the first, then every few seconds and at the end (see [`News`]). `on_step` is called after every app.
 pub fn run_pass_progress(
     store: &SharedStore,
     steam_root: Option<PathBuf>,
@@ -642,18 +771,8 @@ pub fn run_pass_progress(
     let done = AtomicUsize::new(0);
     let offline = AtomicU32::new(0);
     let stop = AtomicBool::new(false);
-    // art or misses not saved yet, and when the last save was
-    let dirty = AtomicBool::new(false);
-    let last_save = std::sync::Mutex::new(std::time::Instant::now());
-    let save = || {
-        if dirty.swap(false, Ordering::SeqCst) {
-            if let Ok(st) = store.lock() {
-                let _ = st.save();
-            }
-            on_change();
-        }
-    };
-    let total = std::sync::Mutex::new(Report { apps: apps.len() as u32, ..Default::default() });
+    let news = News::new(store, on_change);
+    let total = Mutex::new(Report { apps: apps.len() as u32, ..Default::default() });
     let steam_root_ref = steam_root.as_deref();
 
     std::thread::scope(|sc| {
@@ -664,6 +783,7 @@ pub fn run_pass_progress(
                 }
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some((appid, ids)) = apps.get(i) else { break };
+                opts.manners.wait(|| news.all());
                 // hidden, or the downloads switched off, while the pass runs
                 if !store.lock().is_ok_and(|st| st.may_fetch_art(ids)) {
                     done.fetch_add(1, Ordering::Relaxed);
@@ -675,42 +795,44 @@ pub fn run_pass_progress(
                 let mut rep = Report::default();
                 let mut art = ArtSet::default();
                 let mut misses = Vec::new();
-                for k in &KINDS {
-                    let was_failed = failed.contains(&format!("{appid}:{}", k.name));
-                    let (path, miss) = match do_kind(&cx, *appid, &dir, k, was_failed, &mut rep) {
-                        Got::Have(p, miss) => (Some(p), miss && !was_failed),
-                        Got::Miss(p) => (p, !was_failed),
-                        Got::Net(p) => (p, false),
-                    };
-                    if miss {
-                        misses.push(format!("{appid}:{}", k.name));
+                opts.manners.calm(|| {
+                    for k in &KINDS {
+                        let was_failed = failed.contains(&format!("{appid}:{}", k.name));
+                        let (path, miss) = match do_kind(&cx, *appid, &dir, k, was_failed, &mut rep) {
+                            Got::Have(p, miss) => (Some(p), miss && !was_failed),
+                            Got::Miss(p) => (p, !was_failed),
+                            Got::Net(p) => (p, false),
+                        };
+                        if miss {
+                            misses.push(format!("{appid}:{}", k.name));
+                        }
+                        match k.name {
+                            "hero" => art.hero = path,
+                            "logo" => art.logo = path,
+                            _ => art.cover = path,
+                        }
+                        if offline.load(Ordering::Relaxed) >= 6 {
+                            stop.store(true, Ordering::Relaxed);
+                        }
                     }
-                    match k.name {
-                        "hero" => art.hero = path,
-                        "logo" => art.logo = path,
-                        _ => art.cover = path,
+                    let title_for_override = title_of_first.as_deref().unwrap_or("");
+                    if crate::overrides::base_cover(*appid, title_for_override) {
+                        let keep = crate::overrides::logo_keep(*appid, title_for_override);
+                        let (bg, bg_miss) = base_background(&cx, *appid, &dir, failed.contains(&format!("{appid}:bgbase")));
+                        if bg_miss {
+                            misses.push(format!("{appid}:bgbase"));
+                        }
+                        // no store page background: the hero is the scene, never the Steam portrait (it is the update art)
+                        let from_bg = bg.is_some();
+                        let scene = bg.or_else(|| art.hero.clone());
+                        if let Some(c) = scene.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep, from_bg)) {
+                            art.cover = Some(c);
+                        }
                     }
-                    if offline.load(Ordering::Relaxed) >= 6 {
-                        stop.store(true, Ordering::Relaxed);
+                    if fetch_extras(&cx, *appid, &dir, failed.contains(&format!("{appid}:details")), &mut rep) {
+                        misses.push(format!("{appid}:details"));
                     }
-                }
-                let title_for_override = title_of_first.as_deref().unwrap_or("");
-                if crate::overrides::base_cover(*appid, title_for_override) {
-                    let keep = crate::overrides::logo_keep(*appid, title_for_override);
-                    let (bg, bg_miss) = base_background(&cx, *appid, &dir, failed.contains(&format!("{appid}:bgbase")));
-                    if bg_miss {
-                        misses.push(format!("{appid}:bgbase"));
-                    }
-                    // no store page background: the hero is the scene, never the Steam portrait (it is the update art)
-                    let from_bg = bg.is_some();
-                    let scene = bg.or_else(|| art.hero.clone());
-                    if let Some(c) = scene.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep, from_bg)) {
-                        art.cover = Some(c);
-                    }
-                }
-                if fetch_extras(&cx, *appid, &dir, failed.contains(&format!("{appid}:details")), &mut rep) {
-                    misses.push(format!("{appid}:details"));
-                }
+                });
                 rep.new_misses = misses.len() as u32;
                 // the files are looked at without the lock: the library must stay readable meanwhile
                 let extras: Vec<Option<PathBuf>> = store.lock().map(|st| ids.iter().map(|id| st.base_hero(id)).collect()).unwrap_or_default();
@@ -727,11 +849,11 @@ pub fn run_pass_progress(
                         a.square = st.art(id).and_then(|x| x.square.clone());
                         if st.art(id) != Some(&a) {
                             st.set_art(id, a);
-                            dirty.store(true, Ordering::SeqCst);
+                            news.art();
                         }
                     }
                     if !misses.is_empty() {
-                        dirty.store(true, Ordering::SeqCst);
+                        news.note();
                     }
                     for m in &misses {
                         st.mark_art_failed(m);
@@ -746,43 +868,72 @@ pub fn run_pass_progress(
                 }
                 let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
                 on_step(finished as u32, apps.len() as u32, title_of_first.clone(), offline.load(Ordering::Relaxed) >= 3);
-                if finished.is_multiple_of(20) {
-                    let mut last = last_save.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if last.elapsed() >= Duration::from_secs(1) {
-                        save();
-                        *last = std::time::Instant::now();
-                    }
-                }
+                news.tell();
             });
         }
     });
 
-    save();
+    news.all();
     let mut r = total.into_inner().unwrap_or_default();
     r.aborted_offline = stop.load(Ordering::Relaxed);
     r
+}
+
+/// The title lookup before a pass. It ends when a game starts and goes on after it: the titles still to ask for are listed anew then, without
+/// those hidden meanwhile.
+fn link_titles(store: &SharedStore, f: &dyn Fetcher, manners: &Manners, delay: Duration) {
+    struct Polite<'a>(&'a dyn Fetcher, &'a Manners, AtomicBool);
+    impl Fetcher for Polite<'_> {
+        fn get(&self, host: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
+            self.0.get(host, appid, file)
+        }
+        fn get_url(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+            if (self.1.playing)() {
+                self.2.store(true, Ordering::Relaxed);
+                return Err(FetchError::Net("a game runs".into()));
+            }
+            self.0.get_url(url)
+        }
+    }
+    loop {
+        manners.wait(|| {});
+        // a game that never ends: the pictures go on without new links
+        let polite = Polite(f, manners, AtomicBool::new(false));
+        let _ = crate::artlink::auto_link_pass(store, &polite, delay);
+        if !polite.2.into_inner() || *manners.turn.lock().unwrap_or_else(PoisonError::into_inner) {
+            return;
+        }
+    }
 }
 
 /// [`spawn_pass`] with a progress callback (see [`StepFn`]).
 pub fn spawn_pass_progress(
     store: SharedStore,
     steam_root: Option<PathBuf>,
+    manners: Manners,
     on_change: impl Fn() + Send + Sync + 'static,
     on_step: impl Fn(u32, u32, Option<String>, bool) + Send + Sync + 'static,
 ) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let Ok(f) = HttpFetcher::new() else { return Report { aborted_offline: true, ..Report::default() } };
-        let _ = crate::artlink::auto_link_pass(&store, &f, Duration::from_millis(250));
-        run_pass_progress(&store, steam_root, Arc::new(f), &Options::default(), &on_change, &on_step)
+        link_titles(&store, &f, &manners, Duration::from_millis(250));
+        let opts = Options { manners, ..Options::default() };
+        run_pass_progress(&store, steam_root, Arc::new(f), &opts, &on_change, &on_step)
     })
 }
 
 /// [`run_pass`] on a background thread.
-pub fn spawn_pass(store: SharedStore, steam_root: Option<PathBuf>, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
+pub fn spawn_pass(
+    store: SharedStore,
+    steam_root: Option<PathBuf>,
+    manners: Manners,
+    on_change: impl Fn() + Send + Sync + 'static,
+) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let Ok(f) = HttpFetcher::new() else { return Report::default() };
-        let _ = crate::artlink::auto_link_pass(&store, &f, Duration::from_millis(250));
-        run_pass(&store, steam_root, Arc::new(f), &Options::default(), &on_change)
+        link_titles(&store, &f, &manners, Duration::from_millis(250));
+        let opts = Options { manners, ..Options::default() };
+        run_pass(&store, steam_root, Arc::new(f), &opts, &on_change)
     })
 }
 
@@ -875,7 +1026,7 @@ mod tests {
         files.insert((20, "library_hero_2x.jpg".to_string()), png(3840, 1240));
         files.insert((APEX_APPID, "library_hero.jpg".to_string()), png(1920, 620));
         let fake = Arc::new(Fake { files, calls: Mutex::new(vec![]) });
-        let opts = Options { workers: 3, delay: Duration::ZERO };
+        let opts = Options { workers: 3, delay: Duration::ZERO, ..Options::default() };
 
         let rep = run_pass(&store, Some(steam.clone()), fake.clone(), &opts, &|| {});
         assert_eq!(rep.apps, 3, "steam 10, steam 20, apex; valorant untouched");
@@ -913,7 +1064,7 @@ mod tests {
         st.set_hidden("steam:10", true).unwrap();
         let store: SharedStore = Arc::new(Mutex::new(st));
         let fake = Arc::new(Fake { files: BTreeMap::new(), calls: Mutex::new(vec![]) });
-        let opts = Options { workers: 2, delay: Duration::ZERO };
+        let opts = Options { workers: 2, delay: Duration::ZERO, ..Options::default() };
         let rep = run_pass(&store, None, fake.clone(), &opts, &|| {});
         let calls = fake.calls.lock().unwrap().clone();
         assert_eq!(rep.apps, 1);
@@ -990,7 +1141,7 @@ mod tests {
         st.set_imported(vec![ScannedGame::new(Source::Steam, "7", "Seven", false)]);
         let store: SharedStore = Arc::new(Mutex::new(st));
         let f = Arc::new(Details(m, Mutex::new(vec![])));
-        let opts = Options { workers: 1, delay: Duration::ZERO };
+        let opts = Options { workers: 1, delay: Duration::ZERO, ..Options::default() };
         run_pass(&store, None, f.clone(), &opts, &|| {});
         let g = store.lock().unwrap().game("steam:7").unwrap();
         let kinds: Vec<_> = g.heroes.iter().map(|h| (h.kind.as_str(), h.width)).collect();
@@ -999,6 +1150,122 @@ mod tests {
         let n = f.1.lock().unwrap().len();
         run_pass(&store, None, f.clone(), &opts, &|| {});
         assert_eq!(f.1.lock().unwrap().len(), n, "extras are fetched once");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A game "starts" with the tenth request. The second value counts the requests.
+    struct Starts(Arc<AtomicBool>, AtomicUsize);
+    impl Fetcher for Starts {
+        fn get(&self, _: &str, _: u32, _: &str) -> Result<Vec<u8>, FetchError> {
+            if self.1.fetch_add(1, Ordering::SeqCst) == 9 {
+                self.0.store(true, Ordering::SeqCst);
+            }
+            Err(FetchError::NotFound)
+        }
+    }
+
+    fn many(name: &str) -> (PathBuf, SharedStore) {
+        let d = tmp(name);
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported((1..=40).map(|n| ScannedGame::new(Source::Steam, n.to_string(), format!("G{n}"), false)).collect());
+        (d, Arc::new(Mutex::new(st)))
+    }
+
+    #[test]
+    fn stands_still_while_a_game_runs() {
+        let (d, store) = many("still");
+        let playing = Arc::new(AtomicBool::new(false));
+        let fetcher = Arc::new(Starts(playing.clone(), AtomicUsize::new(0)));
+        let (p2, f2, s2) = (playing.clone(), fetcher.clone(), store.clone());
+        let manners = Manners::quick(move || p2.load(Ordering::SeqCst), Duration::from_secs(600));
+        let finished = Arc::new(AtomicUsize::new(0));
+        let f3 = finished.clone();
+        let pass = std::thread::spawn(move || {
+            let step = |_: u32, _: u32, _: Option<String>, _: bool| {
+                let _ = f3.fetch_add(1, Ordering::SeqCst);
+            };
+            run_pass_progress(&s2, None, f2, &Options { workers: 3, delay: Duration::ZERO, manners }, &|| {}, &step)
+        });
+        while !playing.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let at_start = finished.load(Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(200));
+        let (held, asked) = (finished.load(Ordering::SeqCst), fetcher.1.load(Ordering::SeqCst));
+        assert!(held <= at_start + 3, "at most the job each worker was at: {at_start} -> {held}");
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(fetcher.1.load(Ordering::SeqCst), asked, "no request while the game runs");
+        let on_disk = Store::open(Paths::new(d.join("data"))).unwrap();
+        assert!(on_disk.art_failed_at("1:hero").is_some(), "what was found is saved before the wait");
+        playing.store(false, Ordering::SeqCst);
+        assert_eq!(pass.join().unwrap().apps, 40);
+        assert_eq!(finished.load(Ordering::SeqCst), 40, "goes on after the game");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_that_never_ends_does_not_hold_a_pass_for_ever() {
+        let (d, store) = many("forever");
+        let manners = Manners::quick(|| true, Duration::from_millis(50));
+        let fetcher = Arc::new(Starts(Arc::default(), AtomicUsize::new(0)));
+        run_pass(&store, None, fetcher.clone(), &Options { workers: 3, delay: Duration::ZERO, manners }, &|| {});
+        assert!(store.lock().unwrap().art_failed_at("40:hero").is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn titles_are_not_looked_up_during_a_game() {
+        let (d, store) = many("titles");
+        store.lock().unwrap().set_imported(vec![ScannedGame::new(Source::Hydra, "x", "Some Game", true)]);
+        struct Asks(AtomicUsize);
+        impl Fetcher for Asks {
+            fn get(&self, _: &str, _: u32, _: &str) -> Result<Vec<u8>, FetchError> {
+                Err(FetchError::NotFound)
+            }
+            fn get_url(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Err(FetchError::NotFound)
+            }
+        }
+        assert_eq!(store.lock().unwrap().needs_art_link().len(), 1);
+        // the game starts between the list and the request, and ends later
+        let looks = Arc::new(AtomicUsize::new(0));
+        let l2 = looks.clone();
+        let manners = Manners::quick(move || (1..6).contains(&l2.fetch_add(1, Ordering::SeqCst)), Duration::from_secs(600));
+        let asks = Asks(AtomicUsize::new(0));
+        link_titles(&store, &asks, &manners, Duration::ZERO);
+        assert!(looks.load(Ordering::SeqCst) > 6 && asks.0.load(Ordering::SeqCst) > 0, "asked once the game is over");
+        assert!(store.lock().unwrap().needs_art_link().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_first_picture_is_shown_at_once_and_the_rest_together() {
+        let (d, store) = many("news");
+        let told = AtomicUsize::new(0);
+        let on_change = || {
+            let _ = told.fetch_add(1, Ordering::SeqCst);
+        };
+        let news = News::new(&store, &on_change);
+        let find = |id: &str| {
+            store.lock().unwrap().set_art(id, ArtSet { cover: Some(d.join("c.jpg")), ..Default::default() });
+            news.art();
+            news.tell();
+        };
+        let saved = |id: &str| Store::open(Paths::new(d.join("data"))).unwrap().art(id).is_some();
+        news.tell();
+        assert_eq!(told.load(Ordering::SeqCst), 0, "nothing new, nothing said");
+        find("steam:1");
+        assert_eq!((told.load(Ordering::SeqCst), saved("steam:1")), (1, false));
+        for n in 2..30 {
+            find(&format!("steam:{n}"));
+        }
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+        news.all();
+        assert_eq!((told.load(Ordering::SeqCst), saved("steam:29")), (2, true));
+        news.note();
+        news.all();
+        assert_eq!(told.load(Ordering::SeqCst), 2, "a miss is no picture");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1014,7 +1281,7 @@ mod tests {
         let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
         st.set_imported((1..=30).map(|n| ScannedGame::new(Source::Steam, n.to_string(), format!("G{n}"), false)).collect());
         let store: SharedStore = Arc::new(Mutex::new(st));
-        let rep = run_pass(&store, None, Arc::new(Down), &Options { workers: 1, delay: Duration::ZERO }, &|| {});
+        let rep = run_pass(&store, None, Arc::new(Down), &Options { workers: 1, delay: Duration::ZERO, ..Options::default() }, &|| {});
         assert!(rep.aborted_offline);
         assert_eq!(rep.new_misses, 0);
         assert!(store.lock().unwrap().art_failed_at("1:hero").is_none());

@@ -7,7 +7,7 @@ import { t, lang, steamLang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
-import { state, subscribe, gameById, isChild } from '../state.js';
+import { state, subscribe, gameById, isChild, feature } from '../state.js';
 import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
 import { openMedia, mediaCard, isClip, onMediaGone } from '../media.js';
@@ -25,6 +25,7 @@ import { isAway } from '../parts/noteline.js';
 import { emptyState } from '../parts/empty.js';
 import { askNote } from '../usernote.js';
 import { leftParts, sessionLine, noteCard } from '../parts/leftoff.js';
+import { cardsOf } from '../parts/framesline.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -52,8 +53,13 @@ function once(kind, id, fn) {
 
 onNetworkBack(() => memo.clear());   // an empty answer without a network says nothing
 
+const ORDER = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'ran', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'];
+/** Who has the game installed knows what it is: what is new and what is one's own comes before the words and pictures of the store. */
+const OWN = ['news', 'sess', 'ran', 'mine', 'tro'];
+export const sectionOrder = (installed) => (installed ? ORDER.flatMap((k) => (k === 'about' ? [...OWN, k] : OWN.includes(k) ? [] : [k])) : ORDER);
+
 export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
-  const secs = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ORDER.map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -76,6 +82,20 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   });
 
   const rows = () => secs.filter((s) => s.btns.length);
+  /** The order of the sections for this game; the keys walk `secs`. A page of the store sells, so it keeps the store's. */
+  function arrange(game) {
+    const order = sectionOrder(!onOpenItem && !!(gameById(game.id) || {}).installed);
+    if (secs.every((s, i) => s.key === order[i])) return;
+    secs.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    content.append(...secs.map((s) => s.el), extraNote);
+  }
+  /** What fills in above the row one is in does not push it away. A mouse that only rests on a row at the top chose nothing. */
+  function steady(fill) {
+    const el = pos && !auto && (scroller.scrollTop || state.input !== 'mouse') ? by[pos.key].el : null, y = el && el.offsetTop - scroller.scrollTop;
+    fill();
+    const d = el && el.offsetParent ? el.offsetTop - scroller.scrollTop - y : 0;
+    if (d) scroller.scrollTop += d;
+  }
   // one ring at a time: a clicked tile keeps DOM focus too, whose :focus-visible ring would stay
   const clearFocus = () => {
     el.querySelectorAll('.is-focus').forEach((b) => b.classList.remove('is-focus'));
@@ -120,7 +140,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   const card = (cls, ...kids) => h('button', { class: 'pcard ringable ' + cls, type: 'button' }, ...kids);
   const register = (s, btn, fn) => {
     btn.addEventListener('pointerenter', () => { if (active && state.input === 'mouse') focusAt(s.key, s.btns.indexOf(btn), { scroll: false }); });
-    btn.addEventListener('click', fn);
+    btn.addEventListener('click', () => { auto = false; fn(); });   // pressed: it is chosen, and Back returns to it
     s.btns.push(btn);
     return btn;
   };
@@ -249,7 +269,6 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     clearSec(s);
     if (!p) return;
     const cards = [];
-    if (p.saves && p.saves.length) cards.push(fact(t('pcgw.saves'), p.saves.slice(0, 2).join('\n'), 'wide'));
     if (p.cloud) cards.push(fact(t('pcgw.cloud'), p.cloud.length ? p.cloud.join(', ') : t('pcgw.no')));
     if (p.hdr) cards.push(fact(t('pcgw.hdr'), stateText(p.hdr)));
     if (p.ultrawide) cards.push(fact(t('pcgw.ultrawide'), stateText(p.ultrawide)));
@@ -279,8 +298,21 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (r.removed.length) add(fact(t('sf.removed'), String(r.removed.length)), (el) => removedMenu(el, r.removed, { done }));
     s.el.append(heading(t('hist.game')), row);
   }
+  // how it ran the last time (parts/framesline.js)
+  function fillRan(r) {
+    const s = by.ran;
+    clearSec(s);
+    if (r) rowOf(s, cardsOf(r).map(([label, value, wide]) => fact(label, value, wide ? 'wide' : '')), t('ran.title'));
+  }
+  /** Opened from a line on the page ("how it ran", "will it run"): its cards are there at once and keep the focus while the rest comes in above them. */
+  function show(key, r) {
+    if (!r) return;
+    (key === 'ran' ? fillRan : fillFit)(r);
+    focusAt(key, 0);
+    hold = Date.now() + 8000;
+  }
   function loadSessions(game, my, asked = api.gameSessions(game.id)) {
-    asked.then((r) => { if (my !== token) return; fillSessions(r); refocus(); }).catch(() => {});
+    asked.then((r) => { if (my !== token) return; steady(() => fillSessions(r)); refocus(); }).catch(() => {});
   }
 
   // "Where you left off" (parts/leftoff.js): only for a game not played for three weeks. `own` collects its answers; `ready` when it may show
@@ -292,7 +324,8 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   }
   function fillLeft() {
     const s = by.left, id = cur.id, g = gameById(id), was = leftOn;
-    const moved = pos && !auto && by.about.el.offsetTop;   // only then: reading it costs a layout
+    const below = secs.slice(secs.indexOf(by.left) + 1).find((x) => x.el.firstChild);
+    const moved = pos && !auto && below && below.el.offsetTop;   // only then: reading it costs a layout
     clearSec(s);
     const p = own && g && isAway(g) ? leftParts(own, isClip) : null, had = [...leftShots].join();
     leftOn = !!p;
@@ -309,7 +342,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     }
     if (mineAll && had !== [...leftShots].join()) fillMine(mineAll);
     if (was !== leftOn) {
-      if (auto) pos = null; else if (moved && scroller.scrollTop) scroller.scrollTop += by.about.el.offsetTop - moved;   // whoever is further down stays there
+      if (auto) pos = null; else if (moved && scroller.scrollTop) scroller.scrollTop += below.el.offsetTop - moved;   // whoever is further down stays there
       if (leftOn) enter([s.el], 0);
     }
     refocus();
@@ -443,6 +476,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   // after the rows were (re)built, keep the focus where it was or take the first row
   function refocus() {
     if (!active) return;
+    if (auto && Date.now() >= hold) pos = null;   // nobody chose this row yet, and one above it may have come
     if (pos && by[pos.key].btns.length) { const was = auto; focusAt(pos.key, pos.c, { scroll: false }); auto = was; if (Date.now() < hold) scrollRow(by[pos.key], by[pos.key].btns[pos.c], true); }
     else { pos = null; focusFirst(); }
   }
@@ -508,10 +542,11 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
 
   // PCGamingWiki, time to beat, own screenshots, trophies, friends: asked after the page is up; a failure stays silent
   function loadOptional(game, my, sess) {
-    const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
+    const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; steady(() => fill(r)); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
     const child = isChild();   // only what belongs to the game and this player: no reviews, forums, screenshots of the computer or friends
     if (!child && (game.source === 'steam' || /^steam:/.test(game.id))) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my, sess);
+    if (!child && feature('frames') && gameById(game.id)) api.framesLast(game.id).then((r) => { if (my !== token) return; steady(() => fillRan(r)); refocus(); }).catch(() => {});
     run('mine', api.mediaGame, fillMine);
     if (!child) {
       if (gameById(game.id) && !gameById(game.id).installed) run('fit', askFit, fillFit);
@@ -519,12 +554,13 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
       run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
     }
-    trophiesOf(game.id).then((r) => { if (my !== token) return; fillTrophies(r); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
+    trophiesOf(game.id).then((r) => { if (my !== token) return; steady(() => fillTrophies(r)); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
     if (!child) run('friends', api.getFriends, fillFriends);
   }
 
   function open(game) {
     active = true;
+    arrange(game);
     scroller.scrollTop = 0;
     if (!cur || old || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
     if ((gameById(game.id) || {}).installed) clearSec(by.fit);   // installed since: "will it run" is answered
@@ -546,7 +582,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   // the tile of row s whose centre is closest to the focused one on screen; rows differ in tile width and scroll position
   function nearest(s) {
     const from = pos && by[pos.key].btns[pos.c];
-    if (!from) return 0;
+    if (!from || by[pos.key].btns.length === 1) return 0;   // one card is as wide as its row: its middle points nowhere
     // uses the final scroll targets, so a running smooth scroll cannot change the choice
     const mid = (b) => { const r = b.closest('.prow'); const sl = r ? (r._to != null ? r._to : r.scrollLeft) : 0; return b.offsetLeft + b.offsetWidth / 2 - sl; };
     const x = mid(from);
@@ -572,7 +608,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       default: return false;
     }
   }
-  return { el, open, reset, command, setExtras, setPrices, get active() { return active; } };
+  return { el, open, show, reset, command, setExtras, setPrices, get active() { return active; }, get viewing() { return viewer.isOpen(); } };
 }
 
 /** The optional blocks depend on settings the user can change: forgets their (possibly empty) answers. */

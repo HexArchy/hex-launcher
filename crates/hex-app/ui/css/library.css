@@ -10,14 +10,7 @@
 .lseg::after, .drop::after { content: ""; position: absolute; inset: calc(-12 * var(--u)) calc(-24 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92);
   border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }
 html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opacity: 1; }
-.ldrops { display: flex; align-items: center; gap: calc(24 * var(--u)); min-width: 0; }
-.lib-head .cchip { max-width: calc(640 * var(--u)); }
-/* the buttons under the tabs, when one line is too short for a chip (large text) */
-.lib-head.two { height: auto; flex-wrap: wrap; row-gap: calc(20 * var(--u)); }
-.lib-head.two .lsegs { height: calc(84 * var(--u)); align-items: center; }
-.lib-head.two .ldrops { flex: 1 0 100%; }
-.lib-head.two .cchip { max-width: none; }
-.lib-head.two ~ .lib-scroll { top: calc(394 * var(--u)); }
+.ldrops { display: flex; align-items: center; gap: calc(24 * var(--u)); min-width: 0; margin-left: auto; }   /* always one line: the chip says less when there is little room */
 .drop .trunc { max-width: calc(380 * var(--u)); overflow: hidden; text-overflow: ellipsis; }
 .drop:not(.on) .trunc { font-weight: 400; color: var(--text-dim); }
 .xreset { font-size: var(--fs-head); line-height: 1; padding: 0 calc(6 * var(--u)); color: #fff; }
@@ -40,7 +33,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
   transition: transform var(--dur-focus) var(--ease-spring); }
 .lface > img, .lface > .ph { border-radius: inherit; }
 .lface > img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
-.lface > img.fade-in { animation: fadein 300ms ease both; }
+.lface > img.fade-in { animation: fadein 300ms ease backwards; }   /* not "both": a finished animation would hold the opacity */
 .lface .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(20 * var(--u)); text-align: center; font-size: var(--fs-text); font-weight: 600;
   line-height: 1.22; overflow: hidden; word-break: break-word; }
 .lface .ph span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
@@ -58,8 +51,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .lcell.focus .lring { opacity: 1; }
 .lcell.focus .lname { opacity: 1; }
 .lface:has(> .ph) ~ .lname { visibility: hidden; }   /* a name stands once: without a picture it is on the tile itself */
-.lib-head.two ~ .empty-page { top: calc(480 * var(--u)); }
-/* source mark: Library tiles only, a small launcher logo hanging off the bottom-left corner so it never covers the logo in the art */
+/* source mark: a small launcher logo hanging off the bottom-left corner */
 .lface .src { position: absolute; left: calc(-10 * var(--u)); bottom: calc(-10 * var(--u)); width: calc(44 * var(--u)); height: calc(44 * var(--u)); border-radius: calc(12 * var(--u)); z-index: 1;
   box-shadow: 0 1px 6px rgba(0, 0, 0, .5); opacity: .92; pointer-events: none; }
 .lface .src.logo svg { width: 58%; height: 58%; }
@@ -67,6 +59,9 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 /* two letters: as wide as they need; the caption stands above them */
 .lface .src.two { left: 0; width: auto; min-width: calc(44 * var(--u)); padding: 0 calc(4 * var(--u)); }
 .lface .src.logo { background: rgba(10, 13, 18, .82); }
+/* in the library and the search it stands inside the cover, so that the ring stays whole; the library shows it on the marked tile and where a title is there twice */
+:is(.library, .search) .lface .src { left: calc(12 * var(--u)); bottom: calc(12 * var(--u)); }
+.library .lcell:not(.focus):not(.twin) .src { opacity: 0; }
 .cbtn.cbtn-more { width: var(--h-btn); padding: 0; justify-content: center; }
 .cbtn.cbtn-more .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); }
 /* choosing several games: a check mark hangs off the tile's top-right corner, the header shows the count and the actions */
@@ -77,7 +72,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .lsel .ico { width: calc(32 * var(--u)); height: calc(32 * var(--u)); color: #0a0a0a; opacity: 0; }
 .lcell.sel .lsel { background: #fff; border-color: #fff; }
 .lcell.sel .lsel .ico { opacity: 1; }
-.library.picking .lcell:not(.sel) .lface > img, .library.picking .lcell:not(.sel) .lface .ph { opacity: .55; }
+.library.chosen .lcell:not(.sel) .lface > img, .library.chosen .lcell:not(.sel) .lface .ph { opacity: .55; }   /* only once a game is ticked: nothing is greyed on entering */
 /* a message that can be taken back carries its button */
 .toast.act { width: max-content; display: flex; align-items: center; gap: calc(28 * var(--u)); padding: calc(12 * var(--u)) calc(16 * var(--u)) calc(12 * var(--u)) calc(44 * var(--u)); }
 .toast.act.show { pointer-events: auto; }

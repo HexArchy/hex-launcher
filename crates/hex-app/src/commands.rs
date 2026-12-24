@@ -15,23 +15,42 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     s
 }
 
-/// Checksum of the library the page got last. Held while a library is read and sent, so an older one never arrives after a newer one.
-static SENT: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
-/// Library events sent so far.
-static EVENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// What the page knows of the library. Held while a library is read and sent, so an older one never arrives after a newer one.
+static PAGE: std::sync::Mutex<Page> = std::sync::Mutex::new(Page { sent: None, read: None, events: 0, heard: false });
 
-/// The page subscribes to events only after it has the library and has built its screens. An event sent in between is lost, and
-/// nothing would send that library again, so whatever was sent early is repeated once the page surely listens.
-fn repeat_early_events(app: &AppHandle, seen: u64) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        for wait in [5, 15] {
-            std::thread::sleep(std::time::Duration::from_secs(wait));
-            if EVENTS.load(std::sync::atomic::Ordering::SeqCst) != seen {
-                let _ = send_library(&app, true);
-            }
-        }
-    });
+/// The page subscribes to events only after it has the library and has built its screens. An event sent in between is lost, so the page
+/// says when it listens ([`library_heard`]), and only then, and only if something was lost, the library is sent once more.
+#[derive(Default)]
+struct Page {
+    /// Checksum of the library it got last.
+    sent: Option<u64>,
+    /// Checksum of the one it asked for itself.
+    read: Option<u64>,
+    /// Events sent since then.
+    events: u32,
+    /// A page has said that it listens.
+    heard: bool,
+}
+
+impl Page {
+    fn asked(&mut self, sum: u64) {
+        (self.sent, self.read, self.events) = (Some(sum), Some(sum), 0);
+    }
+
+    fn event(&mut self, sum: u64) {
+        self.sent = Some(sum);
+        self.events += 1;
+    }
+
+    /// It listens from now on. True: what was sent before is lost, and it was not what the page has.
+    fn listens(&mut self, now: impl FnOnce() -> Option<u64>) -> bool {
+        self.heard = true;
+        self.events > 0 && now() != self.read
+    }
+}
+
+fn page() -> std::sync::MutexGuard<'static, Page> {
+    PAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn checksum(json: &str) -> u64 {
@@ -46,18 +65,22 @@ fn library_json(app: &AppHandle) -> CmdResult<String> {
     serde_json::to_string(&lib).map_err(err)
 }
 
+/// As a JSON string in JSON: the web view takes the event as a script, and reads a string of megabytes three times as fast as an object.
+fn emit_library(app: &AppHandle, json: &str) -> CmdResult<()> {
+    app.emit_str(EVENT_LIBRARY_CHANGED, serde_json::to_string(json).map_err(err)?).map_err(err)
+}
+
 /// Whether it was sent.
 fn send_library(app: &AppHandle, always: bool) -> CmdResult<bool> {
-    let mut sent = SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut page = page();
     let json = library_json(app)?;
     let sum = checksum(&json);
-    if !always && *sent == Some(sum) {
+    if !always && page.sent == Some(sum) {
         return Ok(false);
     }
-    app.emit_str(EVENT_LIBRARY_CHANGED, json).map_err(err)?;
-    EVENTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    *sent = Some(sum);
-    drop(sent);
+    emit_library(app, &json)?;
+    page.event(sum);
+    drop(page);
     crate::phone::on_library();
     Ok(true)
 }
@@ -122,10 +145,9 @@ pub async fn get_library(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
     // the answer is a `LibraryPayload`, serialised here once
     tauri::async_runtime::spawn_blocking(move || {
         let json = {
-            let mut sent = SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut page = page();
             let json = library_json(&app)?;
-            *sent = Some(checksum(&json));
-            repeat_early_events(&app, EVENTS.load(std::sync::atomic::Ordering::SeqCst));
+            page.asked(checksum(&json));
             json
         };
         spawn_cover_checks(&app);
@@ -135,8 +157,60 @@ pub async fn get_library(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
     .map_err(err)?
 }
 
-/// Rescan all launchers (off the UI thread), persist, emit `library-changed`, return the library, or `null` when the page already has it:
-/// most scans find nothing new, and a big library is megabytes to write, parse and draw.
+/// The page listens to `library-changed` now (called once per load of the page, after `listen` has resolved).
+#[tauri::command(async)]
+pub fn library_heard(app: AppHandle) {
+    let mut page = page();
+    let mut json = None;
+    let lost = page.listens(|| {
+        json = library_json(&app).ok();
+        json.as_deref().map(checksum)
+    });
+    if let Some(json) = json.filter(|_| lost) {
+        if emit_library(&app, &json).is_ok() {
+            page.event(checksum(&json));
+        }
+    }
+}
+
+/// What a look at the launchers brought.
+#[derive(Debug, Default, PartialEq)]
+struct Found {
+    /// Titles to tell the user about.
+    news: Vec<String>,
+    /// There is a game without pictures yet: it gets them now, not at the next start.
+    fresh: bool,
+}
+
+fn keep_scan(st: &mut hex_store::Store, reports: Vec<hex_sources::ScanReport>) -> CmdResult<Found> {
+    let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
+    st.apply_scan(reports).map_err(err)?;
+    if !st.settings().setup_done {
+        return Ok(Found::default()); // the first setup: everything is new, and it fetches the pictures itself
+    }
+    let games: Vec<_> = st.library().games.into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect();
+    Ok(Found { news: crate::notify::new_games(&before, &games), fresh: st.copy_ids().iter().any(|id| !before.contains(id)) })
+}
+
+/// The one way on after every look at the launchers, whoever asked for it. True: the page was sent another library.
+fn after_scan(app: &AppHandle, found: &Found) -> bool {
+    if found.fresh {
+        crate::state::rerun_art_passes(app);
+    }
+    let sent = send_library(app, false).unwrap_or(true);
+    if sent {
+        spawn_cover_checks(app);
+    }
+    crate::storage::measure_quietly(app);
+    if let Some(first) = found.news.first() {
+        let more = found.news.len() - 1;
+        crate::sysmod::announce(app, "found", &found.news.join("|"), first, &if more > 0 { more.to_string() } else { String::new() });
+    }
+    sent
+}
+
+/// Rescan all launchers (off the UI thread) and persist. `null`: nothing is new. `true`: the library went out as `library-changed`, to a page
+/// that listens. The library itself only for a page that does not listen yet: a big one is megabytes to write, parse and draw.
 #[tauri::command]
 pub async fn refresh(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -145,25 +219,13 @@ pub async fn refresh(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
         let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
         let reports = hex_sources::scan_each(&enabled, |_| {});
         crate::diag::log_detection();
-        let mut st = state.store.lock().map_err(err)?;
-        let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
-        st.apply_scan(reports).map_err(err)?;
-        let found =
-            crate::notify::new_games(&before, &st.library().games.iter().map(|g| (g.id.clone(), g.title.clone(), g.added_at.is_some())).collect::<Vec<_>>());
-        // a game that appeared after the start (any store) gets the title lookup and the art passes now, not at the next start
-        let fresh = st.copy_ids().iter().any(|id| !before.contains(id));
-        drop(st);
-        if fresh {
-            crate::state::rerun_art_passes(&app);
-        }
-        // the caller gets the library as the answer; the event is for everything else that listens
-        let news = send_library(&app, false).unwrap_or(true);
-        crate::storage::measure_quietly(&app);
-        if let Some(first) = found.first() {
-            let more = found.len() - 1;
-            crate::sysmod::announce(&app, "found", &found.join("|"), first, &if more > 0 { more.to_string() } else { String::new() });
-        }
-        Ok(tauri::ipc::Response::new(if news { library_json(&app)? } else { "null".to_string() }))
+        let found = keep_scan(&mut *state.store.lock().map_err(err)?, reports)?;
+        let answer = match (after_scan(&app, &found), page().heard) {
+            (false, _) => "null".to_string(),
+            (true, true) => "true".to_string(),
+            (true, false) => library_json(&app)?,
+        };
+        Ok(tauri::ipc::Response::new(answer))
     })
     .await
     .map_err(err)?
@@ -675,16 +737,19 @@ pub async fn remove_component(app: AppHandle, id: String) -> CmdResult<Component
 
 #[tauri::command(async)]
 pub fn get_environment(state: State<'_, AppState>) -> CmdResult<Environment> {
-    let st = state.store.lock().map_err(err)?;
-    let installed = st.games().iter().filter(|g| g.installed).count() as u32;
-    Ok(crate::setup::environment(&st.paths().root, installed))
+    let (root, installed) = {
+        let st = state.store.lock().map_err(err)?;
+        (st.paths().root.clone(), st.installed_count())
+    };
+    // asks the system for this and that: the library is free meanwhile
+    Ok(crate::setup::environment(&root, installed))
 }
 
-/// Real scan of every launcher (stored), reported per launcher for the wizard. Seconds on a big library.
+/// Real scan of every launcher (stored), reported per launcher, for the wizard and "Look for games again" in the settings. Seconds on a big library.
 #[tauri::command]
 pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection>> {
-    let handle = app.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
+    let handle = app;
+    tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
         let reports = hex_sources::scan_all(&state.sources);
         crate::diag::log_detection();
@@ -699,9 +764,11 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
                 (r.source, r.info.installed, e)
             })
             .collect();
-        st.apply_scan(reports).map_err(err)?;
+        let found = keep_scan(&mut st, reports)?;
         let counts = st.source_counts();
         let disabled = st.settings().disabled_sources;
+        drop(st);
+        after_scan(&handle, &found);
         Ok::<_, String>(
             facts
                 .into_iter()
@@ -721,9 +788,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
         )
     })
     .await
-    .map_err(err)??;
-    let _ = emit_library_changed(&app);
-    Ok(out)
+    .map_err(err)?
 }
 
 /// The detection report of the last library scan, as text for the clipboard (Settings > Лаунчеры, the wizard's "no games"
@@ -883,6 +948,68 @@ pub fn emulators_info() -> hex_sources::emulators::Info {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn what_was_sent_before_the_page_listened_is_sent_once_more() {
+        let mut p = Page::default();
+        p.asked(1);
+        assert!(!p.listens(|| panic!("nothing was sent: the library is not even read")));
+        // two events before it listened: one repeat, however many
+        p.asked(1);
+        p.event(2);
+        p.event(3);
+        assert!(p.listens(|| Some(3)));
+        // the page was loaded again, twice; the second one lost nothing
+        p.asked(3);
+        p.event(4);
+        assert!(p.listens(|| Some(4)));
+        p.asked(4);
+        assert!(!p.listens(|| Some(4)));
+        // sent, but the page has just that
+        p.asked(5);
+        p.event(5);
+        assert!(!p.listens(|| Some(5)));
+        assert!(p.heard);
+    }
+
+    struct Shop(std::sync::Mutex<Vec<&'static str>>);
+    impl hex_core::LibrarySource for Shop {
+        fn id(&self) -> Source {
+            Source::Steam
+        }
+        fn detect(&self) -> hex_core::LauncherInfo {
+            hex_core::LauncherInfo { installed: true, ..Default::default() }
+        }
+        fn scan(&self) -> Result<Vec<hex_core::ScannedGame>, hex_core::SourceError> {
+            Ok(self.0.lock().unwrap().iter().map(|t| hex_core::ScannedGame::new(Source::Steam, t.to_lowercase(), *t, true)).collect())
+        }
+        fn launch_cmd(&self, _: &hex_core::Game) -> Result<hex_core::LaunchCmd, hex_core::SourceError> {
+            Err(hex_core::SourceError::NotInstalled)
+        }
+        fn install_cmd(&self, _: &hex_core::Game) -> Result<hex_core::LaunchCmd, hex_core::SourceError> {
+            Err(hex_core::SourceError::NotInstalled)
+        }
+        fn open_launcher_cmd(&self) -> Result<hex_core::LaunchCmd, hex_core::SourceError> {
+            Err(hex_core::SourceError::NotInstalled)
+        }
+    }
+
+    #[test]
+    fn a_game_found_by_any_scan_is_news_once_and_gets_pictures() {
+        let dir = std::env::temp_dir().join(format!("hex-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&dir)).unwrap();
+        let shop = Shop(std::sync::Mutex::new(vec!["One"]));
+        let look = |st: &mut hex_store::Store| keep_scan(st, hex_sources::scan_each(&[&shop], |_| {})).unwrap();
+        assert_eq!(look(&mut st), Found::default(), "the setup tells nothing");
+        st.set_settings(Settings { setup_done: true, ..st.settings() }).unwrap();
+        assert_eq!(look(&mut st), Found::default());
+        shop.0.lock().unwrap().push("Two");
+        assert_eq!(look(&mut st), Found { news: vec!["Two".into()], fresh: true });
+        assert_eq!(look(&mut st), Found::default(), "once");
+        assert_eq!(st.installed_count(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_game_on_a_missing_drive_is_not_started_until_the_drive_answers() {

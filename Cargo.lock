@@ -1857,9 +1857,11 @@ dependencies = [
  "hex-addons",
  "hex-core",
  "hex-downloads",
+ "hex-frames",
  "hex-mcp",
  "hex-phone",
  "hex-platform",
+ "hex-play",
  "hex-shop",
  "hex-sources",
  "hex-store",
@@ -1877,6 +1879,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "ureq",
+ "webkit2gtk",
  "webview2-com",
  "windows-core",
  "windows-sys 0.61.2",
@@ -1917,6 +1920,14 @@ dependencies = [
  "serde_json",
  "toml",
  "tungstenite",
+]
+
+[[package]]
+name = "hex-frames"
+version = "0.4.9"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1998,6 +2009,15 @@ dependencies = [
  "winreg",
  "x11rb",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "hex-play"
+version = "0.4.9"
+dependencies = [
+ "hex-frames",
+ "hex-platform",
+ "serde_json",
 ]
 
 [[package]]

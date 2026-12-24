@@ -1,4 +1,4 @@
-// Settings > Data and backup: make a backup, the list of backups, and one backup with what is in it and what restoring would change.
+// Settings > System > Backups: make a backup, the list of them, and one backup with what is in it and what restoring would change.
 // Nothing is changed before "Restore" is pressed and confirmed. Sync between PCs: syncrows.js.
 import { t, plural, locale } from '../i18n.js';
 import { state, set } from '../state.js';
@@ -17,12 +17,15 @@ export const backupError = (e) => { const k = String((e && e.message) || e); ret
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createBackupPages({ rl, show, isPage, rerender }) {
-  let listFailed = false;
+  let listFailed = false, asking = false;
   let list = [], busy = '', cur = null, info = null, error = '', shut = false, replace = false;
   const chosen = new Set();
 
   async function load() {
-    try { list = await api.backupList(); listFailed = false; } catch (e) { console.error(e); listFailed = true; }
+    const again = asking = listFailed;
+    if (again) rerender();   // tried again: the row says so
+    try { list = await api.backupList(); listFailed = false; } catch (e) { console.error(e); listFailed = true; if (again) toast(t('bk.listFail')); }
+    asking = false;
     rerender();
   }
 
@@ -95,24 +98,25 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
       ...own.map((g, i) => ({ key: 'own-' + i, kind: 'item', label: cut(g.title || t('bk.own.noName'), 120), desc: cut(cmd(g), 900) }))];
   }
 
+  const dir = () => { const d = (state.env && state.env.dataDir) || ''; return d + (/^[/~]/.test(d) ? '/backups' : '\\backups'); };
   const toggle = (p) => { if (chosen.has(p)) chosen.delete(p); else chosen.add(p); rerender(); };
   const pick = (v) => { replace = v; rerender(); };
 
   return {
     load,
-    /** Rows of the page "Data and backup". */
-    dataRows: () => [
-      { key: 'h-bk', kind: 'head', label: t('bk.head') },
-      { key: 'bk-make', kind: 'action', label: t('bk.make'), desc: t('bk.makeHint'), value: busy === 'make' ? t('set.d.working') : '', run: make },
-      { key: 'bk-restore', kind: 'nav', label: t('set.cat.restore'), desc: t('bk.restoreHint'), value: listFailed ? t('set.partFail') : list.length ? String(list.length) : '', run: () => show('restore') },
+    /** How many there are, for the row that leads here. */
+    count: () => (list.length ? String(list.length) : ''),
+    /** The page of the backups; `more`: the rows of what else is copied. */
+    rows: (more = []) => [
+      { key: 'bk-make', kind: 'action', desc: t('bk.makeHint'), value: busy === 'make' ? t('set.d.working') : '', run: make },
+      ...more,
+      { key: 'h-list', kind: 'head', label: t('sys.copies') },
+      ...(listFailed ? [{ key: 'again', kind: 'action', label: t('bk.listFail'), value: t(asking ? 'store.loading' : 'cat.retry'), run: load }] : list.length ? [] : [{ key: 'none', kind: 'info', label: t('bk.none') }]),
+      ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.shared ? 'bk.shared' : b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
+      { key: 'folder', kind: 'action', desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
+      { key: 'note', kind: 'info', quiet: true, label: (list.length ? t('bk.intro') + ' ' : '') + t('bk.note', { dir: dir() }) },
     ],
     pages: {
-      restore: () => [
-        { key: 'intro', kind: 'info', label: t(list.length ? 'bk.intro' : listFailed ? 'bk.listFail' : 'bk.none') },
-        ...(listFailed ? [{ key: 'again', kind: 'action', label: t('cat.retry'), run: load }] : []),
-        ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.shared ? 'bk.shared' : b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
-        { key: 'folder', kind: 'action', label: t('bk.folder'), desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
-      ],
       restoreone: () => {
         if (error) return [{ key: 'err', kind: 'info', label: error }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => preview(cur) }, { key: 'folder', kind: 'action', label: t('bk.folder'), run: () => api.backupOpenFolder().catch(() => {}) }];
         if (shut) return [{ key: 'shut', kind: 'info', label: t('bk.pinNeed') }, { key: 'pin', kind: 'action', locked: true, label: t('bk.pinGive'), run: () => preview(cur) }];
@@ -132,7 +136,6 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
         return rows;
       },
     },
-    title: () => (cur ? dateText(cur.at) : t('set.cat.restore')),
-    folderNote: () => ({ key: 'note', kind: 'info', quiet: true, label: t('bk.note', { dir: ((state.env && state.env.dataDir) || '') + (/^[/~]/.test((state.env && state.env.dataDir) || '') ? '/backups' : '\\backups') }) }),
+    title: () => (cur ? dateText(cur.at) : t('set.cat.backups')),
   };
 }

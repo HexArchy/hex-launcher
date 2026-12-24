@@ -35,7 +35,7 @@ const batteryLow = async () => { try { const b = (await api.couchStatus()).batte
 const wait = () => (state.settings.idleScreen || 0) * 60000;
 function arm(ms = wait()) {
   clearTimeout(timer);
-  timer = wait() ? setTimeout(due, Math.max(1000, ms)) : 0;
+  timer = wait() && !document.hidden ? setTimeout(due, Math.max(1000, ms)) : 0;
 }
 /** One timer that looks at the time of the last input, instead of a new timer per input. */
 function due() {
@@ -106,7 +106,7 @@ export function mountIdle() {
   }, { capture: true, passive: true });
   window.addEventListener('focus', () => { if (!scene) last = performance.now(); });
   window.addEventListener('blur', () => { if (!anyFocus) leave(); });
-  document.addEventListener('visibilitychange', leave);
+  document.addEventListener('visibilitychange', () => { leave(); arm(); });
   let was = wait();
   subscribe((keys) => {
     if (scene && busy()) leave();

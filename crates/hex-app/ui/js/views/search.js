@@ -1,10 +1,11 @@
 // Search: full-screen dimmed overlay, big input line, results as square tiles in two sections:
-// "В библиотеке" (games you have), up to five settings, screens and actions (js/settingsindex.js, never doing anything by themselves) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
+// "В библиотеке" (games you have), up to five settings, screens and actions (js/searchfind.js, never doing anything by themselves) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { onNetworkBack } from '../offline.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, pageFromOverlay, takeOverlayAt, searchGames, warmSearch, gameById, recentlyPlayed, isChild } from '../state.js';
+import { state, set, subscribe, pageFromOverlay, takeOverlayAt, gameById, recentlyPlayed, isChild } from '../state.js';
+import { searchGames, warmSearch } from '../libsearch.js';
 import { play } from '../actions.js';
 import { emptyState } from '../parts/empty.js';
 import { t } from '../i18n.js';
@@ -18,7 +19,8 @@ import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
 import { unitPx } from '../scale.js';
 import { reveal } from '../nav.js';
 import { unfinished } from '../ime.js';
-import { findSettings, learn } from '../settingsindex.js';
+import { learn } from '../settingsindex.js';
+import { findPlaces, ready } from '../searchfind.js';
 import { nameIn } from '../searchwords.js';
 import { holdsKey } from '../keyshape.js';
 import { redeemRow } from '../redeem.js';
@@ -26,7 +28,7 @@ import { redeemRow } from '../redeem.js';
 export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
   const bar = h('div', { class: 's-bar' }, ico('search'), input);
-  const hint = h('p', { class: 's-hint' }, t('search.hint'));
+  const hint = h('p', { class: 's-hint', hidden: true });   // only for the search row that asks for a game's key
   // the last few things searched for (kept in this webview's storage, only on this PC): one press runs them again
   const qrow = h('div', { class: 's-qrow', hidden: true });
   const libHead = h('h2', { class: 's-head', hidden: true }, t('search.inLibrary'));
@@ -78,18 +80,20 @@ export function mountSearch(root) {
   let shopTerm = '';               // what the store is asked for: the query, or the name of the game in it
   let wanted = null;               // the store card to return to when its results arrive
 
-  let noneBtn = null;              // the one action of an empty result: open the store catalogue
   // focus order: recent queries (one row), library tiles, settings, store cards
-  const flat = () => (noneBtn ? [{ kind: 'act' }] : [...(isOskOpen() ? [] : qList).map((q) => ({ kind: 'q', id: q })), ...libList.map((g) => ({ kind: 'lib', id: g.id })), ...setList.map((s) => ({ kind: 'set', id: setId(s), item: s })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))]);
+  const flat = () => [...(isOskOpen() ? [] : qList).map((q) => ({ kind: 'q', id: q })), ...libList.map((g) => ({ kind: 'lib', id: g.id })), ...setList.map((s) => ({ kind: 'set', id: setId(s), item: s })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))];
   const qn = () => (isOskOpen() ? 0 : qList.length);   // the row is hidden under the on-screen keyboard
   const setId = (s) => s.page + '/' + s.key;
   // a game's key stands last, below everything that was found
-  const settingsFor = (q) => [...(holdsKey(q) ? [] : findSettings(q)), ...(isChild() ? [] : redeemRow(q, () => sets.lastElementChild))];
+  const settingsFor = (q) => [...(holdsKey(q) ? [] : findPlaces(q)), ...(isChild() ? [] : redeemRow(q, () => sets.lastElementChild))];
   const isKey = (s) => !!s && s.page === 'redeem';
   const colsOf = (s) => [Infinity, COLS, 1, STORE_COLS][s];   // of the four sections
   const lens = () => [qn(), libList.length, setList.length, shopList.length];
   const start = (s) => lens().slice(0, s).reduce((a, b) => a + b, 0);
   const sectionOf = (i) => { let s = 0; while (s < 3 && i >= start(s + 1)) s++; return s; };
+
+  /** What Enter in the field opens: the best match. Nothing while the field is empty, and a game's key is only marked by the first Enter. */
+  const enterOpens = () => { const x = input.value.trim() ? flat()[0] : null; return x && !isKey(x.item) ? x : null; };
 
   function paint(scrollIt) {
     const cur = fi >= 0 ? flat()[fi] : null;
@@ -98,10 +102,14 @@ export function mountSearch(root) {
     if (inLib && scrollIt && !vg.has(cur.id)) vg.reveal(fi - qn());
     setFocusCell(grid, libFocus, !!scrollIt && inLib);
     let target = null;
-    if (noneBtn) noneBtn.classList.toggle('is-focus', !!cur && cur.kind === 'act');
-    for (const c of qrow.children) c.classList.toggle('focus', !!cur && cur.kind === 'q' && c.dataset.q === cur.id);
-    for (const c of sgrid.children) { const on = !!cur && cur.kind === 'store' && c.dataset.key === cur.id; c.classList.toggle('focus', on); if (on) target = c; }
-    for (const c of sets.children) { const on = !!cur && cur.kind === 'set' && c.dataset.id === cur.id; c.classList.toggle('on', on); if (on) target = c; }
+    // the focus is in the field: what Enter opens has a ring as well. Not with a gamepad, whose A opens the keyboard there
+    const first = fi < 0 && state.input !== 'pad' ? enterOpens() : null;
+    const is = (x, kind, id) => !!x && x.kind === kind && x.id === id;
+    const mark = (c, kind, id, cls) => { const on = is(cur, kind, id); if (cls) c.classList.toggle(cls, on); c.classList.toggle('first', is(first, kind, id)); if (on && kind !== 'q') target = c; };
+    for (const c of qrow.children) mark(c, 'q', c.dataset.q, 'focus');
+    for (const c of grid.children) c.classList.toggle('first', is(first, 'lib', c.dataset.id));
+    for (const c of sgrid.children) mark(c, 'store', c.dataset.key, 'focus');
+    for (const c of sets.children) mark(c, 'set', c.dataset.id, 'on');
     if (target && scrollIt) reveal(target);
   }
 
@@ -129,13 +137,12 @@ export function mountSearch(root) {
     const term2 = input.value.trim();
     const none = !!term2 && !(holdsKey(term2) && !isChild()) && !libList.length && !setList.length && !shopList.length && shopState !== 'loading';
     const shop = !isChild() && !state.offline;   // a child has no store, and without network it has no answer
-    const e = none ? emptyState({ title: t('search.none'), hint: t(shop ? 'search.noneHint' : isChild() ? 'search.noneChild' : 'search.noneOffline'), acts: shop ? [{ label: t('search.openCatalog'), run: openCatalog }] : [] }) : null;
-    noneBtn = e && e.btns[0] || null;
-    if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
+    // no way to the catalogue from here: it has no field for a word, and the shop has just been asked for this one
+    const e = none ? emptyState({ title: t('search.none'), hint: t(shop || isChild() ? 'search.noneChild' : 'search.noneOffline'), acts: [] }) : null;
     note.replaceChildren(...(e ? [e.el] : []));
     if (none) storeNote.hidden = true, storeHead.hidden = true;
     // the focus stays in the field: a reader is told what Enter opens, or that there is nothing
-    const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : term2 && setList.length ? (isKey(setList[0]) ? '' : t('search.inSettings') + ': ') + setList[0].label + (setList[0].named ? ', ' + setList[0].where : '') : '';
+    const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : term2 && setList.length ? (isKey(setList[0]) ? '' : t('search.inSettings') + ': ') + setList[0].label + (setList[0].named ? ', ' + setList[0].where : '') : term2 && shopList.length ? t('search.inStore') + ': ' + shopList[0].title : '';
     if (word !== told) { told = word; if (word) say(word); }
   }
 
@@ -154,12 +161,11 @@ export function mountSearch(root) {
       const top = kids[0].offsetTop, keep = kids.findIndex((k) => k.offsetTop > top);
       if (keep > 0) { kids.slice(keep).forEach((k) => k.remove()); qList = qList.slice(0, keep); }
     }
-    hint.hidden = !empty;
-    hint.textContent = t('search.hint');
+    hint.hidden = true;
     libHead.textContent = t(empty ? 'search.recent' : 'search.inLibrary');
     shopList = [];
     setList = settingsFor(q);
-    if (!learned && q.trim().length > 2) { learned = true; learn().then(() => { if (state.overlay === 'search') again(); }); }
+    if (!learned && q.trim().length > 2) { learned = true; Promise.all([learn(), ready()]).then(() => { if (state.overlay === 'search') again(); }); }
     renderLib(); renderSets();
     const term = shopTerm = name || q.trim();
     ticket++;
@@ -182,7 +188,7 @@ export function mountSearch(root) {
     let items;
     try { items = await api.shopSearch(term); } catch { items = null; }
     if (my !== ticket || state.overlay !== 'search') return;
-    if (!Array.isArray(items)) { shopState = 'hidden'; renderShop(); return; }
+    if (!Array.isArray(items)) { shopState = 'hidden'; renderShop(); paint(false); return; }
     // an owned game appears in the library section (matched by store id / title in the backend), never as something to buy
     const have = new Set(libList.map((g) => g.id));
     for (const s of items) {
@@ -203,7 +209,6 @@ export function mountSearch(root) {
   onNetworkBack(() => { if (state.overlay === 'search' && !shopList.length && ['hidden', 'done'].includes(shopState)) askStore(shopTerm, ++ticket); });
 
   function useQ(x) { input.value = x; run(); input.focus(); input.setSelectionRange(x.length, x.length); }
-  function openCatalog() { set({ overlay: null, storeTab: 'catalog', screen: 'store' }); }
   function focusResult(i) {
     const n = flat().length;
     if (!n) return;
@@ -211,21 +216,23 @@ export function mountSearch(root) {
     input.blur();
     paint(true);
   }
+  /** Enter in the field: what is marked, by the pointer too. */
+  function enter() { const x = flat()[fi] || enterOpens(); if (x) openItem(x); else focusResult(0); }
   function focusInput() { fi = -1; paint(false); input.focus(); }
-  const showKeys = (press) => openOsk(input, { press: press === true, ondone: () => { if (flat().length) focusResult(0); } });
+  let keying = false;   // a key is being typed: the letters and digits of an address, no Cyrillic
+  const showKeys = (press) => openOsk(input, { press: press === true, kind: keying ? 'url' : 'text', ondone: () => { if (flat().length) focusResult(0); } });
   function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } const at = { q: input.value, id }; flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => pageFromOverlay(id, at)); }
   const openShop = (s) => openStorePage(s.key, s.title, s, { q: input.value, id: s.key });
-  function pasteKey() { input.value = ''; run(); hint.textContent = t('rk.placeHint'); say(hint.textContent); focusInput(); if (state.input === 'pad') showKeys(); }
+  function pasteKey() { keying = true; input.value = ''; run(); hint.textContent = t('rk.placeHint'); hint.hidden = false; say(hint.textContent); focusInput(); if (state.input === 'pad') showKeys(); }
   function openSetting(s) {
     const at = { q: input.value, id: setId(s) };
     left = s.run ? { screen: state.screen, pageId: state.pageId, at, gone: false } : null;
     if (s.run) { s.run({ ...at, pasteKey }); return; }
-    const own = s.key.startsWith('nav-') && s.key !== 'nav-home';   // a page opens itself, a row is shown on its page
-    set({ overlay: 'settings', overlayAt: { page: own ? s.key.slice(4) : s.page === 'root' ? null : s.page, key: own ? null : s.key, from: at } });
+    const own = s.key.startsWith('nav-');   // a page opens itself, a row is shown on its page
+    set({ overlay: 'settings', overlayAt: { page: own ? s.key.slice(4) : s.page, key: own ? null : s.key, from: at } });
   }
   function openItem(x) {
     if (x.kind === 'q') { useQ(x.id); return; }
-    if (x.kind === 'act') { openCatalog(); return; }
     rememberQ();   // a query that led to a game is worth offering again
     if (x.kind === 'lib') openGame(x.id); else if (x.kind === 'set') openSetting(x.item); else openShop(x.item);
   }
@@ -234,7 +241,6 @@ export function mountSearch(root) {
     const n = flat().length;
     if (!n) return;
     if (fi < 0) { focusResult(0); return; }
-    if (noneBtn) { if (dir < 0) focusInput(); return; }
     const s = sectionOf(fi), len = lens(), lo = start(s), cols = colsOf(s), col = s ? (fi - lo) % cols : 0;
     if (fi + dir * cols >= lo && fi + dir * cols < lo + len[s]) return focusResult(fi + dir * cols);
     let to = s + dir;
@@ -248,8 +254,8 @@ export function mountSearch(root) {
   input.addEventListener('input', (e) => { if (!unfinished(e)) run(); });
   input.addEventListener('compositionend', run);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && input.value.trim() && libList.length) { e.preventDefault(); if (!e.repeat) openItem({ kind: 'lib', id: libList[0].id }); }   // the best match, without a second Enter
-    else if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); focusResult(0); }
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) enter(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); focusResult(0); }
     else if (e.key === 'Escape') { e.preventDefault(); set({ overlay: null }); }
     e.stopPropagation();
   });
@@ -262,22 +268,24 @@ export function mountSearch(root) {
   sgrid.addEventListener('click', (e) => { const c = e.target.closest('.scard'); if (c) { const s = shopList.find((x) => x.key === c.dataset.key); if (s) { rememberQ(); openShop(s); } } });
 
   subscribe((keys) => {
+    if (keys.has('input') && state.overlay === 'search') paint(false);
     if (!keys.has('overlay')) return;
     const on = state.overlay === 'search', back = left;
     if (on || !state.overlay) left = null; else if (left) left.gone = true;
     if (back && back.gone && !state.overlay && state.screen === back.screen && state.pageId === back.pageId) { set({ overlay: 'search', overlayAt: back.at }); return; }
     root.hidden = !on;
     const at = on && takeOverlayAt();
-    if (at) {   // back from a found game: the same results, the focus on that game
+    if (at && at.paste) { requestAnimationFrame(() => root.classList.add('shown')); pasteKey(); }   // "Redeem a game key" of a store page
+    else if (at) {   // back from a found game: the same results, the focus on that game
       requestAnimationFrame(() => root.classList.add('shown'));
       input.value = at.q; run();
       fi = flat().findIndex((x) => (x.kind === 'lib' || x.kind === 'set') && x.id === at.id);
       if (fi < 0) wanted = at.id; else paint(true);   // a store card: once the store has answered
-    } else if (on) { warmSearch(); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
+    } else if (on) { warmSearch(); setTimeout(ready, 60); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {
-      ticket++; closeOsk();
+      ticket++; closeOsk(); keying = false;
       root.classList.remove('shown'); input.value = ''; input.blur(); learned = false; libList = []; setList = []; shopList = []; qList = []; renderSets(); qrow.replaceChildren(); qrow.hidden = true; shopState = 'idle';
-      vg.setList([]); libHead.hidden = true; hint.hidden = false; renderShop();
+      vg.setList([]); libHead.hidden = true; hint.hidden = true; renderShop();
     }
   });
 
@@ -287,7 +295,8 @@ export function mountSearch(root) {
     command(cmd) {
       if (document.activeElement === input && cmd !== 'back') {
         if (cmd === 'accept' && state.input === 'pad') { showKeys(true); return true; }
-        if (cmd === 'accept' || cmd === 'down') { focusResult(0); return true; }
+        if (cmd === 'accept') { enter(); return true; }
+        if (cmd === 'down') { focusResult(0); return true; }
         return false;
       }
       switch (cmd) {

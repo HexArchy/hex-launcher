@@ -30,22 +30,26 @@ export function mountHome(root) {
   const ttext = h('span', { class: 't' });
   const libLine = h('div', { class: 'home-libline', hidden: true });
   const titleline = h('div', { class: 'titleline' }, pinMark, badge, ttext);
+  let bigTitle = false;   // the block says the name in large letters (there is no logo): once is enough
   const block = createGameBlock({
+    onTitle: (on) => { bigTitle = on; paintName(); },
     onPlay: (id) => play(id),
     onMore: (g, anchor) => openMenu(anchor, menuOf(g)),
   });
+  const focusedGame = () => { const e = entries[idx()]; return (e && e.game) || null; };
+  function paintName() { ttext.hidden = bigTitle && !state.homeMove && !!focusedGame(); }
   const card = createInfoCard();
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const more = h('button', { class: 'hr-open ringable', type: 'button', hidden: true, onclick: () => openRows() }, ico('chevron'), h('span', null, t('hint.rows')));
   const empty = h('div', { class: 'empty-page home-empty', hidden: true });
-  // no games yet: what to do about it. The buttons have the focus (Left, Right), Up goes to the library tile
+  // no games yet: what to do about it. The buttons have the focus (Left, Right), Up goes to the top bar
   const ways = isChild() ? [['fam.emptyAct', () => settingsFrom('profiles')]] : [['nl.install', () => noLauncher('installLauncher')], ['cg.add', () => noLauncher('addGame')]];
   const say = emptyState({ title: t(isChild() ? 'fam.empty' : 'home.empty'), hint: t(isChild() ? 'fam.emptyHint' : 'home.emptyHint'), acts: ways.map(([label, run]) => ({ label: t(label), run })) }), emptyBtns = say.btns;
   empty.append(say.el);
-  let onEmpty = true, emptyAt = 0;
+  let emptyAt = 0;
   const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
   const isEmpty = () => !empty.hidden;
-  function paintEmpty() { root.classList.toggle('no-games', isEmpty() && onEmpty); emptyBtns.forEach((b, i) => b.classList.toggle('is-focus', onEmpty && i === emptyAt)); }
+  function paintEmpty() { root.classList.toggle('no-games', isEmpty()); emptyBtns.forEach((b, i) => b.classList.toggle('is-focus', i === emptyAt)); }
 
   let heroId = null;   // the hero's focus while the rows are open
   const rows = createHomeRows({
@@ -143,6 +147,7 @@ export function mountHome(root) {
       const n = state.games.length, m = homeLeft();
       libLine.textContent = m ? t('home.libMore', { m }) : t('home.libLine', { n, w: plural('u.game', n) });
     }
+    paintName();
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);
     wp.hidden = !state.games.length;
@@ -172,7 +177,15 @@ export function mountHome(root) {
   let pinSig = '';
   const pinsNow = () => (state.settings.homePins || []).join('|');
 
+  // Off screen Home is not drawn: a change of the library or of what runs only marks it stale, and it is drawn on the way in. Whoever moves its
+  // focus from elsewhere needs the tiles of now.
+  let stale = false, staleRows = false, staleInfo = false;
+  function catchUp() {
+    if (staleRows) { staleRows = false; refreshRows(); }
+    if (stale) { stale = staleInfo = false; rebuild(); } else if (staleInfo) { staleInfo = false; if (!state.homeRows) fillInfo(); }
+  }
   subscribe((keys) => {
+    if (keys.has('homeJump') && state.homeJump || keys.has('focusId')) catchUp();
     if (keys.has('homeJump') && state.homeJump) {
       const j = state.homeJump;
       set({ homeJump: null });
@@ -181,16 +194,17 @@ export function mountHome(root) {
     } else if (keys.has('focusId') && state.pageOver && 'focus' in state.pageOver && state.pageOver.focus !== state.focusId) state.pageOver = null;   // moved on: Back is Home's own again
     if (state.homeMove && ((keys.has('screen') && state.screen !== 'home') || (keys.has('overlay') && state.overlay))) endPinMove();
     if (keys.has('homeRows')) paintMode();
-    if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) refreshRows();
-    const order = keys.has('libVer') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
-    if (order) { pinSig = pinsNow(); rebuild(); }
+    if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) staleRows = true;
+    const order = keys.has('libVer') || keys.has('startedAt') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
+    if (order) { pinSig = pinsNow(); stale = true; }
+    if (keys.has('settings') || keys.has('running') || keys.has('downloads') || keys.has('launcherSetup')) staleInfo = true;
+    // the rows are open or closed by whoever stands on Home: their state is never left behind
+    if (state.screen === 'home' || keys.has('homeRows')) catchUp();
     if (state.homeRows || order) return;
-    if (keys.has('settings')) fillInfo();
     if (keys.has('focusId') || keys.has('homeRows')) {
       row.layout(idx());
       fillInfo();
     }
-    if (keys.has('running') || keys.has('downloads') || keys.has('launcherSetup')) fillInfo();
   });
   paintMode();
   pinSig = pinsNow();
@@ -200,11 +214,10 @@ export function mountHome(root) {
   return {
     command(cmd) {
       if (state.homeRows) return cmd === 'filters' ? (showHero(), true) : rows.command(cmd);
-      if (isEmpty()) {
-        if (cmd === 'accept' && onEmpty) { emptyBtns[emptyAt].click(); return true; }
-        if (onEmpty && (cmd === 'left' || cmd === 'right')) { emptyAt = Math.max(0, Math.min(emptyBtns.length - 1, emptyAt + (cmd === 'left' ? -1 : 1))); paintEmpty(); return true; }
-        if ((cmd === 'up' && onEmpty) || (cmd === 'down' && !onEmpty)) { onEmpty = !onEmpty; paintEmpty(); return true; }
-        if (cmd === 'down') return true;
+      if (isEmpty()) {   // the message and its buttons are all there is
+        if (cmd === 'accept') emptyBtns[emptyAt].click();
+        else if (cmd === 'left' || cmd === 'right') { emptyAt = Math.max(0, Math.min(emptyBtns.length - 1, emptyAt + (cmd === 'left' ? -1 : 1))); paintEmpty(); }
+        return ['accept', 'left', 'right', 'down', 'menu', 'filters', 'pageLeft', 'pageRight', 'first', 'last'].includes(cmd);
       }
       const i = idx();
       if (state.homeMove) {
@@ -228,6 +241,6 @@ export function mountHome(root) {
     },
     wheel(dir, e) { if (state.homeRows) rows.wheel(dir, e); else if (state.homeMove) stepPin(idx() + dir); else focusIndex(idx() + dir); },
     openPage,
-    focusedGame: () => (state.homeRows ? rows.focusedGame() : entries[idx()] && entries[idx()].game) || null,
+    focusedGame: () => (state.homeRows ? rows.focusedGame() : focusedGame()),
   };
 }

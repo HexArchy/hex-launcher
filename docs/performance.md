@@ -264,6 +264,31 @@ Third step: unchanged (35.6 and 7.1 ms).
 
 Timers that run while nothing happens: "At rest". The update card and the store question no longer look every 0.7 s; they wait only while a menu is in their way.
 
+### After thirty branches: wide grids, new settings, everyday search (December 2026)
+
+`node tools/perf-ui.mjs load|start --uis=old@<folder>,now@<folder> --size=2560x1080`, builds in turns; software drawing, so the GPU's part is far larger than on a real card. "Before" is the
+integration branch without these changes. 5,000 games, an arrow held 60 (Library) or 40 (Home) steps, median of 4.
+
+| arrow held | before | now |
+|---|---|---|
+| Library 1920x1080, frames shown a second | 21.5 (18-22) | 52 (50-53) |
+| ... p95 of a frame, ms | 67 (67-83) | 33 |
+| Library 2560x1080, frames / p95 | 18.6 / 92 | 48.8 / 42 |
+| Library 3440x1440, frames / p95 | 7.3 / 225 | 20.9 / 125 |
+| Home 1920x1080, frames / p95 | 21.4 / 75 | 32.8 / 75 |
+| Home 2560x1080, frames / p95 | 17.7 / 92 | 26.3 / 92 |
+| Home 3440x1440, frames / p95 | 9.8 / 217 | 9.4 / 233 |
+
+* The cost was not the covers but the layers behind them. An animation with `both` or `forwards` stays in force after its end and keeps its element on a layer of its own: every cover, its ring, the
+  hero and three window-sized shades were put together anew in every frame. **What rests uses `backwards` and no 3D transform**; `forwards` only where the last picture differs from the style.
+  Filters, shadows, badges, names, decoding: switched off one by one, no share that could be told from the noise.
+* The picture behind the Library and the drift of the background wait until the focus rests; under a held arrow both only cost frames.
+* Found while measuring: Home at 3440x1440 is limited by the crossfade of window-sized pictures. One shade instead of three gave 13 % and was left out.
+* The start: the search index, the filters and the question of an assistant come after the first picture (124 -> 120 modules, 1033 -> 1003 KB). **It brought no milliseconds**: first Home at 4x 821 -> 740,
+  654 -> 697 and 612 -> 659 ms in three sets of 20 to 24 runs on a busy PC, the last two slower. Which change that is, if any, was not separated.
+* Moving around for 12 minutes with 5,000 games: heap 21.4 -> 22.2 MB after the warm-up (the build of the round before: 21.2 -> 21.7), elements and listeners flat.
+* The scan at every start answered with the mock's 26 games and replaced the synthetic library: a bench that suddenly runs at 60 frames has to be looked at, not believed.
+
 ## At rest
 
 Hex in the tray and nothing going on. `pulse.rs` holds the two ways to wait: `nap(seen, away)` keeps a loop's own pace while Hex is looked at and rounds the
@@ -294,19 +319,22 @@ Hidden with the settings of a fresh install, counted in the code (not measured):
 
 Rust, only while something is going on, and over with it: `accounts.rs`, `accounts/accounts.rs`, `accounts/friends.rs`, `accounts/steam.rs`, `addons/host.rs`, `awake.rs` (downloads or a
 stream keep the PC awake; a sleep timer that is set looks every 30 s; parked else), `backup.rs`, `commands.rs`, `details.rs`, `diag.rs` (the first two minutes), `display.rs`, `dldone.rs`, `family/ages.rs` (while a parent has the games of a child open), `downloads/butler/licence.rs`,
-`downloads/butler/mod.rs`, `downloads/butler/rpc.rs`, `downloads/butler/signin.rs`, `downloads/butler/tool.rs`, `downloads/safe.rs`, `extras.rs`, `folderscan.rs` (once, 45 s after the start), `getlauncher.rs` (a launcher's setup is open: a look every 3 s whether it is there, for two hours at most), `gogstart.rs` (2 s, until a GOG game asked of Galaxy is up, over with the launch; 1 s for at most 25 s after an install asked of Galaxy), `gamereturn.rs` (1.5 s at most after "Back to game"),
+`downloads/butler/mod.rs`, `downloads/butler/rpc.rs`, `downloads/butler/signin.rs`, `downloads/butler/tool.rs`, `downloads/safe.rs`, `extras.rs`, `frames.rs` (a game runs and "How games run" is on: its process numbers every 5 s), `folderscan.rs` (once, 45 s after the start), `getlauncher.rs` (a launcher's setup is open: a look every 3 s whether it is there, for two hours at most), `gogstart.rs` (2 s, until a GOG game asked of Galaxy is up, over with the launch; 1 s for at most 25 s after an install asked of Galaxy), `gamereturn.rs` (1.5 s at most after "Back to game"),
 `hardware.rs`, `haptics/mod.rs` (parked without a rumble), `macpads.rs`, `main.rs`, `mcp.rs`, `mcp/pipe.rs`, `media/mod.rs` (a walk that waits for the window looks once a minute),
 `padmouse/mod.rs`, `phoneask.rs`, `platform/clientwin_linux.rs`, `platform/clientwin_macos.rs`, `platform/display_linux.rs`, `platform/drives.rs`, `platform/unix.rs`,
-`platform/windows/desk.rs`, `platform/windows/pointer.rs`, `platform/windows/toast.rs`, `prompts/mod.rs`, `prompts/after.rs` (40 looks a second at pads and the last input, ten seconds after a game at most), `saves.rs`, `selfshot.rs`, `shop/net.rs`, `shop/titleart.rs`, `shop/wishlist.rs`,
+`platform/windows/desk.rs`, `platform/windows/pointer.rs`, `play/lib.rs` (the helper beside a game, a process of its own that is there only with "How games run" on: four looks a second, over with the game), `platform/windows/toast.rs`, `prompts/mod.rs`, `prompts/after.rs` (40 looks a second at pads and the last input, ten seconds after a game at most), `saves.rs`, `selfshot.rs`, `shop/net.rs`, `shop/titleart.rs`, `shop/wishlist.rs`,
 `sources/sqlite.rs`, `stage.rs`, `steamswitch.rs`, `storage.rs`, `store/artlink.rs`, `store/components.rs`, `store/diskuse.rs`, `store/enhance.rs`, `store/launch.rs` (a running game),
 `store/persist.rs`, `store/saves/travel/shelf.rs`, `store/sealed.rs`, `store/squareart.rs`, `store/steamart.rs`, `stream/wake.rs`, `syncfolder.rs`, `sysmod.rs`, `trophies.rs`,
-`wakeup.rs` (a store's client that starts, 20 s at most), `webview_rt.rs`, `winstate.rs`.
+`wakeup.rs` (a store's client that starts, 20 s at most), `webcrash.rs` (the web engine stopped: 1 s, 30 s while hidden, until the page is back), `webview_rt.rs`, `winstate.rs`.
 
 The page has no repeating timer while the window is hidden and nothing is going on. `everySeen()` of `parts/quiet.js` stops with the window and runs once when it is back: `parts/topbar.js` (clock
 15 s), `parts/hints.js` (2 s), `addons.js` (watchdog and tasks of add-ons, 60 s, only with such an add-on), `parts/couch.js` (system menu open), `parts/timeleft.js` (a child's profile only: the time
 left, 60 s). Others live only as long as what they
 belong to: `input.js` (a pad is there and the window is seen), `parts/goodnight.js` (the countdown), `parts/idle.js` (ambient picture on battery), `parts/opening.js`, `parts/phonerows.js`,
-`parts/pinpad.js`, `parts/streamplay.js`, `phone.js` (a phone is in use), `views/friends.js`, `views/padtest.js` (their screen is open).
+`parts/pinpad.js`, `parts/streamplay.js`, `phone.js` (a phone is in use), `views/friends.js`, `views/padtest.js`, `parts/addondevpages.js`
+(their screen is open), `searchindex.js` (titles taken apart, over in a second), `views/background.js` (the next picture of a game after 15 s; ends with the window and starts anew with it).
+`addonupdates.js` looks once an hour what is due (each add-on once a day), hidden too. The guard also finds a function that asks for itself again with `setTimeout`: three of those ran in the tray until December 2026, the background's picture every
+15 s, the warm-up of an app started hidden every 5 s and the ambient pictures every few minutes; they now wait for the window.
 
 ## Rust side: scan, store, art passes
 
@@ -344,7 +372,8 @@ Rules that keep it so:
 
 * No disk access while the store lock is held in a pass; look at the files first, then lock and apply.
 * A pass saves and reports only when something changed. Background work calls `emit_library_if_changed`, user actions `emit_library_changed`.
-* The page subscribes to events after its first `get_library`; events sent before that are repeated after 5 s and 20 s (`repeat_early_events`).
+* The page subscribes to events after its first `get_library` and then says so (`library_heard`); if a library was sent in between and differs from the one the
+  page has, it is sent once more. Nothing is repeated on a timer.
 * `cover-checks.json` is a cache of the Steam stand-in verdicts; deleting it costs one full check.
 
 ## On battery (December 2026)
@@ -384,6 +413,7 @@ Headless Edge, mock backend with pictures, 1280x800, software drawing, no pad, 4
 
 * Not measured in the real WebView2 yet: everything in "Very large libraries, idle pad, forced layouts" and "Start with some thirty screens". Run `idle-visible`, `home-keys`, `library-scroll` and the `big-*` scenarios on
   an interactive desktop. A pad's share of the 5.8 % that is timer wake-ups and Chromium's own pad thread is not changed by a lighter poll.
+* Finding settings and actions in the search (`js/searchfind.js`), 5000 games, 170 key presses in node: median 0.14 ms, 95 % below 8 ms, longest 15 ms (before: 0.27, 16 and 100 ms). Its word book (about 20 ms) is made when the search opens.
 * Four times slower CPU and 5000 games: a search key press still takes about 100 ms, above the 50 ms budget.
 * Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.
 * The 75-92 ms GPU task at the first video frame of a session is not removable from the page (see "Trailer"); `game-page` shows a similar single 60-70 ms frame in some full-core runs (first page open after the library scroll), not on 2 cores.

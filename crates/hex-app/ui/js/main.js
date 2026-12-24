@@ -3,7 +3,7 @@ import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { mountParallax } from './parts/parallax.js';
 import { staggerIn } from './parts/stagger.js';
 import { landOnTile } from './parts/fly.js';
-import { loadGenres, loadGoodFor } from './libfilter.js';
+import { loadGenres, loadGoodFor } from './libdata.js';
 import { bindOffline, onNetworkBack } from './offline.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, loadRunning, refresh, loadComponents, loadThirdParty, patchSettings, syncMissed } from './actions.js';
@@ -23,7 +23,6 @@ import { mountPrompts } from './parts/prompt.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { bindStream } from './stream.js';
 import { bindFriendsEvents } from './friends.js';
-import { bindMcpEvents } from './mcp.js';
 import { lazyView, afterPicture, mountSoon } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountIme } from './ime.js';
@@ -158,7 +157,6 @@ async function boot() {
   bindBackendEvents();
   bindShopEvents();
   bindFriendsEvents();
-  bindMcpEvents();
   bindSteamEvents();
   bindDownloads();
   mountPrompts();
@@ -188,7 +186,7 @@ async function boot() {
   } else if (settings.view === 'library' && !returned) set({ screen: 'library' });
   offerAtStart(); renderTop();
   if (typed != null) search.open(typed);
-  if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
+  if (isTauri && isOnboarded(settings)) refresh({ silent: true });
   } finally {
   bg.start();   // library, route and focus are in place: the first frame already has the hero
   }
@@ -197,6 +195,7 @@ async function boot() {
     const more = (load, run) => load().then(run).catch((e) => console.error(e));
     await mountSoon();
     more(() => import('./preload.js'), (m) => m.startPreload(library.prepare));
+    more(() => import('./mcp.js'), (m) => m.bindMcpEvents());
     more(() => import('./trophies.js'), (m) => m.bindTrophyEvents());
     loadRunning();
     loadThirdParty();   // launcher groups: the play picker and Settings need them

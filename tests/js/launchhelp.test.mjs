@@ -1,4 +1,4 @@
-// A start that failed: four ways on at most, and how long a message stays. Run: npm test (node only, no browser).
+// A start that failed or takes too long: the ways on, and how long a message stays. Run: npm test (node only, no browser).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { app } from './helpers/dom.mjs';
@@ -10,8 +10,9 @@ location.hash = '#home&nonotes';
 const { api } = await import(ui + 'ipc.js');
 const { state } = await import(ui + 'state.js');
 const { setLang } = await import(ui + 'i18n.js');
-const { launchHelp } = await import(ui + 'actions.js');
-const { closeMenu } = await import(ui + 'parts/menu.js');
+const { launchHelp, launchPhase, play, quitGame, stopWaiting, bindBackendEvents } = await import(ui + 'actions.js');
+const { playLabel } = await import(ui + 'parts/gameblock.js');
+const { menuCommand, isMenuOpen, closeMenu } = await import(ui + 'parts/menu.js');
 const { readMs } = await import(ui + 'parts/toast.js');
 Object.getPrototypeOf(app).animate = () => ({});
 Object.assign(state, { settings: await api.getSettings(), games: (await api.getLibrary()).games });
@@ -27,7 +28,71 @@ test('again, the launcher, a report, close', () => {
   assert.deepEqual(items(), ['Повторить', 'Открыть Steam', 'Сообщить об ошибке', 'Закрыть']);
   closeMenu();
   launchHelp(g.id);
-  assert.deepEqual(items(), ['Открыть Steam', 'Сообщить об ошибке', 'Перестать ждать', 'Закрыть']);
+  assert.deepEqual(items(), ['Повторить', 'Проверить файлы', 'Открыть Steam', 'Сообщить об ошибке', 'Перестать ждать']);
+  closeMenu();
+  const own = state.games.find((x) => x.source === 'custom' || x.source === 'riot');   // Hex has no way to check these files
+  launchHelp(own.id);
+  assert.ok(!items().includes('Проверить файлы'));
+  closeMenu();
+});
+
+test('waiting is stopped only while the game is starting', () => {
+  state.running = { a: 'launching', b: 'running' };
+  stopWaiting('a');
+  stopWaiting('b');
+  assert.deepEqual(state.running, { b: 'running' });
+  state.running = {};
+});
+
+const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Until the condition holds: five seconds at most. */
+async function until(ok) { for (let i = 0; i < 500 && !ok(); i++) await rest(10); assert.ok(ok()); }
+
+test('a start that takes long can be given up, and the menu goes when the game comes', async () => {
+  const g = state.games.find((x) => x.source === 'riot' && x.installed), was = api.thirdPartyPlay, now = Date.now;
+  api.thirdPartyPlay = async () => {};   // "here": a start without the launch screen
+  try {
+    await play(g.id, 'here');
+    assert.equal(launchPhase(g.id), 'start');
+    await play(g.id);
+    assert.equal(isMenuOpen(), false, 'nothing to say yet');
+    Date.now = () => now() + 9000;
+    assert.equal(launchPhase(g.id), 'wait');
+    await play(g.id);
+    assert.deepEqual(items(), ['Открыть Riot Client', 'Повторить', 'Перестать ждать']);
+    assert.equal(layer.querySelector('.menu-title').textContent, playLabel(g));
+    menuCommand('down'); menuCommand('down'); menuCommand('accept');
+    assert.equal(state.running[g.id], undefined);
+    Date.now = now;
+    await play(g.id, 'here');
+    Date.now = () => now() + 9000;
+    await play(g.id);
+    assert.ok(isMenuOpen());
+    bindBackendEvents();
+    await rest(50);
+    await api.play(g.id);   // the mock: the game is there after a moment
+    await until(() => state.running[g.id] === 'running');
+    assert.equal(isMenuOpen(), false);
+  } finally { Date.now = now; api.thirdPartyPlay = was; closeMenu(); }
+});
+
+test('a game that is being closed says so, and a press does not go back into it', async () => {
+  const g = state.games.find((x) => x.source === 'steam' && x.installed), was = { quitGame: api.quitGame, gameProcessCount: api.gameProcessCount, gameReturn: api.gameReturn };
+  let returned = 0, left = 1;
+  Object.assign(api, { quitGame: async () => 1, gameProcessCount: async () => left, gameReturn: async () => { returned++; return true; } });
+  Object.assign(state, { running: { [g.id]: 'running' }, gameWindows: { [g.id]: true } });
+  assert.equal(playLabel(g), 'Вернуться в игру');
+  const end = quitGame(g.id);
+  assert.equal(playLabel(g), 'Закрываю...');
+  await play(g.id);
+  assert.equal(returned, 0);
+  left = 0;
+  await end;
+  assert.equal(playLabel(g), 'Вернуться в игру');
+  await play(g.id);
+  await until(() => returned === 1);
+  Object.assign(api, was);
+  Object.assign(state, { running: {}, gameWindows: {} });
 });
 
 test('a message stays as long as it takes to read', () => {

@@ -33,6 +33,16 @@ pub fn needs_enhance(w: u32, h: u32) -> bool {
     w < GOOD_W && h < ENHANCE_H
 }
 
+/// Up to here the page shows an original and passes by its enlarged copies, which look smeared (`pickHero` in `ui/js/parts/art.js`).
+const MAX_ENLARGED: f64 = 2.5;
+
+/// Whether an original fills every one of these screens (in pixels) well enough, so that nobody would see an enlarged copy.
+/// Without a known screen: no.
+pub fn fills(list: &[HeroArt], screens: &[(u32, u32)]) -> bool {
+    let up = |h: &HeroArt, (w, t): (u32, u32)| (f64::from(w) / f64::from(h.width.max(1))).max(f64::from(t) / f64::from(h.height.max(1)));
+    !screens.is_empty() && screens.iter().all(|s| list.iter().any(|h| is_original_key_art(&h.kind) && up(h, *s) <= MAX_ENLARGED))
+}
+
 /// Key art that is an original, not a screenshot or something we derived.
 pub fn is_original_key_art(kind: &str) -> bool {
     matches!(kind, KIND_HERO | KIND_BG | KIND_PLAYNITE | KIND_STORE)
@@ -158,6 +168,17 @@ mod tests {
         assert_eq!(art.hero.as_deref(), Some(d.join("art-hero-ai.jpg").as_path()));
         assert_eq!(art.heroes.len(), l.len());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn enlarged_copies_are_for_screens_an_original_does_not_fill() {
+        let art = |w, h, kind: &str| HeroArt { path: PathBuf::from(kind), width: w, height: h, kind: kind.into() };
+        let steam = [art(1920, 620, KIND_HERO), art(1920, 1080, KIND_SHOT)];
+        assert!(fills(&steam, &[(1920, 1080)]) && fills(&steam, &[(2560, 1440), (3440, 1440)]));
+        assert!(!fills(&steam, &[(3840, 2160)]) && !fills(&steam, &[(1920, 1080), (3840, 2160)]), "the largest one counts");
+        assert!(!fills(&steam, &[(1440, 2560)]), "a screen on its side");
+        assert!(!fills(&[art(1920, 1080, KIND_SHOT), art(3840, 1240, KIND_LANCZOS)], &[(1280, 800)]), "neither a screenshot nor a copy is an original");
+        assert!(!fills(&steam, &[]));
     }
 
     #[test]

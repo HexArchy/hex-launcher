@@ -8,6 +8,7 @@ use hex_core::{Game, LaunchCmd, Source};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
 
 const MOST: Duration = Duration::from_secs(20);
 /// A client that is up but does not say that it is signed in.
@@ -15,6 +16,8 @@ const LONG_UP: Duration = Duration::from_secs(8);
 /// It takes links a moment after its process is there.
 const SETTLE: Duration = Duration::from_millis(1500);
 const LOOK: Duration = Duration::from_millis(200);
+/// So long Steam may take to see that a game has ended. The page gives up a little later.
+const STEAM_NOTICES: Duration = Duration::from_secs(6);
 /// What `play` answers when the user left the launch screen meanwhile.
 pub const CANCELLED: &str = "cancelled";
 
@@ -41,6 +44,40 @@ pub fn cancel() {
             n.cancelled = true;
         }
     });
+}
+
+/// Play was pressed while Hex still waits whether the last run of this game is really over. True: it is, and that run has been ended now.
+/// False: nothing was ended (the way it always was).
+#[tauri::command(async)]
+pub fn game_end_now(app: AppHandle, id: String) -> bool {
+    let launch = app.state::<AppState>().launch.clone();
+    let steam = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|_| !launch.is_away(&id));
+    if let Some(appid) = steam.filter(|_| launch.is_active(&id)) {
+        // Steam takes a moment to notice it too, and refuses a start as long as it says that the game runs
+        let gone = || launch.game_pids(&id).is_empty();
+        if !steam_let_go(STEAM_NOTICES, || crate::steamswitch::steam_running_app(&app) == appid, gone) {
+            return false;
+        }
+    }
+    let kept = crate::sysmod::keep_display_for_next(&id);
+    let ended = launch.end_now(&id);
+    if kept && !ended {
+        crate::sysmod::keep_display_no_more(&id);
+    }
+    crate::diag::note(&format!("play {id} again: the last run {}", if ended { "is over" } else { "goes on" }));
+    ended
+}
+
+/// Waits until Steam does not say any more that the game runs. False: it still does, or the game is there again.
+fn steam_let_go(most: Duration, says: impl Fn() -> bool, gone: impl Fn() -> bool) -> bool {
+    let t0 = Instant::now();
+    while says() {
+        if t0.elapsed() >= most || !gone() {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    true
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -182,6 +219,20 @@ fn after(left: bool, may: impl FnOnce() -> Result<(), String>, saves: impl FnOnc
 mod tests {
     use super::*;
     use hex_platform::steam::{FakeState, FakeSteam};
+
+    #[test]
+    fn a_new_start_waits_until_steam_let_the_game_go() {
+        use std::cell::Cell;
+        let looks = Cell::new(0);
+        let says = |until: i32| {
+            looks.set(looks.get() + 1);
+            looks.get() < until
+        };
+        assert!(steam_let_go(Duration::from_secs(5), || says(3), || true) && looks.get() == 3);
+        assert!(!steam_let_go(Duration::from_millis(150), || true, || true), "it never does");
+        assert!(!steam_let_go(Duration::from_secs(5), || true, || false), "the game started itself again");
+        assert!(steam_let_go(Duration::ZERO, || false, || true));
+    }
 
     #[test]
     fn it_waits_for_the_client_and_never_longer_than_twenty_seconds() {

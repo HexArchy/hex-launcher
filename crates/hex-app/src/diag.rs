@@ -86,7 +86,7 @@ pub fn init() {
             crate::setup::fatal_error(&format!("Запуск завис / start hangs: {last}\n\n{}", report_hint()), &hex_store::Paths::default_root());
         } else {
             std::thread::sleep(Duration::from_secs(20));
-            if !UI_READY.load(Ordering::SeqCst) {
+            if !ui_ready() {
                 append("WATCHDOG: the window is open but the interface did not report ready 20 s later");
             }
         }
@@ -243,6 +243,11 @@ pub fn log_detection() {
 pub fn window_shown() {
     SHOWN.store(true, Ordering::SeqCst);
     step("window shown");
+}
+
+/// The page has drawn its first screen.
+pub fn ui_ready() -> bool {
+    UI_READY.load(Ordering::SeqCst)
 }
 
 /// Most the UI may write to the log in one run (a compromised page cannot fill the disk).
