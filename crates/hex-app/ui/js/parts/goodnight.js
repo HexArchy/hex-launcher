@@ -28,7 +28,7 @@ function askNight() {
     { label: t('night.no'), run: () => {} },
     { label: t('couch.sleep'), run: () => { yes = true; api.couchLater(null).then(() => api.couchPower('sleep', true)).catch((e) => { console.error(e); toast(t('couch.powerFail')); }); } },
   ], { title: t('night.game'), full: true, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 },
-    onclose: () => setTimeout(() => { if (asking && !yes) { asking = false; off('sleep'); } }) });
+    onclose: () => setTimeout(() => { const open = asking; asking = false; if (open && !yes) off('sleep'); }) });
   asking = true;
 }
 
