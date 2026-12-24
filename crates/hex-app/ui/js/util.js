@@ -70,6 +70,8 @@ export function debounce(fn, ms) {
   return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); };
 }
 
+/** "40%", in German and French "40 %". */
+export const percent = (n) => t('cat.score', { p: n });
 export const pad2 = (n) => String(n).padStart(2, '0');
 export const clockText = (d = new Date()) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 

@@ -5,7 +5,7 @@ import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { t, locale } from '../i18n.js';
 import { state, gameById } from '../state.js';
-import { clockText } from '../util.js';
+import { clockText, percent } from '../util.js';
 import { closeMenu } from './menu.js';
 import { isStageOpen } from './stage.js';
 import { toast } from './toast.js';
@@ -58,10 +58,10 @@ function paintVolume() {
   const row = box && box.querySelector('.cm-vol'), a = status && status.audio;
   if (!row || !a) return;
   row.querySelector('.cm-fill').style.transform = `scaleX(${a.muted ? 0 : a.volume / 100})`;
-  row.querySelector('.cm-v').textContent = a.muted ? t('couch.muted') : a.volume + '%';
+  row.querySelector('.cm-v').textContent = a.muted ? t('couch.muted') : percent(a.volume);
   row.querySelector('.ico').innerHTML = ico(a.muted || !a.volume ? 'mute' : 'volume').innerHTML;
   row.setAttribute('aria-valuenow', a.volume);
-  row.setAttribute('aria-valuetext', a.muted ? t('couch.muted') : a.volume + '%');
+  row.setAttribute('aria-valuetext', a.muted ? t('couch.muted') : percent(a.volume));
 }
 async function pickOutput(id) {
   show('main', 'output');
@@ -115,8 +115,8 @@ function facts() {
     const n = s.network;
     add(n.kind === 'offline' ? 'netoff' : n.kind === 'wifi' ? 'wifi' : 'wired', n.kind === 'offline' ? t('couch.net.offline') : !n.internet ? t('couch.net.local') : t('couch.net.' + n.kind));
   }
-  if (s.battery) add('battery', s.battery.percent + '%' + (s.battery.charging ? ' · ' + t('couch.charging') : ''));
-  for (const p of s.pads || []) add('pad', p.name + '  ' + (p.percent != null ? p.percent + '%' : t('couch.level.' + p.level)) + (p.charging ? ' · ' + t('couch.charging') : ''));
+  if (s.battery) add('battery', percent(s.battery.percent) + (s.battery.charging ? ' · ' + t('couch.charging') : ''));
+  for (const p of s.pads || []) add('pad', p.name + '  ' + (p.percent != null ? percent(p.percent) : t('couch.level.' + p.level)) + (p.charging ? ' · ' + t('couch.charging') : ''));
   return out;
 }
 
