@@ -145,6 +145,19 @@ fn a_child_gets_into_no_grown_up_profile() {
 }
 
 #[test]
+fn looking_something_up_does_not_keep_a_parents_page_open() {
+    let h = home("lookup");
+    let f = h.open();
+    f.unlock("1234", h.clock).unwrap();
+    assert!(f.is_parent(h.clock).is_err());
+    f.parent("1234", h.clock).unwrap();
+    assert_eq!((f.is_parent(h.at(599)), f.is_parent(h.at(600)).is_err()), (Ok(()), true));
+    let k = h.open_as(&h.kid);
+    lock(&k.inner).parent_until = Some(h.at(600));
+    assert!(k.is_parent(h.clock).is_err(), "a child is nobody's parent");
+}
+
+#[test]
 fn rules_belong_to_a_parent() {
     let h = home("rules");
     let guest = h.guest();

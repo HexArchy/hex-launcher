@@ -749,6 +749,16 @@ fn parse_platforms(body: &Value, appid: u32) -> Option<Platforms> {
 type PlatMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Platforms>)>;
 static PLAT_MEMO: std::sync::Mutex<Option<PlatMemo>> = std::sync::Mutex::new(None);
 
+/// Steam's kept answer about an app in any language and of any age, for what does not depend on the language.
+pub(crate) fn any_page(dir: &Path, appid: u32, lang: &str) -> Option<Value> {
+    std::iter::once(lang).chain(hex_core::Lang::ALL.map(|l| l.steam())).find_map(|l| read_cache(&dir.join(format!("{appid}-{l}.json")), 0, true))
+}
+
+/// The library's pages are being fetched, with all the requests Steam allows.
+pub(crate) fn warming() -> bool {
+    WARMING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Platforms from an already cached `appdetails` answer (any age, any language), never from the network. Memoized like
 /// the genres.
 pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Platforms> {

@@ -2,9 +2,10 @@
 // the newer and the older post. The posts come as plain blocks from the backend (hex-shop/src/markup.rs) and go in via textContent.
 import { h, ico, enter, reducedMotion } from '../dom.js';
 import { state, set, subscribe, gameById } from '../state.js';
-import { t, locale } from '../i18n.js';
+import { t, locale, plural } from '../i18n.js';
 import { imgUrl, api } from '../ipc.js';
 import { openExternal } from '../shop.js';
+import { sinceLast } from '../parts/leftoff.js';
 
 let ctx = { id: null, posts: [], at: 0 };
 /** Open the posts of game `id`, starting with number `at` (0 = the newest). */
@@ -18,6 +19,9 @@ export function openPatchNotes(id, posts, at = 0) {
 export const openFor = (id, at) => api.getGameNews(id).then((posts) => openPatchNotes(id, posts, at));
 
 const when = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');
+
+const MANY = 10;   // the backend sends no more (hex-shop/src/news.rs), so there may be others behind them
+const sinceText = (n) => (n >= MANY ? t('news.sinceMany', { n: n - 1, u: plural('news.sinceU', n - 1) }) : t('news.since', { n, u: plural('news.sinceU', n) }));
 
 /** The blocks of a post as elements; list lines in a row share one list. */
 export function blockNodes(blocks) {
@@ -59,9 +63,10 @@ export function mountPatchNotes(root) {
 
   function draw() {
     const p = ctx.posts[ctx.at], g = gameById(ctx.id);
-    title.textContent = g ? g.title : '';
+    const { n, here } = sinceLast(ctx.posts, g && g.lastPlayed);
+    title.replaceChildren(h('span', null, g ? g.title : ''), ...(n ? [h('span', { class: 'pn-new' }, sinceText(n))] : []));
     const other = g && g.source !== 'steam';
-    post.replaceChildren(h('time', { class: 'pn-date' }, when(p.at)), h('h1', null, p.title), ...blockNodes(p.blocks),
+    post.replaceChildren(...(ctx.at === here ? [h('p', { class: 'pn-here' }, t('news.here', { date: when(g.lastPlayed) }))] : []), h('time', { class: 'pn-date' }, when(p.at)), h('h1', null, p.title), ...blockNodes(p.blocks),
       h('footer', { class: 'pn-end' }, p.cut ? h('p', null, t('news.cut')) : null, other ? h('p', null, t('news.steamCopy')) : null, web));
     nav.hidden = ctx.posts.length < 2;
     newer.disabled = ctx.at === 0;
