@@ -7,7 +7,7 @@ import { openMenu } from './menu.js';
 import { askText } from './ask.js';
 import { askPin, askNewPin } from './pinpad.js';
 import { toast } from './toast.js';
-import { asParent, askParent, becomeParent, loadFamily, moreTime, profileName, switchProfile } from '../family.js';
+import { asParent, askParent, becomeParent, forgotLink, loadFamily, moreTime, profileName, switchProfile } from '../family.js';
 import { openKidGames } from '../open.js';
 
 const DAY = [null, 30, 60, 90, 120, 180, 240], EVENING = [null, 18, 19, 20, 21, 22, 23].map((x) => x && x * 60);
@@ -46,12 +46,12 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
   const setPin = async (p) => {
     const f = fam(), mine = p.id === f.profile, has = f.pins.includes(p.id);
     let old = null;
-    if (mine && has) { old = await askPin({ title: t('pin.old'), run: async (pin) => { await api.familyPinSet(p.id, pin, pin); return pin; } }); if (!old) return; }   // the same PIN again: only a right one is taken
+    if (mine && has) { old = await askPin({ title: t('pin.old'), links: forgotLink(), run: async (pin) => { await api.familyPinSet(p.id, pin, pin); return pin; } }); if (!old) return; }   // the same PIN again: only a right one is taken
     const next = await askNewPin();
     if (next) act(() => (mine ? api.familyPinSet(p.id, old, next) : asParent(() => api.familyPinSet(p.id, null, next))), t('fam.saved'));
   };
   const dropPin = (p) => (p.id === fam().profile
-    ? askPin({ title: t('pin.old'), run: (pin) => api.familyPinSet(p.id, pin, null) }).then((f) => { if (f) { set({ family: f }); toast(t('fam.removed')); rerender(); } })
+    ? askPin({ title: t('pin.old'), links: forgotLink(), run: (pin) => api.familyPinSet(p.id, pin, null) }).then((f) => { if (f) { set({ family: f }); toast(t('fam.removed')); rerender(); } })
     : act(() => asParent(() => api.familyPinSet(p.id, null, null)), t('fam.removed')));
   const pinRow = (p, label, desc) => {
     const has = fam().pins.includes(p.id);
@@ -62,7 +62,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
   const flip = (patch) => {
     const f = fam(), next = { enter: f.enter, hidden: f.hidden, ...patch };
     const call = (pin) => api.familyPinAsks(next.enter, next.hidden, pin);
-    if ((f.enter && !next.enter) || (f.hidden && !next.hidden)) askPin({ title: t('pin.old'), run: call }).then((x) => { if (x) { set({ family: x }); rerender(); } });
+    if ((f.enter && !next.enter) || (f.hidden && !next.hidden)) askPin({ title: t('pin.old'), links: forgotLink(), run: call }).then((x) => { if (x) { set({ family: x }); rerender(); } });
     else act(() => call(null));
   };
 
