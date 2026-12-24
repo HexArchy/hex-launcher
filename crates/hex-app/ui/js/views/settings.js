@@ -144,7 +144,7 @@ export function mountSettings(root) {
       await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
     stream: () => away.load(),
-    window: async () => { if (isChild()) return; steamRow.load(); try { data.hasShots = (await loadMedia()).items.some((x) => !x.clip); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
+    window: async () => { if (!isChild()) steamRow.load(); try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     data: async () => {
       sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
@@ -410,7 +410,8 @@ export function mountSettings(root) {
       { key: 'read', kind: 'toggle', label: t('set.w.read'), desc: t('set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
       { key: 'idle', kind: 'action', chev: true, label: t('set.w.idle'), desc: t('set.w.idleHint'), value: idleText(state.settings.idleScreen || 0),
         run: () => openMenu(rl.el('idle'), [...[0, 3, 5, 10].map((n) => ({ label: idleText(n), check: (state.settings.idleScreen || 0) === n, run: () => patchSettings({ idleScreen: n }) })),
-          ...(state.settings.idleScreen && data.hasShots ? [{ label: t('set.w.idleShots'), sep: true, check: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots }) }] : [])], { title: t('set.w.idle') }) },
+          ...(state.settings.idleScreen && data.hasShots ? [{ label: t('set.w.idleShots'), sep: true, check: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots, idleFavs: false }) }] : []),
+          ...(state.settings.idleScreen && (data.hasFavs || state.settings.idleFavs) ? [{ label: t('set.w.idleFavs'), sep: !data.hasShots, check: !!state.settings.idleFavs, run: () => patchSettings({ idleFavs: !state.settings.idleFavs, idleShots: false }) }] : [])], { title: t('set.w.idle') }) },
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
     ],
 

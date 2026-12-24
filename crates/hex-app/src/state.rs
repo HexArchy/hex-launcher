@@ -108,14 +108,19 @@ impl LaunchSink for Sink {
         if event.state != hex_core::GameRunState::Launching {
             crate::diag::note(&format!("game {}: {:?}", event.id, event.state).to_lowercase());
         }
+        if event.state == hex_core::GameRunState::Running {
+            crate::sysmod::game_runs(&event.id);
+        }
         // a game that is played on another PC never changed anything here
         if event.state == hex_core::GameRunState::Stopped {
             crate::sysmod::after_game(&event.id);
         }
         crate::haptics::on_game_state(&event.id, event.state);
         crate::phone::on_game_state(&event.id, event.state);
-        if event.state == hex_core::GameRunState::Stopped {
-            crate::family::game_over(&self.app);
+        match event.state {
+            hex_core::GameRunState::Launching => crate::family::game_begun(),
+            hex_core::GameRunState::Running => {}
+            hex_core::GameRunState::Stopped => crate::family::game_over(&self.app),
         }
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }

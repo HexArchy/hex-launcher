@@ -316,6 +316,8 @@ export const api = {
   mediaSeen: (id) => call('media_seen', { id: id || null }),
   mediaFavourite: (path, on) => call('media_favourite', { path, on: !!on }),
   mediaDelete: (path) => call('media_delete', { path }),
+  mediaTrimInfo: (path) => call('media_trim_info', { path }),   // null: this clip cannot be cut
+  mediaTrim: (path, from, to) => call('media_trim', { path, from, to }),
   mediaSend: (path, device) => call('media_send', { path, device }),
   phoneHere: () => call('phone_here'),
   mediaReveal: (path) => call('media_reveal', { path }),
@@ -612,7 +614,7 @@ export async function onSavesChanged(fn) {
   return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));
 }
 
-/** Hex on the phone. `phone-changed` { active, paired }, `phone-step` { step, screen, overlay, layer }, `phone-text` { field, text, done }, `phone-play` a game id. */
+/** Hex on the phone. `phone-changed` { active, paired }, `phone-step` { step, screen, overlay, layer }, `phone-text` { field, text, done }, `phone-play` and `phone-note` a game id. */
 export async function onPhone(name, fn) {
   return (await getBackend()).listen('phone-' + name, (e) => fn(e.payload));
 }

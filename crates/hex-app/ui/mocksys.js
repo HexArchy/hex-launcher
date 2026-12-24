@@ -80,7 +80,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
       return profiles.map((x) => ({ ...x }));
     },
     profile_switch: async ({ id, pin }) => { family.allow(id, pin); profiles = profiles.map((p) => ({ ...p, active: p.id === id })); location.reload(); },
-    ...makeScreenCommands(),
+    ...makeScreenCommands(() => library().games),
     quit_app: async () => {},
     // design-time: #linux / #macos show what an OS without the Windows-only parts looks like
     platform_capabilities: async () => {

@@ -13,7 +13,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | Picture links, own names and pictures of games | travels | yes | pictures as files in `Hex Launcher/Pictures` |
 | Which copies are one game, split or joined, and which copy starts | travels | yes | |
 | Home: `homeRows`, `homePins` | travels | yes | a pinned game this PC does not know is not shown, and stays pinned |
-| Look: `theme`, `accent`, `reduceMotion`, `idleScreen`, `idleShots`, `sort` | travels | yes | |
+| Look: `theme`, `accent`, `reduceMotion`, `idleScreen`, `idleShots`, `idleFavs`, `sort` | travels | yes | |
 | Controller: `vibration`, `padConfirm`, `padDeadZone`, `padMouse`, `padMouseHint`, `lightBar` | travels | yes | |
 | `rescanOnStart`, `downloadArt`, `artByTitle` | travels | yes | a PC that joins with pictures from the net switched off keeps that, and the others follow |
 | Wishlist, target prices, "not interested", store settings | travels | yes | the region only once it was changed by hand; price history stays |
@@ -49,4 +49,4 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 
 ## How long it takes
 
-Hex looks every 10 seconds, but runs at most every 30: a change is written after 10 seconds typically and 40 at most, and noticed on the other PC as fast once the cloud program has brought the file. On top comes the time of that program, mostly seconds. Nothing runs while a game does; the session goes out when it ends. Closing Hex sends what is left, for at most two seconds.
+Hex looks every 10 seconds, but runs at most every 30: a change is written after 10 seconds typically and 40 at most, and noticed on the other PC as fast once the cloud program has brought the file. On top comes the time of that program, mostly seconds. Nothing runs while a game does; the session goes out when it ends. While the window is hidden or minimised Hex leaves the folder alone, so no disk or network drive is kept awake: only what changed here goes out, and what the other PCs wrote is fetched as soon as the window is looked at again (or once an hour). Closing Hex sends what is left, for at most two seconds.

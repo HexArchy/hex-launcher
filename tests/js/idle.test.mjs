@@ -20,6 +20,14 @@ test('hidden games and their screenshots never appear, also with "show hidden" o
   state.settings.showHidden = false;
 });
 
+test('favourites only: nothing but them, never of a hidden or an unknown game, and the usual art when none is left', () => {
+  const secret = game('secret', { hidden: true }), a = game('a'), b = game('b');
+  const shot = (n, g) => ({ path: `https://x/${n}.png`, game: g });
+  const list = pictures([secret, a, b], b, [shot(1, secret), shot(2, undefined), shot(3, a), shot(4, a)], true);
+  assert.deepEqual(list.map((x) => [x.id, x.shot]), [['a', true], ['a', true]]);
+  assert.deepEqual(pictures([secret, a, b], b, [shot(1, secret)], true).map((x) => [x.id, x.shot]).sort(), [['a', false], ['b', false]]);
+});
+
 test('the art behind the current screen comes first, every game once', () => {
   const games = 'abcdefgh'.split('').map((id) => game(id));
   const list = pictures(games, games[4]);
