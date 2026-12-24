@@ -13,6 +13,11 @@ mod tests;
 mod workshop;
 
 pub use files::clean;
+
+/// The protection against cheating whose files lie in this folder of a game. `stop` ends the look early.
+pub fn anticheat_in(dir: &Path, stop: &dyn Fn() -> bool) -> Option<&'static str> {
+    files::survey(dir, stop).anticheat
+}
 use files::stamp;
 use hex_platform::modtools::ModTools;
 use hex_platform::Os;

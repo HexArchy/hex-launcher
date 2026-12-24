@@ -25,6 +25,7 @@ mod emutrophies;
 mod extras;
 mod family;
 mod folderscan;
+mod frames;
 mod friends;
 mod fullscreen;
 mod gamehelp;
@@ -349,6 +350,10 @@ fn main() {
         // The stdio end of the MCP pipe: no window, no single-instance hand-over, nothing written.
         std::process::exit(mcp::run_companion());
     }
+    if args.get(1).map(String::as_str) == Some(hex_play::FLAG) {
+        // The helper beside a running game: no window, one summary at its end.
+        std::process::exit(hex_play::run());
+    }
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
         std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or(""), args.get(3).map(String::as_str).unwrap_or("")));
@@ -451,6 +456,7 @@ fn main() {
             app.state::<AppState>().shop.set_ui_lang(texts::lang(app.handle()));
             background::start(app.handle());
             online::start(app.handle());
+            frames::tidy(app.handle());
             let mut start_hidden = false;
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
@@ -767,6 +773,9 @@ fn main() {
             stats::game_sessions,
             stats::session_fix,
             outside::games_running,
+            frames::frames_view,
+            frames::frames_set,
+            frames::frames_last,
             yearreview::year_review,
             yearreview::year_trophies,
             yearreview::year_picture_save,

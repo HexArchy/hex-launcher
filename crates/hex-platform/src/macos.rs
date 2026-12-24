@@ -56,6 +56,8 @@ pub fn parts() -> Parts {
         pointer: Arc::new(crate::pointer_macos::MacPointer),
         lan: Arc::new(crate::lan::UnixLan),
         awake: Arc::new(crate::awake_macos::MacAwake),
+        // Metal shows such numbers in the game's own picture only and tells them to nobody
+        frames: Arc::new(Unsupported(Reason::NotOnThisOs)),
         shortcuts: Arc::new(crate::shortcut::AppBundles),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         moonlight: Arc::new(MacMoonlight { home: home.clone() }),

@@ -22,7 +22,8 @@ const T = { swap: 420, recede: 620, push: 1300, logoAt: 140, logo: 1050, sweepAt
   unveil: 420, back: 880, hintAfter: 6000 };
 const DRIFT = 26000;                                  // the slow camera push after the first move
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
-const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+/** The next frame. A hidden page (minimised, in the tray) gets none and goes on without it: an unfinished return would keep the next game from its launch screen. */
+export const frame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 250); });
 const anim = (el, frames, opts) => el.animate(frames, { fill: 'both', ...opts });
 
 let st = null;
