@@ -1,7 +1,7 @@
 // Mock of the friends commands (see crates/hex-app/src/friends.rs; the merge mirrors hex-accounts/src/friends.rs).
 // Design-time: #...&nofriends (switched off), #...&nofacc (nothing connected), #...&fempty (no friends),
 // #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmock (use this mock inside the real app),
-// #...&social (invitations are on), &joincard (a friend can be joined), &privgames (Steam hides the friend's games), &joingone (the session is over), &nowait (answers at once).
+// #...&social (invitations are on), &joincard (a friend can be joined), &privgames (Steam hides the friend's games), &joingone (the session is over), &nowait (answers at once), &noclient (the apps of Epic Games and EA are not on this PC).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -107,7 +107,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
         key: key(g[0]), name: g[0].name, avatar: g.find((f) => f.avatar)?.avatar || null,
         state: g.map((f) => f.state).sort((a, b) => rank[b] - rank[a])[0],
         game: shown ? shown.game : null, gamePlatform: shown ? shown.platform : null,
-        accounts: g.map((f) => ({ platform: f.platform, id: f.id, name: f.name, canChat: !!CHAT[f.platform], canProfile: !!PROFILE[f.platform], canClient: social.on && (f.platform === 'epic' || f.platform === 'ea') })),
+        accounts: g.map((f) => ({ platform: f.platform, id: f.id, name: f.name, canChat: !!CHAT[f.platform], canProfile: !!PROFILE[f.platform], canClient: !flag('noclient') && (f.platform === 'epic' || f.platform === 'ea') })),
         join: social.on && g.some((f) => `${f.platform}:${f.id}` === JOINABLE.key) ? JOINABLE.key : null,
       };
     });
