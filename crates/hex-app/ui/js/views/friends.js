@@ -291,7 +291,8 @@ export function mountFriends(root) {
 
   /** Opens from the "…" button, under the line below the title: it must not cut that line in half. */
   function openHere(items, title) {
-    openMenu(more, items, { title, at: { x: more.getBoundingClientRect().right, y: head.getBoundingClientRect().bottom + 6, right: true } });
+    const right = (el) => el.getBoundingClientRect().right, slid = right(panel) - right(root);   // the panel may still be sliding in
+    openMenu(more, items, { title, at: { x: right(more) - slid, y: head.getBoundingClientRect().bottom + 6, right: true } });
   }
   function moreMenu() {
     const p = stack.length === 1 && person();
