@@ -189,9 +189,9 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       for (const a of state.addons) {
         rows.push({ key: 'ad-' + a.id, kind: 'nav', ...faceOf(a), label: loc(a.name), desc: stateText(a), value: a.stopped ? '' : t(a.enabled ? 'addon.state.on' : 'addon.state.off'), run: () => openDetail(a.id), more: () => rowMenu(a) });
       }
-      rows.push({ key: 'install', kind: 'action', icon: 'plus', label: t('addon.install'), desc: t('addon.installHint'), run: install });
-      if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', icon: 'bag', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
-      rows.push({ key: 'upd', kind: 'nav', icon: 'download', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
+      if (!lost) rows.push({ key: 'install', kind: 'action', icon: 'plus', label: t('addon.install'), desc: t('addon.installHint'), run: install });
+      if (!lost && state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', icon: 'bag', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
+      if (!lost) rows.push({ key: 'upd', kind: 'nav', icon: 'download', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
       if (state.addonBroken.length) rows.push({ key: 'h-broken', kind: 'head', label: t('addon.h.broken') });
       for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push({ key: 'h-more', kind: 'head', label: t('addon.h.more') }, ...more, devEntry());

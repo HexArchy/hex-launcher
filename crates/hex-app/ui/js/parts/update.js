@@ -20,7 +20,7 @@ import { toast } from './toast.js';
 let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
 let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
 let quiet = calm(false), asked = false, field = null;   // asked: a press opens the card right now.   // field: what was typed into before the card came
-let full = null, bar = null, line = null, pieces = [], away = false, retry = 0;
+let full = null, bar = null, line = null, pieces = [], away = false, retry = 0, fresh = calm(false);
 /** "Try again" is a yes to the next question, but not to one that comes hours later because this check found no network. */
 const AGAIN = 120000;
 
@@ -113,7 +113,7 @@ function picture() {
     line = h('p', { class: 'upd-line', role: 'status' });
     pieces = Array.from({ length: LIT + 1 }, (_, i) => h('img', { src: `media/update-${i}.webp`, alt: '', draggable: 'false' }));
     full = h('div', { class: 'upd-full', role: 'dialog', 'aria-label': t('upd.now'), hidden: true }, h('div', { class: 'upd-room', 'aria-hidden': 'true' }, pieces), h('h1', null, t('upd.now')), line, h('div', { class: 'upd-bar', 'aria-hidden': 'true' }, bar));
-    full.addEventListener('click', hide);
+    full.addEventListener('click', () => { if (!fresh()) hide(); });   // not the second click of a double click on "Update"
     document.getElementById('app').append(full);
   }
   const { phase, version: v, progress } = upd;
@@ -124,9 +124,11 @@ function picture() {
   bar.parentElement.classList.toggle('off', got == null);
   bar.style.transform = `scaleX(${(got ?? 0) * SHARE})`;
   pieces.forEach((p, i) => { if (i) p.style.opacity = Math.min(1, Math.max(0, (got ?? 0) * LIT - i + 1)); });
+  full.classList.toggle('last', phase === 'install');
   if (phase === 'install') away = false;   // the program is about to close: say why
   if (away || full.classList.contains('shown')) return;
   full.hidden = false;
+  fresh = calm();
   void full.offsetWidth;
   full.classList.add('shown');
   set({ card: 'upd-run' });
