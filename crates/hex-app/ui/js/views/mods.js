@@ -119,7 +119,7 @@ export function mountMods(root) {
     for (const g of info.groups) {
       rows.push({ key: 'g-' + g.id, kind: 'nav', label: groupName(g), desc: [g.detail, amount(g)].filter(Boolean).join(' · '), value: g.bytes ? fmtSize(g.bytes) : '', run: () => openGroup(g.id) });
     }
-    if (w) rows.push({ key: 'seen', kind: 'action', label: t('mods.seen'), run: () => seen(w) });   // last: it takes the warning away for good, so the page does not start on it
+    if (w) rows.push({ key: 'seen', kind: 'action', label: t('mods.hideWarn'), run: () => seen(w) });   // last: it takes the warning away for good, so the page does not start on it
     return rows;
   }
 
