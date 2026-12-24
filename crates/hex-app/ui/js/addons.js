@@ -722,6 +722,27 @@ export async function setPermission(id, perm, on) {
   await loadAddons(id);
 }
 
+/** This add-on answers for `builtin` from now on: its permission and the add-on itself are part of that one yes. All of it, or nothing. */
+export async function replaceWith(builtin, a) {
+  const perm = 'override:' + builtin, had = a.permissions.some((p) => p.name === perm && p.granted);
+  try {
+    if (!had) await api.addonsSetPermission(a.id, perm, true);
+    if (!a.enabled) await api.addonsSetEnabled(a.id, true);
+    await setOverride(builtin, a.id);
+  } catch (e) {
+    if (!a.enabled) await api.addonsSetEnabled(a.id, false).catch(console.error);
+    if (!had) await api.addonsSetPermission(a.id, perm, false).catch(console.error);
+    await loadAddons(a.id).catch(console.error);
+    throw e;
+  }
+}
+
+/** Hex answers for `builtin` again, and the add-on may no longer. */
+export async function giveBack(builtin, id) {
+  await clearOverride(builtin);
+  await setPermission(id, 'override:' + builtin, false);
+}
+
 export async function grantAndEnable(id) {
   await api.addonsGrantAll(id);
   await api.addonsSetEnabled(id, true);

@@ -206,9 +206,10 @@ export function mountFriends(root) {
     if (!toggle) return h('section', { class: 'fr-sec' }, h('h2', { class: 'fr-h' }, text), children());
     const idx = rows.length;
     const hd = h('button', { class: 'fr-h fr-toggle ringable' + (offOpen ? ' open' : ''), type: 'button', 'aria-expanded': String(offOpen),
-      onclick: () => { offOpen = !offOpen; fi = idx; render(); } }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
+      onclick: () => flip() }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
+    const flip = () => { offOpen = !offOpen; fi = idx; render(); paint(true); };
     hd.addEventListener('pointerenter', () => { fi = idx; paint(); });
-    rows.push({ el: hd, key: 'off', run: () => { offOpen = !offOpen; fi = idx; render(); } });
+    rows.push({ el: hd, key: 'off', run: flip });
     return h('section', { class: 'fr-sec' }, hd, offOpen ? children() : null);   // the rows of a folded list are not built: Down must not walk into hidden rows
   }
 
@@ -272,15 +273,17 @@ export function mountFriends(root) {
     list.scrollTop = top;
     const at = was && !(untouched && was === 'more') ? rows.findIndex((r) => r.key === was) : -1;
     fi = at >= 0 ? at : untouched || fi < 0 ? first() : Math.min(fi, rows.length - 1);
-    paint();
+    paint(at >= 0 && document.documentElement.classList.contains('kbd'));   // somebody came online above: the marked row was pushed out of the window
   }
 
-  // `nav`: a key moved the focus, so bring it into view; a hover or a refresh must never scroll the list (it jumped under the mouse)
+  // `nav`: a key moved the focus, so bring it into view; a hover, or a refresh under the mouse, must never scroll the list
   function paint(nav = false) {
     rows.forEach((r, i) => { r.el.classList.toggle('on', i === fi); r.el.classList.toggle('is-focus', i === fi && document.documentElement.classList.contains('kbd')); });
     const el = rows[fi] && rows[fi].el;
     if (nav && el && el !== more) reveal(el);
   }
+  // the list keeps its scroll in pixels when the window changes its size: the marked row went out of it
+  addEventListener('resize', () => requestAnimationFrame(() => { if (state.overlay === 'friends' && document.documentElement.classList.contains('kbd')) paint(true); }));
 
   /** Here, beside the word where the list stays: no way through Settings for one press. */
   async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; data = null; load(true); }

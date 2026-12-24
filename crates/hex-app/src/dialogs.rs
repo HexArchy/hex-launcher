@@ -43,6 +43,11 @@ pub fn pick_file(app: &AppHandle, title: &str, filter: &str, files: Files) -> Op
     with_window(app, |w| answer(platform::get().dialogs().pick_file(w, title, filter, files)))
 }
 
+/// Hex's own list although the system may have a dialog: whoever holds a controller cannot work the system's. `files`: `None` for a folder.
+pub fn pick_with_pad(app: &AppHandle, title: &str, files: Option<Files>) -> Option<PathBuf> {
+    ask_page(app, title, files)
+}
+
 pub fn can_copy() -> bool {
     platform::get().clipboard().support().is_usable()
 }
@@ -54,8 +59,8 @@ pub fn copy_file(app: &AppHandle, path: &Path, picture: &dyn Fn() -> Option<Pict
 // ---- a choice in the page -------------------------------------------------------------------------------------------------------------
 //
 // Where the system has no dialog (Steam Deck's Game Mode, a desktop without portals), the page shows a list of folders that works with a
-// controller alone. The callers above do not notice: they wait for the answer as they wait for a dialog. The page may look at folders
-// only while such a question is open, and never where the system has a dialog.
+// controller alone, and so it does for a choice made with a controller (`pick_with_pad`). The callers above do not notice: they wait for
+// the answer as they wait for a dialog. The page may look at folders only while such a question is open.
 
 const EVENT_PICK: &str = "pick-path";
 
@@ -111,6 +116,7 @@ fn wanted(p: &Path, files: Files) -> bool {
     match files {
         Files::Games => gamefiles::game_kinds().contains(&ext.as_str()) || gamefiles::runnable(p),
         Files::Pictures => matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "ico" | "icns"),
+        Files::Addons => ext == "hexaddon",
     }
 }
 
@@ -185,7 +191,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("hex-pathlist-{}", std::process::id()));
         std::fs::create_dir_all(d.join("Games")).unwrap();
         std::fs::create_dir_all(d.join(".cache")).unwrap();
-        for f in ["b.PNG", "notes.txt", "Hades.url"] {
+        for f in ["b.PNG", "notes.txt", "Hades.url", "clock.HexAddon", "clock.zip"] {
             std::fs::write(d.join(f), "x").unwrap();
         }
         let names = |v: &[Entry]| v.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
@@ -193,6 +199,7 @@ mod tests {
         assert_eq!((names(&l.folders), l.files.len(), l.parent.as_deref()), (vec!["Games".to_string()], 0, d.parent()));
         assert_eq!(names(&list(&d, Some(Files::Pictures)).files), ["b.PNG"]);
         assert_eq!(names(&list(&d, Some(Files::Games)).files), ["Hades.url"]);
+        assert_eq!(names(&list(&d, Some(Files::Addons)).files), ["clock.HexAddon"]);
         assert!(path_list(None).is_err(), "nothing was asked");
         let _ = std::fs::remove_dir_all(&d);
     }

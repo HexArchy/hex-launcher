@@ -115,20 +115,12 @@ impl From<DownloadIssue> for Stop {
     }
 }
 
-/// Marks the folders without room and answers which one to offer first.
+/// Marks the folders without room and answers which one to offer first: the drive with the most room, of equal ones the store's own choice.
 fn choose(targets: &mut [DownloadTarget], need: Option<u64>) -> usize {
     for t in targets.iter_mut() {
         t.fits = need.zip(t.free_bytes).map(|(n, f)| f >= n);
     }
-    let default = targets.iter().position(|t| t.is_default);
-    let roomiest = |only_fitting: bool| {
-        (0..targets.len()).filter(|&i| !only_fitting || targets[i].fits == Some(true)).max_by_key(|&i| (targets[i].free_bytes, std::cmp::Reverse(i)))
-    };
-    match default {
-        Some(i) if targets[i].fits != Some(false) => i,
-        None if need.is_none() => 0,
-        d => roomiest(true).or(d).or_else(|| roomiest(false)).unwrap_or(0),
-    }
+    (0..targets.len()).max_by_key(|&i| (targets[i].free_bytes, targets[i].is_default, std::cmp::Reverse(i))).unwrap_or(0)
 }
 
 /// How long until the next look.
@@ -1511,13 +1503,9 @@ mod tests {
         };
         let v = [t(41, true), t(100, false), t(812, false)];
         assert_eq!(pick(&v, Some(47)), (2, vec![Some(false), Some(true), Some(true)]));
-        assert_eq!(pick(&v, Some(40)).0, 0, "the default fits");
-        assert_eq!(pick(&v, None), (0, vec![None; 3]), "unknown size");
-        assert_eq!(pick(&v, Some(900)).0, 0, "nowhere: the default");
-        // a move away from the default library
-        assert_eq!(pick(&v[1..], Some(47)).0, 1);
-        assert_eq!(pick(&v[1..], None).0, 0);
-        assert_eq!(pick(&v[1..], Some(900)).0, 1);
+        assert_eq!(pick(&v, Some(40)).0, 2, "the default fits, but is the fuller one");
+        assert_eq!(pick(&v, None), (2, vec![None; 3]), "unknown size");
+        assert_eq!(pick(&[t(812, false), t(812, true)], Some(47)).0, 1, "two folders of one drive: the store's own");
         assert_eq!(pick(&[], Some(1)), (0, vec![]));
     }
 

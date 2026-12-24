@@ -230,8 +230,7 @@ pub struct DownloadPlan {
     pub route: ActionRoute,
     /// Empty: the store asks for the folder itself, or there is nothing to choose.
     pub targets: Vec<DownloadTarget>,
-    /// Index of the target to offer first: the store's default when the game fits there or the size is unknown, otherwise the
-    /// one with the most free space.
+    /// Index of the target to offer first: the one with the most free space, of equal ones the store's default.
     #[serde(default)]
     pub preferred: usize,
     /// Bytes needed, when known.

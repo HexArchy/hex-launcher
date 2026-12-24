@@ -210,7 +210,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | Flatpak Heroic and Lutris | location rules | opening them, `--list-games` in the sandbox |
 | Packages | names of the packages | installing them |
 
-Without a system dialog (`dialogs` unsupported) `src/dialogs.rs` asks the page (`pick-path`); it can list folders only while such a question is open.
+Without a system dialog (`dialogs` unsupported) `src/dialogs.rs` asks the page (`pick-path`), and so it does for an add-on chosen with a controller; it can list folders only while such a question is open.
 Strings for Linux are in `ui/js/i18nlinux.js`.
 
 ### How the UI hides what is missing

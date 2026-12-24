@@ -6,7 +6,7 @@ import { state, onMac } from '../state.js';
 import { qrSvg } from '../qr.js';
 import { openMenu } from './menu.js';
 import { toast } from './toast.js';
-import { dateText } from './backuprows.js';
+import { fmtLastPlayed } from '../util.js';
 import { asParent } from '../family.js';
 
 const CHECK_MS = 1000;
@@ -95,9 +95,11 @@ export function createPhonePage({ rl, isPage, rerender }) {
     else rows.push({ key: 'add', kind: 'action', label: t(s.devices.length ? 'phone.add' : 'phone.showCode'), desc: t('phone.addHint'), run: () => act(() => api.phoneCode(true)) });
     if (s.devices.length) {
       rows.push({ key: 'h-dev', kind: 'head', label: t('phone.devices') });
-      s.devices.forEach((d) => rows.push({ key: 'd-' + d.id, kind: 'action', chev: true, label: nameOf(d), desc: (d.here ? t('phone.here') : t('phone.seen', { d: dateText(d.seen) })) + (d.answers && hasKids() ? '  ·  ' + t('phone.answersOn') : ''), run: () => deviceMenu(d) }));
+      // with nothing to choose but removing, the row says so
+      s.devices.forEach((d) => rows.push({ key: 'd-' + d.id, kind: 'action', ...(hasKids() ? { chev: true } : { danger: true }), label: nameOf(d), desc: (d.here ? t('phone.here') : t('phone.seen', { d: fmtLastPlayed(d.seen) })) + (d.answers && hasKids() ? '  ·  ' + t('phone.answersOn') : ''), run: () => deviceMenu(d) }));
     }
-    if (s.net === 'on') rows.push({ key: 'help', kind: 'info', quiet: true, label: t(windows() ? 'phone.helpWin' : 'phone.help') + (s.knowsPublic ? '' : ' ' + t('phone.unknown')) });
+    // for who waits for a phone to connect, not beside one that already has
+    if (s.net === 'on' && (s.code || !s.devices.length)) rows.push({ key: 'help', kind: 'info', quiet: true, label: t(windows() ? 'phone.helpWin' : 'phone.help') + (s.knowsPublic ? '' : ' ' + t('phone.unknown')) });
     return rows;
   }
 

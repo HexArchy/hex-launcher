@@ -49,7 +49,7 @@
 список желаний -> place/wishlist
 стим -> root/nav-stores
 эпик геймс -> root/nav-stores
-игра не запускается -> system/bug | */verify | */opts
+игра не запускается -> */trouble | system/bug | */verify | */opts
 проверить файлы -> */verify
 сколько часов наиграл -> place/stats
 моды -> */mods

@@ -102,7 +102,7 @@ Everything it does except `test` can also be done inside Hex, in Settings > Add-
 
    On GitHub: Settings > Pages > "Deploy from a branch", branch `main`, folder `/docs`. After a minute
    `https://yourname.github.io/hello/update.json` opens in the browser. Give people the link to the `.hexaddon` file next to it: they install
-   it with Settings > Add-ons > "Install from a file or folder…".
+   it with Settings > Add-ons > "Install from a file…".
 
 **The next version:** change the code, raise `version`, write what is new into `whatsNew`, `hex-addon pack addon --out docs`, commit, push. Hex
 offers it to everybody who has the add-on within a day.
@@ -337,8 +337,8 @@ dev.example.hello/
 hex.on('home.section', async () => ({ items: [{ id: 'a', title: 'Hello from an add-on' }] }));
 ```
 
-Put the folder into the add-ons folder (Settings > Add-ons > "Open the add-ons folder"), or use Settings > Add-ons > "Install from a file or
-folder…". The add-ons folder is `%USERPROFILE%\.hex-launcher\addons` on Windows, `~/Library/Application Support/Hex Launcher/addons` on
+Put the folder into the add-ons folder (Settings > Add-ons > "Open the add-ons folder"), or install its `.hexaddon` file with Settings > Add-ons >
+"Install from a file…". The add-ons folder is `%USERPROFILE%\.hex-launcher\addons` on Windows, `~/Library/Application Support/Hex Launcher/addons` on
 macOS and `~/.local/share/hex-launcher/addons` (or under `$XDG_DATA_HOME`) on Linux; a portable Hex keeps it in `data\addons` next to the
 program. Hex looks into it when it starts and when Settings > Add-ons is opened. A new add-on starts **off** with nothing granted: open it,
 review the permissions, "Allow and turn on".
@@ -655,11 +655,11 @@ lives in `crates/hex-addons/src/providers.rs`). An add-on can take over some of 
 
 * The manifest is refused unless `overrides` lists known integrations, each has its `override:<id>` permission, `contributes.provider`
   exists, and every declared capability is one the integration has **and** one add-ons can take over (see Planned).
-* **Nothing changes by installing it.** The user turns the add-on on, grants `override:ea` (high risk; "Allow and turn on" skips it) and
-  then switches the integration on: add-on page > `Replace "EA" with this add-on`, or Settings > Add-ons > Integrations. Both ask first; the
-  row on the add-on page also says what it means (the add-on will see your EA games and decide what starts). The backend refuses without
-  that confirmation.
-* **Switching back**: the same row set to "Built-in" (`addons_clear_override`). Turning the add-on off, removing it, or revoking the
+* **Nothing changes by installing it.** The user switches it on with one row of the add-on's page, "Replace the built-in EA" (marked
+  "Careful"; "Allow and turn on" skips it). The row says what it means (the add-on will see your EA games and decide what starts) and asks
+  first; the yes grants `override:ea`, turns the add-on on and chooses it. While other permissions are missing it grants nothing and says
+  so. The backend refuses without that confirmation.
+* **Switching back**: the same row off (`addons_clear_override`, and `override:ea` is taken back). Turning the add-on off, removing it, or revoking the
   permission switches back at once; the host checks all of that on every call, not only when the user clicks.
 * **Fallback.** Each failure (error, bad answer, timeout over 5 s) is answered with the built-in code for that one call: a failing library
   pass keeps the built-in games, a failing launch starts (or installs) the built-in game with the same title. Three failures within ten minutes switch
@@ -789,7 +789,7 @@ in a translation, no English, a language Hex does not speak. These are warnings,
 
 ## Installing and updating
 
-Local install: a folder or a `.hexaddon` file, from Settings > Add-ons, or just drop a folder into the add-ons folder. An install checks
+Local install: a `.hexaddon` file chosen in Settings > Add-ons, or just drop a folder into the add-ons folder (developers: "Run from a folder…"). An install checks
 everything **before** anything is written (paths, sizes, file types, signature, manifest, entry). A folder dropped in by hand gets the same checks each time Hex
 looks into the add-ons folder; one that fails is listed under "Could not be read" with the reason, and does not run. A sibling file `<name>.hexaddon.sha256` (the hash, first 64 hex characters) is verified when present. Removing an add-on deletes its storage and settings.
 

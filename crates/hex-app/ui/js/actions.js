@@ -155,6 +155,20 @@ export function launchHelp(id, failed = false, error = null, copy = null, presse
   if (!failed) helpFor = id;
 }
 
+/** What can be done about a game that does not start, hangs or breaks off, asked for from the search. While it starts, the choices of the start itself. */
+export function troubleMenu(id) {
+  const g = gameById(id), on = g && state.running[id];
+  if (!g) return;
+  if (on === 'launching') { launchHelp(id); return; }
+  openMenu(null, [
+    ...(on === 'running' && !isOutside(id) ? [{ label: t('play.quit'), run: () => quitGame(id) }] : []),
+    ...(canManage(g) ? [{ label: t('menu.verify'), run: () => verifyGame(id) }] : []),
+    ...(g.source !== 'xbox' ? [{ label: t('mg.opts'), run: () => set({ manageId: id, overlay: 'manage' }) }] : []),
+    ...(hasLauncherApp(g) ? [{ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) }] : []),
+    { label: t('bug.report'), run: () => reportBug() },
+  ], { title: g.title });
+}
+
 /** Saves the diagnostics as a file and shows it in its folder. */
 export async function saveDiag() {
   try { await api.exportDiagnostics(); } catch (e) { console.error(e); toast(t('toast.saveFail')); return; }

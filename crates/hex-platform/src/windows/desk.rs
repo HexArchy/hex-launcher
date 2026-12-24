@@ -72,6 +72,7 @@ impl Dialogs for WinDialogs {
         let kinds = match files {
             Files::Games => "*.exe;*.lnk;*.url",
             Files::Pictures => "*.png;*.jpg;*.jpeg;*.ico;*.icns",
+            Files::Addons => "*.hexaddon",
         };
         // "label\0*.exe;*.lnk;*.url\0All files\0*.*\0\0"
         let mut f: Vec<u16> = [filter, kinds, "All files (*.*)", "*.*"].iter().flat_map(|p| text(p)).collect();

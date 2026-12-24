@@ -73,7 +73,6 @@ export const ROWS = {
     art: ['sys.art'],
     hltb: ['set.x.hltb'],
     outside: ['set.d.outside'],
-    frames: ['ran.row', () => feature('frames')],
   },
   devices: {
     'nav-phone': ['set.cat.phone', () => feature('phone')],
@@ -100,6 +99,7 @@ export const ROWS = {
     motion: ['set.w.motion'],
     read: ['set.w.read'],
     edges: ['set.w.edges'],
+    frames: ['ran.row', () => feature('frames')],
   },
   gamepad: {
     try: ['ctl.try'],

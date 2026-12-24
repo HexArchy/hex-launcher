@@ -16,7 +16,8 @@ export const mediaHints = () => hints;
 export const setMediaHints = (list) => { hints = list; };
 
 /** Opens the gallery. `game`: only that game's files; `path`: straight in the viewer, whose Back returns to where it was opened;
- *  `pick`: to choose the background of that game, and nothing else. */
+ *  `pick`: to choose the background of that game, and nothing else; without a game a function that takes the chosen picture, true when it is
+ *  done. `back`: the row of Settings to return to. */
 export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay === 'media' ? null : state.overlay, ...opts }, overlay: 'media' });
 
 /** What a file is, by its name. `rec`: a recording of Steam (a list of pieces, played by parts/dashplay.js); `hdr`: JPEG XR or HEIF, shown as an ordinary copy. */
