@@ -18,6 +18,6 @@ export function holdsKey(text) {
   const s = String(text).trim();
   if (keyOf(s)) return true;
   if (!/^[A-Z0-9-]{4,}$/i.test(s)) return false;
-  if (/^[A-Z0-9]{3,6}-/i.test(s) && !/^\d+-/.test(s)) return printed(s) || mixed(s);
+  if (/^[A-Z0-9]{3,6}-/i.test(s) && !/^\d+-/.test(s)) return mixed(s) || (printed(s) && (/\d/.test(s) || s.split('-').length > 2));   // "HALF-LIFE" is a title
   return !s.includes('-') && s.length > 4 && (printed(s) ? /[A-Z]\d+[A-Z]/.test(s) : s.length > 7 && (s.match(/\d[a-z]/gi) || []).length > 1);
 }

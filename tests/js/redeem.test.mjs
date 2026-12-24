@@ -9,7 +9,7 @@ const UI = '../../crates/hex-app/ui/js/';
 const { keyOf, holdsKey } = await import(UI + 'keyshape.js');
 
 const KEYS = ['AB1CD-EF2GH-IJ3KL', 'ABCDE-FGHIJ-KLMNO', 'ab1cd-ef2gh-ij3kl', 'AB1C-D2EF-GH3I-J4KL', 'A1B-CD2E-FG3H-IJ4K-LM5N', 'AAAAA-BBBBB-CCCCC-DDDDD-1EEEE', 'AB1CD2EF3GH4IJ5KL6'];
-const TITLES = ['Half-Life 2', 'half-life2', 'HALO', 'L4D2', 'X-COM', 'spider-man', 'counter-strike', 'grand-theft-auto', 'battlefield2042', 'f1-2023', 'GTA5', 'S.T.A.L.K.E.R.', 'nier-automata', 'Dota 2', '76561198000000000', 'ведьмак'];
+const TITLES = ['Half-Life 2', 'HALF-LIFE', 'SPIDER-MAN', 'half-life2', 'HALO', 'L4D2', 'X-COM', 'spider-man', 'counter-strike', 'grand-theft-auto', 'battlefield2042', 'f1-2023', 'GTA5', 'S.T.A.L.K.E.R.', 'nier-automata', 'Dota 2', '76561198000000000', 'ведьмак'];
 
 test('what is a key', () => {
   for (const k of KEYS) assert.equal(keyOf(`  ${k} `), k.toUpperCase(), k);
