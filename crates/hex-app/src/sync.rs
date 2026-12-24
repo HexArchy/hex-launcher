@@ -1231,6 +1231,28 @@ mod tests {
         assert!(!a.s().game("steam:1").unwrap().favorite);
     }
 
+    /// Each PC keeps its own answers about copying and carrying saves: they do not go through the folder, and what comes changes none.
+    #[test]
+    fn the_choices_about_saves_do_not_travel() {
+        let t = Tmp::new("svchoice");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        let write = |p: &Pc, on: bool| {
+            std::fs::create_dir_all(p.root.join("save-backups")).unwrap();
+            std::fs::write(p.root.join("save-backups/config.json"), json!({ "autoAll": on, "games": { "steam:1": { "auto": !on } } }).to_string()).unwrap();
+            std::fs::write(p.root.join("save-travel.json"), json!({ "all": on, "games": { "steam:1": { "on": !on } } }).to_string()).unwrap();
+        };
+        let read = |p: &Pc| ["save-backups/config.json", "save-travel.json"].map(|f| std::fs::read_to_string(p.root.join(f)).unwrap());
+        write(&a, true);
+        write(&b, false);
+        let before = (read(&a), read(&b));
+        a.s().set_favorite("steam:1", true).unwrap();
+        a.sync(T).unwrap();
+        assert!(b.sync(T).unwrap().changed);
+        a.sync(T + 1000).unwrap();
+        assert_eq!((read(&a), read(&b)), before);
+        assert!(!String::from_utf8(std::fs::read(a.file()).unwrap()).unwrap().contains("autoAll"));
+    }
+
     /// "Play next" changed on both PCs while they were apart, with the moves the user makes: one order in the end, no game lost, and the
     /// same after a restart.
     #[test]

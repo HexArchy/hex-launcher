@@ -16,6 +16,7 @@ import { openFilters, updateFiltersMeta } from '../parts/filtersheet.js';
 import { loadStore, openStorePage, openExternal, toggleWish, importSteamWishlist, importProfileLink, openTargetMenu, setBackdrop, storeUrl, isSteamKey, markSeen } from '../shop.js';
 import { api } from '../ipc.js';
 import { reveal } from '../nav.js';
+import { beside } from '../sections.js';
 import { dragScroll } from '../parts/dragscroll.js';
 
 const SUBS = [['wishlist', 'store.wishlist'], ['free', 'store.free'], ['deals', 'store.deals'], ['catalog', 'store.catalog']];
@@ -473,9 +474,12 @@ export function mountStore(root) {
     shownSig = sig;
   }
 
+  const places = {};   // section -> the game one was on
+  let coming = null;
   function selectSub(k) {
     if (k === state.storeTab) return;
-    focusKey = null;
+    places[state.storeTab] = focusKey;
+    coming = places[k];
     set({ storeTab: k });
     if (k === 'catalog') loadFront();
     loadAux();
@@ -495,8 +499,9 @@ export function mountStore(root) {
   let stale = state.screen !== 'store';
   subscribe((keys) => {
     const own = keys.has('storeTab') || keys.has('store') || keys.has('catVer');
-    if (keys.has('storeTab')) focusKey = null;   // another tab starts at its top, whoever switched it
-    if (own || keys.has('libVer')) { if (state.screen === 'store') { stale = false; render(keys.has('storeTab')); } else stale = true; }
+    const was = keys.has('storeTab') ? coming : null;
+    if (keys.has('storeTab')) { focusKey = was; coming = null; }   // another tab starts at its top, or where one was
+    if (own || keys.has('libVer')) { if (state.screen === 'store') { stale = false; render(keys.has('storeTab')); if (was) paint(true); } else stale = true; }
     if (keys.has('shopSettings')) delete auxAt.cat;
     if (keys.has('screen') && state.screen === 'store') {
       if (stale) { stale = false; render(false); }
@@ -512,9 +517,10 @@ export function mountStore(root) {
 
   return {
     refresh: loadStore,
-    cycleSub(d) {
-      const keys = SUBS.map((s) => s[0]);
-      selectSub(keys[(keys.indexOf(state.storeTab) + d + keys.length) % keys.length]);
+    cycle(d) {
+      const k = beside(SUBS.map((s) => s[0]), state.storeTab, d);
+      if (k) selectSub(k);
+      return !!k;
     },
     command(cmd) {
       switch (cmd) {

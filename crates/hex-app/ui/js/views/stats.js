@@ -10,6 +10,7 @@ import { isCjk } from '../langs.js';
 import { fmtDur } from '../util.js';
 import { gameIcon, heroSrc } from '../parts/art.js';
 import { reveal } from '../nav.js';
+import { beside } from '../sections.js';
 import { historyDays, dayOf, dayTitle, titleOf } from './history.js';
 import { toast } from '../parts/toast.js';
 import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
@@ -322,6 +323,7 @@ export function mountStats(root) {
       body.append(...parts);
     }
     art.classList.toggle('lit', !!body.querySelector('.stt-sum'));
+    if (into && games.length) { fi = segs.length; into = false; }
     fi = Math.max(0, Math.min(fi, segs.length + games.length - 1));
     const landed = days && at;   // not before the days are really there
     if (landed) at = null;
@@ -359,6 +361,7 @@ export function mountStats(root) {
 
   scroller.addEventListener('scroll', () => { if (days && scroller.scrollTop + scroller.clientHeight * 2 > scroller.scrollHeight) days.more(); if (days && scroller.scrollTop < scroller.clientHeight) newer(); }, { passive: true });
 
+  let into = false;   // LB / RB: the focus goes to the first row, which may still be loading
   function switchTo(p) {
     if (page === p) return;
     page = p; fi = PAGES.indexOf(p); jump = at = start = null;
@@ -403,6 +406,7 @@ export function mountStats(root) {
   return {
     command(cmd) {
       if (story) return story.command(cmd);
+      into = false;
       const here = games[fi - segs.length];
       const dim = (i) => segs[i] && segs[i].el.classList.contains('dim');
       switch (cmd) {
@@ -418,7 +422,7 @@ export function mountStats(root) {
           else if (fi < segs.length - 1) { let i = fi + 1; while (dim(i)) i++; if (segs[i]) { fi = i; paint(); if (!isPick(fi)) segs[fi].run(); } }
           return true;
         }
-        case 'prevTab': case 'nextTab': { const p = PAGES[PAGES.indexOf(page) + (cmd === 'nextTab' ? 1 : -1)]; if (p) switchTo(p); return true; }
+        case 'prevTab': case 'nextTab': { const p = beside(PAGES, page, cmd === 'nextTab' ? 1 : -1); if (p) { into = true; switchTo(p); } return true; }
         case 'pageLeft': case 'pageRight': {
           const d = cmd === 'pageRight' ? 1 : -1;
           if (page === 'months') stepMonth(d);
