@@ -80,7 +80,7 @@ html.kbd .gtro-r.on::after { opacity: .9 !important; }
 .gtro-m { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--u)) calc(26 * var(--u)); font-size: calc(28 * var(--ut)); font-weight: 400; }
 .gtro-at { color: rgba(255, 255, 255, max(.76, var(--dim))); }
 button.ptro { position: relative; color: inherit; cursor: pointer; text-align: left; border-radius: calc(20 * var(--u)); }
-.ptro-next { min-width: 0; font-weight: 400; max-width: calc(1100 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, max(.8, var(--dim))); }
+.ptro-next { min-width: 0; font-weight: 400; max-width: calc(1100 * var(--u) + 48px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, max(.8, var(--dim))); }
 .stt-none.tro-gone { padding-left: 0; padding-right: 0; max-width: calc(1700 * var(--u)); margin-bottom: calc(30 * var(--u)); }
 button.ptro.ringable::after { inset: calc(-10 * var(--u)) calc(-22 * var(--u)); border-radius: calc(30 * var(--u)); }
 button.ptro:hover b { text-decoration: underline; text-underline-offset: calc(6 * var(--u)); }

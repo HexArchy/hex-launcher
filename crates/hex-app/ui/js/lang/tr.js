@@ -2643,6 +2643,7 @@ export const texts = {
   'mg.optsHint': 'Parametreler, oyun dosyası, kısayol',
   'mg.optsOwn': 'Kendi ayarın',
   'lf.more': 'Daha fazla filtre',
+  'sv.all': 'Tüm yedekler',
   'set.d.clear': 'Önbelleği temizle',
   'set.d.clearHint': 'Yeniden indirilir. İstek listen ve kendi görsellerin kalır',
   'set.d.cStore': 'Mağaza',

@@ -11,7 +11,7 @@ import { toast } from '../parts/toast.js';
 
 export const openSaves = (id) => set({ manageId: id, overlay: 'saves' });
 
-const KEEP = [3, 5, 10, 20];
+const KEEP = [3, 5, 10, 20], NEWEST = 3;
 const CODES = ['broad', 'path', 'network', 'link', 'empty', 'locked', 'full', 'toobig', 'changed', 'damaged', 'running', 'unfinished', 'busy'];
 const errText = (e) => { const c = String((e && e.message) || e); return t('sv.e.' + (CODES.includes(c) ? c : 'io')); };
 /** Why the saves of a game do not go to another PC. */
@@ -24,11 +24,12 @@ const shortPath = (p, n = 64) => (p.length <= n ? p : p.slice(0, 18) + '…' + p
 const whenIn = (at) => midSentence(when(at));
 
 export function mountSaves(root) {
-  const leave = () => set({ overlay: 'manage' });
+  let all = false, mainFi = 0;   // the second level, "All backups", and the row it was opened from
+  const leave = () => { if (all) { all = false; rl.fi = mainFi; render(true); } else set({ overlay: 'manage' }); };
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: leave }, ico('back'));
-  const sub = h('p', { class: 'st-sub' });
+  const title = h('h1', { class: 'st-title' }), sub = h('p', { class: 'st-sub' });
   const list = h('div', { class: 'st-list', role: 'list' });
-  root.append(back, h('h1', { class: 'st-title' }, t('sv.title')), sub, list);
+  root.append(back, title, sub, list);
   const rl = createRows(list);
 
   let first = false;
@@ -93,6 +94,8 @@ export function mountSaves(root) {
     return (p.files ? amount(p) : t('sv.noFiles')) + ' · ' + t('sv.by.' + p.by);
   }
 
+  const copyRow = (id, b) => ({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b), run: () => backupMenu(id, b) });
+
   function rowsOf(g) {
     const rows = [], id = g.id;
     const add = { key: 'add', kind: 'action', chev: true, label: t('sv.add'), desc: t('sv.addHint'), run: () => pick(id) };
@@ -123,7 +126,8 @@ export function mountSaves(root) {
     if (info.registry) rows.push({ key: 'reg', kind: 'info', quiet: true, label: t('sv.registry') });
     if (info.backups.length) {
       rows.push({ key: 'h-copies', kind: 'head', label: t('sv.copies') });
-      for (const b of info.backups) rows.push({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b), run: () => backupMenu(id, b) });
+      rows.push(...info.backups.slice(0, NEWEST).map((b) => copyRow(id, b)));   // the newest first, of every kind
+      if (info.backups.length > NEWEST) rows.push({ key: 'all', kind: 'nav', label: t('sv.all'), value: String(info.backups.length), run: () => { mainFi = rl.fi; all = true; rl.fi = 0; render(true); } });
       if (info.cloud) rows.push({ key: 'cloud', kind: 'info', quiet: true, label: t(info.cloud.sure ? 'sv.cloud' : 'sv.cloudMaybe', { name: info.cloud.name }) });
       rows.push({ key: 'keep', kind: 'action', chev: true, label: t('sv.keep'), desc: t('sv.keepHint'), value: String(info.keep), run: () => openMenu(rl.el('keep'),
         KEEP.map((k) => ({ label: String(k), check: k === info.keep, run: async () => { info.keep = k; render(); try { await api.savesSet({ keep: k }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } })), { title: t('sv.keep') }) });
@@ -136,8 +140,10 @@ export function mountSaves(root) {
     const g = game();
     if (!g) return;
     const cur = rl.current();
+    if (all && !(info && info.backups.length)) { all = false; rl.fi = 0; }   // the last one was deleted
+    title.textContent = t(all ? 'sv.all' : 'sv.title');
     sub.textContent = g.title;
-    rl.render(rowsOf(g), { scope: g.id, animate });
+    rl.render(all ? info.backups.map((b) => copyRow(g.id, b)) : rowsOf(g), { scope: g.id + (all ? ' all' : ''), animate });
     if (first) first = false;
     else if (cur && !animate) rl.focusKey(cur.key);   // rows appear and go above the focus
   }
@@ -146,7 +152,7 @@ export function mountSaves(root) {
     if (keys.has('overlay')) {
       root.hidden = !shown();
       if (shown() && game()) {
-        rl.fi = 0; rl.reset(); info = null; failed = false;
+        rl.fi = 0; rl.reset(); info = null; failed = false; all = false;
         render(true); load();
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');

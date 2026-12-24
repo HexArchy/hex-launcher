@@ -48,7 +48,7 @@ const PALETTES = [
 
 /** A background carries no lettering, like the stores' own ones: the page writes its texts over it. */
 function art(w, h, i, title) {
-  const [a, b] = PALETTES[i % PALETTES.length];
+  const [a, b] = w === 1920 && /[#&]brightart(&|$)/.test(location.hash) ? ['#fffbe4', '#fbfde4'] : PALETTES[i % PALETTES.length];   // &brightart: backgrounds as light as snow
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/>` +
