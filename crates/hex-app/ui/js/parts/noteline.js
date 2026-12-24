@@ -1,26 +1,22 @@
-// The user's note on the game page: one quiet line under the facts, one press to write or change it. After a longer break it also says when
-// and how long the last session was, so the line answers "where was I?". Nothing ever asks for a note by itself.
+// The user's note on the game page: one quiet line under the facts, there only when a note was written. View / F2 on the page or "Manage game"
+// writes the first one. After a longer break the page also learns when and how long the last session was: with the note that answers "where was I?".
 import { h } from '../dom.js';
 import { api } from '../ipc.js';
 import { t } from '../i18n.js';
 import { askNote } from '../usernote.js';
-import { fmtDur } from '../util.js';
-import { dateText } from './priceline.js';
 
 const AWAY_SECS = 21 * 86400;
 export const isAway = (g, now = Date.now() / 1000) => !!g.lastPlayed && now - g.lastPlayed >= AWAY_SECS;
 
-/** `show(line, on)`: the page shows or hides one of its lines. */
-export function createNoteLine(show) {
+/** `show(line, on)`: the page shows or hides one of its lines. `onLast(session)`: the last session of a game not played for long. */
+export function createNoteLine(show, onLast) {
   let game = null, text = null, last = null;   // text: null until it is known
   const line = h('button', { class: 'ptro pnl ringable', type: 'button', hidden: true, onclick: () => edit() });
 
   function paint() {
-    if (!game || text == null) { show(line, false); return; }
-    show(line, !!text || !!game.lastPlayed || game.playtimeSecs > 0);   // nothing to note about a game that was never started
-    const one = text.replace(/\s+/g, ' ');
-    line.replaceChildren(...(one ? [h('span', { class: 'pnl-k' }, t('my.note')), h('b', null, one)] : [h('b', { class: 'new' }, t('my.noteNew'))]),
-      ...(last ? [h('span', { class: 'pnl-l' }, t('my.lastTime', { d: dateText(last.start), h: fmtDur(last.secs) }))] : []));
+    const one = (text || '').replace(/\s+/g, ' ');
+    show(line, !!game && !!one);
+    line.replaceChildren(h('span', { class: 'pnl-k' }, t('my.note')), h('b', null, one));
   }
 
   async function edit() {
@@ -34,11 +30,12 @@ export function createNoteLine(show) {
   function fill(g) {
     if (!game || game.id !== g.id) { text = last = null; show(line, false); }
     game = g;
-    if (g.addon) { text = null; return; }
+    if (g.addon) { text = null; paint(); return; }
     const mine = () => game && game.id === g.id;
     api.gameNote(g.id).then((s) => { if (mine()) { text = s || ''; paint(); } }).catch((e) => console.error('note', e));
     if (!isAway(g)) { last = null; return; }
-    api.gameSessions(g.id).then((r) => { if (mine()) { last = (r && r.sessions || []).find((s) => s.secs >= 60) || null; paint(); } }).catch(() => {});
+    if (last) onLast(last);
+    api.gameSessions(g.id).then((r) => { if (mine()) { last = (r && r.sessions || []).find((s) => s.secs >= 60) || null; if (last) onLast(last); } }).catch(() => {});
   }
   return { el: line, fill, edit };
 }

@@ -17,7 +17,7 @@ import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
-import { fitText, fitDetails } from '../parts/willrun.js';
+import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -159,7 +159,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const show = (on) => { full.hidden = !on; chev.classList.toggle('open', on); };
     if (full) { show(false); folds.fit = () => show(false); }
     register(s, row, () => { if (full) { show(full.hidden); requestAnimationFrame(() => pos && focusAt(pos.key, pos.c)); } });
-    s.el.append(heading(t('fit.title')), row, ...(full ? [full] : []));
+    s.el.append(heading(fitTitle()), row, ...(full ? [full] : []));
   }
 
   const thumb = (src) => (src ? h('img', { alt: '', draggable: 'false', decoding: 'async', src }) : h('i', { class: 'pnoimg' }));

@@ -113,7 +113,9 @@ function inPage() {
         while (p && !(p.scrollHeight > p.clientHeight + 1 && getComputedStyle(p).overflowY !== 'visible')) p = p.parentElement;
         el.toggleAttribute('data-in-scroller', !!p);
       }
-      const a = await E.run({ checks: ['clip', 'text', 'ellipsis'], lang, allow: [{ check: 'clip', selector: '[data-in-scroller]' }] });
+      // the last tile of a row looks in from outside the window on purpose: its caption is cut with it, at every text size
+      for (const el of E.layer().querySelectorAll('.tile')) { const r = el.getBoundingClientRect(); el.toggleAttribute('data-peek', r.left < innerWidth && r.right > innerWidth + 1); }
+      const a = await E.run({ checks: ['clip', 'text', 'ellipsis'], lang, allow: [{ check: 'clip', selector: '[data-in-scroller]' }, { check: 'text', selector: '[data-peek] *' }] });
       const below = new Set(a.findings), inside = (await E.run({ checks: ['text'], lang, allow: [{ check: 'text', selector: '[data-in-scroller], [data-in-scroller] *' }] })).findings.map((f) => f.sel + f.msg);
       a.findings = [...below].filter((f) => f.check !== 'text' || !/cut by the window: bottom/.test(f.msg) || inside.includes(f.sel + f.msg));
       const b = await E.run({ checks: ['clip'], focusOnly: true, lang });
