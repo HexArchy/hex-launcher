@@ -227,12 +227,29 @@ folder scan, add-ons, the phone page, preloading, and the commands only menus an
 | scripts asked for until 0.3 s after Home | 101 | 139 | 140 | 112 | 59 |
 
 * What is left is the number of files. The 27 `i18n<area>.js` files cost about 45 ms at 4x; they are separate only so that branches do not meet in one file.
+* Third step, after saves between PCs, sync password, games noticed outside Hex and downloads that keep the PC awake (5 builds in turns, median of 20, 4x, a quieter PC than above: compare
+  within the table only). What the round added to the start is four text files; everything else of it loads later. The new code of the trophies now waits for the first picture as well.
+
+| start | before the round | second step | integ 20990fb2 | now | now, texts in one file |
+|---|---|---|---|---|---|
+| ready, ms | 299 (268-389) | 328 (301-414) | 341 (311-390) | 344 (317-436) | 311 (280-379) |
+| first Home, ms | 513 (466-727) | 509 (463-633) | 527 (472-630) | 539 (479-723) | 492 (452-647) |
+| scripts | 101 | 140 | 145 | 145 | 113 |
+| heap, MB | 16.5 | 17.1 | 17.1 | 17.1 | 17.1 |
+
+* German instead of Russian: ready 419 instead of 353 ms, first Home 575 instead of 562 (median of 12): one more file of 163 KB.
+* **The texts in one file**: `node tools/fold-i18n.mjs` puts all `i18n<area>.js` into `i18n.js`, changes the three tests that read an area by itself and removes the area files. To do when
+  no open branch adds texts any more: (1) `--check` says what will happen; (2) the command; (3) `npx eslint . && npm test && node tools/i18n.mjs && node tools/site/check-demo.mjs`; (4) in
+  `docs/languages.md` and the first lines of `i18n.js` new texts go into the block of their area. A branch that still has an `i18n<area>.js` can run the same command again after its merge: it takes what
+  `i18n.js` imports. `--out <dir>` writes a folded copy to measure. Tried once in place: all tests pass, the texts of all systems are the same byte for byte.
 * An `<img>` whose `src` changes after it left the page is never freed by Chromium, and it keeps the elements around it: take the address away first, then the element. The gallery kept
   208 nodes per opening that way; 25 other screens, 20 times each, keep nothing that grows (15 nodes at most).
 * Tried and taken out: measuring the tiles of all pictures that arrive in one frame together. 18 % less layout under a held arrow, but the Library's first tiles came at 112 instead of 76 ms.
 * The browser's focus for screen readers follows a held arrow ten times a second instead of every frame: half its work on Home (96 -> 49 ms for 60 steps), no difference in the frames that
   could be told from the noise.
 * A scan that found what the last one found does not write `library.json`.
+
+Third step: unchanged (35.6 and 7.1 ms).
 
 | scan, launchers that are not there | before | after |
 |---|---|---|

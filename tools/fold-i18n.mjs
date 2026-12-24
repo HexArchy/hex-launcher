@@ -26,10 +26,10 @@ function fold(js) {
     const text = read(path.join(js, file)).replaceAll('\r\n', '\n').trimEnd();
     if (/^import\b|^export (?!const \w)/m.test(text)) fail(file + ': has an import, or an export that is not a constant');
     const names = [...text.matchAll(/^export const (\w+)/gm)].map((m) => m[1]);
-    blocks.push(`// ---- ${name}\nexport const ${name} = (() => {\n${text.replace(/^export const/gm, 'const')}\nreturn { ${names.join(', ')} };\n})();\n`);
+    blocks.push(`// ==== ${name}\nexport const ${name} = (() => {\n${text.replace(/^export const/gm, 'const')}\nreturn { ${names.join(', ')} };\n})();\n`);
   }
   const at = rest.indexOf('\0');
-  const text = rest.slice(0, at) + blocks.join('\n') + rest.slice(at).replaceAll('\0', '');
+  const text = rest.slice(0, at) + blocks.join('\n') + '\n// ==== everything else\n' + rest.slice(at).replaceAll('\0', '');
   return { text: text.replaceAll('\n', nl), areas };
 }
 
