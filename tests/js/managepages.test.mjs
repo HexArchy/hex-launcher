@@ -76,3 +76,15 @@ test('saves: the copies stand before the folders, and a restore shows on its cop
     assert.equal(saves.text('b-3-auto', '.st-v'), '', 'over');
   }
 });
+
+test('screen and sound: what is worth turning on stands in its own row', async () => {
+  const screen = await page('gamescreen', 'mountGameScreen');
+  await screen.open(steam.id, 100);
+  assert.deepEqual(screen.lines(), [t('gs.about')]);
+  assert.deepEqual(screen.keys(), ['screen', 'mode', 'hdr', 'sound', 'plan']);
+  assert.equal(screen.text('hdr', '.st-d'), t('gs.tip.hdrHint'));
+  screen.row('hdr').click();
+  await wait(50);
+  assert.equal(screen.text('hdr', '.st-d'), t('gs.hdrHint'));
+  assert.deepEqual(screen.lines(), [t('gs.about')]);
+});
