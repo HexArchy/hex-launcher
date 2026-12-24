@@ -84,7 +84,12 @@ export function mountStore(root) {
     focusKey = null;
     openGrid(query);
   }
-  function closeList() { landing = left; left = null; focusKey = null; backToFront(); }
+  function closeList() {
+    const from = left && left.tab;   // opened from another section: Back goes there
+    landing = from ? null : left; left = null; focusKey = null;
+    backToFront();
+    if (from) selectSub(from);
+  }
 
   /** The last line of "Actions": where the prices come from. */
   const withRegion = (list) => (isChild() ? list : [...list, { label: t('store.region'), sep: list.length > 0, run: () => settingsFrom('shop') }]);
@@ -93,7 +98,7 @@ export function mountStore(root) {
     const owned = item.ownership && item.ownership.owned;
     const steam = isSteamKey(item.key);
     if (item.freeNow && !owned) rows.push({ label: t('store.takeFree'), run: () => openExternal(item.freeNow.url) });
-    if (steam && (!owned || onWishlist)) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist, { target: item.target, onback: () => { item.inWishlist = true; } }); } });
+    if (steam && (!owned || onWishlist)) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist, { onback: () => { item.inWishlist = true; } }); } });
     if (onWishlist && !owned) {
       rows.push({ label: item.target ? t('store.targetNote', { price: moneyText(item.target) }) : t('store.targetSet0'), run: () => openTargetMenu(item, cur() && cur().el) });
     }
@@ -276,7 +281,7 @@ export function mountStore(root) {
       const row = fl.slice(0, 10).map((it) => ({ el: createStoreCard(it, { badge: it.score != null ? t('det.positive', { p: it.score }) : null }), item: it, activate: () => openStorePage(it.key, it.title, it), menu: () => itemMenu(it, true) }));
       const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
       all.setAttribute('aria-label', t('store.freeForever') + ': ' + t('cat.all'));
-      row.push({ el: all, id: 'all:free', activate: () => { selectSub('catalog'); left = null; openGrid({ freeToPlay: true }); } });
+      row.push({ el: all, id: 'all:free', activate: () => { selectSub('catalog'); left = { tab: 'free' }; openGrid({ freeToPlay: true }); } });
       list.append(h('h3', { class: 'sfh' }, t('store.freeForever')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));
       cells.push(row);
     }
@@ -479,9 +484,10 @@ export function mountStore(root) {
     const sig = viewSig();
     // the same view with more in it stays where it is, the front comes back where one left it, another view starts at its top
     const top = landing ? landing.top : sig === shownSig ? at : 0;
-    if (landing && moved) landing = null;
+    const landed = !!landing && moved;   // its row may stand scrolled sideways
+    if (landed) landing = null;
     if (scroll.scrollTop !== top) scroll.scrollTop = top;
-    paint(top > 0 && state.input !== 'mouse');
+    paint((top > 0 || landed) && state.input !== 'mouse');
     if (animate || sig !== shownSig) enter([...list.children].slice(0, 12), 0);
     shownSig = sig;
   }
@@ -493,6 +499,7 @@ export function mountStore(root) {
     places[state.storeTab] = focusKey;
     coming = places[k];
     landing = null;
+    if (left && left.tab) left = null;   // the way back is the section one chose
     set({ storeTab: k });
     if (k === 'catalog') loadFront();
     loadAux();
