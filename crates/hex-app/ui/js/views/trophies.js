@@ -11,6 +11,7 @@ import { gameIcon } from '../parts/art.js';
 import { twoStart, twoFit, twoStep } from '../parts/twocols.js';
 import { reveal } from '../nav.js';
 import { emptyState } from '../parts/empty.js';
+import { keeper, same } from '../parts/kept.js';
 import { openGameTrophies } from './gametro.js';
 
 let from = 'settings';   // where the screen was opened from: 'settings' | null (Home)
@@ -26,18 +27,19 @@ export function mountTrophies(root) {
   let data = null, loading = false, failed = false, timer = 0, ticket = 0;
   let above = null, cols = [[], []];   // what takes the focus: { el, run } above the lists (or the button of an empty page), and the rows of each
   let at = twoStart();
+  const kept = keeper(() => state.trophyVer);
 
   async function load(mode) {
-    const my = ++ticket;
+    const my = ++ticket, asked = kept.mark(), had = data;
     loading = !data; failed = false;
     if (loading) { at = twoStart(); render(); }
     let d = null, err = false;
     try { d = await api.trophiesOverview(tlang(), mode); } catch (e) { console.error(e); err = true; }
     if (my !== ticket) return;   // a newer load started: its answer wins
-    if (d) data = d;
+    if (d) { data = d; kept.put(asked, d); }
     failed = err && !data;   // a refresh that fails keeps the overview already shown
     loading = false;
-    render(mode !== 'view');
+    if (!had || (d && !same(had, d))) render(!had || mode === 'rescan', !!had);
     if (mode === 'rescan' && (err || !d.scanning)) toast(t(err ? 'tro.loadFail' : 'toast.upToDate'));
   }
 
@@ -46,11 +48,11 @@ export function mountTrophies(root) {
   const now = () => (at.above ? above : cols[at.col][at.rows[at.col]]);
   const count = () => ({ above: !!above, cols: cols.map((c) => c.length) });
   /** A row of a list: 0 the games, 1 the last trophies. */
-  function reg(col, el, run) {
+  function reg(col, key, el, run) {
     const row = cols[col].length, here = () => { at = { above: false, col, rows: at.rows.map((r, i) => (i === col ? row : r)) }; paint(false); };
     el.addEventListener('pointerenter', here);
     el.addEventListener('click', () => { here(); run(); });
-    cols[col].push({ el, run });
+    cols[col].push({ key, el, run });
     return el;
   }
   function onTop(el, run) {
@@ -65,13 +67,13 @@ export function mountTrophies(root) {
   }
 
   function recentRow(r) {
-    return reg(1, h('button', { class: 'tro-r ringable', type: 'button' }, trophyIcon({ ...r, unlocked: true, hidden: false }, 'sm'),
+    return reg(1, r.gameId + ' ' + r.name, h('button', { class: 'tro-r ringable', type: 'button' }, trophyIcon({ ...r, unlocked: true, hidden: false }, 'sm'),
       h('span', { class: 'tro-rb' }, h('b', null, r.name), h('span', null, r.game + '  ·  ' + dayOf(r.at, 'short')), h('span', { class: 'trar' }, r.graded ? cup(r.tier) : null, h('em', null, rarityText(r))))),
     () => openGameTrophies(r.gameId, { focus: r.name, from: 'trophies' }));
   }
 
   function gameRow(g) {
-    return reg(0, h('button', { class: 'stt-game ringable', type: 'button' }, gameIcon(gameById(g.gameId)),
+    return reg(0, g.gameId, h('button', { class: 'stt-game ringable', type: 'button' }, gameIcon(gameById(g.gameId)),
       h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv tro-gv' }, g.platinum ? cup('platinum') : null, lineText(g))),
     () => openGameTrophies(g.gameId, { from: 'trophies' }));
   }
@@ -87,7 +89,9 @@ export function mountTrophies(root) {
   /** "235 трофеев · 1 платина", and how far a scan is. */
   const totals = (d) => [numbered('u.trophy', d.earned), d.platinums ? numbered('u.platinum', d.platinums) : '', d.scanning ? t('tro.scan', { d: d.scanDone, n: d.scanTotal }) : ''].filter(Boolean).join(' · ');
 
-  function render(animate = false) {
+  /** `hold`: the numbers changed under the reader, who stays on the same game. */
+  function render(animate = false, hold = false) {
+    const on = hold && !at.above && now();
     title.textContent = t('tro.title');
     const keep = scroller.scrollTop;
     above = null; cols = [[], []]; sub.textContent = ''; body.replaceChildren();
@@ -99,6 +103,8 @@ export function mountTrophies(root) {
       sub.textContent = totals(data);
       body.append(...(data.publicGone ? [gone()] : []), content(data));
     }
+    const row = on ? cols[at.col].findIndex((x) => x.key === on.key) : -1;
+    if (row >= 0) at = { ...at, rows: at.rows.map((r, i) => (i === at.col ? row : r)) };
     paint(false);
     scroller.scrollTop = keep;   // a refresh while scanning keeps the reader where they are
     if (animate) enter([...body.querySelectorAll('.stt-col')], 0);
@@ -122,7 +128,7 @@ export function mountTrophies(root) {
       const on = state.overlay === 'trophies';
       root.hidden = !on;
       if (on && (prev === 'gametro' || asked && data)) load(asked ? 'scan' : 'view');   // back from a game's list or the accounts: same place, fresh numbers
-      else if (on) { data = null; scroller.scrollTop = 0; load('scan'); }
+      else if (on) { data = kept.take(); at = twoStart(); if (data) render(); scroller.scrollTop = 0; load('scan'); }
       if (state.overlay !== 'settings') asked = false;
       if (on) requestAnimationFrame(() => root.classList.add('shown'));
       else root.classList.remove('shown');
