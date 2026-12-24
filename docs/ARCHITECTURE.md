@@ -680,9 +680,10 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   launchers (`detect_launchers`, toggles write `disabledSources`), accounts, friends, Playnite import (only when `detect_playnite.found`), picture quality (Steam art, opt-in Real-ESRGAN,
   Vulkan warning from `Environment.vulkan`), window (fullscreen, autostart), preparing (`start_preparation`, progress from `prepare-progress`; can be left running).
   The choices are committed in one `set_settings` when the last step starts.
-- The gear, Start and Ctrl+, open the menu, the root of `views/settings.js`: tiles of the screens that are not settings (`parts/places.js`: what to play, friends, statistics, trophies,
-  screenshots, downloads, disk space, notifications), then the settings. A new screen gets a tile there and passes `settings` as the way back; Back lands on `nav-<id>`.
-- Settings (`views/settings.js`): rows are updated in place (switches animate, focus survives live progress).
+- `views/settings.js` has two sections on its first screen. "Menu" (Start, Ctrl+,): the tiles of the other screens (`parts/places.js`). "Settings" (the gear, `#settings/root`): eight
+  entries. LB/RB switch them, each remembers its entry while Hex runs. A new screen gets a tile there and passes `settings` as the way back; Back lands on `nav-<id>`.
+- The pages: `parts/storepages.js` (launchers and accounts), `parts/systempages.js` (System), other modules in `js/parts`, the rest in `views/settings.js`. Where a page hangs and where an old one went: `js/ways.js`. Rows are
+  updated in place (switches animate, focus survives live progress).
 - `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
 - `i18n.js` has `i18nGaps()` (ru and en must have the same keys; `node tools/i18n.mjs` for the other languages) and `setSystemLang()` (system language from `get_environment`).
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size and position are restored otherwise.
@@ -855,7 +856,7 @@ Steam achievements shown the console way. Pure logic (parsing, tiers, joining, t
 Quick switching between the Steam accounts remembered on this PC; no password is ever read or typed (Steam shows its own sign-in if it needs one).
 Logic and tests: `hex-accounts/src/steamswitch.rs` (loginusers.vdf parse/edit that keeps formatting, avatars from `config/avatarcache`, game owner from `appmanifest_*.acf` `LastOwner`, the switch itself). Registry and processes sit behind the `SteamEnv` trait (real one in `hex-app/src/steamswitch.rs`, which refuses to write/shut down/start anything under `cargo test`; tests use a fake Steam folder and fake registry).
 Switch order: ask Steam to exit (`steam.exe -shutdown`, wait up to 45 s; on timeout nothing is changed) -> `.bak` + edit `MostRecent` in loginusers.vdf -> `AutoLoginUser` + `RememberPassword=1` -> start Steam (`-silent` if it ran silent). A failure after the shutdown still restarts Steam. Refused while a Steam game launched by Hex is running.
-Commands: `steam_accounts -> {available, running, active, accounts[{steamId, name, accountName, remembered, active, avatar, games}]}`, `steam_game_owner(id) -> {steamId, name, active, remembered} | null`,
+Commands: `steam_accounts(light?) -> {available, running, active, accounts[{steamId, name, accountName, remembered, active, avatar, games}]}`, `steam_game_owner(id) -> {steamId, name, active, remembered} | null` (reads that game's manifest only); `light` leaves out `avatar` and `games`, for the question before Play,
 `steam_switch(steamId, playId?) -> {status: already|switched|login, played}`, `steam_forget(steamId)` (refused while Steam runs and for the active account); event `steam-accounts-changed` (the answer of `steam_accounts`). UI: `ui/js/steam.js` (Settings > Launchers and accounts > Steam, "..." menu item, owner line on the game page, "switch and play?" before Play on another account's game). Mock: `ui/mocksteam.js` (`&smock` inside the real app; flags nosteam, steamone, steamlogin, steamfail, steamrun).
 
 ### Hex in the Steam library

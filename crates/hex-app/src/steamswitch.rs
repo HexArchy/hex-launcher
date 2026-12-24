@@ -129,9 +129,11 @@ pub(crate) fn steam_game_active(app: &AppHandle) -> bool {
     ids.iter().any(|id| id.starts_with(&steam) && st.launch.is_active(id))
 }
 
+/// `light`: without pictures and numbers of games, which cost a read of every manifest (before a start).
 #[tauri::command]
-pub async fn steam_accounts(app: AppHandle) -> CmdResult<SteamAccountsView> {
-    tauri::async_runtime::spawn_blocking(move || env(&app).map(|e| sw::view(&e)).unwrap_or_default()).await.map_err(|e| e.to_string())
+pub async fn steam_accounts(app: AppHandle, light: Option<bool>) -> CmdResult<SteamAccountsView> {
+    let read = if light == Some(true) { sw::view_light } else { sw::view };
+    tauri::async_runtime::spawn_blocking(move || env(&app).map(|e| read(&e)).unwrap_or_default()).await.map_err(|e| e.to_string())
 }
 
 /// The account that owns an installed Steam game; None when unknown (not installed, not Steam, no such local account).
