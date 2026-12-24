@@ -177,7 +177,8 @@ impl Plan {
 
     /// Whoever has just opened the lid must not see the countdown of last night run out: `wake.rs` tells of a sleep too, but later.
     fn slept(&mut self, wall: SystemTime) -> bool {
-        let gap = if self.waits() { GAP } else { GAP + LOOK };
+        // the timer is looked at every half minute, its countdown every second
+        let gap = if self.waits() || self.countdown.is_some() { GAP } else { GAP + LOOK };
         self.looked.replace(wall).is_some_and(|l| wall.duration_since(l).is_ok_and(|d| d > gap))
     }
 
@@ -675,6 +676,15 @@ mod tests {
             let mut p = Plan { quiet: Some(t), countdown: Some(t), looked: Some(W), ..Plan::new(action) };
             assert_eq!(p.next(t + S(60), W + night, l), Next::Forget(Why::Known));
         }
+    }
+
+    #[test]
+    fn the_last_minute_of_the_timer_does_not_run_out_in_a_short_sleep() {
+        let (t, l) = (Instant::now(), Look { idle: Some(S(600)), ..Default::default() });
+        let mut p = Plan::timer(1, t, W);
+        assert_eq!(p.next(t, W, l), Next::Announce);
+        assert_eq!(p.next(t + S(20), W + S(1), l), Next::Wait);
+        assert_eq!(p.next(t + S(65), W + S(46), l), Next::Forget(Why::Known));
     }
 
     #[test]
