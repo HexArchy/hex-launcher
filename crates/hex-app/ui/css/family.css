@@ -1,0 +1,22 @@
+/* PIN pad, lock screen and the games of a child profile. White / grey only. */
+.pin.lock { background: #090c12; }
+.pin-box { width: auto; min-width: calc(760 * var(--u)); max-width: calc(1100 * var(--u)); align-items: center; text-align: center; gap: calc(22 * var(--u)); }
+.pin.lock .pin-box { background: none; box-shadow: none; }
+.pin-dots { display: flex; gap: calc(28 * var(--u)); height: calc(30 * var(--u)); margin-top: calc(10 * var(--u)); }
+.pin-dots i { width: calc(30 * var(--u)); height: calc(30 * var(--u)); box-sizing: border-box; border-radius: 50%; border: calc(3 * var(--u)) solid rgba(255, 255, 255, .6); }
+.pin-dots i.on { background: #fff; border-color: #fff; }
+.pin-dots.no { animation: pin-no 320ms ease; }
+@keyframes pin-no { 25% { transform: translateX(calc(-16 * var(--u))); } 60% { transform: translateX(calc(12 * var(--u))); } }
+.reduce-motion .pin-dots.no { animation: none; }
+.ask-box .pin-say { min-height: 1.4em; color: #fff; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, calc(150 * var(--u))); gap: calc(20 * var(--u)) calc(32 * var(--u)); }
+.pin-key { height: calc(116 * var(--u)); display: grid; place-items: center; border-radius: calc(36 * var(--u)); background: rgba(255, 255, 255, .1); font-size: calc(60 * var(--u)); font-weight: 400; transition: transform var(--dur-fast) var(--ease-spring); }
+.pin-key .ico { width: calc(52 * var(--u)); height: calc(52 * var(--u)); }
+.pin-key.focus { background: #f2f2f2; color: #0a0a0a; transform: scale(1.06); }
+.pin.waiting .pin-pad { opacity: .4; }
+.pin .ask-btns { justify-content: center; }
+#app.shut > * { visibility: hidden; }
+
+.kidgames .lib-scroll { bottom: calc(80 * var(--u)); }
+.kg-empty { text-align: center; padding-top: calc(200 * var(--u)); font-size: calc(36 * var(--ut)); color: var(--text-dim); }
+.kg-empty[hidden] { display: none; }

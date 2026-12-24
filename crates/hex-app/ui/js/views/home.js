@@ -4,7 +4,7 @@
 // library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, homeGames, homeRows, SPECIAL_LIB, feature } from '../state.js';
+import { state, set, subscribe, homeGames, homeRows, SPECIAL_LIB, feature, isChild } from '../state.js';
 import { isPinned, stepPin, endPinMove } from '../homeprefs.js';
 import { play } from '../actions.js';
 import { t, plural } from '../i18n.js';
@@ -37,10 +37,10 @@ export function mountHome(root) {
   const card = createInfoCard();
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const more = h('button', { class: 'hr-open ringable', type: 'button', hidden: true, onclick: () => openRows() }, ico('chevron'), h('span', null, t('hint.rows')));
-  const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', onclick: () => findGames() }, t('home.emptyAct')));
+  const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t(isChild() ? 'fam.empty' : 'home.empty')), h('span', null, t(isChild() ? 'fam.emptyHint' : 'home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', onclick: () => findGames() }, t(isChild() ? 'fam.emptyAct' : 'home.emptyAct')));
   const emptyBtn = empty.lastChild;
   let onEmpty = true;   // no games yet: the button has the focus, Up goes to the library tile
-  const findGames = () => set({ overlay: 'wizard', wizardStart: 'launchers' });
+  const findGames = () => set(isChild() ? { overlay: 'settings', settingsPage: 'profiles' } : { overlay: 'wizard', wizardStart: 'launchers' });
   const isEmpty = () => !empty.hidden;
   function paintEmpty() { root.classList.toggle('no-games', isEmpty() && onEmpty); emptyBtn.classList.toggle('is-focus', onEmpty); }
 

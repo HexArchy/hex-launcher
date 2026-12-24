@@ -124,7 +124,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
         );
         rows.push(...ownRows());
         if (chosen.size) rows.push({ key: 'do', kind: 'action', label: t('bk.do'), desc: t('bk.doHint'), value: busy === 'restore' ? t('set.d.working') : '', run: ask });
-        const notes = [info.unknown + info.skipped > 0 && t('bk.unknown'), info.sync && t('bk.syncNote')].filter(Boolean);
+        const notes = [info.lock && t(info.lock === 'child' ? 'bk.lockChild' : 'bk.lockPin'), info.unknown + info.skipped > 0 && t('bk.unknown'), info.sync && t('bk.syncNote')].filter(Boolean);
         if (notes.length) rows.push({ key: 'notes', kind: 'info', quiet: true, label: notes.join(' ') });
         return rows;
       },

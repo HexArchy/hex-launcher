@@ -3,7 +3,7 @@
 // screen: the interface seems to dissolve and leave it. Once the pictures cover the window, the interface under them is not drawn.
 import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
-import { state, gameById, launcherOn } from '../state.js';
+import { state, gameById, launcherOn, isChild } from '../state.js';
 import { pickHero, loadImg, analyze, focusPos, devW } from './art.js';
 import { goodBackdrop } from '../views/background.js';
 import { isEdited } from '../edits.js';
@@ -38,7 +38,7 @@ export function pictures(games, cur, shots = []) {
 
 export async function createIdleScreen({ shots, still }) {
   let files = [];
-  if (shots) { try { files = (await loadMedia()).items.filter((x) => !x.clip && x.game).map((x) => ({ path: x.path, game: gameById(x.game) })); } catch (e) { console.warn('idle', e); } }
+  if (shots && !isChild()) { try { files = (await loadMedia()).items.filter((x) => !x.clip && x.game).map((x) => ({ path: x.path, game: gameById(x.game) })); } catch (e) { console.warn('idle', e); } }
   let deck = pictures(state.games, current(), files);
   const el = h('div', { class: 'idle', id: 'idle', 'aria-hidden': 'true' });
   let n = -1, slides = 0, timer = 0, clockTimer = 0, cur = null, gone = false;
