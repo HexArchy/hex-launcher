@@ -5,12 +5,13 @@ import { t } from '../i18n.js';
 import { state, set, subscribe } from '../state.js';
 import { unitPx } from '../scale.js';
 import { promptTitle, promptHint, showLabel, showPrompt, dropPrompt, padText } from '../prompts.js';
-import { isMenuOpen } from './menu.js';
+import { isMenuOpen, calm } from './menu.js';
 import { isSheetOpen } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
 import { isStageOpen } from './stage.js';
 
 let root = null, now = null, f = 0;   // now: { kind: 'prompt' | 'licence', key, btns, text?, back }
+let quiet = () => false;              // these cards come by themselves (menu.js, `calm`); a licence starts on its text and needs none
 let done = null;                      // resolves the licence
 let wait = 0;                         // timer, only while a question cannot be shown yet
 const hidden = new Set();             // questions the user has put away
@@ -27,6 +28,7 @@ function open(card, label, body) {
     root.addEventListener('pointerdown', (e) => { if (e.target === root && now && !now.text) now.back(); });
     document.getElementById('app').append(root);
   }
+  if (!now || now.what !== card.what) quiet = calm(!card.text);   // the same question drawn again (another pad) goes on
   now = card;
   root.setAttribute('aria-label', label);
   root.classList.toggle('lic', !!card.text);
@@ -45,7 +47,7 @@ function close() {
   setTimeout(() => { if (!now) root.hidden = true; }, 180);
   set({ card: null });
 }
-const button = (label, run, cls = '') => h('button', { class: 'cbtn ' + cls, type: 'button', tabindex: '-1', onclick: run }, label);
+const button = (label, run, cls = '') => h('button', { class: 'cbtn ' + cls, type: 'button', tabindex: '-1', onclick: () => { if (!quiet()) run(); } }, label);
 
 function sync() {
   if (now && (now.text || now.held)) return;
@@ -61,7 +63,7 @@ function sync() {
   if (!now) f = 0;
   const title = promptTitle(p.kind, p.source);
   const btns = [p.canShow === false ? null : button(showLabel(p), () => showPrompt(p)), button(t('pr.stop'), () => dropPrompt(p), 'ghost')].filter(Boolean);
-  open({ kind: 'prompt', key, btns, back: () => { hidden.add(keyOf(p)); sync(); } }, title, [
+  open({ kind: 'prompt', what: keyOf(p), key, btns, back: () => { hidden.add(keyOf(p)); sync(); } }, title, [
     h('h2', null, title), p.title ? h('p', { class: 'pr-game' }, p.title) : null, h('p', null, promptHint(p.kind, p.source)),
     state.input === 'pad' && p.kind !== 'silent' ? h('p', { class: 'pr-pad' }, padText(p.kind)) : null,
   ]);
@@ -71,14 +73,14 @@ function sync() {
 export function holdCard({ title, text = '', buttons, back, pair = false, focus = 0 }) {
   if (done) done(false);
   f = focus;
-  const card = { kind: 'held', held: true, key: 'held-' + title, btns: buttons.map(([label, run], i) => button(label, run, i || pair || buttons.length < 2 ? 'ghost' : '')), back };
+  const card = { kind: 'held', held: true, what: 'held-' + title, key: 'held-' + title, btns: buttons.map(([label, run], i) => button(label, run, i || pair || buttons.length < 2 ? 'ghost' : '')), back };
   const body = h('div', null, h('h2', null, title), text ? h('p', null, text) : null);
   open(card, title, [body]);
   root.classList.toggle('pair', pair);
   return { add: (n) => body.append(n), close: () => { if (now === card) { close(); sync(); } } };
 }
 
-/** The whole text; the focus starts on it, never on a button. True only when the user presses "I accept". */
+/** The whole text; the focus starts on it, never on a button, and goes from there to "No": "I accept" is one step further. True only when the user presses "I accept". */
 export function askLicence(title, text) {
   if (done) done(false);
   return new Promise((res) => {
@@ -94,15 +96,16 @@ export function askLicence(title, text) {
 }
 
 export function promptCommand(cmd) {
+  if (quiet()) return true;
   const step = { up: -1, down: 1 }[cmd];
   if (cmd === 'back') { now.back(); return true; }
   if (now.text && step && f < 0) {
     const b = now.text, end = b.scrollTop + b.clientHeight >= b.scrollHeight - 2;
-    if (step > 0 && end) f = 0;
+    if (step > 0 && end) f = now.btns.length - 1;
     else b.scrollTop += step * 160 * unitPx();
   } else if (now.text && cmd === 'up') f = -1;
-  else if (cmd === 'left') f = f < 0 ? 0 : Math.max(0, f - 1);
-  else if (cmd === 'right') f = f < 0 ? 0 : Math.min(now.btns.length - 1, f + 1);
+  else if (cmd === 'left') f = f < 0 ? now.btns.length - 1 : Math.max(0, f - 1);
+  else if (cmd === 'right') f = f < 0 ? now.btns.length - 1 : Math.min(now.btns.length - 1, f + 1);
   else if (cmd === 'accept' && f >= 0) { now.btns[f].click(); return true; }
   paint();
   return true;

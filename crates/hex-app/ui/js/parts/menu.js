@@ -12,6 +12,13 @@ import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
 import { isOutside } from '../copies.js';
 
+/** The first moment of what comes by itself: a press meant for what was there before is not its answer. The one rule for menus, for the
+ *  cards of parts/prompt.js and for the question of an update (docs/ui-rules.md, "Input"). */
+export const CALM = 600;
+/** Starts such a moment: a function that says whether it still lasts. */
+export const calm = (on = true) => { const end = on ? performance.now() + CALM : 0; return () => performance.now() < end; };
+
+let quiet = calm(false);
 let items = [], idx = 0, open = false, asks = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
 
@@ -23,9 +30,10 @@ export const isQuestionOpen = () => open && asks && !!onClose;
 let storeMenu = () => [];
 export const setStoreMenu = (fn) => { storeMenu = fn; };
 
-/** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
-export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0 } = {}) {
+/** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. `byItself`: no press of this moment asked for it (an answer of the backend, the end of a wait): it takes no press at first. */
+export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0, byItself = false } = {}) {
   closeMenu();
+  quiet = calm(byItself);
   items = list;
   idx = 0;
   open = true;
@@ -132,6 +140,7 @@ function focus(i) {
   [...root().querySelectorAll('.menu-item')].forEach((b, j) => { b.classList.toggle('on', j === i); if (j === i) reveal(b); });
 }
 function activate(i = idx) {
+  if (quiet()) return;
   const it = items[i];
   closeMenu();
   it && it.run();
@@ -147,6 +156,7 @@ function readTitle(cmd) {
 }
 
 export function menuCommand(cmd) {
+  if (quiet()) return true;
   if (readTitle(cmd)) return true;
   if (cmd === 'up') focus((idx + items.length - 1) % items.length);
   else if (cmd === 'down') focus((idx + 1) % items.length);

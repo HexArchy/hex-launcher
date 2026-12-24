@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import './helpers/dom.mjs';
+const { setInterval: every } = globalThis; globalThis.setInterval = (...a) => every(...a).unref();
 
 const words = await import('../../crates/hex-app/ui/js/i18ndlwake.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
@@ -66,4 +67,42 @@ test('the settings offer it only where games wait for it', () => {
   state.launchers = [{ source: 'epic', installed: false, gameCount: 3 }, { source: 'gog', installed: false, gameCount: 0 }, { source: 'steam', installed: true, gameCount: 9 }];
   state.launcherOffers = { epic: { app: 'Epic Games Launcher' }, gog: { app: 'GOG GALAXY' }, steam: { app: 'Steam' } };
   assert.deepEqual(['epic', 'gog', 'steam', 'riot'].map((s) => lacksRow(s).length), [1, 0, 0, 0]);
+});
+
+test('a launcher that came another way ends the setup that waits, and the game can be started', async () => {
+  const { api } = await import('../../crates/hex-app/ui/js/ipc.js');
+  const done = [], was = { info: api.launcherSetupInfo, open: api.launcherSetupOpen, cancel: api.launcherSetupCancel };
+  api.launcherSetupInfo = async () => ({ app: 'Epic Games Launcher', here: true, bytes: 1 });
+  api.launcherSetupOpen = async () => { done.push('open'); };
+  api.launcherSetupCancel = async () => { done.push('cancel'); };
+  setSetupRow(setupRow);
+  state.launcherSetup = { source: 'epic', app: 'Epic Games Launcher', phase: 'ready', issue: 'notFinished', bytesDone: 1, bytesTotal: 1, startedAt: 1, finishedAt: null };
+  await askLauncher('epic', { id: 'epic:1', act: 'play' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(done, ['cancel']);
+  assert.equal(launcherOf({ id: 'epic:1', source: 'epic' }), null);   // the Play button is the game's own again
+  Object.assign(api, { launcherSetupInfo: was.info, launcherSetupOpen: was.open, launcherSetupCancel: was.cancel });
+  state.launcherSetup = null;
+});
+
+test('the choice of a launcher does not open over another screen, nor twice', async () => {
+  const { api } = await import('../../crates/hex-app/ui/js/ipc.js');
+  const { installLauncher } = await import('../../crates/hex-app/ui/js/parts/nolauncher.js');
+  const { isMenuOpen, closeMenu } = await import('../../crates/hex-app/ui/js/parts/menu.js');
+  const { app } = await import('./helpers/dom.mjs');
+  const menu = Object.assign(document.createElement('div'), { after() {} }), byId = document.getElementById;
+  Object.getPrototypeOf(app).animate = () => ({});
+  document.getElementById = (id) => (id === 'menu' ? menu : byId(id));
+  const was = api.launcherSetupInfo;
+  api.launcherSetupInfo = async (s) => ({ app: s, here: false, bytes: 1 });
+  state.screen = 'home';
+  const gone = installLauncher();
+  state.screen = 'library';
+  await gone;
+  assert.equal(isMenuOpen(), false);
+  await installLauncher();
+  assert.equal(isMenuOpen(), true);
+  closeMenu();
+  api.launcherSetupInfo = was;
+  document.getElementById = byId;
 });

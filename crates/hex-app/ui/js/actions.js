@@ -61,7 +61,7 @@ async function galaxyLate(copy) {
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
   lateAsk = id;
   openMenu(anchor, [{ label: t('launch.close'), run: () => {} }, withoutGalaxy(id)],
-    { title: t('gog.late'), onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+    { byItself: true, title: t('gog.late'), onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
 }
 const withoutGalaxy = (id) => ({ label: t('gog.direct'), run: async () => {
   const copy = late.get(id), g = gameById(id);
@@ -110,7 +110,7 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
   const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
-  openMenu(anchor || null, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
+  openMenu(anchor || null, list, { byItself: failed, title, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
 }
 
 /** Saves the diagnostics as a file and shows it in its folder. */
@@ -119,28 +119,30 @@ export async function saveDiag() {
   toast(t('set.d.diagDone'));
 }
 
-let reporting = false;
+let reporting = false, unsent = '';   // the words of a report that did not go: the next one starts with them
 /** "Сообщить о баге": asks what happened, shows everything that would go, and sends that on the user's press. Back from the report returns to the text. */
 export async function reportBug(typed = '') {
   if (reporting) return;
   reporting = true;
   try {
-    let text = typed, how = null, first = !!typed;
+    let text = typed || unsent, how = null, first = !!typed;
     while (!how) {
       if (!first) text = await askText({ title: t('bug.title'), hint: t('bug.hint'), placeholder: t('bug.ph'), okLabel: t('bug.next'), maxLength: 2000, value: text });
-      if (!text) return;
+      if (!text) { unsent = ''; return; }
       first = false;
+      unsent = text;
       const p = await api.bugReportPreview();
       how = await askReview({ title: t('bug.check'), hint: t('bug.checkHint'), text: `${text}\n\n${p.version} · ${p.os}\n\n${p.diagnostics}`,
         buttons: [[t('bug.send'), 'all'], [t('bug.sendText'), 'text']], backLabel: t('bug.back') });
     }
     toast(t('bug.sending'));
     const id = await api.sendBugReport(text, how === 'all');
+    unsent = '';
     toast(t('bug.sent', { id: id ? '#' + id.slice(-6) : '' }));
   } catch (e) {
     console.error(e);
     if (String(e && e.message || e).includes('too many')) toast(t('bug.tooMany'));
-    else toast(t(await api.exportDiagnostics().then(() => 'bug.fail', () => 'toast.saveFail')));   // not sent: the report is not lost
+    else toast(t(await api.exportDiagnostics(unsent).then(() => 'bug.fail', () => 'toast.saveFail')));   // not sent: the report is not lost
   } finally { reporting = false; }
 }
 
@@ -153,7 +155,7 @@ export function errorHelp(title, action = null) {
   if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
   list.push({ label: t('launch.close'), run: () => {} });
   buzz('error');
-  openMenu(anchor, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
+  openMenu(anchor, list, { byItself: true, title, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
 }
 const retry = (run) => ({ label: t('err.retry'), run });
 /** The same for what goes over the internet: without a network the reason is known, and there is nothing to report. */
@@ -248,7 +250,7 @@ export async function install(id, { anyway = false } = {}) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) },
       { label: t('dsk.installAnyway'), run: () => install(id, { anyway: true }) },
-    ], { title: shortageText(lack), index: 1 });
+    ], { title: shortageText(lack), index: 1, byItself: true });
     return;
   }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
@@ -442,7 +444,7 @@ export async function quitGame(id) {
     openMenu(null, [
       { label: t('ask.cancel'), run: () => {} },
       { label: t('quit.force'), run: () => forceQuit(id) },
-    ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask') });
+    ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask'), byItself: true });
   } finally { quitting.delete(id); }
 }
 
@@ -563,7 +565,7 @@ async function thirdPartyLauncher(g) {
 export function pickThirdParty(g, grp = groupOf(g)) {
   if (!grp) return;
   const at = { x: Math.round(innerWidth * 0.34), y: Math.round(innerHeight * 0.3) };
-  openMenu(null, grp.launchers.filter((l) => !l.needsJava).map((l) => ({ label: l.name, check: grp.chosen ? l.id === grp.current : undefined, run: () => play(g.id, l.id) })), { at, title: t('tp.pick', { g: grp.name }) });
+  openMenu(null, grp.launchers.filter((l) => !l.needsJava).map((l) => ({ label: l.name, check: grp.chosen ? l.id === grp.current : undefined, run: () => play(g.id, l.id) })), { at, title: t('tp.pick', { g: grp.name }), byItself: true });
 }
 
 /** Starts one launcher from the Settings list; nothing is remembered. */

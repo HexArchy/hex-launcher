@@ -1,6 +1,6 @@
 // Setup wizard. One decision per screen; every step can be skipped. Three ways through the same steps:
 // first start = only what the first game needs (language, launchers, preparing); "more" = accounts and friends, offered later by one row of the menu
-// (parts/places.js) until the second page was seen; again from Settings = all of them.
+// (parts/places.js) until both pages were seen; again from Settings = all of them.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
@@ -55,9 +55,15 @@ export function mountWizard(root) {
   /** One launcher with games: there is nothing to choose, so its step is left out of the first start (it is a switch in Settings). */
   const onlyOne = () => { const l = (det || []).filter(isHere); return !detBusy && l.length === 1 && !l[0].error && l[0].gameCount > 0; };
   const idx = () => order.indexOf(step);
+  const seen = new Set();                        // the pages of "more" that were shown
+  const saw = () => {
+    if (mode !== 'more' || seen.has(step)) return;
+    seen.add(step);
+    if (order.every((x) => seen.has(x))) patchSettings({ setupOffer: '' });   // all of them: the row in the menu has done its work
+  };
   const go = (to, animate = true) => {
-    step = to; render(animate);
-    if (mode === 'more' && to === 'friends') { loadFriendsCfg(); patchSettings({ setupOffer: '' }); }   // the last page: the row in the menu has done its work
+    step = to; render(animate); saw();
+    if (mode === 'more' && to === 'friends') loadFriendsCfg();
     if (to === 'prepare') startPrepare();
   };
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
@@ -188,15 +194,15 @@ export function mountWizard(root) {
         fd.enabled = isOnboarded() ? c.enabled : plats.some((p) => p.connected);
         fd.off = new Set(plats.filter((p) => !p.on).map((p) => p.platform));
       }
-      fd.seen = true;
-      if (mode === 'more') {   // one switch, as it is set now; platforms are rows of Settings > Friends, the Steam key of Settings > Accounts
+      if (mode === 'more') {   // one switch, as it is set now, and a press counts at once: Back is a way out like "Done"; platforms are rows of Settings > Friends, the Steam key of Settings > Accounts
         const can = plats.some((p) => p.connected);
         return {
           title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
-          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && fd.enabled, disabled: !can, onToggle: (v) => { fd.enabled = v; } })), note(t('wz.f.short'), 'quiet')],
+          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && c.enabled, disabled: !can, onToggle: (v) => setFriendsCfg({ enabled: v }).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
           foot: [backBtn(), nextBtn()],
         };
       }
+      fd.seen = true;
       const list = c ? friendPlatforms(c) : [];
       // the same list as Settings > Друзья: the master switch, then one row per platform (icon, name, status, "Войти" or a switch)
       const rows = [
@@ -381,9 +387,10 @@ export function mountWizard(root) {
     if (Object.keys(patchObj).length) await patchSettings(patchObj);
     if (fd.seen) {   // the friends step was visited: its choices are applied now (nothing is read before this)
       const cfg = state.friendsCfg;
-      const on = fd.enabled && !!cfg && cfg.platforms.some((p) => p.connected);
+      const any = !!cfg && cfg.platforms.some((p) => p.connected), on = fd.enabled && any;
       for (const p of cfg ? cfg.platforms : []) if (p.connected && p.on === fd.off.has(p.platform)) await setFriendsCfg({ platform: p.platform, on: !fd.off.has(p.platform) });
-      if (!cfg || cfg.enabled !== on) await setFriendsCfg({ enabled: on });
+      // switching off deletes the friends: never only because no account answers now (an expired sign-in) or the answer is not here yet
+      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on)) await setFriendsCfg({ enabled: on });
     }
     if (patchObj.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
     if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
@@ -493,7 +500,7 @@ export function mountWizard(root) {
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false; hereSig = ''; bySofa = false; sofaFull = true;
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
     fromSettings = state.wizardFrom === 'settings'; state.wizardFrom = null;
-    playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0;
+    playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0; seen.clear();
     fd.init = false; fd.seen = false; fd.off = new Set();
     const first = state.wizardStart;
     if (state.wizardStart && order.includes(state.wizardStart)) step = state.wizardStart;
@@ -505,7 +512,7 @@ export function mountWizard(root) {
     api.detectPlaynite()
       .then((p) => { playnite = p && p.found ? p : { found: false }; rebuildOrder(); if (state.overlay === 'wizard') render(false); })
       .catch(() => { playnite = { found: false }; });
-    render(true);
+    render(true); saw();
     detect();
     requestAnimationFrame(() => root.classList.add('shown'));
   }
