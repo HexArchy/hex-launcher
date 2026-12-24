@@ -1,0 +1,76 @@
+// The system menu: Exit asks like its neighbours, outputs are called by the device, and the info row of Home. Run: npm test (node only, no browser).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { app } from './helpers/dom.mjs';
+
+const { setInterval: every } = globalThis;
+globalThis.setInterval = (...a) => every(...a).unref();
+const ui = '../../crates/hex-app/ui/js/';
+location.hash = '#home&nonotes';
+const { api } = await import(ui + 'ipc.js');
+const { state } = await import(ui + 'state.js');
+const { setLang } = await import(ui + 'i18n.js');
+const { openCouch, couchCommand, couchHints, isCouchOpen, outputNames } = await import(ui + 'parts/couch.js');
+const { createInfoCard } = await import(ui + 'parts/infocard.js');
+Object.assign(Object.getPrototypeOf(app), { animate: () => ({ cancel() {} }), scrollIntoView() {}, contains: () => false });
+Object.assign(state, { settings: await api.getSettings(), games: (await api.getLibrary()).games });
+setLang('ru');
+let now = 1000;
+performance.now = () => now;
+const rows = () => app.querySelectorAll('.cm-row').map((x) => x.textContent.trim());
+const title = () => app.querySelector('.cm-title')?.textContent;
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+test('Exit asks first, and a double press never answers', async () => {
+  let quit = 0;
+  const was = { couchStatus: api.couchStatus, quitApp: api.quitApp };
+  Object.assign(api, { couchStatus: async () => ({ audio: null, power: { sleep: true, restart: true, shutdown: true } }), quitApp: async () => { quit++; } });
+  state.running = { [state.games[0].id]: 'running' };   // Hex goes, the game stays: no warning
+  openCouch();
+  await settle();
+  const at = rows().indexOf('Выйти из Hex Launcher');
+  couchCommand('first');
+  for (let i = 0; i < at; i++) couchCommand('down');
+  couchCommand('accept');
+  assert.equal(title(), 'Выйти из Hex Launcher?');
+  assert.deepEqual(rows(), ['Отмена', 'Выйти из Hex Launcher']);
+  assert.equal(app.querySelector('.cm-warn'), null);
+  couchCommand('down');
+  couchCommand('accept');
+  assert.deepEqual([quit, isCouchOpen()], [0, true]);
+  now += 800;
+  couchCommand('back');
+  assert.equal(title(), undefined);
+  couchCommand('accept');   // the focus came back to the row that asked
+  now += 800;
+  couchCommand('down');
+  couchCommand('accept');
+  assert.deepEqual([quit, isCouchOpen()], [1, false]);
+  Object.assign(api, was);
+  state.running = {};
+});
+
+test('the volume says that Left and Right change it', async () => {
+  const was = api.couchStatus;
+  api.couchStatus = async () => ({ audio: { volume: 40, muted: false, outputs: [] }, power: {} });
+  openCouch();
+  await settle();
+  assert.deepEqual(couchHints()[0], ['move', 'hint.change']);
+  couchCommand('back');
+  api.couchStatus = was;
+});
+
+test('an output is called by its device, the driver only where two would read the same', () => {
+  assert.deepEqual(outputNames(['LG TV SSCR2 (NVIDIA High Definition Audio)', 'Speakers (Realtek(R) Audio)', 'USB DAC', '(Generic)']), ['LG TV SSCR2', 'Speakers', 'USB DAC', '(Generic)']);
+  assert.deepEqual(outputNames(['Speakers (Realtek(R) Audio)', 'Speakers (USB Audio)', 'Headphones (WH-1000XM5)']), ['Speakers (Realtek(R) Audio)', 'Speakers (USB Audio)', 'Headphones']);
+});
+
+test('the info row of Home has no cell without an answer', () => {
+  const card = createInfoCard(), base = { id: 'steam:1', source: 'steam', title: 'x', installed: false, playtimeSecs: 0, lastPlayed: null, sizeBytes: null };
+  const shown = (g) => { card.update({ ...base, ...g }); return card.el.hidden ? null : card.el.children.filter((c) => !c.hidden).map((c) => c.children[1].textContent); };
+  assert.equal(shown({}), null);
+  assert.equal(shown({ playtimeSecs: 7200 }).length, 1);
+  assert.equal(shown({ installed: true, sizeBytes: 5e9 }).length, 2, 'time and size, no "never started"');
+  assert.equal(shown({ installed: true, sizeBytes: 5e9, playtimeSecs: 7200, lastPlayed: 1700000000 }).length, 3);
+  assert.deepEqual(shown({ installed: true, away: true }).at(-1), 'Диск отключён');
+});

@@ -114,8 +114,8 @@ export function launchHelp(id, failed = false, error = null, copy = null, presse
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
   const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : waits ? waitText(g) : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
-  if (!failed) helpFor = id;
   openMenu(anchor || null, list, { pressedAt, title, ...(failed ? {} : { onclose: () => { helpFor = null; } }), ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  if (!failed) helpFor = id;
 }
 
 /** Saves the diagnostics as a file and shows it in its folder. */
