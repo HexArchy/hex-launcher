@@ -627,7 +627,9 @@ mod tests {
         p.looked = None;
         assert_eq!(p.next(t + S(1739), W + S(1739), Look { idle: Some(S(1)), ..busy }), Next::Wait, "somebody here is no reason yet");
         assert_eq!(p.next(t + S(1740), W + S(1740), busy), Next::Announce);
-        assert_eq!(p.next(t + S(1799), W + S(1799 - 30), Look { idle: Some(S(100)), ..busy }), Next::Wait);
+        // the looks of each second in between are left out
+        p.looked = None;
+        assert_eq!(p.next(t + S(1799), W + S(1799), Look { idle: Some(S(100)), ..busy }), Next::Wait);
         assert_eq!(p.clone().next(t + S(1799), W + S(1799), Look { idle: Some(S(3)), ..busy }), Next::Forget(Why::Known), "a touch stops it");
         assert_eq!(p.next(t + S(1800), W + S(1800), Look { idle: Some(S(100)), ..busy }), Next::Go);
         assert!(!p.waits() && Plan::new(PowerAction::Sleep).waits(), "only a wait for downloads keeps the computer up");
