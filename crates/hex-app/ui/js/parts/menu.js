@@ -12,9 +12,11 @@ import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
 import { isOutside } from '../copies.js';
 
-/** The first moment of what comes by itself: a press meant for what was there before is not its answer. The one rule for menus, for the
+/** The first moment of what comes by itself: a press meant for what was there before chooses nothing in it. Back always works. The one rule for menus, for the
  *  cards of parts/prompt.js and for the question of an update (docs/ui-rules.md, "Input"). */
 export const CALM = 600;
+/** After a longer wait the press that asked is forgotten, and the answer comes by itself too. */
+export const LATE = 1000;
 /** Starts such a moment: a function that says whether it still lasts. */
 export const calm = (on = true) => { const end = on ? performance.now() + CALM : 0; return () => performance.now() < end; };
 
@@ -30,10 +32,10 @@ export const isQuestionOpen = () => open && asks && !!onClose;
 let storeMenu = () => [];
 export const setStoreMenu = (fn) => { storeMenu = fn; };
 
-/** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. `byItself`: no press of this moment asked for it (an answer of the backend, the end of a wait): it takes no press at first. */
-export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0, byItself = false } = {}) {
+/** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. `byItself`: no press asked for it (an event of the backend): it takes no choice at first. `pressedAt` (performance.now()): the press that asked for it, when something was waited for in between; after `LATE` it is the same. */
+export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0, byItself = false, pressedAt = null } = {}) {
   closeMenu();
-  quiet = calm(byItself);
+  quiet = calm(byItself || (pressedAt != null && performance.now() - pressedAt > LATE));
   items = list;
   idx = 0;
   open = true;
@@ -156,7 +158,6 @@ function readTitle(cmd) {
 }
 
 export function menuCommand(cmd) {
-  if (quiet()) return true;
   if (readTitle(cmd)) return true;
   if (cmd === 'up') focus((idx + items.length - 1) % items.length);
   else if (cmd === 'down') focus((idx + 1) % items.length);

@@ -141,13 +141,14 @@ export function forgetStores() { publish(); }
 const centre = () => ({ x: Math.round(innerWidth / 2 - 220), y: Math.round(innerHeight / 4) });
 
 async function pickTarget(g) {
+  const pressedAt = performance.now();
   const drives = await api.addonsDrives();
   if (!drives.length) return null;
   return new Promise((resolve) => {
     openMenu(null, [
       ...drives.map((d) => ({ label: d.drive + (d.freeBytes == null ? '' : '  ·  ' + t('addon.store.free', { s: fmtSize(d.freeBytes) })), run: () => resolve(d) })),
       { label: t('ask.cancel'), sep: true, run: () => resolve(null) },
-    ], { byItself: true, at: centre(), title: t('addon.store.where', { t: g.title }), onclose: () => setTimeout(resolve, 0, null) });   // the menu closes before the chosen item runs
+    ], { pressedAt, at: centre(), title: t('addon.store.where', { t: g.title }), onclose: () => setTimeout(resolve, 0, null) });   // the menu closes before the chosen item runs
   });
 }
 
@@ -158,14 +159,16 @@ export async function storeAction(gameId, action) {
   const a = addonById(x.id), s = storeDef(a, x.store);
   if (!can(s, action === 'resume' ? 'pause' : action)) return;
   const params = { store: s.id, game: x.itemId, lang: lang() };
+  let pressedAt = performance.now();
   try {
     if (action === 'move' || (action === 'install' && can(s, 'driveChoice'))) {
       const target = await pickTarget(g);
       if (!target) return;
       params.target = target;
+      pressedAt = performance.now();
     }
     const r = await api.addonsStoreAnswer(a.id, s.id, action, await invoke(a.id, 'store.' + action, params));
-    await follow(a.id, r);
+    await follow(a.id, r, pressedAt);
     if (action === 'launch') return;
     if (can(s, 'progress')) { watched.add(key(a.id, s.id)); clearTimeout(timer); timer = 0; tick(); }
     if (action === 'uninstall' || !can(s, 'progress')) refreshContent(a.id);
