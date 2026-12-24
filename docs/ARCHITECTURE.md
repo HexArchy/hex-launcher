@@ -180,7 +180,7 @@ MCP server settings (`src/mcp.rs`, `docs/mcp.md`): `mcp_get`, `mcp_set_enabled {
 Hex on the phone (`src/phone.rs`, `docs/phone.md`): `phone_status`, `phone_set_enabled {enabled}`, `phone_code {show}` (a new pairing code, or none) and `phone_remove {id}` return
 `{enabled, active, net: "off"|"on"|"public"|"none"|"busy", knowsPublic, networkSettings, addresses[], code: {code, left}|null, devices: {id, name, seen, here}[], full}` (the last four only while on).
 `phone_report {report: {front, screen, overlay, layer, hidden, field: {id, label, value, max, lines}|null}, lang}` tells what is on screen, only while a phone is connected (`ui/js/phone.js`);
-`phone_network_settings` opens the network page of Windows. The phone's own requests are not commands of this list: they end in the `phone-*` events below.
+`phone_here` lists the phones that have the page open (`{id, name}[]`), for "To the phone" in the gallery. `phone_network_settings` opens the network page of Windows. The phone's own requests are not commands of this list: they end in the `phone-*` events below.
 
 ```ts
 type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"vkplay"|"wargaming"|"lesta"|"hoyoplay"|"humble"|"indiegala"|"gamejolt"|"legacy"|"prism"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"emulators"|"custom";
@@ -361,7 +361,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json`, `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
 | | `sync.json`, `library-sync.json` | `sync.rs` |
-| | `media-index.json`, `media-thumbs/` | `media/` |
+| | `media-index.json`, `media-thumbs/`, `media-marks.json` | `media/` |
 | | `shop/` (`wishlist.json`, `prices.json`, caches) | `hex-shop` |
 | | `store-cache/` (details, reviews, ProtonDB, PCGamingWiki, HowLongToBeat, trophies), `covers/`, `thumbs/` | caches, fetched or made again; `covers/` also holds the pictures imported from Playnite |
 | | `wallpapers/` (put there by the user), `useart/` | `artedit.rs` |
@@ -719,14 +719,17 @@ One merged friends list from the accounts the user is signed in with (Steam, Epi
 
 ## Screenshots and clips (gallery, game page row) - contract
 
-The user's own captures from all games in one place. `hex-app/src/media/`: `places.rs` (where the folders are), `scan.rs` (walk, index, matching), `serve.rs` (the `heximg:` side), `os.rs` (clipboard). UI: `js/media.js`, `views/media.js` (overlay `media`), `parts/mediagrid.js`, `parts/mediaviewer.js`, `js/i18nmedia.js`; mock `mockmedia.js`, route `#media[/<game index>]` (flags `media10k`, `medianone`, `mediafail`, `mediascan`).
+The user's own captures from all games in one place. `hex-app/src/media/`: `places.rs` (where the folders are), `scan.rs` (walk, index), `sight.rs` (whose picture it is, and who may see it), `marks.rs` (favourites, looked at), `serve.rs` (the `heximg:` side), `send.rs` (to the phone). UI: `js/media.js`, `views/media.js` (overlay `media`), `parts/mediagrid.js`, `parts/mediaviewer.js`, `js/i18nmedia.js`; mock `mockmedia.js`, route `#media[/<game index>]` (flags `media10k`, `medianone`, `mediafail`, `mediascan`, `favs`, `nohdr`, `nodelete`, `sendbig`; `shotsnew` for the game page).
 
-* **Sources**: Steam `userdata/*/760`, the Xbox Game Bar folder, NVIDIA (only files with its own name pattern) and AMD `Radeon ReLive`. No other folder is looked at. Links and cloud-only files are skipped; 50,000 files at most.
-* **Matching**: the Steam app id of the path, or a folder / file name equal to a library title after normalising. Anything else is "Other"; nothing is guessed.
-* **Commands** (camelCase): `media_list(rescan) -> { dirs, sep, games, items: [[dir, name, takenAt, size, game | -1]], scanning, truncated, canCopy }` (newest first), `media_game(id) -> { items: [{ path, takenAt, size }] (40 at most), total, canCopy }`, `media_reveal(path)`, `media_copy(path)`, `media_poster(path, jpeg)`, `media_set_backdrop(id, path)` (writes the `hero` of the user edits, see "Names and pictures of the user"). Event `media-changed`.
-* **Safety**: every path from the page must be in the index, and its canonical path must still lie inside its source folder. The page cannot name a folder. No capture is changed, deleted or uploaded; a chosen background is a copy in `useart/`.
-* **Cost**: the walk runs on a low-priority thread and waits while the launcher is in the background. `media-index.json` gives the list at once on the next start; `media-thumbs` holds at most 200 MB. Clips go out in 2 MB ranges. Stills of clips are drawn by the page one at a time, never while a game runs.
-* **Test switch**: `HEX_MEDIA_HOME=<dir>` (test builds) replaces the profile with `<dir>/Videos` and `<dir>/Steam`; with `HEX_WINDOW` and without it nothing is scanned.
+* **Sources** (read only): Steam `userdata/*/760` and saved recordings `userdata/*/gamerecordings/clips`, the Xbox Game Bar folder, NVIDIA (only files with its own name pattern), AMD `Radeon ReLive`, GOG Galaxy, Ubisoft Connect, Medal, the screenshot folders emulators name in their settings. OBS (its default names in the folder of its profile) and the system's own screenshot folder hold more than games: from them only files made while a game ran through Hex are taken. Epic and EA have no screenshot function of their own. Links and cloud-only files are skipped; 50,000 files at most. Not found: Steam recordings in a moved folder, MKV files (no web view plays them).
+* **Matching**, best clue first: the Steam app id of the path, the title in the file name, a folder named like a game, the session that ran at that time (until 2 minutes after its end). Anything else is "Other".
+* **Who sees what** (`sight.rs`): pictures follow their game. A hidden game's are only in the list asked for this game, a game behind the PIN has none, a child sees only the pictures of the allowed games and never "Other". `heximg:` asks the same rule, and a change of who may see what (`media::forget`) throws the answer away. A child may look and mark favourites; delete, folder, clipboard, phone and backgrounds are closed (`family/gate.rs`).
+* **Commands** (camelCase): `media_list(rescan, game?) -> { dirs, sep, games, items: [[dir, name, takenAt, size, game | -1]], favourites: [index], scanning, truncated, canCopy, canTrash, canHdr }` (newest first), `media_game(id) -> { items: [{ path, takenAt, size }] (40 at most), total, fresh }` (`fresh`: taken in the last session and not looked at), `media_seen(id | null)`, `media_favourite(path, on)`, `media_delete(path)` (into the bin or not at all; the HDR twin and the small copies go too), `media_send(path, device)` (errors `big`, `kind`, `recording`, `away`; devices: `phone_here`), `media_reveal(path)`, `media_copy(path)`, `media_poster(path, jpeg)`, `media_set_backdrop(id, path)` (writes the `hero` of the user edits, see "Names and pictures of the user"). Event `media-changed`.
+* **HDR**: a JPEG XR with an ordinary picture of the same name beside it is left out of the list. One alone is tone-mapped once by the system's decoder (`HdrPictures`) into `media-thumbs`; where there is none, its tile says HDR and the viewer that it cannot be shown.
+* **Steam recordings** are DASH: `session.mpd` is the entry, `dashplay.js` plays it with the pieces from `heximg:` (hence `heximg` in `connect-src`). A piece is served only when the list beside it is in the index. Steam deletes them itself, so Hex does not offer it.
+* **Safety**: every path from the page must be in the index, and its canonical path must still lie inside its source folder. The page cannot name a folder. No capture is changed or uploaded; a chosen background is a copy in `useart/`.
+* **Cost**: the walk runs on a low-priority thread and waits while the launcher is in the background. `media-index.json` gives the list at once on the next start; `media-thumbs` holds at most 200 MB and is part of the picture cache in Settings. Clips go out in 2 MB ranges. Stills of clips are drawn by the page one at a time, never while a game runs. 10,000 files: `cargo test -p hex-app ten_thousand -- --ignored --nocapture`.
+* **Test switch**: `HEX_MEDIA_HOME=<dir>` (test builds) replaces the profile with `<dir>` (its `Videos`, `Pictures`, `Documents`), `<dir>/Steam` and `<dir>/Emulator`; with `HEX_WINDOW` and without it nothing is scanned.
 
 ## Trophies (game page line, details row, overview screen) - contract
 
