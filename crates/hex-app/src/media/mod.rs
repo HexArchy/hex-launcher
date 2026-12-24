@@ -433,8 +433,11 @@ pub fn media_delete(app: AppHandle, path: String) -> CmdResult<()> {
     if scan::is_recording(real.file_name().and_then(|n| n.to_str()).unwrap_or("")) {
         return Err("steam-recording".into());
     }
+    let m = app.state::<Media>();
+    let copies = serve::copies(&real, &m.thumbs());
     let bin = crate::platform::get().trash();
     bin.put(&plain(&real)).map_err(err)?;
+    copies.iter().for_each(|p| drop(std::fs::remove_file(p)));
     // the HDR half of the same screenshot goes with it
     for ext in ["jxr", "wdp"] {
         let twin = real.with_extension(ext);
@@ -442,7 +445,6 @@ pub fn media_delete(app: AppHandle, path: String) -> CmdResult<()> {
             let _ = bin.put(&plain(&twin));
         }
     }
-    let m = app.state::<Media>();
     m.drop_entry(Path::new(&path));
     m.mark(|k| k.favourite(&path, false))
 }

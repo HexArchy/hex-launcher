@@ -332,7 +332,7 @@ const commands = {
   ...makePhoneCommands({ emit, NOW }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
-  ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero }),
+  ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero, child: () => { const l = library().games; return l.length < everything().games.length ? l.map((g) => g.id) : null; } }),
   ...edits.commands,
   ...makeSteamCommands({ games, find, emit }),
   ...makeCopyCommands({ games, find, emit, library }),

@@ -73,6 +73,17 @@ pub fn hdr_copy(real: &Path, w: Option<u32>, dir: &Path) -> Option<std::path::Pa
     Some(file)
 }
 
+/// The small copies and stills made of one file.
+pub fn copies(real: &Path, dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut out = hex_store::images::thumbs_of(real, dir);
+    if let Some(still) = poster_name(real) {
+        let hdr = still.trim_start_matches('v').to_string();
+        let mine = |n: &str| n == still || (n.starts_with('h') && n.ends_with(&hdr));
+        out.extend(std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_name().to_str().is_some_and(mine)).map(|e| e.path()));
+    }
+    out
+}
+
 /// Bytes of all small copies, and deleting them (they are made again).
 pub fn thumbs_size(dir: &Path) -> u64 {
     std::fs::read_dir(dir).map(|rd| rd.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum()).unwrap_or(0)

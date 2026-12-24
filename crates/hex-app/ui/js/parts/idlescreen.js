@@ -7,7 +7,7 @@ import { state, gameById, launcherOn, isChild } from '../state.js';
 import { pickHero, loadImg, analyze, focusPos, devW } from './art.js';
 import { goodBackdrop } from '../views/background.js';
 import { isEdited } from '../edits.js';
-import { loadMedia } from '../media.js';
+import { loadMedia, canShow } from '../media.js';
 import { clockText } from '../util.js';
 
 const HOLD_MS = 24000, FADE_MS = 2400, COVER_MS = 1500, LEAVE_MS = 280;
@@ -38,7 +38,7 @@ export function pictures(games, cur, shots = []) {
 
 export async function createIdleScreen({ shots, still }) {
   let files = [];
-  if (shots && !isChild()) { try { files = (await loadMedia()).items.filter((x) => !x.clip && x.game).map((x) => ({ path: x.path, game: gameById(x.game) })); } catch (e) { console.warn('idle', e); } }
+  if (shots && !isChild()) { try { files = (await loadMedia()).items.filter((x) => !x.clip && x.game && canShow(x)).map((x) => ({ path: x.path, game: gameById(x.game) })); } catch (e) { console.warn('idle', e); } }
   let deck = pictures(state.games, current(), files);
   const el = h('div', { class: 'idle', id: 'idle', 'aria-hidden': 'true' });
   let n = -1, slides = 0, timer = 0, clockTimer = 0, cur = null, gone = false;

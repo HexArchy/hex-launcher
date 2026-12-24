@@ -166,6 +166,11 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
     Ok(Some(dest))
 }
 
+/// Every small copy there is of `src`; asked while `src` is still there, since they are found by its size and date.
+pub fn thumbs_of(src: &Path, dir: &Path) -> Vec<PathBuf> {
+    THUMB_STEPS.iter().filter_map(|s| match thumb_lookup(src, *s, dir) { Ok(Thumb::Ready(p)) => Some(p), _ => None }).collect()
+}
+
 /// What [`thumbnail`] will answer, found without decoding anything.
 pub enum Thumb {
     /// The cached copy.
