@@ -1,11 +1,12 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set, leavePage, backToOverlay, inTray, feature } from './state.js';
+import { state, set, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
+import { isPinOpen, pinCommand } from './parts/pinpad.js';
 import { isPromptOpen, promptCommand, promptScroll } from './parts/prompt.js';
 import { isUpdateOpen, updateCommand, updateScroll } from './parts/update.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
@@ -53,6 +54,7 @@ const SPACE_ACCEPTS = new Set([
   'saves',
   'mods',
   'copies',
+  'kidgames',
   'media',
   'downloads',
 ]);
@@ -91,7 +93,7 @@ export function mountInput(v) {   // v: the mounted views by name
   }
 
   /** LB / RB (Ctrl+Left / Right): Games <-> Store from any list screen. */
-  const TOP = ['home', 'store'];
+  const TOP = isChild() ? ['home'] : ['home', 'store'];
   function cycleTab(d) {
     const cur = state.screen === 'library' ? 'home' : state.screen;
     const i = TOP.indexOf(cur);
@@ -128,7 +130,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.opening) { state.opening(); return true; }   // the opening before the first screen: any button ends it
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
-    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd);
+    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
     const handled = dispatchInner(cmd);
@@ -147,6 +149,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isAskOpen()) return askCommand(cmd);
     if (isSheetOpen()) return sheetCommand(cmd);
     if (isMenuOpen()) return menuCommand(cmd);
+    if (isPinOpen()) return pinCommand(cmd);
     if (isJoinFocused()) return joinCardCommand(cmd);
     if (cmd === 'undo' && !state.undo && isJoinCard()) return focusJoinCard();
     if (isPromptOpen()) return promptCommand(cmd);
@@ -169,6 +172,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'padtest') return v.padtest.command(cmd);
     if (state.overlay === 'storage') return v.storage.command(cmd);
     if (state.overlay === 'saves') return v.saves.command(cmd);
+    if (state.overlay === 'kidgames') return v.kidgames.command(cmd);
     if (state.overlay === 'mods') return v.mods.command(cmd);
     if (state.overlay === 'folderscan') return v.folderscan.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
@@ -236,7 +240,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); dispatch('mark'); return; }
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
     if (e.key === 'Tab') { root.classList.add('kbd'); return; }
-    if (e.key === ' ' && (isCouchOpen() || isPromptOpen() || isUpdateOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
+    if (e.key === ' ' && (isCouchOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
     const cmd = KEYS[e.key];
     if (cmd) {
       if (e.repeat && cmd === 'accept' && isOskOpen()) { e.preventDefault(); return; }
@@ -245,7 +249,7 @@ export function mountInput(v) {   // v: the mounted views by name
       if (dispatch(cmd, e.repeat)) e.preventDefault();
       return;
     }
-    if (e.key.length === 1 && e.key !== ' ' && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !isPromptOpen() && !isUpdateOpen() && !state.overlay) {   // typing anywhere starts a search
+    if (e.key.length === 1 && e.key !== ' ' && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !isPinOpen() && !isPromptOpen() && !isUpdateOpen() && !state.overlay) {   // typing anywhere starts a search
       e.preventDefault();
       v.search.open(e.key);
     }
@@ -304,7 +308,7 @@ export function mountInput(v) {   // v: the mounted views by name
   const wheelStep = wheelSteps(IS_MAC);
   window.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && Math.abs(e.deltaX) + Math.abs(e.deltaY) > 0) unkbd(true);
-    if (isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen()) { return; }
+    if (isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isPinOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen()) { return; }
     if (state.overlay) return;
     const dir = wheelStep(e, performance.now());
     if (dir) wheelNav(dir, e);
@@ -325,7 +329,7 @@ export function mountInput(v) {   // v: the mounted views by name
     return scroller;
   };
   function stick(dy, dt) {
-    if (isCouchOpen() || isOskOpen() || isAskOpen() || isMenuOpen()) return;
+    if (isCouchOpen() || isOskOpen() || isAskOpen() || isPinOpen() || isMenuOpen()) return;
     if (isUpdateOpen()) { updateScroll(dy * 2400 * unitPx() * (dt / 1000)); return; }
     if (isPromptOpen()) { promptScroll(dy * 2400 * unitPx() * (dt / 1000)); return; }
     if (!state.overlay && !isSheetOpen() && (state.screen === 'page' || state.screen === 'storepage')) {

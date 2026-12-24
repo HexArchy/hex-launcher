@@ -1,7 +1,7 @@
 // Popup menu: a glass list with a white focused row.
 import { h, reducedMotion } from '../dom.js';
 import { unitPx } from '../scale.js';
-import { state, STATUSES } from '../state.js';
+import { state, STATUSES, isChild } from '../state.js';
 import { sourceApp } from '../util.js';
 import { openManage } from '../open.js';
 import { t } from '../i18n.js';
@@ -187,7 +187,7 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   // one row for what the game is doing: end it, choose its launcher or install it
   if (running) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
-  else if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
+  else if (!g.installed && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);
   if (other) list.push(other);
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
@@ -197,7 +197,7 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   else if (!(other && list.length + (select ? 1 : 0) > 3)) list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
   list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });
   if (select) list.push({ label: t('sel.start'), run: select });
-  list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
+  if (!isChild()) list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
   return list;
 }
 

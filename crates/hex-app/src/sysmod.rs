@@ -113,6 +113,22 @@ pub fn toast_text(ru: bool, kind: &str, title: &str, body: &str) -> (String, Str
         ("folder", true) => ("Новые игры в вашей папке".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
         ("folder", false) => ("New games in your folder".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
         ("update", true) => ("Доступно обновление".into(), format!("Hex Launcher {title}")),
+        ("time", true) => (
+            format!("Осталось {title} мин"),
+            if body == "evening" {
+                "Скоро вечер закончится. Самое время сохраниться.".into()
+            } else {
+                "Время на сегодня почти вышло. Самое время сохраниться.".into()
+            },
+        ),
+        ("time", false) => (
+            format!("{title} min left"),
+            if body == "evening" {
+                "The evening is nearly over. A good moment to save.".into()
+            } else {
+                "Today's time is nearly over. A good moment to save.".into()
+            },
+        ),
         _ => ("Update available".into(), format!("Hex Launcher {title}")),
     }
 }
@@ -129,17 +145,21 @@ fn ui_ru(app: &AppHandle) -> bool {
 }
 
 /// Adds a note to the centre, tells the UI, and shows a toast if enabled, the window is not in front and no game runs.
+/// `time` (a child's time is nearly over) is for the player of the running game: its toast always comes.
 pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str) {
+    if !crate::family::note_allowed(kind) {
+        return;
+    }
     let st = app.state::<AppState>();
     let Some(note) = st.notes.push(kind, key, title, body, hex_store::now_unix()) else { return };
-    let _ = app.emit("notes-changed", st.notes.list().unread);
+    let _ = app.emit("notes-changed", st.notes.list().only(crate::family::note_allowed).unread);
     let toast_on = st.shop.settings().notify_toast;
     let in_front = app
         .get_webview_window("main")
         .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
         .unwrap_or(false);
-    // a running game is never interrupted; the note waits in the centre
-    if toast_on && !in_front && !st.launch.any_active() {
+    // a running game is never interrupted, and nothing of a locked profile is told; the note waits in the centre
+    if !in_front && (kind == "time" || (toast_on && !st.launch.any_active() && !crate::family::is_shut())) {
         let (t, b) = toast_text(ui_ru(app), &note.kind, &note.title, &note.body);
         let _ = crate::platform::get().notifier().notify(&t, &b);
     }
@@ -229,6 +249,7 @@ pub fn shutdown_cleanup(app: &AppHandle) {
             Ok(Ok(_)) => {}
         }
         crate::sync::on_exit(app);
+        crate::family::flush();
     }
     restore_display();
     crate::haptics::shutdown();
@@ -508,13 +529,13 @@ pub fn sanitize_wallpaper(dir: &Path, wp: Option<String>) -> Option<String> {
 
 #[tauri::command(async)]
 pub fn notes_list(state: State<'_, AppState>) -> NoteList {
-    state.notes.list()
+    state.notes.list().only(crate::family::note_allowed)
 }
 
 #[tauri::command(async)]
 pub fn notes_read(app: AppHandle, state: State<'_, AppState>, id: Option<u64>) -> u32 {
     state.notes.mark_read(id);
-    let n = state.notes.list().unread;
+    let n = state.notes.list().only(crate::family::note_allowed).unread;
     let _ = app.emit("notes-changed", n);
     n
 }
@@ -529,27 +550,34 @@ pub fn notes_clear(app: AppHandle, state: State<'_, AppState>) {
 
 #[tauri::command(async)]
 pub fn profiles_list() -> Vec<crate::profiles::ProfileView> {
-    crate::profiles::view(&base_root())
+    crate::family::profile_views()
 }
 
 #[tauri::command(async)]
 pub fn profile_create(name: String) -> CmdResult<Vec<crate::profiles::ProfileView>> {
-    crate::profiles::create(&base_root(), &name, hex_store::now_unix())?;
-    Ok(crate::profiles::view(&base_root()))
+    crate::family::created_profile(&crate::profiles::create(&base_root(), &name, hex_store::now_unix())?);
+    Ok(crate::family::profile_views())
 }
 
 #[tauri::command(async)]
-pub fn profile_delete(id: String) -> CmdResult<Vec<crate::profiles::ProfileView>> {
-    crate::profiles::delete(&base_root(), &id)?;
-    Ok(crate::profiles::view(&base_root()))
+pub fn profile_delete(id: String, pin: Option<String>) -> CmdResult<Vec<crate::profiles::ProfileView>> {
+    crate::family::delete_profile(&id, pin.as_deref())?;
+    Ok(crate::family::profile_views())
 }
 
 /// Makes the profile active and restarts the launcher (each profile has its own data folder, opened at start).
+/// `pin`: when the profile asks for one (see `family`).
 #[tauri::command]
-pub async fn profile_switch(app: AppHandle, id: String) -> CmdResult<()> {
-    crate::profiles::set_active(&base_root(), &id)?;
+pub async fn profile_switch(app: AppHandle, id: String, pin: Option<String>) -> CmdResult<()> {
     let a = app.clone();
-    tauri::async_runtime::spawn_blocking(move || shutdown_cleanup(&a)).await.map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::family::may_switch(&id, pin.as_deref())?;
+        crate::profiles::set_active(&base_root(), &id)?;
+        shutdown_cleanup(&a);
+        Ok::<_, String>(())
+    })
+    .await
+    .map_err(err)??;
     app.restart();
 }
 

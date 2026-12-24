@@ -1,7 +1,8 @@
 // Hex on the phone, the side of the launcher's page: while a phone is connected it says what is on screen, and does the steps the phone
 // sends. What a phone may do is decided in Rust (crates/hex-phone/src/policy.rs); here a step is only checked against the screen it was meant for.
 import { api, onPhone } from './ipc.js';
-import { state, feature, gameById } from './state.js';
+import { state, feature, gameById, isChild } from './state.js';
+import { isPinOpen } from './parts/pinpad.js';
 import { t, lang } from './i18n.js';
 import { play } from './actions.js';
 import { remoteCommand } from './input.js';
@@ -31,6 +32,7 @@ function layer() {
   if (isStageOpen()) return 'stage';
   if (isUpdateOpen()) return 'update';
   if (isOskOpen()) return 'keys';
+  if (isPinOpen()) return 'pin';   // closed to the phone: a PIN is typed at the screen it guards
   if (isReviewOpen()) return 'review';   // its yes sends something away: that is for the PC only
   if (isAskOpen()) return 'ask';
   if (isSheetOpen()) return 'filters';
@@ -118,5 +120,5 @@ export function bindPhone() {
   onPhone('text', onText);
   onPhone('play', (id) => { if (gameById(id)) play(id); });
   // a phone may have come back before this page was ready
-  setTimeout(() => { if (feature('phone')) api.phoneStatus().then((s) => setActive(s.active)).catch(() => {}); }, 3000);
+  setTimeout(() => { if (feature('phone') && !isChild()) api.phoneStatus().then((s) => setActive(s.active)).catch(() => {}); }, 3000);
 }
