@@ -85,6 +85,7 @@ export function createRows(list) {
     if (sel) reveal(sel);
   }
 
+  list.addEventListener('scroll', () => list.classList.toggle('scrolled', list.scrollTop > 2), { passive: true });
   // a window that became smaller must not leave the row in focus under its edge
   addEventListener('resize', () => requestAnimationFrame(() => { const el = list.querySelector('.st-row.on'); if (el && el.getClientRects().length) reveal(el); }));
 
