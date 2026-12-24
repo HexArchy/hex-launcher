@@ -64,7 +64,7 @@ html.kbd .tro-r.on::after { opacity: .9 !important; }
 .gtro-sum > b, .gtro-all > b { font-size: var(--fs-head); font-weight: 600; white-space: nowrap; }
 .gtro-all { display: flex; align-items: center; gap: calc(28 * var(--u)); min-height: var(--h-btn); font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); }
 .gtro-all b { color: #fff; }
-.gtro-list { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10 * var(--u)) calc(30 * var(--u)); }
+.gtro-list { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: calc(10 * var(--u)) calc(30 * var(--u)); }
 .gtro-r { position: relative; display: flex; align-items: flex-start; gap: calc(28 * var(--u)); width: 100%; min-width: 0; padding: calc(18 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); text-align: left; transition: background-color 140ms ease; }
 .gtro-r::after { inset: 0; opacity: 0 !important; }
 html.kbd .gtro-r.on::after { opacity: .9 !important; }
