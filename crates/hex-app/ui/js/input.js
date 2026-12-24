@@ -18,6 +18,7 @@ import { wheelSteps } from './wheel.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
+import { beside } from './sections.js';
 import { mountTouch } from './touch.js';
 import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
@@ -78,14 +79,15 @@ export function mountInput(v) {   // v: the mounted views by name
     return false;
   }
 
-  /** LB / RB (Ctrl+Left / Right): Games <-> Store from any list screen. */
-  const TOP = isChild() ? ['home'] : ['home', 'store'];
+  /** LB / RB (Ctrl+Left / Right): the sections of this screen (js/sections.js). Those of Home are the top tabs; Back leads from the Store to Home. */
   function cycleTab(d) {
-    const cur = state.screen === 'library' ? 'home' : state.screen;
-    const i = TOP.indexOf(cur);
-    if (i < 0) return false;   // game pages: Back first
-    const next = TOP[(i + d + TOP.length) % TOP.length];
-    if (next !== state.screen) set({ screen: next });
+    if (state.screen === 'home') {
+      const next = state.homeMove || isChild() ? null : beside(['home', 'store'], 'home', d);
+      if (next) set({ screen: next });
+      return !!next;
+    }
+    if (!['library', 'store'].includes(state.screen) || !v[state.screen].cycle(d)) return false;
+    leaveZone();   // the focus goes into the section
     return true;
   }
 

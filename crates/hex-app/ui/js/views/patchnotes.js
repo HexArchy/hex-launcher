@@ -127,8 +127,8 @@ export function mountPatchNotes(root) {
         case 'pageRight': scrollBy(0.85); return true;
         case 'first': jump(0); return true;
         case 'last': jump(scroller.scrollHeight); return true;
-        case 'left': case 'prevTab': go(-1); return true;
-        case 'right': case 'nextTab': go(1); return true;
+        case 'left': go(-1); return true;
+        case 'right': go(1); return true;
         case 'accept': target().click(); return true;
         case 'back': case 'settings': leave(); return true;
         default: return true;
