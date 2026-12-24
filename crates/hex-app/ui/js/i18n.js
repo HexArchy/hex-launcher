@@ -114,7 +114,7 @@ const ru = {
   'set.h.resetRows': 'Сбросить ряды', 'set.h.resetAll': 'Сбросить ряды и открепить игры', 'set.h.preview': 'Так будет на главной', 'set.h.fromAddon': 'Дополнение',
   'menu.pin': 'Закрепить на главной', 'menu.unpin': 'Открепить с главной', 'menu.pinMove': 'Переместить на главной', 'home.pinned': 'Закреплено в начале главной', 'home.pinsFull': 'Можно закрепить не больше {n} игр',
   'home.moving': 'Двигайте влево и вправо, Enter или A — готово', 'hint.rows': 'Ряды', 'hint.games': 'К играм', 'hint.done': 'Готово',
-  'set.h.col': 'Коллекция', 'set.h.empty': 'Пока пусто', 'set.h.moving': 'Стрелки двигают, Enter или B — готово',
+  'set.h.col': 'Коллекция', 'set.h.empty': 'Пока пусто',
   'set.h.noRows': 'Здесь появятся ваши коллекции и ряды дополнений. Коллекцию можно создать в меню игры «Статус и коллекции».', 'set.h.reset': 'Вернуть порядок и набор по умолчанию', 'set.h.move': 'Переместить',
   // search
   'search.placeholder': 'Игры, настройки, действия', 'search.recent': 'Недавние игры', 'search.none': 'Ничего не найдено', 'search.noneChild': 'Проверьте написание', 'search.noneOffline': 'Нет сети, поэтому в магазине не искали',
@@ -695,7 +695,7 @@ const en = {
   'set.h.resetRows': 'Reset the rows', 'set.h.resetAll': 'Reset the rows and unpin all games', 'set.h.preview': 'How Home will look', 'set.h.fromAddon': 'Add-on',
   'menu.pin': 'Pin to Home', 'menu.unpin': 'Unpin from Home', 'menu.pinMove': 'Move on Home', 'home.pinned': 'Pinned to the front of Home', 'home.pinsFull': 'You can pin up to {n} games',
   'home.moving': 'Move left and right, Enter or A when done', 'hint.rows': 'Rows', 'hint.games': 'To games', 'hint.done': 'Done',
-  'set.h.col': 'Collection', 'set.h.empty': 'Nothing here yet', 'set.h.moving': 'Arrows move it, Enter or B when done',
+  'set.h.col': 'Collection', 'set.h.empty': 'Nothing here yet',
   'set.h.noRows': 'Your collections and add-on rows will appear here. To make a collection, open a game\'s menu and choose "Status and collections".', 'set.h.reset': 'Restore the default rows and order', 'set.h.move': 'Move',
   'search.placeholder': 'Games, settings, actions', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneChild': 'Check the spelling', 'search.noneOffline': 'No network, so the store was not searched',
   'set.title': 'Settings', 'set.loadFail': 'Could not load the data of this page.', 'set.partFail': 'Could not load',
