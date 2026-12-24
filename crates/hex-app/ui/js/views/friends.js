@@ -10,7 +10,7 @@ import { toast } from '../parts/toast.js';
 import { openMenu, openSub } from '../parts/menu.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { makeFriendPages } from '../parts/friendpages.js';
-import { gameArtSources, platformName, loadFriendsCfg } from '../friends.js';
+import { gameArtSources, platformName, loadFriendsCfg, setFriendsCfg } from '../friends.js';
 import { reveal } from '../nav.js';
 
 const EVERY = 150000;
@@ -213,7 +213,7 @@ export function mountFriends(root) {
     const kids = [];
     if (loading) kids.push(message(t('fr.loading'), ''));
     else if (failed && !v) kids.push(message(t('fr.failed'), t('fr.failedHint'), action(t('fr.retry'), () => { untouched = true; load(true); })));
-    else if (!v || !v.enabled) kids.push(message(t('fr.off'), t('fr.offHint'), action(t('fr.open.settings'), openSettings)));
+    else if (!v || !v.enabled) kids.push(h('div', { class: 'fr-off' }, message(t('fr.off'), t('wz.f.local')), pageRow(t('wz.f.master'), t('wz.f.masterHint'), turnOn, { check: false })));
     else if (!connectedAny()) kids.push(message(t('fr.noAcc'), t('fr.noAccHint'), action(t('fr.open.settings'), openSettings)));
     else if (!v.people.length) kids.push(message(t('fr.none'), t('fr.noneHint'), action(t('fr.refresh'), () => load(true))));
     else {
@@ -238,6 +238,9 @@ export function mountFriends(root) {
     const el = rows[fi] && rows[fi].el;
     if (nav && el && el !== more) reveal(el);
   }
+
+  /** The switch stands here, beside what is read and where it stays: no way through Settings for one press. */
+  async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; load(true); }
 
   // ---- menus
   const openSettings = () => settingsFrom('friends');
