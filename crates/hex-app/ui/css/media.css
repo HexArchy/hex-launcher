@@ -23,8 +23,8 @@
 .mcap.name { display: flex; align-items: last baseline; gap: calc(18 * var(--u)); opacity: 1; padding-bottom: calc(18 * var(--u)); }
 .mcap.name b { font-size: var(--fs-ctl); font-weight: 600; min-width: 0; }
 .mcap.name i { font-style: normal; color: var(--text-dim); }
-.mcap { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(80 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u)); font-size: var(--fs-note); font-weight: 400; line-height: 1.2; text-align: left; opacity: 0; transition: opacity 140ms ease;
-  background: linear-gradient(transparent, rgba(0, 0, 0, .74) calc(80 * var(--u)), rgba(0, 0, 0, .86)); }
+.mcap { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(30 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u)); font-size: var(--fs-note); font-weight: 400; line-height: 1.2; text-align: left; opacity: 0; transition: opacity 140ms ease;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .74) calc(30 * var(--u)), rgba(0, 0, 0, .86)); }
 .mcap > span { display: block; }
 .mcell:hover .mcap, .mcell.is-focus .mcap { opacity: 1; }
 

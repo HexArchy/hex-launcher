@@ -21,7 +21,15 @@ export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay =
 const kindOf = (name) => { const rec = name === 'session.mpd'; return { rec, clip: rec || /\.(mp4|m4v|webm|mov)$/i.test(name), hdr: /\.(jxr|wdp|heic|heif)$/i.test(name) }; };
 export const isClip = (path) => kindOf(nameOf(path)).clip;
 const nameOf = (path) => path.split(/[\\/#]/).pop();
-export const whenText = (at) => new Date(at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'long', year: 'numeric', ...clockOpts() });
+/** Day and time; the year only when it is not this one. */
+export function whenText(at) {
+  const d = new Date(at * 1000);
+  return d.toLocaleString(locale(), { day: 'numeric', month: 'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }), ...clockOpts() });
+}
+/** The name the backend gives a piece that was cut from a clip (CUT in media/scan.rs). */
+export const isPiece = (path) => / - clip(?: \d+)?\.\w+$/.test(nameOf(path));
+/** When a file was made. A piece has the time of its original: it says that it is one, or the two could not be told apart. */
+export const madeText = (it) => whenText(it.at) + (isPiece(it.path) ? ', ' + t('md.piece') : '');
 export const gameTitle = (it) => (it.game && gameById(it.game) || {}).title || '';
 
 /** Everything in the gallery, newest first: { items: [{ path, at, size, game, clip, rec, hdr, fav }], scanning, truncated }. `game`: only this one's. */
@@ -50,7 +58,7 @@ const copy = (it) => tell(api.mediaCopy(it.path), 'md.copied', 'md.copyFail');
 export function mediaCard(x, card) {
   const kind = kindOf(nameOf(x.path)), img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
   const el = card('pshot', img, kind.clip ? h('span', { class: 'mclip' }, ico('play')) : null);
-  el.setAttribute('aria-label', x.takenAt ? whenText(x.takenAt) : nameOf(x.path).slice(0, 80));
+  el.setAttribute('aria-label', x.takenAt ? madeText({ at: x.takenAt, path: x.path }) : nameOf(x.path).slice(0, 80));
   requestAnimationFrame(() => showThumb(img, { path: x.path, ...kind }, 640));   // in the page by then: stills are drawn for visible cards only
   return el;
 }

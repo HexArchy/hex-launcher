@@ -7,7 +7,7 @@ import { h, ico } from '../dom.js';
 import { imgUrl } from '../ipc.js';
 import { t } from '../i18n.js';
 import { unitPx } from '../scale.js';
-import { mediaMenu, whenText, gameTitle, setFav, startClip, canShow } from '../media.js';
+import { mediaMenu, madeText, gameTitle, setFav, startClip, canShow } from '../media.js';
 import { isChild } from '../state.js';
 import { isQuiet } from './quiet.js';
 import { lightOf, brightness, CORS } from './art.js';
@@ -119,7 +119,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     el.classList.remove('zoomed');
     const it = list[idx];
     title.textContent = gameTitle(it) || t('md.other');
-    sub.textContent = whenText(it.at);
+    sub.textContent = madeText(it);
     count.textContent = `${idx + 1} / ${list.length}`;
     bPrev.disabled = idx === 0; bNext.disabled = idx === list.length - 1;
     prog.hidden = bPlay.hidden = bMute.hidden = !it.clip;

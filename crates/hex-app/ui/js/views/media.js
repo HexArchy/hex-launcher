@@ -5,12 +5,12 @@ import { api, onMediaChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { toast } from '../parts/toast.js';
 import { t, locale, cap } from '../i18n.js';
-import { setMediaHints, loadMedia, mediaMenu, onMediaGone, pieceOf, canShow, whenText, gameTitle } from '../media.js';
+import { setMediaHints, loadMedia, mediaMenu, onMediaGone, pieceOf, canShow, madeText, gameTitle } from '../media.js';
 import { createMediaGrid } from '../parts/mediagrid.js';
 import { createMediaViewer } from '../parts/mediaviewer.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyPage } from '../parts/empty.js';
-
+const FEW = 24;   // so many of one game or of the favourites need no months: they are seen almost at once
 const KEY = 'hex.mediaGroup', NAMES = { month: 'md.byMonth', game: 'md.byGame', fav: 'md.favs' };
 const saved = () => { try { return localStorage.getItem(KEY) === 'game' ? 'game' : 'month'; } catch { return 'month'; } };
 
@@ -36,7 +36,7 @@ export function mountMedia(root) {
   let stale = false;     // the viewer changed something the tiles behind it show
   let direct = null, viewerOnly = false;   // direct: the file to open at once; closing that viewer closes the whole overlay
   let onTop = false;     // the grouping button has the focus, not the tiles
-  const grid = createMediaGrid({ scroll, space, caption: (it) => [only || album ? '' : gameTitle(it), whenText(it.at)].filter(Boolean) });
+  const grid = createMediaGrid({ scroll, space, caption: (it) => [only || album ? '' : gameTitle(it), madeText(it)].filter(Boolean) });
 
   const owner = (it) => (it.game && gameById(it.game) ? it.game : '');
   const albums = () => group === 'game' && !only && !album;
@@ -86,9 +86,11 @@ export function mountMedia(root) {
 
   function groups() {
     if (albums()) return [{ title: '', items: albumTiles() }];
+    const list = mine();
+    if (list.length && list.length <= FEW && (only || album || group === 'fav')) return [{ title: '', items: list }];
     const by = new Map();
     const month = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' });
-    for (const it of mine()) {
+    for (const it of list) {
       const d = new Date(it.at * 1000);
       const k = d.getFullYear() * 12 + d.getMonth();
       let g = by.get(k);
