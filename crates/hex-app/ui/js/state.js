@@ -147,9 +147,11 @@ export function leavePage(to = state.pageFrom || 'home') {
   set({ screen: to, pageOver: null, ...(o ? { overlay: o.overlay, overlayAt: o.at } : {}) });
 }
 /** A page of Settings opened from outside the menu (the bell, a panel, an empty screen): Back returns to where the user was, not to the menu. */
-export const settingsFrom = (page, key = null) => set({ overlayAt: { page, key, out: { overlay: state.overlay, at: null } }, overlay: 'settings' });
+export const settingsFrom = (page, key = null, at = null) => set({ overlayAt: { page, key, out: { overlay: state.overlay, at } }, overlay: 'settings' });
 /** For an overlay that opens: where its focus goes, once. */
 export function takeOverlayAt() { const at = state.overlayAt; state.overlayAt = null; return at; }
+/** The overlay comes back from the menu that Start opened over it: what it was left with (`here` of its view and the row in focus), or null. */
+export const backFromMenu = () => (state.overlayAt && state.overlayAt.keep ? state.overlayAt : null);
 
 const subs = new Set();
 const dirty = new Set();

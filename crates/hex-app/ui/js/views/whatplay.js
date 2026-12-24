@@ -3,7 +3,7 @@
 // how much time there is, and whether to go on with something or start something new. The picking is in the backend (hex-store/src/suggest.rs).
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, backFromMenu } from '../state.js';
 import { t, steamLang, locale, midSentence } from '../i18n.js';
 import { play, install } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
@@ -254,7 +254,10 @@ export function mountWhatPlay(root) {
       const on = state.overlay === 'whatplay';
       if (on === !root.hidden) return;
       root.hidden = !on;
-      if (on) {
+      if (on && backFromMenu()) {   // the same games
+        if (tab === 'next') next.render(); else { render(); if (!data) load(); }
+        requestAnimationFrame(() => root.classList.add('shown'));
+      } else if (on) {
         data = null; failed = false; shown = []; gone.clear(); zone = 'card'; k = 0; b = 0; paint.cur = 0;
         tab = two() ? 'next' : 'picks';
         next.reset();
@@ -287,11 +290,12 @@ export function mountWhatPlay(root) {
 
   const go = (z, i) => { zone = z; k = i; paint(); return true; };
   return {
+    here: () => !next.moving && {},
     command(cmd) {
       if (cmd === 'undo') { undoLast(); return true; }
       if (next.moving) return next.command(cmd);
       if (cmd === 'prevTab' || cmd === 'nextTab') { openTab(cmd === 'prevTab' ? 'next' : 'picks'); return true; }
-      if (['back', 'filters', 'settings'].includes(cmd)) { leave(); return true; }
+      if (['back', 'filters'].includes(cmd)) { leave(); return true; }
       if (zone === 'tab') {
         if (cmd === 'left' || cmd === 'right') openTab(cmd === 'left' ? 'next' : 'picks');
         else if (cmd === 'down' || cmd === 'accept') { if (tab === 'next') { zone = 'card'; next.focus(true); mark(); } else go(cmd === 'down' && askEls.length ? 'ask' : cards.length ? 'card' : 'empty', 0); }

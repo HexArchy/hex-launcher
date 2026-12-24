@@ -7,6 +7,7 @@ import { t } from '../i18n.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
 import { reveal } from '../nav.js';
+import { backFromMenu } from '../state.js';
 
 /** What the right edge of a row says it does. One look each, everywhere: ui-rules.md "The grid". */
 const endOf = (r) => (r.locked ? 'lock' : r.danger ? 'bin' : r.kind === 'nav' || r.open != null ? 'page' : r.chev || (r.kind === 'account' && r.menu) ? 'choice' : '');
@@ -26,6 +27,7 @@ export const leftRows = (rows) => (filter ? filter(rows) : rows);
 export function createRows(list) {
   let rows = [], fIdx = [], fi = 0, sig = '', tiles = 0, col = 0;   // tiles: how many the list starts with; col: the column to return to
   const els = new Map();   // key -> element
+  let want = null;   // the row to stand on when it comes: the screen is back from the menu
   let held = null, place = null;   // the key in focus and the page it is on: rows that arrive later above it do not move the focus. The first row of a page nobody has moved on is not held: what comes above it is the new first one
 
   const rowOf = (el) => rows.find((x) => x.key === el.dataset.key);
@@ -93,7 +95,7 @@ export function createRows(list) {
     el: (key) => els.get(key),
     get fi() { return fi; },
     set fi(v) { fi = v; held = null; },
-    reset() { sig = ''; held = null; },
+    reset() { sig = ''; held = null; const back = backFromMenu(); want = back && back.line; },
     get rows() { return rows; },
     /** The focused row. */
     current: () => rows[fIdx[fi]] || null,
@@ -120,9 +122,11 @@ export function createRows(list) {
       });
       if (!same) { els.clear(); nodes.forEach(([k, e]) => els.set(k, e)); list.replaceChildren(...nodes.map(([, e]) => e)); if (animate) enter(nodes.map(([, e]) => e)); }
       paint();
+      if (want && focusKeyIdx(want) >= 0) { fi = focusKeyIdx(want); want = null; paint(); }
     },
     /** Move / accept; false for anything else. */
     command(cmd) {
+      want = null;
       if (!fIdx.length) return ['up', 'down', 'first', 'last', 'pageLeft', 'pageRight', 'accept'].includes(cmd);   // a page that is still loading
       if (tiles && (cmd === 'up' || cmd === 'down' || cmd === 'left' || cmd === 'right' || cmd === 'pageRight')) {
         const last = Math.floor((tiles - 1) / COLS) * COLS;   // where the last row of tiles starts

@@ -2,7 +2,7 @@
 // Opened from the game page and from the trophies overview. LB / RB switch the category. Every row shows all there is to know; only one that
 // is still to earn opens something, its menu (pin, search for help).
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, isChild } from '../state.js';
+import { state, set, subscribe, isChild, backFromMenu } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, pinsOf, pinnedOf, togglePinned, cup, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf, forgetTrophies, dayOf } from '../trophies.js';
 import { openMenu } from '../parts/menu.js';
@@ -170,7 +170,8 @@ export function mountGameTrophies(root) {
   subscribe((keys) => {
     if (keys.has('overlay')) {
       const on = state.overlay === 'gametro';
-      if (on && prev !== 'gametro') {
+      if (on && data && backFromMenu()) { root.hidden = false; render(); requestAnimationFrame(() => root.classList.add('shown')); }   // the same place
+      else if (on && prev !== 'gametro') {
         root.hidden = false;
         cat = 'all'; sort = 'default'; zone = 'list'; ti = 0; ri = 0; places = {}; scroller.scrollTop = 0;
         load();
@@ -224,7 +225,7 @@ export function mountGameTrophies(root) {
           if (x && x.run) x.run();
           return true;
         }
-        case 'back': case 'settings': leave(); return true;
+        case 'back': leave(); return true;
         default: return true;
       }
     },

@@ -3,7 +3,7 @@
 // Opened after adding a game whose title matched several (or no) games, and from "Название и картинки".
 import { h, ico } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, backFromMenu } from '../state.js';
 import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { emptyPage } from '../parts/empty.js';
@@ -103,7 +103,11 @@ export function mountArtPick(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'artpick';
       root.hidden = !on;
-      if (on && game() && target) {
+      if (on && game() && !target && backFromMenu()) {   // the same pictures
+        rl.reset();
+        if (choice || failed) render(true); else load(query, false);
+        requestAnimationFrame(() => root.classList.add('shown'));
+      } else if (on && game() && target) {
         seq++;   // answers still on their way belong to the previous opening
         rl.fi = 0; rl.reset();
         choice = target.preload; field = target.field; busy = false; failed = false; query = null; taking = null;
@@ -117,7 +121,7 @@ export function mountArtPick(root) {
   return {
     command(cmd) {
       if (empty.command(cmd) || rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'back') leave();
       return true;
     },
   };

@@ -276,7 +276,7 @@ export function mountFolderScan(root) {
   return {
     command(cmd) {
       if (empty.command(cmd) || rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'back') leave();
       return true;
     },
   };

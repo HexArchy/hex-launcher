@@ -131,7 +131,7 @@ export function mountPatchNotes(root) {
         case 'left': go(-1); return true;
         case 'right': go(1); return true;
         case 'accept': target().click(); return true;
-        case 'back': case 'settings': leave(); return true;
+        case 'back': leave(); return true;
         default: return true;
       }
     },

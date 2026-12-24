@@ -2,7 +2,7 @@
 // Reached from the last row of the game menu (game page and library tile).
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, gameById, feature, isReady } from '../state.js';
+import { state, set, subscribe, gameById, feature, isReady, backFromMenu } from '../state.js';
 import { t, midSentence } from '../i18n.js';
 import { sourceApp, NOT_A_STORE } from '../util.js';
 import { createRows, leftRows } from '../parts/rows.js';
@@ -248,7 +248,8 @@ export function mountManage(root) {
       if (on && game()) {
         const goal = at;
         if (at) { resume = at; at = null; }
-        rl.fi = 0; rl.reset(); opts = false;
+        rl.fi = 0; rl.reset();
+        const was = backFromMenu(); opts = !!was && was.opts;
         forgetNote();
         loadInfo(game());
         loadPanels(game());
@@ -263,12 +264,12 @@ export function mountManage(root) {
   });
 
   return {
+    here: () => ({ opts }),
     command(cmd) {
       resume = null;
       if (rl.command(cmd)) return true;
       if (cmd === 'back') leave();
       else if (cmd === 'undo') { if (state.undo) undoLast(); }
-      else if (cmd === 'settings') set({ overlay: null });
       return true;
     },
   };

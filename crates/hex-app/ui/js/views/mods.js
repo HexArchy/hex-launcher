@@ -2,7 +2,7 @@
 // "Управление игрой". Two pages: the game, then one group of mods. The backend is src/mods.rs; it is never sent a path, only names it gave.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, backFromMenu } from '../state.js';
 import { t, numbered, locale } from '../i18n.js';
 import { fmtSize } from '../util.js';
 import { createRows } from '../parts/rows.js';
@@ -159,7 +159,8 @@ export function mountMods(root) {
     if (keys.has('overlay')) {
       root.hidden = !shown();
       if (shown() && game()) {
-        rl.fi = 0; rl.reset(); info = null; failed = false; page = null; names = {};
+        rl.fi = 0; rl.reset(); info = null; failed = false; names = {};
+        const was = backFromMenu(); page = was ? was.group : null;
         render(true, false); load();
         requestAnimationFrame(() => root.classList.add('shown'));
       } else { root.classList.remove('shown'); seq++; }
@@ -168,9 +169,10 @@ export function mountMods(root) {
   });
 
   return {
+    here: () => ({ group: page }),
     command(cmd) {
       if (empty.command(cmd) || rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'back') leave();
       return true;
     },
   };

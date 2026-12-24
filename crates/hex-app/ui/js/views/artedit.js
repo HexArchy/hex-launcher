@@ -106,7 +106,7 @@ export function mountArtEdit(root) {
   return {
     command(cmd) {
       if (rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'back') leave();
       return true;
     },
   };

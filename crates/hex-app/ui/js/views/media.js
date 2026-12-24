@@ -3,7 +3,7 @@
 // background of a game (views/artedit.js). One file: js/media.js.
 import { h, ico } from '../dom.js';
 import { api, onMediaChanged } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, backFromMenu, takeOverlayAt } from '../state.js';
 import { toast } from '../parts/toast.js';
 import { t, locale, cap } from '../i18n.js';
 import { setMediaHints, loadMedia, mediaMenu, onMediaGone, pieceOf, canShow, usable, useBackdrop, madeText, gameTitle } from '../media.js';
@@ -38,6 +38,7 @@ export function mountMedia(root) {
   let direct = null, viewerOnly = false;   // direct: the file to open at once; closing that viewer closes the whole overlay
   let pick = false, busy = false;   // pick: only to choose the background of `only`, or a picture for the function it is; busy: it is being set
   let backTo = null;     // where in Settings a choice was asked for
+  let opened = {}, spot = -1;   // how it was opened, and the tile to stand on when it is back from the menu
   let onTop = false;     // the grouping button has the focus, not the tiles
   const grid = createMediaGrid({ scroll, space, caption: (it) => [only || album ? '' : gameTitle(it), madeText(it)].filter(Boolean) });
 
@@ -70,6 +71,7 @@ export function mountMedia(root) {
       root.classList.remove('direct');
     }
     if (viewerOnly) return;
+    if (spot >= 0 && data) { const i = spot; spot = -1; render(true); if (i < grid.items.length) grid.setFocus(i); paintHead(); return; }
     if (same) { paintHead(); paintEmpty(); } else render(true);
   }
 
@@ -226,10 +228,10 @@ export function mountMedia(root) {
       const on = state.overlay === 'media';
       root.hidden = !on;
       if (on) {
-        const o = state.mediaOpen || {};
-        state.mediaOpen = null;
+        const was = backFromMenu(), o = opened = state.mediaOpen || (was && takeOverlayAt().opened) || {};
+        state.mediaOpen = null; spot = was ? was.i : -1;
         only = o.game || null; from = o.from || null; direct = o.path || null; pick = (only || typeof o.pick === 'function') && o.pick; backTo = o.back || null;
-        onTop = viewerOnly = stale = false; data = null; album = null; group = saved();
+        onTop = viewerOnly = stale = false; data = null; album = was ? was.album : null; group = was ? was.group : saved();
         root.classList.toggle('direct', !!direct);   // only the viewer: no gallery flashes behind it
         load();
         requestAnimationFrame(() => root.classList.add('shown'));
@@ -250,10 +252,10 @@ export function mountMedia(root) {
     return i;
   }
   return {
+    here: () => !viewer.isOpen() && { opened, album, group, i: grid.focus },
     command(cmd) {
       if (viewer.isOpen()) { viewer.command(cmd); if (viewer.isOpen()) paintHints(); return true; }
       if (cmd === 'back') { if (album) closeAlbum(); else leave(); return true; }
-      if (cmd === 'settings') { set({ overlay: 'settings' }); return true; }
       const n = grid.items.length, i = grid.focus;
       if (!n) { empty.command(cmd); return true; }
       if (cmd === 'filters') { groupMenu(); return true; }

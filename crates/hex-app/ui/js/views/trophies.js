@@ -3,7 +3,7 @@
 // does not want to wait. Trophies are Steam achievements of the signed-in account (see js/trophies.js).
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, settingsFrom, subscribe, gameById } from '../state.js';
+import { state, set, settingsFrom, subscribe, gameById, backFromMenu } from '../state.js';
 import { toast } from '../parts/toast.js';
 import { t, numbered } from '../i18n.js';
 import { tlang, cup, lineText, trophyIcon, rarityText, dayOf } from '../trophies.js';
@@ -127,7 +127,7 @@ export function mountTrophies(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'trophies';
       root.hidden = !on;
-      if (on && (prev === 'gametro' || asked && data)) load(asked ? 'scan' : 'view');   // back from a game's list or the accounts: same place, fresh numbers
+      if (on && (prev === 'gametro' || (asked || backFromMenu()) && data)) load(asked ? 'scan' : 'view');   // back from a game's list or the accounts: same place, fresh numbers
       else if (on) { data = kept.take(); at = twoStart(); if (data) render(); scroller.scrollTop = 0; load('scan'); }
       if (state.overlay !== 'settings') asked = false;
       if (on) requestAnimationFrame(() => root.classList.add('shown'));
@@ -145,7 +145,7 @@ export function mountTrophies(root) {
           return true;
         case 'menu': if (cols[0].length) load('rescan'); return true;
         case 'accept': { const x = now(); x && x.run(); return true; }
-        case 'back': case 'settings': leave(); return true;
+        case 'back': leave(); return true;
         default: return true;
       }
     },

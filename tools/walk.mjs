@@ -66,7 +66,7 @@ function inPage() {
       text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button:not(.st-back)')].filter(seen).length : 0 };
   }
   async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; if (i > 20 && a.focus === null && a.controls > 1 && !a.waited) { await wait(900); a = look(); a.waited = 1; } } return a; }
-  const BTN = { A: 0, B: 1, X: 2, L3: 10, R3: 11, U: 12, D: 13 };
+  const BTN = { A: 0, B: 1, X: 2, S: 9, L3: 10, R3: 11, U: 12, D: 13 };
   window.__walk = {
     look,
     async press(b) { bs[BTN[b]].pressed = true; await wait(45); bs[BTN[b]].pressed = false; await wait(35); return settle(); },
@@ -111,6 +111,20 @@ async function walk(b, open, route, lang, put) {
   else if (/menu/.test(inSheet)) { await press('B'); await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); s = await b.js('__walk.look()'); } else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
   const undo = await press('L3');
   if (undo.place !== s.place || undo.layers !== s.layers || undo.focus !== s.focus) put('L3 changes something with nothing to undo');
+  // Start opens the menu over every screen, and Back leads to the row it was pressed on; in the settings and on the steps of NO_MENU it has its own meaning
+  if (!s.layers && s.focus && !/>(settings|wizard|edges|padtest|kidgames|year|pictures)/.test(s.place)) {
+    const d = await press('D'), menu = await press('S');
+    if (!/>settings/.test(menu.place)) put('Start does not open the menu');
+    else {
+      let r = await press('B');
+      if (r.place === d.place && r.focus !== d.focus) { await b.sleep(900); r = await b.js('__walk.look()'); }   // a list that is read again
+      if (r.place !== d.place || r.layers !== d.layers || r.focus !== d.focus) put(`Start, then Back: "${r.focus}" on ${r.place} ${r.layers} instead of "${d.focus}" on ${d.place}`);
+      let n = 0;
+      for (let x = r; n < 7 && x.place.includes('>'); n++) x = await press('B');
+      if (n > 6) put('Start, then Back: there is no end to Back');
+    }
+    await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); s = await b.js('__walk.look()');
+  }
   // (a picture seen in full is what is marked there)
   // a page with nothing to press: Back is known by what it shows, for a settings page and the settings root are the same place
   if (!s.focus) { if (s.controls && !await b.js(`!!document.querySelector('.mv:not([hidden])')`)) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers && x.text === s.text) put('Back does nothing'); return 1; }

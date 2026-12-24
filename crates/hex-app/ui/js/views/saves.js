@@ -2,7 +2,7 @@
 // versions with restore. Opened from "Управление игрой". The backend is src/saves.rs; it is never sent a path, only the key of a place.
 import { h, ico } from '../dom.js';
 import { api, onSavesChanged } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, backFromMenu } from '../state.js';
 import { t, midSentence } from '../i18n.js';
 import { saveSize as size, saveAmount as amount, saveWhen as when } from '../parts/savetext.js';
 import { createRows } from '../parts/rows.js';
@@ -165,7 +165,7 @@ export function mountSaves(root) {
     const g = game();
     if (!g) return;
     const cur = rl.current();
-    if (all && !(info && info.backups.length)) { all = false; rl.fi = 0; }   // the last one was deleted
+    if (all && info && !info.backups.length) { all = false; rl.fi = 0; }   // the last one was deleted
     title.textContent = t(all ? 'sv.all' : 'sv.title');
     sub.textContent = g.title;
     const none = nothing(g);
@@ -180,7 +180,8 @@ export function mountSaves(root) {
     if (keys.has('overlay')) {
       root.hidden = !shown();
       if (shown() && game()) {
-        rl.fi = 0; rl.reset(); info = null; failed = false; all = false;
+        rl.fi = 0; rl.reset(); info = null; failed = false;
+        const was = backFromMenu(); all = !!was && was.all;
         render(true); load();
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
@@ -189,9 +190,10 @@ export function mountSaves(root) {
   onSavesChanged((e) => { if (shown() && !busy && e && e.id === state.manageId) load(); });
 
   return {
+    here: () => ({ all }),
     command(cmd) {
       if (empty.command(cmd) || rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'back') leave();
       return true;
     },
   };

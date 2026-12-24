@@ -287,6 +287,7 @@ export function mountStorage(root) {
   });
 
   return {
+    here: () => ({ id: (shown[at.games] || {}).id, only }),
     command(cmd) {
       if (empty.command(cmd)) return true;
       switch (cmd) {
@@ -300,7 +301,6 @@ export function mountStorage(root) {
         case 'last': focus(zone, els[zone].length - 1); return true;
         case 'accept': case 'menu': { const e = els[zone][at[zone]]; if (e && (cmd === 'accept' || zone === 'games' && shown.length)) e.click(); return true; }
         case 'back': goBack(); return true;
-        case 'settings': leave(); return true;
         default: return true;
       }
     },
