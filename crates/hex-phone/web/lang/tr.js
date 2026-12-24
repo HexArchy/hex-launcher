@@ -50,6 +50,7 @@ export default {
   play: 'Bilgisayarda oyna',
   started: 'Bilgisayarda başlatılıyor',
   notInstalled: 'Bilgisayarda yüklü değil',
+  driveOff: 'Bu oyunun diski bağlı değil',
   played: 'Oynanan: {t}',
   never: 'Henüz oynanmadı',
   close: 'Kapat',
