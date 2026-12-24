@@ -5,7 +5,6 @@ import { t } from '../i18n.js';
 import { state, subscribe, isChild } from '../state.js';
 import { toast } from './toast.js';
 
-const ERR = { 'steam-open': 'ov.err.open', gone: 'ov.err.gone', already: 'ov.err.gone', unreadable: 'ov.err.file' };
 let known = { id: null, row: null }, offered = true, busy = false;
 
 /** Asked when a page opens, so that the menu has its answer at once. Never again once the answer was that there is nothing for any game. */
@@ -27,10 +26,10 @@ async function change(id, off) {
   try {
     const v = await api.overlaySet(id, off);
     if (known.id === id) known.row = v.game;
-    toast(t(off ? 'ov.doneOff' : 'ov.doneBack'));
+    toast(t('ov.done'));
   } catch (e) {
     console.warn('overlay', e);
-    toast(t(ERR[String(e)] || 'ov.err.other'), 5000);
+    toast(t(String(e) === 'steam-open' ? 'ov.err.open' : 'ov.err.other'), 5000);
   }
   busy = false;
 }
@@ -39,5 +38,5 @@ async function change(id, off) {
 export function overlayItem(id) {
   const row = known.id === id && !isChild() ? known.row : null;
   if (!row) return null;
-  return { label: t(row.off ? 'ov.back' : 'ov.off'), desc: t(row.off ? 'ov.backHint' : 'ov.offHint'), run: () => change(id, !row.off) };
+  return { label: t(row.off ? 'ov.back' : 'ov.off'), desc: row.off ? undefined : t('ov.offHint'), run: () => change(id, !row.off) };
 }
