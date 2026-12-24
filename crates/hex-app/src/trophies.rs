@@ -209,6 +209,15 @@ fn read_game(path: &Path, ttl: i64, stale: bool) -> Option<Option<GameTrophies>>
     read_cache(path, ttl, stale).map(|v| serde_json::from_value::<Option<GameTrophies>>(v).ok().flatten())
 }
 
+/// The copy on disk whatever its age, and whether it is younger than `ttl`; the file is read once. `None`: there is none.
+fn read_with_age(path: &Path, ttl: i64) -> Option<(Option<GameTrophies>, bool)> {
+    let w: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let at = w.get("fetchedAt")?.as_i64()?;
+    // a time in the future is not fresh, as in `read_cache`
+    let fresh = (0..ttl).contains(&(hex_accounts::util::now_unix() - at));
+    Some((serde::Deserialize::deserialize(w.get("body")?).ok().flatten(), fresh))
+}
+
 /// The network step of one game: meta from the cache or Steam, then the player's list. Writes both caches.
 /// `has_local`: the Steam client's own files have this game, so "the network knows nothing" is not "no trophies".
 fn fetch_net(app: &AppHandle, w: &Who, appid: u32, lang: &str, has_local: bool) -> Result<Option<GameTrophies>, Fail> {
@@ -462,6 +471,10 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
         let mut started = false;
         let mut gone = 0;
         for c in todo {
+            // nobody looks at the numbers during a game: the scan goes on after it
+            while crate::downloads::game_running(&app) {
+                std::thread::sleep(SCAN_PACE);
+            }
             if recently_failed(FAIL_KEY) {
                 break;
             }
@@ -520,8 +533,7 @@ fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
     let mut todo = Vec::new();
     for c in cands {
         let path = game_path(app, c.appid, &w.steamid, lang);
-        let fresh = path.as_ref().and_then(|p| read_game(p, SCAN_TTL, false)).is_some();
-        let cached = path.as_ref().and_then(|p| read_game(p, 0, true)).flatten();
+        let (cached, fresh) = path.as_ref().and_then(|p| read_with_age(p, SCAN_TTL)).unwrap_or_default();
         let from_files = local_raw(&local, c.appid, lang).map(|r| local_trophies(app, c.appid, lang, r, false));
         if let Some(g) = best(cached, from_files) {
             have.push((c.clone(), g));
@@ -679,6 +691,36 @@ mod tests {
 
     fn cand(id: &str, title: &str, appid: u32) -> Cand {
         Cand { id: id.into(), title: title.into(), appid, playtime: 100, hidden: false }
+    }
+
+    #[test]
+    fn one_read_tells_the_copy_and_its_age() {
+        let dir = std::env::temp_dir().join(format!("hex-trophy-age-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("trophy-1.json");
+        let put = |ago: i64, body: serde_json::Value| {
+            std::fs::write(&p, serde_json::json!({ "fetchedAt": hex_accounts::util::now_unix() - ago, "body": body }).to_string()).unwrap();
+        };
+        // the same answers as two reads through `read_game`
+        let check = |what: &str, want: Option<(bool, bool)>| {
+            let got = read_with_age(&p, 100).map(|(g, fresh)| (g.is_some(), fresh));
+            assert_eq!(got, want, "{what}");
+            assert_eq!(got.is_some_and(|g| g.1), read_game(&p, 100, false).is_some(), "{what}");
+            assert_eq!(got.is_some_and(|g| g.0), read_game(&p, 0, true).flatten().is_some(), "{what}");
+        };
+        check("no file", None);
+        let g = serde_json::to_value(game(1, &[("a", true, Some(100), 2.0)])).unwrap();
+        put(10, g.clone());
+        check("young", Some((true, true)));
+        put(500, g.clone());
+        check("old, still shown", Some((true, false)));
+        put(-500, g);
+        check("from the future", Some((true, false)));
+        put(10, serde_json::Value::Null);
+        check("known to have none", Some((false, true)));
+        std::fs::write(&p, "{\"fetchedAt\":").unwrap();
+        check("cut off", None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
