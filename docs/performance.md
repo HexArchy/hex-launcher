@@ -187,6 +187,48 @@ Same method and the same limits as the section above; 5000 games, CPU slowed fou
   cycle 20, JS heap at 6.1 MB from cycle 36. After the next merge, 24 cycles with eighteen overlays: listeners 937, nodes 6457 and heap 6.0 MB at the end. Menus and the system menu were not part of it.
 * `i18n.js` is the largest file of the start (207 KB, both languages); splitting it by language is the next step for the start.
 
+### What the features cost together (December 2026)
+
+`tools/perf-ui.mjs`: headless Edge, software drawing, 60 Hz, made-up library, answers recorded from the mock, both versions in turns, on a PC busy with other builds. "Before" is 3c5ba05,
+before the features of this round; compare the numbers of one row only.
+
+    node tools/perf-ui.mjs start|screens|load --base=<other ui folder> [--games=13000] [--runs=9] [--cpu=4] [--minutes=10]
+    node tools/start-files.mjs                      what main.js loads, and through which module
+    cargo run --release -p hex-sources --example scan_cost
+    cargo run --release -p hex-store --example bench_core -- <scratch dir> emulated [games] [emulated]
+
+| start, 3 000 games, 4x, median of 11 (min-max) | before | now |
+|---|---|---|
+| ready | 386 (354-627) ms | 450 (404-735) ms |
+| first Home | 739 (687-932) ms | 785 (713-1181) ms |
+| files of the page: modules, styles | 101 + 29 | 130 + 34 |
+| JS heap | 16.5 MB | 16.9 MB |
+
+* The start pays 6 to 17 % for the features, and nothing here took it back ("now" is a build whose add-ons, phone pad and picture viewer loaded after Home; that gained nothing in 25 more
+  starts and was taken out again).
+* What would: fewer files. The same page put together by a bundler (a trial, not in the repo: 40 files instead of 131 modules) started in 299 instead of 398 ms and drew Home after 539 instead of
+  678 ms, median of 13. The app has no build step for its page, so this is a decision, not a fix.
+* Tried and left out, because 21 to 31 starts of each showed no gain beyond the noise: `modulepreload` for the whole module graph (about 2 %), loading the styles of the other screens
+  without holding up the first picture (0 %), building the Store and Settings while idle (first way 40 / 36 -> 47 / 41 dropped frames, so rather worse).
+* One move on Home drops the most frames (about 60 of 100 at 4x) with only 250 ms of page work in 1.6 s: it is the full-window dissolve of the backdrop under software drawing.
+* 13 000 games at 1x: a held arrow on Home and in the Library p95 67 ms, the filter opens in 68 ms, a game page in 38 ms. 3 000 games are no faster, the drawing decides.
+* Ten minutes of moving around with 13 000 games (Home, game page, Library, filter, four overlays, Store; 48 rounds and more): nodes 3163, listeners 484, intervals 3 and heap 44.7 -> 44.4 MB from
+  round 12 to round 48. Nothing stays behind.
+
+| scan, launchers that are not there | before | after |
+|---|---|---|
+| the ten small readers, sum of their work | 128 ms | 37-47 ms |
+| all at once, as in the app | 38 ms | 7 ms |
+
+* The list of installed programs (hundreds of registry keys) was read by each reader, twice by some, and each key was opened six times. One scan now shares one reading
+  (`reg::UninstallList`); the next scan reads anew.
+* 3 000 + 10 000 emulated games: reading the collection 250 ms, `apply_scan` with its save 67 ms, `library()` 44 ms, payload 5.6 MB (4 ms to write).
+* A rescan that finds nothing new answers `null`; before, the page parsed and drew the whole library again after every start (3 000 games at 4x: 200 ms of page work).
+
+Timers that run while nothing happens. Rust: background mode 2 s, library flusher 1 s, new pad 1.5 s (asks XInput only with "Big screen when a pad connects" on), sync 10 s and
+sign-ins 15 s (both only look at their switch while off), friends 60 s, shop 60 s. Page: clock 15 s, hints 2 s, pad poll (only with a pad). The update card and the store question no
+longer look every 0.7 s; they wait only while a menu is in their way. While a game runs the network ones pause (see "Background mode").
+
 ## Rust side: scan, store, art passes
 
 Measured in-process by `crates/hex-store/examples/bench_core.rs` on a synthetic Steam library (no window, no network):
