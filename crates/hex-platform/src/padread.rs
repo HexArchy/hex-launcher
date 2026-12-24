@@ -36,6 +36,8 @@ pub mod btn {
     pub const DOWN: u32 = 1 << 13;
     pub const PAD_LEFT: u32 = 1 << 14;
     pub const PAD_RIGHT: u32 = 1 << 15;
+    /// The one in the middle: PS, Home. XInput keeps that of an Xbox pad to itself, so none is told there.
+    pub const MIDDLE: u32 = 1 << 16;
 }
 
 /// One pad right now. Sticks -1..=1 with right and down positive.
@@ -112,6 +114,8 @@ pub fn sony_frame(dualsense: bool, r: &[u8]) -> Option<PadFrame> {
             (b, 0x20, START),
             (b, 0x40, L3),
             (b, 0x80, R3),
+            // above it in the same byte: the touchpad, the microphone, a counter
+            (at(keys + 2).unwrap_or(0), 0x01, MIDDLE),
         ]);
     let axis = |i: usize| at(stick + i).map(byte_axis);
     Some(PadFrame { id: 0, family: PadFamily::Sony, buttons, left: (axis(0)?, axis(1)?), right: (axis(2)?, axis(3)?) })
@@ -135,6 +139,7 @@ pub fn switch_frame(r: &[u8]) -> Option<PadFrame> {
                 (both, 0x02, START),
                 (both, 0x04, R3),
                 (both, 0x08, L3),
+                (both, 0x10, MIDDLE),
                 (left, 0x01, DOWN),
                 (left, 0x02, UP),
                 (left, 0x04, PAD_RIGHT),
@@ -167,6 +172,7 @@ pub fn switch_frame(r: &[u8]) -> Option<PadFrame> {
                     (b, 0x02, START),
                     (b, 0x04, L3),
                     (b, 0x08, R3),
+                    (b, 0x10, MIDDLE),
                 ]);
             let axis = |i: usize| Some(((f32::from(u16::from_le_bytes([at(i)?, at(i + 1)?])) - 32768.0) / 32768.0).clamp(-1.0, 1.0));
             Some(PadFrame { id: 0, family: PadFamily::Nintendo, buttons, left: (axis(4)?, axis(6)?), right: (axis(8)?, axis(10)?) })
@@ -210,6 +216,7 @@ pub fn linux_button(family: PadFamily, code: u16) -> u32 {
         0x139 => R2,
         0x13A => SELECT,
         0x13B => START,
+        0x13C => MIDDLE,
         0x13D => L3,
         0x13E => R3,
         0x220 => UP,
@@ -290,6 +297,33 @@ mod tests {
         assert_eq!(sony_frame(true, &[0x31, 0, 1]), None, "cut off");
         assert_eq!(sony_frame(true, &[]), None);
         assert_eq!(sony_frame(false, &b), None, "another report");
+    }
+
+    /// The third byte of the buttons also counts reports on some of them: only its lowest bit is the button.
+    #[test]
+    fn the_button_in_the_middle() {
+        let sony = |dualsense, first: u8, len: usize, at: usize, v: u8| {
+            let mut r = vec![0u8; len];
+            r[0] = first;
+            (r[at - 2], r[at]) = (0x08, v);
+            sony_frame(dualsense, &r).unwrap().buttons
+        };
+        for (dualsense, first, len, at) in [(true, 0x01, 64, 10), (true, 0x31, 78, 11), (true, 0x01, 78, 7), (false, 0x01, 64, 7), (false, 0x11, 78, 9)] {
+            assert_eq!(sony(dualsense, first, len, at, 0x01), btn::MIDDLE, "{first:#x} {len}");
+            assert_eq!(sony(dualsense, first, len, at, 0xFE), 0, "{first:#x} {len}");
+        }
+        let mut short = [0u8; 7];
+        (short[0], short[5]) = (0x01, 0x08);
+        assert_eq!(sony_frame(false, &short).unwrap().buttons, 0, "a report that ends before it");
+        let mut r = vec![0u8; 49];
+        (r[0], r[4]) = (0x30, 0x10);
+        assert_eq!(switch_frame(&r).unwrap().buttons, btn::MIDDLE);
+        r[4] = 0x20;
+        assert_eq!(switch_frame(&r).unwrap().buttons, 0, "the button for pictures");
+        let mut s = vec![0u8; 12];
+        (s[0], s[2], s[3]) = (0x3F, 0x10, 8);
+        assert_eq!(switch_frame(&s).unwrap().buttons, btn::MIDDLE);
+        assert_eq!(linux_button(PadFamily::Xbox, 0x13C), btn::MIDDLE);
     }
 
     #[test]

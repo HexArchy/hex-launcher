@@ -10,6 +10,7 @@
 //! No entry for a game: Steam decides. The file holds much more than that, a sign-in among it, so nothing else of it is looked at and
 //! every other byte stays as it is. Pure text in, text out; `installed` only reads.
 
+use super::edit::{block, items, line_start, Item};
 use crate::vdf::{self, Vdf};
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
@@ -32,85 +33,6 @@ pub fn chosen(text: &str, appid: u32) -> Option<String> {
     let v = vdf::parse_text(text).ok()?;
     let name = v.path(&PATH)?.get(&appid.to_string())?.get_str("name")?.trim();
     (!name.is_empty()).then(|| name.to_string())
-}
-
-/// One key of a block: where its lines start and end, and the inside of its own block.
-struct Item<'a> {
-    key: &'a str,
-    start: usize,
-    end: usize,
-    inside: Option<(usize, usize)>,
-}
-
-enum Tok {
-    /// The text between the quotes, still escaped.
-    Str(usize, usize),
-    Open,
-    Close,
-}
-
-/// The next token at or after `i`, and where it ends. Steam puts quotes around everything; a file with anything else is not edited.
-fn token(b: &[u8], mut i: usize) -> Option<(Tok, usize, usize)> {
-    while b.get(i)?.is_ascii_whitespace() {
-        i += 1;
-    }
-    match b[i] {
-        b'{' => Some((Tok::Open, i, i + 1)),
-        b'}' => Some((Tok::Close, i, i + 1)),
-        b'"' => {
-            let mut e = i + 1;
-            while *b.get(e)? != b'"' {
-                e += if b[e] == b'\\' { 2 } else { 1 };
-            }
-            Some((Tok::Str(i + 1, e), i, e + 1))
-        }
-        _ => None,
-    }
-}
-
-/// The keys between `from` and `to`. `None`: not a file this code knows.
-fn items(text: &str, from: usize, to: usize) -> Option<Vec<Item<'_>>> {
-    let b = &text.as_bytes()[..to];
-    let mut out = Vec::new();
-    let mut i = from;
-    while b[i..].iter().any(|c| !c.is_ascii_whitespace()) {
-        let (Tok::Str(ks, ke), start, next) = token(b, i)? else { return None };
-        let (value, at, mut end) = token(b, next)?;
-        let inside = match value {
-            Tok::Str(..) => None,
-            Tok::Close => return None,
-            Tok::Open => {
-                let mut depth = 1;
-                while depth > 0 {
-                    let (t, _, e) = token(b, end)?;
-                    depth += match t {
-                        Tok::Open => 1,
-                        Tok::Close => -1,
-                        Tok::Str(..) => 0,
-                    };
-                    end = e;
-                }
-                Some((at + 1, end - 1))
-            }
-        };
-        out.push(Item { key: &text[ks..ke], start, end, inside });
-        i = end;
-    }
-    Some(out)
-}
-
-fn block(text: &str, at: (usize, usize), key: &str) -> Option<(usize, usize)> {
-    items(text, at.0, at.1)?.into_iter().find(|i| i.key.eq_ignore_ascii_case(key))?.inside
-}
-
-/// The start of the line `i` is on, when only blanks stand before it there.
-fn line_start(text: &str, i: usize) -> usize {
-    let from = text[..i].rfind('\n').map_or(0, |n| n + 1);
-    if text[from..i].trim().is_empty() {
-        from
-    } else {
-        i
-    }
 }
 
 fn entry(appid: u32, tool: &str, eol: &str) -> String {

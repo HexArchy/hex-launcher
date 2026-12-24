@@ -5,6 +5,7 @@
 //! Nothing here touches a game's process: Steam is asked to close by its own request, and only its process list entry is read.
 
 pub mod compat;
+pub mod edit;
 pub mod registry_vdf;
 pub mod traces;
 

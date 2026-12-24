@@ -57,6 +57,7 @@ pub mod modtools;
 pub mod moonlight;
 pub mod mutter;
 pub mod packages;
+pub mod padcall;
 pub mod padread;
 #[cfg(target_os = "linux")]
 mod padread_linux;
