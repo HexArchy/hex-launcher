@@ -149,10 +149,14 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 #fatal { position: fixed; inset: 0; margin: 0; padding: 24px; background: #000; color: #fff; font: 14px/1.4 Consolas, monospace; white-space: pre-wrap; z-index: 99; }
-.toast { position: absolute; left: 50%; bottom: calc(126 * var(--u)); transform: translate(-50%, calc(20 * var(--u))); opacity: 0; pointer-events: none;
-  padding: calc(22 * var(--u)) calc(44 * var(--u)); border-radius: calc(60 * var(--u)); background: rgba(20, 22, 26, .9);
-  font-size: var(--fs-ctl); font-weight: 600; transition: opacity 200ms var(--ease-in), transform 220ms var(--ease-in); z-index: 50; max-width: calc(1700 * var(--u)); text-align: center; line-height: 1.25; }
+/* its place is the strip of the hint bar, where no screen has a control; the bar gives way for as long. Home and a game page have their arrow in the middle of it while no hints show: beside it */
+.toast { position: absolute; left: 50%; bottom: calc(16 * var(--u)); transform: translate(-50%, calc(20 * var(--u))); opacity: 0; pointer-events: none;
+  padding: calc(16 * var(--u)) calc(44 * var(--u)); border-radius: calc(46 * var(--u)); background: rgba(20, 22, 26, .9);
+  font-size: var(--fs-ctl); font-weight: 600; transition: opacity 200ms var(--ease-in), transform 220ms var(--ease-in); z-index: 50; width: max-content; max-width: calc(2200 * var(--u)); box-sizing: border-box; text-align: center; line-height: 1.25; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); transition: opacity var(--dur-fade) ease, transform var(--dur-sheet) var(--ease-spring); }
+.toast.show ~ .hints { opacity: 0; }
+html:not(.kbd) #app:is([data-screen="home"], [data-screen="page"], [data-screen="storepage"]):not([data-overlay]) > .toast { left: 25%; max-width: calc(50% - 160 * var(--u)); }
+html.osk-open #app > .toast { bottom: calc(560 * var(--u)); }   /* above the keyboard on the screen */
 /* a trophy unlock: the toast pops in (scale overshoot) instead of sliding */
 .toast.pop.show { animation: trophy-pop 520ms var(--ease) both; }
 @keyframes trophy-pop { 0% { opacity: 0; transform: translate(-50%, calc(24 * var(--u))) scale(.82); } 55% { opacity: 1; transform: translate(-50%, calc(-6 * var(--u))) scale(1.06); } 100% { opacity: 1; transform: translate(-50%, 0) scale(1); } }

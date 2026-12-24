@@ -85,6 +85,8 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 /* a message that can be taken back carries its button */
 .toast.act { width: max-content; display: flex; align-items: center; gap: calc(28 * var(--u)); padding: calc(12 * var(--u)) calc(16 * var(--u)) calc(12 * var(--u)) calc(44 * var(--u)); }
 .toast.act.show { pointer-events: auto; }
-html.kbd .toast.act { bottom: calc(110 * var(--u)); }
+/* the key that does the same, for as long as the hint bar is away */
+.toast-btn .gls { display: none; }
+html.kbd .toast-btn .gls { display: inline-flex; margin-right: calc(14 * var(--u)); vertical-align: middle; }
 .toast-btn { flex: none; height: calc(68 * var(--u)); padding: 0 calc(32 * var(--u)); border-radius: calc(34 * var(--u)); background: rgba(255, 255, 255, .16); font-size: var(--fs-ctl); font-weight: 600; }
 .toast-btn:hover { background: #fff; color: #0a0a0a; }

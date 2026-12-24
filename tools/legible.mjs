@@ -207,7 +207,7 @@ function inPage() {
       for (const s of long) for (const action of [null, { label: I.t('sel.undo'), run() {} }]) {
         toast(s, 60000, { action });
         await new Promise((r) => setTimeout(r, 120));
-        const b = el.getBoundingClientRect(), hints = document.querySelector('html.kbd #hints:not([hidden])')?.getBoundingClientRect(), rng = document.createRange();
+        const b = el.getBoundingClientRect(), hints = null, rng = document.createRange();
         rng.selectNodeContents(el);
         const r = rng.getBoundingClientRect(), bad = b.left < 0 || b.right > innerWidth ? 'wider than the window' : r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1 ? 'text runs out of it' : hints && b.bottom > hints.top + 1 && b.top < hints.bottom ? 'over the hint bar' : '';
         if (bad) out.push({ check: 'toast', sel: 'div#toast', msg: bad + ': ' + s.slice(0, 60) });
