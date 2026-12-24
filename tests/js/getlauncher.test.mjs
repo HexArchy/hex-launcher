@@ -7,7 +7,7 @@ const { setInterval: every } = globalThis; globalThis.setInterval = (...a) => ev
 
 const words = await import('../../crates/hex-app/ui/js/i18ndlwake.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
-const { setupRow, lacksRow, askLauncher } = await import('../../crates/hex-app/ui/js/getlauncher.js');
+const { setupRow, lacksLauncher, askLauncher } = await import('../../crates/hex-app/ui/js/getlauncher.js');
 const { topDownloads, describe, setSetupRow, retryAction, launcherOf, downloading } = await import('../../crates/hex-app/ui/js/downloads.js');
 
 const rust = fs.readFileSync(new URL('../../crates/hex-downloads/src/clients/service.rs', import.meta.url), 'utf8');
@@ -66,7 +66,7 @@ test('the Play button of the game that waits shows how far its launcher is', asy
 test('the settings offer it only where games wait for it', () => {
   state.launchers = [{ source: 'epic', installed: false, gameCount: 3 }, { source: 'gog', installed: false, gameCount: 0 }, { source: 'steam', installed: true, gameCount: 9 }];
   state.launcherOffers = { epic: { app: 'Epic Games Launcher' }, gog: { app: 'GOG GALAXY' }, steam: { app: 'Steam' } };
-  assert.deepEqual(['epic', 'gog', 'steam', 'riot'].map((s) => lacksRow(s).length), [1, 0, 0, 0]);
+  assert.deepEqual(['epic', 'gog', 'steam', 'riot'].map(lacksLauncher), [true, false, false, false]);
 });
 
 test('a launcher that came another way ends the setup that waits, and the game can be started', async () => {

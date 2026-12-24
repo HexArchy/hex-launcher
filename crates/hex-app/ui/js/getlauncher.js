@@ -167,12 +167,6 @@ export function lacksLauncher(source) {
   if (isChild() || !l || l.installed || !l.gameCount || state.dlStores.some((s) => s.source === source && s.level === 'full')) return false;
   return !!offerOf(source);
 }
-/** Its row in the settings, under the store. `said`: the row above says already that it is missing. */
-export function lacksRow(source, said = false) {
-  if (!lacksLauncher(source)) return [];
-  const v = state.launcherSetup, on = v && v.source === source && v.phase !== 'done' && v.phase !== 'failed';
-  return [{ key: 'get-' + source, kind: 'action', sub: true, label: offerLabel(state.launcherOffers[source]), desc: on ? setupRow().own.text : said ? '' : t('gl.missing'), run: () => askLauncher(source) }];
-}
 
 export function bindLauncherSetup() {
   setSetupRow(setupRow);
