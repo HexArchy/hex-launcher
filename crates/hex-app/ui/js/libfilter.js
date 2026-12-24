@@ -110,14 +110,22 @@ const SIZES = [{ max: 10 }, { min: 10, max: 50 }, { min: 50 }, { min: 100 }];
 const options = (list, cur) => [null, ...list, ...(cur != null && !list.some((x) => JSON.stringify(x) === JSON.stringify(cur)) ? [cur] : [])];
 
 let wide = false;   // the rare filters are shown
-const RARE = ['rating', 'timeToBeat', 'played', 'size', 'text'];
 
-/** The rows of the library's sheet, the rare ones behind one row until they are asked for or in use. `edit`: the conditions of a smart collection instead of the library's own filter. */
+/** The rows of the library's sheet, the rare ones behind one row until they are asked for or in use; one in use shows alone. `edit`: the conditions of a smart collection instead of the library's own filter. */
 function sheetRows(draft, choice, edit) {
   const systems = knownSystems();
   const row = (id, label, list, text, any = 'lf.any') => choice(id, t(label), options(list, draft[id]), () => draft[id], (v) => { draft[id] = v; }, (v) => (v == null ? t(any) : text(v)));
   // the collection row lists ordinary and smart ones together
   const coll = [null, ...state.collections.map((name) => ({ name })), ...(edit ? [] : state.smart.map((s) => ({ smart: s.id })))];
+  const inUse = (k) => !!draft[k] && (k !== 'text' || !!draft.text.trim());
+  const rare = [
+    row('rating', 'lf.rating', RATED, ratingText, 'lf.anyF'),
+    ...(state.hltbOn || draft.timeToBeat || Object.keys(state.hours).length ? [row('timeToBeat', 'lf.ttb', HOURS, (v) => rangeText(v, 'r.hours'), 'lf.anyN')] : []),
+    row('played', 'lf.played', PLAYED, playedText),
+    row('size', 'lf.size', SIZES, (v) => rangeText(v, 'size.gb')),
+    { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? quoted(draft.text.trim()) : t('lf.unset')),
+      edit: async (refresh) => { const v = await askText({ title: t('lf.textAsk'), placeholder: draft.text, okLabel: t('ask.ok'), maxLength: 60 }); if (v != null) { draft.text = v; refresh(); } } },
+  ];
   return [
     row('launcher', 'lib.source', tabLaunchers().map((l) => l.source), sourceShort, 'lib.allLaunchers'),
     ...(systems.length || draft.system ? [row('system', 'emu.system', systems, (v) => v, 'lf.anyF')] : []),
@@ -127,14 +135,8 @@ function sheetRows(draft, choice, edit) {
     ...(coll.length < 2 && !draft.collection ? [] : [choice('collection', t('lf.collection'), coll, () => (draft.smart ? { smart: draft.smart } : draft.collection ? { name: draft.collection } : null),
       (v) => { draft.collection = (v && v.name) || null; draft.smart = (v && v.smart) || null; }, (v) => (!v ? t('lf.anyF') : v.name || (smartById(v.smart) || {}).name || ''))]),
     ...(edit ? [{ id: 'favorite', label: t('lf.favOnly'), kind: 'toggle', value: () => '', on: () => draft.favorite === true, flip: () => { draft.favorite = draft.favorite ? null : true; } }] : []),
-    ...(wide || RARE.some((k) => draft[k] && (k !== 'text' || draft.text.trim())) ? [
-      row('rating', 'lf.rating', RATED, ratingText, 'lf.anyF'),
-      ...(state.hltbOn || draft.timeToBeat || Object.keys(state.hours).length ? [row('timeToBeat', 'lf.ttb', HOURS, (v) => rangeText(v, 'r.hours'), 'lf.anyN')] : []),
-      row('played', 'lf.played', PLAYED, playedText),
-      row('size', 'lf.size', SIZES, (v) => rangeText(v, 'size.gb')),
-      { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? quoted(draft.text.trim()) : t('lf.unset')),
-        edit: async (refresh) => { const v = await askText({ title: t('lf.textAsk'), placeholder: draft.text, okLabel: t('ask.ok'), maxLength: 60 }); if (v != null) { draft.text = v; refresh(); } } },
-    ] : [{ id: 'more', label: t('lf.more'), kind: 'text', value: () => '', edit: () => { wide = true; updateFiltersMeta(null); } }]),
+    ...rare.filter((r) => wide || inUse(r.id)),
+    ...(wide || rare.every((r) => inUse(r.id)) ? [] : [{ id: 'more', label: t('lf.more'), kind: 'text', value: () => '', edit: () => { wide = true; updateFiltersMeta(null); } }]),
   ];
 }
 
