@@ -139,7 +139,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   const card = (cls, ...kids) => h('button', { class: 'pcard ringable ' + cls, type: 'button' }, ...kids);
   const register = (s, btn, fn) => {
     btn.addEventListener('pointerenter', () => { if (active && state.input === 'mouse') focusAt(s.key, s.btns.indexOf(btn), { scroll: false }); });
-    btn.addEventListener('click', fn);
+    btn.addEventListener('click', () => { auto = false; fn(); });   // pressed: it is chosen, and Back returns to it
     s.btns.push(btn);
     return btn;
   };
