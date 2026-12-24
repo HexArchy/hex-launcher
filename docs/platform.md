@@ -31,7 +31,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 - **Typed "not here".** Every trait except `SteamClient` has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
   `PlatformError::Unsupported { capability, reason }` with `Reason` = `NotOnThisOs`, `NotImplemented` or `MissingDependency`.
   `Platform::capabilities()` serialises to camelCase JSON for the UI. The command `platform_capabilities` returns `{os, capabilities: [{capability, support: {level, note?}}], features}`; `features` are the yes / no answers
-  of the app: `display haptics notifications tray streaming phone mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed bluetooth shortcuts`.
+  of the app: `display haptics notifications tray streaming phone mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed bluetooth shortcuts frames`.
 - **Facade.** `Platform::native()` picks the adapter, `Platform::from_parts(Parts{..})` builds one from fakes for tests, and `with_display /
   with_gamepad / with_notifier / with_elevation / with_stores / with_streaming` swap single parts.
 - **The rule: code that differs between systems lives here.** Other crates ask a capability, or call a pure function that takes `Os` and folders
@@ -230,7 +230,7 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | `shortcuts` false (Game Mode) | the row "Shortcut on the desktop" of "Manage game" hides |
 | `keepAwake` unsupported (Linux without logind) | nothing changes in the UI: the computer sleeps as its own settings say; the reason is in the log |
 | `steamSwitch` false (Steam runs the session or started Hex) | no switching between Steam accounts |
-| `frames` unsupported | the switch "How games run" and the line on a game's page are not there |
+| `frames` false | the switch "How games run" and the line on a game's page are not there |
 | `bluetooth` false | "Connect a controller" in Settings hides |
 | `padWatch` false | "big screen when a controller connects" hides |
 | `streamingHost` not found or unsupported | the Moonlight section hides; the label is the product name (Vibepollo / Sunshine) |

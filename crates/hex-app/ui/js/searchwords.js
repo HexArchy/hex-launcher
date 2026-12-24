@@ -34,6 +34,7 @@ export const WORDS = {
   'st.add': 'установить поставить скачать новый магазин epic gog steam install download new store',
   'st.closed': 'ключ api steam key стим скрытый профиль достижения друзья не видны hidden profile achievements friends',
   'set.lib.now': 'лаунчеры launchers сканировать обновить поиск найти игры не видит не нашёл нет игр новые rescan refresh scan find missing games new',
+  'ran.row': 'фпс fps кадры кадров статтеры рывки фризы лаги тормозит дёргается плавность производительность статистика frames stutter lag smooth performance statistics',
   'set.d.outside': 'замечать слежение notice outside track count time',
   // friends
   'wz.f.master': 'список онлайн друг list online friend',

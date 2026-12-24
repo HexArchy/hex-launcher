@@ -74,6 +74,7 @@ export const ROWS = {
     art: ['sys.art'],
     hltb: ['set.x.hltb'],
     outside: ['set.d.outside'],
+    frames: ['ran.row', () => feature('frames')],
   },
   devices: {
     'nav-phone': ['set.cat.phone', () => feature('phone')],

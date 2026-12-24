@@ -25,6 +25,7 @@ mod emutrophies;
 mod extras;
 mod family;
 mod folderscan;
+mod frames;
 mod friends;
 mod fullscreen;
 mod gamehelp;
@@ -455,6 +456,7 @@ fn main() {
             app.state::<AppState>().shop.set_ui_lang(texts::lang(app.handle()));
             background::start(app.handle());
             online::start(app.handle());
+            frames::tidy(app.handle());
             let mut start_hidden = false;
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
@@ -771,6 +773,9 @@ fn main() {
             stats::game_sessions,
             stats::session_fix,
             outside::games_running,
+            frames::frames_view,
+            frames::frames_set,
+            frames::frames_last,
             yearreview::year_review,
             yearreview::year_trophies,
             yearreview::year_picture_save,
