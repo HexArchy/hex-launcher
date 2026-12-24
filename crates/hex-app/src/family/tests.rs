@@ -487,6 +487,33 @@ fn hex_ended_in_the_middle_of_a_game_is_told_to_a_parent() {
 }
 
 #[test]
+fn a_game_started_outside_hex_after_the_time_is_counted_and_told_to_a_parent() {
+    let h = home("late");
+    let f = h.open_as(&h.kid);
+    f.noticed(NOON, h.at(0));
+    let mut told = Vec::new();
+    for s in (10..=3610).step_by(10) {
+        told.extend(f.tick(NOON, h.at(s), true).map(|t| t.0));
+    }
+    f.games_changed(NOON, h.at(3610), false);
+    assert_eq!(told, [10, 1], "with time left it is like any game: nothing more is said at the end");
+    assert!(f.start("steam:1", NOON, h.at(3611)).is_err(), "Hex starts nothing now");
+    // the desktop does
+    f.noticed(NOON, h.at(3620));
+    told = (3630..=4220).step_by(10).filter_map(|s| f.tick(NOON, h.at(s), true).map(|t| t.0)).collect();
+    f.games_changed(NOON, h.at(4220), false);
+    assert_eq!(told, [0], "said once");
+    let own = f.state(NOON, h.at(4220)).children.remove(&h.kid).flatten().unwrap();
+    assert_eq!((own.late_at, own.late, own.used), (None, 0, 70), "the child sees the time, the note is a parent's");
+    profiles::set_active(&h.dir, DEFAULT_ID).unwrap();
+    let p = Family::open(&h.dir, later(1), h.clock);
+    p.unlock("1234", h.clock).unwrap();
+    p.parent("1234", h.clock).unwrap();
+    let view = p.state(later(1), h.clock).children.remove(&h.kid).flatten().unwrap();
+    assert_eq!((view.late_at.is_some(), view.late), (true, 10));
+}
+
+#[test]
 fn asking_for_another_start_costs_no_counted_time() {
     let h = home("ask-start");
     let f = h.open_as(&h.kid);

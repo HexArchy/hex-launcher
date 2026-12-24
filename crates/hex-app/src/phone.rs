@@ -143,6 +143,11 @@ pub(crate) fn read_cfg(root: &Path) -> Cfg {
     std::fs::read(root.join(CFG_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
+/// Games that are starting (`false`) or running.
+pub fn playing() -> Vec<(String, bool)> {
+    lock(&PLAYING).iter().map(|(id, since)| (id.clone(), since.is_some())).collect()
+}
+
 /// The launch service told that a game starts, runs or ended.
 pub fn on_game_state(id: &str, state: GameRunState) {
     {

@@ -17,6 +17,8 @@ hex_core::lang_texts! {
     note_time: "Осталось {n} мин", "{n} min left";
     note_time_evening: "Скоро вечер закончится. Самое время сохраниться.", "The evening is nearly over. A good moment to save.";
     note_time_today: "Время на сегодня почти вышло. Самое время сохраниться.", "Today's time is nearly over. A good moment to save.";
+    note_time_over: "Время на сегодня вышло", "Time is up for today";
+    note_time_over_line: "Сохранитесь и закройте игру. Hex считает это время, и родители его увидят.", "Save and close the game. Hex counts this time, and your parents will see it.";
     note_update: "Доступно обновление", "Update available";
     note_more: "{title} и ещё {n}", "{title} and {n} more";
     note_answer: "{store} ждёт вашего ответа", "{store} needs your answer";

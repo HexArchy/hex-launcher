@@ -1034,6 +1034,7 @@ impl Store {
         let mut by_title: HashMap<String, (u64, Option<i64>)> = HashMap::new();
         for (id, title) in &self.lib.elsewhere {
             let Some(u) = self.lib.user.get(id).filter(|_| self.strongest(id).is_none() && !self.lib.copy_rules.is_split(id)) else { continue };
+            let u = u.corrected();
             if u.last_played.is_none() && u.sessions.is_empty() {
                 continue;
             }
@@ -1701,6 +1702,7 @@ impl Store {
         let mut out = Vec::new();
         let named = self.shown_titles();
         for (id, u) in &self.lib.user {
+            let u = u.corrected();
             if u.sessions.is_empty() || !self.in_view(id) {
                 continue;
             }
@@ -1792,6 +1794,11 @@ impl Store {
         // the whole library: sync writes with these, and a view must not split a game for it
         let all = self.fold(self.enabled_ids().filter_map(|id| self.merged(id)));
         all.into_iter().filter(|g| g.len() > 1).map(|g| g.into_iter().map(|x| x.id).collect()).collect()
+    }
+
+    /// Every game of the library, each with its copies, whatever the view hides: for questions about running programs.
+    pub fn whole_tiles(&self) -> Vec<Vec<Game>> {
+        self.fold(self.enabled_ids().filter_map(|id| self.merged(id)))
     }
 
     /// Counts library writes and pending changes: a cheap "did anything happen since".
