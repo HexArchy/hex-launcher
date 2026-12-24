@@ -4,7 +4,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
-import { t, lang, locale } from '../i18n.js';
+import { t, steamLang, locale, midSentence } from '../i18n.js';
 import { play, install } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { fillFace, heroSrc, devW } from '../parts/art.js';
@@ -28,7 +28,7 @@ function why(p) {
   const text = {
     left: () => t('wp.why.left', { h: about(r.hours) }),
     usual: () => t('wp.why.usual', { n: r.minutes >= 60 ? fmtDur(Math.round(r.minutes / 10) * 600) : t('fmt.min', { n: Math.max(5, Math.round(r.minutes / 5) * 5) }) }),
-    lastPlayed: () => t('wp.why.last', { when: fmtLastPlayed(r.at).toLowerCase() }),
+    lastPlayed: () => t('wp.why.last', { when: midSentence(fmtLastPlayed(r.at)) }),
     played: () => t(r.viaHex ? 'wp.why.playedHex' : 'wp.why.played', { h: fmtDur(r.secs) }),
     playing: () => t('wp.why.playing'),
     story: () => t('wp.why.story', { h: about(r.hours) }),
@@ -88,7 +88,7 @@ export function mountWhatPlay(root) {
     const my = ++seq;
     failed = false;
     let d = null;
-    try { d = await api.suggestGames(ask, lang() === 'ru' ? 'russian' : 'english'); } catch (e) { console.error(e); failed = true; }
+    try { d = await api.suggestGames(ask, steamLang()); } catch (e) { console.error(e); failed = true; }
     if (my !== seq || state.overlay !== 'whatplay') return;
     data = d;
     shown = d ? d.picks.filter(usable).slice(0, SHOWN) : [];
@@ -132,7 +132,7 @@ export function mountWhatPlay(root) {
     const my = seq;
     try {
       await api.suggestRefuse(p.id);
-      const d = await api.suggestGames(null, lang() === 'ru' ? 'russian' : 'english');
+      const d = await api.suggestGames(null, steamLang());
       if (my !== seq || state.overlay !== 'whatplay') return;
       data = d;   // more games to swap in; the cards on screen stay
       if (shown.length < SHOWN) {

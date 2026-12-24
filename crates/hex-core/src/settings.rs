@@ -54,7 +54,7 @@ pub struct Settings {
     /// The optional setup steps (accounts, friends, pictures, window) that the short first run left out: "" = nothing to offer,
     /// "new" = not offered yet, "seen" = the user saw the offer and has not answered it.
     pub setup_offer: String,
-    /// UI language: "auto" (system), "ru" or "en".
+    /// UI language: "auto" (system) or a code of [`crate::Lang`].
     pub language: String,
     /// Download high-resolution art from the Steam image CDN in the background (opt-out in the wizard / settings).
     pub download_art: bool,
@@ -196,7 +196,7 @@ impl Settings {
         self.disabled_sources.retain(|s| *s != Source::Custom);
         self.disabled_sources.sort_by_key(|s| s.as_str());
         self.disabled_sources.dedup();
-        if !matches!(self.language.as_str(), "auto" | "ru" | "en") {
+        if self.language != "auto" && !crate::Lang::ALL.iter().any(|l| l.code() == self.language) {
             self.language = "auto".into();
         }
         if !matches!(self.pad_confirm.as_str(), "auto" | "bottom" | "right") {

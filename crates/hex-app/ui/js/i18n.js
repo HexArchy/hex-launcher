@@ -1,4 +1,5 @@
-// The only place with user-visible strings. t('key', {n: 3}) -> text in the current language (ru / en).
+// The only place with user-visible strings. t('key', {n: 3}) -> text in the current language. Features write Russian and English, here or in
+// i18n<area>.js; the other languages are in lang/ and loaded when used (langs.js), a text they lack is shown in English.
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
@@ -23,6 +24,7 @@ import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
+import { langInfo, langOfTag } from './langs.js';
 import * as gamehelp from './i18ngamehelp.js';
 import * as willrun from './i18nwillrun.js';
 import * as next from './i18nnext.js';
@@ -1301,41 +1303,82 @@ const DICTS = { ru, en };
 let current = 'ru';
 
 let sysLang = null;
-/** The Windows UI language reported by get_environment; used for "auto" instead of the webview's own guess. */
-export const setSystemLang = (l) => { if (l === 'ru' || l === 'en') sysLang = l; };
+/** The UI language of the system reported by get_environment; used for "auto" instead of the webview's own guess. */
+export const setSystemLang = (l) => { if (langInfo(l)) sysLang = l; };
 
 export function resolveLang(setting) {
-  if (setting === 'ru' || setting === 'en') return setting;
-  if (sysLang) return sysLang;
-  const n = (navigator.language || 'en').toLowerCase();
-  return n.startsWith('ru') || n.startsWith('uk') || n.startsWith('be') ? 'ru' : 'en';
+  if (langInfo(setting)) return setting;
+  return sysLang || langOfTag(navigator.language) || 'en';
 }
+/** At once; a language in lang/ has to be there already (loadLang), else the texts are English. */
 export function setLang(setting) {
   current = resolveLang(setting);
   document.documentElement.lang = current;
   return current;
 }
+/** Fetches the texts of a language if they are not here yet, then switches to it. */
+export async function loadLang(setting) {
+  const id = resolveLang(setting);
+  if (!DICTS[id]) {
+    try { DICTS[id] = forThisOs(await import(`./lang/${id}.js`)); } catch (e) { console.error(e); }
+  }
+  try { if (id in OWN) localStorage.removeItem(LAST); else localStorage.setItem(LAST, id); } catch { /* no storage */ }
+  return setLang(setting);
+}
+const LAST = 'hex.lang', OWN = { ru, en };
+/** Reads the language file of the last start before the settings have answered. */
+export function warmLang() {
+  let id = null;
+  try { id = localStorage.getItem(LAST); } catch { /* no storage */ }
+  if (id && !(id in OWN) && langInfo(id)) import(`./lang/${id}.js`).catch(() => {});
+}
 export const lang = () => current;
+/** The second language of the keyboard: English, and next to English that of the system. */
+export const otherLang = () => (current !== 'en' ? 'en' : sysLang && sysLang !== 'en' ? sysLang : 'ru');
+/** The name of the language in Steam's addresses. */
+export const steamLang = () => langInfo(current).steam;
 
-/** t('home.openApp', { app: 'Steam' }). A missing key shows the key itself, so gaps are visible. */
+/** The texts of a file in lang/ with the wording of this system. What English says otherwise here and the file does not, is left to English:
+ *  the text for Windows would be wrong. */
+function forThisOs(m) {
+  const dict = { ...m.texts }, own = OS === 'win' ? {} : m[OS] || {};
+  for (const k of Object.keys(osTables()[OS]?.en || {})) if (!(k in own)) delete dict[k];
+  Object.assign(dict, own);
+  if (IS_MAC) mac.fixKeys(dict, m.macFix);
+  return dict;
+}
+/** What macOS and Linux say otherwise (tools/i18n.mjs reads it too). */
+export const osTables = () => ({ mac: { ru: { ...OS_TEXT.mac.ru, ...mac.ru }, en: { ...OS_TEXT.mac.en, ...mac.en } }, linux: { ru: linux.ru, en: linux.en } });
+
+/** Whose text `key` is: the current language, or English where that has none. */
+const source = (key) => (DICTS[current] && key in DICTS[current] ? current : key in en ? 'en' : 'ru');
+
+/** t('home.openApp', { app: 'Steam' }). A text missing in a language is English; a missing key shows the key itself, so gaps are visible. */
 export function t(key, vars) {
-  let s = (DICTS[current] || ru)[key] ?? ru[key] ?? key;
+  let s = DICTS[source(key)][key] ?? key;
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m));
   return s;
 }
 
-/** plural('u.game', 5) -> "игр" / "games". */
+const RULES = {}, ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
+/** plural('u.game', 5) -> "игр" / "games". The forms of a text stand in the order of ORDER, only those its language has; the last one also
+ *  serves the forms that are not written ("game|games" is enough for French, which has a third one for millions). */
 export function plural(key, n) {
-  const forms = t(key).split('|');
-  if (current !== 'ru') return n === 1 ? forms[0] : forms[1];
-  const a = Math.abs(n) % 100, b = a % 10;
-  if (a > 10 && a < 20) return forms[2];
-  if (b > 1 && b < 5) return forms[1];
-  if (b === 1) return forms[0];
-  return forms[2];
+  const forms = t(key).split('|'), id = source(key);
+  const r = RULES[id] ||= (() => { const pr = new Intl.PluralRules(langInfo(id).locale), has = pr.resolvedOptions().pluralCategories; return { pr, cats: ORDER.filter((c) => has.includes(c)) }; })();
+  return forms[Math.min(r.cats.indexOf(r.pr.select(Math.abs(n))), forms.length - 1)];
 }
 
-export const locale = () => (current === 'ru' ? 'ru-RU' : 'en-US');
+/** What somebody typed, in the quotation marks of the language. */
+export const quoted = (s) => { const q = langInfo(current).quotes; return q[0] + s + q[1]; };
+/** "Yesterday" as it stands within a sentence. Months and weekdays keep their capital in German. */
+export const midSentence = (s) => (current === 'de' && /^(Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez|Mon|Die|Mit|Don|Fre|Sam|Son)/.test(s) ? s : s.charAt(0).toLocaleLowerCase(locale()) + s.slice(1));
+
+/** For Intl: dates, numbers, money. The country of the system when it speaks the same language (German in Austria, Spanish in Mexico). */
+export function locale() {
+  const own = langInfo(current).locale, sys = navigator.language || '';
+  return ['de', 'fr', 'es'].includes(current) && /-[A-Z]{2}$/.test(sys) && sys.startsWith(current + '-') ? sys : own;
+}
 
 /** Dev check: keys present in one language only (both lists must be empty). */
 export function i18nGaps() {

@@ -4,6 +4,7 @@
 //! Wikipedia. Results (also "nothing found") are cached, so a title is looked up at most once per TTL.
 
 use crate::details::{read_cache, write_cache, GameDetails, Shot};
+use hex_core::Lang;
 use hex_shop::net::{enc, Http, UreqHttp};
 use serde_json::Value;
 use std::path::Path;
@@ -37,12 +38,22 @@ const MONTHS_RU: [&str; 12] = ["янв.", "февр.", "мар.", "апр.", "м
 const MONTHS_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /// Wikidata time `+2011-11-18T00:00:00Z` with its precision (9 year, 10 month, 11 day) -> "18 нояб. 2011 г." / "Nov 18, 2011".
-pub(crate) fn format_date(time: &str, precision: u64, ru: bool) -> String {
+pub(crate) fn format_date(time: &str, precision: u64, lang: Lang) -> String {
+    let ru = lang == Lang::Ru;
     let t = time.trim_start_matches('+');
     let mut p = t.split(['-', 'T']);
     let (Some(y), m, d) = (p.next().filter(|y| y.len() == 4 && y.chars().all(|c| c.is_ascii_digit())), p.next(), p.next()) else { return String::new() };
     let m: usize = m.and_then(|m| m.parse().ok()).filter(|m| (1..=12).contains(m)).unwrap_or(0);
     let d: u32 = d.and_then(|d| d.parse().ok()).unwrap_or(0);
+    // "18.11.2011" and "18/11/2011" need no names of months
+    if lang.is_newer() {
+        let sep = if lang == Lang::De { '.' } else { '/' };
+        return match (precision, m, d) {
+            (11.., 1.., 1..) => format!("{d:02}{sep}{m:02}{sep}{y}"),
+            (10.., 1.., _) => format!("{m:02}/{y}"),
+            _ => y.to_string(),
+        };
+    }
     match (precision, m, d) {
         (11.., m, d) if m > 0 && d > 0 => {
             if ru {
@@ -78,8 +89,8 @@ fn commons(file: &str, width: u32) -> Option<String> {
 }
 
 /// Looks the game up. `None` only when the network failed (then the caller keeps a stale cache); `Some(empty)` when nothing fits.
-pub(crate) fn lookup(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetails> {
-    let lang = if ru { "ru" } else { "en" };
+pub(crate) fn lookup(http: &dyn Http, title: &str, ui: Lang) -> Option<GameDetails> {
+    let lang = ui.short();
     let q = clean_title(title);
     if q.is_empty() {
         return Some(GameDetails::default());
@@ -109,19 +120,23 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetai
     let (dev, publ, genre) = (claim_ids(e, "P178"), claim_ids(e, "P123"), claim_ids(e, "P136"));
     let mut want: Vec<String> = dev.iter().chain(&publ).chain(genre.iter().take(4)).cloned().collect();
     want.dedup();
+    let label_lang = ui.code().to_ascii_lowercase(); // Wikidata has names in "pt-br" next to "pt"
     let labels = if want.is_empty() {
         Value::Null
     } else {
         // a failed call (rate limit) fails the whole lookup: half the facts are never cached for two weeks
         get_json(
             http,
-            &format!("https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=labels&languages={lang}|mul|en&format=json", want.join("|")),
+            &format!(
+                "https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=labels&languages={label_lang}|{lang}|mul|en&format=json",
+                want.join("|")
+            ),
         )?
     };
     let label = |id: &String| {
         let l = labels.get("entities")?.get(id)?.get("labels")?;
         // names of companies are often only under "mul" (the same in every language)
-        l.get(lang).or_else(|| l.get("mul")).or_else(|| l.get("en"))?.get("value")?.as_str().map(str::to_string)
+        l.get(&label_lang).or_else(|| l.get(lang)).or_else(|| l.get("mul")).or_else(|| l.get("en"))?.get("value")?.as_str().map(str::to_string)
     };
     let names = |ids: &[String], n: usize| -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
@@ -135,7 +150,7 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetai
     let release = claim_values(e, "P577")
         .filter_map(|v| Some((v.get("time")?.as_str()?.to_string(), v.get("precision").and_then(Value::as_u64).unwrap_or(9))))
         .min_by(|a, b| a.0.cmp(&b.0))
-        .map(|(t, p)| format_date(&t, p, ru))
+        .map(|(t, p)| format_date(&t, p, ui))
         .unwrap_or_default();
     let shots: Vec<Shot> =
         claim_values(e, "P18").filter_map(Value::as_str).filter_map(|f| Some(Shot { thumb: commons(f, 640)?, full: commons(f, 1920)? })).take(4).collect();
@@ -188,13 +203,13 @@ fn cache_name(title: &str, lang: &str) -> String {
 
 /// Details from Wikipedia / Wikidata for a game title (cache first; offline falls back to a stale copy, else nothing).
 pub(crate) fn details(dir: &Path, title: &str, lang: &str) -> GameDetails {
-    let ru = lang != "en";
-    let path = dir.join(cache_name(title, if ru { "ru" } else { "en" }));
+    let lang = Lang::from_tag(lang).unwrap_or_default();
+    let path = dir.join(cache_name(title, lang.short()));
     let from = |v: Value| serde_json::from_value::<GameDetails>(v).unwrap_or_default();
     if let Some(v) = read_cache(&path, TTL, false) {
         return from(v);
     }
-    match UreqHttp::new().ok().and_then(|h| lookup(&h, title, ru)) {
+    match UreqHttp::new().ok().and_then(|h| lookup(&h, title, lang)) {
         Some(d) => {
             if let Ok(v) = serde_json::to_value(&d) {
                 write_cache(&path, &v);
@@ -215,11 +230,13 @@ mod tests {
         assert_eq!(clean_title("Minecraft (TLauncher)"), "Minecraft");
         assert_eq!(clean_title("Overwatch®  2"), "Overwatch 2");
         assert_eq!(clean_title("(Test)"), "(Test)");
-        assert_eq!(format_date("+2009-05-17T00:00:00Z", 11, true), "17 мая 2009 г.");
-        assert_eq!(format_date("+2009-05-17T00:00:00Z", 11, false), "May 17, 2009");
-        assert_eq!(format_date("+2019-02-00T00:00:00Z", 10, true), "февр. 2019 г.");
-        assert_eq!(format_date("+2019-00-00T00:00:00Z", 9, false), "2019");
-        assert_eq!(format_date("garbage", 11, true), "");
+        assert_eq!(format_date("+2009-05-17T00:00:00Z", 11, Lang::Ru), "17 мая 2009 г.");
+        assert_eq!(format_date("+2009-05-17T00:00:00Z", 11, Lang::En), "May 17, 2009");
+        assert_eq!(format_date("+2019-02-00T00:00:00Z", 10, Lang::Ru), "февр. 2019 г.");
+        assert_eq!(format_date("+2019-00-00T00:00:00Z", 9, Lang::En), "2019");
+        assert_eq!(format_date("+2009-05-17T00:00:00Z", 11, Lang::De), "17.05.2009");
+        assert_eq!(format_date("+2019-02-00T00:00:00Z", 10, Lang::Fr), "02/2019");
+        assert_eq!(format_date("garbage", 11, Lang::Ru), "");
         assert_eq!(cache_name("Minecraft (TLauncher)", "ru"), cache_name("minecraft", "ru"));
         assert!(commons("a/b.png", 640).is_none());
         assert_eq!(
@@ -247,7 +264,7 @@ mod tests {
             )
             .with_contains("props=labels", r#"{"entities":{"Q10":{"labels":{"ru":{"value":"Студия"}}},"Q20":{"labels":{"en":{"value":"Sandbox"}}}}}"#)
             .with_contains("ru.wikipedia.org", r#"{"query":{"pages":{"1":{"extract":"Игра — компьютерная игра в жанре песочницы, первый абзац.\n\nВторой абзац статьи, тоже достаточно длинный.\nКоротко"}}}}"#);
-        let d = lookup(&http, "Игра (Launcher)", true).unwrap();
+        let d = lookup(&http, "Игра (Launcher)", Lang::Ru).unwrap();
         assert!(d.has_data);
         assert_eq!(d.source, "wikipedia");
         assert_eq!(d.developers, ["Студия"]);
@@ -264,13 +281,13 @@ mod tests {
         let http = FakeHttp::new()
             .with_contains("wbsearchentities", r#"{"search":[{"id":"Q2"}]}"#)
             .with_contains("props=claims", r#"{"entities":{"Q2":{"claims":{"P31":[{"mainsnak":{"datavalue":{"value":{"id":"Q11424"}}}}]}}}}"#);
-        let d = lookup(&http, "Some film", true).unwrap();
+        let d = lookup(&http, "Some film", Lang::Ru).unwrap();
         assert!(!d.has_data);
-        assert!(lookup(&FakeHttp::new(), "Anything", true).is_none(), "network failure is not cached as nothing");
+        assert!(lookup(&FakeHttp::new(), "Anything", Lang::Ru).is_none(), "network failure is not cached as nothing");
         // the labels call fails (rate limit): no half answer
         let half = FakeHttp::new()
             .with_contains("wbsearchentities", r#"{"search":[{"id":"Q1"}]}"#)
             .with_contains("props=claims", r#"{"entities":{"Q1":{"claims":{"P31":[{"mainsnak":{"datavalue":{"value":{"id":"Q7889"}}}}],"P178":[{"mainsnak":{"datavalue":{"value":{"id":"Q10"}}}}]}}}}"#);
-        assert!(lookup(&half, "Game", true).is_none());
+        assert!(lookup(&half, "Game", Lang::Ru).is_none());
     }
 }

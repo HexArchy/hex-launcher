@@ -371,11 +371,7 @@ impl SystemInfo for WinSystem {
     fn language(&self) -> &'static str {
         // SAFETY: no arguments, no memory.
         let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
-        if id & 0x3ff == 0x19 {
-            "ru"
-        } else {
-            "en"
-        }
+        hex_core::Lang::from_langid(id).unwrap_or_default().code()
     }
 
     /// Settings > Accessibility > Text size. The value is absent until the user moves the slider.

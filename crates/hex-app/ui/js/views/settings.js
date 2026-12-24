@@ -26,7 +26,8 @@ import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, 
 import { setSocial } from '../social.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
-import { t, plural } from '../i18n.js';
+import { t, plural, lang } from '../i18n.js';
+import { LANGS, langInfo } from '../langs.js';
 import { loadSteamAccounts } from '../steam.js';
 import { createSteamRow } from '../parts/steamrow.js';
 import { buzz } from '../haptics.js';
@@ -44,16 +45,15 @@ import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper 
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
-const LANGS = ['auto', 'ru', 'en'];
 // the store's countries: the ones first in the menu, then every country Steam prices in a known currency (hex-shop offers.rs STEAM_REGIONS)
 const REGIONS = ['RU', 'KZ', 'UZ', 'BY', 'UA', 'TR', 'AR', 'US', 'DE', 'PL'];
 const ALL_REGIONS = Object.keys(REGION_CURRENCY);
 const CURRENCIES = ['RUB', 'USD', 'EUR', 'KZT', 'UZS', 'BYN', 'UAH', 'TRY'];   // first in the menu; the rest come from the CBR list
-const uiLang = () => document.documentElement.lang || 'ru';
+const uiLang = lang;
 const regionName = (r) => { try { return new Intl.DisplayNames([uiLang()], { type: 'region' }).of(r); } catch { return r; } };
 const currencyName = (c) => { let n = c; try { n = new Intl.DisplayNames([uiLang()], { type: 'currency' }).of(c); } catch { /* the code */ } return n === c ? c : `${n[0].toUpperCase()}${n.slice(1)} (${c})`; };
 const byName = (name) => (a, b) => name(a).localeCompare(name(b), uiLang());
-const langName = (l) => (l === 'auto' ? t('set.lang.auto') : l === 'ru' ? 'Русский' : 'English');   // endonyms
+const langName = (l) => (l === 'auto' ? t('set.lang.auto') : langInfo(l)?.name || l);
 
 /**
  * A long list in the popup menu: "Найти..." on top (types into the usual text box, works with the on-screen keyboard), then the frequent
@@ -384,7 +384,7 @@ export function mountSettings(root) {
     },
 
     language: () => [
-      ...LANGS.map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), on: (state.settings.language || 'auto') === l,
+      ...['auto', ...LANGS.map((l) => l.id)].map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), on: (state.settings.language || 'auto') === l,
         run: () => { if ((state.settings.language || 'auto') !== l) patchSettings({ language: l }).then(() => location.reload()); } })),
       { key: 'note', kind: 'info', quiet: true, label: t('set.lang.note') },
     ],

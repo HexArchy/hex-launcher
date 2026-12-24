@@ -4,7 +4,7 @@
 import { h } from '../dom.js';
 import { imgUrl, api } from '../ipc.js';
 import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js';
-import { lang } from '../i18n.js';
+import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
 import { pickHero, loadImg, analyze, focusPos, devW, rotationArt } from '../parts/art.js';
@@ -138,7 +138,7 @@ export function mountBackground(root) {
     const local = rotationArt(game).map((p) => imgUrl(p, devW()));
     let shots = [];
     try {
-      const d = await api.getGameDetails(game.id, lang() === 'ru' ? 'russian' : 'english');
+      const d = await api.getGameDetails(game.id, steamLang());
       // Steam's path_full is a 1920x1080 copy (`ss_<hash>.1920x1080.jpg`); the upload without the size suffix is usually 4K.
       // On a big or dense screen the original goes first and the 1080p copy is its fallback (some games only have that).
       const big = devW() > 2100;
