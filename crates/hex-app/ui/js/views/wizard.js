@@ -320,7 +320,7 @@ export function mountWizard(root) {
 
   async function commit() {
     const c = comp();
-    const patchObj = {
+    const patchObj = mode === 'find' ? { disabledSources: [...draft.disabled] } : {   // the search asks for nothing else, so it changes nothing else
       setupDone: true, downloadArt: draft.downloadArt, autostart: draft.autostart,
       disabledSources: [...draft.disabled], aiUpscale: !!(draft.ai && c && c.state === 'ready'),
     };
