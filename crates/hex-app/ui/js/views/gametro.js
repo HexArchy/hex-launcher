@@ -5,6 +5,7 @@ import { state, set, subscribe, isChild } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, tierName, gradeName, pinsOf, pinnedOf, togglePinned, cup, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf } from '../trophies.js';
 import { openMenu } from '../parts/menu.js';
+import { emptyState } from '../parts/empty.js';
 import { openTrophyHelp } from '../gamehelp.js';
 import { reveal } from '../nav.js';
 import { beside } from '../sections.js';
@@ -140,27 +141,27 @@ export function mountGameTrophies(root) {
     return rowReg(b, run);
   }
 
+  function nothing(title, label, run) {
+    const e = emptyState({ title, acts: [{ label, run }] });
+    rowReg(e.btns[0], run);
+    return e.el;
+  }
+
   function render(animate = false) {
     const g = state.games.find((x) => x.id === ctx.id);
     title.textContent = g ? t('gtro.title', { g: g.title }) : t('tro.title');
     rows = [];
     body.replaceChildren();
     drawTools();
-    if (!data && !failed) body.append(h('p', { class: 'stt-none big' }, t('store.loading')));
-    else if (failed || !data.total) {
-      body.append(h('p', { class: 'stt-none big' }, t(failed ? 'tro.loadFail' : 'tro.none')));
-      if (failed) { const b = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: () => load() }, t('cat.retry')); body.append(rowReg(b, () => load())); }
-    } else {
+    if (!data && !failed) body.append(emptyState({ title: t('store.loading'), wait: true }).el);
+    else if (failed || !data.total) body.append(failed ? nothing(t('tro.loadFail'), t('cat.retry'), load) : nothing(t('tro.none'), t('tro.rescan'), load));
+    else {
       const bar = h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(data.unlocked ? 3 : 0, data.percent)}%` }));
       body.append(h('div', { class: 'gtro-sum' }, data.platinum ? platinumBadge() : h('span', { class: 'tsum-top' }, cup('common', 'big'), h('b', null, lineText(data))),
         h('span', { class: 'stt-l' }, t('tro.summary', { u: data.unlocked, n: data.total })), bar));
       const list = shown();
       if (list.length) body.append(h('div', { class: 'gtro-list' }, list.map(trophyRow)));
-      else {
-        body.append(h('p', { class: 'stt-none big' }, t('gtro.empty')));
-        const reset = () => { cat = 'all'; tier = null; ri = 0; render(); };
-        body.append(rowReg(h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: reset }, t('gtro.showAll')), reset));
-      }
+      else body.append(nothing(t('gtro.empty'), t('gtro.showAll'), () => { cat = 'all'; tier = null; ri = 0; render(); }));
     }
     if (zone === 'list' && !rows.length && tbtns.length) zone = 'tools';
     ti = Math.max(0, Math.min(ti, tbtns.length - 1));

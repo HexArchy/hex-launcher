@@ -36,7 +36,7 @@ const GRID = [
   { sel: '.fs-panel, .fr-panel', w: 960, r: 0 },
   { sel: '.fs-title, .fr-title', fs: 60, fw: 400 },
   { sel: '.ask-box h2', fs: 48, fw: 600 },
-  { sel: '.sempty, .lib-empty', centre: 0 },
+  { sel: '#app > :not(.friends):not(.storepage) .empty', centre: 0 },
 ];
 const FONTS = [28, 30, 34, 38, 48, 60, 64];   // under 70: everything above is a number or a name that is a picture
 

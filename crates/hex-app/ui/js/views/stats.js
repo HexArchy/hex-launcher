@@ -13,6 +13,7 @@ import { reveal } from '../nav.js';
 import { beside } from '../sections.js';
 import { historyDays, dayOf, dayTitle, titleOf } from './history.js';
 import { toast } from '../parts/toast.js';
+import { emptyState } from '../parts/empty.js';
 import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
 import { undoLast } from '../undo.js';
 
@@ -51,6 +52,7 @@ export function mountStats(root) {
   let at = null;      // the row of the history to stand on once it is there: { date, n }
   let start = null;   // date of the first day built; null = the latest
   let stepped = false;   // a month was chosen by hand
+  let moved = false;     // the keys have been used: an empty page no longer takes the focus to its button
 
   const tabBtn = (label, on, run) => h('button', { class: 'stt-tab' + (on ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': String(on), onclick: run }, label);
 
@@ -152,11 +154,12 @@ export function mountStats(root) {
   // ---- pieces
   const stand = (el) => { fi = segs.length + games.findIndex((x) => x.el === el); paint(); };
   // the one action of an empty / failed screen: a button the keyboard and the pad reach like a game row
-  function action(label, run) {
-    const el = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: run }, label);
-    el.addEventListener('pointerenter', () => stand(el));
-    games.push({ el, run });
-    return el;
+  const waiting = () => emptyState({ title: t('store.loading'), wait: true }).el;
+  /** Instead of numbers: what to do, and the button for it, which has the focus. */
+  function nothing(title, hint = '', label = '', run = null) {
+    const e = emptyState({ title, hint, acts: label ? [{ label, run }] : [] });
+    for (const el of e.btns) { el.addEventListener('pointerenter', () => stand(el)); games.push({ el, run, only: true }); }
+    return e.el;
   }
   /** "36" large, "ч" small. */
   const bigTime = (secs) => { const n = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
@@ -246,9 +249,7 @@ export function mountStats(root) {
 
   /** Back after a long break: when it was, instead of a chart of zeros. */
   function idle(last, ways) {
-    return h('div', { class: 'stt-idle' }, h('p', { class: 'stt-none big' }, t('stats.idle')),
-      last && last.title ? h('p', { class: 'stt-line' }, t('stats.idleLast', { g: last.title, d: longDay(dayOf(last)) })) : null,
-      h('div', null, action(t('stats.toHistory'), () => switchTo('history'))), ways.length ? h('div', { class: 'stt-ways' }, ways.map((w) => lead(...w))) : null);
+    return h('div', { class: 'stt-idle' }, nothing(t('stats.idle'), last && last.title ? t('stats.idleLast', { g: last.title, d: longDay(dayOf(last)) }) : '', t('stats.toHistory'), () => switchTo('history')), ways.length ? h('div', { class: 'stt-ways' }, ways.map((w) => lead(...w))) : null);
   }
 
   let sink = null;   // rows that come in above the others
@@ -262,8 +263,8 @@ export function mountStats(root) {
   }
 
   function historyView() {
-    if (histFailed) return [h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => { histFailed = false; render(); loadHistory(at && at.date); })];
-    if (!hist) return [h('p', { class: 'stt-none big wait' }, t('store.loading'))];
+    if (histFailed) return [nothing(t('stats.loadFail'), '', t('cat.retry'), () => { histFailed = false; render(); loadHistory(at && at.date); })];
+    if (!hist) return [waiting()];
     if (at) start = at.date;
     const from = start ? hist.days.findIndex((d) => d.date <= start) : 0;
     days = historyDays(hist, gameOf, (el, x, date, n) => {
@@ -292,7 +293,7 @@ export function mountStats(root) {
   function monthView(d) {
     const m = d.monthly;
     // the picker lives in the top row (see render); here: numbers, days of the month, top games
-    if (!m.sessions) return [h('p', { class: 'stt-none big' }, t('stats.noMonth', { m: monthName(m.month) }))];
+    if (!m.sessions) return [nothing(t('stats.noMonth', { m: monthName(m.month) }))];
     const y = +m.month.slice(0, 4);
     return [panel({ label: monthName(m.month), secs: m.secs, line: dot(t('stats.daysPlayed', { n: m.activeDays, w: plural('u.day', m.activeDays) }), t('stats.gamesPlayed', { n: m.games, w: plural('u.game', m.games) })), days: m.days, top: m.top,
       ways: [d.monthTold ? [t('yr.seeMonth'), m.month] : null, (d.years || []).includes(y) ? [t('yr.seeYear', { y }), String(y)] : null].filter(Boolean) })];
@@ -315,15 +316,17 @@ export function mountStats(root) {
       arrow(1, i > 0);
     }
     body.replaceChildren();
-    if (loading && !data) body.append(h('p', { class: 'stt-none big wait' }, t('store.loading')));
-    else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
-    else if (!data.totalSessions && !(page === 'history' && hist && hist.removed.length)) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
+    if (loading && !data) body.append(waiting());
+    else if (failed || !data) body.append(nothing(t('stats.loadFail'), '', t('cat.retry'), () => load()));
+    else if (!data.totalSessions && !(page === 'history' && hist && hist.removed.length)) body.append(nothing(t('stats.empty'), t('stats.emptyHint'), t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {
       const parts = page === 'months' ? monthView(data) : page === 'history' ? historyView() : [overview(data)];
       body.append(...parts);
     }
     art.classList.toggle('lit', !!body.querySelector('.stt-sum'));
     if (into && games.length) { fi = segs.length; into = false; }
+    if (games[0] && games[0].only && !moved) fi = segs.length;
+    else if (!games.length && fi >= segs.length) fi = PAGES.indexOf(page);
     fi = Math.max(0, Math.min(fi, segs.length + games.length - 1));
     const landed = days && at;   // not before the days are really there
     if (landed) at = null;
@@ -380,7 +383,7 @@ export function mountStats(root) {
     root.hidden = !on;
     if (on) {
       const was = takeOverlayAt();   // back from a game: the same section, month and row
-      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = null; hist = null; histFailed = false;
+      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = null; hist = null; histFailed = false; moved = false;
       day = was ? was.day : null; jump = was ? was.jump : null; at = was && page === 'history' ? was.row || null : null; start = null; stepped = !!was;
       if (page === 'history') { fi = 1; loadHistory(at && at.date); }
       const flags = was ? '' : location.hash;   // back from a game the address is an old story
@@ -407,6 +410,7 @@ export function mountStats(root) {
     command(cmd) {
       if (story) return story.command(cmd);
       into = false;
+      if (['up', 'down', 'left', 'right'].includes(cmd)) moved = true;
       const here = games[fi - segs.length];
       const dim = (i) => segs[i] && segs[i].el.classList.contains('dim');
       switch (cmd) {

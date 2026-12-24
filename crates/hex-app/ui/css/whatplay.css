@@ -36,8 +36,7 @@ html:not(.kbd) .wp-art:hover .wp-ring { opacity: 1; }
 .wp-btns .play { width: calc(330 * var(--u)); }
 .wp-no { height: calc(94 * var(--u)); padding: 0 calc(44 * var(--u)); border-radius: calc(47 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; white-space: nowrap; background: rgba(10, 13, 18, .62); }
 .wp-no::after { border-radius: calc(55 * var(--u)); }
-.wp-empty p, .wp-wait { font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); }
-.wp-empty .stt-retry { margin-top: calc(36 * var(--u)); }
+.wp-row > .empty { flex: 1; margin-top: calc(-124 * var(--u)); }   /* as high as everywhere */
 
 /* two pages: the tabs stand where the title does */
 .wp-tabs { position: absolute; left: var(--side); top: calc(var(--head-mid) - 40 * var(--u)); display: flex; gap: calc(72 * var(--u)); }

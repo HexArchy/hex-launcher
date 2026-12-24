@@ -9,6 +9,7 @@ import { setMediaHints, loadMedia, mediaMenu, onMediaGone, pieceOf, canShow, whe
 import { createMediaGrid } from '../parts/mediagrid.js';
 import { createMediaViewer } from '../parts/mediaviewer.js';
 import { openMenu } from '../parts/menu.js';
+import { emptyPage } from '../parts/empty.js';
 
 const KEY = 'hex.mediaGroup', NAMES = { month: 'md.byMonth', game: 'md.byGame', fav: 'md.favs' };
 const saved = () => { try { return localStorage.getItem(KEY) === 'game' ? 'game' : 'month'; } catch { return 'month'; } };
@@ -19,14 +20,15 @@ export function mountMedia(root) {
   const bGroup = h('button', { class: 'cbtn mg-group', type: 'button', tabindex: '-1', hidden: true, onclick: () => groupMenu() });
   const space = h('div', { class: 'mg-space' });
   const scroll = h('div', { class: 'mg-scroll' }, space);
-  const empty = h('div', { class: 'lib-empty mg-empty', hidden: true });
   const viewer = createMediaViewer({ onClose: (it) => afterViewer(it), onEdit: () => { stale = true; }, onHints: () => { if (viewer.isOpen()) paintHints(); }, onAdd: (made, of) => {
     const n = pieceOf(of, made), i = data.items.indexOf(of);
     if (!data.items.some((x) => x.path === n.path)) data.items = [...data.items.slice(0, i), n, ...data.items.slice(i)];
     stale = true;
     return n;
   } });
-  root.append(back, title, sub, bGroup, scroll, empty, viewer.el);
+  root.append(back, title, sub, bGroup, scroll);
+  const empty = emptyPage(root, scroll);
+  root.append(viewer.el);
 
   let data = null, failed = false, ticket = 0;
   let group = saved(), only = null, from = null;   // group: 'month', 'game' (albums) or 'fav'; only: opened for this one game
@@ -34,7 +36,6 @@ export function mountMedia(root) {
   let stale = false;     // the viewer changed something the tiles behind it show
   let direct = null, viewerOnly = false;   // direct: the file to open at once; closing that viewer closes the whole overlay
   let onTop = false;     // the grouping button has the focus, not the tiles
-  let emptyRun = null;
   const grid = createMediaGrid({ scroll, space, caption: (it) => [only || album ? '' : gameTitle(it), whenText(it.at)].filter(Boolean) });
 
   const owner = (it) => (it.game && gameById(it.game) ? it.game : '');
@@ -117,18 +118,11 @@ export function mountMedia(root) {
   }
 
   function paintEmpty() {
-    const none = !mine().length;
-    empty.hidden = !none;
-    scroll.hidden = none;
-    emptyRun = null;
-    if (!none) return;
-    const say = (text, hint, act, run) => {
-      emptyRun = run || null;
-      empty.replaceChildren(h('b', null, text), hint ? h('span', null, hint) : '', act ? h('button', { class: 'play sempty-btn ringable is-focus', type: 'button', tabindex: '-1', onclick: run }, act) : '');
-    };
+    if (mine().length) { empty.show(null); return; }
+    const say = (title, hint, label, run) => empty.show({ title, hint, acts: [{ label, run }] });
     if (failed) say(t('md.fail'), '', t('cat.retry'), () => load(true));
-    else if (!data || (data.scanning && !data.items.length)) say(t('md.first'));
-    else if (only) say(t('md.emptyGame'), '', t('md.all'), () => { only = null; data = null; load(); });
+    else if (!data || (data.scanning && !data.items.length)) empty.show({ title: t('md.first'), wait: true });
+    else if (only) say(t('md.emptyGame'), t('md.emptyHint'), t('md.all'), () => { only = null; data = null; load(); });
     else say(t('md.empty'), t('md.emptyHint'), t('md.rescan'), () => load(true));
   }
 
@@ -239,7 +233,7 @@ export function mountMedia(root) {
       if (cmd === 'back') { if (album) closeAlbum(); else leave(); return true; }
       if (cmd === 'settings') { set({ overlay: 'settings' }); return true; }
       const n = grid.items.length, i = grid.focus;
-      if (!n) { if (cmd === 'accept' && emptyRun) emptyRun(); return true; }
+      if (!n) { empty.command(cmd); return true; }
       if (cmd === 'filters') { groupMenu(); return true; }
       if (onTop) {
         if (cmd === 'accept') groupMenu();

@@ -5,6 +5,7 @@ import { api, onFolderScan, onFolderDrop } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
 import { t, numbered, midSentence } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
+import { emptyPage } from '../parts/empty.js';
 import { askText } from '../parts/ask.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
@@ -30,7 +31,7 @@ export function mountFolderScan(root) {
   const sub = h('p', { class: 'st-sub' });
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, title, sub, list);
-  const rl = createRows(list);
+  const rl = createRows(list), empty = emptyPage(root, list);
 
   let job = { phase: 'idle', root: '', rows: [] };
   let folders = null;      // the remembered ones; null = not loaded yet
@@ -200,11 +201,15 @@ export function mountFolderScan(root) {
     ];
   }
 
+  /** What the page says when there is nothing to list. */
+  function nothing() {
+    if (job.phase !== 'review' || !job.error && job.rows.length) return null;
+    const other = { label: t('fs.other'), run: reset };
+    return job.error ? { title: t('fs.err.missing'), acts: [{ label: t('cat.retry'), run: () => begin(job.root) }, other] } : { title: t('fs.nothing'), hint: skippedText(), acts: [other] };
+  }
+
   function reviewRows() {
-    const again = { key: 'other', kind: 'nav', label: t('fs.other'), run: reset };
-    if (job.error) return [{ key: 'err', kind: 'info', label: t('fs.err.missing') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => begin(job.root) }, again];
     const note = skippedText();
-    if (!job.rows.length) return [{ key: 'none', kind: 'info', label: t('fs.nothing') }, ...(note ? [{ key: 'skip', kind: 'info', quiet: true, label: note }] : []), again];
     const n = ticked().length, emus = ticked().filter((r) => r.emulator).length;
     const rows = [{ key: 'add', kind: 'action', label: busy ? t('fs.adding') : n ? t('fs.add', { n: counted(n - emus, emus) }) : t('fs.addNone'), desc: n ? t('fs.addHint') + (artByTitle() ? '. ' + t('cg.artAsk') : '') : t('fs.addNoneHint'), run: add, more: listMenu }];
     if (job.capped) rows.push({ key: 'cap', kind: 'info', quiet: true, label: t('fs.cap.' + job.capped) });
@@ -229,6 +234,9 @@ export function mountFolderScan(root) {
   function render(animate = false) {
     if (!open()) return;
     sub.textContent = job.phase === 'idle' ? '' : job.root;
+    const none = nothing();
+    empty.show(none);
+    if (none) return;
     const rows = { idle: startRows, scan: scanRows, review: reviewRows, done: doneRows }[job.phase]();
     rl.render(rows, { scope: job.phase, animate });
   }
@@ -261,7 +269,7 @@ export function mountFolderScan(root) {
 
   return {
     command(cmd) {
-      if (rl.command(cmd)) return true;
+      if (empty.command(cmd) || rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },

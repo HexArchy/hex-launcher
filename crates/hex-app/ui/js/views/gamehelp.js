@@ -7,6 +7,7 @@ import { t, plural, locale } from '../i18n.js';
 import { tlang } from '../trophies.js';
 import { onNetworkBack } from '../offline.js';
 import { createRows } from '../parts/rows.js';
+import { emptyPage } from '../parts/empty.js';
 import { openPlace, SEARCH_HOST } from '../gamehelp.js';
 
 export const openGameHelp = (id) => set({ manageId: id, overlay: 'gamehelp' });
@@ -20,7 +21,7 @@ export function mountGameHelp(root) {
   const sub = h('p', { class: 'st-sub' });
   const list = h('div', { class: 'st-list', role: 'group' });
   root.append(back, title, sub, list);
-  const rl = createRows(list);
+  const rl = createRows(list), empty = emptyPage(root, list);
 
   let help = null, failed = false, seq = 0;
   const shown = () => state.overlay === 'gamehelp';
@@ -37,14 +38,19 @@ export function mountGameHelp(root) {
     render(true);
   }
 
+  /** What the page says when there is nothing to list: the plain search is always there. */
+  function nothing(g) {
+    if (!help) return { title: t('help.wait'), wait: true };
+    if (help.places.length) return null;
+    const search = { label: t('help.search'), run: () => openPlace(g.id, { kind: null, label: t('help.search'), host: SEARCH_HOST }, empty.btn) };
+    return failed ? { title: t('help.fail'), acts: [{ label: t('cat.retry'), run: load }, search] } : { title: t('help.none'), hint: t('help.noneHint'), acts: [search] };
+  }
+
   function rows(g) {
-    if (!help) return [{ key: 'wait', kind: 'info', quiet: true, label: t('help.wait') }];
     const place = (kind, label, desc, host) => ({ key: kind || 'search', kind: 'action', chev: true, label, desc, run: () => openPlace(g.id, { kind, label, host }, rl.el(kind || 'search')) });
     const out = help.places.map((p) => place(p.kind, t('help.' + p.kind), about(p), p.host));
-    if (failed) out.push({ key: 'fail', kind: 'info', label: t('help.fail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: load });
-    else if (!out.length) out.push({ key: 'none', kind: 'info', label: t('help.none') });
     out.push(place(null, t('help.search'), SEARCH_HOST, SEARCH_HOST));
-    if (help.partial && !failed) out.push({ key: 'partial', kind: 'info', quiet: true, label: t('help.partial') });
+    if (help.partial) out.push({ key: 'partial', kind: 'info', quiet: true, label: t('help.partial') });
     return out;
   }
 
@@ -52,6 +58,9 @@ export function mountGameHelp(root) {
     const g = gameById(state.manageId);
     if (!g) return;
     sub.textContent = g.title;
+    const none = nothing(g);
+    empty.show(none);
+    if (none) return;
     rl.render(rows(g), { scope: g.id, animate });
   }
 
@@ -69,7 +78,7 @@ export function mountGameHelp(root) {
 
   return {
     command(cmd) {
-      if (rl.command(cmd)) return true;
+      if (empty.command(cmd) || rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },

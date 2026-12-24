@@ -56,3 +56,13 @@ export function enter(els, order = 0) {
     ));
   });
 }
+
+/** The one look of a page with nothing on it, not read or still loading (parts/empty.js). `acts`: [{ label, run }], the first is the white button. `wait`: the word for waiting, it comes only when it takes long. The view keeps the
+ *  focus and marks a button with is-focus, on or focus, as it marks the rest of its page. */
+export function emptyState({ title, hint = '', acts = [], wait = false }) {
+  const said = [title, hint].filter(Boolean).join('. ');
+  const btns = acts.map((a, i) => h('button', { class: 'play empty-btn ringable' + (i ? ' alt' : ''), type: 'button', tabindex: '-1', 'aria-description': said, onclick: () => a.run() }, a.label));
+  const el = h('div', { class: 'empty' + (wait ? ' wait' : ''), role: wait ? 'status' : null }, h('b', wait ? null : { role: 'heading', 'aria-level': '2' }, title),
+    hint ? h('span', null, hint) : null, btns.length ? h('div', { class: 'empty-act' }, btns) : null);
+  return { el, btns };
+}

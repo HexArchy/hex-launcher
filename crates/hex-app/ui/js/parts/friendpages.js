@@ -43,7 +43,7 @@ export function makeFriendPages(ui) {
     }
     kids.push(ui.row(t('fr.same'), '', () => ui.same(p), { key: 'same', chev: 'menu' }));
     if (p.accounts.length > 1) {
-      kids.push(ui.row(t('fr.apart'), '', async () => { try { await api.friendsUnlink(p.key); ui.back(); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } }, { key: 'apart' }));
+      kids.push(ui.row(t('fr.apart'), '', async () => { try { await api.friendsUnlink(p.key); ui.back(); toast(t('gs.saved')); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } }, { key: 'apart' }));
     }
     if (!ui.social()) kids.push(ui.row(t('soc.turnOn'), t('soc.inviteHint'), () => ui.go('ask'), { key: 'invites', chev: true }));
     if (ui.social()) for (const a of p.accounts.filter((x) => !x.canChat && !x.canClient)) kids.push(ui.note(t('soc.noWrite', { p: platformName(a.platform) })));
@@ -82,9 +82,9 @@ export function makeFriendPages(ui) {
 
   function gamesPage(p) {
     const page = (kids) => ({ title: t('soc.games'), sub: t('soc.for', { n: p.name }), kids });
-    if (gamesFail) return page([ui.head(t('soc.checkFail'), ''), ui.row(t('fr.retry'), '', () => loadGames(p), { key: 'retry' })]);
-    if (!games) return page([ui.head(t('soc.loading'), '')]);
-    if (!games.rows.length) return page([ui.head(t('soc.none'), t('soc.noneHint'))]);
+    if (gamesFail) return page([ui.empty(t('soc.checkFail'), t('store.offlineHint'), t('cat.retry'), () => loadGames(p))]);
+    if (!games) return page([ui.empty(t('soc.loading'))]);
+    if (!games.rows.length) return page([ui.empty(t('soc.none'), t('soc.noneHint'))]);
     const q = normalize(query);
     const hit = q ? games.rows.filter((r) => normalize(r.title).includes(q)) : games.rows;
     const both = hit.filter((r) => r.both), mine = hit.filter((r) => !r.both);
@@ -124,8 +124,8 @@ export function makeFriendPages(ui) {
 
   function invitePage(p) {
     const page = (kids) => ({ title: check ? check.title : check0 ? check0.title : '', sub: t('soc.for', { n: p.name }), kids });
-    if (checkFail) return page([ui.head(t('soc.checkFail'), ''), ui.row(t('fr.retry'), '', () => loadCheck(p, check0), { key: 'retry' })]);
-    if (!check) return page([ui.head(t('soc.checking'), '')]);
+    if (checkFail) return page([ui.empty(t('soc.checkFail'), t('store.offlineHint'), t('cat.retry'), () => loadCheck(p, check0))]);
+    if (!check) return page([ui.empty(t('soc.checking'))]);
     const c = check, v = c.verdict, to = p.accounts.find((a) => a.platform === c.friend && a.id === c.friendId), n = to ? platformName(to.platform) : '';
     const kids = [
       ui.head(t('soc.v.' + v.kind, { p: storeName(v.store || c.mine) }), facts(c)),

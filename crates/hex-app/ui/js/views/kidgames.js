@@ -5,6 +5,8 @@ import { api } from '../ipc.js';
 import { state, set, subscribe, SORTS } from '../state.js';
 import { t, steamLang } from '../i18n.js';
 import { toast } from '../parts/toast.js';
+import { emptyPage } from '../parts/empty.js';
+import { refresh } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { asParent } from '../family.js';
 import { COLS } from './grid.js';
@@ -22,9 +24,9 @@ export function mountKidGames(root) {
   const upTo = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', 'aria-haspopup': 'menu', onclick: () => chooseAge(), onpointerenter: () => focusHead(head().indexOf(upTo)) }, h('span', {}), ico('chevron', 'down'));
   const head = () => [all, none, upTo].filter((b) => !b.hidden);
   const grid = h('div', { class: 'lib-grid', role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': t('lib.title') });
-  const empty = h('p', { class: 'kg-empty', hidden: true }, t('kg.empty'));
-  const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
+  const scroll = h('div', { class: 'lib-scroll' }, grid);
   root.append(back, title, h('div', { class: 'lib-head' }, h('div', { class: 'lsel-n' }, count, about), h('div', { class: 'ldrops' }, [all, none, upTo])), scroll);
+  const empty = emptyPage(root, scroll);
 
   let list = [], picked = new Set(), focus = null, hi = -1, before = '', many = false, saving = false;   // hi: the button above the grid that has the focus
   const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => (hi < 0 ? focus : null), decorate: mark });
@@ -58,7 +60,7 @@ export function mountKidGames(root) {
     about.textContent = !rated.board || !list.length ? '' : t('kg.ageBy', { board: rated.board }) + (missed ? '  ·  ' + t('kg.ageMissed', { n: missed }) : n ? '  ·  ' + t('kg.ageLoads', { n }) : '');
   }
   function paint() {
-    count.textContent = picked.size ? t('kg.n', { n: picked.size }) : t('kg.none');
+    count.textContent = !list.length ? '' : picked.size ? t('kg.n', { n: picked.size }) : t('kg.none');
     head().forEach((b, i) => b.classList.toggle('focus', i === hi));
     vg.paintFocus(hi < 0 ? focus : null);
     vg.redecorate();
@@ -106,7 +108,7 @@ export function mountKidGames(root) {
     picked = new Set(list.filter(allowed).map((g) => g.id));
     before = [...picked].sort().join(); many = false; hi = -1; focus = list[0] ? list[0].id : null;
     title.textContent = t('kg.title', { name: job.name });
-    empty.hidden = list.length > 0;
+    empty.show(list.length ? null : { title: t('kg.empty'), hint: t('lib.emptyScanHint'), acts: [{ label: t('lib.rescan'), run: async () => { await refresh(); if (state.overlay === 'kidgames') open(); } }] });
     all.hidden = none.hidden = !list.length;
     rated = { board: '', steps: [], ages: {} }; missed = 0;
     paintAges();
@@ -148,6 +150,7 @@ export function mountKidGames(root) {
     command(cmd) {
       const i = idx();
       if (cmd === 'back') { leave(); return true; }
+      if (empty.command(cmd)) return true;
       if (hi >= 0) {
         if (cmd === 'left' || cmd === 'right') focusHead(Math.max(0, Math.min(head().length - 1, hi + (cmd === 'left' ? -1 : 1))));
         else if (cmd === 'down') focusAt(i < 0 ? 0 : i);
