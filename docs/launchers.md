@@ -6,12 +6,14 @@ library and Settings > Accounts under a store whose games are in the library, an
 1. Hex downloads the company's own setup. The address and every redirect must be https on the hosts below; at most 700 MB, at most eight answers.
 2. It checks who signed the file. Windows: Authenticode must be `Valid`, and common name **and** organisation of the certificate must both be the name
    below, whole, not a part of it. The same Windows call checks the repair of WebView2. macOS: `codesign` with the Developer ID team below, then `spctl` (notarised, not withdrawn).
-   Anything else is deleted and never opened. From the check to the start the file is held open so that nobody can change it.
+   Anything else is deleted and never opened. From the check to the start the file is held open so that nobody can change it, and right before
+   the start everything else in its folder is removed (a setup would load a library that lies beside it).
 3. It opens the setup's own window, without a single switch. Licence, permission and folder are between the person and that window. On macOS the
    disk image opens in Finder and the person drags the program.
 4. While that window is open Hex looks every 3 s whether the launcher is there (the same check as in the library scan), then offers to go on with the game.
 
-The file lies in `<data>/launcher-setups` and goes at the end, on cancel, on every failure, and at the next start when Hex was closed in between.
+The file lies in `<data>/launcher-setups` and goes at the end, on cancel, on every failure, and at the next start when Hex was closed in between. After a
+cancel with the setup's window still open it stays held until that window is gone.
 
 Code: table `crates/hex-downloads/src/clients/table.rs`, the way through it `service.rs` beside it, system part `crates/hex-platform/src/setups.rs`,
 commands `crates/hex-app/src/getlauncher.rs`, page `ui/js/getlauncher.js`. A child's profile and add-ons cannot do any of it.

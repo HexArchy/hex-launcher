@@ -166,11 +166,16 @@ pub fn before(state: &AppState, game: &Game, cmd: &LaunchCmd) -> Result<(), Stri
     };
     let what = if left { "the user left" } else { "goes on" };
     crate::diag::note(&format!("play {}: {} woken in the tray, {what} after {} ms", game.id, source.as_str(), w.t0.elapsed().as_millis()));
+    after(left, || crate::family::may_start(&game.id), crate::saves::blocks_play)
+}
+
+/// What `play` asked before the wait is asked again: in twenty seconds a child's time can end, the profile change or a restore of saves begin.
+fn after(left: bool, may: impl FnOnce() -> Result<(), String>, saves: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     if left {
-        Err(CANCELLED.into())
-    } else {
-        Ok(())
+        return Err(CANCELLED.into());
     }
+    may()?;
+    saves()
 }
 
 #[cfg(test)]
@@ -198,6 +203,16 @@ mod tests {
         assert_eq!(w.step(at(9000), Up::SignedIn, false), Step::Wait);
         assert_eq!(w.step(at(20_000), Up::No, false), Step::Start, "then as it was before");
         assert_eq!(wait().step(at(1000), Up::SignedIn, true), Step::Leave);
+    }
+
+    #[test]
+    fn what_changed_during_the_wait_counts() {
+        let no = |s: &'static str| move || Err::<(), String>(s.into());
+        let yes = || Ok(());
+        assert_eq!(after(true, yes, yes), Err(CANCELLED.into()));
+        assert_eq!(after(false, no("time is over"), yes), Err("time is over".into()));
+        assert_eq!(after(false, yes, no("saves are being restored")), Err("saves are being restored".into()));
+        assert_eq!(after(false, yes, yes), Ok(()));
     }
 
     #[test]
