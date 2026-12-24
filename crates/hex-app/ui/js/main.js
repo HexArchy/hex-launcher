@@ -99,8 +99,9 @@ async function boot() {
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
+  const gamehelp = lazyView('overlay', 'gamehelp', () => import('./views/gamehelp.js'), 'mountGameHelp');
   const folderscan = mountFolderScan($('folderscan'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, patchnotes, wizard, friends, manage, artpick, artedit, copies, arrange, padtest, whatplay, storage, saves, mods, media, downloads, folderscan });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, patchnotes, wizard, friends, manage, artpick, artedit, copies, arrange, padtest, whatplay, storage, saves, mods, gamehelp, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 

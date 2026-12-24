@@ -53,7 +53,7 @@ const x = (globalThis.hexPhone = { did: [], menu: false, focus: true, games: new
 const G = 'const x = globalThis.hexPhone;', no = (...n) => n.map((k) => `export const ${k} = () => false;`).join('');
 const STUBS = {
   './ipc.js': 'export const api = { phoneReport: async () => {} }; export const onPhone = () => {};',
-  './state.js': G + 'export const state = x.state; export const feature = () => true; export const gameById = (id) => x.games.get(id);',
+  './state.js': G + 'export const state = x.state; export const set = (s) => Object.assign(x.state, s); export const feature = () => true; export const gameById = (id) => x.games.get(id);',
   './i18n.js': 'export const t = (k) => k; export const lang = () => "en";',
   './actions.js': no('play'), './input.js': G + 'export const remoteCommand = (c) => x.did.push(c);', './parts/toast.js': no('toast'),
   './parts/ask.js': no('isAskOpen'), './parts/couch.js': no('isCouchOpen'), './parts/filtersheet.js': no('isSheetOpen'), './parts/joincard.js': no('isJoinFocused'),

@@ -1,7 +1,7 @@
 // Hex on the phone, the side of the launcher's page: while a phone is connected it says what is on screen, and does the steps the phone
 // sends. What a phone may do is decided in Rust (crates/hex-phone/src/policy.rs); here a step is only checked against the screen it was meant for.
 import { api, onPhone } from './ipc.js';
-import { state, feature, gameById } from './state.js';
+import { state, set, feature, gameById } from './state.js';
 import { t, lang } from './i18n.js';
 import { play } from './actions.js';
 import { remoteCommand } from './input.js';
@@ -74,6 +74,7 @@ function report() {
 function setActive(on) {
   if (on === active) return;
   active = on;
+  set({ phoneHere: on });
   sent = '';
   clearInterval(timer);
   if (on) { timer = setInterval(report, LOOK_MS); report(); }

@@ -51,6 +51,7 @@ const SPACE_ACCEPTS = new Set([
   'storage',
   'saves',
   'mods',
+  'gamehelp',
   'copies',
   'media',
   'downloads',
@@ -169,6 +170,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'storage') return v.storage.command(cmd);
     if (state.overlay === 'saves') return v.saves.command(cmd);
     if (state.overlay === 'mods') return v.mods.command(cmd);
+    if (state.overlay === 'gamehelp') return v.gamehelp.command(cmd);
     if (state.overlay === 'folderscan') return v.folderscan.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;

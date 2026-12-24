@@ -11,4 +11,5 @@ export const openArrange = opener(() => import('./views/arrange.js'), 'openArran
 export const openPadTest = opener(() => import('./views/padtest.js'), 'openPadTest');
 export const openStorage = opener(() => import('./views/storage.js'), 'openStorage');
 export const openManage = opener(() => import('./views/manage.js'), 'openManage');
+export const openGameHelp = opener(() => import('./views/gamehelp.js'), 'openGameHelp');
 export const openArtPick = opener(() => import('./views/artpick.js'), 'openArtPick');

@@ -5,7 +5,7 @@
 
 use crate::state::AppState;
 use hex_core::{Game, GameRunState};
-use hex_phone::{Action, Backend, GameCard, Limits, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
 use hex_platform::couch::PowerAction;
 use hex_platform::lan::{LanKind, LanNet};
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,8 @@ const EVENT_PLAY: &str = "phone-play";
 /// How often the networks are looked at while the switch is on.
 const LOOK: Duration = Duration::from_secs(5);
 const PORTS_TRIED: u16 = 10;
+/// How long a link stays on the phone page when nobody closes it.
+const LINK_LIFE: Duration = Duration::from_secs(3 * 3600);
 const MAX_PICTURE: u64 = 6 * 1024 * 1024;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -82,6 +84,8 @@ struct Shared {
     turn: AtomicU64,
     active: AtomicBool,
     games: Mutex<Option<(Instant, Arc<Vec<Game>>)>>,
+    /// The page the user sent to the phone ("Guides and maps").
+    link: Mutex<Option<(Instant, String, Link)>>,
 }
 
 static SHARED: OnceLock<Arc<Shared>> = OnceLock::new();
@@ -113,6 +117,7 @@ pub fn start_if_enabled(app: &AppHandle) {
         turn: AtomicU64::new(0),
         active: AtomicBool::new(false),
         games: Mutex::default(),
+        link: Mutex::default(),
     });
     if SHARED.set(s.clone()).is_ok() && on {
         // the first look at the network and the secret store may take a moment: not on the way to the first picture
@@ -141,6 +146,19 @@ pub fn on_game_state(id: &str, state: GameRunState) {
     if let Some(s) = SHARED.get().and_then(|s| s.server.get()) {
         s.poke();
     }
+}
+
+/// Shows a link on the phone, to be tapped there. False: no phone has the page open, or the game is none a phone may know of.
+pub fn send_link(id: &str, what: &str, url: &str) -> bool {
+    let Some(s) = SHARED.get() else { return false };
+    let Some(server) = s.server.get().filter(|p| p.in_use()) else { return false };
+    let games = s.games(true);
+    let Some(game) = tile_of(&games, id) else { return false };
+    // the page shows a link it has not shown yet, so every one gets a number of its own
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    *lock(&s.link) = Some((Instant::now(), game.id.clone(), Link { n, what: what.into(), title: game.title.clone(), url: url.into() }));
+    server.poke();
+    true
 }
 
 /// The networks to listen on, and why there is none.
@@ -198,6 +216,7 @@ impl Shared {
             s.stop();
         }
         *lock(&self.net) = Net::Off;
+        lock(&self.link).take();
         self.note_active();
     }
 
@@ -373,6 +392,12 @@ impl Backend for Shared {
         let kind = crate::images::mime(&path);
         let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_PICTURE);
         (small && matches!(kind, "image/jpeg" | "image/png" | "image/webp")).then(|| std::fs::read(&path).ok()).flatten().map(|b| (kind, b))
+    }
+
+    fn link(&self) -> Option<Link> {
+        let (_, id, link) = lock(&self.link).clone().filter(|(at, ..)| at.elapsed() < LINK_LIFE)?;
+        // hidden since then: its name is not for the phone any more
+        tile_of(&self.games(false), &id).map(|_| link)
     }
 
     fn volume(&self) -> Option<Volume> {
