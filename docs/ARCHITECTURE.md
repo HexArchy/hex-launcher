@@ -578,6 +578,7 @@ while something moves, up to 60 s when idle or while a game runs.
 
 **Awake** (`hex-app/src/awake.rs`). While a download moves, the computer does not fall asleep by itself (the screen may). Not counted: paused, failed, waiting for an answer or a closed client; no new bytes for 15 min;
 a step without bytes for more than 60 min; a line that only waits its turn for 15 min; anything after 12 h without a break (with a plan the bytes alone count). On battery nothing is held, unless "sleep when done" was chosen, and then down to 20 %. The hold belongs to the process, so a crash ends it.
+The setup of a missing launcher counts like a download while it is fetched and checked, and as a step without bytes while its window is open; one that waits to be opened does not.
 **Sleep or shut down when done**: chosen in the system menu, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
 a running game or a sleep in between cancels it (a gap of 20 s between two looks counts as one, so a countdown never runs out right after waking up); a new download only postpones it.
 While Hex itself writes (saves, backup, sync, a move, its own update) it waits, for 60 min at most. A shutdown is dropped, not done, when a step without bytes has shown nothing for 60 min.

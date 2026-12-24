@@ -24,7 +24,8 @@ export function mountDownloads(root) {
     const r = { key, kind: 'action', lead: d.store ? 'addon' : d.source, label: d.title, desc: describe(d) };
     const asks = !d.store && state.prompts.find((p) => p.source === d.source && (p.id === d.id || (!p.id && d.wait === 'yourAnswer')));
     if (asks) return { ...r, desc: promptTitle(asks.kind, asks.source), value: showLabel(asks), run: () => showPrompt(asks) };
-    if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, run: () => a.run(rl.el(key)) } : r; }
+    if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, chev: !a.label, run: () => a.run(rl.el(key)) } : r; }
+    if (d.state === 'done' && d.own) return { ...r, value: d.own.open.label, run: d.own.open.run };
     // finished: the game is there, its page is the next step
     const g = d.state === 'done' && gameById(d.id);
     if (g) return { ...r, chev: true, run: () => pageFromOverlay(g.id, d.id) };
@@ -38,35 +39,38 @@ export function mountDownloads(root) {
 
   function rows() {
     const { active, recent } = allDownloads();
+    const stuck = recent.filter((d) => d.own && d.state === 'failed');   // a game waits for this launcher
     const now = active.filter((d) => d.state !== 'queued'), next = active.filter((d) => d.state === 'queued');
     const out = [];
     const section = (key, label, items) => { if (items.length) out.push({ key: 'h-' + key, kind: 'head', label }, ...items.map((d) => row(d, key))); };
     // a question about something the store has not begun yet
     const loose = state.prompts.filter((p) => !active.some((d) => d.source === p.source && (d.id === p.id || (!p.id && d.wait === 'yourAnswer'))));
     if (loose.length) out.push({ key: 'h-ask', kind: 'head', label: t('pr.play') }, ...loose.map((p) => ({ key: 'ask' + p.source, kind: 'action', lead: p.source, label: p.title || sourceApp(p.source), desc: promptTitle(p.kind, p.source), value: showLabel(p), run: () => showPrompt(p) })));
+    if (stuck.length) { if (!loose.length) out.push({ key: 'h-ask', kind: 'head', label: t('pr.play') }); out.push(...stuck.map((d) => row(d, 'ask'))); }
     section('now', t('dl.now'), now);
     section('next', t('dl.next'), next);
-    section('recent', t('dl.recent'), recent);
+    section('recent', t('dl.recent'), recent.filter((d) => !stuck.includes(d)));
     if (recent.length) out.push({ key: 'clear', kind: 'action', label: t('dl.clear'), run: () => { clearStoreDownloads(); if (recent.some((d) => d.own)) cancelSetup(); api.downloadsClear().catch((e) => console.error(e)); } });
     if (state.dlRead !== 'wait') lost = state.dlRead === 'lost';
     if (lost) out.unshift(...lostRows(t(out.length ? 'dl.old' : 'dl.lost'), retry, state.dlRead === 'wait'));
     else if (!out.length) out.push(state.dlRead === 'wait' ? { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') } : { key: 'none', kind: 'info', label: t('dl.none') });
     return out;
   }
-  const render = (animate = false) => rl.render(rows(), { scope: 'downloads', animate });
+  // with nothing to choose the focus is on Back, not nowhere
+  const render = (animate = false) => { rl.render(rows(), { scope: 'downloads', animate }); back.classList.toggle('is-focus', !rl.current()); };
 
   subscribe((keys) => {
     if (keys.has('overlay')) {
       const on = state.overlay === 'downloads';
       root.hidden = !on;
-      if (on) { if (state.dlRead === 'lost') { lost = true; retry(); } rl.fi = 0; rl.reset(); render(true); const at = takeOverlayAt(); if (at) ['now', 'next', 'recent'].forEach((s) => rl.focusKey(s + at)); requestAnimationFrame(() => root.classList.add('shown')); }
+      if (on) { if (state.dlRead === 'lost') { lost = true; retry(); } rl.fi = 0; rl.reset(); render(true); const at = takeOverlayAt(); if (at) ['ask', 'now', 'next', 'recent'].forEach((s) => rl.focusKey(s + at)); requestAnimationFrame(() => root.classList.add('shown')); }
       else root.classList.remove('shown');
     } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('dlRead') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('launcherSetup'))) render();
   });
 
   return {
     command(cmd) {
-      if (cmd === 'back' || cmd === 'settings') { leave(); return true; }
+      if (cmd === 'back' || cmd === 'settings' || (cmd === 'accept' && !rl.current())) { leave(); return true; }
       if (cmd === 'menu') { if (downloading()) whenDone(rl.el(rl.current()?.key) || root); return true; }
       rl.command(cmd);
       return true;

@@ -190,7 +190,7 @@ export function mountHome(root) {
       row.layout(idx());
       fillInfo();
     }
-    if (keys.has('running') || keys.has('downloads')) fillInfo();
+    if (keys.has('running') || keys.has('downloads') || keys.has('launcherSetup')) fillInfo();
   });
   paintMode();
   pinSig = pinsNow();
