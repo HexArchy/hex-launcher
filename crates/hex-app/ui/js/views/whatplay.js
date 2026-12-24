@@ -94,8 +94,7 @@ export function mountWhatPlay(root) {
     if (my !== seq || state.overlay !== 'whatplay') return;
     data = d;
     shown = d ? d.picks.filter(usable).slice(0, SHOWN) : [];
-    if (zone !== 'tab') { k = 0; b = 0; }
-    if (zone !== 'ask' && zone !== 'tab') zone = 'card';
+    if (zone === 'ask' || zone === 'tab') paint.cur = 0; else { zone = 'card'; k = b = 0; }   // an answered question keeps the mark
     if (tab === 'picks') render(true);
   }
 
@@ -126,7 +125,7 @@ export function mountWhatPlay(root) {
     const p = shown[i];
     if (!p) return;
     gone.add(p.id);
-    const next = data.picks.find((x) => usable(x) && !shown.includes(x));
+    const next = data.picks.find((x) => usable(x) && !shown.some((s) => s.id === x.id));   // by id: every refusal fetches the list again
     if (next) shown[i] = next; else shown.splice(i, 1);
     k = Math.max(0, Math.min(i, shown.length - 1));
     render();
