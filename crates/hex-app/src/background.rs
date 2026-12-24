@@ -21,8 +21,10 @@ pub fn wants_background(visible: bool, minimized: bool, game_running: bool) -> b
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("background-mode".into()).spawn(move || {
+        let mut watch = crate::wake::Watch::new(std::time::SystemTime::now(), crate::platform::get().system().drives_key());
         loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
+            crate::wake::tick(&app, &mut watch, is_background());
             let Some(w) = app.get_webview_window("main") else { continue };
             let visible = w.is_visible().unwrap_or(true) && !crate::sysmod::WEBVIEW_HIDDEN.load(Ordering::SeqCst);
             let minimized = w.is_minimized().unwrap_or(false);

@@ -214,6 +214,9 @@ Events (Tauri `listen`):
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 | `genres-updated` | a number; cached genres or play times (HowLongToBeat) grew, read them again |
 | `window-fullscreen` | `bool` |
+| `power-source` | `bool`: the computer runs from its battery (first answer: `Environment.onBattery`) |
+| `drives-changed` | nothing; a drive or memory card came or went, the page calls `refresh` |
+| `system-woke` | nothing; the computer slept and the network is back (or a minute has passed) |
 | `big-screen` | `{launch}`: big-screen mode was asked for |
 | `notes-changed` | unread count |
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
@@ -260,6 +263,7 @@ is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.j
 
 ```ts
 interface Environment { version:string; textScale:number /*text size of the OS in %, 100 when unknown*/; highContrast:boolean /*Linux only, elsewhere the media query says it*/;
+  panelMm?:number /*diagonal of the built-in screen when it is the only one that is on; read once, by the first start*/; onBattery:boolean;
   systemLanguage:"ru"|"en" /*en when not Russian*/; vulkan:boolean /*the AI enhancer can run: vulkan-1.dll on Windows, libvulkan.so.1 on Linux, always true on macOS*/; sandboxOff:boolean /*this run has no WebView2 sandbox*/; dataDir:string; portable:boolean /*data lives next to the exe*/; installedGameCount:number }
 interface LauncherDetection { source:Source; name:string; installed:boolean /*launcher found on this PC*/; gameCount:number; installedCount:number; enabled:boolean /*not in disabledLaunchers*/; error:string|null }
 interface PlayniteInfo { found:boolean; dataDir:string|null; reason:"ok"|"no-playnite"|"no-exporter"|"no-powershell" }

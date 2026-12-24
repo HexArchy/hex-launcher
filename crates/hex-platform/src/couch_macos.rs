@@ -92,7 +92,15 @@ pub fn port_kind(ports: &str, iface: &str) -> NetworkKind {
     NetworkKind::Other
 }
 
+/// `Now drawing from 'Battery Power'`
+pub fn draws_from_battery(text: &str) -> bool {
+    text.lines().next().is_some_and(|l| l.contains("'Battery Power'"))
+}
+
 impl SystemStatus for MacStatus {
+    fn on_battery(&self) -> bool {
+        run("/usr/bin/pmset", &["-g", "batt"]).is_ok_and(|t| draws_from_battery(&t))
+    }
     fn battery(&self) -> Option<Battery> {
         parse_pmset(&run("/usr/bin/pmset", &["-g", "batt"]).ok()?)
     }
@@ -118,6 +126,8 @@ mod tests {
         let b = parse_pmset("Now drawing from 'AC Power'\n -InternalBattery-0 (id=4653155)\t62%; charging; 1:10 remaining present: true\n");
         assert_eq!(b, Some(Battery { percent: 62, charging: true }));
         assert_eq!(parse_pmset("Now drawing from 'AC Power'\n"), None);
+        assert!(!draws_from_battery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged;"));
+        assert!(draws_from_battery("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t62%; discharging;"));
         let ports = "Hardware Port: Wi-Fi\nDevice: en0\n\nHardware Port: USB 10/100 LAN\nDevice: en5\n";
         assert_eq!(port_kind(ports, "en0"), NetworkKind::Wifi);
         assert_eq!(port_kind(ports, "en5"), NetworkKind::Wired);

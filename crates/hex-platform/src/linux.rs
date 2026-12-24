@@ -450,6 +450,12 @@ impl SystemInfo for LinuxSystem {
     fn tray_ready(&self) -> bool {
         crate::desktop::has_tray()
     }
+    fn panel_mm(&self) -> Option<u32> {
+        crate::panel::drm_diagonal_mm(Path::new("/sys/class/drm"))
+    }
+    fn drives_key(&self) -> u64 {
+        std::fs::read_to_string("/proc/self/mountinfo").map_or(0, |t| crate::drives::mounts_key(&t))
+    }
     fn instance_running(&self, identifier: &str) -> bool {
         // the name tauri-plugin-single-instance takes
         crate::desktop::name_taken(&format!("{identifier}.SingleInstance"))

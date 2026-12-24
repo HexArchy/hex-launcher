@@ -12,6 +12,19 @@ export function setUiScale(p) {
   document.documentElement.style.setProperty('--ui', String(v / 100));
   window.dispatchEvent(new Event('resize'));   // whatever is measured in px re-measures
 }
+const READABLE_MM = 2;   // height of the smallest text (28u) that is easy to read at arm's length, about 30 to 40 cm
+/**
+ * Text size for a built-in screen of `mm` diagonal and `w` x `h` CSS px, when the ordinary one would be too small there; else null.
+ * Full screen is assumed: that is how a handheld is used. `system`: the text size of the OS in percent, never undercut.
+ */
+export function sizeForPanel(mm, w, h, system = 100) {
+  if (!mm || !w || !h) return null;
+  const [a, b] = [Math.max(w, h), Math.min(w, h)];   // some of these panels are built in upright
+  const text = 28 * Math.max(FLOOR, Math.min(a / 2560, b / 1440)) * mm / Math.hypot(a, b);
+  if (text >= READABLE_MM) return null;
+  const size = text * TEXT_SIZES.large >= READABLE_MM ? 'large' : 'largest';
+  return size === 'large' && system >= 120 ? null : size;
+}
 /** `size`: a key of TEXT_SIZES or "auto"; `system`: the text size of the OS in percent. */
 export function setTextSize(size, system = 100) {
   const v = TEXT_SIZES[size] || (system >= 120 ? TEXT_SIZES.largest : system >= 108 ? TEXT_SIZES.large : 1);

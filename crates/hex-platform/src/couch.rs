@@ -108,6 +108,10 @@ pub trait SystemStatus: Send + Sync {
         Support::Full
     }
     fn battery(&self) -> Option<Battery>;
+    /// The computer runs from its battery right now. A full battery on the charger is not "charging" and still no.
+    fn on_battery(&self) -> bool {
+        false
+    }
     fn network(&self) -> Option<Network>;
     fn pads(&self) -> Vec<PadBattery>;
 }

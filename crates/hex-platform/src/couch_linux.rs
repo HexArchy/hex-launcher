@@ -166,7 +166,18 @@ pub fn default_iface6(route: &str) -> Option<String> {
         .map(|(_, i)| i)
 }
 
+/// The machine's own battery is being emptied ("Full" and "Not charging" are said on the charger).
+pub fn discharging(root: &Path) -> bool {
+    std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).any(|dir| {
+        let is = |f: &str, v: &str| std::fs::read_to_string(dir.join(f)).is_ok_and(|s| s.trim() == v);
+        is("type", "Battery") && !is("scope", "Device") && is("status", "Discharging")
+    })
+}
+
 impl SystemStatus for SysfsStatus {
+    fn on_battery(&self) -> bool {
+        discharging(Path::new("/sys/class/power_supply"))
+    }
     fn battery(&self) -> Option<Battery> {
         batteries(Path::new("/sys/class/power_supply")).0
     }

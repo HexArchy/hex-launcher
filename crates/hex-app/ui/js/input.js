@@ -1,6 +1,7 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api } from './ipc.js';
 import { unitPx } from './scale.js';
+import { onBattery } from './power.js';
 import { state, set, leavePage, backToOverlay, inTray, feature } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
@@ -360,6 +361,8 @@ function mountGamepad(dispatch, root, stick) {
   let heldMask = 0;                       // one bit per standard button; the left stick sets the d-pad bits
   const dueAt = new Array(17).fill(0);    // when a held button fires again
   const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a 40 Hz timer; active: every frame while buttons or sticks moved lately
+  const REST_MS = 50, REST_AFTER = 30000;   // on battery, and nobody has touched the pad for a while (a handheld's pad is always connected)
+  let every = IDLE_MS;
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
   const UP = 1 << 12, DOWN = 1 << 13, LEFT = 1 << 14, RIGHT = 1 << 15;
   const REPEAT = UP | DOWN | LEFT | RIGHT | 1 << 6 | 1 << 7;
@@ -408,7 +411,12 @@ function mountGamepad(dispatch, root, stick) {
     raf = 0;
     if (parked()) { stop(); last = 0; return; }
     if (t < activeUntil) { if (timer) { clearInterval(timer); timer = 0; } raf = requestAnimationFrame(poll); }
-    else if (!timer) timer = setInterval(idlePoll, IDLE_MS);
+    else {
+      const ms = onBattery() && t - activeUntil > REST_AFTER ? REST_MS : IDLE_MS;
+      if (timer && ms === every) return;
+      clearInterval(timer);
+      timer = setInterval(idlePoll, every = ms);
+    }
   }
   /** The hint glyphs follow the pad in use (Gamepad API id, else what the Rust HID scan found). */
   function noteActive(p) {
@@ -420,7 +428,7 @@ function mountGamepad(dispatch, root, stick) {
   function fire(cmd) { lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd'); try { padCommand(cmd, dispatch); } catch (e) { console.error(e); } }
   const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
-  const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, IDLE_MS); };
+  const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, every = IDLE_MS); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (connected()) start(); });
   new MutationObserver(() => { if (parked()) stop(); else if (connected()) start(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('gamepadconnected', start);

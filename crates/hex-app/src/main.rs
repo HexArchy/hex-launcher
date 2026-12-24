@@ -58,6 +58,7 @@ mod sysmod;
 mod trophies;
 mod updater;
 mod vibepollo;
+mod wake;
 mod webview_block;
 mod webview_policy;
 mod webview_rt;
@@ -279,7 +280,8 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
             }
         }
         tauri::WindowEvent::CloseRequested { api, .. } => {
-            if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
+            // where the tray cannot be reached, a hidden window would be lost
+            if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) && !platform::get().system().tray_hidden() {
                 api.prevent_close();
                 let _ = w2.hide();
                 sysmod::set_webview_visible(&w2, false);

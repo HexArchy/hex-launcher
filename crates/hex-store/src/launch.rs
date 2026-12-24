@@ -772,12 +772,14 @@ impl Job {
 
     /// Sleep `d`, waking early on shutdown. Returns false when shut down.
     fn nap(&self, d: Duration) -> bool {
+        // a game runs for hours beside this loop: five looks a second, not fifty. `shutdown_and_wait` has the patience for one.
+        const LOOK: Duration = Duration::from_millis(200);
         let end = Instant::now() + d;
-        while Instant::now() < end {
+        while let Some(left) = end.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()) {
             if self.shutdown.load(Ordering::SeqCst) {
                 return false;
             }
-            std::thread::sleep(Duration::from_millis(20).min(d));
+            std::thread::sleep(LOOK.min(left));
         }
         !self.shutdown.load(Ordering::SeqCst)
     }

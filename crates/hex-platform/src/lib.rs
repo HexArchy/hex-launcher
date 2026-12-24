@@ -37,6 +37,7 @@ pub mod host;
 pub mod lan;
 pub mod modtools;
 pub mod packages;
+pub mod panel;
 pub mod paths;
 pub mod prefixes;
 pub mod qini;
