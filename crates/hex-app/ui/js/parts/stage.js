@@ -7,7 +7,7 @@ import { h } from '../dom.js';
 import { api, onStage, imgUrl } from '../ipc.js';
 import { state, set, gameById, subscribe } from '../state.js';
 import { t } from '../i18n.js';
-import { pickHero, fullSrc, framing, analyze, devW, CORS } from './art.js';
+import { pickHero, fullSrc, frameHero, devW, CORS } from './art.js';
 import { hintNode } from './glyphs.js';
 import { promptTitle, padText } from '../prompts.js';
 import { sourceShort, fmtDur } from '../util.js';
@@ -101,11 +101,7 @@ async function heroArt(game, w = innerWidth, tall = innerHeight) {
   const img = h('img', { alt: '', draggable: 'false' });
   if (CORS) img.crossOrigin = 'anonymous';   // like the backdrop and the tiles, or the same picture is read twice
   // framed as the backdrop is, for the window as it is by then
-  const place = () => {
-    if (!path || !img.naturalWidth) return;
-    const f = framing(img, analyze(img, 'h:' + src), (game.heroes || []).find((c) => c.path === path));
-    img.style.objectPosition = `${f.x}% ${f.y}%`;
-  };
+  const place = () => { if (path && img.naturalWidth) frameHero(img, src, (game.heroes || []).find((c) => c.path === path)); };
   img.addEventListener('load', place);
   img.src = src;
   try { await Promise.race([img.decode(), new Promise((_, rej) => setTimeout(rej, 450))]); } catch { /* shown when it arrives */ }
