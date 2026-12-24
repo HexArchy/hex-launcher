@@ -1,10 +1,11 @@
 // Mock of the system commands (caches, diagnostics, backup, wallpapers, notes, profiles, display), see crates/hex-app/src/sysmod.rs.
-// Design-time: #nonotes, #nodisplay, #oneprofile, #nobackups, #nowalls.
+// Design-time: #nonotes, #oneprofile, #nobackups, #nowalls.
 
 import { makeBackupCommands } from './mockbackup.js';
 import { makeSyncCommands } from './mocksync.js';
 import { makeSigninCommands } from './mocksignin.js';
 import { makeFamilyCommands } from './mockfamily.js';
+import { makeScreenCommands } from './mockscreen.js';
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -44,8 +45,6 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
   };
   const family = makeFamilyCommands({ emit, NOW, library, profiles: { create, list: () => profiles, add: (p) => profiles.push(p), open: (id) => { profiles = profiles.map((p) => ({ ...p, active: p.id === id })); } } });
   onFamily(family);
-  const displayPrefs = {};
-  const modes = [240, 180, 120, 100, 75, 60, 48].map((hz) => ({ w: 3840, h: 2160, hz })).concat([165, 144, 120, 60].map((hz) => ({ w: 3200, h: 1800, hz })), [165, 144, 60].map((hz) => ({ w: 2560, h: 1440, hz })), [165, 144, 60].map((hz) => ({ w: 1920, h: 1080, hz })), [60].map((hz) => ({ w: 1600, h: 900, hz })), [60].map((hz) => ({ w: 1280, h: 720, hz })), [60].map((hz) => ({ w: 1024, h: 768, hz })));
 
   // design-time: #...&notify delivers a new note 4 s after start
   if (flag('notify')) setTimeout(() => { notes.unshift({ id: nextId++, kind: 'free', key: 'epic:live', title: 'Hades II Demo', body: '', at: Math.floor(Date.now() / 1000), read: false }); emit('notes-changed', unread()); }, 4000);
@@ -81,10 +80,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
       return profiles.map((x) => ({ ...x }));
     },
     profile_switch: async ({ id, pin }) => { family.allow(id, pin); profiles = profiles.map((p) => ({ ...p, active: p.id === id })); location.reload(); },
-    display_info: async () => (flag('nodisplay')
-      ? { hdrSupported: false, hdrOn: false, current: null, modes: [], prefs: {} }
-      : { hdrSupported: true, hdrOn: false, current: modes[0], modes, prefs: { ...displayPrefs } }),
-    display_set_pref: async ({ id, pref }) => { if (pref && (pref.hdr || pref.mode)) displayPrefs[id] = pref; else delete displayPrefs[id]; },
+    ...makeScreenCommands(),
     quit_app: async () => {},
     // design-time: #linux / #macos show what an OS without the Windows-only parts looks like
     platform_capabilities: async () => {
@@ -96,6 +92,9 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
       };
     },
+    // design-time: #reader = a screen reader runs, #voice = the system speaks instead of the page (window.__spoken)
+    screen_reader: async () => flag('reader'),
+    speak_aloud: async ({ text }) => { if (flag('voice')) (window.__spoken = window.__spoken || []).push(text); return flag('voice'); },
     // design-time: #bigscreen = started with --big-screen
     get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false }),
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },

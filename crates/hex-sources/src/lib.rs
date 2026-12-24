@@ -114,8 +114,10 @@ pub struct ScanReport {
 pub fn scan_one(s: &dyn LibrarySource) -> ScanReport {
     let source = s.id();
     report::begin();
-    let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
-    let result = catch_unwind(AssertUnwindSafe(|| s.scan())).unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into())));
+    let (info, result) = reg::UninstallList::current().share(|| {
+        let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
+        (info, catch_unwind(AssertUnwindSafe(|| s.scan())).unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into()))))
+    });
     report::finish(source, &info, &result);
     ScanReport { source, info, result }
 }
@@ -130,8 +132,10 @@ pub fn scan_all(sources: &[Box<dyn LibrarySource>]) -> Vec<ScanReport> {
 /// [`scan_all`] for a chosen set. The sources are read at the same time (each on its own thread), the reports come back in the
 /// order given. `on_done` hears about every source as it finishes, on that source's thread.
 pub fn scan_each(sources: &[&dyn LibrarySource], on_done: impl Fn(Source) + Sync) -> Vec<ScanReport> {
+    // most sources look through the list of installed programs, some of them twice: one reading serves the whole scan
+    let installed = reg::UninstallList::default();
     let one = |s: &dyn LibrarySource| {
-        let r = scan_one(s);
+        let r = installed.share(|| scan_one(s));
         on_done(r.source);
         r
     };

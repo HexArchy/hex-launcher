@@ -575,3 +575,43 @@ fn a_start_before_the_first_scan_looks_again_and_a_lost_game_says_so() {
     assert_eq!(exe(&s.launch_cmd(&g).unwrap()).0, pc.s("usr/bin/pcsx2-qt"));
     assert!(!s.detect().installed && s.install_cmd(&g).is_err());
 }
+
+/// `cargo test --release -p hex-sources -- --ignored --nocapture ten_thousand`: what each scan costs with a very large collection.
+#[cfg(windows)]
+#[test]
+#[ignore = "a measurement, writes 10 000 files"]
+fn ten_thousand_games_cost() {
+    let pc = Pc::new(Os::Windows);
+    let ra = "drive/RetroArch-Win64";
+    pc.put(&format!("{ra}/retroarch.exe"), "").put(&format!("{ra}/retroarch.cfg"), "").put(&format!("{ra}/cores/s_libretro.dll"), "");
+    let core = pc.s(&format!("{ra}/cores/s_libretro.dll"));
+    for (k, sys) in [
+        "Nintendo - Super Nintendo Entertainment System",
+        "Nintendo - Game Boy Advance",
+        "Sega - Mega Drive - Genesis",
+        "Sony - PlayStation",
+        "Nintendo - Nintendo 64",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let names: Vec<String> = (0..2000).map(|i| format!("Made Up Quest {k} {i} (USA)")).collect();
+        let items: Vec<_> = names
+            .iter()
+            .map(|n| {
+                pc.put(&format!("roms/{k}/{n}.bin"), "").put(&format!("{ra}/thumbnails/{sys}/Named_Boxarts/{n}.png"), "");
+                (pc.s(&format!("roms/{k}/{n}.bin")), n.as_str(), core.clone())
+            })
+            .collect();
+        pc.put(&format!("{ra}/playlists/{sys}.lpl"), lpl(&items));
+    }
+    let mut t: Vec<f64> = (0..5)
+        .map(|_| {
+            let s = std::time::Instant::now();
+            assert_eq!(pc.read().games.len(), 10_000);
+            s.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    t.sort_by(f64::total_cmp);
+    println!("10 000 emulated games: {:.0} ms ({:.0}-{:.0})", t[2], t[0], t[4]);
+}

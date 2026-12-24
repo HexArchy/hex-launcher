@@ -5,6 +5,7 @@ import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';
 import { dragSteps } from '../parts/dragscroll.js';
 import { unitPx } from '../scale.js';
+import { placed } from './grid.js';
 
 export const MARGIN = 230, FOCUS = 240, SMALL_PX = 152, PITCH = 170;
 const FIRST_AFTER = MARGIN + FOCUS + 30;           // left edge of the first neighbour
@@ -67,6 +68,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
       } else { const x = tr(i, f); if (n._tr !== x) { n._tr = x; n.style.transform = x; } }
       n.classList.toggle('focus', i === f);
       n.setAttribute('aria-selected', i === f ? 'true' : 'false');
+      placed(n, i, entries.length);
       n.style.zIndex = i === f ? 2 : 1;
     }
   }

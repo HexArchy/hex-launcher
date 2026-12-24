@@ -25,8 +25,8 @@ export function pickSource(m, probe = document.createElement('video')) {
 
 export function createViewer() {
   const stage = h('div', { class: 'vstage' });
-  const bPrev = h('button', { class: 'vbtn ringable', type: 'button', 'aria-label': '<' }, ico('back'));
-  const bNext = h('button', { class: 'vbtn next ringable', type: 'button', 'aria-label': '>' }, ico('back'));
+  const bPrev = h('button', { class: 'vbtn ringable', type: 'button', 'aria-label': t('md.prev') }, ico('back'));
+  const bNext = h('button', { class: 'vbtn next ringable', type: 'button', 'aria-label': t('md.next') }, ico('back'));
   const bPlay = h('button', { class: 'vbtn ringable', type: 'button' });
   const bMute = h('button', { class: 'vbtn ringable', type: 'button' });
   const bClose = h('button', { class: 'vbtn ringable', type: 'button', 'aria-label': t('det.close') }, ico('close'));
@@ -38,7 +38,7 @@ export function createViewer() {
   const volFill = h('i', { class: 'vfill' });
   const bVol = h('button', { class: 'vvol ringable', type: 'button', role: 'slider', 'aria-label': t('det.volume'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vtrack' }, volFill));
   const bar = h('div', { class: 'vbar' }, bPrev, bPlay, bMute, bVol, bNext, bClose, bWeb);
-  const el = h('div', { class: 'pview' }, stage, prog, bar);
+  const el = h('div', { class: 'pview', role: 'dialog' }, stage, prog, bar);
   el.hidden = true;
   bWeb.hidden = prog.hidden = true;
   let kind = null, list = [], idx = 0, video = null, dash = null, gen = 0, _fi = 0, failed = null, frame = false;
@@ -99,6 +99,7 @@ export function createViewer() {
     stage.textContent = '';
     bWeb.hidden = true;
     const it = list[idx];
+    el.setAttribute('aria-label', it.name || (kind === 'image' ? t('det.shotN', { i: idx + 1, n: list.length }) : t('det.trailers')));
     bPrev.disabled = idx === 0; bNext.disabled = idx === list.length - 1;
     bPrev.hidden = bNext.hidden = list.length < 2;
 

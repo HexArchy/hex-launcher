@@ -1,10 +1,10 @@
 // PINs and child profiles: what the page does about them. Every rule is kept by the backend (src/family/mod.rs); here is only what to ask and to hide.
 import { api, onBackendEvent } from './ipc.js';
 import { state, set, subscribe, setLibrary, isChild } from './state.js';
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { askPin, askNewPin, pinInfo, isPinOpen } from './parts/pinpad.js';
-import { openMenu } from './parts/menu.js';
+import { openMenu, closeMenu } from './parts/menu.js';
 
 const why = (e) => (/family:(\w+)/.exec(String((e && e.message) || e)) || [])[1] || '';
 export const profileName = (p) => (p && p.name) || t('prof.main');
@@ -73,16 +73,52 @@ export async function timeLeft(again) {
   return false;
 }
 
-/** A refused start in words. True when the error was one of these. */
-export function refused(e, again = null) {
+/** A refused start in words, with the way to a parent. True when the error was one of these. `game`: the id that was to start. */
+export function refused(e, again = null, game = null) {
   const k = why(e);
-  if (k === 'day' || k === 'evening') {
-    openMenu(null, [{ label: t('fam.close'), run: () => {} }, { label: t('fam.more') + '…', run: () => moreTime(null, again) }], { title: t('fam.no.' + k) });
+  if (k === 'day' || k === 'evening' || (k === 'game' && game)) {
+    openMenu(null, [{ label: t('fam.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k) });
     return true;
   }
   if (!['game', 'child', 'locked'].includes(k)) return false;
   toast(t(k === 'game' ? 'fam.no.game' : 'fam.no.child'));
   return true;
+}
+
+let asked = null;   // the question that waits on a parent's phone
+
+/** A child asks for more time, or for a game: on a parent's phone if one may answer, else with the PIN here. */
+export async function askParent(anchor, again = null, game = null) {
+  const here = () => (game ? allowHere(game, again) : moreTime(anchor && anchor.isConnected ? anchor : null, again));
+  let waits;
+  try { waits = await api.familyAsk(game, lang()); } catch (e) { console.error(e); toast(t(game ? 'fam.no.game' : 'toast.saveFail')); return; }
+  if (!waits) { here(); return; }
+  const mine = asked = { again, game };
+  openMenu(null, [{ label: t('fam.pinHere'), run: here }, { label: t('ask.cancel'), run: () => {} }], { title: t('fam.asked'), full: true,
+    onclose: () => { if (asked === mine) { asked = null; api.familyAskEnd().catch((e) => console.error(e)); } } });
+}
+
+async function answered({ a }) {
+  const q = asked;
+  asked = null;
+  if (q) closeMenu();
+  if (a === null || a === 'no') { if (q) toast(t(a ? 'fam.saidNo' : 'fam.noAnswer')); return; }
+  await loadFamily();
+  toast(a === 'game' ? t('fam.allowed') : t('fam.given', { m: a }));
+  if (a === 'game') await reload();
+  if (q && q.again) q.again();
+}
+const reload = async () => setLibrary(await api.getLibrary());
+
+async function allowHere(game, again) {
+  try {
+    const ok = await askPin({ title: t('pin.parent'), hint: t('fam.allowHint'), run: (pin) => api.familyAllow(game, pin) });
+    if (!ok) return;
+    set({ family: ok });
+    toast(t('fam.allowed'));
+    await reload();
+    if (again) again();
+  } catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
 /** 15 or 30 minutes more. `profile`: from a parent's page; null: in the child's own profile, with the PIN. */
@@ -124,6 +160,7 @@ export async function showLock() {
 export function bindFamily() {
   onBackendEvent('family-lock', () => location.reload());
   onBackendEvent('family-changed', loadFamily);
+  onBackendEvent('family-answer', answered);
   subscribe((keys) => {
     // hidden games are put away when the library is left
     if (keys.has('screen') && state.screen === 'home' && !Object.keys(state.running).length && state.family && state.family.hidden && !state.family.hiddenLocked) api.familyHidden(false, null).then((f) => set({ family: f })).catch((e) => console.error(e));

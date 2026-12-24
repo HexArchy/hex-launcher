@@ -212,7 +212,7 @@ let settings = {
   view: 'home', segment: 'installed', sort: 'recent', launcher: null,
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
-  language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, artByTitle: true, autostart: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
+  language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, artByTitle: true, autostart: false, readAloud: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
   tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash),
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
@@ -454,7 +454,7 @@ const commands = {
   get_components: () => [{ ...comp }],
   get_data_notices: () => [],
   get_environment: () => ({ version: '0.1.0', systemLanguage: location.hash.includes('sys=ru') ? 'ru' : location.hash.includes('sys=en') ? 'en' : (navigator.language || 'en').startsWith('ru') ? 'ru' : 'en',
-    vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, textScale: +((/systext=(\d+)/.exec(location.hash) || [])[1]) || 100, sandboxOff: location.hash.includes('nosandbox') }),
+    vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, onBattery: location.hash.includes('battery'), panelMm: +((/panel=(\d+)/.exec(location.hash) || [])[1]) || undefined, textScale: +((/systext=(\d+)/.exec(location.hash) || [])[1]) || 100, sandboxOff: location.hash.includes('nosandbox') }),
   detect_launchers: async () => {
     await sleep(location.hash.includes('slowscan') ? 60000 : 900);
     const l = library(); emit('library-changed', l);

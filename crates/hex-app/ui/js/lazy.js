@@ -25,7 +25,9 @@ export function lazyView(key, name, load, mount) {
     if (open()) queue.push([method, args]);
     return true;
   };
-  return { command: later('command'), cycleSub: later('cycleSub'), ready: () => (view || !open() ? null : get()) };
+  // about the wheel and swipes: a page that is still loading has nothing to move
+  const now = (method) => (...args) => !!view && view[method](...args);
+  return { wheel: now('wheel'), atTop: now('atTop'), atBottom: now('atBottom'), inDetails: now('inDetails'), leaveInfo: now('leaveInfo'), command: later('command'), cycleSub: later('cycleSub'), ready: () => (view || !open() ? null : get()) };
 }
 
 /** Fetches the modules one at a time; `idle` runs a function when the app has nothing to do. */

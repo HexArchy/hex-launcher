@@ -24,7 +24,7 @@ const short = (s, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 export function mountStorage(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('dsk.title'));
-  const note = h('span', { class: 'tro-scan', 'aria-live': 'polite' });
+  const note = h('span', { class: 'tro-scan' });
   const tool = h('button', { class: 'cbtn ringable stt-retry dsk-tool', type: 'button', onclick: () => runTool(), onpointerenter: () => focus('tool', 0, false) });
   const tools = h('div', { class: 'stt-tabs tro-tools' }, tool, note);
   const driveList = h('div', { class: 'dsk-drives' });
@@ -135,7 +135,7 @@ export function mountStorage(root) {
     const tile = g.source === 'emulators' ? gameById(g.id) : null;
     const facts = [(tile && tile.system) || originName(g), d && !only ? (d.name === '/' ? t('dsk.system') : d.name) : null].filter(Boolean).join('  ·  ');
     const extra = g.removing ? t('dsk.waiting', { app: sourceApp(g.source) }) : d && !d.ready ? t('dsk.offline') : g.sharedWith ? t('dsk.shared', { t: short(g.sharedWith, 30) }) : g.modsBytes ? t('mods.sizeIn', { s: fmtSize(g.modsBytes) }) : '';
-    const el = h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', onclick: () => { focus('games', i, false); gameMenu(g, el); }, onpointerenter: () => focus('games', i, false) },
+    const el = h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', 'aria-label': [g.title, sizeText(g), facts, playedText(g), extra].filter(Boolean).join('  ·  '), onclick: () => { focus('games', i, false); gameMenu(g, el); }, onpointerenter: () => focus('games', i, false) },
       h('span', { class: 'dsk-gn' }, gameIcon(gameById(g.id)), g.title),
       h('span', { class: 'dsk-gs' }, sizeText(g) || (g.pending && busy() ? t('dsk.counting') : '—')),
       h('span', { class: 'dsk-gi' }, facts, '  ·  ', h('em', null, playedText(g)), extra ? '  ·  ' + extra : ''),

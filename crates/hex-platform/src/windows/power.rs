@@ -3,14 +3,18 @@
 #![allow(unsafe_code, reason = "Win32 power, token and network calls")]
 use super::audio::{com_err, Com};
 use crate::caps::Support;
-use crate::couch::{Battery, Network, NetworkKind, PadBattery, PowerAbilities, PowerAction, PowerControl, SystemStatus};
+use crate::couch::{Battery, Network, NetworkKind, PadBattery, PowerAbilities, PowerAction, PowerControl, PowerPlan, SystemStatus};
 use crate::error::{PlatformError, Result};
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, SetLastError, ERROR_SUCCESS, HANDLE};
+use windows_sys::core::GUID;
+use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, LocalFree, SetLastError, ERROR_SUCCESS, HANDLE};
 use windows_sys::Win32::NetworkManagement::IpHelper::{GetBestInterface, GetIfEntry, MIB_IFROW};
 use windows_sys::Win32::Security::{
     AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, SE_SHUTDOWN_NAME, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
 };
-use windows_sys::Win32::System::Power::{GetPwrCapabilities, GetSystemPowerStatus, SetSuspendState, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS};
+use windows_sys::Win32::System::Power::{
+    GetPwrCapabilities, GetSystemPowerStatus, PowerEnumerate, PowerGetActiveScheme, PowerReadFriendlyName, PowerSetActiveScheme, SetSuspendState,
+    ACCESS_SCHEME, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
+};
 use windows_sys::Win32::System::Shutdown::{ExitWindowsEx, EWX_HYBRID_SHUTDOWN, EWX_POWEROFF, EWX_REBOOT, SHTDN_REASON_FLAG_PLANNED};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DefWindowProcW, DestroyWindow, SC_MONITORPOWER, WM_SYSCOMMAND};
@@ -90,6 +94,47 @@ fn screen_off() -> Result<()> {
     Ok(())
 }
 
+fn guid_text(g: &GUID) -> String {
+    let d = g.data4;
+    format!("{:08x}-{:04x}-{:04x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}", g.data1, g.data2, g.data3, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7])
+}
+
+fn active_scheme() -> Option<GUID> {
+    let mut p: *mut GUID = std::ptr::null_mut();
+    // SAFETY: a valid out-pointer; the GUID the call allocated is copied and freed once.
+    unsafe {
+        if PowerGetActiveScheme(std::ptr::null_mut(), &mut p) != ERROR_SUCCESS || p.is_null() {
+            return None;
+        }
+        let g = *p;
+        LocalFree(p.cast());
+        Some(g)
+    }
+}
+
+fn schemes() -> Vec<GUID> {
+    let mut out = Vec::new();
+    for i in 0..64 {
+        let (mut g, mut size) = (GUID::from_u128(0), std::mem::size_of::<GUID>() as u32);
+        // SAFETY: the buffer is one GUID and the call is told its size; the other keys may be null.
+        let r = unsafe { PowerEnumerate(std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), ACCESS_SCHEME, i, (&raw mut g).cast(), &mut size) };
+        if r != ERROR_SUCCESS {
+            break;
+        }
+        out.push(g);
+    }
+    out
+}
+
+fn scheme_name(g: &GUID) -> Option<String> {
+    let mut buf = [0u16; 256];
+    let mut size = std::mem::size_of_val(&buf) as u32;
+    // SAFETY: `buf` has `size` bytes; subgroup and setting may be null, which asks for the name of the plan itself.
+    let r = unsafe { PowerReadFriendlyName(std::ptr::null_mut(), g, std::ptr::null(), std::ptr::null(), buf.as_mut_ptr().cast(), &mut size) };
+    let name = String::from_utf16_lossy(&buf[..buf.iter().position(|c| *c == 0).unwrap_or(buf.len())]).trim().to_string();
+    (r == ERROR_SUCCESS && !name.is_empty()).then_some(name)
+}
+
 pub struct WinPower;
 
 impl PowerControl for WinPower {
@@ -130,6 +175,18 @@ impl PowerControl for WinPower {
         let res = if ok { Ok(()) } else { Err(last_error()) };
         shutdown_privilege(false);
         res
+    }
+
+    fn plans(&self) -> Vec<PowerPlan> {
+        let Some(now) = active_scheme().map(|g| guid_text(&g)) else { return Vec::new() };
+        schemes().iter().filter_map(|g| Some((guid_text(g), scheme_name(g)?))).map(|(id, name)| PowerPlan { current: id == now, id, name }).collect()
+    }
+
+    fn set_plan(&self, id: &str) -> Result<()> {
+        let g = schemes().into_iter().find(|g| guid_text(g) == id).ok_or_else(|| PlatformError::NotFound("power plan".into()))?;
+        // SAFETY: a valid GUID; the first parameter is reserved.
+        let r = unsafe { PowerSetActiveScheme(std::ptr::null_mut(), &g) };
+        (r == ERROR_SUCCESS).then_some(()).ok_or_else(|| std::io::Error::from_raw_os_error(r as i32).into())
     }
 }
 
@@ -182,6 +239,13 @@ impl SystemStatus for WinStatus {
         (unsafe { GetSystemPowerStatus(&mut s) } != 0).then(|| battery_from(&s)).flatten()
     }
 
+    fn on_battery(&self) -> bool {
+        let mut s = SYSTEM_POWER_STATUS::default();
+        // SAFETY: a valid out-pointer.
+        let ok = unsafe { GetSystemPowerStatus(&mut s) } != 0;
+        ok && s.ACLineStatus == 0 && battery_from(&s).is_some()
+    }
+
     fn network(&self) -> Option<Network> {
         let (connected, internet) = internet().ok()?;
         Some(Network { kind: if connected { route_kind() } else { NetworkKind::Offline }, internet })
@@ -210,5 +274,9 @@ mod tests {
     fn status_answers_without_changing_anything() {
         println!("abilities {:?}, sleep way {:?}", WinPower.abilities(), sleep_way());
         println!("battery {:?}, network {:?}, pads {:?}", WinStatus.battery(), WinStatus.network(), WinStatus.pads());
+        let plans = WinPower.plans();
+        println!("plans {plans:?}");
+        assert!(plans.iter().filter(|p| p.current).count() <= 1);
+        assert!(WinPower.set_plan("not a plan").is_err());
     }
 }
