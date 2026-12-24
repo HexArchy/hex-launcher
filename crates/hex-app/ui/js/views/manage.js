@@ -21,6 +21,7 @@ import { openSaves } from './saves.js';
 import { openMods, modsLine } from './mods.js';
 import { changeGameFile, removeGame } from '../custom.js';
 import { ownRows, pinRows, forgetNote } from '../usernote.js';
+import { undoLast } from '../undo.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
 const RARE = ['verify', 'folder', 'app', 'copies', 'cut', 'pinmove'];   // behind "More..."
@@ -262,6 +263,7 @@ export function mountManage(root) {
       resume = null;
       if (rl.command(cmd)) return true;
       if (cmd === 'back') leave();
+      else if (cmd === 'undo') { if (state.undo) undoLast(); }
       else if (cmd === 'settings') set({ overlay: null });
       return true;
     },

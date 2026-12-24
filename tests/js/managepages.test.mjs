@@ -8,7 +8,7 @@ const { setInterval: every } = globalThis;
 globalThis.setInterval = (...a) => every(...a).unref();
 const ui = '../../crates/hex-app/ui/';
 location.hash = '#home/0&mods=warn&syncon';
-const { api } = await import(ui + 'js/ipc.js');
+const { api, onLibraryChanged } = await import(ui + 'js/ipc.js');
 const { state, set, setLibrary } = await import(ui + 'js/state.js');
 const { t } = await import(ui + 'js/i18n.js');
 const { closeMenu, menuCommand } = await import(ui + 'js/parts/menu.js');
@@ -116,4 +116,27 @@ test('a game with two versions says so in "More...", and the menu starts there',
   assert.equal(item().textContent, t('cp.row'));
   await manage.open(steam.id, 300);
   assert.ok(!manage.text('more', '.st-d').startsWith(t('cp.join').slice(0, 5)));
+});
+
+test('a version shown as a game of its own comes back with one key, and the chosen one still starts', async () => {
+  const copies = await page('copies', 'mountCopies');
+  onLibraryChanged(setLibrary);
+  const tile = state.games.find((g) => g.copies && g.installed && g.copies.every((c) => c.installed));
+  const [front, other] = tile.copies.map((c) => c.id);
+  const now = async () => (await api.gameCopies(front)).map((c) => [c.id, c.front, c.preferred]);
+  for (const [chosen, leaves] of [[null, front], [null, other], [other, other], [other, front]]) {
+    if (chosen) await api.setPreferredCopy(chosen, true);
+    await copies.open(front, 100);
+    const was = await now(), n = state.games.length;
+    copies.row('c-' + leaves).querySelector('.st-more').click();
+    menu.querySelectorAll('.menu-item').find((r) => r.textContent === t('cp.separate')).click();
+    await wait(50);
+    assert.equal(state.games.length, n + 1);
+    assert.equal(state.overlay, 'manage', 'nothing to choose from any more');
+    assert.ok(state.undo);
+    manage.command('undo');
+    await wait(50);
+    assert.equal(state.games.length, n);
+    assert.deepEqual(await now(), was);
+  }
 });

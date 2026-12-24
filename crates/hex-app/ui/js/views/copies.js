@@ -12,6 +12,7 @@ import { openMenu } from '../parts/menu.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { playCopy, install } from '../actions.js';
+import { offerUndo, undoLast } from '../undo.js';
 
 let start = 'list';   // 'list' | 'join': what the screen opens on
 export const openCopies = (join = false) => { start = join ? 'join' : 'list'; set({ overlay: 'copies' }); };
@@ -61,20 +62,27 @@ export function mountCopies(root) {
     render();
   }
 
-  /** One change at a time: a second press while the first is being saved would act on a list that is out of date. */
+  /** One change at a time: a second press while the first is being saved would act on a list that is out of date. `done`: the message, or what gives it. */
   async function change(fn, done) {
     if (busy) return false;
     busy = true;
-    try { await fn(); toast(done); return true; }
+    try { await fn(); if (typeof done === 'function') done(); else toast(done); return true; }
     catch (e) { console.error(e); toast(t('toast.saveFail')); return false; }
     finally { busy = false; }
   }
 
   const prefer = (c) => change(() => api.setPreferredCopy(c.id, true), t(isReady(c) || !copies.some(isReady) ? 'cp.set' : 'cp.setLater', { store: sourceName(c.source) }));
 
+  /** At once, with the way back in the message. The choice of the version that starts is kept by the backend; without one a joined tile goes by its first game. */
+  function separate(c) {
+    const rest = copies.find((x) => x !== c && x.front) || copies.find((x) => x !== c);
+    const [first, second] = c.front ? [c, rest] : [rest, c];
+    return change(() => api.separateCopy(c.id), () => offerUndo(t('cp.separated', { t: short(c.title) }), { run: async () => { await api.joinGames(first.id, second.id); toast(t('cp.joined')); } }));
+  }
+
   function more(c) {
     const items = [c.installed ? { label: t('cp.once'), run: () => { const id = state.manageId; set({ overlay: null }); playCopy(id, c); } } : { label: t('cp.install'), run: () => install(c.id) },
-      { label: t('cp.separate'), run: () => change(() => api.separateCopy(c.id), t('cp.separated', { t: short(c.title) })) }];
+      { label: t('cp.separate'), run: () => separate(c) }];
     if (copies.some((x) => x.preferred)) items.push({ label: t('cp.auto'), run: () => change(() => api.setPreferredCopy(c.id, false), t('cp.autoSet')) });
     openMenu(rl.el('c-' + c.id), items, { title: sourceName(c.source), align: 'right' });
   }
@@ -149,7 +157,7 @@ export function mountCopies(root) {
   return {
     command(cmd) {
       if (empty.command(cmd) || rl.command(cmd)) return true;
-      if (cmd === 'back' || cmd === 'settings') leave();
+      if (cmd === 'undo') { if (state.undo) undoLast(); } else if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },
   };
