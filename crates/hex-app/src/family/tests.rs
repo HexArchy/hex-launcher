@@ -400,6 +400,24 @@ fn a_question_is_answered_once_in_time_and_with_what_was_asked() {
     assert!(matches!(f.view(), View::Only(g) if g.len() == 4));
 }
 
+#[test]
+fn a_no_outlives_a_restart_of_hex() {
+    use hex_phone::Reply::No;
+    let h = home("askno");
+    let f = h.open_as(&h.kid);
+    f.ask(None, h.clock).unwrap();
+    f.reply(&f.question(h.clock).unwrap().n, No, NOON, h.clock).unwrap();
+    let again = |secs: i64| {
+        let f = Family::open(&h.dir, Now { utc: NOON.utc + secs, offset: 0 }, h.clock);
+        let now = f.ask(None, h.clock).is_ok();
+        (now, f.ask(None, h.at(300)).is_ok())
+    };
+    assert_eq!(again(5), (false, false), "Hex closed and started again");
+    assert_eq!(again(400), (false, true), "the rest of the ten minutes");
+    assert_eq!(again(600), (true, true));
+    assert_eq!(again(-86_400), (true, true), "a clock that was wrong shuts nobody up for a day");
+}
+
 fn wish() -> ask::Wish {
     ask::Wish { title: "Quake".into(), copies: ["steam:2", "gog:2"].map(String::from).into() }
 }

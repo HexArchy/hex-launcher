@@ -111,7 +111,7 @@ other case the PIN is asked on the PC, which also stays possible while the phone
 
 * The right belongs to a phone, not to the pairing: a phone paired as a remote may well be the child's own.
 * Nothing is sent to the phone. Its page has to be open, or be opened, in the home network: Hex has no server that could wake it.
-* After a "no" the phone is not asked again for ten minutes.
+* After a "no" the phone is not asked again for ten minutes, also when Hex is closed and started again.
 * An answer never vouches for the clock of the PC, as a parent with the PIN in front of it does: whoever set the clock back gets the 15 minutes and no more.
 * With several grown-up profiles the first one that has such a phone is asked.
 
