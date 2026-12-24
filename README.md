@@ -80,7 +80,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | **One screen for all games** | Every launcher on your computer in one library (see the table below), plus your own games. The same game from different stores becomes one tile. |
 | **Owned but not installed** | Sign in on each store's own website; the launcher never sees your password. |
 | **Installs and updates in one place** | Steam games are installed, updated, paused and moved to another drive from Hex; itch.io games too, through itch.io's own tool; the other stores open their own window for it. If the launcher a game needs is missing, Hex offers its official setup or page ([list](docs/launchers.md)). |
-| **Trophies, friends, stats** | Trophies with rarity (Steam; RetroAchievements with your own key), friends from Steam, Epic, EA and Xbox and what they play (off until you switch them on), play time per day and month, a history of sessions, your year in games. |
+| **Trophies, friends, stats** | Trophies with rarity (Steam; RetroAchievements with your own key), friends from Steam, Epic, EA and Xbox and what they play (off until you switch them on), play time per day and month, a history of sessions, your year in games. On Windows, if you switch it on, whether a game ran smoothly. |
 | **What to play?** | A few suggestions from your own games, by the time you have, and a short list of what comes next. |
 | **Will it run here?** | One sentence for a game you do not have yet, from its requirements and this computer. On Linux it also names an anti-cheat that is known to block Proton. |
 | **Emulators and mods** | Games of RetroArch, Dolphin, PCSX2, RPCS3 and other emulators as tiles; the mods of a game in one place, to play with or without them. |
@@ -131,7 +131,7 @@ What Hex can do besides finding and starting a game differs by store:
 
 ### How well it is tested
 
-- **Windows** is what the launcher is developed and used on. Installing and moving through Hex was tried on a real PC with one small Steam game; the other stores, uninstalling through them, pausing and agreements were tested only with stand-ins. The setups of eleven launchers were downloaded and their signatures checked, but none was run.
+- **Windows** is what the launcher is developed and used on. Installing and moving through Hex was tried on a real PC with one small Steam game; the other stores, uninstalling through them, pausing and agreements were tested only with stand-ins. The setups of eleven launchers were downloaded and their signatures checked, but none was run. The line about how smoothly a game ran was not tried with real games.
 - **macOS:** it passes its automatic tests and was opened on a real Mac with Apple Silicon, where its screens were looked at. A controller, sound, full screen and Intel Macs were not tried.
 - **Linux:** it has never run on a real Linux computer or a Steam Deck.
 
@@ -243,7 +243,7 @@ Caches and logs (`logs`) are in the same folder. Another folder: set `HEX_DATA`,
 
 - **Game number:** Steam artwork and store data, PCGamingWiki, ProtonDB on macOS.
 - **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices; PCGamingWiki for games without a Steam number; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself).
-- **Hidden games:** nothing in the background; only when you open the page of one. The search for pictures by title has its own switch (Settings, Look and pictures).
+- **Hidden games:** nothing in the background; only when you open the page of one. The search for pictures by title can be switched off (Settings, System, Privacy, "Covers from the internet").
 - **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time. If you move sign-ins to your other computer, a sealed file passes through the folder you chose.
 - **Bug report:** only when you press Send, and you see everything first. Your text and the diagnostics go to the developer: version, system, settings, number of games per launcher and the last 300 lines of the log, with game titles, folders, names and keys replaced.
 - **Nothing about you:** exchange rates from cbr.ru, itch.io covers, Riot's game pages, update checks against this repository's releases, and downloads of butler, Real-ESRGAN (about 45 MB) and WebView2 when they are needed, and the setup of a launcher from its maker when you say yes.
