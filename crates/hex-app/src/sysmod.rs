@@ -347,41 +347,62 @@ pub fn tray_tip(app: &AppHandle, line: Option<&str>) {
 
 // ---- display ----------------------------------------------------------------------------------------------------------------
 
-pub fn restore_display() {
-    if let Ok(mut c) = display::global(&base_root()).lock() {
-        if c.restore() {
-            crate::diag::step("display restored");
-        }
+fn display_lock() -> std::sync::MutexGuard<'static, display::Controller> {
+    display::global(&base_root()).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn told(what: &str, parts: &[&str]) {
+    if !parts.is_empty() {
+        crate::diag::step(&format!("screen and sound {what}: {}", parts.join(", ")));
     }
 }
 
-enum DisplayJob {
-    Apply(String, display::Pref),
-    Restore(String),
+/// Hex or the PC goes down: everything goes back now.
+pub fn restore_display() {
+    told("given back", &display_lock().release_all());
 }
 
-/// One worker runs display jobs in event order, so a quick Stopped can never overtake its Launching.
+enum DisplayJob {
+    Release(String),
+    /// Something else changed: look again what is to be done and when.
+    Look,
+}
+
+/// One worker gives things back, in the order of the events, and looks again later at what could not be given back yet.
 fn display_worker() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<DisplayJob>> {
+    use std::sync::mpsc::RecvTimeoutError::Disconnected;
+    use std::time::Duration;
     static W: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<DisplayJob>>> = std::sync::OnceLock::new();
     W.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<DisplayJob>();
         std::thread::spawn(move || {
-            for job in rx {
-                let Ok(mut c) = display::global(&base_root()).lock() else { continue };
+            const FIRST: Duration = Duration::from_secs(5);
+            let mut pause = FIRST;
+            loop {
+                let wait = {
+                    let c = display_lock();
+                    c.trial_left().or_else(|| c.owes().then_some(pause))
+                };
+                let job = match wait {
+                    Some(t) => rx.recv_timeout(t),
+                    None => rx.recv().map_err(|_| Disconnected),
+                };
                 match job {
-                    DisplayJob::Apply(id, pref) => {
-                        // Another game's changes are active: leave them, they are given back when it stops.
-                        if c.active_game().is_some_and(|g| g != id) {
-                            continue;
-                        }
-                        if c.apply(&id, &pref) {
-                            crate::diag::step(&format!("display changed for {id}"));
-                        }
+                    Ok(DisplayJob::Release(id)) => {
+                        pause = FIRST;
+                        told(&format!("given back after {id}"), &display_lock().release(&id));
                     }
-                    DisplayJob::Restore(id) => {
-                        // Only the game that changed it gives it back.
-                        if c.active_game().as_deref() == Some(id.as_str()) && c.restore() {
-                            crate::diag::step(&format!("display restored after {id}"));
+                    Ok(DisplayJob::Look) => pause = FIRST,
+                    Err(Disconnected) => return,
+                    Err(_) => {
+                        let mut c = display_lock();
+                        match c.trial_left() {
+                            Some(t) if t.is_zero() => drop(c.end_trial(false)),
+                            Some(_) => {}
+                            None => {
+                                told("given back later", &c.settle());
+                                pause = (pause * 2).min(Duration::from_secs(300));
+                            }
                         }
                     }
                 }
@@ -397,20 +418,45 @@ fn display_job(job: DisplayJob) {
     }
 }
 
-/// Called with the launcher's game-state events. The display change is applied when the launch starts, so a game can
-/// briefly see the old mode before it switches (known, and the feature is opt-in).
-pub fn on_game_state(app: &AppHandle, id: &str, state: hex_core::GameRunState) {
-    use hex_core::GameRunState::*;
-    match state {
-        Launching => {
-            let pref = app.state::<AppState>().display_prefs.get(id).filter(|p| !p.is_empty());
-            if let Some(pref) = pref {
-                display_job(DisplayJob::Apply(id.to_string(), pref));
-            }
-        }
-        Stopped => display_job(DisplayJob::Restore(id.to_string())),
-        Running => {}
+/// Right before the start command of a game runs, on its thread: the game must find the screen as it will stay.
+pub fn before_game(app: &AppHandle, id: &str, followed: bool) {
+    let Some(pref) = app.state::<AppState>().display_prefs.get(id) else { return };
+    // nobody would see it end, so nothing could be given back in time
+    if followed {
+        told(&format!("set for {id}"), &display_lock().begin(id, &pref));
     }
+}
+
+/// The game ended, or its start failed.
+pub fn after_game(id: &str) {
+    display_job(DisplayJob::Release(id.to_string()));
+}
+
+/// At the start: gives back what the last run could not. A game of that run that is still open keeps its screen until it closes.
+pub fn recover_display(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let games = display_lock().games();
+        let state = app.state::<AppState>();
+        for id in games {
+            let Some(game) = state.store.lock().ok().and_then(|s| s.game(&id)) else { continue };
+            let Ok(cmd) = crate::commands::plain_cmd(&state, &game) else { continue };
+            if !state.launch.seen_running(&game, &cmd) {
+                continue;
+            }
+            display_lock().adopt(&id);
+            let app = app.clone();
+            std::thread::spawn(move || {
+                let state = app.state::<AppState>();
+                while state.launch.seen_running(&game, &cmd) {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                }
+                after_game(&id);
+            });
+        }
+        told("given back at the start", &display_lock().settle());
+        display_job(DisplayJob::Look);
+    });
 }
 
 // ---- commands: caches / diagnostics / backup ------------------------------------------------------------------------------------
@@ -583,20 +629,55 @@ pub async fn profile_switch(app: AppHandle, id: String, pin: Option<String>) -> 
 
 // ---- display ----------------------------------------------------------------------------------------------------------------
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDisplay {
+    #[serde(flatten)]
+    pub pc: display::Info,
+    pub pref: Option<Pref>,
+    /// The end of this game is seen, so its screen can be given back.
+    pub followed: bool,
+    /// PCGamingWiki says the game can do HDR; only from what is on this disk already.
+    pub hdr_game: bool,
+}
+
+/// What this PC can set for a game, and what is set.
 #[tauri::command]
-pub async fn display_info(app: AppHandle) -> CmdResult<display::Info> {
+pub async fn display_info(app: AppHandle, id: String) -> CmdResult<GameDisplay> {
     tauri::async_runtime::spawn_blocking(move || {
-        let prefs = app.state::<AppState>().display_prefs.all();
-        let info = display::global(&base_root()).lock().map(|mut c| c.info(prefs)).map_err(err)?;
-        Ok::<_, String>(info)
+        let state = app.state::<AppState>();
+        let game = state.store.lock().map_err(err)?.game(&id).ok_or("unknown game")?;
+        let followed = crate::commands::plain_cmd(&state, &game).is_ok_and(|c| hex_store::LaunchService::can_follow(&game, &c));
+        let hdr_game =
+            crate::details::resolve_appid(&app, &id).and_then(|a| crate::extras::pcgw_cached(&app, a)).and_then(|p| p.hdr).as_deref() == Some("true");
+        Ok(GameDisplay { pc: display_lock().info(), pref: state.display_prefs.get(&id), followed, hdr_game })
     })
     .await
     .map_err(err)?
 }
 
+/// Refused with "untried" for a resolution nobody has seen on that display yet (see `display_try`).
 #[tauri::command(async)]
 pub fn display_set_pref(state: State<'_, AppState>, id: String, pref: Option<Pref>) -> CmdResult<()> {
+    let old = state.display_prefs.get(&id);
+    let pref = pref.map(|p| display_lock().checked(p, old.as_ref()).ok_or("untried")).transpose()?;
     state.display_prefs.set(&id, pref)
+}
+
+/// Shows a resolution for 15 seconds; the old one comes back by itself. Answers the seconds, or the error "busy", "streaming", "gone", "failed".
+#[tauri::command(async)]
+pub fn display_try(screen: String, mode: display::Mode) -> CmdResult<u64> {
+    let r = display_lock().try_mode(&screen, mode);
+    display_job(DisplayJob::Look);
+    r.map(|()| display::TRY_FOR.as_secs()).map_err(String::from)
+}
+
+/// The answer to `display_try`. The old resolution comes back either way; true: the new one may be saved for a game.
+#[tauri::command(async)]
+pub fn display_try_end(keep: bool) -> bool {
+    let ok = display_lock().end_trial(keep);
+    display_job(DisplayJob::Look);
+    ok
 }
 
 #[tauri::command(async)]

@@ -1,16 +1,20 @@
-//! Per-game display settings (opt-in): turn Windows HDR on and / or switch the desktop mode (resolution and refresh rate) of the
-//! primary display while one game runs.
+//! "Screen and sound" of a game (opt-in): which display is the main one, its resolution and refresh rate, HDR, the sound output and the
+//! power plan while one game runs.
 //!
-//! Safety rules. Nothing is touched unless the user chose it for that game. The settings found before the change are written to
-//! `<data>\display-restore.json` BEFORE anything changes, and put back when the game stops, when the launcher quits, and at the
-//! next start if the launcher or the PC died in between. The file only ever holds what we changed. The desktop mode is set with
-//! CDS_FULLSCREEN, which is temporary: it is not written to the registry, so a reboot also returns to the normal mode.
+//! Safety rules. Nothing is touched unless the user chose it for that game. What was found before a change is written to
+//! `<data>\display-restore.json` BEFORE anything changes, with what it is changed to, and put back when the game stops, when the
+//! launcher quits, and at the next start if the launcher or the PC died in between. Put back is only what still is as we left it: a
+//! change the user made during the game stays. A display or output that is away keeps its line in the record until it is back. While
+//! somebody plays from this PC on another device nothing is changed or put back: the streaming program owns the screen then.
+//! A resolution can be chosen only after it was seen on the screen (`Controller::try_mode`, Windows' own 15 seconds).
 
+use hex_platform::{AudioControl, DisplayControl, DisplayMode, PowerControl, StreamingHost};
 use hex_store::persist;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,189 +24,512 @@ pub struct Mode {
     pub hz: u32,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+impl From<DisplayMode> for Mode {
+    fn from(m: DisplayMode) -> Mode {
+        Mode { w: m.width, h: m.height, hz: m.refresh_hz }
+    }
+}
+
+impl From<Mode> for DisplayMode {
+    fn from(m: Mode) -> DisplayMode {
+        DisplayMode { width: m.w, height: m.h, refresh_hz: m.hz }
+    }
+}
+
+impl Mode {
+    /// 59.94 Hz is told as 59 or 60, depending on who is asked.
+    fn like(self, o: Mode) -> bool {
+        (self.w, self.h) == (o.w, o.h) && self.hz.abs_diff(o.hz) <= 1
+    }
+}
+
+/// A device of this PC, with its name for the time it is not connected.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Pref {
     /// HDR on while the game runs.
     pub hdr: bool,
-    /// Desktop mode while the game runs.
+    /// Resolution and refresh rate while the game runs.
     pub mode: Option<Mode>,
+    /// The display `mode` was seen on. On another one (a new monitor, a backup from another PC) it is not set. Files of versions before
+    /// 0.5 do not say it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode_on: Option<String>,
+    /// The display the game opens on; `None`: the main one, whichever it is. `hdr` and `mode` are meant for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen: Option<Named>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<Named>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Named>,
 }
 
 impl Pref {
     pub fn is_empty(&self) -> bool {
-        !self.hdr && self.mode.is_none()
+        *self == Pref::default()
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.mode.is_some_and(|m| m.w < 640 || m.h < 480 || m.w > 16384 || m.h > 16384 || m.hz < 24 || m.hz > 1000) {
+            return Err("bad display mode".into());
+        }
+        let long = |n: &Named| n.id.is_empty() || n.id.len() > 400 || n.name.len() > 400;
+        if [&self.screen, &self.sound, &self.plan].into_iter().flatten().any(long) || self.mode_on.as_ref().is_some_and(|m| m.len() > 400) {
+            return Err("bad device".into());
+        }
+        Ok(())
     }
 }
 
-/// What the machine can do right now.
+// ---- what the page shows
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenInfo {
+    pub id: String,
+    pub name: String,
+    pub main: bool,
+    pub mode: Mode,
+    /// `None`: cannot be switched.
+    pub hdr: Option<bool>,
+    pub modes: Vec<Mode>,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Info {
-    pub hdr_supported: bool,
-    pub hdr_on: bool,
-    pub current: Option<Mode>,
-    pub modes: Vec<Mode>,
-    pub prefs: BTreeMap<String, Pref>,
+    pub screens: Vec<ScreenInfo>,
+    pub outputs: Vec<hex_platform::couch::AudioOutput>,
+    pub plans: Vec<hex_platform::couch::PowerPlan>,
+    /// Somebody plays from this PC on another device now.
+    pub streaming: bool,
 }
 
-/// The display side, so the logic can be tested without a monitor.
-pub trait Backend: Send {
-    fn hdr_supported(&mut self) -> bool;
-    fn hdr_enabled(&mut self) -> Option<bool>;
-    fn set_hdr(&mut self, on: bool) -> bool;
-    fn current_mode(&mut self) -> Option<Mode>;
-    fn modes(&mut self) -> Vec<Mode>;
-    fn set_mode(&mut self, m: Mode) -> bool;
+// ---- the record
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "what", rename_all = "camelCase")]
+enum Change {
+    Main { from: String, to: String },
+    Mode { screen: String, from: Mode, to: Mode },
+    Hdr { screen: String, from: bool },
+    Sound { from: String, to: String },
+    Plan { from: String, to: String },
 }
 
-/// What we changed (and so must give back).
+impl Change {
+    fn word(&self) -> &'static str {
+        match self {
+            Change::Main { .. } => "main display",
+            Change::Mode { .. } => "mode",
+            Change::Hdr { .. } => "HDR",
+            Change::Sound { .. } => "sound output",
+            Change::Plan { .. } => "power plan",
+        }
+    }
+
+    /// The order of giving back: the picture first, the main display last of it; the sound of a TV follows its picture.
+    fn rank(&self) -> u8 {
+        match self {
+            Change::Hdr { .. } => 0,
+            Change::Mode { .. } => 1,
+            Change::Main { .. } => 2,
+            Change::Sound { .. } => 3,
+            Change::Plan { .. } => 4,
+        }
+    }
+
+    /// The thing both change is the same one.
+    fn same_thing(&self, o: &Change) -> bool {
+        use Change::*;
+        match (self, o) {
+            (Main { .. }, Main { .. }) | (Sound { .. }, Sound { .. }) | (Plan { .. }, Plan { .. }) => true,
+            (Mode { screen: a, .. }, Mode { screen: b, .. }) | (Hdr { screen: a, .. }, Hdr { screen: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// What we changed (and so must give back), in the order it was done.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct Saved {
-    pub game: String,
-    /// Original HDR state, only when we switched it.
-    pub hdr: Option<bool>,
-    /// Original mode, only when we switched it.
-    pub mode: Option<Mode>,
+struct Record {
+    /// Everybody who counts on it; put back when the last one is gone.
+    games: Vec<String>,
+    changes: Vec<Change>,
+    at: i64,
+    /// Versions before 0.5: the primary display had HDR like this. Their mode was a temporary one and is gone with their process.
+    #[serde(skip_serializing)]
+    hdr: Option<bool>,
+}
+
+/// A line whose device never came back is not kept for ever.
+const KEEP_SECS: i64 = 30 * 86400;
+/// Windows' own time to say "keep these settings".
+pub const TRY_FOR: Duration = Duration::from_secs(15);
+const TRIAL: &str = "?try";
+
+/// The machine, as the four capabilities that matter here.
+#[derive(Clone, Copy)]
+pub struct Pc {
+    pub display: &'static dyn DisplayControl,
+    pub audio: &'static dyn AudioControl,
+    pub power: &'static dyn PowerControl,
+    pub streaming: &'static dyn StreamingHost,
 }
 
 pub struct Controller {
-    backend: Box<dyn Backend>,
-    restore_file: PathBuf,
+    pc: Pc,
+    file: PathBuf,
+    /// Games of this run that hold the record, with how often each was started: a game can start again before the end of its last run
+    /// was handled.
+    live: HashMap<String, u32>,
+    trial: Option<(Instant, String, Mode)>,
+    /// Modes the user saw and kept since the start.
+    seen: Vec<(String, Mode)>,
+    /// How long to wait between two tries at a display while its sound comes back.
+    pause: Duration,
 }
 
 impl Controller {
-    pub fn new(backend: Box<dyn Backend>, base_root: &Path) -> Controller {
-        Controller { backend, restore_file: base_root.join("display-restore.json") }
+    pub fn new(pc: Pc, base_root: &Path) -> Controller {
+        let pause = Duration::from_millis(500);
+        Controller { pc, file: base_root.join("display-restore.json"), live: HashMap::new(), trial: None, seen: Vec::new(), pause }
     }
 
-    fn pending(&self) -> Option<Saved> {
-        persist::read_json_lenient::<Saved>(&self.restore_file).ok().and_then(|(v, _)| v)
+    fn record(&self) -> Option<Record> {
+        let mut r = persist::read_json_lenient::<Record>(&self.file).ok().and_then(|(v, _)| v)?;
+        if let (Some(from), Some(s)) = (r.hdr.take(), self.screens().and_then(|s| s.into_iter().find(|s| s.main))) {
+            r.changes.push(Change::Hdr { screen: s.id, from });
+            r.at = hex_store::now_unix();
+        }
+        Some(r)
     }
 
-    fn write(&self, s: &Saved) -> bool {
-        persist::write_json_atomic(&self.restore_file, s).is_ok()
+    fn write(&self, r: &Record) -> bool {
+        if r.changes.is_empty() {
+            let _ = std::fs::remove_file(&self.file);
+            return true;
+        }
+        persist::write_json_atomic(&self.file, r).is_ok()
     }
 
-    /// Applies the game's preference. Returns false when nothing was changed.
-    pub fn apply(&mut self, game: &str, pref: &Pref) -> bool {
-        if pref.is_empty() {
-            return false;
+    /// `None`: cannot be told now (a locked or remote session, every display asleep).
+    fn screens(&self) -> Option<Vec<hex_platform::Screen>> {
+        self.pc.display.screens().ok().filter(|s| !s.is_empty())
+    }
+
+    fn held(&self, r: &Record) -> bool {
+        r.games.iter().any(|g| self.live.contains_key(g))
+    }
+
+    /// The games in the record: at a start of Hex, those of the run before.
+    pub fn games(&self) -> Vec<String> {
+        self.record().map(|r| r.games).unwrap_or_default()
+    }
+
+    /// Something waits to be put back and nobody holds it any more.
+    pub fn owes(&self) -> bool {
+        self.record().is_some_and(|r| !self.held(&r))
+    }
+
+    /// Counts a game as running that this run of Hex did not start.
+    pub fn adopt(&mut self, game: &str) {
+        *self.live.entry(game.to_string()).or_default() += 1;
+    }
+
+    /// Sets screen and sound for a game that is about to start. Answers what was changed, for the log.
+    pub fn begin(&mut self, game: &str, pref: &Pref) -> Vec<&'static str> {
+        self.end_trial(false);
+        if pref.is_empty() || self.pc.streaming.session_active() {
+            return Vec::new();
         }
-        // An earlier change that was never given back is given back first, so "the original" is always the user's own.
-        // If that fails, the old record stays untouched (it holds the user's real state) and nothing new is changed.
-        if self.pending().is_some() && !self.restore() && self.pending().is_some() {
-            return false;
-        }
-        let mut saved = Saved { game: game.to_string(), ..Default::default() };
-        let mut plan_hdr = None;
-        let mut plan_mode = None;
-        if pref.hdr && self.backend.hdr_supported() && self.backend.hdr_enabled() == Some(false) {
-            saved.hdr = Some(false);
-            plan_hdr = Some(true);
-        }
-        if let Some(m) = pref.mode {
-            let cur = self.backend.current_mode();
-            if cur.is_some_and(|c| c != m) && self.backend.modes().contains(&m) {
-                saved.mode = cur;
-                plan_mode = Some(m);
+        if let Some(mut r) = self.record() {
+            if self.held(&r) {
+                // Another game runs with its own settings: they stay for both, and the last one to close gives them back.
+                if !r.games.iter().any(|g| g == game) {
+                    r.games.push(game.to_string());
+                    self.write(&r);
+                }
+                self.adopt(game);
+                return Vec::new();
             }
+            // left from before: "what it was" must always be the user's own state
+            self.settle();
         }
-        if plan_hdr.is_none() && plan_mode.is_none() {
-            return false;
+        let old = self.record().unwrap_or_default();
+        let plan: Vec<Change> = self.plan(pref).into_iter().filter(|c| !old.changes.iter().any(|o| o.same_thing(c))).collect();
+        if plan.is_empty() {
+            return Vec::new();
         }
+        let mut r = Record { games: vec![game.to_string()], changes: old.changes, at: hex_store::now_unix(), hdr: None };
+        let kept = r.changes.len();
+        r.changes.extend(plan.iter().cloned());
         // The way back is on disk before anything changes. If it cannot be written, nothing changes.
-        if !self.write(&saved) {
-            return false;
+        if !self.write(&r) {
+            return Vec::new();
         }
-        let mut changed = false;
-        if let Some(on) = plan_hdr {
-            if self.backend.set_hdr(on) {
-                changed = true;
-            } else {
-                saved.hdr = None;
+        self.adopt(game);
+        let mut done = Vec::new();
+        r.changes.truncate(kept);
+        for mut c in plan {
+            if !self.make(&c, !done.is_empty()) {
+                continue;
             }
-        }
-        if let Some(m) = plan_mode {
-            if self.backend.set_mode(m) {
-                changed = true;
-            } else {
-                saved.mode = None;
+            if let Change::Mode { screen, to, .. } = &mut c {
+                // what the display really shows now is what "still as we left it" is compared with
+                if let Some(s) = self.screens().and_then(|s| s.into_iter().find(|s| s.id == *screen)) {
+                    *to = s.mode.into();
+                }
             }
+            done.push(c.word());
+            r.changes.push(c);
         }
-        if changed {
-            self.write(&saved);
-        } else {
-            let _ = std::fs::remove_file(&self.restore_file);
-        }
-        changed
+        self.write(&r);
+        done
     }
 
-    /// Gives back what we changed. Returns true when something was restored. The record is removed only when that is done.
-    pub fn restore(&mut self) -> bool {
-        let Some(saved) = self.pending() else { return false };
-        let mut ok = true;
-        let mut restored = false;
-        // A part that fails because its target is gone (monitor unplugged, no HDR any more) can never succeed, so it is
-        // dropped. Otherwise the record would stay for ever and `apply` would refuse every later change.
-        if let Some(on) = saved.hdr {
-            if self.backend.set_hdr(on) {
-                restored = true;
-            } else if self.backend.hdr_supported() {
-                ok = false;
+    /// The differences between what is and what the game wants, out of what this PC has right now.
+    fn plan(&self, pref: &Pref) -> Vec<Change> {
+        let mut out = Vec::new();
+        if pref.screen.is_some() || pref.mode.is_some() || pref.hdr {
+            let all = self.screens().unwrap_or_default();
+            let main = all.iter().find(|s| s.main);
+            // the chosen display is not there: its mode and HDR are not meant for another one
+            let target = match &pref.screen {
+                Some(want) => all.iter().find(|s| s.id == want.id),
+                None => main,
+            };
+            if let Some(t) = target {
+                if let Some(m) = main.filter(|m| m.id != t.id) {
+                    out.push(Change::Main { from: m.id.clone(), to: t.id.clone() });
+                }
+                let have = Mode::from(t.mode);
+                if let Some(want) = pref.mode.filter(|m| *m != have && pref.mode_on.as_ref().is_none_or(|on| *on == t.id)) {
+                    if self.pc.display.modes(&t.id).unwrap_or_default().contains(&want.into()) {
+                        out.push(Change::Mode { screen: t.id.clone(), from: have, to: want });
+                    }
+                }
+                if pref.hdr && t.hdr == Some(false) {
+                    out.push(Change::Hdr { screen: t.id.clone(), from: false });
+                }
             }
         }
-        if let Some(m) = saved.mode {
-            if self.backend.set_mode(m) {
-                restored = true;
-            } else if self.backend.modes().contains(&m) {
-                ok = false;
+        if let Some(want) = &pref.sound {
+            let all = self.pc.audio.outputs().unwrap_or_default();
+            if let Some(now) = all.iter().find(|o| o.current).filter(|o| o.id != want.id && all.iter().any(|x| x.id == want.id)) {
+                out.push(Change::Sound { from: now.id.clone(), to: want.id.clone() });
             }
         }
+        if let Some(want) = &pref.plan {
+            let all = self.pc.power.plans();
+            if let Some(now) = all.iter().find(|p| p.current).filter(|p| p.id != want.id && all.iter().any(|x| x.id == want.id)) {
+                out.push(Change::Plan { from: now.id.clone(), to: want.id.clone() });
+            }
+        }
+        out
+    }
+
+    fn make(&self, c: &Change, screen_moved: bool) -> bool {
+        match c {
+            Change::Main { to, .. } => self.pc.display.set_main(to).is_ok(),
+            Change::Mode { screen, to, .. } => self.pc.display.set_mode(screen, (*to).into()).is_ok(),
+            Change::Hdr { screen, from } => self.pc.display.set_hdr(screen, !from).is_ok(),
+            // the sound of a TV goes away for a moment when its picture changes
+            Change::Sound { to, .. } => (0..if screen_moved { 4 } else { 1 }).any(|n| {
+                if n > 0 {
+                    std::thread::sleep(self.pause);
+                }
+                self.pc.audio.set_output(to).is_ok()
+            }),
+            Change::Plan { to, .. } => self.pc.power.set_plan(to).is_ok(),
+        }
+    }
+
+    /// Puts one thing back if it still is as we left it. False: not possible now, to be tried again.
+    fn undo(&self, c: &Change) -> bool {
+        match c {
+            // Main display and mode were set for the moment only. When their display went away, Windows has gone back by itself.
+            Change::Main { from, to } => {
+                let Some(all) = self.screens() else { return false };
+                let ours = all.iter().any(|s| s.main && s.id == *to) && all.iter().any(|s| s.id == *from);
+                !ours || self.pc.display.set_main(from).is_ok()
+            }
+            Change::Mode { screen, from, to } => {
+                let Some(all) = self.screens() else { return false };
+                let ours = all.iter().any(|s| s.id == *screen && Mode::from(s.mode).like(*to));
+                !ours || self.pc.display.set_mode(screen, (*from).into()).is_ok()
+            }
+            // Windows remembers HDR for a display that is away
+            Change::Hdr { screen, from } => match self.screens().unwrap_or_default().iter().find(|s| s.id == *screen) {
+                None => false,
+                Some(s) => s.hdr != Some(!from) || self.pc.display.set_hdr(screen, *from).is_ok(),
+            },
+            Change::Sound { from, to } => {
+                let Ok(all) = self.pc.audio.outputs() else { return false };
+                let ours = match all.iter().find(|o| o.id == *to) {
+                    Some(o) => o.current,
+                    // gone with its display: Windows took another one for now and would return to ours later
+                    None => true,
+                };
+                !ours || self.pc.audio.set_output(from).is_ok()
+            }
+            Change::Plan { from, to } => {
+                let all = self.pc.power.plans();
+                let ours = all.iter().any(|p| p.current && p.id == *to) && all.iter().any(|p| p.id == *from);
+                !ours || self.pc.power.set_plan(from).is_ok()
+            }
+        }
+    }
+
+    /// Puts back what nobody holds. Answers what was handled; the rest stays in the record.
+    pub fn settle(&mut self) -> Vec<&'static str> {
+        let Some(mut r) = self.record() else { return Vec::new() };
+        if self.held(&r) || self.pc.streaming.session_active() {
+            return Vec::new();
+        }
+        r.games.clear();
+        let old = hex_store::now_unix() - r.at > KEEP_SECS;
+        let (mut done, mut left) = (Vec::new(), Vec::new());
+        r.changes.sort_by_key(Change::rank);
+        for c in std::mem::take(&mut r.changes) {
+            if old || self.undo(&c) {
+                done.push(c.word());
+            } else {
+                left.push(c);
+            }
+        }
+        r.changes = left;
+        self.write(&r);
+        done
+    }
+
+    /// A game ended, or did not start.
+    pub fn release(&mut self, game: &str) -> Vec<&'static str> {
+        match self.live.get_mut(game) {
+            None => return Vec::new(),
+            Some(n) if *n > 1 => {
+                *n -= 1;
+                return Vec::new();
+            }
+            Some(_) => self.live.remove(game),
+        };
+        self.settle()
+    }
+
+    /// Hex closes: nobody will see the games end, so everything goes back now.
+    pub fn release_all(&mut self) -> Vec<&'static str> {
+        self.trial = None;
+        self.live.clear();
+        self.settle()
+    }
+
+    /// Shows a mode for `TRY_FOR`. It goes back by itself, also when the picture is black and nobody can answer.
+    pub fn try_mode(&mut self, screen: &str, mode: Mode) -> Result<(), &'static str> {
+        self.end_trial(false);
+        if self.pc.streaming.session_active() {
+            return Err("streaming");
+        }
+        self.settle();
+        if self.record().is_some_and(|r| self.held(&r) || r.changes.iter().any(|c| matches!(c, Change::Mode { screen: s, .. } if s == screen))) {
+            return Err("busy");
+        }
+        let s = self.screens().and_then(|s| s.into_iter().find(|s| s.id == screen)).ok_or("gone")?;
+        if !self.pc.display.modes(screen).unwrap_or_default().contains(&mode.into()) {
+            return Err("gone");
+        }
+        let mut r = self.record().unwrap_or_default();
+        r.games = vec![TRIAL.into()];
+        r.at = hex_store::now_unix();
+        r.changes.push(Change::Mode { screen: screen.into(), from: s.mode.into(), to: mode });
+        if !self.write(&r) {
+            return Err("failed");
+        }
+        self.adopt(TRIAL);
+        self.trial = Some((Instant::now() + TRY_FOR, screen.into(), mode));
+        if self.pc.display.set_mode(screen, mode.into()).is_err() {
+            self.end_trial(false);
+            return Err("failed");
+        }
+        Ok(())
+    }
+
+    /// The old mode comes back either way; `keep` remembers that the new one was seen. False: too late, or nothing was tried.
+    pub fn end_trial(&mut self, keep: bool) -> bool {
+        let Some((until, screen, mode)) = self.trial.take() else { return false };
+        let ok = keep && Instant::now() < until;
         if ok {
-            let _ = std::fs::remove_file(&self.restore_file);
+            self.seen.push((screen, mode));
         }
-        ok && restored
+        self.release(TRIAL);
+        ok
     }
 
-    /// The game whose changes are active right now (None = nothing is changed).
-    pub fn active_game(&self) -> Option<String> {
-        self.pending().map(|s| s.game)
+    pub fn trial_left(&self) -> Option<Duration> {
+        self.trial.as_ref().map(|t| t.0.saturating_duration_since(Instant::now()))
     }
 
-    pub fn info(&mut self, prefs: BTreeMap<String, Pref>) -> Info {
+    /// What may be saved for a game. A mode has to have been seen on its display: kept in a trial, in use now, or saved before.
+    pub fn checked(&self, mut new: Pref, old: Option<&Pref>) -> Option<Pref> {
+        new.mode_on = None;
+        let Some(m) = new.mode else { return Some(new) };
+        let all = self.screens().unwrap_or_default();
+        let target = match &new.screen {
+            Some(w) => all.iter().find(|s| s.id == w.id),
+            None => all.iter().find(|s| s.main),
+        };
+        if let Some(t) = target.filter(|t| m == t.mode.into() || self.seen.iter().any(|(s, x)| *s == t.id && *x == m)) {
+            new.mode_on = Some(t.id.clone());
+            return Some(new);
+        }
+        let old = old.filter(|o| o.mode == new.mode && o.screen.as_ref().map(|s| &s.id) == new.screen.as_ref().map(|s| &s.id))?;
+        new.mode_on = old.mode_on.clone();
+        Some(new)
+    }
+
+    pub fn info(&self) -> Info {
+        let screens = self.screens().unwrap_or_default();
         Info {
-            hdr_supported: self.backend.hdr_supported(),
-            hdr_on: self.backend.hdr_enabled().unwrap_or(false),
-            current: self.backend.current_mode(),
-            modes: pick_modes(self.backend.modes(), self.backend.current_mode()),
-            prefs,
+            screens: screens
+                .into_iter()
+                .map(|s| ScreenInfo {
+                    modes: worth_showing(self.pc.display.modes(&s.id).unwrap_or_default(), s.mode.into()),
+                    mode: s.mode.into(),
+                    id: s.id,
+                    name: s.name,
+                    main: s.main,
+                    hdr: s.hdr,
+                })
+                .collect(),
+            outputs: self.pc.audio.outputs().unwrap_or_default(),
+            plans: self.pc.power.plans(),
+            streaming: self.pc.streaming.session_active(),
         }
     }
 }
 
-/// A short list for a menu: the current resolution at every refresh rate and the lower ones at their highest rate.
-/// At most 8 entries, best first.
-pub fn pick_modes(mut all: Vec<Mode>, current: Option<Mode>) -> Vec<Mode> {
-    all.retain(|m| m.w >= 800 && m.h >= 600 && m.hz >= 24);
-    all.sort_by_key(|m| std::cmp::Reverse((m.w * m.h, m.hz)));
+/// The modes somebody would choose for a game, best first: no tiny ones, and only the three refresh rates that matter for a lower
+/// resolution. The one in use is always there.
+pub fn worth_showing(all: Vec<DisplayMode>, now: Mode) -> Vec<Mode> {
+    let mut all: Vec<Mode> = all.into_iter().map(Mode::from).filter(|m| *m == now || m.w >= 1024 && m.h >= 720 && m.hz >= 30).collect();
+    all.sort_by_key(|m| std::cmp::Reverse((u64::from(m.w) * u64::from(m.h), m.w, m.hz)));
     all.dedup();
     let mut out: Vec<Mode> = Vec::new();
-    let max_area = current.map(|c| c.w * c.h).unwrap_or(u32::MAX);
-    for m in &all {
-        let same_res_as_current = current.is_some_and(|c| c.w == m.w && c.h == m.h);
-        let first_of_res = !out.iter().any(|o| o.w == m.w && o.h == m.h);
-        if m.w * m.h > max_area {
-            continue;
-        }
-        if first_of_res || same_res_as_current {
-            out.push(*m);
-        }
-        if out.len() >= 8 {
-            break;
+    for m in all {
+        let same = out.iter().filter(|o| (o.w, o.h) == (m.w, m.h));
+        // 59 beside 60, 119 beside 120: the same choice twice
+        if m == now || (same.clone().all(|o| *o == now || !o.like(m)) && ((m.w, m.h) == (now.w, now.h) || same.count() < 3)) {
+            out.push(m);
         }
     }
+    out.truncate(40);
     out
 }
 
@@ -232,26 +559,19 @@ impl Prefs {
         self.lock().games.clone()
     }
     pub fn get(&self, game: &str) -> Option<Pref> {
-        self.lock().games.get(game).copied()
+        self.lock().games.get(game).cloned()
     }
     pub fn set(&self, game: &str, pref: Option<Pref>) -> Result<(), String> {
         if game.is_empty() || game.len() > 200 {
             return Err("bad game id".into());
         }
+        let pref = pref.filter(|p| !p.is_empty());
+        pref.as_ref().map_or(Ok(()), Pref::check)?;
         let mut f = self.lock();
-        match pref.filter(|p| !p.is_empty()) {
-            Some(p) => {
-                if let Some(m) = p.mode {
-                    if m.w < 640 || m.h < 480 || m.w > 16384 || m.h > 16384 || m.hz < 24 || m.hz > 1000 {
-                        return Err("bad display mode".into());
-                    }
-                }
-                f.games.insert(game.to_string(), p);
-            }
-            None => {
-                f.games.remove(game);
-            }
-        }
+        match pref {
+            Some(p) => f.games.insert(game.to_string(), p),
+            None => f.games.remove(game),
+        };
         persist::write_json_atomic(&self.path, &*f).map_err(|e| e.to_string())
     }
     /// Reads the file again (a failed restore has put the old one back).
@@ -262,264 +582,30 @@ impl Prefs {
     /// For backups: replace everything.
     pub fn replace(&self, games: BTreeMap<String, Pref>) -> Result<(), String> {
         let mut f = self.lock();
-        f.games = games.into_iter().filter(|(k, p)| !k.is_empty() && k.len() <= 200 && !p.is_empty()).take(2000).collect();
+        f.games = games.into_iter().filter(|(k, p)| !k.is_empty() && k.len() <= 200 && !p.is_empty() && p.check().is_ok()).take(2000).collect();
         persist::write_json_atomic(&self.path, &*f).map_err(|e| e.to_string())
     }
 }
 
-// ---- the OS display (hex_platform: DisplayControl)
+// ---- this PC
 
-/// The platform's display control as the controller's backend. An unsupported OS or a failing call answers false / None.
-pub struct PlatformBackend;
-
-impl Backend for PlatformBackend {
-    fn hdr_supported(&mut self) -> bool {
-        crate::platform::get().display().hdr_supported().unwrap_or(false)
+fn this_pc() -> Pc {
+    // a dry run changes nothing on the PC, its screen included
+    if crate::devenv::is_set("HEX_DRY_RUN") {
+        static FAKE: std::sync::OnceLock<hex_platform::fakepc::FakePc> = std::sync::OnceLock::new();
+        let f = FAKE.get_or_init(Default::default);
+        return Pc { display: f, audio: f, power: f, streaming: f };
     }
-    fn hdr_enabled(&mut self) -> Option<bool> {
-        crate::platform::get().display().hdr_enabled().ok()
-    }
-    fn set_hdr(&mut self, on: bool) -> bool {
-        crate::platform::get().display().set_hdr(on).is_ok()
-    }
-    fn current_mode(&mut self) -> Option<Mode> {
-        crate::platform::get().display().current_mode().ok().map(|m| Mode { w: m.width, h: m.height, hz: m.refresh_hz })
-    }
-    fn modes(&mut self) -> Vec<Mode> {
-        let mut v: Vec<Mode> =
-            crate::platform::get().display().modes().unwrap_or_default().into_iter().map(|m| Mode { w: m.width, h: m.height, hz: m.refresh_hz }).collect();
-        v.sort();
-        v.dedup();
-        v
-    }
-    fn set_mode(&mut self, m: Mode) -> bool {
-        crate::platform::get().display().set_mode(hex_platform::DisplayMode { width: m.w, height: m.h, refresh_hz: m.hz }).is_ok()
-    }
+    let p = crate::platform::get();
+    Pc { display: p.display(), audio: p.audio(), power: p.power(), streaming: p.streaming() }
 }
 
 /// The controller for this PC, behind one lock so a change and its restore never run at the same time.
 pub fn global(base_root: &Path) -> &'static Mutex<Controller> {
     static C: std::sync::OnceLock<Mutex<Controller>> = std::sync::OnceLock::new();
-    C.get_or_init(|| {
-        let b: Box<dyn Backend> = Box::new(PlatformBackend);
-        Mutex::new(Controller::new(b, base_root))
-    })
+    C.get_or_init(|| Mutex::new(Controller::new(this_pc(), base_root)))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::Arc;
-
-    #[derive(Default)]
-    struct Screen {
-        supported: bool,
-        hdr: bool,
-        mode: Option<Mode>,
-        modes: Vec<Mode>,
-        fail_mode: bool,
-        log: Vec<String>,
-    }
-    #[derive(Clone)]
-    struct Fake(Arc<Mutex<Screen>>);
-    impl Backend for Fake {
-        fn hdr_supported(&mut self) -> bool {
-            self.0.lock().unwrap().supported
-        }
-        fn hdr_enabled(&mut self) -> Option<bool> {
-            Some(self.0.lock().unwrap().hdr)
-        }
-        fn set_hdr(&mut self, on: bool) -> bool {
-            let mut s = self.0.lock().unwrap();
-            s.hdr = on;
-            s.log.push(format!("hdr {on}"));
-            true
-        }
-        fn current_mode(&mut self) -> Option<Mode> {
-            self.0.lock().unwrap().mode
-        }
-        fn modes(&mut self) -> Vec<Mode> {
-            self.0.lock().unwrap().modes.clone()
-        }
-        fn set_mode(&mut self, m: Mode) -> bool {
-            let mut s = self.0.lock().unwrap();
-            if s.fail_mode {
-                return false;
-            }
-            s.mode = Some(m);
-            s.log.push(format!("mode {}x{}@{}", m.w, m.h, m.hz));
-            true
-        }
-    }
-
-    const M4K: Mode = Mode { w: 3840, h: 2160, hz: 120 };
-    const M1440: Mode = Mode { w: 2560, h: 1440, hz: 165 };
-    const M1080: Mode = Mode { w: 1920, h: 1080, hz: 60 };
-
-    fn setup(name: &str) -> (Controller, Arc<Mutex<Screen>>, PathBuf) {
-        let d = std::env::temp_dir().join(format!("hex-test-display-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        let screen = Arc::new(Mutex::new(Screen { supported: true, hdr: false, mode: Some(M1440), modes: vec![M1080, M1440, M4K], ..Default::default() }));
-        (Controller::new(Box::new(Fake(screen.clone())), &d), screen, d)
-    }
-
-    #[test]
-    fn apply_and_restore_both() {
-        let (mut c, screen, d) = setup("both");
-        assert!(c.apply("steam:1", &Pref { hdr: true, mode: Some(M4K) }));
-        {
-            let s = screen.lock().unwrap();
-            assert!(s.hdr);
-            assert_eq!(s.mode, Some(M4K));
-        }
-        assert_eq!(c.active_game().as_deref(), Some("steam:1"));
-        assert!(d.join("display-restore.json").is_file(), "the way back is on disk while changed");
-        assert!(c.restore());
-        let s = screen.lock().unwrap();
-        assert!(!s.hdr);
-        assert_eq!(s.mode, Some(M1440));
-        drop(s);
-        assert!(!d.join("display-restore.json").exists());
-        assert!(!c.restore(), "second restore does nothing");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn nothing_changes_without_a_reason() {
-        let (mut c, screen, d) = setup("noop");
-        assert!(!c.apply("g", &Pref::default()), "empty preference");
-        // HDR already on, same mode: nothing to do and nothing to give back
-        {
-            let mut s = screen.lock().unwrap();
-            s.hdr = true;
-        }
-        assert!(!c.apply("g", &Pref { hdr: true, mode: Some(M1440) }));
-        assert!(!d.join("display-restore.json").exists());
-        assert!(screen.lock().unwrap().log.is_empty());
-        // a mode the display does not list is never requested
-        assert!(!c.apply("g", &Pref { hdr: false, mode: Some(Mode { w: 1234, h: 567, hz: 61 }) }));
-        // HDR unsupported
-        screen.lock().unwrap().hdr = false;
-        screen.lock().unwrap().supported = false;
-        assert!(!c.apply("g", &Pref { hdr: true, mode: None }));
-        assert!(screen.lock().unwrap().log.is_empty());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn crash_recovery_on_next_start() {
-        let (mut c, screen, d) = setup("crash");
-        assert!(c.apply("epic:x", &Pref { hdr: true, mode: Some(M1080) }));
-        // the launcher dies here: a new controller (next start) reads the record and gives everything back
-        let mut next = Controller::new(Box::new(Fake(screen.clone())), &d);
-        assert_eq!(next.active_game().as_deref(), Some("epic:x"));
-        assert!(next.restore());
-        let s = screen.lock().unwrap();
-        assert!(!s.hdr);
-        assert_eq!(s.mode, Some(M1440));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn a_second_game_never_overwrites_the_original() {
-        let (mut c, screen, d) = setup("second");
-        assert!(c.apply("a", &Pref { hdr: true, mode: Some(M4K) }));
-        // another game starts while the first change is still there: back to the user's own state first, then the new change
-        assert!(c.apply("b", &Pref { hdr: false, mode: Some(M1080) }));
-        assert!(!screen.lock().unwrap().hdr);
-        assert!(c.restore());
-        let s = screen.lock().unwrap();
-        assert_eq!(s.mode, Some(M1440), "the user's original mode, not game a's");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn failed_restore_keeps_the_original_record() {
-        let (mut c, screen, d) = setup("failrestore");
-        assert!(c.apply("a", &Pref { hdr: false, mode: Some(M4K) }));
-        screen.lock().unwrap().fail_mode = true;
-        assert!(!c.apply("b", &Pref { hdr: false, mode: Some(M1080) }), "no new change while the old one cannot be given back");
-        assert_eq!(c.active_game().as_deref(), Some("a"));
-        screen.lock().unwrap().fail_mode = false;
-        assert!(c.restore());
-        assert_eq!(screen.lock().unwrap().mode, Some(M1440), "the user's own mode survived");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn record_is_dropped_when_the_target_is_gone() {
-        let (mut c, screen, d) = setup("gone");
-        assert!(c.apply("a", &Pref { hdr: false, mode: Some(M4K) }));
-        {
-            // the monitor was unplugged: no modes, mode switch fails
-            let mut s = screen.lock().unwrap();
-            s.fail_mode = true;
-            s.modes.clear();
-            s.mode = None;
-        }
-        assert!(!c.restore());
-        assert!(c.active_game().is_none(), "the dead record is gone");
-        assert!(!d.join("display-restore.json").exists());
-        // later changes work again
-        {
-            let mut s = screen.lock().unwrap();
-            s.fail_mode = false;
-            s.mode = Some(M1440);
-            s.modes = vec![M1080, M1440, M4K];
-        }
-        assert!(c.apply("b", &Pref { hdr: false, mode: Some(M4K) }));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn failed_change_leaves_no_record_and_partial_change_is_still_recorded() {
-        let (mut c, screen, d) = setup("fail");
-        screen.lock().unwrap().fail_mode = true;
-        assert!(!c.apply("g", &Pref { hdr: false, mode: Some(M4K) }));
-        assert!(!d.join("display-restore.json").exists());
-        // HDR works, the mode fails: HDR is changed and recorded, the mode is not
-        assert!(c.apply("g", &Pref { hdr: true, mode: Some(M4K) }));
-        let rec = c.pending().unwrap();
-        assert_eq!(rec.hdr, Some(false));
-        assert_eq!(rec.mode, None);
-        assert!(c.restore());
-        assert!(!screen.lock().unwrap().hdr);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn mode_list_is_short_and_sane() {
-        let all = vec![
-            M4K,
-            Mode { w: 3840, h: 2160, hz: 60 },
-            M1440,
-            Mode { w: 2560, h: 1440, hz: 60 },
-            Mode { w: 2560, h: 1440, hz: 144 },
-            M1080,
-            Mode { w: 1920, h: 1080, hz: 144 },
-            Mode { w: 640, h: 480, hz: 60 },
-        ];
-        let list = pick_modes(all, Some(M1440));
-        assert_eq!(list[0], M1440, "current resolution first (highest rate)");
-        assert!(list.contains(&Mode { w: 2560, h: 1440, hz: 144 }) && list.contains(&Mode { w: 2560, h: 1440, hz: 60 }));
-        assert!(!list.iter().any(|m| m.w > 2560), "nothing above the current resolution");
-        assert!(!list.iter().any(|m| m.w < 800));
-        assert!(list.contains(&Mode { w: 1920, h: 1080, hz: 144 }) && !list.contains(&M1080), "one entry per lower resolution: its best rate");
-    }
-
-    #[test]
-    fn prefs_persist_validate_and_clear() {
-        let d = std::env::temp_dir().join(format!("hex-test-display-prefs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        let p = Prefs::open(&d);
-        p.set("steam:1", Some(Pref { hdr: true, mode: None })).unwrap();
-        assert!(p.set("steam:2", Some(Pref { hdr: false, mode: Some(Mode { w: 10, h: 10, hz: 60 }) })).is_err());
-        assert!(p.set("", Some(Pref { hdr: true, mode: None })).is_err());
-        assert_eq!(Prefs::open(&d).get("steam:1"), Some(Pref { hdr: true, mode: None }));
-        p.set("steam:1", Some(Pref::default())).unwrap();
-        assert!(Prefs::open(&d).get("steam:1").is_none(), "an empty preference is removed");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-}
+#[path = "display_tests.rs"]
+mod tests;

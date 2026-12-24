@@ -404,6 +404,8 @@ mod tests {
         "open_wallpapers_folder",
         "display_info",
         "display_set_pref",
+        "display_try",
+        "display_try_end",
         "vibepollo_status",
         "vibepollo_add",
         "vibepollo_remove",

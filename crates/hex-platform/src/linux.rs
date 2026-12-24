@@ -3,8 +3,8 @@
 //! Secrets: Secret Service through the `keyring` crate. Paths: XDG. Launching: `xdg-open`. Processes: `/proc`, with
 //! Wine/Proton games resolved to their `.exe` so the install-folder matcher in hex-store keeps working. Signals for
 //! quitting. Stores: Steam (native, Flatpak, Snap), Heroic, Lutris. Gamepads: `/dev/hidraw`. Notifications:
-//! `notify-send`. Autostart: `~/.config/autostart`. Streaming: Sunshine. Display modes and HDR: not implemented
-//! (X11 `xrandr` / KDE `kscreen-doctor` / gamescope would each need their own path; Wayland has no common API).
+//! `notify-send`. Autostart: `~/.config/autostart`. Streaming: Sunshine. Display modes: `xrandr` under X11
+//! (Wayland has no common API: KDE, GNOME and gamescope would each need their own path).
 
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
@@ -38,7 +38,7 @@ pub fn parts() -> Parts {
         sealer: Arc::new(KeySealer::new(keyring)),
         paths: Arc::new(FixedPaths(paths)),
         launcher: Arc::new(XdgLauncher),
-        display: Arc::new(Unsupported(Reason::NotImplemented)),
+        display: Arc::new(crate::xrandr::Xrandr),
         gamepad: Arc::new(Hidraw),
         notifier: Arc::new(NotifySend),
         autostart: Arc::new(FileAutostart { flavor: Flavor::XdgDesktop, file: file_for(Flavor::XdgDesktop, &home, xdg_config.as_deref()) }),
@@ -600,7 +600,6 @@ mod tests {
     fn native_parts_are_consistent() {
         let p = crate::Platform::native();
         assert_eq!(p.os(), Os::Linux);
-        assert!(!p.supports(crate::Capability::DisplayControl));
         assert_eq!(p.stores().len(), 3);
         assert!(p.system().total_ram_bytes().unwrap() > 0);
         assert!((-14 * 60..=14 * 60).contains(&p.system().utc_offset_min().unwrap()));

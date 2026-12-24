@@ -89,7 +89,6 @@ export const state = {
   accLost: null,       // true: the account list could not be read and there is none to show; null: not asked yet
   notes: { items: [], unread: 0 },   // notification centre (notes_list)
   settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
-  display: null,       // display_info (null until loaded or when unavailable)
   friends: { enabled: false, inGame: 0, online: 0 },   // friends panel: the numbers on the top-bar icon (friends_count)
   steamKeySet: false,  // the optional Steam Web API key is stored (get_extras_settings); the key itself never comes back
   friendsCfg: null,    // FriendsConfig from friends_get_config (switches per platform, Xbox sign-in)

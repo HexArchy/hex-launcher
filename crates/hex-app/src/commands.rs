@@ -177,17 +177,20 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     play_impl(&state, &id)
 }
 
+/// How the store of a game starts it, before the user's own options.
+pub(crate) fn plain_cmd(state: &AppState, game: &hex_core::Game) -> CmdResult<hex_core::LaunchCmd> {
+    if game.source == Source::Custom {
+        // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
+        return state.store.lock().map_err(err)?.custom_def(&game.id).map(|d| d.launch_cmd()).ok_or_else(|| "this custom game has no file".to_string());
+    }
+    source_of(state, game.source).and_then(|s| s.launch_cmd(game).map_err(err))
+}
+
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     crate::family::may_start(id)?;
     crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
-    let built = if game.source == Source::Custom {
-        // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
-        state.store.lock().map_err(err)?.custom_def(&game.id).map(|d| d.launch_cmd()).ok_or_else(|| "this custom game has no file".to_string())
-    } else {
-        source_of(state, game.source).and_then(|s| s.launch_cmd(&game).map_err(err))
-    };
-    let mut cmd = match built {
+    let mut cmd = match plain_cmd(state, &game) {
         Ok(c) => c,
         Err(e) => {
             crate::diag::note(&format!("play {}: no launch command: {e}", game.id));

@@ -416,8 +416,8 @@ fn main() {
                     let _ = win.set_fullscreen(true);
                 }
             }
-            // a display change left behind by a crash is given back before anything else
-            sysmod::restore_display();
+            // a screen or sound change left behind by a crash is given back before anything else
+            sysmod::recover_display(app.handle());
             background::start(app.handle());
             let mut start_hidden = false;
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
@@ -671,6 +671,8 @@ fn main() {
             sysmod::profile_switch,
             sysmod::display_info,
             sysmod::display_set_pref,
+            sysmod::display_try,
+            sysmod::display_try_end,
             sysmod::quit_app,
             couch::couch_status,
             couch::couch_volume,

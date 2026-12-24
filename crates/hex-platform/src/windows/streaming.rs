@@ -1,5 +1,7 @@
 //! Moonlight host on Windows: Vibepollo, then Apollo, then Sunshine, from the uninstall list and the Program Files folders.
 
+#![allow(unsafe_code, reason = "Win32 table of ports and session check")]
+
 use crate::caps::{StreamingHost, Support};
 use crate::error::Result;
 use crate::stores::InstallVariant;
@@ -44,6 +46,36 @@ impl StreamingHost for WinStreaming {
             }
         }))
     }
+
+    fn session_active(&self) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_REMOTESESSION};
+        // SAFETY: a plain value in, a plain value out.
+        let remote = unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0;
+        remote || matches!(self.find(), Ok(Some(h)) if crate::streaming::streams_now(&h, &udp_ports()))
+    }
+}
+
+/// Local UDP ports in use, from the system's table; no process is opened.
+fn udp_ports() -> Vec<u16> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetExtendedUdpTable, UDP_TABLE_BASIC};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+    let mut out = Vec::new();
+    // a count, then rows of u32s: address and port (IPv4), or address, scope and port (IPv6); the port is the last one, in network order
+    for (family, row) in [(AF_INET, 2usize), (AF_INET6, 6)] {
+        let mut size = 0u32;
+        // SAFETY: the first call only asks for the size; in the second one `buf` has at least `size` bytes and is aligned for u32.
+        let buf = unsafe {
+            GetExtendedUdpTable(std::ptr::null_mut(), &mut size, 0, u32::from(family), UDP_TABLE_BASIC, 0);
+            size += 1024; // sockets opened in between
+            let mut buf = vec![0u32; size as usize / 4 + 1];
+            if GetExtendedUdpTable(buf.as_mut_ptr().cast(), &mut size, 0, u32::from(family), UDP_TABLE_BASIC, 0) != 0 {
+                continue;
+            }
+            buf
+        };
+        out.extend(buf[1..].chunks_exact(row).take(buf[0] as usize).map(|r| u16::from_be(r[row - 1] as u16)));
+    }
+    out
 }
 
 /// Product by name: the text must START with the product word and the word must end there ("MySunshine" is out).
@@ -180,6 +212,16 @@ mod tests {
         assert!(pick_host(vec![("Something".into(), PathBuf::from("."))]).is_none());
         let _ = std::fs::remove_dir_all(&a);
         let _ = std::fs::remove_dir_all(&b);
+    }
+
+    /// Reads only: a socket of our own is in the system's table.
+    #[test]
+    fn open_ports_are_listed() {
+        let s = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        assert!(udp_ports().contains(&s.local_addr().unwrap().port()));
+        if let Ok(s6) = std::net::UdpSocket::bind("[::1]:0") {
+            assert!(udp_ports().contains(&s6.local_addr().unwrap().port()));
+        }
     }
 
     #[test]
