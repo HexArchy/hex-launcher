@@ -70,7 +70,7 @@ export function createSystemPages(s) {
   const { rl, show, rerender, part, partRow } = s;
   const bk = createBackupPages({ rl, show, isPage: (p) => s.current() === p, rerender });
   let extras = null, saves = null, busy = false;
-  const frames = framesRow(rerender);
+  const frames = framesRow(rl, rerender);
   const loadExtras = () => part('net-extras', async () => { extras = await api.getExtrasSettings(); });
   const loadFriends = () => part('net-friends', async () => { await loadFriendsCfg(); return !!state.friendsCfg; });
 

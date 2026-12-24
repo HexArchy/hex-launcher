@@ -18,7 +18,7 @@ export const lineParts = (r) => (r.word ? [t('ran.w.' + r.word), lostText(r)] : 
 
 /** The cards: [name, value, wide?]. The last one says what the numbers mean, or why there are none. */
 export function cardsOf(r) {
-  if (!r.word) return [[t('ran.w.unknown'), t('ran.why.' + r.why), true]];
+  if (!r.word) return [[t('ran.w.unknown'), t('ran.why.' + r.why, { page: t('set.cat.net') }), true]];
   const p = r.lost * 100;
   return [
     [t('ran.avg'), t('ran.fps', { n: num(r.fps) })],

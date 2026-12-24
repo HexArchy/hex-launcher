@@ -354,6 +354,10 @@ fn main() {
         // The helper beside a running game: no window, one summary at its end.
         std::process::exit(hex_play::run());
     }
+    if args.get(1).map(String::as_str) == Some(frames::FLAG_ACCESS) {
+        // The elevated step of "How games run": one account in or out of one group of Windows.
+        std::process::exit(frames::run_access(args.get(2).map(String::as_str), args.get(3).map(String::as_str)));
+    }
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
         std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or(""), args.get(3).map(String::as_str).unwrap_or("")));
@@ -776,6 +780,7 @@ fn main() {
             frames::frames_view,
             frames::frames_set,
             frames::frames_last,
+            frames::frames_allow,
             yearreview::year_review,
             yearreview::year_trophies,
             yearreview::year_picture_save,

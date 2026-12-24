@@ -288,6 +288,7 @@ mod tests {
         "frames_view",
         "frames_set",
         "frames_last",
+        "frames_allow",
         // the key of a person
         "retro_account",
         "set_retro_account",

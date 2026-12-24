@@ -140,7 +140,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `game_return` | `{id}` | brings that window to the front (`ClientWindows`, activation only, the process is never opened); `false`: no window, or the system did not switch |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
-| `frames_view` / `frames_set` | `{}` / `{on}` | `{available, on, access: "given"\|"afterSignIn"\|"missing"}` ("How games run") |
+| `frames_view` / `frames_set` | `{}` / `{on}` | `{available, on, access: "given"\|"afterSignIn"\|"missing", given}` ("How games run"); `given`: the right came through Hex |
+| `frames_allow` | `{on}` | the same; gives this Windows account the right to see frames and switches on, or takes back what Hex gave and switches off. `declined` when Windows got no yes |
 | `frames_last` | `{id}` | how the game ran the last time, any copy: `{at, secs, word?, why?, fps?, low?, stutters, lost}`, or `null`; `frames-changed` (the id) when there is a new one |
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
@@ -399,6 +400,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | where | files | written by |
 |---|---|---|
 | data root | `pins.json`; `family.json`; `family-time.json` (all three in "Family") | `family/` |
+| | `frames-access.json` (the account Hex put into "Performance Log Users") | `frames.rs` |
 | | `profiles.json`; `window.json`; `display-restore.json`; `webview-mode.txt` | `profiles.rs`; `winstate.rs`; `display.rs`; `main.rs` |
 | | `webview/` (WebView profile; `accounts/<store>` and the Xbox sign-in below it) | the WebView |
 | | `logs/startup.log`, `startup.prev.log` | `diag.rs` |
@@ -993,6 +995,9 @@ Off from the start; refused in a child's profile; Windows only (`FrameSource`, [
   goes on at that pace, and more than five stutters in 10 s with another pace afterwards, are a new scene and not counted. `low` = 1000 / the 99th percentile of the frame time.
 * **Unknown** (`why`): under 5 counted minutes or 1,000 frames (`short`), mostly not in front (`away`), `noFrames`, `generated` (a program says so, or more than half of the frames come in pairs of a short and a long one), `lost` events, `noRight`, `guarded`, `failed`. Then no number is given.
   Frames that DLSS or FSR draw inside the game look like its own; the page says that they may be part of the number.
+* **The right.** Windows shows these events to administrators and to the group "Performance Log Users" (S-1-5-32-559), whose members' programs can all read them; it holds from the next sign-in on. Hex asks when the switch is turned on and the right is missing,
+  names both facts, Cancel first (`parts/framesrow.js`). A yes runs `hex-launcher --frames-access add <account>` elevated (Windows asks as well; same checks as the Vibepollo helper; only accounts of persons are taken). What Hex gave stands in `frames-access.json`, and
+  the same row takes it back (`remove`); a right that was there before is left alone. Uninstalling Hex does not take it back.
 * **Kept:** the last time of each game in `<profile>/frames.json`, at most 5000; switching off deletes them. Not in backups or the sync: the numbers belong to this PC.
 * **UI:** `parts/framesline.js` (line on the game's page, cards of the second screen), `parts/framesrow.js` (the switch, Settings > System > Privacy).
 * **By hand:** `hex-play` has an ignored test `a_real_game` that listens to the real system; its comment says how.
