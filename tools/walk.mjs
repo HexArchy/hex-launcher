@@ -156,7 +156,7 @@ async function main() {
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=/.test(route) ? 1900 : 900);
+        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }
