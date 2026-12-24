@@ -13,10 +13,14 @@ export async function loadFamily() {
   try { set({ family: await api.familyState() }); return true; } catch (e) { console.error(e); return false; }
 }
 
+/** How to go on without the PIN, under the pads of a grown-up's own profile. A child reads it only on the lock screen, as everybody does. */
+export const forgotLink = () => (isChild() ? [] : [{ label: t('pin.forgot'), run: forgot }]);
+const forgot = () => pinInfo(t('pin.forgotTitle'), [t('pin.forgotText', { dir: state.family.folder }), t('pin.honest')]);
+
 /** Runs what only a parent may do; asks for the PIN when the backend wants it. Answers null when the user left. */
 export async function asParent(run) {
   try { return await run(); } catch (e) { if (why(e) !== 'pin') throw e; }
-  const ok = await askPin({ title: t('pin.parent'), hint: t('pin.parentHint'), run: (pin) => api.familyParent(pin) });
+  const ok = await askPin({ title: t('pin.parent'), hint: t('pin.parentHint'), links: forgotLink(), run: (pin) => api.familyParent(pin) });
   if (!ok) return null;
   set({ family: ok });
   return run();
@@ -34,7 +38,7 @@ export async function becomeParent() {
     set({ family: await api.familyParent(pin) });
     return true;
   }
-  const ok = await askPin({ title: t('pin.parent'), hint: t('pin.parentHint'), run: (pin) => api.familyParent(pin) });
+  const ok = await askPin({ title: t('pin.parent'), hint: t('pin.parentHint'), links: forgotLink(), run: (pin) => api.familyParent(pin) });
   if (ok) set({ family: ok });
   return !!ok;
 }
@@ -66,7 +70,7 @@ export const hiddenWaiting = () => hiddenLocked() && state.family.hasHidden;
 
 export async function openHidden() {
   if (!hiddenLocked()) return true;
-  const ok = await askPin({ title: t('pin.hidden'), run: (pin) => api.familyHidden(true, pin) });
+  const ok = await askPin({ title: t('pin.hidden'), links: forgotLink(), run: (pin) => api.familyHidden(true, pin) });
   if (!ok) return false;
   setLibrary(await api.getLibrary());
   set({ family: ok });
@@ -151,7 +155,6 @@ export function moreTime(anchor, again = null, profile = null) {
 export async function showLock() {
   const f = state.family, list = await api.profilesList().catch(() => []);
   const me = list.find((p) => p.id === f.profile), others = list.filter((p) => p.id !== f.profile);
-  const forgot = () => pinInfo(t('pin.forgotTitle'), [t('pin.forgotText', { dir: f.folder }), t('pin.honest')]);
   const pick = () => openMenu(null, others.map((p) => ({ label: profileName(p), run: () => leave(p) })), { title: t('pin.other') });
   const exit = () => openMenu(null, [{ label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }, { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }, { label: t('exit.stay'), run: () => {} }], { title: t('exit.title') });
   const show = () => askPin({ lock: true, back: exit, wait: f.wait, note: f.broken ? t('pin.broken') : '',

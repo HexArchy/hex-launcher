@@ -197,6 +197,7 @@ mod tests {
         "family_child_new",
         "family_child_set",
         "family_child_end",
+        "family_ages",
         // the store
         "shop_home",
         "shop_search",
