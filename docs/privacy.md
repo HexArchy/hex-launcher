@@ -95,6 +95,8 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   computer and overwrites the key when you sign out. A program running as you can read it.
 * PINs of profiles and the rules of a child's profile: `pins.json` (only a salted hash, never the PIN), `family.json` (chosen games and limits) and `family-time.json` (minutes
   played by day). They stay on this computer and are in no backup, sync file or diagnostics. A PIN guards the screen of Hex, not the files.
+  A backup made in a profile with a PIN asks for that PIN before Hex shows or restores it on this computer. The file itself is not encrypted: whoever can open the folder can read it with
+  another program, or change it so that Hex no longer asks. To know it again, a backup carries a random number of its profile (kept in `profiles.json`). On another computer, and after the PINs were reset, no PIN is asked.
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. The full list of what is shared: [SYNC.md](SYNC.md).
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.

@@ -136,6 +136,8 @@ struct Inner {
     locked: bool,
     hidden_open: bool,
     parent_until: Option<Instant>,
+    /// The profile whose backups may be looked at: its PIN was given.
+    backups_of: Option<(String, Instant)>,
     time: TimeFile,
     ticked: Instant,
     saved: Instant,
@@ -241,6 +243,7 @@ impl Family {
             locked: false,
             hidden_open: false,
             parent_until: None,
+            backups_of: None,
             time,
             ticked: clock,
             saved: clock,
@@ -419,7 +422,7 @@ impl Family {
         if i.locked || i.asks(&pins, &self.me, From::Start).is_none() {
             return false;
         }
-        (i.locked, i.hidden_open, i.parent_until, i.asked) = (true, false, None, None);
+        (i.locked, i.hidden_open, i.parent_until, i.asked, i.backups_of) = (true, false, None, None, None);
         self.publish(&i);
         true
     }
@@ -562,6 +565,30 @@ impl Family {
             }
         }
         self.pin(&[profile.to_string()], pin, clock).map(drop)
+    }
+
+    /// May a backup with this tag be looked at and restored here? The one of a profile that has a PIN on this PC asks for it; every
+    /// other file (another PC, a profile that is gone, no tag, PINs reset) belongs to nobody who could be asked.
+    fn open_backup(&self, tag: Option<&str>, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
+        let Some(id) = tag.and_then(|t| profiles::by_tag(&self.base, t)) else { return Ok(()) };
+        let of = {
+            let pins = lock(&self.pins);
+            let i = lock(&self.inner);
+            if !pins.broken && pins.get(&id).is_none() || i.backups_of.as_ref().is_some_and(|(p, until)| *p == id && clock < *until) {
+                return Ok(());
+            }
+            if i.is_child(&id) {
+                [vec![id.clone()], i.adults(&pins)].concat()
+            } else {
+                vec![id.clone()]
+            }
+        };
+        if pin.is_none() {
+            return Err(format!("family:pin:{id}"));
+        }
+        self.pin(&of, pin, clock)?;
+        lock(&self.inner).backups_of = Some((id, clock + PARENT_FOR));
+        Ok(())
     }
 
     fn give(&self, profile: Option<&str>, minutes: u32, pin: Option<&str>, now: Now, clock: Instant) -> CmdResult<()> {
@@ -733,6 +760,10 @@ pub fn is_shut() -> bool {
 /// For what is a parent's to say outside this module.
 pub fn as_parent() -> CmdResult<()> {
     get()?.as_parent(Instant::now()).map(drop)
+}
+
+pub fn may_open_backup(tag: Option<&str>, pin: Option<&str>) -> CmdResult<()> {
+    get()?.open_backup(tag, pin, Instant::now())
 }
 
 pub fn may_start(id: &str) -> CmdResult<()> {
