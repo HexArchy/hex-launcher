@@ -56,6 +56,8 @@ pub fn parts() -> Parts {
         pads: Arc::new(crate::padread_linux::JoystickPads),
         pointer: Arc::new(crate::pointer_linux::XtestPointer),
         lan: Arc::new(crate::lan::UnixLan),
+        awake: Arc::new(crate::awake_linux::LinuxAwake),
+        shortcuts: Arc::new(crate::shortcut::DesktopFiles),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         moonlight: Arc::new(LinuxMoonlight { home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),

@@ -218,6 +218,35 @@ pub fn login_do(what: &str) -> zbus::Result<()> {
     login(|p| p.call::<_, _, ()>(what, &(false,)))
 }
 
+/// logind's own countdown to sleep stands still while this file is open.
+pub fn inhibit_idle(why: &str) -> zbus::Result<zbus::zvariant::OwnedFd> {
+    login(|p| p.call("Inhibit", &("idle", "Hex Launcher", why, "block")))
+}
+
+/// The desktop's own countdown to sleep stands still as long as this connection lives. `None`: nobody here takes such a wish.
+pub fn inhibit_desktop(why: &str) -> Option<Connection> {
+    const GNOME: &str = "org.gnome.SessionManager";
+    const OTHERS: &str = "org.freedesktop.PowerManagement";
+    /// Against sleep only: the screen may go dark.
+    const SUSPEND: u32 = 4;
+    let c = session().ok()?;
+    let done = if has_name(&c, GNOME, false) {
+        Proxy::new(&c, GNOME, "/org/gnome/SessionManager", GNOME).and_then(|p| p.call::<_, _, u32>("Inhibit", &("hex-launcher", 0u32, why, SUSPEND)))
+    } else {
+        Proxy::new(&c, OTHERS, "/org/freedesktop/PowerManagement/Inhibit", "org.freedesktop.PowerManagement.Inhibit")
+            .and_then(|p| p.call::<_, _, u32>("Inhibit", &("Hex Launcher", why)))
+    };
+    done.is_ok().then_some(c)
+}
+
+/// How long nobody has touched keyboard or mouse, from GNOME's compositor. Wayland itself has no such question for one moment.
+pub fn idle_gnome() -> Option<Duration> {
+    const IDLE: &str = "org.gnome.Mutter.IdleMonitor";
+    let c = session().ok()?;
+    let p = Proxy::new(&c, IDLE, "/org/gnome/Mutter/IdleMonitor/Core", IDLE).ok()?;
+    p.call::<_, _, u64>("GetIdletime", &()).ok().map(Duration::from_millis)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
