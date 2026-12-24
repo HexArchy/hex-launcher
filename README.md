@@ -168,7 +168,12 @@ A short wizard opens on the first run on every system. Every step can be skipped
 ### 🍎 macOS
 
 1. Open the `.dmg` for your Mac (Apple menu > About This Mac: "Apple M…" means Apple Silicon) and drag **Hex Launcher** to **Applications**.
-2. Start it from Launchpad or Applications. The app is signed with an Apple Developer ID and notarized by Apple, so it opens without warnings.
+2. Start it from Launchpad or Applications.
+
+> **macOS says it cannot check the app?**
+> Then this build is not notarized by Apple. Apple [describes the way](https://support.apple.com/en-us/102445) to open an app you trust all the same: try to open it once, then
+> System Settings > **Privacy & Security**, scroll down to Security and click **Open Anyway**. The button is there for about an hour. Apple also warns that such an app
+> can be harmful, so compare the file with `SHA256SUMS.txt` from the release first: `shasum -a 256 HexLauncher-*.dmg`.
 
 **Windows games on a Mac.** Install [CrossOver](https://www.codeweavers.com/crossover) or [Whisky](https://getwhisky.app), put a game (or Steam for Windows) into a bottle, and Hex Launcher shows it in the library with one-click start.
 Each game also gets an **"On Mac"** label: *native*, *via CrossOver*, *with issues* or *won't run*, from Steam and ProtonDB data. With CrossOver installed, Home also lists the Windows games that run well in it.
@@ -198,7 +203,7 @@ No ads. No telemetry. The full list of sites, stored data and changed files is i
 <details><summary><b>Is it safe? The Windows installer is not signed.</b></summary>
 
 The code is public to read, every release lists SHA-256 checksums of all files, and the in-app updater accepts only files signed with the project key (on all three systems).
-The macOS app is signed with an Apple Developer ID and notarized by Apple. SmartScreen's warning on Windows only means "few people have downloaded this yet".
+A Mac may say that it cannot check the app: [what to do then](#-macos). SmartScreen's warning on Windows only means "few people have downloaded this yet".
 
 </details>
 
