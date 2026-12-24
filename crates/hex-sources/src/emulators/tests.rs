@@ -113,7 +113,8 @@ fn portable_emulators_in_a_folder_of_the_user() {
         assert_eq!(found.iter().map(|f| f.name).collect::<Vec<_>>(), ["PCSX2"], "{os:?}: {found:?}");
         assert!(super::added::look(os, &pc.at("usb"), &AtomicBool::new(true)).is_empty());
         assert!(pc.games().is_empty(), "{os:?}: not before the user adds it");
-        if os == Os::Windows {
+        // the paths of a simulated Windows are only absolute on a real one
+        if os == Os::Windows && cfg!(windows) {
             pc.put("usb/Emu/PCSX2/portable.txt", "").put("usb/ps2/Game (USA).iso", "x");
             pc.put("usb/Emu/PCSX2/inis/PCSX2.ini", format!("[GameList]\nRecursivePaths = {}\n", pc.s("usb/ps2")));
             pc.env.added = vec![found[0].program.clone(), pc.at("usb/gone/pcsx2-qt.exe")];
@@ -126,6 +127,7 @@ fn portable_emulators_in_a_folder_of_the_user() {
 
 /// The picture of another region will do, for a game of another emulator too; a test version's or another game's will not.
 #[test]
+#[cfg(windows)]
 fn covers_of_retroarch_for_the_same_game_under_another_name() {
     let pc = Pc::new(Os::Windows);
     let art = "drive/RetroArch-Win64/thumbnails/Sony - PlayStation 2/Named_Boxarts";
