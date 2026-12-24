@@ -26,16 +26,17 @@ export function createNoteLine(show, onLast) {
     if (now != null && game && game.id === g.id) { text = now; paint(); }
   }
 
-  /** Reads the note again each time: another PC or the "Manage game" screen may have changed it. */
+  /** Reads the note again each time: another PC or the "Manage game" screen may have changed it. Answers when it is known. */
   function fill(g) {
     if (!game || game.id !== g.id) { text = last = null; show(line, false); }
     game = g;
-    if (g.addon) { text = null; paint(); return; }
+    if (g.addon) { text = null; paint(); return undefined; }
     const mine = () => game && game.id === g.id;
-    api.gameNote(g.id).then((s) => { if (mine()) { text = s || ''; paint(); } }).catch((e) => console.error('note', e));
-    if (!isAway(g)) { last = null; return; }
+    const note = api.gameNote(g.id).then((s) => { if (mine()) { text = s || ''; paint(); } }).catch((e) => console.error('note', e));
+    if (!isAway(g)) { last = null; return note; }
     if (last) onLast(last);
-    api.gameSessions(g.id).then((r) => { if (mine()) { last = (r && r.sessions || []).find((s) => s.secs >= 60) || null; if (last) onLast(last); } }).catch(() => {});
+    const sess = api.gameSessions(g.id).then((r) => { if (mine()) { last = (r && r.sessions || []).find((s) => s.secs >= 60) || null; if (last) onLast(last); } }).catch(() => {});
+    return Promise.all([note, sess]);
   }
   onPhone('note', (id) => { if (game && game.id === id) fill(game); });
   return { el: line, fill, edit };

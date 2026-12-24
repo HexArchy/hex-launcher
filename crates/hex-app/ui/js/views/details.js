@@ -2,7 +2,7 @@
 // Store data is plain text from the backend (HTML is already reduced there) and goes in via textContent.
 // Navigation is row based: up/down between rows, left/right inside a row.
 import { h, ico, enter } from '../dom.js';
-import { api } from '../ipc.js';
+import { api, onDetailsUpdated } from '../ipc.js';
 import { t, lang, steamLang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
@@ -21,6 +21,7 @@ import { storeTitle } from '../edits.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { withCloud } from '../stream.js';
 import { onNetworkBack } from '../offline.js';
+import { isQuiet } from '../parts/quiet.js';
 import { isAway } from '../parts/noteline.js';
 import { emptyState } from '../parts/empty.js';
 import { askNote } from '../usernote.js';
@@ -53,6 +54,25 @@ function once(kind, id, fn) {
 
 onNetworkBack(() => memo.clear());   // an empty answer without a network says nothing
 
+/** Asks for what the store says about a game before its page needs it. Null when that is not the moment: no network, or nobody looks. */
+export const prefetchDetails = (id) => (state.offline || isQuiet() ? Promise.resolve(null) : once('d', id, api.getGameDetails));
+
+const newer = new Set();   // the open pages: fn({ id, kind })
+/** The backend showed a kept answer and has a newer one now (src/details.rs). */
+let hears = false;
+function hearUpdates() {
+  if (hears) return;
+  hears = true;
+  onDetailsUpdated((e) => {
+    const of = `${e.kind === 'reviews' ? 'r' : 'd'}|${e.id}|`;
+    for (const k of [...memo.keys()]) if (k.startsWith(of)) memo.delete(k);
+    newer.forEach((fn) => fn(e));
+  }).catch((e) => console.error(e));
+}
+/** So long the page waits for what is on this PC before it says which row comes first. */
+const SETTLE_MS = 400;
+const idle = window.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 300 }) : (fn) => setTimeout(fn, 30);
+
 const ORDER = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'ran', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'];
 /** Who has the game installed knows what it is: what is new and what is one's own comes before the words and pictures of the store. */
 const OWN = ['news', 'sess', 'ran', 'mine', 'tro'];
@@ -72,13 +92,24 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   scroller.addEventListener('wheel', manual, { passive: true });
   scroller.addEventListener('pointerdown', manual, { passive: true });
 
-  let cur = null, token = 0, pos = null, active = false, auto = false, loading = false, missing = false, old = false, hold = 0, folds = {};   // missing: the page itself did not come; old: it was read before the network came back; hold: until then the focused row stays in view while the page fills; auto: nobody chose this place yet; folds: how each opened text is shown short again
+  let cur = null, token = 0, pos = null, active = false, auto = false, missing = false, old = false, hold = 0, folds = {};   // missing: the page itself did not come; old: it was read before the network came back; hold: until then the focused row stays in view while the page fills; auto: nobody chose this place yet; folds: how each opened text is shown short again
+  // the ring takes the first row once it is known which that is, and stays on it: what comes later goes around it.
+  // calm: the rows of this PC are there (or took too long); got: the store has answered, one way or the other
+  let calm = false, got = false, seen = null, fullOn = false;   // seen: the store's words on the screen; fullOn: the long text is open
   // the trophies changed (a session ended, a scan step): ask again
   subscribe((keys) => {
-    if (keys.has('libVer') && active && cur && !loading) loadSessions(cur, token);   // a session of this game may have ended
+    if (keys.has('libVer') && active && cur) loadSessions(cur, token);   // a session of this game may have ended
     if (!keys.has('trophyVer') || !active || !cur) return;
     const my = token;
-    trophiesOf(cur.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } });
+    trophiesOf(cur.id).then((r) => { if (my === token && active) { steady(() => fillTrophies(r)); refocus(); } });
+  });
+  hearUpdates();
+  newer.add(({ id, kind }) => {
+    if (!cur || cur.id !== id) return;
+    if (!active) { old = true; return; }
+    const my = token;
+    if (kind === 'reviews') askReviews(cur, my);
+    else once('d', id, api.getGameDetails).then((d) => { if (my !== token || !d || !d.hasData) return; steady(() => fillStore(d)); refocus(); }).catch(() => {});
   });
 
   const rows = () => secs.filter((s) => s.btns.length);
@@ -91,7 +122,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   }
   /** What fills in above the row one is in does not push it away. A mouse that only rests on a row at the top chose nothing. */
   function steady(fill) {
-    const el = pos && !auto && (scroller.scrollTop || state.input !== 'mouse') ? by[pos.key].el : null, y = el && el.offsetTop - scroller.scrollTop;
+    const el = pos && (scroller.scrollTop || state.input !== 'mouse') ? by[pos.key].el : null, y = el && el.offsetTop - scroller.scrollTop;
     fill();
     const d = el && el.offsetParent ? el.offsetTop - scroller.scrollTop - y : 0;
     if (d) scroller.scrollTop += d;
@@ -161,7 +192,8 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       const full = h('div', { class: 'pfull' }, rest.map((p) => h('p', null, p)));
       full.hidden = true;
       const tg = card('ptoggle', t('det.full'));
-      const show = (on) => { full.hidden = !on; tg.textContent = t(on ? 'det.short' : 'det.full'); };
+      const show = (on) => { fullOn = on; full.hidden = !on; tg.textContent = t(on ? 'det.short' : 'det.full'); };
+      if (fullOn) show(true);   // newer words for a text that is being read
       folds.about = () => show(false);
       register(s, tg, () => {
         show(full.hidden);
@@ -176,6 +208,15 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const src = { wikipedia: 'det.srcWiki', riot: 'det.srcRiot', epic: 'det.srcEpic', gog: 'det.srcGog' }[d.source];
     if (src) parts.push(h('p', { class: 'pdim psrc' }, t(src)));
     s.el.append(...parts);
+  }
+
+  /** What the store says. Only what reads differently is drawn again. */
+  function fillStore(d) {
+    const { movies, screenshots, ...words } = d, was = seen || {}, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    seen = { words, movies, screenshots };
+    if (!same(words, was.words)) fillAbout(d);
+    if (!same(movies, was.movies)) fillTrailers(d);
+    if (!same(screenshots, was.screenshots)) fillShots(d);
   }
 
   // library games that were neither played nor installed here: will it run, and the requirements behind the answer
@@ -312,7 +353,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     hold = Date.now() + 8000;
   }
   function loadSessions(game, my, asked = api.gameSessions(game.id)) {
-    asked.then((r) => { if (my !== token) return; steady(() => fillSessions(r)); refocus(); }).catch(() => {});
+    return asked.then((r) => { if (my !== token) return; steady(() => fillSessions(r)); refocus(); }).catch(() => {});
   }
 
   // "Where you left off" (parts/leftoff.js): only for a game not played for three weeks. `own` collects its answers; `ready` when it may show
@@ -320,12 +361,10 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   function keepOwn(key, r) {
     if (!own || own[key] === r) return;
     own[key] = r;
-    if (own.ready) fillLeft();
+    if (own.ready) { steady(fillLeft); refocus(); }
   }
   function fillLeft() {
     const s = by.left, id = cur.id, g = gameById(id), was = leftOn;
-    const below = secs.slice(secs.indexOf(by.left) + 1).find((x) => x.el.firstChild);
-    const moved = pos && !auto && below && below.el.offsetTop;   // only then: reading it costs a layout
     clearSec(s);
     const p = own && g && isAway(g) ? leftParts(own, isClip) : null, had = [...leftShots].join();
     leftOn = !!p;
@@ -341,11 +380,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       s.el.append(heading(t('left.title')), ...(p.session ? [sessionLine(p.session)] : []), row);
     }
     if (mineAll && had !== [...leftShots].join()) fillMine(mineAll);
-    if (was !== leftOn) {
-      if (auto) pos = null; else if (moved && scroller.scrollTop) scroller.scrollTop += below.el.offsetTop - moved;   // whoever is further down stays there
-      if (leftOn) enter([s.el], 0);
-    }
-    refocus();
+    if (leftOn && !was) enter([s.el], 0);
   }
   function askOwnNote(g, my) {
     if (!g.addon) api.gameNote(g.id).then((s) => { if (my === token) keepOwn('note', s || ''); }).catch(() => {});
@@ -360,7 +395,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (!g || !isAway(g)) return undefined;
     const mine = own = {}, sess = api.gameSessions(g.id);
     const put = (key, p) => p.then((r) => { if (my === token) keepOwn(key, r); }).catch(() => {});
-    const show = () => { if (my === token && own === mine && !mine.ready) { mine.ready = true; fillLeft(); } };
+    const show = () => { if (my === token && own === mine && !mine.ready) { mine.ready = true; steady(fillLeft); refocus(); } };
     const note = g.addon ? Promise.resolve('') : api.gameNote(g.id).then((s) => s || '');
     Promise.all([put('sess', sess), put('note', note), put('shots', once('mine', g.id, api.mediaGame)), put('tro', trophiesOf(g.id))]).then(show);
     setTimeout(show, 400);
@@ -385,7 +420,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     for (const k of [...memo.keys()]) if (k.startsWith('mine|')) memo.delete(k);
     if (!cur) return;
     const my = token;
-    api.mediaGame(cur.id).then((r) => { if (my === token) { fillMine(r); refocus(); } }).catch(() => {});
+    api.mediaGame(cur.id).then((r) => { if (my === token) { steady(() => fillMine(r)); refocus(); } }).catch(() => {});
   });
 
   // a summary card (the cup, or the platinum badge at 100 %), then the earned trophies latest first, then the locked ones;
@@ -408,8 +443,12 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const row = prow();
     const gid = cur && cur.id;
     row.append(register(s, sum, () => openGameTrophies(gid)));
-    for (const x of g.items.slice(0, 100)) row.append(register(s, trophyCard(x), () => openGameTrophies(gid, { focus: x.id })));
-    s.el.append(heading(t('det.tro')), row);
+    const head = heading(t('det.tro')), rest = g.items.slice(0, 100);
+    const more = (n) => rest.splice(0, n).forEach((x) => row.append(register(s, trophyCard(x), () => openGameTrophies(gid, { focus: x.id }))));
+    const later = () => idle(() => { if (s.el.firstChild !== head) return; more(12); if (rest.length) later(); });
+    more(Math.max(12, pos && pos.key === 'tro' ? pos.c + 6 : 0));   // a screenful, and never less than where the ring is
+    s.el.append(head, row);
+    if (rest.length) later();
   }
 
   function fillFriends(f) {
@@ -476,20 +515,31 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   // after the rows were (re)built, keep the focus where it was or take the first row
   function refocus() {
     if (!active) return;
-    if (auto && Date.now() >= hold) pos = null;   // nobody chose this row yet, and one above it may have come
     if (pos && by[pos.key].btns.length) { const was = auto; focusAt(pos.key, pos.c, { scroll: false }); auto = was; if (Date.now() < hold) scrollRow(by[pos.key], by[pos.key].btns[pos.c], true); }
-    else { pos = null; focusFirst(); }
+    else {
+      pos = null;
+      const first = rows()[0];
+      if (first && calm && (got || secs.indexOf(first) < secs.indexOf(by.about))) focusFirst();   // the store's words may still come above it
+    }
   }
 
   /** Without a network "no data" is not known: the same one line for all of it, and it fills itself in later. */
   function lost(game) {
     missing = true;
-    setNote(t('det.fail'), t(state.offline ? 'ap.offline' : 'store.offlineHint'), { label: t('cat.retry'), run: () => load(game) });
+    const say = () => setNote(t('det.fail'), t(state.offline ? 'ap.offline' : 'store.offlineHint'), { label: t('cat.retry'), run: () => load(game) });
+    if (auto) say(); else steady(say);   // whoever has not gone anywhere sees it
     refocus();
   }
   onNetworkBack(() => { if (!cur) return; if (!active) old = true; else if (missing) load(cur, true); else loadOptional(cur, token); });
 
   /** `keep`: what is on the screen stays until the answer is there, and so does the focus. */
+  function askReviews(game, my) {
+    once('r', game.id, api.getGameReviews).then((r) => {
+      if (my !== token) return;
+      steady(() => fillReviews(r));
+      refocus();
+    }).catch(() => { if (my === token) steady(() => clearSec(by.reviews)); });
+  }
   async function load(game, keep = false) {
     const my = ++token;
     missing = old = false;
@@ -498,36 +548,36 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       secs.forEach((s) => { if (s.key !== 'price' && !EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
       pos = null;
       folds = {};
-      loading = true;   // no row far below may take the focus before the first ones are there
+      calm = got = fullOn = false;
+      seen = null;
       setNote(t('det.loading'));
     }
     const sess = keep ? undefined : loadLeft(game, my);
+    // what does not come from the store's page does not wait for it, nor for its failure
+    const near = loadOptional(game, my, sess);
+    Promise.race([Promise.allSettled(near), new Promise((r) => { setTimeout(r, SETTLE_MS); })]).then(() => { if (my !== token || calm) return; calm = true; if (!got && rows().length) setNote(''); refocus(); });   // with rows to look at, "loading" only takes the room above them
     let d;
-    try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { loading = false; console.error(e); lost(game); } return; }
+    try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { got = true; console.error(e); lost(game); } return; }
     if (my !== token) return;
-    loading = false;
+    got = true;
     if ((!d || !d.hasData) && state.offline) lost(game);
     else if (!d || !d.hasData) {
       // a store page has nothing to manage: there the line stays alone
-      if (gameById(game.id) && !isChild()) setNote(t('det.noData'), t('det.noDataHint'), { label: t('mg.title'), run: () => openManage(game.id) }); else setNote(t('det.noData'));
+      steady(() => { if (gameById(game.id) && !isChild()) setNote(t('det.noData'), t('det.noDataHint'), { label: t('mg.title'), run: () => openManage(game.id) }); else setNote(t('det.noData')); });
       refocus();
     }
     else {
       if (keep && pos && pos.key !== 'fix') hold = state.input === 'mouse' ? 0 : Date.now() + 8000;
-      setNote('');
-      fillAbout(d); fillTrailers(d); fillShots(d);
-      if (auto && !hold) pos = null;   // the sessions answered first and took the ring, far below the first row
-      refocus();
-      enter([by.about.el, by.trailers.el, by.shots.el], 0);
       const steam = game.source === 'steam' || /^steam:/.test(game.id);
-      if (steam && !isChild()) skeleton(by.reviews, 'det.reviews');
-      if (!isChild()) once('r', game.id, api.getGameReviews).then((r) => {
-        if (my !== token) return;
-        fillReviews(r);
-        refocus();
-      }).catch(() => { if (my === token) clearSec(by.reviews); });
+      steady(() => {
+        setNote('');
+        fillStore(d);
+        if (steam && !isChild() && !by.reviews.el.firstChild) skeleton(by.reviews, 'det.reviews');
+      });
+      refocus();
+      if (!keep) enter([by.about.el, by.trailers.el, by.shots.el], 0);
+      if (!isChild()) askReviews(game, my);
     }
-    loadOptional(game, my, sess);
   }
 
   // the latest official update notes, only for games of the library; the card opens them all
@@ -540,22 +590,24 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       () => openPatchNotes(id, posts)));
   }
 
-  // PCGamingWiki, time to beat, own screenshots, trophies, friends: asked after the page is up; a failure stays silent
+  // PCGamingWiki, time to beat, own screenshots, trophies, friends: asked beside the page of the store; a failure stays silent.
+  // Answers with the promises of what may stand above the store's words
   function loadOptional(game, my, sess) {
-    const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; steady(() => fill(r)); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
+    const near = [], run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; steady(() => fill(r)); refocus(); }).catch(() => { if (my === token && key) { steady(() => clearSec(by[key])); refocus(); } });
     const child = isChild();   // only what belongs to the game and this player: no reviews, forums, screenshots of the computer or friends
-    if (!child && (game.source === 'steam' || /^steam:/.test(game.id))) skeleton(by.pcgw, 'det.pcgw');
-    loadSessions(game, my, sess);
-    if (!child && feature('frames') && gameById(game.id)) api.framesLast(game.id).then((r) => { if (my !== token) return; steady(() => fillRan(r)); refocus(); }).catch(() => {});
-    run('mine', api.mediaGame, fillMine);
+    if (!child && (game.source === 'steam' || /^steam:/.test(game.id)) && !by.pcgw.el.firstChild) skeleton(by.pcgw, 'det.pcgw');
+    near.push(loadSessions(game, my, sess));
+    if (!child && feature('frames') && gameById(game.id)) near.push(api.framesLast(game.id).then((r) => { if (my !== token) return; steady(() => fillRan(r)); refocus(); }).catch(() => {}));
+    near.push(run('mine', api.mediaGame, fillMine));
     if (!child) {
-      if (gameById(game.id) && !gameById(game.id).installed) run('fit', askFit, fillFit);
-      if (gameById(game.id)) run('news', api.getGameNews, (posts) => fillNews(posts, game.id));
+      if (gameById(game.id) && !gameById(game.id).installed) near.push(run('fit', askFit, fillFit));
+      if (gameById(game.id)) near.push(run('news', api.getGameNews, (posts) => fillNews(posts, game.id)));
       run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
       run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
     }
-    trophiesOf(game.id).then((r) => { if (my !== token) return; steady(() => fillTrophies(r)); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
+    near.push(trophiesOf(game.id).then((r) => { if (my !== token) return; steady(() => fillTrophies(r)); refocus(); }).catch(() => { if (my === token) { steady(() => clearSec(by.tro)); refocus(); } }));
     if (!child) run('friends', api.getFriends, fillFriends);
+    return near;
   }
 
   function open(game) {
@@ -569,7 +621,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const my = token;
     loadSessions(game, my);
     if (own) askOwnNote(game, my);
-    trophiesOf(game.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } }).catch(() => {});
+    trophiesOf(game.id).then((r) => { if (my === token && active) { steady(() => fillTrophies(r)); refocus(); } }).catch(() => {});
   }
   function reset() {
     active = false;
