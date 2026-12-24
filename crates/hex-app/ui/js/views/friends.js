@@ -250,13 +250,13 @@ export function mountFriends(root) {
     const facts = v && v.enabled && !loading && !state.offline ? platformLines(v) : { say: [], again: [] };
     lines.replaceChildren(...facts.say.map((s) => h('p', { class: 'fr-line' }, s)));
     const kids = [], all = people();
-    if (facts.again.length) kids.push(h('div', { class: 'fr-items' }, pageRow(t('fr.line.expired', { p: facts.again.join(', ') }), '', openAccounts, { key: 'again', chev: true })));
+    if (facts.again.length) kids.push(h('div', { class: 'fr-items fr-page' }, pageRow(t('fr.line.expired', { p: facts.again.join(', ') }), '', openAccounts, { key: 'again', chev: true })));
     if (loading) kids.push(empty(t('fr.loading')));
     else if (failed && !v) kids.push(empty(t('fr.failed'), t('fr.failedHint'), t('cat.retry'), refreshNow));
     else if (!v || !v.enabled) kids.push(empty(t('fr.off'), t('fr.offHint'), t('soc.askOn'), turnOn));
     else if (!connectedAny()) kids.push(empty(t('fr.noAcc'), t('fr.noAccHint'), t('acc.signIn'), openAccounts));
     else if (!all.length) kids.push(empty(t('fr.none'), t('fr.noneHint'), t('fr.refresh'), refreshNow));
-    else if (state.offline) kids.push(h('div', { class: 'fr-items' }, all.map((p) => personRow(p, false))));
+    else if (state.offline) kids.push(h('div', { class: 'fr-items fr-page' }, all.map((p) => personRow(p, false))));
     else {
       const ing = all.filter((p) => p.game);
       const up = all.filter((p) => !p.game && (p.state === 'online' || p.state === 'away'));
