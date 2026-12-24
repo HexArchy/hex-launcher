@@ -34,7 +34,7 @@ html, body { margin: 0; width: ${w}px; height: ${h}px; overflow: hidden; backgro
 .px { image-rendering: pixelated; }
 ${css}</style></head><body>${body}</body></html>`;
 
-const b = await launch({ port: 9351, width: 1920, height: 1080 });
+const b = await launch({ width: 1920, height: 1080 });
 async function render(file, w, h, html, { transparent = false, jpeg = 88 } = {}) {
   const p = path.join(tmp, 'a.html');
   fs.writeFileSync(p, html);

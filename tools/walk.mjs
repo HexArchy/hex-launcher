@@ -184,14 +184,14 @@ const BLUR = `(async () => {
 })()`;
 
 async function main() {
-  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), port = +arg('port', 8950), t0 = Date.now();
-  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
+  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), at = +arg('port', 0), t0 = Date.now();
+  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at, base: '/' }), port = srv.address().port;
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
   const both = langs.length > 1, todo = routes.map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
   const report = new Map();
   let nr = 0, rows = 0;
   const worker = async (n) => {
-    const b = await launch({ port: port + 1 + n, browser: 'edge', width: 1920, height: 1080 });
+    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: 1920, height: 1080 });
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})()` });
