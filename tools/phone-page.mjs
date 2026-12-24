@@ -174,7 +174,7 @@ try {
   await tap('#sheetBody .main'); check('play', await said('play demo:0'));
   show('game');
   check('a running game takes the place of the pad', await until(async () => (await seen('playing')) && !(await seen('pad'))));
-  check('with its clock', /1 .*13 /.test(await text('playTime')), await text('playTime'));
+  check('with its clock', /1\s.*13\s/.test(await text('playTime')), await text('playTime'));
   await fits('playing');
   await tap('#playNote'); check('the note of the running game opens too', await b.js(`document.querySelector('#sheetBody textarea')?.value === 'моё'`)); await tap('#sheetBody .top .icon');
   await b.sleep(500); await shot('playing');
