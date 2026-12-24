@@ -57,7 +57,7 @@ html.kbd .yr-turn { opacity: 0; pointer-events: none; }
 .yr-side { flex: 1; min-width: 0; }
 .yr-side h2 { font-size: calc(96 * var(--u)); font-weight: 300; line-height: 1.1; letter-spacing: -.02em; }
 .yr-acts { display: flex; flex-wrap: wrap; gap: calc(24 * var(--u)); margin: calc(44 * var(--u)) 0 calc(40 * var(--u)); }
-.yr-act { height: auto; min-height: calc(94 * var(--u)); padding: calc(10 * var(--u)) calc(52 * var(--u)); border-radius: calc(47 * var(--u)); font-size: var(--fs-row); }
+.yr-act { height: auto; min-height: var(--h-btn); padding: calc(10 * var(--u)) calc(38 * var(--u)); }
 .yr-rows { margin-left: calc(-30 * var(--u)); display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
 .yr-row { display: flex; align-items: center; justify-content: space-between; gap: calc(30 * var(--u)); min-height: calc(96 * var(--u)); padding: calc(12 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); font-size: var(--fs-ctl); font-weight: 400; transition: background-color 140ms ease; }
 .yr-row b { font-weight: 400; color: var(--text-dim); }

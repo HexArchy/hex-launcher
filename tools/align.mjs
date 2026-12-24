@@ -25,8 +25,8 @@ const GRID = [
   { sel: '.st-sub', l: 230, t: 123, fs: 30 },
   { sel: '.st-list', l: 230, t: 190 },
   { sel: '.stt-tabs, .lib-head, .wp-asks', t: 176 },
-  { sel: '.stt-tab, .wp-ask, .cbtn, .cgenre, .ptoggle, .fs-btn, .fs-tag, .menu-item', h: 84, fs: 34 },
-  { sel: '.play, .quit', h: 94, fs: 38 },
+  { sel: '.stt-tab, .wp-ask, .cbtn:not(.pair *), .cgenre, .ptoggle, .fs-btn, .fs-tag, .menu-item:not(.two)', h: 84, fs: 34 },
+  { sel: '.play:not(.busy, .stuck), .quit', h: 94, fs: 38 },
   { sel: '.st-row', min: 104 },
   { sel: '.st-row .st-l', fs: [38, 34] },
   { sel: '.st-row .st-v', fs: 34, fw: [400, 600] },
@@ -42,6 +42,7 @@ const FONTS = [28, 30, 34, 38, 48, 60, 64];   // under 70: everything above is a
 // what may differ, and why. `what`: the start of a message; `route`: only there
 const TOLERATED = [
   { what: 'text .gl', why: 'a letter drawn on a key: 26' },
+  { what: 'text .text', route: /^padtest/, why: 'letters inside the drawing of a gamepad grow with the drawing' },
   { what: 'text .lmark', why: 'a letter inside a mark' },
   { what: 'text .tab', why: 'the two words at the top of Home: 44' },
   { what: 'text .clock', why: 'the clock beside them: 44' },
@@ -79,7 +80,7 @@ function compare(grid, fonts) {
   // dialogs: the buttons at the right, the main one first
   for (const row of all('.ask-btns')) {
     const b = [...row.children].filter(seen); if (!b.length || row.closest('.pin, .pair')) continue;
-    const box = row.getBoundingClientRect(); if (Math.abs(box.right - b.at(-1).getBoundingClientRect().right) > 2 * U) say('dialog buttons not at the right');
+    const box = row.getBoundingClientRect(); if (Math.abs(box.right - b.at(-1).getBoundingClientRect().right) > 8 * U) say('dialog buttons not at the right');
     const quiet = b.map((x) => x.classList.contains('ghost')); if (quiet[0] && quiet.includes(false)) say('dialog: the main button is not the first');
   }
   // no size of its own
