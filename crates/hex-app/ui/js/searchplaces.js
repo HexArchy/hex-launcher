@@ -10,7 +10,7 @@ import { openMedia } from './media.js';
 import { openDownloads, canMove } from './downloads.js';
 import { openCouch } from './parts/couch.js';
 import { openMenu, gameMenuItems } from './parts/menu.js';
-import { canManage, canUninstall } from './actions.js';
+import { canManage, canUninstall, troubleMenu } from './actions.js';
 import { NOT_A_STORE } from './util.js';
 import { canSwitchSteam } from './steam.js';
 
@@ -24,10 +24,13 @@ const tab = (segment) => async () => {
   set({ overlay: null, screen: 'library', segment, libFocusId: null });
   persistView();
 };
+const library = () => set({ overlay: null, screen: 'library', libFocusId: null });
 const store = (storeTab) => () => set({ overlay: null, screen: 'store', storeTab });
 
 /** id -> [name, run or { page, key } of the settings, condition, the name of the screen it stands on: the menu, when left out]. */
 export const PLACES = {
+  library: ['lib.title', library, null, 'set.cat.home'],
+  settings: ['set.title', { page: 'menu', key: 'nav-root' }],
   whatplay: ['wp.title', () => openWhatPlay()],
   friends: ['fr.title', () => openFriends(), adult],
   stats: ['set.cat.stats', () => openStats()],
@@ -74,6 +77,7 @@ export const ACTIONS = {
   mods: ['mods.title', managed('mods'), files],
   opts: ['mg.opts', managed('opts'), (g) => files(g) && g.source !== 'xbox'],
   screen: ['gs.title', managed('disp'), here],
+  trouble: ['trb.row', (g) => troubleMenu(g.id), here],
   verify: ['menu.verify', managed('verify'), canManage],
   open: ['menu.folder', managed('folder'), (g) => here(g) && !!g.installDir && !g.away],
   rating: ['my.rating', managed('rating'), (g) => adult() && !g.addon],

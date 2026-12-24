@@ -14,7 +14,7 @@ crate::lang_texts! {
     update_line: "У вас версия {old}, поставим {new}.\nБиблиотека и настройки останутся.", "You have {old}, this is {new}.\nYour library and settings stay.";
     update: "Обновить", "Update";
     repair_title: "Hex уже установлен", "Hex is already here";
-    repair_line: "Это версия {new}. Если она работает с ошибками,\nеё файлы можно восстановить.\nБиблиотека и настройки останутся.", "Version {new} is installed. Its files can be repaired,\nyour library and settings stay.";
+    repair_line: "Если Hex работает с ошибками,\nего файлы можно восстановить.", "If Hex does not work as it should,\nits files can be repaired.";
     repair: "Восстановить", "Repair";
     newer_title: "У вас Hex новее", "Hex is newer than this file";
     newer_line: "Установлена версия {old}, а здесь {new}.\nСкорее всего, менять ничего не нужно.", "You have version {old}, this file is {new}.\nMost likely there is nothing to change.";
@@ -71,17 +71,18 @@ crate::lang_texts! {
     net_line: "На этом компьютере нет Microsoft WebView2,\nа скачать его не получилось. Подключитесь к сети\nи попробуйте ещё раз.", "Microsoft WebView2 is missing on this computer\nand could not be downloaded. Connect to the internet\nand try again.";
 
     damaged_title: "Файл установки повреждён", "The setup file is damaged";
-    damaged_line: "Он скачался не до конца или был изменён.\nСкачайте его ещё раз с сайта Hex.", "It did not download completely or was changed.\nPlease download it again from the Hex site.";
+    damaged_line: "Он скачался не до конца или был изменён.", "It did not download completely or was changed.";
+    download_again: "Скачать заново", "Download again";
 
     failed_title: "Установить не получилось", "Hex could not be installed";
     failed_log: "Журнал: {log}", "Log: {log}";
     show_log: "Показать журнал", "Show the log";
-    why_abort: "Программа установки остановилась (код {code}).", "The installer stopped (code {code}).";
+    why_abort: "Программа установки остановилась (код {code}).\nПерезагрузите компьютер и попробуйте ещё раз.", "The installer stopped (code {code}).\nRestart the computer and try again.";
     why_locked: "Файлы Hex заняты другой программой.\nЗакройте её и попробуйте ещё раз.", "Another program is using Hex's files.\nClose it and try again.";
     why_start: "Windows не дала запустить установку: {why}", "Windows did not let the installer start: {why}";
     why_unpack: "Не получилось подготовить файлы: {why}", "The files could not be prepared: {why}";
     why_full: "На диске кончилось место.\nОсвободите немного и попробуйте ещё раз.", "The disk is full.\nFree some space and try again.";
-    why_webview: "Не получилось установить Microsoft WebView2.", "Microsoft WebView2 could not be installed.";
+    why_webview: "Не получилось установить Microsoft WebView2.\nПерезагрузите компьютер и попробуйте ещё раз.", "Microsoft WebView2 could not be installed.\nRestart the computer and try again.";
 
     leave_title: "Закрыть окно?", "Close this window?";
     leave_line: "Установка уже идёт и закончится сама,\nпрервать её на середине нельзя.", "The installation is running and will finish by itself,\nit cannot be stopped halfway.";

@@ -92,6 +92,8 @@ export function mountArrange(root) {
 
   // ---- the picture: tiles and rows keep their element, so a new order slides (transform only)
   const tiles = new Map(), strips = new Map();
+  const lib = h('span', { class: 'ar-tile sq lib' }, h('span', { class: 'face' }, ico('grid')));   // the rows open under the tile "Library", the last one
+  top.append(lib);
   function tile(cls, g) {
     const face = h('span', { class: 'face' });
     fillFace(face, g, { square: cls === 'sq' });
@@ -101,18 +103,22 @@ export function mountArrange(root) {
 
   function paintPreview() {
     const games = homeGames().slice(0, TOP_TILES), pins = new Set(pinnedGames().map((g) => g.id));
+    const cur = (rl.current() || {}).key, last = TOP_TILES - 1, atEnd = !!cur && cur.startsWith('hr-');   // a row is being chosen: Home stands on its last tile
     prune(tiles, new Set(games.map((g) => g.id)));
+    lib.classList.toggle('first', atEnd);
+    lib.style.transform = `translate3d(calc(var(--u) * ${Math.min(games.length, last) * 96}), 0, 0)`;
     games.forEach((g, i) => {
       let x = tiles.get(g.id);
       if (!x) { x = { el: tile('sq', g) }; tiles.set(g.id, x); top.append(x.el); }
-      x.el.classList.toggle('first', i === 0);
+      x.el.classList.toggle('first', i === 0 && !atEnd);
+      x.el.classList.toggle('off', i === last && atEnd);
       x.el.classList.toggle('pin', pins.has(g.id));
-      x.el.style.transform = `translate3d(calc(var(--u) * ${i ? 74 + i * 96 : 0}), 0, 0)`;
+      x.el.style.transform = `translate3d(calc(var(--u) * ${i && !atEnd ? 74 + i * 96 : i * 96}), 0, 0)`;
     });
 
     const on = homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id).slice(0, ROW_TILES) })).filter((r) => r.games.length);
     prune(strips, new Set(on.map((r) => r.id)));
-    const cur = (rl.current() || {}).key, at = on.findIndex((r) => 'hr-' + r.id === cur);
+    const at = on.findIndex((r) => 'hr-' + r.id === cur);
     on.forEach((r, i) => {
       const sig = r.games.map((g) => g.id).join('|');
       let x = strips.get(r.id);

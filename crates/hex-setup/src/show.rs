@@ -84,6 +84,8 @@ pub enum Effect {
     PickFolder,
     StartHex,
     ShowLog,
+    /// The page with the setup file, in the browser.
+    Download,
     /// The work goes on without a window.
     Hide,
     /// The window goes: what still sounds goes with it.
@@ -108,6 +110,8 @@ const DOWNLOAD: usize = 3;
 const OPENING: f32 = 2.05;
 const LEAVING: f32 = 0.75;
 const X: f32 = 104.0;
+/// What a title may take beside the mark.
+const TITLE_ROOM: f32 = 660.0;
 
 pub struct Show {
     host: Box<dyn Host>,
@@ -166,6 +170,10 @@ fn text_width(s: &str, size: f32) -> f32 {
         .map(|c| {
             if "ilIjtf.,:'r ".contains(c) {
                 0.33
+            } else if matches!(c, '\u{3040}'..='\u{30FF}') {
+                0.76
+            } else if c >= '\u{2E80}' {
+                1.0
             } else if "mwMWшщжюмыфШЩЖЮМЫФ".contains(c) {
                 0.82
             } else if c.is_uppercase() {
@@ -178,6 +186,11 @@ fn text_width(s: &str, size: f32) -> f32 {
         })
         .sum::<f32>()
         * size
+}
+
+/// The size of a title: the usual one, or a smaller one when the words would reach the mark or lose their end.
+fn title_size(s: &str, usual: f32) -> f32 {
+    [usual, 48.0, 42.0].into_iter().find(|size| text_width(s, *size) <= TITLE_ROOM).unwrap_or(42.0)
 }
 
 impl Show {
@@ -505,7 +518,7 @@ impl Show {
         }
         match (self.screen, id) {
             (Screen::Ready, Id::Primary) => match self.offer() {
-                Offer::Newer => self.start_hex(),
+                Offer::Same | Offer::Newer => self.start_hex(),
                 _ => {
                     self.sound(Sound::Press);
                     self.begin();
@@ -513,8 +526,7 @@ impl Show {
             },
             (Screen::Ready, Id::Second) => match self.offer() {
                 Offer::Fresh | Offer::Update => self.go(Screen::Options),
-                Offer::Same => self.start_hex(),
-                Offer::Newer => self.begin(),
+                Offer::Same | Offer::Newer => self.begin(),
             },
             (Screen::Options, Id::Folder) | (Screen::NoSpace, Id::Second) => self.effects.push(Effect::PickFolder),
             (Screen::Options, Id::Desktop) => self.order.desktop = !self.order.desktop,
@@ -526,7 +538,8 @@ impl Show {
             }
             (Screen::Running, Id::Second) => self.go(Screen::Ready),
             (Screen::Denied | Screen::NoSpace | Screen::NoNetwork | Screen::Failed, Id::Primary) => self.begin(),
-            (Screen::Denied | Screen::NoNetwork | Screen::Finish, Id::Second) | (Screen::Damaged, Id::Primary) => self.leave(0),
+            (Screen::Denied | Screen::NoNetwork | Screen::Finish | Screen::Damaged, Id::Second) => self.leave(0),
+            (Screen::Damaged, Id::Primary) => self.effects.push(Effect::Download),
             (Screen::Failed, Id::Second) => self.effects.push(Effect::ShowLog),
             (Screen::Leave, Id::Primary) => self.go(self.back_to_work()),
             (Screen::Leave, Id::Second) => self.hide(),
@@ -795,7 +808,7 @@ impl Show {
             Screen::Ready => match self.offer() {
                 Offer::Fresh => pair(T::install, Some(T::options)),
                 Offer::Update => pair(T::update, Some(T::options)),
-                Offer::Same => pair(T::repair, Some(T::open_hex)),
+                Offer::Same => pair(T::open_hex, Some(T::repair)),
                 Offer::Newer => pair(T::open_hex, Some(T::older_anyway)),
             },
             Screen::Options => pair(T::done, None),
@@ -803,7 +816,7 @@ impl Show {
             Screen::Leave => pair(T::leave_stay, Some(T::leave_go)),
             Screen::Denied | Screen::NoNetwork => pair(T::again, Some(T::close)),
             Screen::NoSpace => pair(T::again, (self.facts.installed.is_none()).then_some(T::space_folder)),
-            Screen::Damaged => pair(T::close, None),
+            Screen::Damaged => pair(T::download_again, Some(T::close)),
             Screen::Failed => pair(T::again, Some(T::show_log)),
             Screen::Finish => pair(T::open_hex, Some(T::close)),
         };
@@ -869,13 +882,13 @@ impl Show {
                 v.push(text(Rect::new(0.0, y + if small { 60.0 } else { 82.0 }, W, 40.0), if small { 20.0 } else { 23.0 }, 400, 0.76, Align::Centre, line));
             }
             _ => {
-                let size = if self.screen == Screen::Ready && self.offer() == Offer::Fresh { 74.0 } else { 54.0 };
-                v.push(text(Rect::new(X - 2.0, 312.0 - size * 1.36, 720.0, size * 1.36), size, 350, 1.0, Align::Left, title));
+                let size = title_size(&title, if self.screen == Screen::Ready && self.offer() == Offer::Fresh { 74.0 } else { 54.0 });
+                v.push(text(Rect::new(X - 2.0, 312.0 - size * 1.36, TITLE_ROOM + 8.0, size * 1.36), size, 350, 1.0, Align::Left, title));
                 let n = line.split('\n').count() as f32;
                 v.push(text(Rect::new(X, 318.0, 660.0, 36.0 * n + 8.0), 24.0, 400, 0.80, Align::Left, line));
             }
         }
-        if self.screen == Screen::Ready && self.offer() != Offer::Newer {
+        if self.screen == Screen::Ready && matches!(self.offer(), Offer::Fresh | Offer::Update) {
             v.push(text(Rect::new(X, self.buttons_y() + 84.0, 700.0, 26.0), 16.0, 400, 0.62, Align::Left, self.t(T::ask_once)));
         }
         if self.screen == Screen::Ready {
@@ -1420,6 +1433,35 @@ mod tests {
         s.key(Key::Accept);
         assert_eq!(s.screen(), Screen::NoSpace);
         assert!(pc.borrow().orders.is_empty());
+    }
+
+    #[test]
+    fn a_hex_that_is_there_is_opened_first() {
+        for (installed, sets_up) in [("0.5.0", false), ("0.6.0", false), ("0.4.9", true)] {
+            let (mut s, pc) = show(Pc { installed: Some(installed.into()), ..Default::default() });
+            let ask = s.t(T::ask_once);
+            assert_eq!(s.page().iter().any(|p| matches!(p, Prim::Text { text, .. } if *text == ask)), sets_up, "{installed}");
+            s.effects();
+            s.key(Key::Accept);
+            let opened = s.effects().contains(&Effect::StartHex);
+            assert_eq!((opened, pc.borrow().orders.len()), (!sets_up, usize::from(sets_up)), "{installed}");
+        }
+        let (mut s, pc) = show(Pc { installed: Some("0.5.0".into()), ..Default::default() });
+        s.invoke(Id::Second);
+        assert_eq!((s.screen(), pc.borrow().orders.len()), (Screen::Working, 1));
+    }
+
+    #[test]
+    fn a_damaged_file_leads_to_a_new_one() {
+        let (mut s, _) = show(Pc::default());
+        s.jump(Screen::Damaged, None);
+        run(&mut s, 0.3);
+        s.effects();
+        s.key(Key::Accept);
+        let e = s.effects();
+        assert!(e.contains(&Effect::Download) && !e.contains(&Effect::Fade), "the window stays: the browser may not have opened");
+        s.invoke(Id::Second);
+        assert!(s.effects().contains(&Effect::Fade));
     }
 
     #[test]

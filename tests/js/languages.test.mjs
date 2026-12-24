@@ -70,7 +70,7 @@ test('every language file is sound', async () => {
   for (const id of tool.IDS) {
     const r = await tool.check(id, src);
     assert.deepEqual(r.faults, [], id);
-    assert.ok(r.count > 2900 && r.missing.length < 260, `${id}: ${r.missing.length} missing; node tools/i18n.mjs ${id}`);
+    assert.ok(r.count > 2900 && r.missing.length < 200, `${id}: ${r.missing.length} missing; node tools/i18n.mjs ${id}`);
   }
 });
 

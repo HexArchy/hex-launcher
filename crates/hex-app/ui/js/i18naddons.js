@@ -2,7 +2,7 @@
 export const ru = {
   'set.cat.addonupd': 'Обновления', 'set.cat.addoncat': 'Каталог', 'set.cat.addonmore': 'Подробности',
   'adu.rowHint': 'Новые версии ваших дополнений', 'adu.has': 'Есть версия {v}', 'adu.nothing': 'Новых версий нет.',
-  'adu.all': 'Обновить всё', 'adu.do': 'Обновить', 'adu.to': 'Обновить до {v}', 'adu.wants': 'Просит новое', 'adu.working': 'Обновляю…',
+  'adu.all': 'Обновить всё', 'adu.do': 'Обновить', 'adu.to': 'Обновить до {v}', 'adu.wants': 'Нужно разрешение', 'adu.working': 'Обновляю…',
   'adu.look': 'Проверить сейчас', 'adu.looking': 'Проверяю…', 'adu.daily': 'Искать раз в день', 'adu.dailyHint': 'Hex спрашивает сайты авторов только о том, есть ли новая версия. О вас не передаётся ничего, а сами обновления ставите вы',
   'adu.none': 'Новых версий нет', 'adu.offline': 'Не удалось узнать о новых версиях: {n}', 'adu.refused': 'Обновление не прошло проверку, Hex его не взял: {n}',
   'adu.fail': 'Не удалось обновить «{n}». Осталась прежняя версия', 'adu.back': '«{n}»: новая версия не запустилась. Вернули {v}, данные на месте', 'adu.allDone': 'Обновлено дополнений: {n}',
@@ -24,7 +24,7 @@ export const ru = {
 export const en = {
   'set.cat.addonupd': 'Updates', 'set.cat.addoncat': 'Catalog', 'set.cat.addonmore': 'Details',
   'adu.rowHint': 'New versions of your add-ons', 'adu.has': 'Version {v} is ready', 'adu.nothing': 'No new versions.',
-  'adu.all': 'Update all', 'adu.do': 'Update', 'adu.to': 'Update to {v}', 'adu.wants': 'Asks for more', 'adu.working': 'Updating…',
+  'adu.all': 'Update all', 'adu.do': 'Update', 'adu.to': 'Update to {v}', 'adu.wants': 'Needs permission', 'adu.working': 'Updating…',
   'adu.look': 'Check now', 'adu.looking': 'Checking…', 'adu.daily': 'Look once a day', 'adu.dailyHint': 'Hex asks the authors\' sites only whether there is a new version. Nothing about you is sent, and you install the updates yourself',
   'adu.none': 'No new versions', 'adu.offline': 'Could not find out about new versions: {n}', 'adu.refused': 'An update did not pass the check and Hex did not take it: {n}',
   'adu.fail': '"{n}" could not be updated. The version before is still there', 'adu.back': '"{n}": the new version did not start. {v} is back, with its data', 'adu.allDone': 'Add-ons updated: {n}',

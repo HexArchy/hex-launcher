@@ -180,7 +180,7 @@ impl Dialogs for MacDialogs {
     fn pick_file(&self, window: &Window, title: &str, _: &str, files: Files) -> Result<Option<PathBuf>> {
         let what = match files {
             Files::Games => Pick::Game,
-            Files::Pictures => Pick::Picture,
+            Files::Pictures | Files::Addons => Pick::File,
         };
         panel(window, title, what)
     }

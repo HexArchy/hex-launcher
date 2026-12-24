@@ -1,7 +1,7 @@
 # Tray, notifications, message boxes. Russian and English are in src/texts.rs; docs/languages.md
 tray_open = Otwórz Hex Launcher
 tray_quit = Zakończ
-note_price = Osiągnięto cenę docelową
+note_price = Cena docelowa osiągnięta
 note_free = Darmowa gra
 note_release = Wyszła gra z listy życzeń
 note_found = Znaleziono nowe gry
@@ -50,6 +50,13 @@ web_kaspersky = 1. Otwórz Kaspersky → Ustawienia → Ustawienia zabezpieczeń
 web_trust = Dodaj plik programu (ścieżka niżej) do zaufanych aplikacji / wykluczeń antywirusa, pozwól mu uruchamiać inne programy, a potem uruchom Hex Launcher ponownie.
 web_windows = Hex Launcher nie mógł otworzyć okna: nie uruchomił się komponent Windows „Microsoft Edge WebView2”.\n\n{why}\n\nCo pomaga:\n1. Uruchom PC ponownie (WebView2 często jest właśnie w trakcie aktualizacji).\n2. Zainstaluj ponownie WebView2 Runtime ze strony Microsoft (przycisk „Tak”).\n3. Nie uruchamiaj Hex Launcher jako administrator.\n4. Jeśli masz antywirusa, zezwól na msedgewebview2.exe.\n\nDziennik: {log}\n\nOtworzyć stronę WebView2 w witrynie Microsoft?
 web_blocked = Uruchamianie Microsoft Edge WebView2 jest zablokowane w rejestrze Windows (robią to programy „optymalizujące”):\n\n{list}\n\nPrzez to Hex Launcher nie może otworzyć okna.\n\nUsunąć blokadę? Windows poprosi o zgodę administratora. Usunięte zostaną tylko te wpisy „Debugger”; Edge i WebView2 znów będą mogły się uruchamiać.
+web_lost_title = Interfejs Hex Launcher ciągle się zatrzymuje
+web_lost = To się zdarzyło kilka razy z rzędu. Zwykle pomaga ponowne uruchomienie. Jeśli nie, zapisz zgłoszenie i wyślij je nam: nie ma w nim nazw, gier ani kluczy.
+web_busy_title = Trzeba ponownie uruchomić Hex Launcher
+web_busy = Interfejs się zatrzymał. Trwa gra lub pobieranie. Gra zostanie otwarta, ale jej czas może się już nie liczyć, a pobieranie zostanie przerwane.
+web_restart = Uruchom Hex ponownie
+web_report = Zapisz zgłoszenie
+web_later = Później
 wv_download = Pobieranie WebView2 z serwera Microsoft
 wv_install = Instalowanie WebView2 od Microsoft
 wv_connect = Łączenie z serwerem Microsoft…

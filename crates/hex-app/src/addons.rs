@@ -137,6 +137,20 @@ pub async fn addons_install(app: tauri::AppHandle, path: String, older: bool, ot
     tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().addons.install_path(&p, Yes { older, other_author })).await.map_err(to_str)?
 }
 
+/// The user chooses an add-on file, or a folder for `addons_add_exe_root`. `own`: a controller was used last, so Hex shows its own list.
+/// `None`: cancelled.
+#[tauri::command]
+pub async fn addons_pick(app: tauri::AppHandle, folder: bool, title: String, filter: String, own: bool) -> Result<Option<String>, String> {
+    use crate::dialogs::{pick_file, pick_folder, pick_with_pad};
+    use hex_platform::desk::Files;
+    let picked = tauri::async_runtime::spawn_blocking(move || match (own, folder) {
+        (true, _) => pick_with_pad(&app, &title, (!folder).then_some(Files::Addons)),
+        (false, true) => pick_folder(&app, &title),
+        (false, false) => pick_file(&app, &title, &filter, Files::Addons),
+    });
+    Ok(picked.await.map_err(to_str)?.map(|p| p.to_string_lossy().into_owned()))
+}
+
 #[tauri::command]
 pub fn addons_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.addons.remove(&id)

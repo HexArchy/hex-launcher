@@ -47,8 +47,8 @@ test('the ring waits for the first row and then stays on it', async () => {
   shop.end();
   const own = open(true, () => about('words'), { game_sessions: () => played, get_game_news: () => news });
   await sleep(1200);
-  assert.deepEqual(own.trace, ['', 'sess'], 'the news came above it, later');
-  own.det.command('up');
+  assert.deepEqual(own.trace, ['', 'sess'], 'the news came later');
+  own.det.command('down');
   assert.equal(own.ring(), 'news');
   own.end();
 });

@@ -251,6 +251,7 @@ export const api = {
   familyChildNew: (name) => call('family_child_new', { name }),
   // rules: { games, minutes, until, freeMinutes, freeUntil (null: as on other days, 0: no limit), freeDays (bit 0 is Monday) }
   familyChildSet: (profile, rules) => call('family_child_set', { profile, rules }),
+  familyWeek: (profile) => call('family_week', { profile, tzOffsetMin: -new Date().getTimezoneOffset() }),
   familyChildEnd: (profile) => call('family_child_end', { profile }),
   // { board, steps, ages: { id: { age, by } or null (no rating); not there: not known yet } }; fetch: Steam is asked about the first id
   familyAges: (ids, lang, fetch) => call('family_ages', { ids, lang, fetch }),
@@ -369,6 +370,7 @@ export const api = {
   mediaReveal: (path) => call('media_reveal', { path }),
   mediaCopy: (path) => call('media_copy', { path }),
   mediaPoster: (path, jpeg) => call('media_poster', { path, jpeg }),
+  mediaSetWallpaper: (path) => call('media_set_wallpaper', { path }),   // the path of its copy, for the setting
   mediaSetBackdrop: (id, path) => call('media_set_backdrop', { id, path }),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }),
   steamAccounts: (light) => call('steam_accounts', { light: !!light }),   // light: without `avatar` and `games`
@@ -450,6 +452,7 @@ export const api = {
   // addons (docs/addons.md)
   addonsList: () => call('addons_list'),
   addonsInstall: (path, older, otherAuthor) => call('addons_install', { path, older: !!older, otherAuthor: !!otherAuthor }),
+  addonsPick: (folder, title, filter, own) => call('addons_pick', { folder, title, filter, own: !!own }),
   addonsRemove: (id) => call('addons_remove', { id }),
   addonsSetEnabled: (id, enabled) => call('addons_set_enabled', { id, enabled }),
   addonsSetPermission: (id, perm, on) => call('addons_set_permission', { id, perm, on }),

@@ -34,7 +34,7 @@ async function rowsOf(page) {
 const ELSEWHERE = {
   system: /^(about|sandbox)$/,
   stores: /^nav-store-/, 'store-steam': /^(show|friends|open|get-.*|acc-.*|add-.*)$/, profiles: /./, backups: /^(b-.*|again|none|note)$/, net: /^note$/,
-  addons: /^(ad-.*|bad-.*|int-.*|upd|cat|install|steamentry|dev|none)$/,
+  addons: /^(ad-.*|bad-.*|upd|cat|install|steamentry|dev|none)$/,
 };
 
 test('every row of a page is known to the search, under the same name, and nothing else is', async () => {

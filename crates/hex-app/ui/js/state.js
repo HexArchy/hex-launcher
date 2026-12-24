@@ -369,14 +369,14 @@ export function recentlyPlayed(n = 8) {
 
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
 export const filtersActive = (f = state.libFilter) => !!f.smart || Object.keys(rulesOf(f)).length > 0;
-export const NO_FILTER = () => ({ genre: null, goodFor: null, system: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null });
+export const NO_FILTER = () => ({ genre: null, goodFor: null, system: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, installed: null, smart: null });
 /** The library list depends on genres or hours, which load after the games. */
 export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsData((smartById(f.smart) || {}).rules);
 
 /** Library list for the current segment / launcher / filters / sort. */
 export function libraryGames(f = state.libFilter, launcher = state.launcher) {
   const { segment, sort } = state;
-  const own = matcher(rulesOf(f), ruleCtx());
+  const own = matcher(rulesOf(segment === 'installed' ? { ...f, installed: null } : f), ruleCtx());   // "not installed" stays set for the other tabs
   const saved = f.smart ? matcher((smartById(f.smart) || {}).rules, ruleCtx()) : null;
   return state.games
     .filter((g) => {
