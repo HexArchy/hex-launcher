@@ -88,3 +88,23 @@ test('screen and sound: what is worth turning on stands in its own row', async (
   assert.equal(screen.text('hdr', '.st-d'), t('gs.hdrHint'));
   assert.deepEqual(screen.lines(), [t('gs.about')]);
 });
+
+test('launch arguments are cleared where they are typed', async () => {
+  const { isAskOpen } = await import(ui + 'js/parts/ask.js');
+  await manage.open(steam.id, 300);
+  manage.row('opts').click();
+  const type = async (text) => {
+    manage.row('args').click();
+    await wait(20);
+    const field = app.querySelector('input');
+    field.value = text;
+    app.querySelector('.ask-ok').click();
+    await wait(300);
+    assert.equal(isAskOpen(), false);
+  };
+  await type('-windowed');
+  assert.equal(manage.text('args', '.st-v'), '-windowed');
+  assert.equal(manage.row('reset'), undefined);
+  await type('');
+  assert.equal(manage.text('args', '.st-v'), t('lo.none'));
+});

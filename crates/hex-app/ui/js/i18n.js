@@ -358,7 +358,7 @@ const ru = {
   'dsk.short': 'Мало места: на {d} свободно {f}, нужно около {n}.', 'dsk.fits': 'Поместится на диск {d}', 'dsk.makeRoom': 'Освободить место', 'dsk.installAnyway': 'Всё равно установить',
   // launch options, verify files, uninstall
   'menu.verify': 'Проверить файлы', 'menu.uninstall': 'Удалить игру',
-  'lo.none': 'Нет', 'lo.auto': 'Не менять', 'lo.reset': 'Сбросить параметры',
+  'lo.none': 'Нет', 'lo.auto': 'Не менять',
   'lo.argsTitle': 'Аргументы запуска', 'lo.argsHint': 'Через пробел, например: -windowed -novid', 'lo.save': 'Сохранить',
   'lo.argsHintUri': 'Этот лаунчер запускает игру по ссылке, поэтому аргументы сработают только вместе с выбранным файлом запуска.',
   'lo.exeTitle': 'Файл запуска', 'lo.noExes': 'В папке игры нет подходящих файлов', 'lo.saved': 'Параметры запуска сохранены', 'lo.fail': 'Не удалось сохранить параметры запуска',
@@ -939,7 +939,7 @@ const en = {
   'dsk.short': 'Low on space: {d} has {f} free, about {n} is needed.', 'dsk.fits': 'It fits on {d}', 'dsk.makeRoom': 'Free up space', 'dsk.installAnyway': 'Install anyway',
   // launch options, verify files, uninstall
   'menu.verify': 'Verify files', 'menu.uninstall': 'Uninstall',
-  'lo.none': 'None', 'lo.auto': 'Leave as is', 'lo.reset': 'Reset options',
+  'lo.none': 'None', 'lo.auto': 'Leave as is',
   'lo.argsTitle': 'Launch arguments', 'lo.argsHint': 'Separated by spaces, for example: -windowed -novid', 'lo.save': 'Save',
   'lo.argsHintUri': 'This launcher starts the game through a link, so arguments only work together with a chosen executable.',
   'lo.exeTitle': 'Executable', 'lo.noExes': 'No suitable files in the game folder', 'lo.saved': 'Launch options saved', 'lo.fail': 'Could not save the launch options',

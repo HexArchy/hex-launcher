@@ -98,11 +98,11 @@ export function mountManage(root) {
   }
   async function editArgs(g) {
     const hint = t('lo.argsHint') + (info.exe || info.argsDirect ? '' : '  ' + t('lo.argsHintUri'));
-    const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args });
-    if (v != null) saveLaunch(g, { ...info, args: v });
+    const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args, empty: true });   // emptied: no arguments
+    if (v != null && v !== info.args) saveLaunch(g, { ...info, args: v });
   }
   function pickExe(g) {
-    if (!info.exes.length) { toast(t('lo.noExes')); return; }
+    if (!info.exes.length && !info.exe) { toast(t('lo.noExes')); return; }
     const items = [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
       ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))];
     openMenu(rl.el('exe'), items, { title: t('lo.exeTitle'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
@@ -140,7 +140,7 @@ export function mountManage(root) {
     const rows = [];
     if (info) {
       rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
-      if (!own(g) && (feature('windowsGames') || info.exes.length)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+      if (!own(g) && (feature('windowsGames') || info.exes.length || info.exe)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
       // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
       if (info.skipArg && !info.exe) {
         rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
@@ -150,7 +150,6 @@ export function mountManage(root) {
         run: async () => { await patchSettings({ gogGalaxy: !state.settings.gogGalaxy }); render(); } });
       rows.push(...proton.rows());
       if (/^steam:\d+$/.test(g.id)) rows.push({ key: 'sprops', kind: 'action', mark: 'steam', label: t('mg.steamProps'), desc: t('mg.steamPropsHint'), run: () => steamProps(g) });
-      if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
     } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
     else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
     return rows;
