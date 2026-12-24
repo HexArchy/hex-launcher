@@ -7,7 +7,7 @@ globalThis.document ||= { documentElement: {} };
 const i18n = await import(new URL('i18n.js', UI)), { LANGS, langOfTag } = await import(new URL('langs.js', UI)), tool = await import(new URL('tools/i18n.mjs', ROOT));
 
 test('the system language, also a neighbour of one Hex speaks', () => {
-  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'ja', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'ru', 'en', null, null, null]);
+  assert.deepEqual(['de-AT', 'pt-PT', 'fr', 'es-MX', 'uk-UA', 'en-GB', 'zh-TW', 'ja', '', undefined].map(langOfTag), ['de', 'pt-BR', 'fr', 'es', 'ru', 'en', 'zh-CN', null, null, null]);
   i18n.setSystemLang('ja');
   assert.ok(LANGS.some((l) => l.id === i18n.resolveLang('auto')));
   i18n.setSystemLang('fr');
@@ -22,6 +22,7 @@ test('plural forms follow the language', async () => {
   assert.equal(await words('de'), 'Spiele Spiel Spiele Spiele Spiele Spiele');
   assert.equal(await words('fr'), 'jeu jeu jeux jeux jeux jeux', 'nought is singular in French');
   assert.equal(await words('pt-BR'), 'jogo jogo jogos jogos jogos jogos');
+  assert.equal(await words('zh-CN'), Array(6).fill('款游戏').join(' '), 'one form for every number');
 });
 
 test('a text a language lacks is English, with English plural rules; a missing key shows itself', async () => {
@@ -45,7 +46,8 @@ test('every language file is sound', async () => {
 
 test('on a Mac no text says "this PC"', async () => {
   const mac = await import(new URL('i18nmac.js', UI)), src = await tool.originals();
-  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i]]) {
+  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i],
+    ['zh-CN', /这台(电脑|PC)/]]) {
     const own = await tool.language(id), dict = { ...own.ui, ...own.mac };
     mac.fixKeys(dict, own.macFix);
     for (const [k, v] of Object.entries(dict)) assert.ok(!wrong.test(v), `${id} ${k}: ${v}`);

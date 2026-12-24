@@ -8,6 +8,7 @@ export const LANGS = [   // each by its own name, in the order of the list in Se
   { id: 'fr', name: 'Français', locale: 'fr-FR', steam: 'french', quotes: ['«\u00a0', '\u00a0»'] },
   { id: 'pt-BR', name: 'Português (Brasil)', locale: 'pt-BR', steam: 'brazilian', quotes: '“”' },
   { id: 'ru', name: 'Русский', locale: 'ru-RU', steam: 'russian', quotes: '«»' },
+  { id: 'zh-CN', name: '简体中文', locale: 'zh-CN', steam: 'schinese', quotes: '“”' },
 ];
 export const langInfo = (id) => LANGS.find((l) => l.id === id);
 

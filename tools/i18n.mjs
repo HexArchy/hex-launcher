@@ -18,6 +18,7 @@ const read = (f) => fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n');
 const load = (f) => import(pathToFileURL(f).href);
 const SEEN = path.join(ROOT, 'tools', 'i18n-seen.txt');
 const NSIS = { de: ['German', 'GERMAN'], fr: ['French', 'FRENCH'], es: ['Spanish', 'SPANISH'], 'pt-BR': ['PortugueseBR', 'PORTUGUESEBR'],
+  'zh-CN': ['SimpChinese', 'SIMPCHINESE'],
 };
 
 const { LANGS } = await load(at('hex-app/ui/js/langs.js'));

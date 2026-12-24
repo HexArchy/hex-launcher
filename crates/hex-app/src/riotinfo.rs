@@ -174,6 +174,7 @@ pub(crate) fn details(dir: &Path, id: &str, lang: &str) -> Result<GameDetails, S
         Lang::Fr => "fr-fr",
         Lang::Es => "es-es",
         Lang::PtBr => "pt-br",
+        Lang::ZhCn => "zh-tw", // Riot has no page in simplified Chinese
     };
     let path = dir.join(format!("riot-{}-{loc}.json", p.id));
     if let Some(v) = read_cache(&path, TTL, false) {

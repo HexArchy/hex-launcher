@@ -1,6 +1,6 @@
 # Languages
 
-Hex speaks English, Russian, German, French, Spanish and Brazilian Portuguese. Settings, Language: "same as the system" first, then every
+Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese and simplified Chinese. Settings, Language: "same as the system" first, then every
 language by its own name. The first start takes the language of the system; a system language Hex does not speak gives English.
 
 ## Where the texts are
@@ -55,6 +55,7 @@ which English a text was made, so a later change of the English shows up as open
 | French | vous | bibliothèque, boutique, liste de souhaits, trophées, manette, extension, sauvegardes |
 | Spanish | tú | biblioteca, tienda, deseados, trofeos, mando, complemento, partidas guardadas |
 | Portuguese (Brazil) | você | biblioteca, loja, lista de desejos, troféus, controle, complemento, saves |
+| Chinese (simplified) | 你, never 您 | 游戏库, 商店, 愿望单, 奖杯, 手柄, 插件, 存档 |
 
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
 `node tools/legible.mjs --fit --langs=de --text=largest`. `--fit` compares every screen with the English one and names only what is new: cut texts,
@@ -77,9 +78,18 @@ What the next ones need beyond that:
   the letters. A Ukrainian or Belarusian system gets Russian today (`langOfTag`); that line goes when Ukrainian comes.
 * **Turkish**: `toUpperCase()` makes I from i; every place that changes case has to use `toLocaleUpperCase(locale())`, CSS `text-transform` follows
   `<html lang>`. Keyboard with ı ğ ş ç ö ü.
-* **Japanese, Korean, Chinese**: Hex brings no font of its own. Windows has Yu Gothic UI, Malgun Gothic and Microsoft YaHei UI, macOS its own; a Linux without
-  Noto Sans CJK shows boxes, and bringing that font costs about 15 to 20 MB per language and weight range. The font of the system must be named before the
-  Latin one per language, because Chinese and Japanese draw the same character differently (`<html lang>` decides). Lines break between any two characters:
-  `word-break: keep-all` for Korean, `line-break: strict` for Japanese. Letters need more height and no weight under 400. The keyboard is the real work:
-  Korean puts syllables together from 33 letters (a small table), Japanese (kana to kanji) and Chinese (pinyin) need a dictionary, so there the
-  keyboard of the system is the way.
+
+Chinese, Japanese and Korean needed more than texts. What they stand on:
+
+* **Fonts**: Hex brings none for them. `css/cjk.css` names the Latin font first and then the one of the system per `<html lang>`, because Chinese and
+  Japanese draw the same character differently: Microsoft YaHei UI, Yu Gothic UI, Malgun Gothic; PingFang, Hiragino, Apple SD Gothic Neo; Noto Sans
+  CJK. A Linux without Noto Sans CJK shows boxes (the package is named by the distribution, for instance `fonts-noto-cjk`). The setup program picks the
+  Windows font in the same way.
+* **Lines and sizes**: `word-break: keep-all` for Korean, `line-break: strict` for Japanese, more height, no thin weights, and a smallest size in
+  `scale.js`: a character with many strokes is not readable at 11 px.
+* **Writing**: the input method of the system does it. `ime.js` keeps Hex away from the keys while a word is being composed, so Enter takes the word and
+  does not press a button. The on-screen keyboard writes Latin letters only and says so (`osk.ime`, only these three have that line).
+* **Search and sorting**: `searchcjk.js` does not count spaces, reads Latin letters typed with the Korean keyboard on, and knows what players call well-known games.
+* **Counting**: one plural form. The counter word is in the unit (`u.game`: 款游戏, 本のゲーム, 개 게임), so Japanese and Korean write `{n}{w}`
+  without a space. `rd.months` still has its twelve parts.
+* A Korean particle after a `{place}` depends on the last sound of what comes in. Word the text so that none is needed, or write both: 이(가).

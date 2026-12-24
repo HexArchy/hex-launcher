@@ -13,10 +13,11 @@ pub enum Lang {
     Fr,
     Es,
     PtBr,
+    ZhCn,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 6] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr];
+    pub const ALL: [Lang; 7] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr, Lang::ZhCn];
 
     /// The value of `settings.language` and `<html lang>`.
     pub fn code(self) -> &'static str {
@@ -27,6 +28,7 @@ impl Lang {
             Lang::Fr => "fr",
             Lang::Es => "es",
             Lang::PtBr => "pt-BR",
+            Lang::ZhCn => "zh-CN",
         }
     }
 
@@ -44,6 +46,7 @@ impl Lang {
             Lang::Fr => "french",
             Lang::Es => "spanish",
             Lang::PtBr => "brazilian",
+            Lang::ZhCn => "schinese",
         }
     }
 
@@ -72,6 +75,7 @@ impl Lang {
             0x0c => Lang::Fr,
             0x0a => Lang::Es,
             0x16 => Lang::PtBr,
+            0x04 => Lang::ZhCn,
             _ => return None,
         })
     }
@@ -145,12 +149,14 @@ macro_rules! lang_texts {
             static FR: Words = Words::new(include_str!("../lang/fr.txt"));
             static ES: Words = Words::new(include_str!("../lang/es.txt"));
             static PT_BR: Words = Words::new(include_str!("../lang/pt-BR.txt"));
+            static ZH_CN: Words = Words::new(include_str!("../lang/zh-CN.txt"));
             let own = match lang {
                 Lang::Ru | Lang::En => None,
                 Lang::De => DE.get(key.key()),
                 Lang::Fr => FR.get(key.key()),
                 Lang::Es => ES.get(key.key()),
                 Lang::PtBr => PT_BR.get(key.key()),
+                Lang::ZhCn => ZH_CN.get(key.key()),
             };
             own.unwrap_or(match (key, lang == Lang::Ru) { $((T::$name, true) => $ru, (T::$name, false) => $en),* })
         }
@@ -171,12 +177,15 @@ mod tests {
             ("brazilian", Some(Lang::PtBr)),
             ("ES", Some(Lang::Es)),
             ("est", None),
+            ("zh-Hant-TW", Some(Lang::ZhCn)),
+            ("zh_CN.UTF-8", Some(Lang::ZhCn)),
             ("ja-JP", None),
             ("", None),
         ] {
             assert_eq!(Lang::from_tag(tag), want, "{tag}");
         }
         assert_eq!(Lang::from_langid(0x0c07), Some(Lang::De), "German (Austria)");
+        assert_eq!(Lang::from_langid(0x0804), Some(Lang::ZhCn));
         assert_eq!(Lang::from_langid(0x0411), None);
         assert_eq!(Lang::choose("auto", "fr-CA"), Lang::Fr);
         assert_eq!(Lang::choose("ru", "de"), Lang::Ru);
