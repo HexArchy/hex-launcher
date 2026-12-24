@@ -5,7 +5,7 @@ import { state, STATUSES, isChild } from '../state.js';
 import { sourceApp } from '../util.js';
 import { openManage, openGameHelp } from '../open.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, setHidden, openLauncher, install, quitGame, stopWaiting, isStarting, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
+import { toggleFavorite, setHidden, openLauncher, install, quitGame, isQuitting, stopWaiting, isStarting, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
 import { isPinned, togglePin } from '../homeprefs.js';
 import { isNext, addNext, removeNext } from '../playnext.js';
@@ -202,8 +202,8 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
   const starts = isStarting(g.id), running = starts || (state.running[g.id] && state.running[g.id] !== 'closing');
-  // one row for what the game is doing: end it, choose its launcher or install it
-  if (running) { if (starts || !isOutside(g.id)) list.push(starts ? { label: t('launch.stopWaiting'), run: () => stopWaiting(g.id) } : { label: t('play.quit'), run: () => quitGame(g.id) }); }
+  // one row for what the game is doing: give up its start, choose its launcher or install it. The game's own page has the button for the first
+  if (running) { if (starts && !onPage) list.push({ label: t('launch.stopWaiting'), run: () => stopWaiting(g.id) }); }
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   else if (!g.installed && !g.system && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);
@@ -221,6 +221,8 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   const over = onPage && !running ? overlayItem(g.id) : null;
   if (over) list.push(over);
   if (!isChild()) list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
+  // ends the game at once: last and apart, never under a thumb that only opened the menu. The page has a button for it
+  if (running && !starts && !onPage && !isOutside(g.id) && !isQuitting(g.id)) list.push({ label: t('play.quit'), sep: true, run: () => quitGame(g.id) });
   return list;
 }
 
