@@ -163,7 +163,7 @@ export function bindFamily() {
   onBackendEvent('family-answer', answered);
   subscribe((keys) => {
     // hidden games are put away when the library is left
-    if (keys.has('screen') && state.screen === 'home' && !Object.keys(state.running).length && state.family && state.family.hidden && !state.family.hiddenLocked) api.familyHidden(false, null).then((f) => set({ family: f })).catch((e) => console.error(e));
+    if (keys.has('screen') && ['home', 'store'].includes(state.screen) && !Object.keys(state.running).length && state.family && state.family.hidden && !state.family.hiddenLocked) api.familyHidden(false, null).then((f) => set({ family: f })).catch((e) => console.error(e));
     // a parent's page closes with the settings
     if (keys.has('overlay') && !state.overlay && state.family && state.family.parent) { api.familyParentEnd().catch(() => {}); set({ family: { ...state.family, parent: false } }); }
   });
