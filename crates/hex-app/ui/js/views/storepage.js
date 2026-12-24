@@ -28,7 +28,7 @@ export function mountStorePage(root) {
   const title = h('h1', { class: 'sptitle' });
   const desc = h('p', { class: 'spdesc' });
   const wish = h('button', { class: 'spwish more ringable', type: 'button', onclick: () => doWish() });
-  const more = h('button', { class: 'spmore more ringable', type: 'button', 'aria-label': t('play.more'), onclick: () => openPageMenu() }, ico('dots'));
+  const more = h('button', { class: 'spmore more ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => openPageMenu() }, ico('dots'));
   const btns = h('div', { class: 'spbtns' }, wish, more);
   const facts = h('div', { class: 'spfacts' });
   const chips = h('div', { class: 'spchips' });
