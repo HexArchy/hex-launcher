@@ -101,6 +101,20 @@ impl PowerControl for Logind {
         };
         desktop::login_do(verb).map_err(|e| PlatformError::Other(e.to_string()))
     }
+    /// power-profiles-daemon (or tuned, which answers to the same command). It asks no password of the user at the screen.
+    fn plans(&self) -> Vec<PowerPlan> {
+        if which("powerprofilesctl").is_none() {
+            return Vec::new();
+        }
+        let list = run("powerprofilesctl", &["list"]).map(|t| crate::xrandr::parse_profiles(&t)).unwrap_or_default();
+        list.into_iter().map(|(id, current)| PowerPlan { id, name: String::new(), current }).collect()
+    }
+    fn set_plan(&self, id: &str) -> Result<()> {
+        if !self.plans().iter().any(|p| p.id == id) {
+            return Err(PlatformError::NotFound("power profile".into()));
+        }
+        run("powerprofilesctl", &["set", id]).map(drop)
+    }
 }
 
 pub struct SysfsStatus;

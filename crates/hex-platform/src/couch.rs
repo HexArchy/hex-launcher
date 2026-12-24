@@ -28,6 +28,10 @@ pub trait AudioControl: Send + Sync {
     fn support(&self) -> Support;
     /// An error when there is no sound device: the menu then shows no sound rows.
     fn state(&self) -> Result<AudioState>;
+    /// The outputs alone, also when the current one has no volume of its own. Empty where the output cannot be switched.
+    fn outputs(&self) -> Result<Vec<AudioOutput>> {
+        self.state().map(|s| s.outputs)
+    }
     fn set_volume(&self, percent: u8) -> Result<()>;
     fn set_muted(&self, muted: bool) -> Result<()>;
     /// `id` must be one of the ids `state` listed.
@@ -50,12 +54,30 @@ pub struct PowerAbilities {
     pub shutdown: bool,
 }
 
+/// A power plan of Windows, a power profile of Linux.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PowerPlan {
+    pub id: String,
+    /// In the language of the system; empty when only the id is known (`performance`, `balanced`, `power-saver`).
+    pub name: String,
+    pub current: bool,
+}
+
 pub trait PowerControl: Send + Sync {
     fn support(&self) -> Support;
     /// What this machine and this user may do right now.
     fn abilities(&self) -> PowerAbilities;
     /// Never forces programs to close: one with unsaved work can still stop a restart.
     fn run(&self, action: PowerAction) -> Result<()>;
+    /// What this user may choose from without a password. Empty: nothing to choose here.
+    fn plans(&self) -> Vec<PowerPlan> {
+        Vec::new()
+    }
+    /// `id` must be one of `plans`.
+    fn set_plan(&self, _id: &str) -> Result<()> {
+        Err(PlatformError::unsupported(crate::Capability::Power, crate::Reason::NotImplemented))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

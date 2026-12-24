@@ -30,7 +30,7 @@ UI: `ui/js/system.js`, `ui/js/theme.js`, `ui/css/theme.css`, settings pages in `
 - Per profile: library state, collections, wishlist, accounts, settings, notifications, display choices, art. Shared: WebView2 profile, optional components, logs, backups, window position.
 - Known limit: the web sign-in window (WebView2 cookies) is shared by all profiles; stored account credentials are per profile. The profile note says so.
 
-## Display per game (Windows)
-- Menu "Экран на время игры…" on an installed game (only when the PC reports HDR or several desktop modes): HDR on, and / or a desktop mode of the primary display.
-- On `launching` the original state is written to `<base>\display-restore.json` first, then changed; on `stopped` (that game), on quit and at the next start (crash recovery) it is put back. The mode is set with `CDS_FULLSCREEN` (temporary, never stored in the registry).
-- HDR uses the DisplayConfig "advanced colour" calls; on Windows 11 24H2 these report support for wide-colour displays as well.
+## Screen and sound of a game
+- Row "Экран и звук" in "Управление игрой" with one page behind it: display, resolution and refresh rate, HDR, sound output, power plan. Off by default; only what the PC has is shown.
+- Set right before the start command, given back when the game ends; the rules are in ARCHITECTURE.md, "Screen and sound of a game". Main display and mode are set for the moment only (`CDS_FULLSCREEN`, `SetDisplayConfig` without saving), so a restart of the PC undoes them by itself. HDR, sound output and power plan are kept by Windows and undone from `<base>\display-restore.json`.
+- HDR uses the HDR calls of Windows 11 24H2 where they exist (they tell HDR from wide colour), else the older "advanced colour" ones.

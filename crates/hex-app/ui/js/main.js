@@ -40,7 +40,7 @@ import { mountIdle } from './parts/idle.js';
 import { startPreload } from './preload.js';
 import { setUiScale, setTextSize } from './scale.js';
 import { applyTheme } from './theme.js';
-import { loadNotes, bindSystemEvents, loadDisplay } from './system.js';
+import { loadNotes, bindSystemEvents } from './system.js';
 import { bootAddons } from './addons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -116,8 +116,9 @@ async function boot() {
   const kidgames = lazyView('overlay', 'kidgames', () => import('./views/kidgames.js'), 'mountKidGames');
   const folderscan = mountFolderScan($('folderscan'));
   const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
+  const gamescreen = lazyView('overlay', 'gamescreen', () => import('./views/gamescreen.js'), 'mountGameScreen');
   mountIdle();   // before the input: what wakes the interface does nothing else
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, gamehelp, padtest });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, gamescreen, padtest, gamehelp });
   mountHints($('hints'));
   mountQuiet();
 
@@ -175,7 +176,6 @@ async function boot() {
   if (!child) {
     loadComponents();
     loadShopSettings();
-    loadDisplay();
     bootAddons();
     loadStore();   // not awaited: the Store tab fills in later
     bindStream();
