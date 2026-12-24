@@ -35,8 +35,8 @@ export function currentHints() {
   if (isUpdateOpen()) return updateHints();
   if (isOskOpen()) return [];   // the keyboard has its own line
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
-  if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
+  if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isPinOpen()) return pinHints();
   if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
   if (isPromptOpen()) return promptHints();
