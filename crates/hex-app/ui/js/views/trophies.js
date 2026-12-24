@@ -93,7 +93,8 @@ export function mountTrophies(root) {
     } else {
       tools.append(action(t('tro.rescan'), () => load('rescan'), 'tro-refresh'));
       if (data.scanning) tools.append(h('span', { class: 'tro-scan' }, t('tro.scan', { d: data.scanDone, n: data.scanTotal })));
-      if (!data.games.length && !data.scanning) body.append(h('p', { class: 'stt-none big' }, t('tro.none')), h('p', { class: 'stt-none flush' }, t('tro.noneHint')));
+      if (!data.games.length && !data.scanning && state.offline) body.append(h('p', { class: 'stt-none big' }, t('ap.offline')));
+      else if (!data.games.length && !data.scanning) body.append(h('p', { class: 'stt-none big' }, t('tro.none')), h('p', { class: 'stt-none flush' }, t('tro.noneHint')));
       else body.append(...(data.publicGone ? [h('p', { class: 'stt-none tro-gone' }, t('tro.gone'))] : []), content(data));
     }
     fi = Math.max(0, Math.min(fi, items.length - 1));
@@ -123,7 +124,8 @@ export function mountTrophies(root) {
       if (on) requestAnimationFrame(() => root.classList.add('shown'));
       else root.classList.remove('shown');
       prev = state.overlay;
-    } else if (keys.has('trophyVer')) refresh();
+    } else if (keys.has('offline') && state.overlay === 'trophies') { if (!state.offline) load('scan'); }
+    else if (keys.has('trophyVer')) refresh();
   });
 
   return {

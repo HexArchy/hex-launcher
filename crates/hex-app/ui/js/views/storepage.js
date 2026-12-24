@@ -12,6 +12,7 @@ import { releaseWords } from '../parts/release.js';
 import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey } from '../shop.js';
 import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
+import { onNetworkBack } from '../offline.js';
 import { toast } from '../parts/toast.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { withCloud } from '../stream.js';
@@ -393,6 +394,8 @@ export function mountStorePage(root) {
       if (state.screen === 'storepage' && (keys.has('storePageKey') || !page || page.key !== state.storePageKey)) load();
     }
   });
+
+  onNetworkBack(() => { if (state.screen === 'storepage' && loadingFailed) load(); });
 
   const self = {
     open: load,

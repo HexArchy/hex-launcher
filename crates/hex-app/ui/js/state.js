@@ -20,7 +20,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
-    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, idleShots: false, idleFavs: false, noticeOutside: true, notifyUpdates: false,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, fullScreenOn: null, screenEdges: 0, idleShots: false, idleFavs: false, noticeOutside: true, notifyUpdates: false,
     homeRows: [], homePins: [],
   },
   components: {},      // id -> ComponentInfo
@@ -56,7 +56,8 @@ export const state = {
   hours: {},           // game id -> hours for the main story, as far as they are cached
   hltbOn: false,       // the "time to beat" switch is on
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
-  goodFor: {},         // game id -> { pad, sofa, online, lang }, a missing one is unknown; read when a filter needs it (libfilter.js)
+  goodFor: {},         // game id -> { pad, sofa, online, offline, lang }, a missing one is unknown; read when a filter needs it or there is no network (libfilter.js)
+  offline: false,      // no network, and known so (offline.js)
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
   homeRowsReady: false,// a Home row is on and has games: Home can open the list of rows
@@ -64,6 +65,7 @@ export const state = {
   homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
   pageInfo: false,     // the game page opens straight on its second screen (Down on Home); Up from its top goes back where it came from
   running: {},         // id -> launching | running
+  gameWindows: {},     // id -> true: a running game with a window Hex can go back to (gamereturn.js)
   stage: null,         // launch screen (parts/stage.js): null | 'cover' (the game is starting) | 'play' (the game is in front) | 'return' (coming back)
   loading: true,
   refreshing: false,

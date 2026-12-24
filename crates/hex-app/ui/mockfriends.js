@@ -80,6 +80,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     const s = {};
     for (const p of PLATFORMS) if (live(p) && !cfg.off.includes(p)) s[p] = { state: 'ok', note: p === 'epic' ? 'noPresence' : p === 'steam' && viaKey() ? 'key' : null };
     if (flag('ferr')) { if (s.epic) s.epic = { state: 'expired', note: 'noPresence' }; if (s.xbox) s.xbox = { state: 'network', note: null }; }
+    if (/&offline(?=&|$)/.test(location.hash)) for (const p of Object.values(s)) p.state = 'network';
     return s;
   };
 

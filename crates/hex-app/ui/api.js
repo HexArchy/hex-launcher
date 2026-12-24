@@ -119,6 +119,7 @@ export const api = {
   libraryHltb: (warm) => call('library_hltb', { warm: !!warm }),
   libraryGenres: (lang) => call('library_genres', { lang }),
   libraryGoodFor: (lang) => call('library_good_for', { lang }),
+  networkGone: () => call('network_gone'),
   libraryPlatforms: (lang) => call('library_platforms', { lang }),
   warmGenres: (lang) => call('warm_genres', { lang }),
   getSettings: async () => fromBackend(await call('get_settings')),
@@ -127,6 +128,7 @@ export const api = {
   windowToggleMaximize: () => call('window_toggle_maximize'),
   windowClose: () => call('window_close'),
   windowIsMaximized: () => call('window_is_maximized'),
+  fullScreenDisplays: () => call('full_screen_displays'),
   windowSetFullscreen: (fullscreen) => call('window_set_fullscreen', { fullscreen }),
   getComponents: () => call('get_components'),
   installComponent: (id) => call('install_component', { id }),
@@ -154,6 +156,8 @@ export const api = {
   getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
   openExternal: (url) => call('open_external', { url }),
   quitGame: (id, force) => call('quit_game', { id, force: !!force }),
+  gameWindow: (id) => call('game_window', { id }),
+  gameReturn: (id) => call('game_return', { id }),
   gameProcessCount: (id) => call('game_process_count', { id }),
   // store: answers come from the cache, or empty, when the network is down
   shopHome: () => call('shop_home'),
@@ -249,6 +253,7 @@ export const api = {
   couchVolume: ({ volume = null, muted = null }) => call('couch_volume', { volume, muted }),
   couchOutput: (id) => call('couch_output', { id }),
   /** Sleep or shut down when the downloads are done; null forgets it. */
+  couchTimer: (minutes) => call('couch_timer', { minutes }),
   couchLater: (action) => call('couch_later', { action }),
   /** A shortcut to a game on the desktop; answers its name. */
   shortcutMake: (id) => call('shortcut_make', { id }),

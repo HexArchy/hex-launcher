@@ -21,10 +21,10 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 ```
 
 - **Capability traits**: `SecretStore` (named secrets), `Sealer` (whole-blob encryption for `accounts.dat`), `Paths`, `ProcessLauncher`
-  (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl`, `GamepadIo` (find pads, write output reports; the report
+  (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl` (`places`: which name stands where, for Windows and X11; elsewhere Hex shows the displays by number and size), `GamepadIo` (find pads, write output reports; the report
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
   (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `CloudPlay` (`geforcenow.rs`: is NVIDIA's app here, and the user's own shortcuts to games in it), `BluetoothPage` (`bluetooth.rs`: opens the system's page, pairs nothing), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
-  `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients and their installers; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
+  `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients, their installers and, for "Back to game", of a running game; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
   `PadReader` (`padread.rs`: buttons and sticks while another program is in front) and `PointerControl` (`pointer.rs`: pointer, click, wheel, Escape, on-screen keyboard; it sends what it is told, `hex-app/src/padmouse` decides when),
   `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `KeepAwake` (`awake.rs`: no sleep by itself while a hold lives; how long nobody touched the computer), `Shortcuts` (`shortcut.rs`: a file on the desktop that starts one game through Hex), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login, where it looks for versions of Proton).
   The tray is Tauri's own and is reported only as a support level.
@@ -140,6 +140,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | System menu: volume, output | ✓ Core Audio (output switch: the undocumented `IPolicyConfig`) | ✓ `pactl` | ◐ same, untested | ◐ volume `osascript`, output Core Audio (compiled only) |
 | System menu: sleep, restart, shut down | ✓ (Modern Standby PCs: screen off) | ✓ logind, only what needs no password | ◐ same, untested | ◐ `pmset`, System Events (asks for Automation) |
 | System menu: batteries, network | ✓ XInput levels, DualSense / DS4 percent | ✓ `/sys`, `/proc` | ◐ same, untested | ✓ `pmset`, GameController |
+| News that the network went or is back | ✓ `NotifyRouteChange2` | ◐ netlink, compiled only | ◐ same, untested | ◐ `notify(3)`, compiled only |
 | Admin prompt | ✓ UAC (Vibepollo in Program Files, WebView2 IFEO fix) | not needed | — | not needed |
 | WebView runtime repair | ✓ WebView2 ladder | — (WebKitGTK from the distro / AppImage) | — | — (WKWebView is part of macOS) |
 | AI upscaler (Real-ESRGAN, Vulkan) | ✓ | ✓ | ✓ | ✓ (MoltenVK) |

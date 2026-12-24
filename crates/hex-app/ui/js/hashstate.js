@@ -20,6 +20,7 @@ import { openWhatPlay } from './views/whatplay.js';
 import { openArrange } from './views/arrange.js';
 import { openStorage } from './views/storage.js';
 import { openPadTest } from './views/padtest.js';
+import { openEdges } from './views/edges.js';
 
 export function applyHash() {
   const h0 = location.hash;
@@ -86,7 +87,7 @@ export function applyHash() {
     set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index: the library picks the first tile itself
     const lf = { goodFor: flag('lfgood') || null, system: flag('lfp') || null, genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
     if (flag('lfsmart') != null) loadGenres().then(() => { const s = state.smart[+flag('lfsmart') || 0]; if (s) set({ libFilter: { ...state.libFilter, smart: s.id }, libFocusId: null }); });   // &lfsmart=<n>: the n-th smart collection
-    if (lf.goodFor || lf.system || lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null })).then(() => loadGoodFor());   // &lfgood=pad|sofa|online|lang
+    if (lf.goodFor || lf.system || lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null })).then(() => loadGoodFor());   // &lfgood=pad|sofa|online|offline|lang
     if (flag('pick') != null) setTimeout(() => set({ sel: new Set(libraryGames().slice(0, +flag('pick') || 0).map((x) => x.id)) }), 600);   // &pick=3: choosing games, the first three marked
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // &sheet
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage
@@ -97,6 +98,7 @@ export function applyHash() {
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<page>, or add &keys=ArrowDown.Enter
   else if (view === 'arrange') openArrange();   // #arrange (mock flags: pins, colls)
+  else if (view === 'edges') openEdges();   // #edges, &edges=50 anywhere: the largest free border
   else if (view === 'padtest') openPadTest();   // #padtest
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'whatplay') { if (a) import('./ipc.js').then((m) => m.api.suggestGames({ minutes: +a || null, mode: b || 'any' }, 'english')).then(openWhatPlay); else openWhatPlay(); }   // #whatplay[/<minutes>[/continue|new]]

@@ -286,14 +286,15 @@ turned). `wake::rest` (friends, shop) and the pauses of the download service use
 | `saves/travel.rs` | 15 min | 15 min | saves of other PCs in the sync folder; off: returns at once |
 | `family/mod.rs`, child profile only | 10 s | 30 s, 10 s beside a game | the clock of the play time |
 | `phone.rs`, phone feature on only | 5 s | 30 s, 5 s with a phone at hand | whether the PC is still in the same home network |
+| `online.rs` | – | – | asleep until the system says that a route came or went, then one look after 2 s of quiet (10 s at most). No timer: while there is no network, or on a system that does not tell, the supervisor above asks for a look every 30 s, only while Hex is seen |
 | `phone/server.rs`, phone feature on only | 5 s | 5 s | sleeps in the system until a phone calls (`platform/lan.rs`); 5 s is the longest wait for the end of a lost address |
 
 Hidden with the settings of a fresh install, counted in the code (not measured): 137 wake-ups a minute before (writer 60, new pad 40, supervisor 30, sign-ins 4, sync 2, downloads 1), now
 2 moments a minute in which everything happens. The phone feature took another 212 (12 for the network, 200 for the port) and takes 14 now.
 
 Rust, only while something is going on, and over with it: `accounts.rs`, `accounts/accounts.rs`, `accounts/friends.rs`, `accounts/steam.rs`, `addons/host.rs`, `awake.rs` (downloads or a
-stream keep the PC awake; parked else), `backup.rs`, `commands.rs`, `details.rs`, `diag.rs` (the first two minutes), `display.rs`, `dldone.rs`, `family/ages.rs` (while a parent has the games of a child open), `downloads/butler/licence.rs`,
-`downloads/butler/mod.rs`, `downloads/butler/rpc.rs`, `downloads/butler/signin.rs`, `downloads/butler/tool.rs`, `downloads/safe.rs`, `extras.rs`, `folderscan.rs` (once, 45 s after the start),
+stream keep the PC awake; a sleep timer that is set looks every 30 s; parked else), `backup.rs`, `commands.rs`, `details.rs`, `diag.rs` (the first two minutes), `display.rs`, `dldone.rs`, `family/ages.rs` (while a parent has the games of a child open), `downloads/butler/licence.rs`,
+`downloads/butler/mod.rs`, `downloads/butler/rpc.rs`, `downloads/butler/signin.rs`, `downloads/butler/tool.rs`, `downloads/safe.rs`, `extras.rs`, `folderscan.rs` (once, 45 s after the start), `gamereturn.rs` (1.5 s at most after "Back to game"),
 `hardware.rs`, `haptics/mod.rs` (parked without a rumble), `macpads.rs`, `main.rs`, `mcp.rs`, `mcp/pipe.rs`, `media/mod.rs` (a walk that waits for the window looks once a minute),
 `padmouse/mod.rs`, `phoneask.rs`, `platform/clientwin_linux.rs`, `platform/clientwin_macos.rs`, `platform/display_linux.rs`, `platform/drives.rs`, `platform/unix.rs`,
 `platform/windows/desk.rs`, `platform/windows/pointer.rs`, `platform/windows/toast.rs`, `prompts/mod.rs`, `saves.rs`, `selfshot.rs`, `shop/net.rs`, `shop/titleart.rs`, `shop/wishlist.rs`,
@@ -302,7 +303,8 @@ stream keep the PC awake; parked else), `backup.rs`, `commands.rs`, `details.rs`
 `webview_rt.rs`, `winstate.rs`.
 
 The page has no repeating timer while the window is hidden and nothing is going on. `everySeen()` of `parts/quiet.js` stops with the window and runs once when it is back: `parts/topbar.js` (clock
-15 s), `parts/hints.js` (2 s), `addons.js` (watchdog and tasks of add-ons, 60 s, only with such an add-on), `parts/couch.js` (system menu open). Others live only as long as what they
+15 s), `parts/hints.js` (2 s), `addons.js` (watchdog and tasks of add-ons, 60 s, only with such an add-on), `parts/couch.js` (system menu open), `parts/timeleft.js` (a child's profile only: the time
+left, 60 s). Others live only as long as what they
 belong to: `input.js` (a pad is there and the window is seen), `parts/goodnight.js` (the countdown), `parts/idle.js` (ambient picture on battery), `parts/opening.js`, `parts/phonerows.js`,
 `parts/pinpad.js`, `parts/streamplay.js`, `phone.js` (a phone is in use), `views/friends.js`, `views/padtest.js` (their screen is open).
 

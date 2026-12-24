@@ -27,6 +27,13 @@
 .cm-row.on .cm-fill { background: #000; }
 .cm-v { flex: none; min-width: calc(150 * var(--ut)); text-align: right; font-variant-numeric: tabular-nums; }
 .cm-row[data-key=later] .cm-l { white-space: normal; line-height: 1.2; }
+.cm-pick { flex: none; display: flex; align-items: center; gap: calc(12 * var(--u)); }
+.cm-pick .cm-v { min-width: calc(120 * var(--ut)); text-align: center; }
+.cm-step { display: grid; place-items: center; width: calc(56 * var(--u)); height: calc(72 * var(--u)); opacity: 0; }
+.cm-step .ico { width: calc(32 * var(--u)); height: calc(32 * var(--u)); transform: rotate(90deg); }
+.cm-step[data-d="1"] .ico { transform: rotate(-90deg); }
+.cm-row.on .cm-step { opacity: .8; }
+.cm-row.on .cm-step.end { opacity: .25; }
 .cm-when { flex: none; font-size: calc(30 * var(--ut)); font-weight: 400; opacity: max(.72, var(--dim)); }
 /* the minute before a planned sleep (js/parts/goodnight.js) */
 .goodnight { position: absolute; inset: 0; z-index: 89; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(28 * var(--u)); text-align: center; padding: calc(80 * var(--u)); background: #0b0c10; opacity: 0; transition: opacity var(--dur-sheet) ease; }

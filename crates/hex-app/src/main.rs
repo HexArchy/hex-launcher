@@ -26,8 +26,10 @@ mod extras;
 mod family;
 mod folderscan;
 mod friends;
+mod fullscreen;
 mod gamehelp;
 mod gamelookup;
+mod gamereturn;
 mod goodfor;
 mod haptics;
 mod hardware;
@@ -40,6 +42,7 @@ mod media;
 mod mods;
 mod news;
 mod notify;
+mod online;
 mod outside;
 mod padmouse;
 mod phone;
@@ -433,13 +436,14 @@ fn main() {
             } else {
                 winstate::restore_and_track(&win);
                 if boot_settings.start_fullscreen || boot_settings.big_screen || vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) {
-                    let _ = win.set_fullscreen(true);
+                    let _ = fullscreen::enter(&win, boot_settings.full_screen_on.as_ref());
                 }
             }
             // a screen or sound change left behind by a crash is given back before anything else
             sysmod::recover_display(app.handle());
             app.state::<AppState>().shop.set_ui_lang(texts::lang(app.handle()));
             background::start(app.handle());
+            online::start(app.handle());
             let mut start_hidden = false;
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
@@ -596,6 +600,7 @@ fn main() {
             copies::join_games,
             details::library_genres,
             goodfor::library_good_for,
+            online::network_gone,
             details::library_platforms,
             macpads::mac_pads,
             details::warm_genres,
@@ -606,6 +611,7 @@ fn main() {
             commands::window_close,
             commands::window_is_maximized,
             commands::window_set_fullscreen,
+            fullscreen::full_screen_displays,
             commands::get_components,
             commands::install_component,
             commands::remove_component,
@@ -708,11 +714,14 @@ fn main() {
             couch::couch_output,
             couch::couch_power,
             awake::couch_later,
+            awake::couch_timer,
             shortcut::shortcut_make,
             hardware::shop_hardware,
             hardware::shop_wont_run,
             commands::get_data_notices,
             commands::quit_game,
+            gamereturn::game_window,
+            gamereturn::game_return,
             commands::game_process_count,
             details::get_game_details,
             details::get_game_reviews,

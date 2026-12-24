@@ -10,6 +10,7 @@ import { openDownloads, topDownloads } from '../downloads.js';
 import { openCouch } from './couch.js';
 import { offerDot } from './places.js';
 import { everySeen } from './quiet.js';
+import { leftSign } from './timeleft.js';
 
 export function toggleFullscreen(force) {
   const f = typeof force === 'boolean' ? force : !state.fullscreen;
@@ -29,13 +30,16 @@ export function mountTopbar(root) {
   const dlLine = h('span', { class: 'dl-line', 'aria-hidden': 'true' }, dlBar);
   const dl = h('button', { class: 'round-btn dl-btn', type: 'button', hidden: true, onclick: () => openDownloads() }, ico('download'), dlLine, h('span', { class: 'dot', hidden: true }));
   const gear = h('button', { class: 'round-btn bell', type: 'button', 'aria-label': t('top.menu'), title: t('top.menu'), onclick: () => set({ overlay: 'settings' }) }, ico('settings'), h('i', { class: 'dot', hidden: true, 'aria-hidden': 'true' }));
+  const offSign = h('span', { class: 'net-off', role: 'img', 'aria-label': t('couch.net.offline'), title: t('couch.net.offline'), hidden: true }, ico('netoff'));
   const right = h('div', { class: 'top-right' },
+    leftSign(),
     dl,
     fr,
     bell,
     h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
     feature('windowed') ? fsBtn : null,
     gear,
+    offSign,
     clock);
   root.append(tabs, heading, right);
 
@@ -72,6 +76,7 @@ export function mountTopbar(root) {
     dlLine.hidden = d.part == null;
     if (d.part != null) dlBar.style.transform = `scaleX(${d.part})`;
     gear.querySelector('.dot').hidden = !offerDot();
+    offSign.hidden = !state.offline;
     bell.hidden = !state.notes.unread;
     bell.setAttribute('aria-label', t('top.notes', { n: state.notes.unread }));
     fsBtn.setAttribute('aria-label', state.fullscreen ? t('top.window') : t('top.fullscreen'));

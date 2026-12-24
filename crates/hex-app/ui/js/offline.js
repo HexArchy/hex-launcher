@@ -1,0 +1,12 @@
+// No network (src/online.rs watches it): `state.offline`, and what is to be done once when it is back. Unknown counts as "there is one".
+import { api, onBackendEvent } from './ipc.js';
+import { state, set, subscribe } from './state.js';
+
+/** `fn` runs each time the network comes back. Screens fill in what they are missing and leave the focus where it is. */
+export const onNetworkBack = (fn) => subscribe((keys) => { if (keys.has('offline') && !state.offline) fn(); });
+
+export function bindOffline() {
+  const say = (gone) => { if (!!gone !== state.offline) set({ offline: !!gone }); };
+  onBackendEvent('network-gone', say);
+  api.networkGone().then(say).catch((e) => console.error(e));
+}

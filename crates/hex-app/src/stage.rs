@@ -590,7 +590,7 @@ fn emit(app: &AppHandle, id: &str, phase: &'static str, reason: &'static str) {
 }
 
 /// The window is off screen (selftest, e2e): the stage runs its logic but never moves the window.
-fn window_ops_allowed() -> bool {
+pub(crate) fn window_ops_allowed() -> bool {
     !crate::devenv::is_set("HEX_OFFSCREEN")
 }
 
@@ -1168,9 +1168,9 @@ mod win {
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
-        IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOOWNERZORDER, SWP_NOSIZE, SW_RESTORE, WINDOWPLACEMENT, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_THICKFRAME,
+        BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsHungAppWindow,
+        IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SW_RESTORE, WINDOWPLACEMENT, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_THICKFRAME,
     };
 
     pub fn hwnd(w: &tauri::WebviewWindow) -> isize {
@@ -1378,6 +1378,10 @@ mod win {
         // SAFETY: thread and window queries plus the activation of a window the enumeration identified as the game's; the
         // input attachment is undone right away.
         unsafe {
+            // shared input and the change of order both wait for the other program, and this is the UI thread
+            if IsHungAppWindow(w as HWND) != 0 || IsHungAppWindow(GetForegroundWindow()) != 0 {
+                return;
+            }
             let fg = GetForegroundWindow();
             let fg_thread = GetWindowThreadProcessId(fg, std::ptr::null_mut());
             let me = GetCurrentThreadId();

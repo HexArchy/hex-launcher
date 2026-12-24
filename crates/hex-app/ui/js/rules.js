@@ -15,7 +15,7 @@ const STATUS = {
 const never = (g) => !g.lastPlayed && (g.playtimeSecs || 0) < 60;
 
 /** What `goodFor` may ask for (src/goodfor.rs). */
-export const GOOD_FOR = ['pad', 'sofa', 'online', 'lang'];
+export const GOOD_FOR = ['pad', 'sofa', 'online', 'offline', 'lang'];
 
 // rule -> [value is readable, (value, ctx) -> (game) -> bool]
 const RULES = {
@@ -43,7 +43,7 @@ const RULES = {
 
 export const knows = (k, v) => Object.hasOwn(RULES, k) && RULES[k][0](v);
 
-/** One predicate for a rule set. `ctx`: { genres: id -> [{id}], goodFor: id -> { pad, sofa, online, lang }, hours: id -> n, now: unix seconds }. */
+/** One predicate for a rule set. `ctx`: { genres: id -> [{id}], goodFor: id -> { pad, sofa, online, offline, lang }, hours: id -> n, now: unix seconds }. */
 export function matcher(rules, ctx) {
   const tests = Object.entries(rules || {}).filter(([k, v]) => knows(k, v)).map(([k, v]) => RULES[k][1](v, ctx));
   return (g) => tests.every((f) => f(g));

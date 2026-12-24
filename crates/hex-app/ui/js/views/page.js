@@ -10,7 +10,7 @@ import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
-import { askFit } from '../downloads.js';
+import { askFit, updateFact } from '../downloads.js';
 import { dateText } from '../parts/priceline.js';
 import { trophiesOf, pinsOf, pinnedOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
@@ -19,6 +19,7 @@ import { createNoteLine } from '../parts/noteline.js';
 import { checkRoom, shortageText } from '../room.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts, canSwitchSteam } from '../steam.js';
 import { isOutside } from '../copies.js';
+import { onNetworkBack } from '../offline.js';
 
 export function mountPage(root) {
   const app = document.getElementById('app');
@@ -54,7 +55,10 @@ export function mountPage(root) {
   // too little room for the install: says so before the button is pressed
   const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => openStorage() });
   const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start) + ', ' + fmtDur(s.secs); }), nline = note.el;
-  sec.append(nline, tline, fline, rline);
+  // only while there is no network, and only when the game is known to be played over the internet alone
+  const oline = h('p', { class: 'ptro poff', hidden: true }, t('off.needs'));
+  const fillOffline = (g) => { oline.hidden = !state.offline || (state.goodFor[g.id] || {}).offline !== false; };
+  sec.append(oline, nline, tline, fline, rline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
@@ -113,7 +117,9 @@ export function mountPage(root) {
   }
   function fillSize(g) {
     fillRoom(g);
-    v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
+    const upd = updateFact(g);
+    colSize.firstChild.textContent = upd ? upd.label : t('info.size');
+    v.size.textContent = upd ? upd.value : fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
     if (g.installed || g.system || isChild()) return;
     if (g.sizeBytes != null) askFit(g.id).catch(() => {});
     if (g.sizeBytes != null || storeSize.has(g.id)) return;
@@ -248,14 +254,16 @@ export function mountPage(root) {
     fillOwner(g);
     fillHltb(g);
     fillFriends(g);
+    fillOffline(g);
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
-    if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) block.update(cg); }
+    if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); if (cg.installed) fillSize(cg); } }
     if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { note.fill(cg); fillUpdated(cg); } }   // back from "Manage game", where the note can change, or from its pictures
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
+    if (keys.has('offline') || keys.has('goodFor')) { const cg = gameById(state.pageId); if (cg) fillOffline(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
     if (keys.has('screen')) {
@@ -268,6 +276,7 @@ export function mountPage(root) {
       if (state.pageInfo) set({ pageInfo: false });
     }
   });
+  onNetworkBack(() => { storeSize.forEach((b, id) => { if (!b) storeSize.delete(id); }); const cg = state.screen === 'page' && gameById(state.pageId); if (cg) { fillSize(cg); fillHltb(cg); } });
   onMediaChanged(() => { const cg = state.screen === 'page' && gameById(state.pageId); if (cg) fillUpdated(cg); });
   fill();
   setFocus(0);

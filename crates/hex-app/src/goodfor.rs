@@ -1,11 +1,11 @@
-//! "Good for" in the library filter: controller, several people at one screen, playing together online, the player's language. Read from
+//! "Good for" in the library filter: controller, several people at one screen, playing together online, without a network, the player's language. Read from
 //! the same cached `appdetails` answers as the genres ([`crate::details`]), never from the network. What an answer does not say stays
 //! unknown and is never taken for a no.
 
-use hex_core::Lang;
+use hex_core::{Lang, Source};
 use serde::Serialize;
 use serde_json::Value;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct GoodFor {
@@ -17,6 +17,9 @@ pub struct GoodFor {
     pub sofa: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub online: Option<bool>,
+    /// Should work without a network (its store may still refuse); `false`: only played over the internet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offline: Option<bool>,
     /// Texts or voices in the language the answer was asked in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<bool>,
@@ -26,10 +29,21 @@ pub struct GoodFor {
 const SOFA: [u64; 3] = [24, 37, 39];
 /// Online against each other, online together, MMO.
 const ONLINE: [u64; 3] = [36, 38, 20];
+const MMO: u64 = 20;
 const LAN: [u64; 2] = [47, 48];
+const ALONE: u64 = 2;
 /// "Multi-player" and "Co-op" without saying how: older pages have only these.
 const SOMEHOW: [u64; 2] = [1, 9];
 const FULL_PAD: u64 = 28;
+
+/// By the marks alone. One screen or a home network may do without the internet and may not, and an MMO that can be played alone is still
+/// one: that stays unknown.
+fn offline(has: impl Fn(&[u64]) -> bool) -> Option<bool> {
+    if has(&[ALONE]) {
+        return (!has(&[MMO])).then_some(true);
+    }
+    ((has(&ONLINE) || has(&SOMEHOW)) && !has(&SOFA) && !has(&LAN)).then_some(false)
+}
 
 /// `data` of an `appdetails` answer in `lang` (Steam's name of it).
 pub fn read(data: &Value, lang: &str) -> GoodFor {
@@ -41,8 +55,21 @@ pub fn read(data: &Value, lang: &str) -> GoodFor {
         pad: if full { Some(true) } else { known(has(&[FULL_PAD])) },
         sofa: known(has(&SOFA)),
         online: known(has(&ONLINE) || has(&SOMEHOW) && !has(&SOFA) && !has(&LAN)),
+        offline: offline(has),
         lang: data.get("supported_languages").and_then(Value::as_str).and_then(|html| speaks(html, lang)),
     }
+}
+
+/// What the store or the console says about every game of its own: does it work without a network?
+pub fn by_source(app: &AppHandle) -> Vec<(String, bool)> {
+    let state = app.state::<crate::state::AppState>();
+    let Ok(st) = state.store.lock() else { return Vec::new() };
+    let known = |s: Source| match s {
+        Source::Riot | Source::Wargaming | Source::Lesta | Source::Hoyoplay => Some(false),
+        Source::Emulators => Some(true),
+        _ => None,
+    };
+    st.games().into_iter().filter_map(|g| Some((g.id, known(g.source)?))).collect()
 }
 
 /// How a language calls itself. Steam lists the languages in the one it is asked in; another kind of it (Latin America) counts.
@@ -96,6 +123,14 @@ mod tests {
         assert_eq!(of(&[1, 9, 24, 39]), (no, yes, no), "one screen only");
         assert_eq!(of(&[1, 38, 39]), (no, yes, yes));
         assert_eq!((of(&[1]).2, of(&[9]).2, of(&[1, 48]).2), (yes, yes, no));
+    }
+
+    #[test]
+    fn without_a_network() {
+        let of = |ids: &[u64]| read(&cats(ids), "english").offline;
+        assert_eq!((of(&[2, 22]), of(&[1, 2, 36, 38])), (Some(true), Some(true)));
+        assert_eq!((of(&[1, 36]), of(&[1, 20]), of(&[9]), of(&[1, 49])), (Some(false), Some(false), Some(false), Some(false)));
+        assert_eq!((of(&[2, 20]), of(&[1, 36, 37]), of(&[1, 47]), of(&[22, 29]), of(&[])), (None, None, None, None, None), "cannot be told");
     }
 
     #[test]

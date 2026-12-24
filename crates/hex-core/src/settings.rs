@@ -81,6 +81,10 @@ pub struct Settings {
     pub start_minimized: bool,
     /// Always open in big-screen (full screen) mode.
     pub big_screen: bool,
+    /// The display Hex goes full screen on; `None`: the one its window is on. Kept while that display is away.
+    pub full_screen_on: Option<DisplayName>,
+    /// How far everything but pictures stays away from the edges of the screen, in tenths of a percent on every side (TVs that cut the picture).
+    pub screen_edges: u32,
     /// Open big-screen mode (fullscreen, Home) when a game pad is plugged in. Off by default.
     pub big_screen_on_pad: bool,
     /// Gamepad vibration for the interface: "off", "soft", "normal" or "strong".
@@ -132,6 +136,14 @@ pub struct HomeRowPref {
     pub on: bool,
 }
 
+/// A display of this PC, with its name for the time it is away.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DisplayName {
+    pub id: String,
+    pub name: String,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -159,6 +171,8 @@ impl Default for Settings {
             tray: false,
             start_minimized: false,
             big_screen: false,
+            full_screen_on: None,
+            screen_edges: 0,
             big_screen_on_pad: false,
             vibration: "soft".into(),
             ui_sounds: false,
@@ -188,6 +202,7 @@ impl Settings {
     pub const COVER_MAX: u32 = 360;
     pub const UI_SCALE_MIN: u32 = 80;
     pub const UI_SCALE_MAX: u32 = 150;
+    pub const SCREEN_EDGES_MAX: u32 = 50;
     pub const DEAD_ZONE_MIN: u32 = 5;
     pub const DEAD_ZONE_MAX: u32 = 40;
     pub const TEXT_SIZES: [&'static str; 4] = ["auto", "standard", "large", "largest"];
@@ -201,6 +216,10 @@ impl Settings {
     pub fn clamped(mut self) -> Self {
         self.cover_size = self.cover_size.clamp(Self::COVER_MIN, Self::COVER_MAX);
         self.ui_scale = self.ui_scale.clamp(Self::UI_SCALE_MIN, Self::UI_SCALE_MAX);
+        self.screen_edges = self.screen_edges.min(Self::SCREEN_EDGES_MAX);
+        if self.full_screen_on.as_ref().is_some_and(|d| d.id.is_empty() || d.id.chars().count() > 400 || d.name.chars().count() > 200) {
+            self.full_screen_on = None;
+        }
         if !Self::TEXT_SIZES.contains(&self.text_size.as_str()) {
             self.text_size = "auto".into();
         }
@@ -308,6 +327,8 @@ mod tests {
             "tray",
             "startMinimized",
             "bigScreen",
+            "fullScreenOn",
+            "screenEdges",
             "bigScreenOnPad",
             "vibration",
             "uiSounds",
@@ -348,6 +369,17 @@ mod tests {
         assert_eq!((ok.text_size.as_str(), ok.contrast.as_str()), ("largest", "on"));
         let bad = Settings { text_size: "huge".into(), contrast: "yes".into(), ..Default::default() }.clamped();
         assert_eq!((bad.text_size.as_str(), bad.contrast.as_str()), ("auto", "auto"));
+    }
+
+    #[test]
+    fn the_display_and_the_edges() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.full_screen_on.clone(), old.screen_edges), (None, 0));
+        let ok: Settings = serde_json::from_str(r#"{"fullScreenOn":{"id":"tv","name":"TV"},"screenEdges":35}"#).unwrap();
+        let ok = ok.clamped();
+        assert_eq!((ok.full_screen_on.unwrap().name.as_str(), ok.screen_edges), ("TV", 35));
+        let bad = Settings { full_screen_on: Some(DisplayName::default()), screen_edges: 900, ..Default::default() }.clamped();
+        assert_eq!((bad.full_screen_on, bad.screen_edges), (None, Settings::SCREEN_EDGES_MAX));
     }
 
     #[test]

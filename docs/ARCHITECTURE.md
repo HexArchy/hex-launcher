@@ -113,6 +113,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `window_toggle_maximize` | none | `bool` (is maximized afterwards) |
 | `window_is_maximized` | none | `bool` |
 | `window_set_fullscreen` | `{fullscreen}` | `null` (also saved as `startFullscreen`) |
+| `full_screen_displays` | none | `{offered:boolean, screens:{id,name,w,h}[]}`: the displays full screen can go to; `name` is empty when the display does not say it. `offered` is false with one display (unless another one was chosen), under Wayland and in Game Mode |
 | `get_components` | none | `ComponentInfo[]` (optional downloadable components; today only `realesrgan`) |
 | `install_component` | `{id}` | `ComponentInfo` (state `downloading`; returns at once, progress via `component-progress`) |
 | `remove_component` | `{id}` | `ComponentInfo` (stops the enhancer, deletes the folder) |
@@ -127,8 +128,11 @@ Library, game page and system commands without a section of their own (the rest 
 | `library_genres` | `{lang}` | `{[gameId]: {id, name}[]}` from the disk cache only |
 | `library_platforms` | `{lang}` | `{[gameId]: {windows, mac, linux, wine?}}` from the disk cache only |
 | `warm_genres` | `{lang}` | `bool`; fetches missing genres slowly in the background, then `genres-updated` |
-| `library_good_for` | `{lang}` | `{gameId: {pad?, sofa?, online?, lang?}}`: played with a controller to the end, several people at one screen, together online, texts or voices in `lang`. From the same cached pages as the genres, no request; a field that is missing is unknown |
+| `library_good_for` | `{lang}` | `{gameId: {pad?, sofa?, online?, offline?, lang?}}`: played with a controller to the end, several people at one screen, together online, should work without a network (`false`: only played over the internet; Steam's marks, and by themselves the games of Riot, Wargaming, Lesta, HoYoPlay and the emulators), texts or voices in `lang`. From the same cached pages as the genres, no request; a field that is missing is unknown |
+| `network_gone` | `{}` | `bool`: this computer has no way out. `false` also when the system cannot tell |
 | `quit_game` | `{id, force}` | number of windows or processes reached. `false` asks the windows to close, `true` ends the processes inside the install folder, never launchers or anti-cheat |
+| `game_window` | `{id}` | `true` when the running game has a window Hex can bring to the front. Only processes the launch tracker counts to that game, no store helper; `false` on Wayland and in Game Mode |
+| `game_return` | `{id}` | brings that window to the front (`ClientWindows`, activation only, the process is never opened); `false`: no window, or the system did not switch |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
@@ -227,6 +231,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; uiSounds:boolean; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseSpeed:"slow"|"standard"|"fast"; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
   idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/;
+  fullScreenOn:{id:string; name:string}|null /*the display for full screen, null = where the window is; away = the same*/; screenEdges:number /*tenths of a percent that stay free on each side, 0..50*/;
   notifyUpdates:boolean /*"download finished" also for updates a store made by itself*/ }
 ```
 
@@ -249,10 +254,11 @@ Events (Tauri `listen`):
 | `power-source` | `bool`: the computer runs from its battery (first answer: `Environment.onBattery`) |
 | `drives-changed` | nothing; a drive or memory card came or went, the page calls `refresh` |
 | `system-woke` | nothing; the computer slept and the network is back (or a minute has passed) |
+| `network-gone` | `bool`; the network went (`true`) or is back (`false`), told once per change |
 | `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
-| `couch-later` | `{action, left}`: the countdown to a planned sleep or shutdown runs; `{action: null}`: it is over |
+| `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action: "sleep", left: 0, ask: true}`: the sleep timer ran out over a game and asks; `{action: null}`: it is over |
 | `play-asked` | none: a second start named a game, `get_launch_mode` has it |
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
@@ -362,7 +368,7 @@ A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`
 | `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
 | `installed`, `favorite` | boolean |
 | `rating` | `{min?, max?}` of 1 to 5 (a game without a rating never matches) or `{none: true}` |
-| `goodFor` | `pad`, `sofa`, `online` or `lang` (`library_good_for`); a game nothing is known about does not match, and the filter sheet says how many those are |
+| `goodFor` | `pad`, `sofa`, `online`, `offline` or `lang` (`library_good_for`); a game nothing is known about does not match, and the filter sheet says how many those are |
 | `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
 | `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
 
@@ -557,7 +563,8 @@ while something moves, up to 60 s when idle or while a game runs.
 | `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the first drive to offer, a target has `fits` |
 | `downloads_request {id, action, target, size, variant}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
 | `downloads_clear` | forgets the finished ones |
-| `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads |
+| `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads; `null` ends the sleep timer too |
+| `couch_timer {minutes}` | the sleep timer, 1 to 720 minutes; one plan at a time. `couch_status.later.at` is its end (Unix seconds) |
 | `itch_games` | ids of the itch.io games Hex installed itself; only these can be deleted from Hex |
 
 **Awake** (`hex-app/src/awake.rs`). While a download moves, the computer does not fall asleep by itself (the screen may). Not counted: paused, failed, waiting for an answer or a closed client; no new bytes for 15 min;
@@ -565,6 +572,8 @@ a step without bytes for more than 60 min; a line that only waits its turn for 1
 **Sleep or shut down when done**: chosen in the system menu, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
 a running game or a sleep in between cancels it (a gap of 20 s between two looks counts as one, so a countdown never runs out right after waking up); a new download only postpones it.
 While Hex itself writes (saves, backup, sync, a move, its own update) it waits, for 60 min at most. A shutdown is dropped, not done, when a step without bytes has shown nothing for 60 min.
+A plan dropped by itself leaves one note of kind `stayed` (`title` = `sleep`/`shutdown`, `body` = `game`, `step`, `writing`, `refused`); one the player ended leaves none.
+**Sleep timer**: the same plan with an end instead of downloads, so the same 60 s, the same waiting while Hex writes; it holds nothing awake. Over a running game it asks and never sleeps without a yes; no answer for 60 min drops it.
 **Finished** (`hex-app/src/dldone.rs`): gathered for 15 s (3 s in front), held while a game runs, told once: a quiet line in front, else a note of kind `done` with a system notification. Updates of a store's own need `notifyUpdates`.
 
 `route` tells the UI what will be seen: `quiet`, `clientRestart` (closed by its own exit, back in the tray), `clientClosed` (the user quits
@@ -893,7 +902,7 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
 * **Correcting a session** (`session_fix`; `ui/js/parts/sessionfix.js`): in the history (menu of a row) and on the second screen of a game. The recorded session stays as it was; `UserState.extra["cut:<start>"]` says how long it counts, and every reader of the play log goes through
   `UserState::corrected`. So it can be taken back at any time (the message, "Real length", "Removed sessions" under the last day), it cannot get longer than it was, and a sync never brings the old length back: the correction is a value of its own and the last change wins.
   Not touched: the hours of the store, and what a child has used up of today (that is the parent's "more time").
-* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new|together, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, together, learned }`; without `mode` the
+* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new|together, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, together, learned, offline? }`; without `mode` the
   last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} | added | together{with: local|coop|online} }`, worded by the UI (`wp.why.*`).
   Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, the second
   time for 10, then for 30; playing it forgives. A genre that is turned down often sinks, a game shown on several days without being played too, and the three picks differ in series and genre.
@@ -1084,6 +1093,11 @@ Rules that must stay true:
   `idleInput()` sees every key, pointer and pad press before `input.js` and takes the one that wakes. `busy()` is the list of what it must not cover (a running game, downloads, first start, a text
   field, a question, a playing video, a window without focus), checked before it starts and on every state change; the battery is asked at the start and every five minutes. It holds no wake lock and plays no video, so the system's
   own screen-off comes as usual. Design time: `#home/2&idle`.
+* **No network** (`hex-app/src/online.rs`, `ui/js/offline.js`; `state.offline`). `SystemStatus::watch_network` calls when the routes change (Windows `NotifyRouteChange2`, Linux a netlink socket, macOS the notice
+  `com.apple.system.config.network_change`), then `SystemStatus::network` is asked: offline is only a computer without any way out, by its own routing table; nothing is sent. A network without internet, or a system that cannot
+  tell, is not offline. Offline there is a sign beside the clock, `suggest_games` leaves out what is not installed and what is known to be online only (`offline` in its answer: the picks that should work), the page of such a game
+  says so, and everything can still be started. When the network is back, the pauses after failed requests end, the background loops that ran without it are due at once, and `onNetworkBack(fn)` lets a screen that
+  misses something ask again, without moving the focus. `HEX_OFFLINE` (selftest builds) shows it. Design time: `&offline`, with `&nonet` the store has saved data, `&netback=<ms>`.
 * **System menu** (`hex-app/src/couch.rs`, `ui/js/parts/couch.js`; F10, right stick click, the clock). `couch_status() -> { audio: {volume, muted, outputs: [{id, name, current}]} | null,
   battery: {percent, charging} | null, network: {kind: wifi|wired|other|offline, internet} | null, pads: [{name, percent, level, charging}], power: {sleep, restart, shutdown} }`;
   what is null, false or empty is not drawn. `couch_volume({volume?, muted?})`, `couch_output({id}) -> audio`, `couch_power({action: sleep|restart|shutdown, withGame})`.
@@ -1116,6 +1130,10 @@ Rules that must stay true:
   not over a foreign fullscreen window.
 * **Single instance.** `--close` finds the running instance by the single-instance mutex `<identifier>-sim`, not by a window title (an Explorer folder called
   "Hex Launcher" matched). `diag::init` runs inside `setup`, i.e. only in the primary instance. A second start with no main window ends the process.
+* **Full screen on a chosen display** (`fullscreen.rs`, setting `fullScreenOn`): Hex moves its own window (`set_fullscreen_on_monitor`) and changes no display. `DisplayControl::places` names the displays, their place says which one the
+  window system means. A window that is full screen already stays where it is until the choice changes; a display that is away is said nothing about. The launch screen follows the window.
+* **Screen edges** (setting `screenEdges`; `js/scale.js`, `css/edges.css`, page `views/edges.js`): `--edge` makes one unit smaller and insets `#app`; grounds and pictures go on to the glass. New full-screen layers belong into the lists of `css/edges.css`.
+* **Settings by name** (`js/settingsindex.js`): label, condition and search words of every settings row; the pages and the search read them from there.
 * **Screen and sound of a game** (`display.rs`, `sysmod.rs`; page `views/gamescreen.js`). `LaunchSink::before_start` runs on the thread of the start, before the command: `Controller::begin` compares
   what the game wants with what is, writes `display-restore.json` (`{games, changes: [{what: main|mode|hdr|sound|plan, from, to, was?}], at}`), then changes. Only for a game whose end is seen (`LaunchService::can_follow`).
   `Stopped`, a failed start, the exit and the next start put things back (`settle`), each only if it still is what we set: a change by the user stays. What cannot be put back now (display away, stream open)

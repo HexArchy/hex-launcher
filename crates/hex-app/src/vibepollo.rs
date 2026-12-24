@@ -585,7 +585,8 @@ pub fn enter_big_screen(app: &AppHandle, launch: bool) {
         let _ = w.unminimize();
         crate::sysmod::set_webview_visible(&w, true);
         let _ = w.show();
-        let _ = w.set_fullscreen(true);
+        let on = app.state::<AppState>().store.lock().ok().and_then(|s| s.settings().full_screen_on);
+        let _ = crate::fullscreen::enter(&w, on.as_ref());
         let _ = w.set_focus();
     }
     let _ = app.emit("big-screen", json!({ "launch": launch, "play": if launch { crate::stream::host::take() } else { None } }));

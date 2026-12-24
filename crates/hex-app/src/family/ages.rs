@@ -112,6 +112,15 @@ fn app_in(id: &str) -> Option<u32> {
     n.filter(|n| *n > 0)
 }
 
+/// Steam said something about this app, if only that it has no page. A bare `null` is no answer and must not count as "no rating".
+fn answers(page: &Value, appid: u32) -> bool {
+    page.get(appid.to_string()).is_some_and(Value::is_object)
+}
+
+fn answer(dir: &Path, appid: u32, lang: &str) -> Option<Value> {
+    details::any_page(dir, appid, lang).filter(|p| answers(p, appid))
+}
+
 fn age_in(page: &Value, appid: u32, own: &Board) -> Option<Age> {
     read(page.get(appid.to_string())?.get("data")?.get("ratings")?, own)
 }
@@ -129,7 +138,7 @@ pub struct Ages {
 fn kept(dir: &Path, apps: &[u32], lang: &str, own: &Board) -> Option<Option<Age>> {
     let mut open = false;
     for a in apps {
-        match details::any_page(dir, *a, lang) {
+        match answer(dir, *a, lang) {
             Some(p) => {
                 if let Some(age) = age_in(&p, *a, own) {
                     return Some(Some(age));
@@ -145,7 +154,7 @@ fn kept(dir: &Path, apps: &[u32], lang: &str, own: &Board) -> Option<Option<Age>
 fn ask(app: &AppHandle, dir: &Path, apps: &[u32], lang: &str) -> Result<(), String> {
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(appid) = apps.iter().find(|a| details::any_page(dir, **a, lang).is_none()) else { return Ok(()) };
+    let Some(appid) = apps.iter().find(|a| answer(dir, **a, lang).is_none()) else { return Ok(()) };
     if crate::shop::switched_off() {
         return Err("store off".into());
     }
@@ -157,7 +166,8 @@ fn ask(app: &AppHandle, dir: &Path, apps: &[u32], lang: &str) -> Result<(), Stri
     }
     let r = details::steam_page(app, *appid, lang);
     *last = Some(Instant::now());
-    r.map(drop)
+    // the page goes on to the next game instead of asking about this one again and again
+    r.and_then(|p| answers(&p, *appid).then_some(()).ok_or_else(|| "no answer".into()))
 }
 
 /// Ages of these tiles, for a parent. `fetch`: Steam is asked about the first one, if its page is not kept. The page asks for one after
@@ -277,6 +287,9 @@ mod tests {
         let of = |apps: &[u32]| kept(&d, apps, "russian", board_of("RU"));
         let seven = Some(Some(Age { age: 7, by: None }));
         assert_eq!((of(&[1]), of(&[2]), of(&[3]), of(&[])), (seven.clone(), Some(None), Some(None), Some(None)));
+        details::write_cache(&d.join("5-russian.json"), &Value::Null);
+        page(6, json!(null));
+        assert_eq!((of(&[5]), of(&[6]), of(&[5, 1]).is_some()), (None, None, true), "nothing said is not no rating");
         assert_eq!((of(&[4]), of(&[2, 4]), of(&[4, 1])), (None, None, seven), "nobody has asked about 4 yet");
         let _ = std::fs::remove_dir_all(&d);
     }

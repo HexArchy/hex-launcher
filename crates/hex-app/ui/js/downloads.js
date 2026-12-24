@@ -30,6 +30,19 @@ export function downloadOf(g) {
   const ids = [g.id, ...(g.copies || []).map((c) => c.id)];
   return allDownloads().active.find((d) => d.kind === 'install' && ids.includes(d.id)) || null;
 }
+/** What Play has to wait for, in the place of the size: { label, value }; null when nothing does. Numbers a store does not give are left out. */
+export function updateFact(g) {
+  if (!g.installed || state.running[g.id]) return null;
+  const d = allDownloads().active.find((x) => x.kind === 'update' && x.id === g.id);
+  if (!d) return null;
+  if (isBusy(d)) {
+    const part = d.state === 'downloading' && d.bytesTotal ? t('cat.score', { p: Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) }) : '';
+    return { label: t('upn.now'), value: d.state === 'downloading' && d.etaSecs != null ? t('upn.left', { t: fmtDur(d.etaSecs) }) : part || t('dl.s.' + d.state) };
+  }
+  if (isFull(d.source)) return null;   // such a game starts without it
+  const rest = d.bytesTotal ? d.bytesTotal - (d.bytesDone || 0) : 0;
+  return rest > 0 ? { label: t('upn.first'), value: fmtSize(rest) } : { label: t('upn.label'), value: t('upn.before') };
+}
 export function downloadLabel(d) {
   if (d.state === 'queued') return t('dl.next');
   if (d.state === 'downloading' && d.bytesTotal) return t('play.loading', { p: Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) });

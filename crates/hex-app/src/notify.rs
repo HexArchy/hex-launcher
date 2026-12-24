@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const MAX_NOTES: usize = 100;
-pub const KINDS: [&str; 8] = ["price", "free", "release", "found", "update", "folder", "time", "done"];
+pub const KINDS: [&str; 9] = ["price", "free", "release", "found", "update", "folder", "time", "done", "stayed"];
 /// A price target can come round again after a day (the shop re-arms it); everything else is told once for as long as it is in the list.
 const DEDUPE_SECS: i64 = 24 * 3600;
 
@@ -92,9 +92,9 @@ impl Notes {
         if !key.is_empty() && f.items.iter().any(|n| n.kind == kind && n.key == key && hex_core::age_secs(now, n.at) < dedupe_window(kind)) {
             return None;
         }
-        // "1 minute left" makes "10 minutes left" old
-        if kind == "time" {
-            f.items.retain(|n| n.kind != "time");
+        // "1 minute left" makes "10 minutes left" old, and last night the night before
+        if kind == "time" || kind == "stayed" {
+            f.items.retain(|n| n.kind != kind);
         }
         f.next_id += 1;
         let note = Note { id: f.next_id, kind: kind.into(), title: clip(title, 120), body: clip(body, 240), at: now, read: false, key: key.to_string() };
@@ -109,11 +109,11 @@ impl Notes {
         NoteList { unread: f.items.iter().filter(|n| !n.read).count() as u32, items: f.items.clone() }
     }
 
-    /// One note, or all of them when `id` is None.
-    pub fn mark_read(&self, id: Option<u64>) {
+    /// One, or all that `seen` lets through: a message this profile is not shown is not read by opening the list.
+    pub fn mark_read(&self, id: Option<u64>, seen: impl Fn(&str) -> bool) {
         let mut f = self.lock();
         let mut changed = false;
-        for n in f.items.iter_mut().filter(|n| !n.read && id.is_none_or(|i| i == n.id)) {
+        for n in f.items.iter_mut().filter(|n| !n.read && id.map_or_else(|| seen(&n.kind), |i| i == n.id)) {
             n.read = true;
             changed = true;
         }
@@ -194,13 +194,15 @@ mod tests {
         let l = n.list();
         assert_eq!((l.items.len(), l.unread), (4, 4));
         assert_eq!(l.items[0].title, "Another free game", "newest first");
-        n.mark_read(Some(a.id));
+        n.mark_read(Some(a.id), |_| true);
         assert_eq!(n.list().unread, 3);
         // survives a restart
         let again = Notes::open(&d);
         assert_eq!(again.list().items.len(), 4);
         assert_eq!(again.list().unread, 3);
-        again.mark_read(None);
+        again.mark_read(None, |kind| kind == "none of these");
+        assert_eq!(again.list().unread, 3, "what is not shown is not read");
+        again.mark_read(None, |_| true);
         assert_eq!(again.list().unread, 0);
         let b = again.push("update", "0.3.0", "Update", "", 9_999_999).unwrap();
         assert!(b.id > a.id, "ids keep growing after a reopen");

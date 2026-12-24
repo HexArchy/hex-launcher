@@ -228,7 +228,7 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || 'auto', downloadArt: true, artByTitle: true, autostart: false, readAloud: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false,
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, fullScreenOn: /[&#]screenaway/.test(location.hash) ? { id: 'beamer', name: 'EPSON PJ' } : null, screenEdges: +((/[&#]edges=(\d+)/.exec(location.hash) || [])[1]) || 0, vibration: 'soft', uiSounds: false, padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false,
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
 {
@@ -341,7 +341,7 @@ const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, library: () => everything(), onFamily: (f) => { family = f; }, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...extra,
-  ...makePlayCommands({ games, find, NOW, emit, library: () => library() }),
+  ...makePlayCommands({ games, find, NOW, emit, library: () => library(), goodFor: () => commands.library_good_for() }),
   ...year.commands,
   get_stats: async (a) => { const s = await extra.get_stats(a); return { ...s, ...year.told(s.monthly.month) }; },
   ...makeAddonCommands(),
@@ -411,6 +411,9 @@ const commands = {
     if (force || !location.hash.includes('stuck')) setTimeout(() => runs.stop[id](), 600);
     return 1;
   },
+  // design-time: &nowindow = the running game has no window to go back to, &noreturn = the system does not switch to it
+  game_window: async () => !location.hash.includes('nowindow'),
+  game_return: async ({ id }) => { (window.__return = window.__return || []).push(id); return !/nowindow|noreturn/.test(location.hash); },
   game_process_count: async ({ id }) => (runs.has(id) ? 1 : 0),
   // design-time: &outside = the second game was started elsewhere before the page was there
   games_running: async () => (/[&#]outside/.test(location.hash) ? [{ id: library().games.filter((g) => g.installed)[1].id, state: 'running', outside: true }] : []),

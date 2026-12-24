@@ -2,7 +2,7 @@
 import { t, plural } from '../i18n.js';
 import { sourceName, byLauncherOrder } from '../util.js';
 import { focusedButton } from '../dom.js';
-import { launcherFound, launcherInfo } from '../state.js';
+import { state, launcherFound, launcherInfo } from '../state.js';
 import { accountSignIn, accountCancel, accountSignOut, accountSync, openDownload, openLauncher } from '../actions.js';
 import { openMenu } from './menu.js';
 
@@ -41,7 +41,7 @@ export function accountModel(a) {
     // the harmless action is the card's button and the first menu item; signing out is last and always asks first
     if (st !== 'syncing') actions.push({ id: 'sync', label: t('acc.refresh'), role: 'main' });
     actions.push(launcher, { id: 'signout', label: t('acc.signOut'), role: 'aux' });
-    if (a.error && st !== 'syncing') { sub = accountError(a.error); if (a.error !== 'sync-partial') tone = 'warn'; }
+    if (a.error && st !== 'syncing' && !(a.error === 'network' && state.offline)) { sub = accountError(a.error); if (a.error !== 'sync-partial') tone = 'warn'; }
   } else if (st === 'expired') {
     status = t('acc.expired'); sub = t('acc.expiredKeep'); tone = 'warn';
     actions.push({ id: 'signin', label: t('acc.signInAgain'), role: 'main' }, { id: 'sync', label: t('acc.refresh'), role: 'aux' }, launcher, { id: 'signout', label: t('acc.signOut'), role: 'aux' });

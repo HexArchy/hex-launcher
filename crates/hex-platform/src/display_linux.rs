@@ -1,7 +1,7 @@
 //! Displays on Linux: each desktop has its own way. X11 `xrandr`, Plasma `kscreen-doctor`, GNOME Mutter on the session bus. In Game Mode
 //! gamescope owns the screen and Steam sets resolution and refresh rate per game, so Hex keeps out of it.
 
-use crate::caps::{DisplayControl, DisplayMode, DisplayPart, Screen, Support};
+use crate::caps::{DisplayControl, DisplayMode, DisplayPart, Screen, ScreenPlace, Support};
 use crate::error::{Capability, PlatformError, Reason, Result};
 use crate::linux::which;
 use crate::screens::{desk_of, Desk, Layout};
@@ -187,6 +187,12 @@ impl DisplayControl for Displays {
         match desk() {
             Desk::X11 => Xrandr.screens(),
             _ => Ok(layout()?.screens()),
+        }
+    }
+    fn places(&self) -> Result<Vec<ScreenPlace>> {
+        match desk() {
+            Desk::X11 => Xrandr.places(),
+            _ => Err(PlatformError::unsupported(Capability::DisplayControl, Reason::NotImplemented)),
         }
     }
     fn modes(&self, id: &str) -> Result<Vec<DisplayMode>> {

@@ -10,7 +10,8 @@ import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { STORE_COLS } from './grid.js';
-import { cat, loadFront, openGrid, backToFront, loadMore, setSort, resetFilters, applyQuery, filtersCount, summary, ignoreItem, loadMeta, defaultQuery, SORTS } from '../catalog.js';
+import { cat, loadFront, openGrid, backToFront, loadMore, setSort, resetFilters, applyQuery, filtersCount, summary, ignoreItem, loadMeta, defaultQuery, SORTS, refillCatalog } from '../catalog.js';
+import { onNetworkBack } from '../offline.js';
 import { openFilters, updateFiltersMeta } from '../parts/filtersheet.js';
 import { loadStore, openStorePage, openExternal, toggleWish, importSteamWishlist, importProfileLink, openTargetMenu, setBackdrop, storeUrl, isSteamKey, markSeen } from '../shop.js';
 import { api } from '../ipc.js';
@@ -441,6 +442,8 @@ export function mountStore(root) {
       else { fr = (tab === 'deals' || tab === 'wishlist') && !(cells[0] && cells[0][0] && cells[0][0].item) && cells[1] && cells[1][0] && cells[1][0].item ? 1 : 0; fc = 0; }   // open on the first game, not on the sorting
     }
   }
+
+  onNetworkBack(() => { for (const k of Object.keys(auxAt)) delete auxAt[k]; refillCatalog(); if (state.screen === 'store') loadAux(); });
 
   /** After a drag the focus goes to the first card fully in view. */
   function focusInView(rowEl) {

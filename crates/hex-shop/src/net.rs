@@ -321,6 +321,14 @@ pub struct Backoff {
     failed: Mutex<HashMap<String, Instant>>,
 }
 
+/// When the failures of all of them stopped counting.
+static FORGIVEN: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The network is back: every host may be asked again.
+pub fn forget_failures() {
+    *FORGIVEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+}
+
 impl Backoff {
     pub fn new(inner: std::sync::Arc<dyn Http>) -> Backoff {
         Backoff { inner, failed: Mutex::new(HashMap::default()) }
@@ -335,7 +343,8 @@ impl Http for Backoff {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
         let host = url.strip_prefix("https://").unwrap_or(url).split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
         if let Some(t) = self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&host) {
-            if t.elapsed() < Self::pause(&host) {
+            let forgiven = FORGIVEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some_and(|f| f >= *t);
+            if t.elapsed() < Self::pause(&host) && !forgiven {
                 return Err(NetError::Net("host recently unreachable".into()));
             }
         }
@@ -412,11 +421,18 @@ mod tests {
             }
         }
         let url = "https://store.steampowered.com/api/storesearch/?term=x";
-        let b = Backoff::new(std::sync::Arc::new(Seq(Mutex::new(vec![Err(NetError::Capped), Ok(b"{}".to_vec()), Err(NetError::Net("reset".into()))]))));
+        let b = Backoff::new(std::sync::Arc::new(Seq(Mutex::new(vec![
+            Err(NetError::Capped),
+            Ok(b"{}".to_vec()),
+            Err(NetError::Net("reset".into())),
+            Ok(Vec::new()),
+        ]))));
         assert!(matches!(b.get(url), Err(NetError::Capped)));
         assert!(b.get(url).is_ok(), "a cap is no reason to pause the host");
         assert!(matches!(b.get(url), Err(NetError::Net(_))));
         assert!(matches!(b.get(url), Err(NetError::Net(m)) if m.contains("recently")), "a real network error still pauses it");
+        forget_failures();
+        assert!(b.get(url).is_ok(), "the network is back");
     }
 
     #[test]

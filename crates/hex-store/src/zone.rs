@@ -101,16 +101,16 @@ pub fn month_after(y: i32, m: u32) -> (i32, u32) {
     }
 }
 
-/// `YYYY-MM` -> (year, month 1..=12).
 /// `YYYY-MM-DD` as a day number; `None` for anything else.
 pub fn parse_date(s: &str) -> Option<i64> {
     let (month, d) = s.rsplit_once('-')?;
-    let ((y, m), d) = (parse_month(month)?, d.parse::<i64>().ok()?);
+    let ((y, m), d) = (parse_month(month)?, d.parse::<i64>().ok().filter(|d| (1..=31).contains(d))?);
     let (ny, nm) = month_after(y, m);
     let day = first_day(y, m) + d - 1;
-    (d >= 1 && day < first_day(ny, nm)).then_some(day)
+    (day < first_day(ny, nm)).then_some(day)
 }
 
+/// `YYYY-MM` -> (year, month 1..=12).
 pub fn parse_month(s: &str) -> Option<(i32, u32)> {
     let (y, m) = s.split_once('-')?;
     let (y, m) = (y.parse::<i32>().ok()?, m.parse::<u32>().ok()?);
@@ -132,7 +132,8 @@ mod tests {
     fn a_date_is_read_or_refused() {
         assert_eq!(parse_date("1970-01-02"), Some(1));
         assert_eq!(parse_date("2024-02-29").map(date_text).as_deref(), Some("2024-02-29"));
-        for bad in ["", "2026", "2026-02-29", "2026-13-01", "2026-01-00", "2026-01--5", "2026-01-99999999999999999999", "x-y-z"] {
+        for bad in ["", "2026", "2026-02-29", "2026-13-01", "2026-01-00", "2026-01--5", "2026-01-99999999999999999999", "2026-01-9223372036854775807", "x-y-z"]
+        {
             assert_eq!(parse_date(bad), None, "{bad}");
         }
     }

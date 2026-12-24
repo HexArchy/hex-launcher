@@ -120,6 +120,15 @@ pub fn toast_text(lang: Lang, kind: &str, title: &str, body: &str) -> (String, S
         };
         return (t(lang, T::note_done).to_string(), line);
     }
+    if kind == "stayed" {
+        let why = match body {
+            "game" => T::stayed_game,
+            "step" => T::stayed_step,
+            "writing" => T::stayed_writing,
+            _ => T::stayed_refused,
+        };
+        return (t(lang, if title == "sleep" { T::stayed_sleep } else { T::stayed_shutdown }).to_string(), t(lang, why).to_string());
+    }
     let head = match kind {
         "price" => T::note_price,
         "free" => T::note_free,
@@ -630,7 +639,7 @@ pub fn notes_list(state: State<'_, AppState>) -> NoteList {
 
 #[tauri::command(async)]
 pub fn notes_read(app: AppHandle, state: State<'_, AppState>, id: Option<u64>) -> u32 {
-    state.notes.mark_read(id);
+    state.notes.mark_read(id, crate::family::note_allowed);
     let n = state.notes.list().only(crate::family::note_allowed).unread;
     let _ = app.emit("notes-changed", n);
     n
