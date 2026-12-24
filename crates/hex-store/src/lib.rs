@@ -53,7 +53,9 @@ pub use store::copies::CopyInfo;
 pub use store::playrows::{LogGame, LogRow, PlayLog, Played};
 pub use store::useredits::sha_of as sealed_sha;
 pub use store::useredits::{check_picture, prepare_icon_from_cover, prepare_picture, read_picture, EditField};
-pub use store::{now_unix, run_pending_cover_checks, settings_for_disk, settings_from_disk, ArtSet, Bell, ImageIndex, Paths, SharedStore, Store, View};
+pub use store::{
+    now_unix, run_pending_cover_checks, settings_for_disk, settings_from_disk, ArtSet, Bell, ImageIndex, Paths, PendingSave, SharedStore, Store, View,
+};
 
 /// A network path (`\\server\share`, `\\?\UNC\...`, `//host/x`). Never served, launched or added: opening one leaks NTLM hashes over SMB.
 pub fn is_unc(path: &std::path::Path) -> bool {

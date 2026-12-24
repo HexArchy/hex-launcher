@@ -295,10 +295,12 @@ fn start_library_flusher(app: &AppHandle, store: &Arc<Mutex<Store>>) {
             }
             std::thread::sleep(flush_pause(failed));
             let Some(store) = weak.upgrade() else { return };
-            let (r, unused) = match store.lock() {
-                Ok(st) => (st.flush().map(|_| ()), st.take_unused_art()),
+            // the disk is waited for without the lock
+            let (save, unused) = match store.lock() {
+                Ok(st) => (st.flush_later(), st.take_unused_art()),
                 Err(_) => return,
             };
+            let r = save.map_or(Ok(()), |s| s.write());
             if unused {
                 crate::backup::sweep_later(&app);
             }

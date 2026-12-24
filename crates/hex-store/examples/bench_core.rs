@@ -262,6 +262,10 @@ fn emulated(base: &Path, n: usize, emu: usize, reps: usize) {
     bench("library()", reps, || st.library());
     bench("payload to json", reps, || serde_json::to_string(&lib).unwrap());
     bench("save", reps, || st.save().unwrap());
+    // what others wait for when the disk is left out of the lock
+    let mut waiting = Vec::new();
+    bench("save, under the lock", reps, || waiting.push(st.save_later(|s| s.save())));
+    drop(waiting);
     bench("copy_ids()", reps, || st.copy_ids());
 }
 
