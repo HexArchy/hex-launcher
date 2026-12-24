@@ -99,9 +99,8 @@
 .peek.off { opacity: 0; pointer-events: none; }
 @keyframes bob { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, calc(8 * var(--u)), 0); } }
 
-.home-empty { top: calc(560 * var(--u)); }   /* under the tile of the library */
-.home.no-games .peek { visibility: hidden; }
-.home.no-games .tile.focus .ring { opacity: 0; }   /* the button has the ring */
+/* no games: the message is all there is; the library comes back with the first game */
+.home.no-games :is(.row, .titleline, .home-libline, .peek) { display: none; }
 
 
 /* library tile focused: the last game's backdrop stays, one line says what Enter does */
