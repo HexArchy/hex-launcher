@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 import { guardInput, stopIdle } from './idle.js';
 import { toast } from './toast.js';
 import { unitPx } from '../scale.js';
-import { openMenu, closeMenu } from './menu.js';
+import { openMenu, closeMenu, isQuestionOpen } from './menu.js';
 import { closeCouch } from './couch.js';
 import { isStageOpen } from './stage.js';
 import { isAskOpen } from './ask.js';
@@ -14,26 +14,28 @@ import { isSheetOpen } from './filtersheet.js';
 import { isOskOpen } from './osk.js';
 import { isPinOpen } from './pinpad.js';
 import { isPromptOpen } from './prompt.js';
+import { isUpdateOpen } from './update.js';
 
-let el = null, line = null, timer = 0, ends = 0, action = null, under = [], back = null, asking = false;
+let el = null, line = null, timer = 0, ends = 0, action = null, under = [], back = null, asking = null;   // asking: the question that is open now
 
 const paint = () => { line.textContent = t('night.' + action, { n: Math.max(0, Math.ceil((ends - performance.now()) / 1000)) }); };
 
 /** The timer has run out over a game: nothing happens without a yes. Hex may be behind the game now; the question waits there. */
 function askNight() {
-  if (isStageOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPinOpen() || isPromptOpen()) { toast(t('night.game'), 8000); return; }
+  if (isStageOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen() || isQuestionOpen()) { toast(t('night.game'), 8000); return; }
   closeCouch();
   let yes = false;
+  const mine = {};
   openMenu(null, [
     { label: t('night.no'), run: () => {} },
     { label: t('couch.sleep'), run: () => { yes = true; api.couchLater(null).then(() => api.couchPower('sleep', true)).catch((e) => { console.error(e); toast(t('couch.powerFail')); }); } },
   ], { title: t('night.game'), full: true, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 },
-    onclose: () => setTimeout(() => { const open = asking; asking = false; if (open && !yes) off('sleep'); }) });
-  asking = true;
+    onclose: () => setTimeout(() => { if (asking !== mine) return; asking = null; if (!yes) off('sleep'); }) });
+  asking = mine;
 }
 
 export function showNight(p) {
-  if (asking) { asking = false; closeMenu(); }
+  if (asking) { asking = null; closeMenu(); }
   if (!p || !p.action) return hideNight();
   hideNight();
   if (p.ask) return askNight();

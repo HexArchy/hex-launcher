@@ -16,6 +16,8 @@ let items = [], idx = 0, open = false, asks = false, onClose = null, lastAt = nu
 const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
+/** The menu is a question: nothing may take its place before it is answered. */
+export const isQuestionOpen = () => open && asks && !!onClose;
 
 /** The menu of a game from an add-on's store. Set by addonstores.js: there is no such game before the add-ons are loaded. */
 let storeMenu = () => [];
