@@ -18,7 +18,7 @@ async function go(id, kind, achievement, to, host) {
 }
 
 /** A phone has the page open, and may know of this game. */
-const phoneFor = (id) => { const g = gameById(id); return state.phoneHere && !!g && !g.hidden; };
+export const phoneFor = (id) => { const g = gameById(id); return state.phoneHere && !!g && !g.hidden; };
 
 /** The choices for one page. `kind` null: the search. */
 function ways(id, kind, achievement, host, label, onPhone) {

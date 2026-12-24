@@ -8,7 +8,7 @@ import { tlang } from '../trophies.js';
 import { onNetworkBack } from '../offline.js';
 import { createRows } from '../parts/rows.js';
 import { emptyPage } from '../parts/empty.js';
-import { openPlace, SEARCH_HOST } from '../gamehelp.js';
+import { openPlace, phoneFor, SEARCH_HOST } from '../gamehelp.js';
 
 export const openGameHelp = (id) => set({ manageId: id, overlay: 'gamehelp' });
 
@@ -47,7 +47,7 @@ export function mountGameHelp(root) {
   }
 
   function rows(g) {
-    const place = (kind, label, desc, host) => ({ key: kind || 'search', kind: 'action', chev: true, label, desc, run: () => openPlace(g.id, { kind, label, host }, rl.el(kind || 'search')) });
+    const place = (kind, label, desc, host) => ({ key: kind || 'search', kind: 'action', chev: phoneFor(g.id), label, desc, run: () => openPlace(g.id, { kind, label, host }, rl.el(kind || 'search')) });
     const out = help.places.map((p) => place(p.kind, t('help.' + p.kind), about(p), p.host));
     out.push(place(null, t('help.search'), SEARCH_HOST, SEARCH_HOST));
     if (help.partial) out.push({ key: 'partial', kind: 'info', quiet: true, label: t('help.partial') });
@@ -74,6 +74,7 @@ export function mountGameHelp(root) {
         requestAnimationFrame(() => root.classList.add('shown'));
       } else { root.classList.remove('shown'); seq++; }
     } else if (shown() && !gameById(state.manageId)) leave();
+    else if (shown() && keys.has('phoneHere')) render();   // a place asks where to open, or opens at once
   });
 
   return {
