@@ -60,6 +60,8 @@ pub struct SourceOptions {
     pub ea_offer_cache: Option<std::path::PathBuf>,
     /// File remembering the launcher picked per third-party group (`<data root>\thirdparty-choice.json`).
     pub thirdparty_choice: Option<std::path::PathBuf>,
+    /// Folders of games the user pointed at (`<profile>/gamefolders.json`), with the emulators in them.
+    pub game_folders: Option<std::path::PathBuf>,
     /// Hex's own itch.io library (`<profile>/itch/library.json`, see [`itch::HexLibrary`]).
     pub itch_library: Option<std::path::PathBuf>,
 }
@@ -94,7 +96,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(ExternalSource::lutris()),
         Box::new(bottles::BottlesSource::new()),
         Box::new(tp),
-        Box::new(EmulatorSource::new()),
+        Box::new(opts.game_folders.clone().map_or_else(EmulatorSource::new, |f| EmulatorSource::new().with_folders(f))),
     ];
     v.extend(others);
     v

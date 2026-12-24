@@ -44,6 +44,7 @@ impl Pc {
             installed: vec![],
             linked: vec![],
             dolphin_user: None,
+            added: vec![],
             esde_data: None,
         };
         Pc { root, env }
@@ -95,6 +96,42 @@ fn lpl(items: &[(String, &str, String)]) -> String {
         })
         .collect();
     format!(r#"{{"version":"1.5","default_core_path":"","items":[{}]}}"#, i.join(","))
+}
+
+/// A copy in a folder nobody installed: found when the user points at the folder, and read like any other.
+#[test]
+fn portable_emulators_in_a_folder_of_the_user() {
+    use std::sync::atomic::AtomicBool;
+    for (os, program) in [
+        (Os::Windows, "usb/Emu/PCSX2/pcsx2-qt.exe"),
+        (Os::Linux, "usb/Emu/PCSX2/pcsx2-v2.0-linux-appimage-x64-Qt.AppImage"),
+        (Os::Macos, "usb/Emu/PCSX2/PCSX2.app/Contents/MacOS/PCSX2"),
+    ] {
+        let mut pc = Pc::new(os);
+        pc.put(program, "").put("usb/Emu/Some Game/game.exe", "").put("usb/a/b/c/d/e/pcsx2-qt.exe", "");
+        let found = super::added::look(os, &pc.at("usb"), &AtomicBool::new(false));
+        assert_eq!(found.iter().map(|f| f.name).collect::<Vec<_>>(), ["PCSX2"], "{os:?}: {found:?}");
+        assert!(super::added::look(os, &pc.at("usb"), &AtomicBool::new(true)).is_empty());
+        assert!(pc.games().is_empty(), "{os:?}: not before the user adds it");
+        if os == Os::Windows {
+            pc.put("usb/Emu/PCSX2/portable.txt", "").put("usb/ps2/Game (USA).iso", "x");
+            pc.put("usb/Emu/PCSX2/inis/PCSX2.ini", format!("[GameList]\nRecursivePaths = {}\n", pc.s("usb/ps2")));
+            pc.env.added = vec![found[0].program.clone(), pc.at("usb/gone/pcsx2-qt.exe")];
+            let g = pc.games();
+            assert_eq!(titles(&g), [("PlayStation 2", "Game")]);
+            assert_eq!((g[0].0.files.clone(), g[0].0.runner.clone()), (vec![pc.at("usb/ps2/Game (USA).iso")], Some(found[0].program.clone())));
+        }
+    }
+}
+
+#[test]
+fn the_folders_file_is_read_with_care() {
+    let pc = Pc::new(Os::current());
+    let p = pc.at("emu/x");
+    let v = serde_json::json!({"folders": [{"path": "a", "emulators": [p, "relative/x", r"\\\\srv\\x", 5]}, {"path": "b"}, 7]});
+    pc.put("f.json", v.to_string()).put("bad.json", "{");
+    assert_eq!(super::added::read(&pc.at("f.json")), [p]);
+    assert!(super::added::read(&pc.at("bad.json")).is_empty() && super::added::read(&pc.at("none.json")).is_empty());
 }
 
 #[test]

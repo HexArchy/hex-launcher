@@ -96,6 +96,70 @@ pub struct Entry {
     pub at: i64,
 }
 
+/// The files a disc list names (`.cue`, `.gdi`, `.m3u`), next to it or below it. A name that leads elsewhere is left out.
+fn parts(list: &Path) -> Vec<PathBuf> {
+    let ext = list.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let Some(dir) = list.parent() else { return Vec::new() };
+    // images that come with a second file of the same name
+    let twins: &[&str] = match ext.as_str() {
+        "ccd" => &["img", "sub"],
+        "mds" => &["mdf"],
+        _ => &[],
+    };
+    if !twins.is_empty() {
+        return twins.iter().map(|x| list.with_extension(x)).filter(|p| p.is_file()).collect();
+    }
+    if !matches!(ext.as_str(), "cue" | "gdi" | "m3u") || !std::fs::metadata(list).is_ok_and(|m| m.len() < 1 << 20) {
+        return Vec::new();
+    }
+    let Ok(bytes) = std::fs::read(list) else { return Vec::new() };
+    let text = String::from_utf8_lossy(&bytes);
+    let name = |l: &str| -> Option<String> {
+        let quoted = || l.split('"').nth(1).map(str::to_string);
+        match ext.as_str() {
+            "cue" => l.get(..5).filter(|w| w.eq_ignore_ascii_case("file ")).and_then(|_| quoted().or_else(|| l.split_whitespace().nth(1).map(str::to_string))),
+            "gdi" => quoted().or_else(|| l.split_whitespace().nth(4).map(str::to_string)),
+            _ => (!l.starts_with('#')).then(|| l.split('|').next().unwrap_or(l).to_string()),
+        }
+    };
+    text.lines()
+        .map(|l| l.trim_start_matches('\u{feff}').trim())
+        .filter(|l| !l.is_empty())
+        .filter_map(name)
+        .map(|n| PathBuf::from(if std::path::MAIN_SEPARATOR == '/' { n.replace('\\', "/") } else { n }))
+        .filter(|p| p.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir)))
+        .take(200)
+        .map(|p| dir.join(p))
+        .collect()
+}
+
+/// Bytes of a game that is files (every disc, and what a disc list names) or a folder. `None`: stopped, or nothing of it is there.
+pub fn measure_files(files: &[PathBuf], gate: &mut dyn FnMut() -> Gate) -> Option<Measured> {
+    let mut out = Measured { bytes: 0, partial: false };
+    let (mut seen, mut any) = (HashSet::new(), false);
+    // (file, how many lists led to it): a list may name lists, but not without end
+    let mut todo: Vec<(PathBuf, u8)> = files.iter().map(|f| (f.clone(), 0)).collect();
+    while let Some((p, depth)) = todo.pop() {
+        if !seen.insert(path_key(Os::current(), &p)) {
+            continue;
+        }
+        match std::fs::metadata(&p) {
+            Ok(m) if m.is_dir() && depth == 0 => {
+                let m = measure(&p, gate)?;
+                (out.bytes, out.partial, any) = (out.bytes + m.bytes, out.partial | m.partial, true);
+            }
+            Ok(m) if m.is_file() => {
+                (out.bytes, any) = (out.bytes + m.len(), true);
+                if depth < 2 {
+                    todo.extend(parts(&p).into_iter().map(|x| (x, depth + 1)));
+                }
+            }
+            _ => out.partial = true,
+        }
+    }
+    any.then_some(out)
+}
+
 /// `disk-sizes.json` in the profile's data folder. Losing it costs one more measurement.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct SizeCache {
@@ -104,6 +168,9 @@ pub struct SizeCache {
     /// Game id -> measured bytes, for the library: its tiles have no folder keys, and looking them up touches the disk.
     #[serde(default)]
     pub games: BTreeMap<String, u64>,
+    /// Game id -> size of an emulated game's files.
+    #[serde(default)]
+    pub emulated: BTreeMap<String, Entry>,
 }
 
 impl SizeCache {
@@ -240,6 +307,34 @@ pub fn is_broad(os: Os, home: Option<&Path>, key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_of_files_counts_every_part_once_and_stays_in_its_folder() {
+        let d = std::env::temp_dir().join(format!("hex-parts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("set/dir")).unwrap();
+        std::fs::write(d.join("secret.bin"), [0; 5000]).unwrap();
+        let put = |n: &str, b: &[u8]| std::fs::write(d.join("set").join(n), b).unwrap();
+        put("a.bin", &[0; 100]);
+        put("b 2.bin", &[0; 30]);
+        put("dir/c.bin", &[0; 7]);
+        let cue1 = b"FILE \"a.bin\" BINARY\n  TRACK 01\nFILE \"../secret.bin\" BINARY\n";
+        let cue2 = b"file \"b 2.bin\" BINARY\r\nFILE \"a.bin\" BINARY\r\n";
+        put("1.cue", cue1);
+        put("2.cue", cue2);
+        let list = "\u{feff}#EXTM3U\n1.cue\n2.cue|Second\ngame.m3u\nmissing.cue\n";
+        put("game.m3u", list.as_bytes());
+        let gdi = b"2\n1 0 4 2352 \"b 2.bin\" 0\n2 45000 0 2352 a.bin 0\n";
+        put("g.gdi", gdi);
+        let size = |n: &[&str]| measure_files(&n.iter().map(|n| d.join("set").join(n)).collect::<Vec<_>>(), &mut || Gate::Go);
+        let cues = (cue1.len() + cue2.len()) as u64;
+        assert_eq!(size(&["game.m3u"]), Some(Measured { bytes: 130 + cues + list.len() as u64, partial: true }), "a missing disc is said");
+        assert_eq!(size(&["1.cue", "2.cue"]), Some(Measured { bytes: 130 + cues, partial: false }));
+        assert_eq!(size(&["g.gdi"]), Some(Measured { bytes: 130 + gdi.len() as u64, partial: false }));
+        assert_eq!(size(&["dir"]), Some(Measured { bytes: 7, partial: false }));
+        assert_eq!(size(&["nothing.iso"]), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-test-du-{name}-{}", std::process::id()));

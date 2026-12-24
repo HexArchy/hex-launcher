@@ -338,7 +338,17 @@ pub fn open_launcher(app: AppHandle, state: State<'_, AppState>, source: Source)
 /// Opens the install folder in Explorer.
 #[tauri::command(async)]
 pub fn open_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    let game = state.store.lock().map_err(err)?.game(&id).ok_or("unknown game")?;
+    let (game, files) = {
+        let st = state.store.lock().map_err(err)?;
+        (st.game(&id).ok_or("unknown game")?, st.files_of(&id))
+    };
+    // a game of an emulator is a file among others: its folder opens with the file selected
+    if let Some(f) = files.first() {
+        if hex_store::is_unc(f) || !f.exists() {
+            return Err("the file does not exist".into());
+        }
+        return if f.is_dir() { crate::platform::get().launcher().open_path(f) } else { crate::platform::get().launcher().reveal(f) }.map_err(err);
+    }
     let dir = game.install_dir.ok_or("game has no install folder")?;
     if !dir.is_dir() {
         return Err("install folder does not exist".into());

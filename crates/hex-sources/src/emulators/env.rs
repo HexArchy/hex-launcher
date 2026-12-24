@@ -24,6 +24,8 @@ pub struct Env {
     pub linked: Vec<PathBuf>,
     /// The folder Dolphin was told to keep its settings in (Windows).
     pub dolphin_user: Option<PathBuf>,
+    /// Programs in folders the user pointed at.
+    pub added: Vec<PathBuf>,
     /// `$ESDE_APPDATA_DIR`.
     pub esde_data: Option<PathBuf>,
 }
@@ -60,6 +62,7 @@ impl Env {
             installed: Vec::new(),
             linked: Vec::new(),
             dolphin_user: None,
+            added: Vec::new(),
             esde_data: var("ESDE_APPDATA_DIR").map(PathBuf::from).filter(|p| p.is_absolute()),
             folders,
         };

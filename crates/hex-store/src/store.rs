@@ -1113,7 +1113,12 @@ impl Store {
                     if rules != Some(SCAN_RULES) || !self.lib.scanned.keys().any(|id| id.starts_with(&prefix)) {
                         fresh.push(prefix.clone());
                     }
+                    let away = if r.source == Source::Emulators { self.on_missing_drives(&prefix) } else { Vec::new() };
                     self.lib.scanned.retain(|id, _| !id.starts_with(&prefix));
+                    for mut g in away {
+                        g.installed = false;
+                        self.lib.scanned.insert(g.id(), g);
+                    }
                     for g in games {
                         self.lib.scanned.insert(g.id(), g);
                     }
@@ -1124,6 +1129,49 @@ impl Store {
             }
         }
         self.note_seen(&fresh);
+        self.save_library()
+    }
+
+    /// Emulated games whose file or emulator lies on a drive that is not connected now: they are not gone, only out of reach.
+    fn on_missing_drives(&self, prefix: &str) -> Vec<ScannedGame> {
+        let os = hex_platform::Os::current();
+        let mut present: HashMap<PathBuf, bool> = HashMap::new();
+        let mut missing = |p: &PathBuf| {
+            // a share is never asked: that would send this user's Windows credentials to it
+            let root = Some(p).filter(|p| !crate::is_unc(p)).and_then(|p| hex_platform::drives::detached_root(os, p));
+            root.is_some_and(|r| !*present.entry(r).or_insert_with_key(|r| r.is_dir()))
+        };
+        self.lib
+            .scanned
+            .range(prefix.to_string()..)
+            .take_while(|(k, _)| k.starts_with(prefix))
+            .map(|(_, g)| g)
+            .filter(|g| g.files.iter().chain(&g.runner).any(&mut missing))
+            .cloned()
+            .collect()
+    }
+
+    /// What an emulated game consists of on the disk. Empty for every other game.
+    pub fn files_of(&self, id: &str) -> Vec<PathBuf> {
+        self.lib.scanned.get(id).map(|g| g.files.clone()).unwrap_or_default()
+    }
+
+    /// Emulated games that can be played now, with their files: for the disk space screen.
+    pub fn emulated(&self) -> Vec<(String, Vec<PathBuf>)> {
+        let prefix = format!("{}:", Source::Emulators.as_str());
+        let list = self.lib.scanned.range(prefix.clone()..).take_while(|(k, _)| k.starts_with(&prefix));
+        list.filter(|(_, g)| g.installed && !g.files.is_empty()).map(|(id, g)| (id.clone(), g.files.clone())).collect()
+    }
+
+    /// The user forgot the folder these emulators are in: their games leave the list also when the drive is away. Notes and times stay
+    /// under the games' ids and come back with them.
+    pub fn forget_runners(&mut self, programs: &[PathBuf]) -> Result<(), StoreError> {
+        let before = self.lib.scanned.len();
+        self.lib.scanned.retain(|_, g| !g.runner.as_ref().is_some_and(|r| programs.contains(r)));
+        if self.lib.scanned.len() == before {
+            return Ok(());
+        }
+        self.rev += 1;
         self.save_library()
     }
 
@@ -1905,6 +1953,44 @@ mod tests {
 
     fn report(src: Source, games: Result<Vec<ScannedGame>, SourceError>) -> ScanReport {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: games }
+    }
+
+    #[test]
+    fn emulated_games_on_a_drive_that_is_away_stay_with_notes_and_times() {
+        let d = tmp("emuaway");
+        // a place where this system would mount a disk that is not there
+        let away = match hex_platform::Os::current() {
+            hex_platform::Os::Windows => ('D'..='Z').map(|c| PathBuf::from(format!("{c}:\\"))).find(|p| !p.exists()).expect("a free letter"),
+            hex_platform::Os::Macos => "/Volumes/hex-no-such-disk".into(),
+            hex_platform::Os::Linux => "/run/media/nobody/hex-no-such-disk".into(),
+        };
+        let here = d.join("here.iso");
+        let game = |id: &str, file: PathBuf, runner: PathBuf| ScannedGame {
+            files: vec![file],
+            runner: Some(runner),
+            ..ScannedGame::new(Source::Emulators, id, id, true)
+        };
+        let report = |games| ScanReport { source: Source::Emulators, info: LauncherInfo::default(), result: Ok(games) };
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.apply_scan(vec![report(vec![
+            game("usb", away.join("a.iso"), d.join("emu")),
+            game("portable", here.clone(), away.join("emu/emu")),
+            game("deleted", here.clone(), d.join("emu")),
+        ])])
+        .unwrap();
+        st.set_favorite("emulators:usb", true).unwrap();
+        st.apply_scan(vec![report(vec![])]).unwrap();
+        let g = st.game("emulators:usb").expect("kept");
+        assert!(!g.installed && g.favorite);
+        assert!(st.game("emulators:portable").is_some_and(|g| !g.installed));
+        assert!(st.game("emulators:deleted").is_none(), "its drive is here and the file is not");
+        assert!(st.emulated().is_empty(), "nothing to measure on it");
+        // back again
+        st.apply_scan(vec![report(vec![game("usb", away.join("a.iso"), d.join("emu"))])]).unwrap();
+        assert!(st.game("emulators:usb").is_some_and(|g| g.installed && g.favorite));
+        assert_eq!(st.game("emulators:portable").map(|g| g.installed), Some(false));
+        st.forget_runners(&[away.join("emu/emu")]).unwrap();
+        assert!(st.game("emulators:portable").is_none() && st.game("emulators:usb").is_some());
     }
 
     #[test]
