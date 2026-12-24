@@ -143,6 +143,7 @@ pub const LOOKS: &[&str] = &[
     "bigScreen",
     "startFullscreen",
     "idleScreen",
+    "idleFavs",
 ];
 
 /// Refusals the page has words for.
@@ -446,6 +447,8 @@ mod tests {
         "media_copy",
         "media_delete",
         "media_send",
+        "media_trim_info",
+        "media_trim",
         "media_set_backdrop",
         "trophies_overview",
         "year_trophies",

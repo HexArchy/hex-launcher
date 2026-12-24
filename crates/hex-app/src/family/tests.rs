@@ -567,6 +567,23 @@ fn a_child_sees_and_starts_only_its_games() {
 }
 
 #[test]
+fn a_child_writes_no_note_on_a_game_it_may_not_see() {
+    let h = home("note");
+    let note = |f: &Family, id: &str| f.check("set_game_note", &json!({ "id": id, "note": "x" }));
+    let f = h.open_as(&h.kid);
+    assert_eq!(note(&f, "steam:1"), Ok(()));
+    for id in ["steam:2", "steam:99", ""] {
+        assert_eq!(note(&f, id), Err("family:game"), "{id}");
+    }
+    assert_eq!(f.check("set_game_note", &json!({})), Err("family:game"));
+    // and nobody before the PIN
+    let f = h.open_as(DEFAULT_ID);
+    assert_eq!(note(&f, "steam:1"), Err("family:locked"));
+    assert_eq!(f.unlock("1234", h.clock), Ok(()));
+    assert_eq!(note(&f, "steam:2"), Ok(()));
+}
+
+#[test]
 fn a_backup_of_a_profile_with_a_pin_asks_for_it() {
     let h = home("backups");
     let tag = |id: &str| profiles::tag(&h.dir, id).unwrap();

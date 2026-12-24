@@ -137,6 +137,11 @@ other case the PIN is asked on the PC, which also stays possible while the phone
 Not promised: a parent's unlocked phone in the child's hand answers, and so does its key, if somebody gets it in one of the ways named under "What cannot be promised". What comes of it is
 15 or 30 minutes or one game, until a parent looks. And as everywhere in the family part, a child who runs its own programs as the same user of the system is not held by it.
 
+## Back
+
+The phone's Back (button or edge swipe) closes the open sheet, then the "Play next" list, then does what the browser does (`web/back.js`): one history entry for each open layer,
+taken away when the layer is closed in another way. A note that was begun is kept, as after a tap beside the sheet.
+
 ## When the connection is gone
 
 The page tries again by itself as long as it can be seen: at once, then after 2, 4, 8 and from then on every 15 seconds, each try 10 seconds at most. It says what may be wrong in one line, after about

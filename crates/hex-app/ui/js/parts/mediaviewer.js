@@ -16,8 +16,9 @@ const MAX_ZOOM = 6, STEP_ZOOM = 1.5, SEEK = 5, IDLE_MS = 2600;
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 let muted = false;
 
-/** `onClose(it)`: closed at this file (null: none is left); `onEdit()`: a favourite was changed. */
-export function createMediaViewer({ onClose, onEdit }) {
+/** `onClose(it)`: closed at this file (null: none is left); `onEdit()`: a favourite was changed; `onAdd(new, of)`: a piece of `of` was saved;
+ *  `onHints()`: another page is on top, or gone again. */
+export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   const stage = h('div', { class: 'mv-stage' });
   const title = h('b'), sub = h('span'), count = h('span', { class: 'mv-n' });
   const btn = (icon, key, run, cls = '') => h('button', { class: 'vbtn ringable ' + cls, type: 'button', tabindex: '-1', 'aria-label': t(key), onclick: run }, ico(icon));
@@ -34,6 +35,7 @@ export function createMediaViewer({ onClose, onEdit }) {
 
   let list = [], idx = 0, dir = 1, video = null, playing = null, img = null, cur = null, idle = 0, ahead = null;   // cur: the focused control, null = the picture
   let z = 1, x = 0, y = 0;
+  let trim = null, trimming = 0;   // the page that cuts a clip (parts/cliptrim.js); trimming: counts its openings
 
   const buttons = () => all.filter((b) => !b.disabled && !b.hidden && (video || ![bSeek, bPlay, bMute].includes(b)));
   const last = () => (bMore.hidden ? bFav : bMore);
@@ -43,6 +45,7 @@ export function createMediaViewer({ onClose, onEdit }) {
   function wake() {
     el.classList.remove('idle');
     clearTimeout(idle);
+    if (trim) return;
     idle = setTimeout(() => { if (!cur && !(video && video.paused)) el.classList.add('idle'); }, IDLE_MS);
   }
 
@@ -155,10 +158,33 @@ export function createMediaViewer({ onClose, onEdit }) {
   const seek = (d) => { if (video) seekTo(video.currentTime + d); };
   function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; idx = n; dir = d; show(); }
   const step = (d) => go(idx + d, d);
-  function more() { if (bMore.hidden) return; if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true }); }
+  function more() { if (bMore.hidden) return; if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true, trim: video ? cut : null }); }
+
+  // ---- "Trim": a page of its own over the picture
+  async function cut(info) {
+    const it = list[idx], my = ++trimming;
+    let m;
+    try { m = await import('./cliptrim.js'); } catch (e) { console.error(e); return; }
+    if (my !== trimming || el.hidden || list[idx] !== it) return;
+    free();   // one decoder for the clip, not two
+    stage.inert = chrome.inert = true;
+    trim = m.openTrim(el, it, info, { muted, onHints, onClose: (made) => {
+      uncut();
+      if (made) {
+        const at = list.indexOf(it), n = onAdd(made, it);
+        if (list[at] === it) list = [...list.slice(0, at), n, ...list.slice(at)];   // shown at once, before the one it came from
+      }
+      show();
+      onHints();
+    } });
+    wake();
+    onHints();
+  }
+  function uncut() { trimming++; if (trim) trim.dispose(); trim = null; stage.inert = chrome.inert = false; }
   function close(empty = false) {
     if (el.hidden) return;
     const it = empty ? null : list[idx];
+    uncut();
     free();
     clearTimeout(idle);
     el.hidden = true;
@@ -199,6 +225,7 @@ export function createMediaViewer({ onClose, onEdit }) {
   bSeek.addEventListener('pointermove', (e) => { if (e.buttons & 1) seekAt(e); });
 
   function command(cmd) {
+    if (trim) { trim.command(cmd); return true; }
     wake();
     const d = cmd === 'left' || cmd === 'up' ? -1 : 1;
     switch (cmd) {
@@ -242,6 +269,7 @@ export function createMediaViewer({ onClose, onEdit }) {
     el, command, close: () => close(), removed,
     isOpen: () => !el.hidden,
     /** What confirm does with the picture itself: 'playPause', 'zoom' or nothing; and whether there is a menu. */
+    hints: () => (trim ? trim.hints() : null),
     accepts: () => (video ? 'playPause' : img ? 'zoom' : null), hasMenu: () => !bMore.hidden,
     open(items, i) { list = items; idx = Math.max(0, Math.min(items.length - 1, i)); dir = 1; el.hidden = false; focus(null); show(); },
   };

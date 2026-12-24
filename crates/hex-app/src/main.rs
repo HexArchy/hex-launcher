@@ -761,6 +761,8 @@ fn main() {
             media::media_favourite,
             media::media_delete,
             media::media_send,
+            media::media_trim_info,
+            media::media_trim,
             media::media_poster,
             media::media_set_backdrop,
             extras::get_hltb,

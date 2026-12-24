@@ -3,18 +3,19 @@
 use hex_addons::author::{self, Packed};
 use hex_addons::lint::{self, Level};
 use hex_addons::sign::{self, AuthorKey, Handover, HANDOVER_FILE};
+use hex_addons::stops::{Stop, REASONS};
 use hex_addons::{package, registry};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const HELP: &str = "hex-addon: make, check, sign and pack add-ons for Hex Launcher
 
-  hex-addon new <folder> [--name <name>] [--id <id>] [--author <name>]
-        a new add-on from the template
+  hex-addon new <folder> [--name <name>] [--id <id>] [--author <name>] [--theme]
+        a new add-on: a row on Home, or with --theme a colour theme without a script
   hex-addon check <folder>
         the mistakes Hex would find, and how to repair them
-  hex-addon test <folder>
-        run it in the sandbox of Hex and ask for all it promises (needs Node.js 22 or newer)
+  hex-addon test <folder> [--lang <language>] [--web <answers.json>]
+        run it in the sandbox of Hex and ask for all it promises (needs Node.js 22 or newer). The web is made up
   hex-addon key new [--key <file>]
         your author key, once for all your add-ons. Keep a copy: without it nobody can update them
   hex-addon key show [--key <file>]
@@ -28,8 +29,12 @@ const HELP: &str = "hex-addon: make, check, sign and pack add-ons for Hex Launch
   hex-addon verify <file.hexaddon | folder>
         whose package it is, and whether every file is as it was signed
   hex-addon catalog check <catalog.json>
+        for whoever runs a catalogue: the mistakes in it
+  hex-addon catalog stop <catalog.json> --reason stolen-key|harmful|unsafe [--id <id>] [--below <version>]
+                         [--author-key <public key>] [--new-key <public key>]
+        switches add-ons off for everybody. All that is given has to fit. Sign the catalogue afterwards
   hex-addon catalog sign <catalog.json> [--key <file>]
-        for whoever runs a catalogue: writes <catalog.json>.sig
+        writes <catalog.json>.sig
 
 The key is looked for in --key, then in the variable HEX_ADDON_KEY (the text of the key file, for build servers), then in
 <your home folder>/.hex-addon/author.key.
@@ -46,7 +51,7 @@ impl Args {
         let mut a = Args { words: Vec::new(), options: Vec::new() };
         while let Some(x) = it.next() {
             match x.strip_prefix("--") {
-                Some(name @ ("unsigned" | "help")) => a.options.push((name.into(), None)),
+                Some(name @ ("unsigned" | "help" | "theme")) => a.options.push((name.into(), None)),
                 Some(name) => a.options.push((name.into(), Some(it.next().ok_or(format!("--{name} needs a value"))?))),
                 None => a.words.push(x),
             }
@@ -84,7 +89,7 @@ fn main() -> ExitCode {
 fn run(a: &Args) -> Result<bool, String> {
     let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
     if a.has("help") {
-        print!("{HELP}");
+        print!("{}", help(&words));
         return Ok(true);
     }
     match words.as_slice() {
@@ -92,9 +97,9 @@ fn run(a: &Args) -> Result<bool, String> {
             print!("{HELP}");
             Ok(false)
         }
-        ["new", dir] => a.only(2, &["name", "id", "author"]).and_then(|()| new(Path::new(dir), a)),
+        ["new", dir] => a.only(2, &["name", "id", "author", "theme"]).and_then(|()| new(Path::new(dir), a)),
         ["check", dir] => a.only(2, &[]).map(|()| check(Path::new(dir), true)),
-        ["test", dir] => a.only(2, &[]).and_then(|()| test(Path::new(dir))),
+        ["test", dir] => a.only(2, &["lang", "web"]).and_then(|()| test(Path::new(dir), a)),
         ["key", "new"] => a.only(2, &["key"]).and_then(|()| key_new(a)),
         ["key", "show"] => {
             a.only(2, &["key"])?;
@@ -106,8 +111,28 @@ fn run(a: &Args) -> Result<bool, String> {
         ["sign", file] => a.only(2, &["key"]).and_then(|()| resign(Path::new(file), a)),
         ["verify", what] => a.only(2, &[]).and_then(|()| verify(Path::new(what))),
         ["catalog", "check", file] => a.only(3, &[]).and_then(|()| catalog(Path::new(file)).map(|_| true)),
+        ["catalog", "stop", file] => a.only(3, &["id", "below", "author-key", "new-key", "reason"]).and_then(|()| catalog_stop(Path::new(file), a)),
         ["catalog", "sign", file] => a.only(3, &["key"]).and_then(|()| catalog_sign(Path::new(file), a)),
         _ => Err(format!("\"{}\" is not a command, or something is missing. See hex-addon --help", words.join(" "))),
+    }
+}
+
+/// The part of the help about one command, or all of it.
+fn help(words: &[&str]) -> String {
+    let mut out = String::new();
+    for block in HELP.split("\n  hex-addon ").skip(1) {
+        let own = block.split("\n\n").next().unwrap_or(block);
+        if !words.is_empty()
+            && own.split_whitespace().zip(words).take_while(|(a, b)| a == *b).count()
+                >= words.len().min(if words[0] == "key" || words[0] == "catalog" { 2 } else { 1 })
+        {
+            out += &format!("  hex-addon {own}\n");
+        }
+    }
+    if out.is_empty() {
+        HELP.into()
+    } else {
+        out
     }
 }
 
@@ -180,8 +205,8 @@ fn new(dir: &Path, a: &Args) -> Result<bool, String> {
     let from_dir = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let name = a.get("name").unwrap_or(&from_dir);
     let id = a.get("id").map_or_else(|| author::id_for(name), str::to_string);
-    author::create_project(dir, name, &id, a.get("author"))?;
-    println!("{id} is in {}\nNext: Hex > Settings > Add-ons > For developers > Run from a folder", dir.display());
+    author::create_project(dir, name, &id, a.get("author"), a.has("theme"))?;
+    println!("{id} is in {}\nNext: Hex > Settings > Connections and add-ons > Add-ons > For developers > Run from a folder", dir.display());
     if id.starts_with("dev.example.") {
         println!("Choose your own \"id\" in hexaddon.json before you publish it: dev.example is a placeholder.");
     }
@@ -212,7 +237,12 @@ const RUNNER: [(&str, &str); 4] = [
     ("run.mjs", include_str!("run.mjs")),
 ];
 
-fn test(dir: &Path) -> Result<bool, String> {
+fn test(dir: &Path, a: &Args) -> Result<bool, String> {
+    let lang = a.get("lang").unwrap_or("en");
+    if !hex_addons::texts::LANGS.contains(&lang) {
+        return Err(format!("--lang is one of {}", hex_addons::texts::LANGS.join(", ")));
+    }
+    let web = a.get("web").map(|f| std::fs::canonicalize(f).map_err(|e| format!("{f}: {e}"))).transpose()?;
     if !check(dir, false) {
         println!("Repair this first.");
         return Ok(false);
@@ -223,7 +253,7 @@ fn test(dir: &Path) -> Result<bool, String> {
     std::fs::create_dir(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
     let done = RUNNER.iter().try_for_each(|(name, text)| std::fs::write(tmp.join(name), text)).map_err(|e| e.to_string()).and_then(|()| {
         let mut c = std::process::Command::new("node");
-        c.arg("run.mjs").arg(dir).current_dir(&tmp).env("HEX_FRAME", tmp.join("frame.js"));
+        c.arg("run.mjs").arg(dir).arg(lang).arg(web.map(|w| shown(&w)).unwrap_or_default()).current_dir(&tmp).env("HEX_FRAME", tmp.join("frame.js"));
         c.status().map_err(|e| format!("Node.js did not start ({e}). Install it from https://nodejs.org, or look at the Log in Hex instead"))
     });
     let _ = std::fs::remove_dir_all(&tmp);
@@ -281,8 +311,16 @@ fn resign(file: &Path, a: &Args) -> Result<bool, String> {
 }
 
 fn verify(what: &Path) -> Result<bool, String> {
-    let pkg = if what.is_dir() { package::read_folder(what) } else { package::read_zip(&std::fs::read(what).map_err(|e| format!("{}: {e}", what.display()))?) }
-        .map_err(|e| e.to_string())?;
+    let read =
+        if what.is_dir() { package::read_folder(what) } else { package::read_zip(&std::fs::read(what).map_err(|e| format!("{}: {e}", what.display()))?) };
+    let pkg = match read {
+        Ok(p) => p,
+        // it did its work: the package is not what it should be
+        Err(e) => {
+            println!("{e}");
+            return Ok(false);
+        }
+    };
     println!("{} {} by {}", pkg.manifest.id, pkg.manifest.version, pkg.manifest.author);
     match &pkg.signer {
         Some(s) => println!("signed with {}\npublic key  {}\nevery file is as it was signed", sign::fingerprint(&s.key), s.key),
@@ -296,8 +334,32 @@ fn verify(what: &Path) -> Result<bool, String> {
 fn catalog(file: &Path) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let c = registry::check_catalog(&bytes)?;
-    println!("serial {}, {} add-ons", c.serial, c.addons.len());
+    println!("serial {}, add-ons: {}, stopped entries: {}", c.serial, c.addons.len(), c.stopped.len());
     Ok(bytes)
+}
+
+/// Adds one entry to the stop list. Everything else in the file stays as it is, also what this version does not know.
+fn catalog_stop(file: &Path, a: &Args) -> Result<bool, String> {
+    let bytes = catalog(file)?;
+    let own = |n: &str| a.get(n).map(str::to_string);
+    let s = Stop { id: own("id"), key: own("author-key"), below: own("below"), new_key: own("new-key"), reason: own("reason").ok_or("say why with --reason")? };
+    s.check()?;
+    if !REASONS.contains(&s.reason.as_str()) {
+        return Err(format!("--reason is one of {}", REASONS.join(", ")));
+    }
+    let mut v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let serial = v["serial"].as_u64().unwrap_or(0) + 1;
+    v["serial"] = serial.into();
+    if !v["stopped"].is_array() {
+        v["stopped"] = serde_json::json!([]);
+    }
+    let list = v["stopped"].as_array_mut().ok_or("\"stopped\" is not a list")?;
+    list.push(serde_json::to_value(&s).map_err(|e| e.to_string())?);
+    let text = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? + "\n";
+    registry::check_catalog(text.as_bytes())?;
+    std::fs::write(file, text).map_err(|e| e.to_string())?;
+    println!("Stopped. The serial is {serial} now. Next: hex-addon catalog sign {}", file.display());
+    Ok(true)
 }
 
 fn catalog_sign(file: &Path, a: &Args) -> Result<bool, String> {

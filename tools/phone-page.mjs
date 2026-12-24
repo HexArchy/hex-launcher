@@ -140,6 +140,21 @@ try {
   const order = () => b.js(`[...document.querySelectorAll('#queue li .open')].map((e) => e.textContent).join('|')`);
   check('it has its own page, in order', await until(async () => (await order()) === "Hades II|Baldur's Gate 3|Balatro"), await order());
   await b.sleep(2300); await fits('play next'); await shot('next');
+  // the phone's own Back: the sheet, then the list, then no longer this page
+  const past = async () => (await b.send('Page.getNavigationHistory')).result;
+  const goBack = async () => { const h = await past(); await b.send('Page.navigateToHistoryEntry', { entryId: h.entries[h.currentIndex - 1].id }); await b.sleep(300); };
+  const base = (await past()).currentIndex - 1;
+  await tap('#queue .open');
+  check('two things are open, two steps back', (await past()).currentIndex === base + 2 && (await seen('sheet')));
+  await goBack(); check('Back closes the sheet', !(await seen('sheet')) && (await seen('next')));
+  await goBack(); check('and then the list', !(await seen('next')) && (await seen('games')) && (await past()).currentIndex === base);
+  const h = await past(); await b.send('Page.navigateToHistoryEntry', { entryId: h.entries[base + 1].id }); await b.sleep(400);
+  check('Forward opens nothing and stays nowhere', !(await seen('sheet')) && !(await seen('next')) && (await past()).currentIndex === base);
+  await tap('#nextLine'); await tap('#queue .open'); await tap('#sheetBody .icon'); await tap('#nextBack');
+  check('closed by hand it leaves no steps behind', (await seen('games')) && (await past()).currentIndex === base);
+  await tap('#nextLine'); await tap('#queue .open'); await b.send('Page.reload'); await b.sleep(900);
+  check('loaded anew with something open it starts clean', (await until(() => seen('remote'))) && (await past()).currentIndex === base, JSON.stringify((await past()).currentIndex));
+  await tap('#tabGames'); await until(() => seen('nextLine')); await tap('#nextLine'); await until(async () => (await order()) === "Hades II|Baldur's Gate 3|Balatro"); await b.sleep(300);
   // dragged by the handle: the last one to the top
   const drag = async (from, to, end = 'touchEnd') => {
     const a = await box(`#queue li:nth-child(${from}) .grip`), z = await box(`#queue li:nth-child(${to}) .grip`);
@@ -253,6 +268,10 @@ try {
   check('the next visit needs no code', await until(() => seen('remote')));
   show('kick');
   check('a removed phone is back at the code', await until(() => seen('pair')));
+  { // with nothing open Back is the browser's
+    const h = await past(); await b.send('Page.navigateToHistoryEntry', { entryId: h.entries[0].id }); await b.sleep(500);
+    check('with nothing open Back leaves the page', (await b.js('location.href')) === 'about:blank', await b.js('location.href'));
+  }
   check('no errors in the console', !b.logs.some((l) => /error|exception/i.test(l) && !/ERR_CONNECTION_REFUSED|ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_RESET|Failed to load resource/.test(l)), b.logs.slice(0, 5).join('\n'));
 } catch (e) {
   check('the run', false, String(e.stack || e) + '\n' + lines.join('\n') + '\n' + b.logs.slice(0, 5).join('\n'));

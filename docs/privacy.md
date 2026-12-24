@@ -57,7 +57,7 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens.
 
 Add-ons can reach only the hosts their manifest names, and only after you allow it ([addons.md](addons.md)). An add-on's update address is read by Hex, not by the add-on.
-Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it.
+Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it. With one, Hex would read that one file at most once a day while an add-on is on: it also says which add-ons must be stopped. The same plain request from everybody; which add-ons you have is compared on your computer. The switch of the line above turns it off.
 The AI assistant server (MCP, Windows, off by default) opens no network port ([mcp.md](mcp.md)); what the assistant does with the answers is up to the assistant.
 Hex on the phone (off by default) opens a page for your home network and nothing beyond it: no cloud, no account, no other server. A paired phone gets titles, covers,
 play time, your notes, "Play next" and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
@@ -66,7 +66,7 @@ A phone you chose for it also gets a child's question (the name of the child's p
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
 computer, small copies into its cache (Settings > Data empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
-while a game ran through Hex are listed; the others are not even written down. Nothing of this is sent anywhere. A file is deleted only when you say so, and only into the recycle bin.
+while a game ran through Hex are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
 
