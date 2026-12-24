@@ -4,7 +4,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
 import { state, set, subscribe, takeOverlayAt } from '../state.js';
-import { t } from '../i18n.js';
+import { t, midSentence } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
 import { openMenu, openSub } from '../parts/menu.js';
@@ -72,7 +72,7 @@ export function mountFriends(root) {
       const same = s === sig && !loading && !failed;
       data = v; failed = false; sig = s;
       if (same && stack.length) return;
-      if (same) { sub.textContent = v.updatedAt ? t('fr.updated', { when: fmtLastPlayed(v.updatedAt) }) : ''; return; }   // nothing changed: no rebuild, no jump
+      if (same) { sub.textContent = v.updatedAt ? t('fr.updated', { when: midSentence(fmtLastPlayed(v.updatedAt)) }) : ''; return; }   // nothing changed: no rebuild, no jump
     } catch (e) { console.error(e); if (my !== ticket) return; failed = true; }
     loading = false;
     render();
@@ -204,7 +204,7 @@ export function mountFriends(root) {
     const keepKey = rows[fi] && rows[fi].person ? rows[fi].person.key : null;
     rows = [{ el: more, run: () => moreMenu() }];
     const v = data;
-    sub.textContent = v && v.updatedAt ? t('fr.updated', { when: fmtLastPlayed(v.updatedAt) }) : '';
+    sub.textContent = v && v.updatedAt ? t('fr.updated', { when: midSentence(fmtLastPlayed(v.updatedAt)) }) : '';
     lines.replaceChildren(...(v && v.enabled ? platformLines(v).map((s) => h('p', { class: 'fr-line' }, s)) : []));
     const kids = [];
     if (loading) kids.push(message(t('fr.loading'), ''));

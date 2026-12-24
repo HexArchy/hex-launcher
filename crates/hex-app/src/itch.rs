@@ -130,12 +130,8 @@ fn read_games(app: &AppHandle) -> Option<&'static str> {
     }
 }
 
-fn page(ru: bool) -> &'static str {
-    if ru {
-        "<!doctype html><meta charset=utf-8><title>Hex Launcher</title><body style=\"background:#111;color:#eee;font:20px system-ui;text-align:center;padding-top:20vh\">Готово. Вернитесь в Hex Launcher, эту вкладку можно закрыть."
-    } else {
-        "<!doctype html><meta charset=utf-8><title>Hex Launcher</title><body style=\"background:#111;color:#eee;font:20px system-ui;text-align:center;padding-top:20vh\">Done. Go back to Hex Launcher, you can close this tab."
-    }
+fn page(done: &str) -> String {
+    format!("<!doctype html><meta charset=utf-8><title>Hex Launcher</title><body style=\"background:#111;color:#eee;font:20px system-ui;text-align:center;padding-top:20vh\">{done}")
 }
 
 pub fn sign_in(app: &AppHandle) -> Result<AccountInfo, String> {
@@ -148,7 +144,7 @@ pub fn sign_in(app: &AppHandle) -> Result<AccountInfo, String> {
     CANCEL.store(false, Ordering::SeqCst);
     show(app, Some(AccountState::SigningIn), None)?;
     let open = |url: &str| url.starts_with("https://itch.io/") && crate::platform::get().launcher().open_uri(url).is_ok();
-    let r = itch(app).sign_in(&open, page(crate::accounts::app_is_ru(app)), &|| CANCEL.load(Ordering::SeqCst));
+    let r = itch(app).sign_in(&open, &page(crate::texts::t(crate::texts::lang(app), crate::texts::T::sign_done)), &|| CANCEL.load(Ordering::SeqCst));
     crate::diag::note(&format!("itch.io sign-in: {}", r.err().unwrap_or("ok")));
     match r {
         Ok(()) => {

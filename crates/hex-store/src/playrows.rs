@@ -189,9 +189,11 @@ mod tests {
         assert!(st.set_favorite("steam:2", true).is_err() && st.set_status("steam:2", Some("done")).is_err());
         // a game that runs is still recognised, and what is written stays whole
         assert_eq!(st.every_copy().len(), 3);
+        assert!(st.is_narrowed() && st.any_game("steam:2").is_some_and(|g| g.hidden) && st.any_game("steam:9").is_none());
         assert_eq!(st.copy_groups(), [["steam:1", "epic:h"]]);
         st.record_session("steam:2", Session { start: 5000, secs: 60 }).unwrap();
         st.set_view(View::All);
+        assert!(!st.is_narrowed());
         assert_eq!(st.all_sessions().len(), 3);
         assert!(st.game("steam:2").unwrap().hidden && !st.game("steam:2").unwrap().favorite);
     }

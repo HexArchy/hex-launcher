@@ -130,6 +130,102 @@ try {
     ok(name + ': a row follows the finger sideways', await b.js(`${row0}.scrollLeft`) > 100, `${Math.round(await b.js(`${row0}.scrollLeft`))} px`);
   }
 
+  // Pictures full screen
+  await open('media', 1800);
+  await tap(...await at('#media .mcell', 1), 1300);
+  const viewer = () => b.js(`!document.querySelector('.mv').hidden`), nth = () => b.js(`document.querySelector('.mv-n').textContent`), big = () => b.js(`document.querySelector('.mv').classList.contains('zoomed')`);
+  const n0 = await nth();
+  await swipe(900, 400, 400, 410);
+  const n1 = await nth();
+  ok('Pictures: a swipe shows the next one', await viewer() && n1 !== n0, `${n0} -> ${n1}`);
+  await swipe(400, 400, 900, 410);
+  ok('Pictures: and the one before', await nth() === n0, await nth());
+  await tap(640, 400);
+  ok('Pictures: a tap makes it larger', await big());
+  await swipe(900, 400, 400, 410);
+  ok('Pictures: a large one is moved, not changed', await big() && await nth() === n0);
+  await tap(640, 400);
+  ok('Pictures: a tap makes it fit again', !(await big()));
+  await shot('viewer');
+  await swipe(640, 250, 640, 600);
+  ok('Pictures: a swipe down puts it away', !(await viewer()) && await place() === 'home>media', await place());
+  await tap(...await at('#media .mcell', 2), 1100);
+  ok('Pictures: a tap opens one', await viewer());
+  await swipe(4, 400, 420, 410);
+  ok('Pictures: a swipe from the edge puts it away', !(await viewer()) && await place() === 'home>media', await place());
+
+  // Filters
+  await open('library/all&sheet', 1500);
+  const sheet = () => b.js(`!!document.querySelector('.fsheet.shown')`), values = () => b.js(`[...document.querySelectorAll('.fsheet .fs-val')].map((e) => e.textContent).join('|')`);
+  const v0 = await values();
+  await tap(...await at('.fsheet .fs-row.choice .fs-arrow.right'));
+  const v1 = await values();
+  ok('Filters: a tap on the arrow changes the value', v1 !== v0, `${v0} -> ${v1}`);
+  await tap(...await at('.fsheet .fs-row.choice .fs-arrow'));
+  ok('Filters: the other arrow takes it back', await values() === v0);
+  p = await at('.fsheet .fs-row.toggle');
+  const on = () => b.js(`[...document.querySelectorAll('.fsheet .fs-row.toggle .sw')].map((e) => e.className).join('|')`), o0 = await on();
+  if (p) { await tap(...p); ok('Filters: a tap turns a switch', await on() !== o0); }
+  await shot('filters');
+  await tap(...await at('.fsheet .fs-btn.primary'), 900);
+  ok('Filters: Show closes them', !(await sheet()) && await place() === 'library');
+  for (const [name, x0, y0, x1] of [['a tap beside them', 60, 400, 60], ['a swipe from the edge', 4, 400, 420]]) {
+    await open('library/all&sheet', 1500);
+    await swipe(x0, y0, x1, y0, { steps: 6 });
+    ok(`Filters: ${name} closes them, no more`, !(await sheet()) && await place() === 'library', await place());
+  }
+
+  // Friends
+  await open('friends&fmock', 1800);
+  const rows = () => b.js(`document.querySelectorAll('#friends .fr-row').length`);
+  const fs = `[...document.querySelectorAll('#friends *')].find((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 20)`;
+  const long = await b.js(`!!(${fs})`);
+  if (long) { await swipe(1000, 650, 1000, 250); ok('Friends: a flick scrolls', await b.js(`(${fs}).scrollTop`) > 40); await swipe(1000, 250, 1000, 700); }
+  ok('Friends: there are some', await rows() > 1, `${await rows()}`);
+  await tap(...await at('#friends .fr-row'), 900);
+  ok('Friends: a tap opens what one can do', await menu() > 0 || await b.js(`!!document.querySelector('#friends .fr-items, #friends .fr-row.open')`), await place());
+  await shot('friends');
+  if (await menu()) await tap(20, 780);
+  await open('friends&fmock', 1500);
+  await swipe(4, 400, 420, 410);
+  ok('Friends: a swipe from the edge leads back', !(await place()).includes('friends'), await place());
+
+  // First start: through all of it with a finger
+  await open('wizard', 2000);
+  const step = () => b.js(`document.querySelector('.wz-step')?.textContent + ' ' + document.querySelector('.wz-title')?.textContent`), steps = [await step()];
+  for (let i = 0; i < 12 && (await place()).includes('wizard'); i++) {
+    const go = await at('#wizard .wz-foot button:last-child');
+    if (!go) break;
+    await tap(...go, 1100);
+    const s = await step();
+    if (s !== steps.at(-1)) steps.push(s);
+  }
+  ok('First start: a finger gets to its end', !(await place()).includes('wizard'), `${steps.length} steps, then ${await place()}`);
+  await open('wizard', 1500);
+  const look = () => b.js(`document.querySelector('#wizard .wz-body').innerHTML`), l0 = await look();
+  await tap(...await at('#wizard .wz-lang', 0));
+  ok('First start: a tap on a choice takes it', await look() !== l0);
+  await tap(...await at('#wizard .wz-btn.primary'), 1100);
+  const w0 = await step();
+  await swipe(4, 400, 420, 410);
+  ok('First start: a swipe from the edge goes one step back', (await place()).includes('wizard') && await step() !== w0, await step());
+
+  // Hex in the Steam library
+  await open('settings/window&steam', 1500);
+  const entry = () => b.js(`document.querySelector('#settings [data-key=steamentry]')?.getAttribute('aria-checked') ?? document.querySelector('#settings [data-key=steamentry] .sw')?.className`);
+  await b.js(`document.querySelector('#settings [data-key=steamentry]')?.scrollIntoView({ block: 'center' })`); await b.sleep(400);
+  p = await at('#settings [data-key=steamentry]');
+  ok('Steam library: the row is there', !!p || MOUSE);
+  if (p) {
+    const e0 = await entry();
+    await tap(...p, 900);
+    ok('Steam library: it asks before Steam is closed', await menu() === 2 && await entry() === e0);
+    await shot('steam-ask');
+    await tap(...await at('#menu .menu-item', 1), 2200);
+    ok('Steam library: then Hex is in it', await entry() !== e0, `${e0} -> ${await entry()}`);
+    await shot('steam-row');
+  }
+
   // the text size of a first start
   await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, screenWidth: 1280, screenHeight: 800, deviceScaleFactor: 1, mobile: false });
   for (const [mm, want] of [[178, '1.25'], [203, '1.12'], [340, '']]) {

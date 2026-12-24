@@ -11,6 +11,7 @@ mod hands;
 
 use crate::prompts::who::{self, Role};
 use crate::state::AppState;
+use crate::texts::T;
 use drive::{Driver, Out, Stop, Wish, TICK};
 use gate::Seen;
 use hands::Confirm;
@@ -158,7 +159,7 @@ fn round(app: &AppHandle) -> bool {
                 match o {
                     Out::Keyboard => toggle_keyboard(app, &keyboard),
                     Out::Home => crate::prompts::to_front(app),
-                    Out::Deaf => say(app, DEAF),
+                    Out::Deaf => say(app, T::pad_admin),
                     Out::Over(s) => {
                         why = s;
                         break 'steer;
@@ -198,19 +199,14 @@ fn toggle_keyboard(app: &AppHandle, mine: &Arc<AtomicBool>) {
             Ok(()) => mine.store(show, Ordering::SeqCst),
             Err(e) => {
                 crate::diag::note(&format!("pad mouse: keyboard: {e}"));
-                say(&app, NO_KEYBOARD);
+                say(&app, T::pad_no_keyboard);
             }
         }
     });
 }
 
-type Text = (&'static str, &'static str);
-const HINT: Text = ("Правый стик двигает указатель, триггер нажимает", "The right stick moves the pointer, the trigger clicks");
-const DEAF: Text = ("Это окно открыто с правами администратора. Здесь нужна мышь", "This window runs as administrator. It needs a mouse");
-const NO_KEYBOARD: Text = ("В системе нет экранной клавиатуры", "This system has no on-screen keyboard");
-
-fn say(app: &AppHandle, (ru, en): Text) {
-    let _ = crate::platform::get().notifier().notify("Hex Launcher", if crate::accounts::app_is_ru(app) { ru } else { en });
+fn say(app: &AppHandle, text: T) {
+    let _ = crate::platform::get().notifier().notify("Hex Launcher", &crate::texts::say(app, text, &[]));
 }
 
 /// Once ever, the first time a pad could be used this way.
@@ -229,7 +225,7 @@ fn hint_once(app: &AppHandle) {
     if new {
         // PowerShell takes its time to start
         let a = app.clone();
-        let _ = std::thread::Builder::new().name("hex-pad-hint".into()).spawn(move || say(&a, HINT));
+        let _ = std::thread::Builder::new().name("hex-pad-hint".into()).spawn(move || say(&a, T::pad_hint));
     }
 }
 

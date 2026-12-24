@@ -28,7 +28,7 @@ const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'prof
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
-const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
+const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
 const OUTSIDE = /^(В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
@@ -72,7 +72,7 @@ function inPage() {
         const s = n.textContent.trim(), p = n.parentElement;
         if (!s || !p || p.closest('script, style, .sr-only') || !seen(p)) continue;
         if (/^[a-z]{1,8}(\.[a-zA-Z0-9]+){1,3}$/.test(s) && !/\.(io|gg|ru|exe|net|com|json|md|js|shortcuts)$/.test(s) || /\bundefined\b|\bNaN\b|\[object |\{[a-z]{1,4}\}/.test(s)) bad.push('hole in the text: ' + s.slice(0, 60));
-        else if (lang === 'en' && /[а-яё]{3}/i.test(s) && !MOCK_NAMES.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
+        else if (lang !== 'ru' && /[а-яё]{3}/i.test(s) && !MOCK_NAMES.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
       }
       return bad;
     },
@@ -110,6 +110,8 @@ async function walk(b, open, route, lang, put) {
     done.add(key);
     const at = `"${s.focus.slice(0, 44)}"`;
     if (!SKIP.test(s.focus)) {
+      // the message of the row before may say the same: it goes first, or this row would look dead
+      s.toast = await b.js('document.getElementById("toast")?.classList.remove("show", "act"); ""');
       const a = await press('A');
       await holes();
       if (VERBOSE) console.log(`   ${route} ${at} -> ${a.place} ${a.layers} "${(a.focus || '').slice(0, 40)}" ${a.toast}`);
