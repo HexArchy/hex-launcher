@@ -62,6 +62,7 @@ export async function readDownloads() {
 
 /** Which itch.io games are Hex's own installs. */
 export async function loadHexItch() {
+  if (isChild()) return;
   try { set({ hexItch: (await api.itchGames()) || [] }); } catch (e) { console.error(e); }
 }
 

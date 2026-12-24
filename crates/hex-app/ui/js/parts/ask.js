@@ -79,8 +79,8 @@ function scrollText(dir) {
 export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false, oneStep = false } = {}) {
   prepare();
   emptyOk = empty; reading = false; quick = oneStep;
-  input = lines > 1 ? h('textarea', { class: 'ask-input area', rows: String(lines), spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder })
-    : h('input', { class: 'ask-input', type: 'text', spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, inputmode: kind === 'number' ? 'decimal' : null });
+  input = lines > 1 ? h('textarea', { class: 'ask-input area', rows: String(lines), spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, 'aria-label': title })
+    : h('input', { class: 'ask-input', type: 'text', 'aria-label': title, spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, inputmode: kind === 'number' ? 'decimal' : null });
   input.value = value;
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.shiftKey && lines > 1) return;

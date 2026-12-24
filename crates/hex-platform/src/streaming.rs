@@ -35,6 +35,43 @@ pub struct StreamingHostInfo {
     pub needs_elevation: bool,
 }
 
+/// The UDP port the picture of a stream leaves from. Sunshine and its forks open it with the first session and close it after the
+/// last one (`stream.cpp`, `start_broadcast` / `end_broadcast`); everything they keep open all the time is TCP or another port.
+pub fn video_port(conf: &str) -> u16 {
+    let base = conf.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == "port").and_then(|(_, v)| v.trim().parse::<u16>().ok());
+    base.filter(|p| *p <= 65500).unwrap_or(47989) + 9
+}
+
+/// Is a session of this host open? `udp`: the local UDP ports in use.
+pub(crate) fn streams_now(host: &StreamingHostInfo, udp: &[u16]) -> bool {
+    udp.contains(&video_port(&std::fs::read_to_string(host.config_dir.join("sunshine.conf")).unwrap_or_default()))
+}
+
+/// Local ports in `/proc/net/udp` and `udp6`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn proc_udp_ports(text: &str) -> Vec<u16> {
+    text.lines().skip(1).filter_map(|l| u16::from_str_radix(l.split_whitespace().nth(1)?.rsplit(':').next()?, 16).ok()).collect()
+}
+
+/// Local ports in `netstat -an -p udp` of macOS (`udp4  0  0  *.47998  *.*`).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn netstat_udp_ports(text: &str) -> Vec<u16> {
+    text.lines().filter(|l| l.starts_with("udp")).filter_map(|l| l.split_whitespace().nth(3)?.rsplit('.').next()?.parse().ok()).collect()
+}
+
+#[cfg(target_os = "linux")]
+fn udp_ports() -> Vec<u16> {
+    ["/proc/net/udp", "/proc/net/udp6"].iter().filter_map(|f| std::fs::read_to_string(f).ok()).flat_map(|t| proc_udp_ports(&t)).collect()
+}
+#[cfg(target_os = "macos")]
+fn udp_ports() -> Vec<u16> {
+    crate::unix::run_capture("/usr/sbin/netstat", &["-an", "-p", "udp"], std::time::Duration::from_secs(3)).map(|t| netstat_udp_ports(&t)).unwrap_or_default()
+}
+#[cfg(windows)]
+fn udp_ports() -> Vec<u16> {
+    Vec::new()
+}
+
 pub fn sunshine_candidates(os: Os, home: &Path, xdg_config: Option<&Path>) -> Vec<(PathBuf, InstallVariant)> {
     let cfg = xdg_config.map(Path::to_path_buf).unwrap_or_else(|| home.join(".config"));
     match os {
@@ -73,11 +110,43 @@ impl StreamingHost for Sunshine {
     fn find(&self) -> Result<Option<StreamingHostInfo>> {
         Ok(find_sunshine(self.os, &self.home, self.xdg_config.as_deref(), |p| p.exists()))
     }
+    fn session_active(&self) -> bool {
+        matches!(self.find(), Ok(Some(h)) if streams_now(&h, &udp_ports()))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_is_seen_by_its_port() {
+        assert_eq!(video_port(""), 47998);
+        assert_eq!(video_port("sunshine_name = PC\nport = 48989\n"), 48998);
+        assert_eq!(video_port("port = 65535"), 47998, "no room for the ports after it");
+        let proc = "  sl  local_address rem_address   st\n  12: 00000000:BB7E 00000000:0000 07 0 0\n  13: 0100007F:0035 00000000:0000 07 0 0\n";
+        assert_eq!(proc_udp_ports(proc), [47998, 53]);
+        assert_eq!(
+            netstat_udp_ports(
+                "Active Internet connections\nProto Recv-Q Send-Q  Local Address  Foreign Address\nudp4  0  0  *.47998  *.*\nudp6  0  0  *.5353  *.*\n"
+            ),
+            [47998, 5353]
+        );
+        let d = std::env::temp_dir().join(format!("hexplat-stream-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("sunshine.conf"), "port = 50000\n").unwrap();
+        let host = StreamingHostInfo {
+            product: StreamingProduct::Sunshine,
+            apps_json: d.join("apps.json"),
+            config_dir: d.clone(),
+            web_ui: String::new(),
+            variant: InstallVariant::Native,
+            needs_elevation: false,
+        };
+        assert!(streams_now(&host, &[53, 50009]));
+        assert!(!streams_now(&host, &[53, 47998]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn native_then_flatpak_and_needs_a_config_file() {

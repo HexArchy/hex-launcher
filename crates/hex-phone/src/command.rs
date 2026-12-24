@@ -26,6 +26,19 @@ pub enum Action {
     Shutdown,
 }
 
+/// A parent's answer to a child.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Reply {
+    #[serde(rename = "15")]
+    Quarter,
+    #[serde(rename = "30")]
+    Half,
+    #[serde(rename = "game")]
+    Game,
+    #[serde(rename = "no")]
+    No,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "c", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Command {
@@ -84,6 +97,10 @@ pub enum Command {
         yes: Option<u32>,
     },
     Leave {},
+    Answer {
+        n: String,
+        a: Reply,
+    },
 }
 
 /// Why a command was not done. The wire names are texts of the page.
@@ -118,6 +135,7 @@ impl Command {
             Command::Game { id } | Command::Cover { id, .. } | Command::Play { id } => id_ok(id),
             Command::Place { id, before, .. } => id_ok(id) && before.as_deref().is_none_or(id_ok),
             Command::Volume { v } => *v <= 100,
+            Command::Answer { n, .. } => id_ok(n),
             _ => true,
         };
         if ok {
@@ -145,6 +163,10 @@ mod tests {
             r#"{"c":"power","a":"restart"}"#,
             r#"{"c":"run","exe":"calc.exe"}"#,
             r#"{"c":"set_settings"}"#,
+            r#"{"c":"answer","a":"15"}"#,
+            r#"{"c":"answer","n":"x","a":"600"}"#,
+            r#"{"c":"answer","n":"x","a":15}"#,
+            r#"{"c":"answer","n":"","a":"no"}"#,
             r#"{"c":"volume","v":101}"#,
             r#"{"c":"volume","v":-1}"#,
             r#"{"c":"games","n":61}"#,

@@ -30,13 +30,13 @@ function refusal(e) {
 function paint() {
   buttons.forEach((b, i) => b.classList.toggle('focus', i === at));
   if (!dots) return;
-  dots.replaceChildren(...Array.from({ length: Math.max(MIN, value.length) }, (_, i) => h('i', { class: i < value.length ? 'on' : '' })));
-  dots.setAttribute('aria-label', t('pin.dots', { n: value.length }));
+  dots.replaceChildren(h('span', { class: 'sr-only' }, t('pin.dots', { n: value.length })), ...Array.from({ length: Math.max(MIN, value.length) }, (_, i) => h('i', { class: i < value.length ? 'on' : '' })));
 }
 
 function wait(secs, words) {
   clearInterval(timer); timer = 0;
   el.classList.toggle('waiting', secs > 0);
+  say.setAttribute('aria-live', 'polite');
   if (!secs) { say.textContent = words || ''; return; }
   const end = Date.now() + secs * 1000;
   const tick = () => {
@@ -45,6 +45,7 @@ function wait(secs, words) {
     say.textContent = t('pin.wait', { t: clock(left) });
   };
   tick();
+  say.setAttribute('aria-live', 'off');   // read once, not every second
   timer = setInterval(tick, 500);
 }
 

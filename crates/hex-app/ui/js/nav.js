@@ -148,5 +148,5 @@ export function reveal(el, margin = 24 * unitPx()) {
 
 /** The actionable controls of `layer` that are on screen (or below the fold of a scroll container). */
 export function controls(layer) {
-  return [...layer.querySelectorAll(ACTIONABLE)].filter((e) => visible(e) && !e.closest('#winctl,#toast,#hints,[aria-hidden="true"]'));
+  return [...layer.querySelectorAll(ACTIONABLE)].filter((e) => visible(e) && !e.closest('#winctl,#toast,#hints,[aria-hidden="true"]:not([data-behind])'));
 }

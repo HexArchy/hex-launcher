@@ -30,6 +30,8 @@ key press of the system. It never opens, reads or ends a process.
 | 9 | A public network (hotel, cafe) | Hex does not listen on a network Windows calls public. It listens only on private IPv4 addresses (RFC 1918) of Ethernet and Wi-Fi adapters, never on all addresses, and drops callers from outside the adapter's own subnet. Addresses are looked at again every few seconds. |
 | 10 | Many or slow connections | 32 connections in total, 10 per caller, 8 KB of headers, 16 KB of body, 5 seconds for a whole request, 60 commands a second per phone. The rest of Hex never waits for this server. |
 | 11 | A hostile *paired* phone or a stolen key | The list of commands is fixed and checked in Rust: no command for files, programs, settings, accounts; hidden games are never listed, shown, named or started. |
+| 12 | A child answers its own question, or one answer is used twice | Only a phone with "Answers the child" may, which is off for every phone and needs a parent's PIN in a grown-up profile; the others are not even told the question. The answer names the question by 128 random bits, counts once, for five minutes, and only as what was asked for (time, or this one game). A recorded answer is refused like any replay (4). |
+| 13 | A child uses the opened port as a way around its profile | In a child's profile the server knows two commands, `wait` and `answer`. No code can be shown, so no phone comes in; no phone can be removed or given rights; the parent's list is read and never written. The port is open only while a question waits. |
 
 Off by default. Nothing listens until the switch is on.
 
@@ -87,6 +89,7 @@ No key, code, or typed text is ever logged.
 | `volume`, `mute` | always |
 | `power` sleep, shutdown | in two steps: the first answer is a question with a one-time number valid for 20 s, the second sends it back |
 | `leave` | always: the phone forgets itself |
+| `answer` a child's question: 15 or 30 minutes, this game, or no | only in a child's profile, by a phone that may, once per question |
 
 A report to the developer ("Report a bug") can be written from the phone, but the yes to sending it is given on the PC.
 
@@ -99,7 +102,23 @@ The page of Hex says which screen is open (`phone_report`), Rust decides. The pa
 all decided on the same report, and the first of them may have led to a hidden game or to a question.
 
 Profiles: the phone sees what the active profile sees, which is also what the TV shows. Paired phones belong to the profile they were paired in: with
-another profile active they are not let in and are not listed.
+another profile active they are not let in and are not listed. In a child's profile there is only "A child's question", below.
+
+## A child's question
+
+A child's profile keeps the phone out: nothing listens there. One thing is excepted. When the time is over, or a game is not allowed, the child can press
+"Ask a parent". If a grown-up profile **with a PIN** has the phone switched on and a phone in it that may answer, Hex opens the page of that profile (its port, its list
+of phones) until the answer comes, five minutes at most. The page then shows the question and nothing else: no library, no remote, no volume. In every
+other case the PIN is asked on the PC, which also stays possible while the phone is asked.
+
+* The right belongs to a phone, not to the pairing: a phone paired as a remote may well be the child's own.
+* Nothing is sent to the phone. Its page has to be open, or be opened, in the home network: Hex has no server that could wake it.
+* After a "no" the phone is not asked again for ten minutes.
+* An answer never vouches for the clock of the PC, as a parent with the PIN in front of it does: whoever set the clock back gets the 15 minutes and no more.
+* With several grown-up profiles the first one that has such a phone is asked.
+
+Not promised: a parent's unlocked phone in the child's hand answers, and so does its key, if somebody gets it in one of the ways named under "What cannot be promised". What comes of it is
+15 or 30 minutes or one game, until a parent looks. And as everywhere in the family part, a child who runs its own programs as the same user of the system is not held by it.
 
 ## Windows Firewall
 

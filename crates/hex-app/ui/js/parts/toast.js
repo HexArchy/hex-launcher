@@ -1,9 +1,12 @@
 // One quiet message at the bottom centre. `action` ({ label, run }, or a list of them) adds a button for the mouse; keys and the pad need their own way. { pop: true } is a celebration (a trophy): a scale-pop instead of a slide.
+import { sayAloud } from './a11y.js';
+
 let timer = 0;
 export function toast(text, ms = 3200, { pop = false, action = null } = {}) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = text;
+  sayAloud(text);
   el.classList.toggle('act', !!action);
   for (const a of action ? [action].flat() : []) {
     const b = document.createElement('button');

@@ -19,14 +19,14 @@ use tauri::{AppHandle, Emitter, Manager};
 type CmdResult<T> = Result<T, String>;
 
 const CFG_FILE: &str = "phone.json";
-const DEVICES_FILE: &str = "phone.bin";
+pub(crate) const DEVICES_FILE: &str = "phone.bin";
 /// The state of Settings > Phone changed, or a phone came or went. Payload: `{ active, paired }`.
 const EVENT_CHANGED: &str = "phone-changed";
 const EVENT_STEP: &str = "phone-step";
 const EVENT_TEXT: &str = "phone-text";
 const EVENT_PLAY: &str = "phone-play";
 /// How often the networks are looked at while the switch is on.
-const LOOK: Duration = Duration::from_secs(5);
+pub(crate) const LOOK: Duration = Duration::from_secs(5);
 const PORTS_TRIED: u16 = 10;
 /// How long a link stays on the phone page when nobody closes it.
 const LINK_LIFE: Duration = Duration::from_secs(3 * 3600);
@@ -34,17 +34,23 @@ const MAX_PICTURE: u64 = 6 * 1024 * 1024;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
-struct Cfg {
-    enabled: bool,
+pub(crate) struct Cfg {
+    pub enabled: bool,
     port: u16,
     /// Random name of this profile on this PC: the page keeps one key per place.
-    place: String,
+    pub place: String,
+}
+
+impl Cfg {
+    pub fn port(&self) -> u16 {
+        Some(self.port).filter(|p| *p >= 1024).unwrap_or(hex_phone::DEFAULT_PORT)
+    }
 }
 
 /// Why the page can or cannot be reached.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-enum Net {
+pub(crate) enum Net {
     #[default]
     Off,
     On,
@@ -102,7 +108,7 @@ fn shared() -> CmdResult<Arc<Shared>> {
 
 /// Reads the switch and opens the port when it was left on. Called once the window exists.
 pub fn start_if_enabled(app: &AppHandle) {
-    // no phone steers a child's profile: it would be a way around the screen
+    // no phone steers a child's profile: it would be a way around the screen. A parent's phone may answer the child there (`phoneask.rs`)
     if crate::family::is_child() {
         return;
     }
@@ -129,7 +135,7 @@ pub fn start_if_enabled(app: &AppHandle) {
     }
 }
 
-fn read_cfg(root: &Path) -> Cfg {
+pub(crate) fn read_cfg(root: &Path) -> Cfg {
     std::fs::read(root.join(CFG_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
@@ -174,7 +180,7 @@ pub fn send_link(id: &str, what: &str, url: &str) -> bool {
 }
 
 /// The networks to listen on, and why there is none.
-fn choose(nets: &[LanNet]) -> (Vec<LanNet>, Net) {
+pub(crate) fn choose(nets: &[LanNet]) -> (Vec<LanNet>, Net) {
     let good: Vec<LanNet> = nets.iter().filter(|n| n.usable()).cloned().collect();
     let net = match good.is_empty() {
         false => Net::On,
@@ -184,7 +190,7 @@ fn choose(nets: &[LanNet]) -> (Vec<LanNet>, Net) {
     (good, net)
 }
 
-fn dry() -> bool {
+pub(crate) fn dry() -> bool {
     crate::devenv::is_set("HEX_DRY_RUN")
 }
 
@@ -244,7 +250,7 @@ impl Shared {
             }
         };
         let phone = self.server();
-        let first = Some(lock(&self.cfg).port).filter(|p| *p >= 1024).unwrap_or(hex_phone::DEFAULT_PORT);
+        let first = lock(&self.cfg).port();
         let mut was = lock(&self.net);
         // switched off meanwhile: under the same lock as switch_off's last word
         if self.turn.load(Ordering::SeqCst) != turn {
@@ -560,6 +566,17 @@ pub async fn phone_remove(id: String) -> CmdResult<Status> {
     off_thread(move |s| match s.server.get() {
         Some(p) if !p.remove(&id) => Err("not saved".into()),
         _ => Ok(()),
+    })
+    .await
+}
+
+/// Whether this phone may answer a child's question. A parent's to say, with the PIN: a phone paired as a remote may be the child's own.
+#[tauri::command]
+pub async fn phone_answers(id: String, on: bool) -> CmdResult<Status> {
+    crate::family::as_parent()?;
+    off_thread(move |s| match s.server.get() {
+        Some(p) if p.set_answers(&id, on) => Ok(()),
+        _ => Err("not saved".into()),
     })
     .await
 }

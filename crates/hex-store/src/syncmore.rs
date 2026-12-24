@@ -52,7 +52,7 @@ pub const SETTINGS_THAT_TRAVEL: [&str; 15] = [
     "idleShots",
 ];
 /// `homeRows` and `homePins` travel as lists of their own.
-pub const SETTINGS_THAT_STAY: [&str; 20] = [
+pub const SETTINGS_THAT_STAY: [&str; 21] = [
     "view",
     "segment",
     "launcher",
@@ -68,6 +68,7 @@ pub const SETTINGS_THAT_STAY: [&str; 20] = [
     "uiScale",
     "textSize",
     "contrast",
+    "readAloud",
     "tray",
     "startMinimized",
     "bigScreen",

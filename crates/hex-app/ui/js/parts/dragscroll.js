@@ -63,6 +63,7 @@ function track(el, { onStart, onMove, onEnd }) {
 export function dragScroll(el, { onStart, onEnd } = {}) {
   if (!el || el._drag) return el;
   el._drag = true;
+  el.classList.add('drag-x');   // css/base.css: a sideways finger is ours, the browser would cancel the pointer
   let raf = 0;
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
   const set = (x) => el.scrollTo({ left: x, behavior: 'instant' });
@@ -95,6 +96,7 @@ export function dragScroll(el, { onStart, onEnd } = {}) {
 export function dragSteps(el, { pitch, step, maxFling = 6 }) {
   if (!el || el._drag) return;
   el._drag = true;
+  el.style.touchAction = 'none';   // the screens with such rows do not scroll: js/touch.js has the vertical swipe
   let acc = 0;
   track(el, {
     onStart: () => { acc = 0; },
