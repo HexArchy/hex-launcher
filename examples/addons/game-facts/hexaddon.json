@@ -1,0 +1,18 @@
+{
+  "id": "dev.hex.game-facts",
+  "name": { "en": "Game facts", "ru": "Факты об игре", "de": "Fakten zum Spiel" },
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "Hex Launcher",
+  "description": {
+    "en": "Series and engine of a game, from the open data of Wikidata",
+    "ru": "Серия и движок игры из открытых данных Викиданных",
+    "de": "Reihe und Engine eines Spiels aus den offenen Daten von Wikidata"
+  },
+  "entry": "main.js",
+  "permissions": ["game.panels", "games.read", "storage", "net:www.wikidata.org"],
+  "contributes": {
+    "gamePanels": [{ "id": "facts", "title": { "en": "Facts", "ru": "Факты", "de": "Fakten" } }],
+    "locales": { "en": "locales/en.json", "ru": "locales/ru.json", "de": "locales/de.json" }
+  }
+}

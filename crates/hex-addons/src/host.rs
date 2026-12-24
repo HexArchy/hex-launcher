@@ -1488,7 +1488,7 @@ impl AddonHost {
         Ok((bytes, ext))
     }
 
-    /// `hex.i18n.t(key, vars)`: the addon's own language files (`contributes.locales`), the requested language first, then `en`, then any.
+    /// `hex.i18n.t(key, vars)`: the addon's own language files (`contributes.locales`), the requested language (`pt` serves `pt-BR` too) first, then `en`, then any.
     fn translate(g: &mut Inner, root: &Path, id: &str, key: &str, lang: &str, vars: Option<&Map<String, Value>>) -> String {
         if !g.locales.contains_key(id) {
             let mut all = HashMap::new();
@@ -1499,8 +1499,10 @@ impl AddonHost {
                         .and_then(|s| serde_json::from_str::<BTreeMap<String, Value>>(s.trim_start_matches('\u{feff}')).ok())
                         .map(|m| {
                             m.into_iter()
-                                .filter_map(|(k, v)| Some((k, v.as_str()?.chars().filter(|c| !c.is_control() || *c == '\n').take(400).collect::<String>())))
-                                .take(300)
+                                .filter_map(|(k, v)| {
+                                    Some((k, v.as_str()?.chars().filter(|c| !c.is_control() || *c == '\n').take(crate::texts::MAX_TEXT).collect::<String>()))
+                                })
+                                .take(crate::texts::MAX_KEYS)
                                 .collect::<BTreeMap<_, _>>()
                         });
                     if let Some(map) = parsed {
@@ -1511,7 +1513,10 @@ impl AddonHost {
             g.locales.insert(id.to_string(), all);
         }
         let all = &g.locales[id];
-        let text = all.get(lang).and_then(|m| m.get(key)).or_else(|| all.get("en").and_then(|m| m.get(key))).or_else(|| all.values().find_map(|m| m.get(key)));
+        let text = crate::texts::in_lang(all.iter().filter(|(_, m)| m.contains_key(key)), lang)
+            .and_then(|m| m.get(key))
+            .or_else(|| all.get("en").and_then(|m| m.get(key)))
+            .or_else(|| all.values().find_map(|m| m.get(key)));
         let mut out = text.cloned().unwrap_or_else(|| key.chars().take(80).collect());
         if let Some(v) = vars {
             for (k, val) in v.iter().take(8) {

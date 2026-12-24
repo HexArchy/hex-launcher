@@ -23,7 +23,8 @@ const MAX_MSG = 100000;
 const THEME_VARS = ['--bg-base', '--bg-layer', '--bg-plain', '--bg-settings', '--accent', '--accent-ink', '--tint'];
 
 /** A manifest string: plain, or { ru, en }. */
-export const loc = (x) => (typeof x === 'string' ? x : x ? x[lang()] || x.en || Object.values(x)[0] || '' : '');
+const near = (x, l) => x[l] || x[Object.keys(x).find((k) => k.slice(0, 2) === l.slice(0, 2))];   // `pt` serves pt-BR too
+export const loc = (x) => (typeof x === 'string' ? x : x ? near(x, lang()) || x.en || Object.values(x)[0] || '' : '');
 export const assetUrl = (id, path) => (path ? HOST + id + '/' + path.split('/').map(encodeURIComponent).join('/') : null);
 export const artUrl = (id, art) => (!art ? null : art.startsWith('data:') ? art : assetUrl(id, art));
 export const addonById = (id) => state.addons.find((a) => a.id === id) || null;
@@ -580,6 +581,7 @@ export async function gamePanels(g) {
       for (const p of a.contributes.gamePanels || []) {
         try {
           const raw = await invoke(a.id, 'game.panel', { panel: p.id, game, lang: lang() });
+          if (!raw || !(raw.ui || raw.type)) continue;   // nothing to say about this game: no block
           out.push({ addon: a.id, addonName: loc(a.name), panel: p.id, title: loc(p.title), node: await api.addonsSanitizeRich(a.id, 'panel', raw), game: g });
         } catch (e) { console.warn('addon', a.id, 'game.panel', e && e.message); }
       }
