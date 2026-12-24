@@ -41,11 +41,12 @@ export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   fillFace(face, game, { ratio: 241 / 362 });   // .lface in css/library.css
   face.append(h('span', { class: 'lring' }));
   const twin = !!sourceFor && sourceFor.has(game.id);
-  if (showSource || twin) face.append(launcherMark(game.addon ? 'addon' : game.source, 'src'));   // small source mark: Library, and search results with the same title
   if (!game.installed && !game.system) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
   return h('button', { class: 'lcell' + (isReady(game) ? '' : ' ni') + (twin ? ' twin' : ''), type: 'button', tabindex: '-1', role: 'option', dataset: { id: game.id }, 'aria-label': game.title,
     'aria-description': [game.addon ? '' : sourceName(game.source), isAway(game) ? t('emu.away') : game.installed ? '' : t('a11y.notInstalled')].filter(Boolean).join(', ') || null },
-    face, h('span', { class: 'lname' }, game.title));
+    face, h('span', { class: 'lname' },
+      showSource || twin ? launcherMark(game.addon ? 'addon' : game.source, 'src') : null,   // where it is from: the library, and search results with the same title
+      h('span', { class: 'ltext' }, game.title)));
 }
 
 /** Render `games` into `grid`, reusing nothing (lists are small enough; images are lazy). */
@@ -67,7 +68,7 @@ export function setFocusCell(grid, id, scroll) {
   return target;
 }
 
-/** A clamped title cut right after the edition dash ("Name —…") shows "Name…" instead (library .lname and store .sname).
+/** A clamped title cut right after the edition dash ("Name —…") shows "Name…" instead (library .ltext and store .sname).
  *  Reads first, writes after, so the batch costs one layout. Titles that fit are remembered until the next resize. */
 const EDITION = /^(.+?)\s+[—–-]\s+/;
 let fits = new WeakSet();
@@ -94,7 +95,7 @@ const trimEl = (el) => trimMany([el]);
 
 export function trimEditionCut(root) {
   // two frames: the nodes are attached and laid out by then
-  requestAnimationFrame(() => requestAnimationFrame(() => trimMany(root.querySelectorAll('.lname, .sname'))));
+  requestAnimationFrame(() => requestAnimationFrame(() => trimMany(root.querySelectorAll('.ltext, .sname'))));
 }
 
 /** Trim one freshly built tile (store card) once it is in the page. */

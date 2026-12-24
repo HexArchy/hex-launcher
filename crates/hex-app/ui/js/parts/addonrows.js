@@ -78,7 +78,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
 
   async function install() {
     try {
-      const path = await api.addonsPick(false, t('addon.askTitle'), t('addon.installHint'), state.input === 'pad');
+      const path = await api.addonsPick(false, t('addon.askTitle'), t('addon.installHint'));
       if (!path) return;
       const r = await withYes((older, other) => installFrom(path, older, other));
       if (!r) return;
@@ -142,7 +142,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
   // ---- program folders (launch.exe works only inside the folders the user picked)
   async function addRoot(a) {
     let path;
-    try { path = await api.addonsPick(true, t('addon.exe.addTitle'), '', state.input === 'pad'); } catch (e) { return fail(e); }
+    try { path = await api.addonsPick(true, t('addon.exe.addTitle'), ''); } catch (e) { return fail(e); }
     if (!path) return;
     try { await api.addonsAddExeRoot(a.id, path); await loadAddons(a.id); } catch (e) { console.error(e); toast(t('addon.exe.bad'), 7000); }
   }

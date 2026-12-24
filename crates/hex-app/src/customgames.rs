@@ -222,17 +222,17 @@ pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
 
 /// The system dialog for a game file. `None` when the user cancels.
 #[tauri::command]
-pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> CmdResult<Option<String>> {
-    let picked = pick_file(&app, title, filter, Files::Games).await?;
+pub async fn pick_game_file(app: AppHandle, title: String, filter: String, own: bool) -> CmdResult<Option<String>> {
+    let picked = pick_file(&app, title, filter, Files::Games, own).await?;
     if let Some(p) = &picked {
         grant(p);
     }
     Ok(picked)
 }
 
-pub(crate) async fn pick_file(app: &AppHandle, title: String, filter: String, files: Files) -> CmdResult<Option<String>> {
+pub(crate) async fn pick_file(app: &AppHandle, title: String, filter: String, files: Files, own: bool) -> CmdResult<Option<String>> {
     let app = app.clone();
-    let picked = tauri::async_runtime::spawn_blocking(move || crate::dialogs::pick_file(&app, &title, &filter, files)).await.map_err(err)?;
+    let picked = tauri::async_runtime::spawn_blocking(move || crate::dialogs::pick_file(&app, &title, &filter, files, own)).await.map_err(err)?;
     Ok(picked.map(|p| p.to_string_lossy().into_owned()))
 }
 

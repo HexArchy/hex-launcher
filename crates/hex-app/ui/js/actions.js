@@ -161,7 +161,7 @@ export function troubleMenu(id) {
   if (!g) return;
   if (on === 'launching') { launchHelp(id); return; }
   openMenu(null, [
-    ...(on === 'running' && !isOutside(id) ? [{ label: t('play.quit'), run: () => quitGame(id) }] : []),
+    ...(on === 'running' && !isOutside(id) && !isQuitting(id) ? [{ label: t('play.quit'), run: () => quitGame(id) }] : []),
     ...(canManage(g) ? [{ label: t('menu.verify'), run: () => verifyGame(id) }] : []),
     ...(g.source !== 'xbox' ? [{ label: t('mg.opts'), run: () => set({ manageId: id, overlay: 'manage' }) }] : []),
     ...(hasLauncherApp(g) ? [{ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) }] : []),

@@ -67,7 +67,7 @@ export function mountArtEdit(root) {
   const picture = (g, field) => (field === 'cover' ? g.cover || g.square : field === 'hero' ? g.hero || (g.heroes && g.heroes[0] && g.heroes[0].path) : g[field]);
 
   function rowsOf(g) {
-    const rows = [{ key: 'name', kind: 'action', letter: [...g.title][0].toUpperCase(), chev: true, label: t('ed.name'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : '', value: short(g.title, 34), run: () => nameMenu(g) }];
+    const rows = [{ key: 'name', kind: 'action', chev: true, label: t('ed.name'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : '', value: short(g.title, 34), run: () => nameMenu(g) }];
     for (const f of PICTURES) {
       const p = picture(g, f);
       rows.push({ key: f, kind: 'action', chev: true, thumb: p ? imgUrl(p, 420) : 'none', shape: f, label: t('ed.' + f), desc: t('ed.d.' + f),

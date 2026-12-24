@@ -130,7 +130,8 @@
 .pfl.dim { color: var(--text-quiet); }
 .pfv { font-size: var(--fs-ctl); font-weight: 600; line-height: 1.25; text-shadow: var(--shadow-text); overflow-wrap: anywhere; }
 .pcard.pfact.wide { max-width: calc(980 * var(--u)); min-width: calc(640 * var(--u)); }
-.pcard.pfact.wide .pfv { font-size: var(--fs-text); font-weight: 500; white-space: pre-line; }
+.pcard.pfact.wide .pfv { font-size: var(--fs-text); font-weight: 400; white-space: pre-line; }
+.ranhow { max-width: calc(1500 * var(--u)); margin: calc(18 * var(--u)) 0 0; font-size: var(--fs-note); line-height: 1.4; color: var(--text-dim); text-wrap: pretty; }
 .pcard.pfact.ach { width: calc(520 * var(--u)); min-width: 0; }
 .pcard.pfact.ach .pfv { font-size: var(--fs-ctl); }
 .pcard.pfact.ach.locked .pfv { color: var(--text-dim); font-weight: 400; }

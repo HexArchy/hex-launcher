@@ -2,8 +2,12 @@
 // Shapes follow docs/ARCHITECTURE.md. Nothing else may call invoke().
 import { limitOf, within } from './js/patience.js';
 import { zoneArgs } from './js/zones.js';
+import { state } from './js/state.js';
 
 export const isTauri = typeof window !== 'undefined' && !!window.__TAURI__;
+
+/** A controller was used last: a choice of a file or a folder is Hex's own list, the system's dialog cannot be worked with one. */
+const byPad = () => state.input === 'pad';
 
 let backend;
 async function getBackend() {
@@ -211,7 +215,7 @@ export const api = {
   backupOpenFolder: () => call('backup_open_folder'),
   backupPreview: (name, pin) => call('backup_preview', { name, pin }),
   syncStatus: () => call('sync_status'),
-  syncChoose: (path, title) => call('sync_choose', { path, title }),
+  syncChoose: (path, title) => call('sync_choose', { path, title, own: byPad() }),
   syncEnable: (on) => call('sync_enable', { on }),
   syncNow: () => call('sync_now'),
   syncBackups: (on) => call('sync_backups', { on }),
@@ -221,7 +225,7 @@ export const api = {
   syncUnprotect: () => call('sync_unprotect'),
   signinShareStatus: () => call('signin_share_status'),
   signinShareEnable: (on) => call('signin_share_enable', { on }),
-  signinShareFolder: (path, title) => call('signin_share_folder', { path, title }),
+  signinShareFolder: (path, title) => call('signin_share_folder', { path, title, own: byPad() }),
   signinShareFind: () => call('signin_share_find'),
   signinShareAsk: () => call('signin_share_ask'),
   signinShareCancel: () => call('signin_share_cancel'),
@@ -349,7 +353,7 @@ export const api = {
   savesSkip: (id) => call('saves_skip', { id }),
   savesPlace: (id, key, what) => call('saves_place', { id, key, what }),
   savesOpenBackups: (id) => call('saves_open_backups', { id }),
-  savesPickFolder: (id, title) => call('saves_pick_folder', { id, title }),
+  savesPickFolder: (id, title) => call('saves_pick_folder', { id, title, own: byPad() }),
   // mods of a game (src/mods.rs)
   modsInfo: (id) => call('mods_info', { id }),
   modsNames: (id) => call('mods_names', { id }),
@@ -409,7 +413,7 @@ export const api = {
   friendsXboxSignIn: () => call('friends_xbox_sign_in'),
   friendsXboxCancel: () => call('friends_xbox_cancel'),
   friendsXboxSignOut: () => call('friends_xbox_sign_out'),
-  pickGameFile: (title, filter) => call('pick_game_file', { title, filter }),
+  pickGameFile: (title, filter) => call('pick_game_file', { title, filter, own: byPad() }),
   addCustomGame: (path) => call('add_custom_game', { path }),
   previewCustomGame: (path) => call('preview_custom_game', { path }),
   updateCustomGame: (id, title, path) => call('update_custom_game', { id, title: title ?? null, path: path || null }),
@@ -419,7 +423,7 @@ export const api = {
   folderForget: (path) => call('folder_forget', { path }),
   pathList: (dir) => call('path_list', { dir }),
   pathPicked: (path) => call('path_picked', { path }),
-  folderPick: (title) => call('folder_pick', { title }),
+  folderPick: (title) => call('folder_pick', { title, own: byPad() }),
   folderScanStart: (path) => call('folder_scan_start', { path }),
   folderScanState: () => call('folder_scan_state'),
   folderScanCancel: () => call('folder_scan_cancel'),
@@ -429,7 +433,7 @@ export const api = {
   artCandidates: (id, query, auto) => call('art_candidates', { id, query: query || null, auto: !!auto }),
   setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
   setUserTitle: (id, title) => call('set_user_title', { id, title: title || null }),
-  pickUserArt: (id, kind, title, filter) => call('pick_user_art', { id, kind, title, filter }),
+  pickUserArt: (id, kind, title, filter) => call('pick_user_art', { id, kind, title, filter, own: byPad() }),
   setUserArtFromSteam: (id, kind, appid) => call('set_user_art_from_steam', { id, kind, appid }),
   resetUserEdit: (id, kind) => call('reset_user_edit', { id, kind: kind || null }),
   mcpGet: () => call('mcp_get'),
@@ -452,7 +456,7 @@ export const api = {
   // addons (docs/addons.md)
   addonsList: () => call('addons_list'),
   addonsInstall: (path, older, otherAuthor) => call('addons_install', { path, older: !!older, otherAuthor: !!otherAuthor }),
-  addonsPick: (folder, title, filter, own) => call('addons_pick', { folder, title, filter, own: !!own }),
+  addonsPick: (folder, title, filter) => call('addons_pick', { folder, title, filter, own: byPad() }),
   addonsRemove: (id) => call('addons_remove', { id }),
   addonsSetEnabled: (id, enabled) => call('addons_set_enabled', { id, enabled }),
   addonsSetPermission: (id, perm, on) => call('addons_set_permission', { id, perm, on }),

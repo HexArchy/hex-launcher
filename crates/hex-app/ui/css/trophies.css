@@ -2,6 +2,7 @@
    gave its trophy, and platinum for a finished game. Rarity is said in words. Text >= 28u, art fills its square. */
 .tcup { width: calc(34 * var(--u)); height: calc(34 * var(--u)); vertical-align: middle; }
 .tcup.big { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.tier-none { opacity: .85; }
 .tier-common { color: #a67c5b; }
 .tier-rare { color: #aab2bb; }
 .tier-veryRare { color: #c2a24e; }

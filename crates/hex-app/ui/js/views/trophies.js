@@ -68,7 +68,7 @@ export function mountTrophies(root) {
 
   function recentRow(r) {
     return reg(1, r.gameId + ' ' + r.name, h('button', { class: 'tro-r ringable', type: 'button' }, trophyIcon({ ...r, unlocked: true, hidden: false }, 'sm'),
-      h('span', { class: 'tro-rb' }, h('b', null, r.name), h('span', null, r.game + '  ·  ' + dayOf(r.at, 'short')), h('span', { class: 'trar' }, r.graded ? cup(r.tier) : null, h('em', null, rarityText(r))))),
+      h('span', { class: 'tro-rb' }, h('b', null, r.name), h('span', null, r.game + '  ·  ' + dayOf(r.at, 'short')), h('span', { class: 'trar' }, h('em', null, rarityText(r))))),
     () => openGameTrophies(r.gameId, { focus: r.name, from: 'trophies' }));
   }
 

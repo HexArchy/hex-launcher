@@ -12,7 +12,6 @@ import { isCouchOpen, couchHints } from './couch.js';
 import { canGoNext } from '../undo.js';
 import { hintNodes } from './glyphs.js';
 import { startHint } from './gameblock.js';
-import { cat } from '../catalog.js';
 import { mediaHints } from '../media.js';
 import { everySeen } from './quiet.js';
 
@@ -104,7 +103,7 @@ export function currentHints() {
     case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', inZone() || $('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ...(inZone() ? [] : [['menu', 'hint.actions']]), ...(state.games.length ? [['filters', 'hint.filters'], ['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
     case 'store': {
       const on = inZone() ? null : $('#store .sbody .focus'), game = !!on && on.matches('.scard[data-key]');
-      return [...(inZone() ? [['accept', 'hint.select']] : yes(on, game ? 'hint.open' : 'hint.select')), ...(game ? [['menu', 'hint.actions']] : []), ...(state.storeTab === 'catalog' && cat.mode === 'grid' ? [['filters', 'hint.filters']] : []), ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+      return [...(state.undo ? [['undo', 'hint.undo']] : []), ...(inZone() ? [['accept', 'hint.select']] : yes(on, game ? 'hint.open' : 'hint.select')), ...(game ? [['menu', 'hint.actions']] : []), ...(state.storeTab === 'catalog' ? [['filters', 'hint.filters']] : []), ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     }
     case 'page': return [...pageYes('page'), ['menu', 'hint.actions'], ...($('.page:not(.det) .pnl:not([hidden])') ? [['filters', 'my.note']] : []), ['back', 'hint.back']];
     case 'storepage': return [...pageYes('storepage'), ...($('#storepage:not(.det) .spmore:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];

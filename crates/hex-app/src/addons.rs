@@ -141,12 +141,11 @@ pub async fn addons_install(app: tauri::AppHandle, path: String, older: bool, ot
 /// `None`: cancelled.
 #[tauri::command]
 pub async fn addons_pick(app: tauri::AppHandle, folder: bool, title: String, filter: String, own: bool) -> Result<Option<String>, String> {
-    use crate::dialogs::{pick_file, pick_folder, pick_with_pad};
+    use crate::dialogs::{pick_file, pick_folder};
     use hex_platform::desk::Files;
-    let picked = tauri::async_runtime::spawn_blocking(move || match (own, folder) {
-        (true, _) => pick_with_pad(&app, &title, (!folder).then_some(Files::Addons)),
-        (false, true) => pick_folder(&app, &title),
-        (false, false) => pick_file(&app, &title, &filter, Files::Addons),
+    let picked = tauri::async_runtime::spawn_blocking(move || match folder {
+        true => pick_folder(&app, &title, own),
+        false => pick_file(&app, &title, &filter, Files::Addons, own),
     });
     Ok(picked.await.map_err(to_str)?.map(|p| p.to_string_lossy().into_owned()))
 }

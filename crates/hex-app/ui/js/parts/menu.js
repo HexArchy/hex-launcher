@@ -39,7 +39,13 @@ let storeMenu = () => [];
 export const setStoreMenu = (fn) => { storeMenu = fn; };
 
 /** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred; under a row it hangs at the right, by the value it changes. `byItself`: no press asked for it (an event of the backend): it takes no choice at first. `pressedAt` (performance.now()): the press that asked for it, when something was waited for in between; after `LATE` it is the same. */
-export function openMenu(anchor, list, { at, onclose, title, note, align = anchor && anchor.classList.contains('st-row') ? 'right' : undefined, full, index = 0, byItself = false, pressedAt = null } = {}) {
+/** A choice of one of several starts on the one that stands; switches and actions start at the top. */
+function tickedOne(list) {
+  const ticks = list.filter((it) => it.check !== undefined);
+  return ticks.length > 1 && ticks.filter((it) => it.check).length === 1 ? list.findIndex((it) => it.check) : 0;
+}
+
+export function openMenu(anchor, list, { at, onclose, title, note, align = anchor && anchor.classList.contains('st-row') ? 'right' : undefined, full, index = tickedOne(list), byItself = false, pressedAt = null } = {}) {
   closeMenu();
   quiet = calmAfter(byItself, pressedAt);
   items = list;
