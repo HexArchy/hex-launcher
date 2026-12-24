@@ -1,10 +1,12 @@
 // PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles (virtualised: only the rows in view are in the DOM).
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
-import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, isChild } from '../state.js';
+import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, isChild, cmpTitles, titlesLang } from '../state.js';
 import { hiddenWaiting, openHidden } from '../family.js';
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
+import { letterOf, jump, SIGNS, IDEOGRAPHS } from '../letters.js';
+import { say } from '../parts/a11y.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
@@ -15,7 +17,7 @@ import { undoLast, canUndo } from '../undo.js';
 import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
-const SORTS = ['recent', 'name', 'time', 'size'];
+const SORTS = ['recent', 'added', 'name', 'time', 'size'];
 /** "All owned" only exists once there is something besides the installed games (a signed-in store, an import); before that it would be a copy of the first tab. */
 const hasAll = () => state.games.some((g) => !g.installed);
 /** "Скрытые" only exists while there are hidden games. */
@@ -50,7 +52,8 @@ export function mountLibrary(root) {
   const empty = h('div', { class: 'lib-empty', hidden: true });
   const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
   const back = h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => (selecting() ? stopSelect() : set({ screen: 'home' })) }, ico('back'));
-  root.append(back, head, scroll);
+  const plate = h('div', { class: 'lib-letter', 'aria-hidden': 'true' });
+  root.append(back, head, scroll, plate);
 
   const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId, decorate: drawMark });
   let list = [];
@@ -178,6 +181,22 @@ export function mountLibrary(root) {
     paintFocus(scrollTo);
   }
 
+  // The order by name goes from letter to letter where the others go three rows; the letter shows itself for a moment.
+  let away = 0, spoken = 0;
+  const letterAt = (i) => letterOf(list[i].title, cmpTitles, titlesLang());
+  function page(i, d) {
+    if (state.sort !== 'name') { focusIndex(i + d * COLS * 3); return; }
+    const to = jump(list.length, Math.max(0, i), d, (k) => letterAt(k).key), { show } = letterAt(to);
+    set({ libFocusId: list[to].id });
+    vg.reveal(to, true);
+    paintFocus(false);
+    plate.textContent = show;
+    plate.classList.add('on');
+    clearTimeout(away); clearTimeout(spoken);
+    away = setTimeout(() => plate.classList.remove('on'), 700);
+    spoken = setTimeout(() => say(show === SIGNS ? t('lib.signs') : show === IDEOGRAPHS ? t('lib.ideographs') : show), 250);   // a held key passes many
+  }
+
   // pointer: hover = focus, click = open (the game page; an addon's tile starts it), right click = menu
   // only a pointer that really moved takes the focus: tiles appearing or scrolling under a resting cursor must not (the library used to open on whatever lay under it)
   let px = null, py = 0;
@@ -263,8 +282,8 @@ export function mountLibrary(root) {
         case 'up': if (i >= COLS) { focusIndex(i - COLS); return true; } return false;
         case 'first': focusIndex(0); return true;
         case 'last': focusIndex(list.length - 1); return true;
-        case 'pageLeft': focusIndex(i - COLS * 3); return true;
-        case 'pageRight': focusIndex(i + COLS * 3); return true;
+        case 'pageLeft': page(i, -1); return true;
+        case 'pageRight': page(i, 1); return true;
         case 'mark': if (list[i] && canSelect(list[i])) { startSelect(); mark(list[i].id); } return true;
         case 'markAll': if (!selecting()) startSelect(); markAll(); return true;
         case 'accept': if (list[i]) { if (list[i].addon) play(list[i].id); else openPage(list[i].id); } return true;

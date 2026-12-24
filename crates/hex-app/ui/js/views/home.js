@@ -4,7 +4,7 @@
 // library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, homeGames, homeRows, SPECIAL_LIB, feature, isChild } from '../state.js';
+import { state, set, subscribe, homeGames, homeLeft, homeRows, SPECIAL_LIB, feature, isChild } from '../state.js';
 import { isPinned, stepPin, endPinMove } from '../homeprefs.js';
 import { play } from '../actions.js';
 import { t, plural } from '../i18n.js';
@@ -137,8 +137,8 @@ export function mountHome(root) {
       ttext.textContent = g.title;
     } else if (e && e.id === SPECIAL_LIB) {
       ttext.textContent = t('home.libraryTitle');
-      const n = state.games.length;
-      libLine.textContent = t('home.libLine', { n, w: plural('u.game', n) });
+      const n = state.games.length, m = homeLeft();
+      libLine.textContent = m ? t('home.libMore', { m }) : t('home.libLine', { n, w: plural('u.game', n) });
     }
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);

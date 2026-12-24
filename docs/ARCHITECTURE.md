@@ -223,7 +223,7 @@ interface Game { id:string; source:Source; system?:string /*console of an emulat
   copies?:{ id:string; source:Source; installed:boolean }[] /*only on a tile with several copies, the tile's own id first*/ }
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[]; collections:string[]; smart:SmartCollection[] }
-interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"|"hidden"; sort:"recent"|"name"|"time"|"size";
+interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"|"hidden"; sort:"recent"|"added"|"name"|"time"|"size";
   launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
   textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/; readAloud:boolean /*a voice of the system names what has the focus; default false*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;

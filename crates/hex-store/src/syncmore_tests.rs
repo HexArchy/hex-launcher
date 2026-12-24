@@ -174,14 +174,15 @@ fn a_setting_this_version_cannot_read_stays_and_is_not_taken_back() {
     let mut pcs = [Pc::new("a", &[])];
     pcs[0].sync(&mut f, T);
     let newer: Doc =
-        serde_json::from_value(json!({ "spaces": { "set": { "theme": [T + 5, "n", "sepia"], "padDeadZone": [T + 5, "n", 900], "mood": [T + 5, "n", 1] } } }))
+        serde_json::from_value(json!({ "spaces": { "set": { "theme": [T + 5, "n", "sepia"], "sort": [T + 5, "n", "rating"], "padDeadZone": [T + 5, "n", 900], "mood": [T + 5, "n", 1] } } }))
             .unwrap();
     f.insert("n".into(), newer);
     round(&mut pcs, &mut f, T + 10);
-    assert_eq!((pcs[0].set.theme.as_str(), pcs[0].set.pad_dead_zone), ("dark", 15));
+    assert_eq!((pcs[0].set.theme.as_str(), pcs[0].set.pad_dead_zone, pcs[0].set.sort), ("dark", 15, hex_core::SortKey::Recent));
     assert!(pcs[0].set.extra.is_empty());
     let theme = |f: &Folder| f["a"].spaces[SETTINGS]["theme"].2.clone();
     assert_eq!((theme(&f), f["a"].spaces[SETTINGS]["mood"].2.clone()), (json!("sepia"), json!(1)));
+    assert_eq!(f["a"].spaces[SETTINGS]["sort"].2, "rating");
     pcs[0].set.theme = "black".into();
     round(&mut pcs, &mut f, T + 20);
     assert_eq!(theme(&f), "black");

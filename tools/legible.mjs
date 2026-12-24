@@ -8,7 +8,7 @@
 //   node tools/legible.mjs --list                          only prints the routes
 //   node tools/legible.mjs --fit                           does every language fit? German (long), Russian (wide) and Brazilian Portuguese on every
 //                                                          route, both sizes, standard and largest text, about 15 minutes with two browsers. Nothing
-//                                                          is compared: it reports what lies over something else, runs out of its plate or into the
+//                                                          is compared: it reports what lies over something else or under the hint bar, runs out of its plate or into the
 //                                                          margin, and words of the interface that end in "…". [--langs=…] [--shots=<dir>]
 //   node tools/legible.mjs --fit=en --langs=de,fr          compared with English as well: new cuts, buttons whose text takes a second line, rows that break
 // Node 22+. The browser profile goes to TEMP. The box checks are those of hex-e2e (crates/hex-e2e/js/checks.js).
@@ -56,7 +56,9 @@ function inPage() {
       const cs = getComputedStyle(p);
       if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
       const q = p.getBoundingClientRect();
-      b = { l: Math.max(b.l, q.left), t: Math.max(b.t, q.top), r: Math.min(b.r, q.right), b: Math.min(b.b, q.bottom) };
+      // a list that fades out ends where its mask does
+      const fade = /calc\(100% - ([\d.]+)px\)\)$/.exec(cs.maskImage);
+      b = { l: Math.max(b.l, q.left), t: Math.max(b.t, q.top), r: Math.min(b.r, q.right), b: Math.min(b.b, q.bottom - (fade ? +fade[1] : 0)) };
     }
     return b.r - b.l > 1 && b.b - b.t > 1 ? b : null;
   };
@@ -193,6 +195,7 @@ function inPage() {
       if (bar && shown(bar)) {
         const b = bar.getBoundingClientRect(), hs = [...bar.children].map((x) => x.getBoundingClientRect());
         if (b.left < 0 || b.right > innerWidth || hs.some((r) => r.left < b.left - 1 || r.right > b.right + 1 || r.bottom > b.bottom + 1)) out.push({ check: 'hints', sel: name(bar), msg: 'a hint runs out of the bar' });
+        for (const { el, fs, box } of texts()) if (!el.closest('#hints') && Math.min(box.r, b.right) - Math.max(box.l, b.left) > 2 && Math.min(box.b, b.bottom) - Math.max(box.t, b.top) > fs * 0.2) out.push({ check: 'under-bar', sel: name(el), msg: 'under the hint bar' });
         if (b.bottom > innerHeight) out.push({ check: 'hints', sel: name(bar), msg: 'the bar is lower than the window' });
       }
       return out;

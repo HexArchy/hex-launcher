@@ -183,9 +183,20 @@ async function load(answers) {
     const m2 = await metrics();
     put('Library down', await frames(() => hold('ArrowDown', 60)));
     const m3 = await metrics();
+    r['Library down, work per press ms'] = (m3.TaskDuration - m2.TaskDuration) * 1000 / 60;
     r['Library down, script ms'] = (m3.ScriptDuration - m2.ScriptDuration) * 1000; r['Library down, layout ms'] = (m3.LayoutDuration + m3.RecalcStyleDuration - m2.LayoutDuration - m2.RecalcStyleDuration) * 1000;
     r['filter opens, ms'] = await opened(`(await import('/js/libfilter.js')).openLibraryFilters()`, '.fsheet, .filtersheet, .fs-sheet, .sheet');
     await page.sleep(500); await page.key('Escape', 500);
+    const step = async (name, act) => { const a = await metrics(), t = await frames(async () => { await act(); await page.sleep(500); }), b = await metrics(); r[name + ' longest frame, ms'] = Math.max(...t); r[name + ' script ms'] = (b.ScriptDuration - a.ScriptDuration) * 1000; };
+    await step('order by name', () => go({ sort: 'name', libFocusId: null }));
+    for (const [name, key] of [['letters down', 'PageDown'], ['letters up', 'PageUp']]) {
+      const a = await metrics();
+      put(name, await frames(() => hold(key, 20)));
+      const b = await metrics(); r[name + ', work per press ms'] = (b.TaskDuration - a.TaskDuration) * 50;
+    }
+    await step('filter on', () => page.js("__s().then((m) => m.set({ libFilter: { ...m.state.libFilter, played: 'never' } }))"));
+    r['filter, games left'] = await page.js("document.querySelector('#library .lcell')?.getAttribute('aria-setsize')");
+    await step('filter off', () => page.js('__s().then((m) => m.set({ libFilter: m.NO_FILTER() }))'));
     await go({ screen: 'home' }); await page.sleep(800);
     r['game page opens, ms'] = await opened(`const m = await __s(); m.set({ screen: 'page' })`, '#page.active h1, #page.active .title, #page.active .play, #page.active button');
     await page.sleep(500); await page.key('Escape', 500);

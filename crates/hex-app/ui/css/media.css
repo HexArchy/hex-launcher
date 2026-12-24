@@ -4,7 +4,7 @@
 .mg-group .ico { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
 .mg-group[hidden], .mg-scroll[hidden] { display: none; }
 .mg-scroll { position: absolute; left: calc(200 * var(--u)); right: calc(200 * var(--u)); top: calc(196 * var(--u)); bottom: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; scroll-padding-bottom: calc(110 * var(--u));
-  mask-image: linear-gradient(transparent, #000 calc(20 * var(--u))); }
+  mask-image: linear-gradient(transparent, #000 calc(20 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); }
 .mg-scroll::-webkit-scrollbar { display: none; }
 .mg-space { position: relative; contain: layout style; }
 .mg-head, .mg-row { position: absolute; left: calc(30 * var(--u)); top: 0; }
