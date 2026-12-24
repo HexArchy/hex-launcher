@@ -1,6 +1,7 @@
 //! Windows of the store clients and of the installers they start: which are open, which one is in front, bring one forward.
 //! Hex uses it when a store asks the user something (an agreement, an install folder, a sign-in), so the question is never lost
-//! behind Hex's full-screen window.
+//! behind Hex's full-screen window; and to go back to a running game when the player presses "Back to game" (the windows of the
+//! processes the launch service follows).
 //!
 //! What an adapter may do: read the process list and window facts (size, minimised, owner process), and bring one window forward
 //! the way a click on its taskbar button does. What it may never do: read or change what a window shows, send it input, close it,
@@ -56,8 +57,8 @@ pub trait ClientWindows: Send + Sync {
     /// Windows of these processes a user can see or bring back, front to back: minimised ones too; not hidden ones (a client in
     /// the tray), tool windows, or windows of another virtual desktop.
     fn windows(&self, pids: &[u32]) -> Vec<ClientWindow>;
-    /// Restores the window if it is minimised and brings it to the front. Works only while Hex itself is in front; the caller
-    /// makes sure no game runs.
+    /// Restores the window if it is minimised and brings it to the front. Works only while Hex itself is in front; for a store's
+    /// window the caller makes sure no game runs.
     fn raise(&self, id: u64) -> Raised;
     /// The system asks for administrator rights right now (UAC, `SecurityAgent`). It is only noticed, never raised or read.
     fn permission_asked(&self, procs: &[ClientProc]) -> bool;

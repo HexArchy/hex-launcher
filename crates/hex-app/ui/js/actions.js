@@ -20,6 +20,7 @@ import { isPromptOpen } from './parts/prompt.js';
 import { buzz } from './haptics.js';
 import { openStage, leave as leaveStage, bindStage } from './parts/stage.js';
 import { started, outside, isOutside } from './copies.js';
+import { returnToGame } from './gamereturn.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
@@ -175,7 +176,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
-  if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); return; }
+  if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
   const fam = isChild() ? await import('./family.js') : null;
   const again = () => play(id, via, copy, start);

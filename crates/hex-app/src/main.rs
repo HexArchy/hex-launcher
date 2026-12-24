@@ -29,6 +29,7 @@ mod friends;
 mod fullscreen;
 mod gamehelp;
 mod gamelookup;
+mod gamereturn;
 mod goodfor;
 mod haptics;
 mod hardware;
@@ -710,11 +711,14 @@ fn main() {
             couch::couch_output,
             couch::couch_power,
             awake::couch_later,
+            awake::couch_timer,
             shortcut::shortcut_make,
             hardware::shop_hardware,
             hardware::shop_wont_run,
             commands::get_data_notices,
             commands::quit_game,
+            gamereturn::game_window,
+            gamereturn::game_return,
             commands::game_process_count,
             details::get_game_details,
             details::get_game_reviews,

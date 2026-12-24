@@ -635,17 +635,15 @@ pub fn stage_show(app: AppHandle) -> CmdResult<()> {
     match ABOVE.load(Ordering::SeqCst) {
         0 => {}
         -1 => crate::prompts::make_way(&app),
-        w => bring(&app, w),
+        w => _ = bring(&app, w),
     }
     Ok(())
 }
 
-/// A store's or a pre-launcher's window to the front.
-fn bring(app: &AppHandle, w: isize) {
+/// A store's, a pre-launcher's or (gamereturn.rs) the running game's window to the front. False: the system kept the foreground.
+pub(crate) fn bring(app: &AppHandle, w: isize) -> bool {
     let by_system = window_ops_allowed() && crate::platform::get().client_windows().raise(w as u64) == hex_platform::clientwin::Raised::Front;
-    if !by_system {
-        activate_on_main(app, w);
-    }
+    by_system || activate_on_main(app, w)
 }
 
 /// The page has faded to black: step down below the game window now (the game is the next thing the user sees).

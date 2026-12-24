@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const MAX_NOTES: usize = 100;
-pub const KINDS: [&str; 8] = ["price", "free", "release", "found", "update", "folder", "time", "done"];
+pub const KINDS: [&str; 9] = ["price", "free", "release", "found", "update", "folder", "time", "done", "stayed"];
 /// A price target can come round again after a day (the shop re-arms it); everything else is told once for as long as it is in the list.
 const DEDUPE_SECS: i64 = 24 * 3600;
 
@@ -92,9 +92,9 @@ impl Notes {
         if !key.is_empty() && f.items.iter().any(|n| n.kind == kind && n.key == key && hex_core::age_secs(now, n.at) < dedupe_window(kind)) {
             return None;
         }
-        // "1 minute left" makes "10 minutes left" old
-        if kind == "time" {
-            f.items.retain(|n| n.kind != "time");
+        // "1 minute left" makes "10 minutes left" old, and last night the night before
+        if kind == "time" || kind == "stayed" {
+            f.items.retain(|n| n.kind != kind);
         }
         f.next_id += 1;
         let note = Note { id: f.next_id, kind: kind.into(), title: clip(title, 120), body: clip(body, 240), at: now, read: false, key: key.to_string() };
