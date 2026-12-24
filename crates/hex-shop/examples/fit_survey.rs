@@ -30,7 +30,7 @@ fn main() {
             let has = |keys: &[&str]| text.iter().find(|l| keys.iter().any(|k| l.to_lowercase().starts_with(k))).cloned();
             let mut note = |what: &'static str, line: Option<String>, ok: bool, read: String| {
                 let Some(line) = line else { return };
-                let r = rates.entry((format!("{:?} {lang}", os), what)).or_default();
+                let r = rates.entry((format!("{os:?} {lang}"), what)).or_default();
                 r.0 += u32::from(ok);
                 r.1 += 1;
                 if mode == "all" || (mode == "gaps" && !ok) {

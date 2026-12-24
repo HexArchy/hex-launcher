@@ -12,6 +12,12 @@ import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
 import { mediaHints } from '../media.js';
 
+function whatPlayHints() {
+  const el = document.getElementById('whatplay').classList;
+  if (el.contains('moving')) return [['move', 'nx.move'], ['accept', 'hint.done']];
+  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.select'], ['menu', el.contains('next') ? 'nx.move' : 'wp.another'], ...(el.contains('two') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
+}
+
 /** Hints for the current context: [[button, label key], ...]. */
 export function currentHints() {
   if (isCouchOpen()) return couchHints();
@@ -28,11 +34,12 @@ export function currentHints() {
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
   if (state.overlay === 'downloads' && !document.querySelector('#downloads .st-row.on')) return [['back', 'hint.back']];
-  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
+  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'mods' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.more']] : []), ['back', 'hint.back']];
+  if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['back', 'hint.back']];
   if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [['move', 'yr.h.page'], ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
   if (state.overlay === 'stats') return [['move', 'hint.section'], ['accept', 'hint.open'], ['back', 'hint.back']];
-  if (state.overlay === 'whatplay') return [['accept', 'hint.select'], ['menu', 'wp.another'], ['back', 'hint.back']];
+  if (state.overlay === 'whatplay') return whatPlayHints();
   if (state.overlay === 'storage') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'media') return mediaHints();
@@ -47,7 +54,7 @@ export function currentHints() {
       return [['accept', 'hint.select'], ['menu', 'hint.actions'], ...(state.homeRows ? [['filters', 'hint.games']] : [...(state.games.length ? [['filters', 'wp.title']] : []), ['settings', 'hint.menu']]), ['system', 'hint.system'], ...(state.homeRows ? [['back', 'hint.back']] : [])];
     case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.done']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', document.querySelector('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ['menu', 'hint.actions'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'store': return [['accept', 'hint.open'], ['menu', 'hint.actions'], state.storeTab === 'catalog' && cat.mode === 'grid' ? ['filters', 'hint.filters'] : ['tabs', 'hint.tabs'], ['back', 'hint.back']];
-    case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
+    case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ...(document.querySelector('.page:not(.det) .pnl:not([hidden])') ? [['filters', 'my.note']] : []), ['back', 'hint.back']];
     case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];
     default: return [];
   }
@@ -56,9 +63,9 @@ export function currentHints() {
 export function mountHints(root) {
   let sig = '';
   const paint = () => {
-    const mode = state.input === 'pad' ? 'pad' : 'kbd', kind = state.padKind;
+    const mode = state.input === 'pad' ? 'pad' : 'kbd', kind = state.padKind, swap = state.padSwap;
     const list = currentHints();
-    const next = mode + (mode === 'pad' ? ':' + kind : '') + '|' + list.map((x) => x.join(':')).join(',');
+    const next = mode + (mode === 'pad' ? ':' + kind + (swap ? '2' : '') : '') + '|' + list.map((x) => x.join(':')).join(',');
     root.hidden = !list.length;
     if (next === sig) return;
     sig = next;

@@ -96,7 +96,7 @@ fn nvidia(n: u32, t: Tail, mx: bool) -> Option<Card> {
             return Some(Card { dx12: n >= 900, ..card(Maker::Nvidia, x.1, x.1 + 1) });
         }
     }
-    if t.series || matches!(n, 1000 | 1600 | 2000 | 3000 | 4000 | 5000) || (n < 1000 && n % 100 == 0) {
+    if t.series || matches!(n, 1000 | 1600 | 2000 | 3000 | 4000 | 5000) || (n < 1000 && n.is_multiple_of(100)) {
         // "GTX 900 series": the weakest of it to the strongest
         let g = if n < 100 {
             n
@@ -105,10 +105,10 @@ fn nvidia(n: u32, t: Tail, mx: bool) -> Option<Card> {
         } else {
             n / 100 * 100
         };
-        let of = |x: u32| if n < 1000 && n >= 100 { x / 100 * 100 == g && x < 1000 } else { x / 100 == g && x >= 1000 };
+        let of = |x: u32| if (100..1000).contains(&n) { x / 100 * 100 == g && x < 1000 } else { x / 100 == g && x >= 1000 };
         let all = || NVIDIA.iter().filter(|x| of(x.0) && x.1 >= 2);
         if let Some(lo) = all().map(|x| x.1).min() {
-            return Some(Card { dx12: n >= 900 || n < 100, ..card(Maker::Nvidia, lo, all().map(|x| x.1.max(x.2)).max().unwrap_or(lo)) });
+            return Some(Card { dx12: !(100..900).contains(&n), ..card(Maker::Nvidia, lo, all().map(|x| x.1.max(x.2)).max().unwrap_or(lo)) });
         }
     }
     let x = NVIDIA.iter().find(|x| x.0 == n)?;
@@ -176,9 +176,9 @@ fn radeon(n: u32, t: Tail, line: Line) -> Option<Card> {
     let c = |lo: u16, hi: u16| card(Maker::Amd, lo, hi);
     // "HD 7000 series"
     let hds = || {
-        let of = || RADEON_HD.iter().filter(|x| n >= 2000 && n % 1000 == 0 && x.0 / 1000 == n / 1000).map(|x| x.1);
+        let of = || RADEON_HD.iter().filter(|x| n >= 2000 && n.is_multiple_of(1000) && x.0 / 1000 == n / 1000).map(|x| x.1);
         // "HD 7800" is the 7850 and the 7870
-        let near = || RADEON_HD.iter().filter(|x| n >= 2000 && n % 100 == 0 && x.0 / 100 == n / 100).map(|x| x.1);
+        let near = || RADEON_HD.iter().filter(|x| n >= 2000 && n.is_multiple_of(100) && x.0 / 100 == n / 100).map(|x| x.1);
         of().min().zip(of().max()).or_else(|| near().min().zip(near().max())).map(|(a, b)| c(a, b))
     };
     let hd = || RADEON_HD.iter().find(|x| x.0 == n).map(|x| if t.m { c(x.1 * 6 / 10, x.1 * 7 / 10) } else { c(x.1, x.1) });
@@ -465,6 +465,18 @@ pub fn unnamed_amd(card: &mut Card, cpu: &str) {
         return;
     }
     let text = plain(cpu);
+    // chips of handhelds: 12 units of the 780M class, and the small one with 4
+    if text.contains("ryzen z") {
+        let (lo, hi) = if text.contains("z1 extreme") || text.contains("z2 extreme") {
+            (27, 34)
+        } else if text.contains("z1") {
+            (16, 22)
+        } else {
+            return;
+        };
+        card.rank = Rank { lo, hi, ..card.rank };
+        return;
+    }
     let w = words(&text);
     let Some(i) = w.iter().position(|x| x.num().is_some_and(|n| (2000..10000).contains(&n))) else { return };
     let (n, laptop) = (w[i].num().unwrap_or(0), w.get(i + 1).is_some_and(|x| x.glued && matches!(x.s.as_str(), "u" | "h" | "hs" | "hx" | "g" | "ge")));
@@ -488,6 +500,17 @@ mod tests {
         let v = at(s);
         assert_eq!(v.len(), 1, "{s}: {v:?}");
         v[0].0
+    }
+
+    #[test]
+    fn an_unnamed_chip_is_as_big_as_its_processor_says() {
+        for (cpu, want) in
+            [("AMD Ryzen Z1 Extreme", (27, 34)), ("AMD Ryzen Z1", (16, 22)), ("AMD Ryzen Z2 Go", (5, 37)), ("AMD Ryzen 7 9700X 8-Core Processor", (5, 7))]
+        {
+            let mut c = own("AMD Radeon(TM) Graphics").unwrap();
+            unnamed_amd(&mut c, cpu);
+            assert_eq!((c.rank.lo, c.rank.hi), want, "{cpu}");
+        }
     }
 
     #[test]
@@ -547,7 +570,7 @@ mod tests {
         };
         assert_eq!(sized("AMD Ryzen 7 5800H with Radeon Graphics"), (9, 20));
         assert_eq!(sized("AMD Ryzen 7 7800X3D 8-Core Processor"), (5, 7));
-        assert_eq!(sized("AMD Ryzen Z1 Extreme"), (5, 37));
+        assert_eq!(sized("AMD Ryzen Z1 Extreme"), (27, 34));
         assert_eq!(own("AMD Radeon 780M Graphics").unwrap().rank.lo, 30);
         assert_eq!(own("NVIDIA GeForce GTX 860M").unwrap().rank.lo, 18, "not AMD's 860M");
         assert_eq!(own("AMD Custom GPU 0405").unwrap().rank.lo, 22);

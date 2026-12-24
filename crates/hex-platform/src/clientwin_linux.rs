@@ -18,7 +18,7 @@ use x11rb::rust_connection::RustConnection;
 
 pub struct X11Windows;
 
-fn x11_session() -> bool {
+pub(crate) fn x11_session() -> bool {
     let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     is_x11(var("XDG_SESSION_TYPE").as_deref(), var("WAYLAND_DISPLAY").is_some(), var("DISPLAY").is_some()) && !crate::host::game_mode()
 }
@@ -42,6 +42,13 @@ x11rb::atom_manager! {
         _NET_WM_WINDOW_TYPE_NORMAL,
         _NET_WM_WINDOW_TYPE_DIALOG,
     }
+}
+
+/// The process that made this window, as the X server knows it; 0 when it does not.
+pub(crate) fn client_pid(c: &RustConnection, w: Window) -> u32 {
+    let spec = ClientIdSpec { client: w, mask: ClientIdMask::LOCAL_CLIENT_PID };
+    let known = c.res_query_client_ids(&[spec]).ok().and_then(|q| q.reply().ok());
+    known.and_then(|r| r.ids.iter().find_map(|i| i.value.first().copied())).unwrap_or(0)
 }
 
 struct Desk {
@@ -76,9 +83,10 @@ impl Desk {
     /// The process as the system numbers it. The X server knows it from the connection, so a client in a Flatpak sandbox is right too;
     /// what the window says about itself is the number inside the sandbox and only the fallback.
     fn pid(&self, w: Window) -> u32 {
-        let spec = ClientIdSpec { client: w, mask: ClientIdMask::LOCAL_CLIENT_PID };
-        let known = self.c.res_query_client_ids(&[spec]).ok().and_then(|q| q.reply().ok());
-        known.and_then(|r| r.ids.iter().find_map(|i| i.value.first().copied())).filter(|&p| p > 0).or_else(|| self.first(w, self.a._NET_WM_PID)).unwrap_or(0)
+        match client_pid(&self.c, w) {
+            0 => self.first(w, self.a._NET_WM_PID).unwrap_or(0),
+            p => p,
+        }
     }
 
     fn active(&self) -> Option<Window> {

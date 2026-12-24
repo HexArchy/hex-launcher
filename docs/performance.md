@@ -142,8 +142,27 @@ other builds: before and after compare with each other, not with the WebView2 ta
 * Library scroll with 5000 games did not get smoother: p95 33.4 ms before and after (the software drawing decides here), layouts 658 / 713 -> 495 / 474.
 * The idle pad poll: page time 4.3 -> 1.4 ms per second at the same 40 Hz; press to first change p50 15.6 / 16.7 -> 15.7 / 14.9 ms, p95 28 -> 27 ms. About a third of the page
   time measured by the harness was the harness itself (a stack trace per `setTimeout` in `perf.js`).
-* The backdrop rotation on Home (`bg-push`) never ends while the user stays on a game with several pictures, so a full window was drawn on every refresh. It moves in 30 steps
-  a second now: GPU process 97 -> 64 % of a core (software drawing at 60 Hz; a real GPU was not measured). The idle scenarios use games without art and never saw it.
+* The backdrop rotation on Home (`bg-push`) never ends while the user stays on a game with several pictures, so a full window was drawn on every refresh. It moved in 30 steps
+  a second after that (10 since the section below): GPU process 97 -> 64 % of a core (software drawing at 60 Hz; a real GPU was not measured). The idle scenarios use games without art and never saw it.
+
+### Transitions and the idle screen (December 2026)
+
+Headless Edge on `ui/index.html` with the mock backend and real art, 1280x800, software drawing, CPU slowed four times. Three rounds, before and after in turns, on a PC busy with other
+builds (59-100 % CPU): median of the three. Dropped = frames missing from about 1.7 s at 60 Hz.
+
+| | dropped, before | after | frame p95, before | after |
+|---|---|---|---|---|
+| Home / game page at rest | 52 / 45 | 6 / 0 | 50 / 33 ms | 33 / 17 ms |
+| Home -> details, back | 58, 59 | 40, 27 | 50, 67 ms | 50, 50 ms |
+| Library -> game page, back | 54, 57 | 15, 22 | 50, 50 ms | 33, 50 ms |
+| Home -> Library, back | 57, 55 | 26, 22 | 50, 50 ms | 50, 33 ms |
+| Home -> search / system menu / menu | 52 / 55 / 48 | 17 / 21 / 2 | 50 / 50 / 50 ms | 33 / 33 / 17 ms |
+| Home -> Store / Settings | 31 / 21 | 29 / 25 | 67 / 50 ms | 50 / 33 ms |
+| one move on Home / a held arrow | 30 / 56 | 28 / 26 | 33 / 50 ms | 50 / 33 ms |
+
+* The largest cause was one line: the backdrop settled for 18 s after every change, so each transition drew the full window on top of its own work. It rests after 1.2 s now.
+* Not better: the first way to the Store and to Settings (building the screen decides there) and a single move on Home.
+* GPU process at rest, no slowdown, 10 s windows, % of a core: Home 27-31 -> 14-19; the idle screen about 4, and 15 in the window in which two pictures cross. Renderer 1-3 throughout. A real GPU was not measured.
 
 ### Start with some thirty screens (December 2026)
 

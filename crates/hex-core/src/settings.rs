@@ -81,12 +81,24 @@ pub struct Settings {
     pub big_screen_on_pad: bool,
     /// Gamepad vibration for the interface: "off", "soft", "normal" or "strong".
     pub vibration: String,
+    /// Which face button of a pad means "yes": "auto" (the right one on Nintendo pads, the bottom one on every other), "bottom", "right".
+    pub pad_confirm: String,
+    /// How far a stick has to go before it counts, in percent.
+    pub pad_dead_zone: u32,
+    /// The pad works as a mouse in a store's window that Hex has brought to the front.
+    pub pad_mouse: bool,
+    /// Its short explanation was shown.
+    pub pad_mouse_hint: bool,
     /// DualSense / DualShock 4 light bar and player LED: "keep" (do not touch), "dim" (dim white) or "off".
     pub light_bar: String,
     /// Colour theme: "dark", "graphite" or "black".
     pub theme: String,
     /// Accent of focus rings and switches: one of ACCENTS.
     pub accent: String,
+    /// Idle screen (the user's pictures, one at a time) after this many minutes without input: one of IDLE_MINUTES, 0 = off.
+    pub idle_screen: u32,
+    /// The idle screen also shows the user's own screenshots.
+    pub idle_shots: bool,
     /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
     pub wallpaper: Option<String>,
     /// Home rows under the hero (collections, add-on rows): the order the user chose and which ones are on.
@@ -134,9 +146,15 @@ impl Default for Settings {
             big_screen: false,
             big_screen_on_pad: false,
             vibration: "soft".into(),
+            pad_confirm: "auto".into(),
+            pad_dead_zone: 15,
+            pad_mouse: true,
+            pad_mouse_hint: false,
             light_bar: "keep".into(),
             theme: "dark".into(),
             accent: "white".into(),
+            idle_screen: 0,
+            idle_shots: false,
             wallpaper: None,
             home_rows: Vec::new(),
             home_pins: Vec::new(),
@@ -150,7 +168,10 @@ impl Settings {
     pub const COVER_MAX: u32 = 360;
     pub const UI_SCALE_MIN: u32 = 80;
     pub const UI_SCALE_MAX: u32 = 150;
+    pub const DEAD_ZONE_MIN: u32 = 5;
+    pub const DEAD_ZONE_MAX: u32 = 40;
     pub const TEXT_SIZES: [&'static str; 4] = ["auto", "standard", "large", "largest"];
+    pub const IDLE_MINUTES: [u32; 4] = [0, 3, 5, 10];
     pub const HOME_ROWS_MAX: usize = 80;
     pub const HOME_PINS_MAX: usize = 60;
     pub const THEMES: [&'static str; 3] = ["dark", "graphite", "black"];
@@ -175,6 +196,10 @@ impl Settings {
         if !matches!(self.language.as_str(), "auto" | "ru" | "en") {
             self.language = "auto".into();
         }
+        if !matches!(self.pad_confirm.as_str(), "auto" | "bottom" | "right") {
+            self.pad_confirm = "auto".into();
+        }
+        self.pad_dead_zone = self.pad_dead_zone.clamp(Self::DEAD_ZONE_MIN, Self::DEAD_ZONE_MAX);
         if !matches!(self.vibration.as_str(), "off" | "soft" | "normal" | "strong") {
             self.vibration = "soft".into();
         }
@@ -186,6 +211,9 @@ impl Settings {
         }
         if !Self::ACCENTS.contains(&self.accent.as_str()) {
             self.accent = "white".into();
+        }
+        if !Self::IDLE_MINUTES.contains(&self.idle_screen) {
+            self.idle_screen = 0;
         }
         if self.wallpaper.as_deref().is_some_and(|w| w.trim().is_empty()) {
             self.wallpaper = None;
@@ -259,9 +287,15 @@ mod tests {
             "bigScreen",
             "bigScreenOnPad",
             "vibration",
+            "padConfirm",
+            "padDeadZone",
+            "padMouse",
+            "padMouseHint",
             "lightBar",
             "theme",
             "accent",
+            "idleScreen",
+            "idleShots",
         ] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
@@ -287,6 +321,16 @@ mod tests {
         assert_eq!((ok.text_size.as_str(), ok.contrast.as_str()), ("largest", "on"));
         let bad = Settings { text_size: "huge".into(), contrast: "yes".into(), ..Default::default() }.clamped();
         assert_eq!((bad.text_size.as_str(), bad.contrast.as_str()), ("auto", "auto"));
+    }
+
+    #[test]
+    fn idle_screen_is_off_until_chosen() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.idle_screen, old.idle_shots), (0, false));
+        let ok: Settings = serde_json::from_str(r#"{"idleScreen":10,"idleShots":true}"#).unwrap();
+        let ok = ok.clamped();
+        assert_eq!((ok.idle_screen, ok.idle_shots), (10, true));
+        assert_eq!(Settings { idle_screen: 1, ..Default::default() }.clamped().idle_screen, 0);
     }
 
     #[test]
@@ -333,6 +377,16 @@ mod tests {
         assert_eq!(s.home_pins, ["steam:1", "epic:x"]);
         assert_eq!(s.home_rows[0].id, "future:row", "a row of a newer version is not dropped");
         assert_eq!(serde_json::to_value(&s).unwrap()["homePins"][1], "epic:x");
+    }
+
+    #[test]
+    fn pad_settings_are_validated() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.pad_confirm.as_str(), old.pad_dead_zone, old.pad_mouse, old.pad_mouse_hint), ("auto", 15, true, false));
+        let s: Settings = serde_json::from_str(r#"{"padConfirm":"left","padDeadZone":90}"#).unwrap();
+        let s = s.clamped();
+        assert_eq!((s.pad_confirm.as_str(), s.pad_dead_zone), ("auto", 40));
+        assert_eq!(Settings { pad_confirm: "right".into(), pad_dead_zone: 0, ..Default::default() }.clamped().pad_dead_zone, 5);
     }
 
     #[test]

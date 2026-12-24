@@ -195,7 +195,7 @@ export function mountStorePage(root) {
     rows = [];
     const kids = [];
     if (!page) {
-      kids.push(info(loadingFailed ? t('store.pageFail') : t('store.loading'), 'sdim'));
+      kids.push(info(loadingFailed ? t('store.pageFail') : t('store.loading'), loadingFailed ? 'sdim' : 'sdim wait'));
       if (loadingFailed) kids.push(rowBtn('', h('b', null, t('cat.retry')), load));
       blocks.replaceChildren(...kids);
       return;

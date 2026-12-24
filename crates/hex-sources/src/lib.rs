@@ -10,12 +10,14 @@ pub mod amazon;
 pub mod battlenet;
 pub mod bottles;
 pub mod ea;
+pub mod emulators;
 pub mod epic;
 pub mod external;
 pub mod gog;
 pub mod heroic;
 pub mod hydra;
 pub mod itch;
+pub mod more;
 pub use hex_platform::reg;
 pub mod report;
 pub mod riot;
@@ -33,6 +35,7 @@ pub use util::normalize_title;
 pub use amazon::AmazonSource;
 pub use battlenet::BattleNetSource;
 pub use ea::EaSource;
+pub use emulators::EmulatorSource;
 pub use epic::EpicSource;
 pub use external::ExternalSource;
 pub use gog::GogSource;
@@ -71,7 +74,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Some(p) => ThirdPartySource::new().with_choice_file(p.clone()),
         None => ThirdPartySource::new(),
     };
-    vec![
+    let mut v: Vec<Box<dyn LibrarySource>> = vec![
         Box::new(SteamSource::new()),
         Box::new(EpicSource::new()),
         Box::new(ea),
@@ -83,12 +86,18 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(opts.itch_library.clone().map_or_else(ItchSource::default, ItchSource::with_hex_library)),
         Box::new(AmazonSource),
         Box::new(RockstarSource),
+    ];
+    v.extend(more::sources());
+    let others: [Box<dyn LibrarySource>; 6] = [
         Box::new(HydraSource::new()),
         Box::new(ExternalSource::heroic()),
         Box::new(ExternalSource::lutris()),
         Box::new(bottles::BottlesSource::new()),
         Box::new(tp),
-    ]
+        Box::new(EmulatorSource::new()),
+    ];
+    v.extend(others);
+    v
 }
 
 /// Outcome of probing and scanning one source.
@@ -192,11 +201,21 @@ mod tests {
                 Source::Itch,
                 Source::Amazon,
                 Source::Rockstar,
+                Source::VkPlay,
+                Source::Wargaming,
+                Source::Lesta,
+                Source::Hoyoplay,
+                Source::Humble,
+                Source::Indiegala,
+                Source::Gamejolt,
+                Source::Legacy,
+                Source::Prism,
                 Source::Hydra,
                 Source::Heroic,
                 Source::Lutris,
                 Source::Crossover,
-                Source::Thirdparty
+                Source::Thirdparty,
+                Source::Emulators
             ]
         );
     }

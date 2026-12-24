@@ -93,7 +93,7 @@ impl LanInfo for UnixLan {
             // SAFETY: `at` is an element of the list getifaddrs made, which lives until freeifaddrs.
             let i = unsafe { &*at };
             at = i.ifa_next;
-            if i.ifa_addr.is_null() || i.ifa_netmask.is_null() || i.ifa_flags as i32 & libc::IFF_UP as i32 == 0 {
+            if i.ifa_addr.is_null() || i.ifa_netmask.is_null() || i.ifa_flags as i32 & libc::IFF_UP == 0 {
                 continue;
             }
             // SAFETY: ifa_addr is a valid sockaddr; its family says what it is.

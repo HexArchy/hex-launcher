@@ -3,7 +3,7 @@
 import { h, ico } from '../dom.js';
 import { t, lang } from '../i18n.js';
 import { hintNodes } from './glyphs.js';
-import { state } from '../state.js';
+import { state, subscribe } from '../state.js';
 
 const ROWS = {
   ru: ['йцукенгшщзхъ', 'фывапролджэ', '^ячсмитьбю<'],
@@ -64,6 +64,9 @@ function draw() {
   r = Math.min(r, grid.length - 1); c = Math.min(c, grid[r].length - 1);
   paint();
 }
+
+// another pad was picked up: its own marks
+subscribe((keys) => { if (open && (keys.has('padKind') || keys.has('padSwap'))) draw(); });
 
 function paint() {
   grid.forEach((row, ri) => row.forEach((k, ci) => k.node.classList.toggle('focus', ri === r && ci === c)));

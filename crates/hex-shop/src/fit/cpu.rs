@@ -262,7 +262,7 @@ pub fn processors(text: &str) -> Vec<Cpu> {
             "atom" => out.push(c(Maker::Intel, 2, 5)),
             // the small chips of cheap laptops and mini PCs
             "n" if w.get(i + 1).is_some_and(|x| x.glued) && num(i + 1).is_some_and(|n| matches!(n, 95 | 97 | 100 | 150 | 200 | 305)) => {
-                out.push(c(Maker::Intel, 24, 30))
+                out.push(c(Maker::Intel, 24, 30));
             }
             "athlon" => {
                 let win = |s: &str| (i + 1..i + 5).any(|k| is(k, s));

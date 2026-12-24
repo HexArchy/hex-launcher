@@ -15,6 +15,7 @@ const level = () => state.settings.vibration || 'soft';
 
 let rustOk = true, retryAt = 0;
 const lastAt = {};
+let eventAt = -1;   // when the last launch / error was played
 
 function fallback(name) {
   const f = FALLBACK[name], g = GAIN[level()] || 1;
@@ -32,6 +33,7 @@ export function buzz(name, force = false) {
   const now = performance.now();
   if (GAP[name] && now - (lastAt[name] || 0) < GAP[name]) return;
   lastAt[name] = now;
+  if (name === 'launch' || name === 'error') eventAt = now;
   if (!rustOk && now < retryAt) return fallback(name);
   api.haptic(name).then((handled) => {
     rustOk = handled !== false;
@@ -46,7 +48,7 @@ const tokens = (s) => new Set((s || '').split(/\s+/).filter(Boolean));
 /** Runs one pad command and gives it its haptic: a tick when the focus moved, a bump at an edge, a click on accept. */
 export function padCommand(cmd, run) {
   if (level() === 'off') return run(cmd);
-  const screen = state.screen, overlay = state.overlay, ae = document.activeElement;
+  const t0 = performance.now(), screen = state.screen, overlay = state.overlay, ae = document.activeElement;
   const mo = new MutationObserver(() => {});
   mo.observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
   let res, recs;
@@ -56,7 +58,8 @@ export function padCommand(cmd, run) {
     return MARKS.some((m) => a.has(m) !== b.has(m));
   });
   const opened = state.screen !== screen && (state.screen === 'page' || state.screen === 'storepage');
-  if (cmd === 'accept') buzz(opened ? 'open' : 'select');
+  // one press, one answer: Play passes a few resolved questions before it says "launch", so the click waits for that and gives way
+  if (cmd === 'accept') setTimeout(() => { if (eventAt < t0) buzz(opened ? 'open' : 'select'); }, 0);
   else if (cmd === 'back') buzz('back');
   else if (MOVES.has(cmd)) buzz(opened ? 'open' : moved || state.screen !== screen || state.overlay !== overlay ? 'focus' : 'edge');
   else if (cmd === 'prevTab' || cmd === 'nextTab') buzz('focus');

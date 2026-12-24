@@ -8,6 +8,11 @@
 pub enum Rule {
     /// A file (an `.exe`, a binary, or a `.jar` that needs Java).
     Exe(&'static str),
+    /// The same, started with arguments.
+    With(&'static str, &'static [&'static str]),
+    /// Windows: the program registered for links of this scheme, when it has this file name. For a program whose folder changes with
+    /// every version.
+    Handler { scheme: &'static str, exe: &'static str },
     /// `<folder>/<pattern>` with one `*` in the file name; the newest name wins. Installers (`*install*`, `*setup*`) never match.
     Glob(&'static str),
     /// Windows: an Uninstall entry whose DisplayName contains `name`; `exe` is the file inside its folder (or the one named by DisplayIcon).
@@ -51,10 +56,41 @@ pub struct GroupDef {
     pub launchers: &'static [LauncherDef],
 }
 
-use Rule::{Appx, Bundle, Desktop, Exe, Flatpak, Glob, Uninstall};
+use Rule::{Appx, Bundle, Desktop, Exe, Flatpak, Glob, Handler, Uninstall, With};
 
-/// Every game family with third-party launchers. Today: Minecraft.
-pub const GROUPS: &[GroupDef] = &[GroupDef { id: "minecraft", name: "Minecraft", launchers: MINECRAFT }];
+/// Every game family with third-party launchers.
+pub const GROUPS: &[GroupDef] =
+    &[GroupDef { id: "minecraft", name: "Minecraft", launchers: MINECRAFT }, GroupDef { id: "roblox", name: "Roblox", launchers: ROBLOX }];
+
+// Roblox itself and the bootstrappers people start it with. Whichever was used last owns the `roblox-player` scheme, and its own client lies in
+// a folder named after its version (`%LOCALAPPDATA%\Roblox\Versions\version-<hash>`), so the scheme's program is the way to find it.
+const ROBLOX: &[LauncherDef] = &[
+    // https://github.com/bloxstraplabs/bloxstrap (MIT) Utility/WindowsRegistry.cs (scheme `roblox-player`), AppData/RobloxPlayerData.cs
+    // (RobloxPlayerBeta.exe); Homebrew cask `roblox` (Roblox.app); Flathub org.vinegarhq.Sober, the way to play it on Linux
+    LauncherDef {
+        id: "roblox",
+        name: "Roblox",
+        windows: Plat { rules: &[Handler { scheme: "roblox-player", exe: "RobloxPlayerBeta.exe" }], ..NONE },
+        linux: Plat { rules: &[Flatpak("org.vinegarhq.Sober")], ..NONE },
+        macos: Plat { rules: &[Bundle("Roblox.app")], ..NONE },
+    },
+    // the same repository: Installer.cs (%LOCALAPPDATA%\Bloxstrap), LaunchSettings.cs (`-player`; without it a menu opens)
+    LauncherDef {
+        id: "bloxstrap",
+        name: "Bloxstrap",
+        windows: Plat { rules: &[With("{local}/Bloxstrap/Bloxstrap.exe", &["-player"])], ..NONE },
+        linux: NONE,
+        macos: NONE,
+    },
+    // https://github.com/fishstrap/fishstrap (MIT), a fork of Bloxstrap with the same installer and switches
+    LauncherDef {
+        id: "fishstrap",
+        name: "Fishstrap",
+        windows: Plat { rules: &[With("{local}/Fishstrap/Fishstrap.exe", &["-player"])], ..NONE },
+        linux: NONE,
+        macos: NONE,
+    },
+];
 
 // Sources behind the paths (checked, not remembered): the microsoft/winget-pkgs manifests (installer type, scope, DefaultInstallLocation,
 // DisplayName), the launchers' own repositories (installer scripts, electron-builder / Tauri configs), Flathub app ids, Homebrew cask app

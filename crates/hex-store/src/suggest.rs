@@ -3,9 +3,12 @@
 //!
 //! A reason is only given when the data supports it. "About 2 h left" needs a launcher that reports the whole play time;
 //! a launcher that does not can only be said to have no launches seen by Hex.
+//!
+//! What it learns is small and stays here ([`Memory`]): a game turned down again and again rests longer, a genre turned down in several
+//! games comes less often, and a game that was shown for days without being started makes room for others.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +38,15 @@ pub struct Candidate {
     pub story_hours: Option<f32>,
     /// Steam store genres: (id, name).
     pub genres: Vec<(u32, String)>,
+    /// Played only with others, so there is no story to finish.
+    pub online: bool,
+    /// When it came into the library.
+    pub added_at: Option<i64>,
+    /// The user's own rating, 1 to 5.
+    pub rating: Option<u8>,
+    /// How often it was turned down, and on how many days it was shown, since it was last played.
+    pub skips: u32,
+    pub seen: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -82,6 +94,8 @@ pub enum Reason {
     NeverStarted {
         sure: bool,
     },
+    /// Not started and new in the library.
+    Added,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -96,6 +110,38 @@ pub struct Pick {
 const BROAD: [u32; 6] = [1, 4, 23, 37, 70, 29];
 /// Play time that makes a game a favourite worth comparing with.
 const LIKED_SECS: u64 = 5 * 3600;
+/// A game that came this lately is new.
+const NEW_DAYS: i64 = 30;
+/// A game that has to be installed first takes one place of three when it scores at least this: planned, a favourite, a short story, a liked genre.
+const WORTH_INSTALLING: f32 = 18.0;
+/// ... and when there is time for a download.
+const DOWNLOAD_MINUTES: u32 = 180;
+/// Games of one genre turned down before the genre counts as unwanted.
+const TIRED_GENRE: u32 = 3;
+
+/// Things a library holds that are not a game to spend an evening on, and tries of one. By name: launchers rarely say.
+pub fn is_no_game(title: &str) -> bool {
+    let t = title.trim().to_lowercase();
+    const LAST: [&str; 12] = ["demo", "playtest", "soundtrack", "ost", "artbook", "benchmark", "sdk", "server", "editor", "modkit", "toolkit", "wallpaper"];
+    // "Demo" alone may be the name of a game, "Something Demo" is a try of one
+    let words: Vec<&str> = t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    hex_sources::is_non_game_name(title)
+        || (words.len() > 1 && words.last().is_some_and(|w| LAST.contains(w)))
+        || [
+            "(demo)",
+            " demo:",
+            "mod kit",
+            "modding kit",
+            "mod tools",
+            "modding tools",
+            "creation kit",
+            "original soundtrack",
+            "dedicated server",
+            "digital artbook",
+        ]
+        .iter()
+        .any(|w| t.contains(w))
+}
 
 pub fn started(c: &Candidate) -> bool {
     c.playtime_secs > 0 || c.last_played.is_some() || !c.sessions.is_empty()
@@ -103,7 +149,7 @@ pub fn started(c: &Candidate) -> bool {
 
 /// Story time left in hours; `None` when it cannot be told or the story is behind.
 fn left(c: &Candidate) -> Option<f32> {
-    let h = c.story_hours.filter(|_| c.full_time)? - c.playtime_secs as f32 / 3600.0;
+    let h = c.story_hours.filter(|_| c.full_time && !c.online)? - c.playtime_secs as f32 / 3600.0;
     (h >= 0.5).then_some(h)
 }
 
@@ -135,12 +181,19 @@ fn genre_fit(c: &Candidate, minutes: Option<u32>) -> f32 {
 struct Taste<'a> {
     /// Genre id -> the most played game of that genre.
     best: HashMap<u32, &'a Candidate>,
+    /// Genre id -> games of it that were turned down.
+    tired: HashMap<u32, u32>,
 }
 
 impl<'a> Taste<'a> {
     fn new(all: &'a [Candidate]) -> Taste<'a> {
         let mut best: HashMap<u32, &Candidate> = HashMap::new();
-        for c in all.iter().filter(|c| c.playtime_secs >= LIKED_SECS && c.status.as_deref() != Some("dropped")) {
+        let mut tired: HashMap<u32, u32> = HashMap::new();
+        for g in all.iter().filter(|c| c.skips > 0).flat_map(|c| &c.genres).filter(|g| !BROAD.contains(&g.0)) {
+            *tired.entry(g.0).or_default() += 1;
+        }
+        let liked = |c: &&Candidate| c.playtime_secs >= LIKED_SECS && c.status.as_deref() != Some("dropped") && c.rating.is_none_or(|r| r > 2);
+        for c in all.iter().filter(liked) {
             for g in c.genres.iter().filter(|g| !BROAD.contains(&g.0)) {
                 let e = best.entry(g.0).or_insert(c);
                 if c.playtime_secs > e.playtime_secs {
@@ -148,7 +201,12 @@ impl<'a> Taste<'a> {
                 }
             }
         }
-        Taste { best }
+        Taste { best, tired }
+    }
+    /// What was learned from the user's "another one" and from what was shown in vain.
+    fn learned(&self, c: &Candidate) -> f32 {
+        let genre = c.genres.iter().filter_map(|g| self.tired.get(&g.0)).max().copied().unwrap_or(0);
+        -(c.seen.min(5) as f32 * 7.0 + c.skips.min(4) as f32 * 10.0 + if genre >= TIRED_GENRE { (genre * 4).min(20) as f32 } else { 0.0 })
     }
     fn like(&self, c: &Candidate) -> Option<(&'a Candidate, String)> {
         c.genres.iter().filter_map(|g| self.best.get(&g.0).map(|b| (*b, g.1.clone()))).filter(|(b, _)| b.id != c.id).max_by_key(|(b, _)| b.playtime_secs)
@@ -165,6 +223,14 @@ fn score_started(c: &Candidate, ask: &Ask) -> (f32, Reason) {
         _ => 5.0,
     };
     s += playing as u8 as f32 * 40.0 + c.favorite as u8 as f32 * 10.0 + genre_fit(c, ask.minutes);
+    s += match c.rating {
+        Some(1 | 2) => -30.0,
+        Some(4 | 5) => 6.0,
+        _ => 0.0,
+    };
+    if !playing && c.full_time && c.playtime_secs < 1800 && days.is_some_and(|d| d > 60) {
+        s -= 8.0; // tried for a moment long ago
+    }
     let (left, usual) = (left(c), usual(c));
     let budget = ask.minutes.map(|m| m as f32 / 60.0);
     let ends_tonight = matches!((left, budget), (Some(l), Some(b)) if l <= b * 1.1);
@@ -172,8 +238,9 @@ fn score_started(c: &Candidate, ask: &Ask) -> (f32, Reason) {
         s += 50.0;
     } else if left.is_some_and(|l| l <= 5.0) {
         s += 25.0;
-    } else if !playing && c.full_time && c.story_hours.is_some_and(|h| c.playtime_secs as f32 / 3600.0 > h * 1.3) {
-        s -= 15.0; // most likely finished, just not marked so
+    } else if !playing && !c.online && c.full_time && c.story_hours.is_some_and(|h| c.playtime_secs as f32 / 3600.0 > h * 1.1) {
+        // most likely finished, just not marked so; one that is still played has more to it than its story
+        s -= if days.is_some_and(|d| d <= 14) { 10.0 } else { 40.0 };
     }
     let fits = matches!((usual, ask.minutes), (Some(u), Some(m)) if u as f32 <= m as f32 * 1.15);
     if let (Some(u), Some(m)) = (usual, ask.minutes) {
@@ -201,10 +268,11 @@ fn score_started(c: &Candidate, ask: &Ask) -> (f32, Reason) {
 fn score_new(c: &Candidate, ask: &Ask, taste: &Taste) -> (f32, Reason) {
     let planned = matches!(c.status.as_deref(), Some("planned" | "playing"));
     let mut s = planned as u8 as f32 * 40.0 + c.favorite as u8 as f32 * 20.0 + genre_fit(c, ask.minutes);
-    let fits = matches!((c.story_hours, ask.minutes), (Some(h), Some(m)) if h * 60.0 <= m as f32 * 1.1);
+    let story = c.story_hours.filter(|_| !c.online);
+    let fits = matches!((story, ask.minutes), (Some(h), Some(m)) if h * 60.0 <= m as f32 * 1.1);
     if fits {
         s += 50.0;
-    } else if let Some(h) = c.story_hours {
+    } else if let Some(h) = story {
         s += if h <= 5.0 {
             15.0
         } else if h <= 12.0 {
@@ -215,9 +283,14 @@ fn score_new(c: &Candidate, ask: &Ask, taste: &Taste) -> (f32, Reason) {
     }
     let like = taste.like(c);
     s += like.is_some() as u8 as f32 * 18.0;
-    let reason = match (c.story_hours, like) {
+    let fresh = c.added_at.is_some_and(|t| (0..NEW_DAYS * crate::playlog::DAY).contains(&(ask.now - t)));
+    s += fresh as u8 as f32 * 15.0;
+    // it needs other people: rarely what someone who asks what to start has in mind
+    s -= c.online as u8 as f32 * 15.0;
+    let reason = match (story, like) {
         (Some(hours), _) if fits => Reason::Story { hours },
         _ if c.status.as_deref() == Some("planned") => Reason::Planned,
+        _ if fresh => Reason::Added,
         (Some(hours), _) => Reason::Story { hours },
         (None, Some((g, genre))) => Reason::LikeGame { genre, title: g.title.clone() },
         _ => Reason::NeverStarted { sure: c.full_time },
@@ -225,36 +298,172 @@ fn score_new(c: &Candidate, ask: &Ask, taste: &Taste) -> (f32, Reason) {
     (s, reason)
 }
 
+struct Scored<'a> {
+    score: f32,
+    c: &'a Candidate,
+    pick: Pick,
+}
+
+/// Best first; the first `n` are also unlike each other: two parts of one series or three of one genre are no choice.
+fn rank(mut v: Vec<Scored>, n: usize) -> Vec<Scored> {
+    let order = |a: &Scored, b: &Scored| b.score.total_cmp(&a.score).then_with(|| a.pick.id.cmp(&b.pick.id));
+    v.sort_by(order);
+    let mut out: Vec<Scored> = Vec::with_capacity(n.min(v.len()));
+    // the penalty is 32 at most, so nothing further down can win once the gap is larger
+    while out.len() < n && !v.is_empty() {
+        let mut best = (f32::MIN, 0);
+        for (i, x) in v.iter().enumerate() {
+            if x.score < best.0 {
+                break;
+            }
+            let s = x.score - out.iter().rev().take(2).map(|o| likeness(o.c, x.c)).fold(0.0, f32::max);
+            if s > best.0 {
+                best = (s, i);
+            }
+        }
+        out.push(v.remove(best.1));
+    }
+    out.extend(v);
+    out
+}
+
+fn likeness(a: &Candidate, b: &Candidate) -> f32 {
+    let first = |c: &Candidate| c.title.split(|x: char| !x.is_alphanumeric()).find(|w| w.chars().count() > 3).map(str::to_lowercase);
+    let series = first(a).is_some_and(|w| first(b) == Some(w));
+    let genre = a.genres.iter().any(|g| !BROAD.contains(&g.0) && b.genres.iter().any(|h| h.0 == g.0));
+    series as u8 as f32 * 20.0 + genre as u8 as f32 * 12.0
+}
+
 /// The best `n` games. `all` is the whole library (it also tells the taste); `allowed` leaves out what must not be
-/// suggested: hidden, running, turned down. Finished and dropped games never appear. Installed games always come first.
+/// suggested: hidden, running, turned down, in the list of the user already. Finished and dropped games, demos and tools never appear.
+/// Installed games come first; when there is time for a download, one place in three may go to a game that is worth it.
 pub fn suggest(all: &[Candidate], allowed: impl Fn(&Candidate) -> bool, ask: &Ask, n: usize) -> Vec<Pick> {
     let taste = Taste::new(all);
-    let (mut old, mut new): (Vec<(f32, Pick)>, Vec<(f32, Pick)>) = (Vec::new(), Vec::new());
-    for c in all.iter().filter(|c| !matches!(c.status.as_deref(), Some("done" | "dropped")) && allowed(c)) {
+    // [installed, not installed] of started and of new games
+    let (mut old, mut new): ([Vec<Scored>; 2], [Vec<Scored>; 2]) = Default::default();
+    for c in all.iter().filter(|c| !matches!(c.status.as_deref(), Some("done" | "dropped")) && allowed(c) && !is_no_game(&c.title)) {
         let was = started(c);
         if (was && ask.mode == Mode::New) || (!was && ask.mode == Mode::Continue) {
             continue;
         }
         let (s, reason) = if was { score_started(c, ask) } else { score_new(c, ask, &taste) };
         let pick = Pick { id: c.id.clone(), installed: c.installed, reason };
-        if was { &mut old } else { &mut new }.push((s + shuffle(&c.id, ask.now), pick));
+        let score = s + shuffle(&c.id, ask.now) + taste.learned(c);
+        let kind = if was { &mut old } else { &mut new };
+        kind[!c.installed as usize].push(Scored { score, c, pick });
     }
-    let rank = |v: &mut Vec<(f32, Pick)>| v.sort_by(|a, b| b.1.installed.cmp(&a.1.installed).then(b.0.total_cmp(&a.0)).then_with(|| a.1.id.cmp(&b.1.id)));
-    rank(&mut old);
-    rank(&mut new);
-    // "does not matter" shows both kinds in turn
-    let (mut old, mut new) = (old.into_iter(), new.into_iter());
-    let mut out: Vec<Pick> = Vec::new();
-    loop {
-        let (a, b) = (old.next(), new.next());
-        if a.is_none() && b.is_none() {
-            break;
+    let [here, away] = [0, 1].map(|i| {
+        // "does not matter" shows both kinds in turn
+        let (mut a, mut b) = (rank(std::mem::take(&mut old[i]), n).into_iter(), rank(std::mem::take(&mut new[i]), n).into_iter());
+        let mut out = Vec::new();
+        loop {
+            let (x, y) = (a.next(), b.next());
+            if x.is_none() && y.is_none() {
+                break out;
+            }
+            out.extend(x.into_iter().chain(y));
         }
-        out.extend(a.into_iter().chain(b).map(|x| x.1));
+    });
+    let time = ask.minutes.is_none_or(|m| m >= DOWNLOAD_MINUTES);
+    let (worth, rest): (Vec<Scored>, Vec<Scored>) = away.into_iter().partition(|x| time && x.score >= WORTH_INSTALLING);
+    let (mut here, mut worth) = (here.into_iter(), worth.into_iter());
+    let mut out = Vec::new();
+    while out.len() < n {
+        let next = if out.len() % 3 == 2 { worth.next().or_else(|| here.next()) } else { here.next().or_else(|| worth.next()) };
+        let Some(x) = next else { break };
+        out.push(x.pick);
     }
-    out.sort_by_key(|p| !p.installed);
+    out.extend(rest.into_iter().map(|x| x.pick));
     out.truncate(n);
     out
+}
+
+// ---- what is remembered
+
+const DAY: i64 = crate::playlog::DAY;
+/// Days a game stays away after it was turned down once, twice, and more often.
+const REST_DAYS: [i64; 3] = [3, 10, 30];
+/// A refusal counts for half a year, a game shown in vain for two weeks.
+const SKIP_DAYS: i64 = 180;
+const SEEN_DAYS: i64 = 14;
+const MAX_KEPT: usize = 300;
+
+/// How often, and when last.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Times {
+    pub n: u32,
+    pub at: i64,
+}
+
+/// What the user turned down and what was shown. Only on this PC; `clear` forgets it.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Memory {
+    /// Game id (every copy) -> when. The older form, without a count; still written, so going back to an older Hex keeps it.
+    pub refused: BTreeMap<String, i64>,
+    pub skips: BTreeMap<String, Times>,
+    pub seen: BTreeMap<String, Times>,
+}
+
+impl Memory {
+    /// Drops what is over. An entry from the future (the clock was wrong) would never expire.
+    pub fn tidy(&mut self, now: i64) {
+        let live = |at: i64, days: i64| (now - days * DAY..=now + 3600).contains(&at);
+        self.skips.retain(|_, t| t.n > 0 && live(t.at, SKIP_DAYS));
+        self.seen.retain(|_, t| t.n > 0 && live(t.at, SEEN_DAYS));
+        self.refused.retain(|_, at| live(*at, SKIP_DAYS));
+        while self.refused.len() > MAX_KEPT {
+            let Some(oldest) = self.refused.iter().min_by_key(|x| *x.1).map(|x| x.0.clone()) else { break };
+            self.refused.remove(&oldest);
+        }
+        for m in [&mut self.skips, &mut self.seen] {
+            while m.len() > MAX_KEPT {
+                let Some(oldest) = m.iter().min_by_key(|x| x.1.at).map(|x| x.0.clone()) else { break };
+                m.remove(&oldest);
+            }
+        }
+    }
+    pub fn refuse(&mut self, ids: &[String], now: i64) {
+        for id in ids {
+            self.refused.insert(id.clone(), now);
+            let t = self.skips.entry(id.clone()).or_default();
+            *t = Times { n: t.n.saturating_add(1), at: now };
+        }
+        self.tidy(now);
+    }
+    /// These games are on the screen. Counts once a day; true when something changed.
+    pub fn show(&mut self, ids: &[String], now: i64) -> bool {
+        let mut new = false;
+        for id in ids {
+            let t = self.seen.entry(id.clone()).or_default();
+            if t.n == 0 || t.at.div_euclid(DAY) != now.div_euclid(DAY) {
+                *t = Times { n: t.n.saturating_add(1), at: now };
+                new = true;
+            }
+        }
+        new
+    }
+    /// Is one of these copies still resting? Playing it ends the rest.
+    pub fn rests(&self, ids: &[String], played: Option<i64>, now: i64) -> bool {
+        ids.iter().any(|id| {
+            let Some(at) = self.refused.get(id).filter(|at| played.is_none_or(|p| p < **at)) else { return false };
+            let n = self.skips.get(id).map_or(1, |t| t.n).max(1) as usize;
+            now - at <= REST_DAYS[(n - 1).min(2)] * DAY
+        })
+    }
+    /// (times turned down, days shown) since the game was last played.
+    pub fn counts(&self, ids: &[String], played: Option<i64>) -> (u32, u32) {
+        let of =
+            |m: &BTreeMap<String, Times>| ids.iter().filter_map(|id| m.get(id)).filter(|t| played.is_none_or(|p| p < t.at)).map(|t| t.n).max().unwrap_or(0);
+        (of(&self.skips), of(&self.seen))
+    }
+    pub fn is_empty(&self) -> bool {
+        self.refused.is_empty() && self.skips.is_empty()
+    }
+    pub fn clear(&mut self) {
+        *self = Memory::default();
+    }
 }
 
 #[cfg(test)]
@@ -312,5 +521,192 @@ mod tests {
         assert_eq!(run(&all, None, Mode::Any)[0].id, "old");
         let v = serde_json::to_value(&run(&all, None, Mode::Any)[0]).unwrap();
         assert_eq!(v["reason"], serde_json::json!({ "kind": "played", "secs": 72_000, "viaHex": false }));
+    }
+
+    #[test]
+    fn demos_and_tools_are_no_games_but_a_game_may_carry_such_a_word() {
+        for t in [
+            "Some Game Demo",
+            "Foo (Demo)",
+            "Bar Playtest",
+            "Baz Soundtrack",
+            "Quux OST",
+            "Foo Dedicated Server",
+            "3DMark Benchmark",
+            "Skyrim Creation Kit",
+            "Half-Life SDK",
+        ] {
+            assert!(is_no_game(t), "{t}");
+        }
+        for t in ["Demolition", "Lost", "Democracy 4", "Demon's Souls", "Ghost", "Demo", "Host Master", "Server Tycoon", "Wallpaper Hero"] {
+            assert!(!is_no_game(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_game_played_only_with_others_has_no_story_to_tell_of() {
+        let shooter = Candidate { online: true, story_hours: Some(8.0), ..c("shooter") };
+        let quiet = c("quiet");
+        let p = run(&[shooter.clone(), quiet], None, Mode::New);
+        assert_eq!((p[0].id.as_str(), &p[1].reason), ("quiet", &Reason::NeverStarted { sure: true }));
+        let played = Candidate { playtime_secs: 7 * 3600, last_played: Some(NOW - DAY), ..shooter };
+        assert_eq!(run(&[played], None, Mode::Any)[0].reason, Reason::LastPlayed { at: NOW - DAY });
+    }
+
+    #[test]
+    fn a_new_game_is_said_to_be_new_and_a_finished_story_stays_behind() {
+        let new = Candidate { added_at: Some(NOW - 3 * DAY), ..c("new") };
+        let p = run(&[c("a"), new, c("b")], None, Mode::New);
+        assert_eq!((p[0].id.as_str(), &p[0].reason), ("new", &Reason::Added));
+        assert_eq!(serde_json::to_value(&p[0].reason).unwrap(), serde_json::json!({ "kind": "added" }));
+        let over = Candidate { playtime_secs: 13 * 3600, story_hours: Some(10.0), last_played: Some(NOW - 40 * DAY), ..c("over") };
+        let old = Candidate { playtime_secs: 5 * 3600, last_played: Some(NOW - 800 * DAY), ..c("old") };
+        assert_eq!(run(&[over, old], None, Mode::Continue)[0].id, "old");
+    }
+
+    #[test]
+    fn one_place_in_three_goes_to_a_game_worth_installing_when_there_is_time() {
+        let away = |id: &str, s: Option<&str>| Candidate { installed: false, status: s.map(str::to_string), ..c(id) };
+        let all = [c("a"), c("b"), c("d"), c("e"), away("plan", Some("planned")), away("dull", None)];
+        let ids = |m| run(&all, m, Mode::New).iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(None)[2], "plan");
+        assert_eq!(ids(Some(240))[2], "plan");
+        assert_eq!(ids(Some(30))[4..], ["plan".to_string(), "dull".into()], "no time for a download: after everything installed");
+        assert_eq!(ids(None)[5], "dull");
+    }
+
+    #[test]
+    fn what_was_turned_down_rests_longer_each_time_and_playing_it_forgives() {
+        let ids = ["steam:1".to_string(), "epic:1".into()];
+        let mut m = Memory::default();
+        m.refuse(&ids, NOW);
+        assert!(m.rests(&ids[1..], None, NOW + 3 * DAY) && !m.rests(&ids, None, NOW + 3 * DAY + 1));
+        m.refuse(&ids, NOW + 4 * DAY);
+        assert!(m.rests(&ids, None, NOW + 14 * DAY) && !m.rests(&ids, None, NOW + 15 * DAY));
+        for _ in 0..5 {
+            m.refuse(&ids, NOW + 20 * DAY);
+        }
+        assert!(m.rests(&ids, None, NOW + 50 * DAY) && !m.rests(&ids, None, NOW + 51 * DAY));
+        assert_eq!((m.counts(&ids, None).0, m.counts(&ids, Some(NOW + 21 * DAY)).0), (7, 0));
+        assert!(!m.rests(&ids, Some(NOW + 21 * DAY), NOW + 22 * DAY));
+        // shown: once a day, forgotten after two weeks without
+        assert!(m.show(&ids, NOW + 20 * DAY) && !m.show(&ids, NOW + 20 * DAY + 60) && m.show(&ids, NOW + 21 * DAY));
+        assert_eq!(m.counts(&ids, None).1, 2);
+        m.tidy(NOW + 40 * DAY);
+        assert_eq!(m.counts(&ids, None), (7, 0));
+        m.tidy(NOW + 400 * DAY);
+        assert_eq!(m, Memory::default());
+        // a file of 0.4.9 has only the dates; a clock that was wrong does not keep a game away for good
+        let mut old: Memory = serde_json::from_value(serde_json::json!({ "refused": { "a:1": NOW, "a:2": NOW + 900 * DAY } })).unwrap();
+        old.tidy(NOW);
+        assert!(old.rests(&["a:1".into()], None, NOW + DAY) && !old.refused.contains_key("a:2"));
+        old.clear();
+        assert!(old.is_empty());
+    }
+
+    #[test]
+    fn a_genre_turned_down_in_several_games_comes_less_often() {
+        let of = |id: &str, genre: u32, skips| Candidate { genres: vec![(genre, "G".into())], skips, ..c(id) };
+        let mut all: Vec<Candidate> = (0..4).map(|i| of(&format!("no{i}"), 9, 1)).collect();
+        all.extend((0..20).map(|i| of(&format!("race{i}"), 9, 0)).chain((0..20).map(|i| of(&format!("other{i}"), 3, 0))));
+        let first =
+            |all: &[Candidate]| suggest(all, |c| c.skips == 0, &Ask { now: NOW, ..Default::default() }, 8).iter().filter(|p| p.id.starts_with("race")).count();
+        let before = first(&all[4..]);
+        let after = first(&all);
+        assert!(after < before, "{before} -> {after}");
+    }
+
+    /// A made-up library: few games with much data, many with none, like a real one.
+    fn library(n: usize, installed: usize) -> Vec<Candidate> {
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let mut r = move |m: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % m
+        };
+        let genre = [(3, "RPG"), (2, "Strategy"), (28, "Simulation"), (25, "Adventure"), (9, "Racing"), (18, "Sports"), (1, "Action"), (23, "Indie")];
+        (0..n)
+            .map(|i| {
+                let known = r(10) < 6;
+                let (plays, online, bad) = (r(100) < 35, r(100) < 12, r(100) < 6);
+                let hours = [0, 0, 1, 3, 9, 25, 60, 300][r(8) as usize];
+                Candidate {
+                    id: format!("steam:{i}"),
+                    title: if bad {
+                        format!("Thing{i} {}", ["Demo", "Soundtrack", "Dedicated Server"][r(3) as usize])
+                    } else {
+                        format!("Series{} Part {i}", r(n as u64 / 3 + 1))
+                    },
+                    installed: i % (n / installed) == 0,
+                    favorite: r(100) < 4,
+                    status: [None, Some("done"), Some("dropped"), Some("planned"), Some("playing")][if r(100) < 15 { 1 + r(4) as usize } else { 0 }]
+                        .map(str::to_string),
+                    playtime_secs: if plays { hours * 3600 + 600 } else { 0 },
+                    full_time: r(10) < 7,
+                    last_played: plays.then(|| NOW - r(1500) as i64 * DAY),
+                    story_hours: (known && !online).then(|| 1.0 + r(60) as f32),
+                    genres: if known { (0..1 + r(3)).map(|_| genre[r(8) as usize]).map(|g| (g.0, g.1.into())).collect() } else { vec![] },
+                    online,
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
+    /// Two weeks with a library of 30, 300 and 3000 games: three picks a day, "another one" four times. `cargo test -- --nocapture` prints them.
+    #[test]
+    fn two_weeks_with_a_small_a_usual_and_a_huge_library() {
+        for (n, installed) in [(30, 12), (300, 25), (3000, 40)] {
+            let base = library(n, installed);
+            let mut m = Memory::default();
+            let mut last: HashMap<String, i64> = HashMap::new();
+            let (mut unlike, mut took) = (std::collections::HashSet::new(), std::time::Duration::ZERO);
+            for day in 0..14 {
+                let now = NOW + day * DAY;
+                let mut turned = std::collections::HashSet::new();
+                for press in 0..=4 {
+                    let key = |c: &Candidate| [c.id.clone()];
+                    let games: Vec<Candidate> = base
+                        .iter()
+                        .map(|c| {
+                            let (skips, seen) = m.counts(&key(c), c.last_played);
+                            Candidate { skips, seen, ..c.clone() }
+                        })
+                        .collect();
+                    let t = std::time::Instant::now();
+                    let p = suggest(&games, |c| !m.rests(&key(c), c.last_played, now), &Ask { minutes: None, mode: Mode::Any, now }, 8);
+                    took = took.max(t.elapsed());
+                    let of = |p: &Pick| base.iter().find(|c| c.id == p.id).unwrap();
+                    for x in &p {
+                        let g = of(x);
+                        assert!(!is_no_game(&g.title) && !matches!(g.status.as_deref(), Some("done" | "dropped")), "{}", g.title);
+                        assert!(!turned.contains(&x.id), "{n}: a game turned down today came again");
+                        assert!(!(g.online && matches!(x.reason, Reason::Left { .. } | Reason::Story { .. })));
+                    }
+                    assert!(p.len() >= 3 || n == 30, "{n} games, day {day}: only {}", p.len());
+                    if p.len() < 3 {
+                        break;
+                    }
+                    assert!(p[0].installed || p.iter().all(|x| !x.installed), "something to play at once comes first");
+                    if day == 0 && press == 0 {
+                        println!("{n} games:");
+                        p.iter().take(3).for_each(|x| println!("  {} {:?} installed={} {:?}", of(x).title, of(x).status, x.installed, x.reason));
+                    }
+                    m.show(&p[..3].iter().map(|x| x.id.clone()).collect::<Vec<_>>(), now);
+                    unlike.extend(p[..3].iter().map(|x| x.id.clone()));
+                    if press < 4 {
+                        let id = p[press % 3].id.clone();
+                        if let Some(d) = last.insert(id.clone(), day) {
+                            assert!(day - d > 3, "{n}: turned down on day {d}, back on day {day}");
+                        }
+                        m.refuse(std::slice::from_ref(&id), now);
+                        turned.insert(id);
+                    }
+                }
+            }
+            println!("  {} different games in two weeks, slowest answer {took:?}", unlike.len());
+            assert!(unlike.len() >= [10, 40, 60][[30, 300, 3000].iter().position(|x| *x == n).unwrap()], "{n}: only {} different", unlike.len());
+        }
     }
 }

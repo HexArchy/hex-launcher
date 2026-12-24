@@ -79,7 +79,7 @@ const CUSTOM: &str = "custom";
 const ART: &str = "art";
 /// Fields that belong to a tile, not to one copy of a game: `Store` sets them on all copies, so must a change from elsewhere.
 fn of_tile(f: &str) -> bool {
-    matches!(f, "favorite" | "hidden" | "status" | "rating" | "note") || f.starts_with("in:")
+    matches!(f, "favorite" | "hidden" | "status" | "rating" | "note" | "playNext") || f.starts_with("in:")
 }
 
 impl Doc {
@@ -143,9 +143,13 @@ struct Before {
     replica: Option<Replica>,
 }
 
+pub fn is_path(s: &str) -> bool {
+    s.contains(":\\") || s.contains(":/") && !s.contains("://") || s.starts_with(['/', '\\'])
+}
+
 fn looks_like_path(v: &Value) -> bool {
     match v {
-        Value::String(s) => s.contains(":\\") || s.contains(":/") && !s.contains("://") || s.starts_with(['/', '\\']),
+        Value::String(s) => is_path(s),
         Value::Array(a) => a.iter().any(looks_like_path),
         Value::Object(o) => o.values().any(looks_like_path),
         _ => false,
@@ -703,6 +707,47 @@ mod tests {
         a.u("steam:1").as_object_mut().unwrap().remove("note");
         both(&mut a, &mut b, &mut f, T + 2000);
         assert!(is_blank(&b.lib["user"]["steam:1"]["note"]));
+    }
+
+    #[test]
+    fn two_pcs_that_reorder_play_next_end_with_one_order_and_every_game() {
+        let mut f = BTreeMap::new();
+        let next = |p: i64| json!({ "playNext": p });
+        let mut a = Pc::new("a", lib(json!({ "steam:1": next(100), "steam:2": next(200), "steam:3": next(300), "steam:4": {} }), json!([])));
+        let mut b = Pc::new("b", lib(json!({ "epic:9": next(200), "steam:4": {} }), json!([])));
+        let order = |p: &Pc| {
+            let mut v: Vec<_> = p.lib["user"].as_object().unwrap().iter().filter_map(|(id, u)| Some((u["playNext"].as_i64()?, id.clone()))).collect();
+            v.sort();
+            v.into_iter().map(|x| x.1).collect::<Vec<_>>()
+        };
+        // two lists become one: nothing is dropped, and the same place is told apart by the id
+        both(&mut a, &mut b, &mut f, T);
+        assert_eq!(order(&a), ["steam:1", "epic:9", "steam:2", "steam:3"]);
+        assert_eq!(order(&b), order(&a));
+        // offline: here 3 goes first and 4 is added; there 3 goes last and 1 is finished
+        *a.u("steam:3") = next(50);
+        *a.u("steam:4") = next(400);
+        *b.u("steam:3") = next(500);
+        *b.u("steam:1") = json!({ "status": "done" });
+        a.sync(&mut f, T + 1000);
+        b.sync(&mut f, T + 2000);
+        both(&mut a, &mut b, &mut f, T + 3000);
+        assert_eq!(order(&a), ["epic:9", "steam:2", "steam:4", "steam:3"], "the later move wins, the other edits stay");
+        assert_eq!(order(&b), order(&a));
+        assert_eq!(a.lib["user"]["steam:1"]["status"], "done");
+        // an old file in the folder does not bring the finished game back
+        let old = Doc {
+            games: [("steam:1".to_string(), GameDoc { f: [("playNext".to_string(), Reg(T, "a".into(), json!(100)))].into(), ..Default::default() })].into(),
+            ..Default::default()
+        };
+        f.insert("old".into(), old);
+        both(&mut a, &mut b, &mut f, T + 4000);
+        assert!(!order(&a).contains(&"steam:1".to_string()));
+        // every copy of a tile follows
+        a.groups = vec![vec!["steam:2".into(), "gog:2".into()]];
+        *b.u("steam:2") = next(900);
+        both(&mut b, &mut a, &mut f, T + 5000);
+        assert_eq!(a.lib["user"]["gog:2"]["playNext"], 900);
     }
 
     #[test]

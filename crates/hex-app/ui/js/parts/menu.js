@@ -1,5 +1,5 @@
 // Popup menu: a glass list with a white focused row.
-import { h } from '../dom.js';
+import { h, reducedMotion } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, STATUSES } from '../state.js';
 import { sourceApp } from '../util.js';
@@ -9,6 +9,8 @@ import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, 
 import { reveal } from '../nav.js';
 import { storeMenuItems } from '../addonstores.js';
 import { isPinned, togglePin } from '../homeprefs.js';
+import { isNext, addNext, removeNext } from '../playnext.js';
+import { streamItem } from '../stream.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -94,10 +96,21 @@ export function openMenu(anchor, list, { at, onclose, title, align, full, index 
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 
+/** The closed menu goes the way it came; it is out of the page's logic at once. */
+function fadeAway(box) {
+  const left = h('div', { class: 'menu', 'aria-hidden': 'true' }, box);
+  left.inert = true;
+  root().after(left);
+  setTimeout(() => left.remove(), 300);   // a hidden window ends no animation
+  box.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: .97 }], { duration: 110, easing: 'ease-out', fill: 'forwards' }).onfinish = () => left.remove();
+}
+
 export function closeMenu() {
   if (!open) return;
   open = false;
+  const box = root().querySelector('.menu-list');
   root().hidden = true;
+  if (box && !reducedMotion()) fadeAway(box);
   root().textContent = '';
   const cb = onClose; onClose = null;
   cb && cb();
@@ -156,9 +169,10 @@ function confirmRemove(name) {
     { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
 }
 
-/** Status first, then the collections: one list, one picker. */
+/** Status first, then the list of what to play next, then the collections: one list, one picker. */
 function statusAndCollections(g) {
   const st = statusItems(g), co = collectionItems(g);
+  if (!g.hidden) st.push({ label: t('nx.title'), sep: true, check: isNext(g), run: () => (isNext(g) ? removeNext(g.id) : addNext(g.id)) });
   if (co.length) co[0] = { ...co[0], sep: true };
   return [...st, ...co];
 }
@@ -174,10 +188,13 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   if (running) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   else if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
+  const other = running ? null : streamItem(g, openSub);
+  if (other) list.push(other);
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
   // a hidden game is not on Home, so there is nothing to pin: the way back into the library stands here instead
   if (g.hidden) list.push({ label: t('menu.show'), run: () => setHidden(g.id, false) });
-  else list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
+  // with a second way to play the list would have a seventh row: pinning is on the manage screen too
+  else if (!(other && list.length + (select ? 1 : 0) > 3)) list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
   list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });
   if (select) list.push({ label: t('sel.start'), run: select });
   list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
