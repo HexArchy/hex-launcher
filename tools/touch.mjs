@@ -74,6 +74,12 @@ try {
   for (let i = 0; i < 6; i++) await swipe(700, 250, 700, 700, { wait: 400 });
   ok('Rows of Home: swiping down leads back to the tiles', !(await b.js(`(async () => { const s = (await import('/js/state.js')).state; return s.homeRows; })()`)));
 
+  // a layer over Home takes the finger: nothing under a PIN pad moves
+  await open('home/0&pinned');
+  await b.js(`import('/js/parts/pinpad.js').then((m) => { m.askPin({ title: 'PIN', run: async () => 1 }); })`);
+  await swipe(620, 700, 620, 250);
+  ok('PIN pad: a swipe does not reach Home under it', await place() === 'home' && await b.js(`import('/js/parts/pinpad.js').then((m) => m.isPinOpen())`), await place());
+
   // Library
   await open('library/all');
   const top = (sel) => b.js(`document.querySelector('${sel}').scrollTop`);
