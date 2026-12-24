@@ -453,7 +453,7 @@ export function mountSettings(root) {
       if (!n.items.length) return [...tell, ...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }];
       seen(n.items);
       return [
-        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, kind: 'action', chev: true, label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
+        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'action', chev: true }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
         { key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) },
         { key: 'h-tell', kind: 'head', label: t('set.title') },
         ...tell,
