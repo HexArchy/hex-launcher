@@ -21,10 +21,10 @@ export async function installLauncher() {
   const { main, rest } = await launcherOffers();
   if (place() !== from || isMenuOpen()) return;   // every store was asked: the person has gone on, or pressed twice
   const items = (list) => list.map((o) => ({ label: o.app, run: () => askLauncher(o.source) }));
-  const show = (list) => openMenu(null, list, { title: t('nl.which') });
+  const show = (list, byItself = true) => openMenu(null, list, { title: t('nl.which'), byItself });
   if (!main.length && !rest.length) toast(t('nl.nothing'));
   else if (!main.length || !rest.length) show(items([...main, ...rest]));
-  else show([...items(main), { label: t('nl.others'), run: () => show(items(rest)) }]);
+  else show([...items(main), { label: t('nl.others'), run: () => show(items(rest), false) }]);
 }
 
 export const addGame = () => addGameFlow();

@@ -92,7 +92,7 @@ export async function timeLeft(again) {
 export function refused(e, again = null, game = null) {
   const k = why(e);
   if (k === 'day' || k === 'evening' || (k === 'game' && game)) {
-    openMenu(null, [{ label: t('launch.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k) });
+    openMenu(null, [{ label: t('launch.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k), byItself: true });
     return true;
   }
   if (!['game', 'child', 'locked'].includes(k)) return false;
@@ -109,7 +109,7 @@ export async function askParent(anchor, again = null, game = null) {
   try { waits = await api.familyAsk(game, lang()); } catch (e) { console.error(e); toast(t(game ? 'fam.no.game' : 'toast.saveFail')); return; }
   if (!waits) { here(); return; }
   const mine = asked = { again, game };
-  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('fam.pinHere'), run: here }], { title: t('fam.asked'), full: true, index: 1,
+  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('fam.pinHere'), run: here }], { title: t('fam.asked'), full: true, index: 1, byItself: true,
     onclose: () => { if (asked === mine) { asked = null; api.familyAskEnd().catch((e) => console.error(e)); } } });
 }
 

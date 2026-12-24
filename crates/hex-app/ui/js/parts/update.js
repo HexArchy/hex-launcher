@@ -7,7 +7,7 @@ import { state, set, subscribe, gameById, isChild } from '../state.js';
 import { t, lang } from '../i18n.js';
 import { unitPx } from '../scale.js';
 import { shortNotes } from '../notes.js';
-import { isMenuOpen } from './menu.js';
+import { isMenuOpen, calm } from './menu.js';
 import { isSheetOpen } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
 import { isPromptOpen } from './prompt.js';
@@ -19,8 +19,7 @@ import { toast } from './toast.js';
 
 let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
 let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
-const ARM_MS = 700;   // the question comes by itself: a press meant for what was there before is not its "yes"
-let armedAt = 0, field = null;   // field: what was typed into before the card came
+let quiet = calm(false), field = null;   // field: what was typed into before the card came
 let full = null, bar = null, line = null, pieces = [], away = false, retry = 0;
 /** "Try again" is a yes to the next question, but not to one that comes hours later because this check found no network. */
 const AGAIN = 120000;
@@ -45,7 +44,7 @@ function openCard(key, title, body, btns, back) {
   if (!card) field = document.activeElement && document.activeElement.matches('input, textarea') ? document.activeElement : null;
   card = { key, btns, back, list: body.find((x) => x && x.classList.contains('upd-news')) || null };
   f = 0;
-  armedAt = performance.now() + ARM_MS;
+  quiet = calm();
   root.setAttribute('aria-label', title);
   root.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), ...body.filter(Boolean), h('div', { class: 'ask-btns' }, btns)));
   root.hidden = false;
@@ -157,11 +156,12 @@ export function updateCommand(cmd) {
     if (cmd === 'back') { away = true; closePicture(); toast(t('upd.away')); }
     return true;
   }
+  if (quiet()) return true;
   if (cmd === 'back') { card.back(); return true; }
   if (cmd === 'left') f = Math.max(0, f - 1);
   else if (cmd === 'right') f = Math.min(card.btns.length - 1, f + 1);
   else if (cmd === 'up' || cmd === 'down') updateScroll((cmd === 'up' ? -90 : 90) * unitPx());
-  else if (cmd === 'accept') { if (performance.now() >= armedAt) card.btns[f].click(); return true; }
+  else if (cmd === 'accept') { card.btns[f].click(); return true; }
   paint();
   return true;
 }

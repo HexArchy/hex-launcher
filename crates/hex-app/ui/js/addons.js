@@ -317,7 +317,7 @@ function confirmCommand(id, cmd) {
     openMenu(null, [
       { label: t('ask.cancel'), run: () => resolve(false) },
       { label: t('addon.exe.run'), run: () => resolve(true) },
-    ], { full: true, title: t('addon.exe.ask', { n: loc((addonById(id) || {}).name) || id }) + '\n\n' + cmd, onclose: () => setTimeout(resolve, 0, false) });   // the menu closes before the chosen item runs
+    ], { byItself: true, full: true, title: t('addon.exe.ask', { n: loc((addonById(id) || {}).name) || id }) + '\n\n' + cmd, onclose: () => setTimeout(resolve, 0, false) });   // the menu closes before the chosen item runs
   });
 }
 
