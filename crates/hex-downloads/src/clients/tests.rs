@@ -248,9 +248,10 @@ fn a_no_to_the_system_or_a_closed_setup_can_be_tried_again() {
     assert_eq!(b.files(), 1, "the checked file is kept for the next press");
     assert_eq!(b.c.open().unwrap().phase, Phase::Open);
     // a second program finishes the work after Hex has said so
-    b.looks(GONE, (false, Some(false)));
+    // one look more each time: the watcher of the earlier opening may take one before it ends
+    b.looks(GONE + 1, (false, Some(false)));
     b.until(Phase::Ready, Some(Issue::NotFinished));
-    b.looks(3, (true, Some(false)));
+    b.looks(3 + 1, (true, Some(false)));
     b.until(Phase::Done, None);
     assert_eq!(b.f.opened.load(SeqCst), 2);
 }
