@@ -8,6 +8,7 @@ import { remoteCommand } from './input.js';
 import { toast } from './parts/toast.js';
 import { isAskOpen, isReviewOpen } from './parts/ask.js';
 import { isCouchOpen } from './parts/couch.js';
+import { idleInput } from './parts/idle.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isJoinFocused } from './parts/joincard.js';
 import { isMenuOpen } from './parts/menu.js';
@@ -85,7 +86,8 @@ export function onStep({ step, screen, overlay, layer: at }) {
   if (!COMMANDS[step] || !now.front || now.screen !== screen || now.overlay !== overlay || now.layer !== at) return false;
   // the steps before this one may have led to a hidden game, and the report about that is still on its way
   if (now.hidden && step !== 'back') return false;
-  remoteCommand(COMMANDS[step]);
+  // under the idle pictures nobody sees what a step does: the first one only wakes the screen, as with a gamepad
+  if (!idleInput(step === 'ok')) remoteCommand(COMMANDS[step]);
   report();
   return true;
 }
@@ -93,6 +95,7 @@ export function onStep({ step, screen, overlay, layer: at }) {
 export function onText({ field: id, text, done }) {
   const f = field();
   if (!f || f.id !== id || !document.hasFocus()) return false;
+  idleInput();
   const el = fieldEl;
   if (el.value !== text) {
     el.value = text;
