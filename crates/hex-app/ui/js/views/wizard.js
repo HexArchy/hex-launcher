@@ -293,6 +293,7 @@ export function mountWizard(root) {
         body: [ready ? foundSummary() : h('div', { class: 'wz-progs' }, scanRow, artRow),   // what was counted there stands in the summary
           sofa() ? h('div', { class: 'wz-rows' }, switchRow({ k: 'sofa', label: t('wz.win.full'), hintText: t('wz.win.fullHint'), on: sofaFull, onToggle: (v) => { sofaFull = v; } })) : null,
           ready && mode === 'first' ? note(t('wz.r.later'), 'quiet') : null,
+          ready && mode === 'first' ? note(t('wz.r.kids'), 'quiet') : null,
           p.offline ? note(t('wz.r.offline'), 'quiet') : null,
           p.error ? note(t('wz.r.error', { e: plainError(p.error) }), 'warn') : null],
         foot: [btn(ready ? t('wz.r.open') : t('wz.r.bg'), { primary: true, on: finish, k: 'finish' })],
