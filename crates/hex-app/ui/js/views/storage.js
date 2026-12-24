@@ -12,7 +12,8 @@ import { refresh, openFolder } from '../actions.js';
 import { reveal } from '../nav.js';
 
 let from = null;
-export const openStorage = (origin = null) => { from = origin; set({ overlay: 'storage' }); };
+/** `id`: the game to stand on. */
+export const openStorage = (origin = null, id = null) => { from = origin; set({ overlay: 'storage', ...(id ? { overlayAt: { id, only: null } } : {}) }); };
 
 const DAY = 86400, GB = 1024 ** 3;
 const STALE_AFTER = 180 * DAY, STALE_FROM = 10 * GB;

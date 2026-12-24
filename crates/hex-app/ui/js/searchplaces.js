@@ -1,0 +1,80 @@
+// What the search finds besides settings: the screens of the menu, the tabs of the library and the store, the system menu, and what can be
+// done with one game. Each opens the place where it is done; nothing here installs, deletes or switches anything by itself.
+// Names are the names of the places (i18n), the words people use for them are in searchwords.js.
+import { state, set, isChild, isReady, hiddenCount, persistView, pageFromOverlay } from './state.js';
+import { hiddenWaiting, openHidden } from './family.js';
+import { openWhatPlay, openStats, openTrophies, openStorage, openManage, openGameHelp, openGameTrophies } from './open.js';
+import { openFriends } from './friends.js';
+import { openMedia } from './media.js';
+import { openDownloads, canMove } from './downloads.js';
+import { openCouch } from './parts/couch.js';
+import { openMenu, gameMenuItems } from './parts/menu.js';
+import { canManage, canUninstall } from './actions.js';
+import { NOT_A_STORE } from './util.js';
+import { streamUsed } from './stream.js';
+
+const adult = () => !isChild();
+const tab = (segment) => async () => {
+  if (segment === 'hidden' && !(await openHidden())) return;   // they may ask for the PIN first
+  set({ overlay: null, screen: 'library', segment, libFocusId: null });
+  persistView();
+};
+const store = (storeTab) => () => set({ overlay: null, screen: 'store', storeTab });
+
+/** id -> [name, run or { page, key } of the settings, condition, the name of the screen it stands on: the menu, when left out]. */
+export const PLACES = {
+  whatplay: ['wp.title', () => openWhatPlay()],
+  friends: ['fr.title', () => openFriends(), adult],
+  stats: ['set.cat.stats', () => openStats()],
+  trophies: ['set.cat.trophies', () => openTrophies(), adult],
+  media: ['pl.shots', () => openMedia({ from: null })],
+  downloads: ['dl.title', () => openDownloads(), adult],
+  storage: ['dsk.title', () => openStorage(), adult],
+  notifications: ['set.cat.notifications', { page: 'root', key: 'nav-notifications' }],
+  stream: ['set.cat.stream', { page: 'root', key: 'nav-stream' }, () => adult() && streamUsed(), 'set.title'],
+  signins: ['set.cat.signins', { page: 'root', key: 'nav-signins' }, adult, 'set.cat.accounts'],
+  installed: ['lib.installed', tab('installed'), null, 'lib.title'],
+  owned: ['lib.all', tab('all'), () => state.games.some((g) => !g.installed), 'lib.title'],
+  favorites: ['lib.favorites', tab('favorites'), null, 'lib.title'],
+  hidden: ['lib.hidden', tab('hidden'), () => hiddenCount() > 0 || hiddenWaiting(), 'lib.title'],
+  add: ['cg.add', () => { set({ overlay: null }); import('./custom.js').then((m) => m.addGameFlow()).catch((e) => console.error(e)); }, adult, 'lib.title'],
+  folder: ['fs.menu', () => { set({ overlay: null }); import('./views/folderscan.js').then((m) => m.openFolderScan()).catch((e) => console.error(e)); }, adult, 'lib.title'],
+  wishlist: ['store.wishlist', store('wishlist'), adult, 'tab.store'],
+  free: ['store.free', store('free'), adult, 'tab.store'],
+  deals: ['store.deals', store('deals'), adult, 'tab.store'],
+  catalog: ['store.catalog', store('catalog'), adult, 'tab.store'],
+  redeem: ['rk.place', (at) => at.pasteKey(), adult, 'rk.placeHint'],
+  sleep: ['couch.sleep', () => openCouch('sleep'), null, 'couch.title'],
+  shutdown: ['couch.shutdown', () => openCouch('shutdown'), null, 'couch.title'],
+  restart: ['couch.restart', () => openCouch('restart'), null, 'couch.title'],
+  volume: ['couch.volume', () => openCouch(), null, 'couch.title'],
+  output: ['couch.output', () => openCouch(), null, 'couch.title'],
+  update: ['upd.place', { page: 'root', key: 'about' }, adult, 'set.title'],
+};
+
+const managed = (key) => (g) => openManage(g.id, key);
+const page = (g, at) => pageFromOverlay(g.id, at);
+const here = (g) => adult() && isReady(g) && !g.addon;
+const files = (g) => here(g) && !g.system && g.source !== 'thirdparty';
+/** id -> [name, run(game, where the search returns to), condition(game)]. They open the row of "Manage game" that does it, or its screen. */
+export const ACTIONS = {
+  install: ['play.install', page, (g) => adult() && !g.installed && !g.system && !g.addon],
+  // Hex cannot reach every launcher's own dialog: the rest is on the list of the drives
+  uninstall: ['menu.uninstall', (g) => (canUninstall(g) ? openManage(g.id, 'uninstall') : openStorage(null, g.id)), files],
+  move: ['dl.move', managed('move'), (g) => files(g) && canMove(g)],
+  saves: ['sv.title', (g) => openManage(g.id, 'saves', true), files],
+  look: ['ed.title', (g) => openManage(g.id, 'look', true), (g) => adult() && !g.addon],
+  mods: ['mods.title', managed('mods'), files],
+  opts: ['mg.opts', managed('opts'), (g) => files(g) && g.source !== 'xbox'],
+  screen: ['gs.title', managed('disp'), here],
+  verify: ['menu.verify', managed('verify'), canManage],
+  open: ['menu.folder', managed('folder'), (g) => here(g) && !!g.installDir && !g.away],
+  rating: ['my.rating', managed('rating'), (g) => adult() && !g.addon],
+  note: ['my.note', managed('note'), (g) => adult() && !g.addon],
+  hide: ['menu.hide', managed('hide'), (g) => adult() && !g.addon && !g.hidden],
+  status: ['menu.statusColl', (g, at) => openMenu(null, gameMenuItems(g, { page: () => page(g, at) }), { title: g.title }), (g) => !g.addon],
+  trophies: ['det.tro', (g) => openGameTrophies(g.id), (g) => here(g) && !NOT_A_STORE.includes(g.source)],
+  help: ['help.title', (g) => openGameHelp(g.id), (g) => adult() && !g.addon],
+  account: ['sw.row', managed('acc'), (g) => here(g) && g.source === 'steam'],
+  copies: ['cp.join', managed('copies'), (g) => adult() && !g.addon],
+};
