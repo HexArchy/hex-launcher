@@ -110,6 +110,9 @@ struct FamilyFile {
 #[serde(default)]
 struct TimeFile {
     children: BTreeMap<String, Ledger>,
+    /// When a parent's phone last said "no" to a child: it holds after a restart too.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    refused: BTreeMap<String, i64>,
 }
 
 /// Where the wish to open a profile comes from.
@@ -228,6 +231,7 @@ impl Family {
         }
         let pass = file.pass.take().is_some_and(|p| p.profile == me && (0..=PASS_FOR).contains(&(now.utc - p.at)));
         let time = read_strict::<TimeFile>(&base.join("family-time.json")).ok().flatten().unwrap_or_default();
+        let quiet_until = time.refused.get(&me).and_then(|at| ask::still_quiet(*at, now, clock));
         let marked = list.list.iter().filter(|p| p.child).map(|p| p.id.clone()).collect();
         let all = list.list.into_iter().map(|p| p.id).collect();
         let mut inner = Inner {
@@ -241,7 +245,7 @@ impl Family {
             ticked: clock,
             saved: clock,
             asked: None,
-            quiet_until: None,
+            quiet_until,
             file,
         };
         inner.locked = !pass && inner.asks(&pins, &me, From::Start).is_some();
@@ -536,6 +540,7 @@ impl Family {
         let mut i = lock(&self.inner);
         i.file.children.remove(profile);
         i.time.children.remove(profile);
+        i.time.refused.remove(profile);
         self.save(&i)?;
         self.save_time(&mut i, Instant::now());
         Ok(())
@@ -831,6 +836,7 @@ fn show(app: &AppHandle) {
     if let Ok(mut st) = app.state::<AppState>().store.lock() {
         st.set_view(view());
     }
+    crate::media::forget(app);
     let _ = crate::commands::emit_library_changed(app);
 }
 

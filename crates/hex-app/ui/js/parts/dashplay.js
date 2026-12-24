@@ -1,5 +1,5 @@
-// Minimal DASH player on Media Source Extensions for Steam trailers (static manifest, SegmentTemplate with a fixed duration,
-// separate video and audio sets). Steam serves only DASH and HLS now, and WebView2 cannot play HLS.
+// Minimal DASH player on Media Source Extensions for Steam trailers and Steam's own recordings (static manifest, SegmentTemplate with a
+// fixed duration or a timeline, separate video and audio sets). Steam serves only DASH and HLS now, and WebView2 cannot play HLS.
 // Memory stays small: one representation, at most LOOKAHEAD seconds buffered ahead and BEHIND seconds behind the playhead.
 const LOOKAHEAD = 24;
 const BEHIND = 8;
@@ -8,10 +8,26 @@ const seconds = (s) => {
   const m = /^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/.exec(s || '');
   return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0;
 };
-const fill = (tpl, id, n) => tpl.replace(/\$RepresentationID\$/g, id).replace(/\$Number(?:%0(\d+)d)?\$/g, (_, w) => String(n).padStart(+w || 0, '0'));
+const fill = (tpl, id, n, at = 0) => tpl.replace(/\$RepresentationID\$/g, id).replace(/\$Time\$/g, String(at)).replace(/\$Number(?:%0(\d+)d)?\$/g, (_, w) => String(n).padStart(+w || 0, '0'));
 
-/** Reads the manifest into `{ duration, video, audio }`; a track is `{ mime, init, media(n), segDur, count }`. */
-export function parseMpd(xml, base, maxHeight) {
+/** The pieces of a `SegmentTimeline`: `[{ t, at }]`, the time as written and in seconds from the start. */
+function timeline(st, scale, offset, duration) {
+  const list = [];
+  let t = 0;
+  for (const s of st.getElementsByTagName('S')) {
+    const d = +s.getAttribute('d') || 0;
+    if (!d) return null;
+    if (s.hasAttribute('t')) t = +s.getAttribute('t');
+    let more = +s.getAttribute('r') || 0;
+    if (more < 0) more = Math.ceil((duration + offset - t / scale) * scale / d) - 1;   // "until the end"
+    for (; more >= 0 && list.length < 50000; more--, t += d) list.push({ t, at: t / scale - offset });
+  }
+  return list.length ? list : null;
+}
+
+/** Reads the manifest into `{ duration, video, audio }`; a track is `{ mime, init, media(n), index(seconds), segDur, count, offset }`.
+ *  `resolve(name)`: the address of a file named in it, for a recording on this PC; else names are relative to `base`. */
+export function parseMpd(xml, base, maxHeight, resolve = (name) => new URL(name, base).href) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('bad manifest');
   const duration = seconds(doc.documentElement.getAttribute('mediaPresentationDuration'));
@@ -21,17 +37,20 @@ export function parseMpd(xml, base, maxHeight) {
     const st = rep.getElementsByTagName('SegmentTemplate')[0] || set.getElementsByTagName('SegmentTemplate')[0];
     if (!st) return null;
     const scale = +st.getAttribute('timescale') || 1;
-    const segDur = (+st.getAttribute('duration') || 0) / scale;
+    const offset = (+st.getAttribute('presentationTimeOffset') || 0) / scale;
+    const parts = timeline(st, scale, offset, duration);
+    const segDur = parts ? duration / parts.length : (+st.getAttribute('duration') || 0) / scale;
     if (!segDur) return null;
     const id = rep.getAttribute('id');
-    const start = +st.getAttribute('startNumber') || 1;
+    const first = st.getAttribute('startNumber'), start = first == null ? 1 : +first || 0;
     return {
       mime: `${rep.getAttribute('mimeType') || set.getAttribute('mimeType')}; codecs="${rep.getAttribute('codecs') || set.getAttribute('codecs')}"`,
       height: +rep.getAttribute('height') || 0,
       bandwidth: +rep.getAttribute('bandwidth') || 0,
-      init: new URL(fill(st.getAttribute('initialization'), id, 0), base).href,
-      media: (n) => new URL(fill(st.getAttribute('media'), id, start + n), base).href,
-      segDur, count: Math.ceil(duration / segDur - 1e-6),
+      init: resolve(fill(st.getAttribute('initialization'), id, 0)),
+      media: (n) => resolve(fill(st.getAttribute('media'), id, start + n, parts ? parts[n].t : 0)),
+      index: (at) => { if (!parts) return Math.max(0, Math.floor(at / segDur)); let n = parts.length - 1; while (n > 0 && parts[n].at > at) n--; return n; },
+      segDur, offset, count: parts ? parts.length : Math.ceil(duration / segDur - 1e-6),
     };
   };
   const pick = (kind) => {
@@ -49,8 +68,9 @@ export function parseMpd(xml, base, maxHeight) {
 const whenIdle = (sb) => (sb.updating ? new Promise((r) => sb.addEventListener('updateend', r, { once: true })) : Promise.resolve());
 async function run(sb, fn) { await whenIdle(sb); fn(); await whenIdle(sb); }
 
-/** Starts `url` in `video` and resolves once feeding has begun; `destroy()` releases everything. Rejects when the webview cannot play it. */
-export async function playDash(video, url, { maxHeight = 720 } = {}) {
+/** Starts `url` in `video` and resolves once feeding has begun; `destroy()` releases everything. Rejects when the webview cannot play it.
+ *  `resolve`: see parseMpd; such a recording may start late in its own clock and end one piece early. */
+export async function playDash(video, url, { maxHeight = 720, resolve } = {}) {
   if (!window.MediaSource) throw new Error('no MSE');
   const ac = new AbortController();
   let dead = false, objUrl = null, ms = null;
@@ -77,7 +97,7 @@ export async function playDash(video, url, { maxHeight = 720 } = {}) {
     if (objUrl) URL.revokeObjectURL(objUrl);
     objUrl = null; ms = null;
   };
-  const mpd = parseMpd(await get(url, 'text'), url, maxHeight);
+  const mpd = parseMpd(await get(url, 'text'), url, maxHeight, resolve);
   for (const t of [mpd.video, mpd.audio].filter(Boolean)) if (!MediaSource.isTypeSupported(t.mime)) throw new Error('codec not supported: ' + t.mime);
   ms = new MediaSource();
   objUrl = URL.createObjectURL(ms);
@@ -86,6 +106,22 @@ export async function playDash(video, url, { maxHeight = 720 } = {}) {
   if (dead) return { destroy };
   ms.duration = mpd.duration;
   const lanes = [mpd.video, mpd.audio].filter(Boolean).map((t) => ({ t, sb: ms.addSourceBuffer(t.mime), next: 0, busy: false, inited: false }));
+
+  for (const l of lanes) if (l.t.offset) l.sb.timestampOffset = -l.t.offset;
+  if (resolve) {
+    // a clip cut out of a longer recording can keep the times of the whole: its first piece says where it begins
+    const l = lanes[0];
+    const init = await get(l.t.init, 'buf'), one = await get(l.t.media(0), 'buf');
+    if (dead) return { destroy };
+    await run(l.sb, () => l.sb.appendBuffer(init));
+    await run(l.sb, () => l.sb.appendBuffer(one));
+    l.inited = true;
+    const late = l.sb.buffered.length ? l.sb.buffered.start(0) : 0;
+    if (late > 0.5) {
+      await run(l.sb, () => l.sb.remove(0, Infinity));
+      for (const x of lanes) x.sb.timestampOffset -= late;
+    } else l.next = 1;
+  }
 
   const bufferedEnd = (sb) => {
     const b = sb.buffered, now = video.currentTime;
@@ -98,7 +134,9 @@ export async function playDash(video, url, { maxHeight = 720 } = {}) {
     try {
       while (!dead && l.next < l.t.count && bufferedEnd(l.sb) - video.currentTime < LOOKAHEAD) {
         if (!l.inited) { const init = await get(l.t.init, 'buf'); if (dead) return; await run(l.sb, () => l.sb.appendBuffer(init)); l.inited = true; }
-        const n = l.next, buf = await get(l.t.media(n), 'buf');
+        const n = l.next;
+        let buf = null;
+        try { buf = await get(l.t.media(n), 'buf'); } catch (e) { if (!resolve || dead || n < l.t.count - 2) throw e; l.next = l.t.count; break; }
         if (dead || n !== l.next) continue;   // a seek moved the lane
         await run(l.sb, () => l.sb.appendBuffer(buf));
         l.next = n + 1;
@@ -115,7 +153,7 @@ export async function playDash(video, url, { maxHeight = 720 } = {}) {
       let inside = false;
       for (let i = 0; i < b.length; i++) if (b.start(i) <= at && b.end(i) > at + 0.5) inside = true;
       if (inside) continue;
-      l.next = Math.max(0, Math.floor(at / l.t.segDur));
+      l.next = l.t.index(at);
     }
     pump();
   }

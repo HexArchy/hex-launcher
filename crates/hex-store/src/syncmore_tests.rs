@@ -478,3 +478,43 @@ fn three_pcs_with_everything_agree_and_lose_nothing() {
         }
     }
 }
+
+/// The folder is open to whoever shares it: a small file must not become a library that does not fit into memory. Without the limits this
+/// one becomes 6 MB; keep it that small, a file of 1.3 MB took 15 GB.
+#[test]
+fn a_hostile_file_does_not_blow_up() {
+    let mut names = Obj::new();
+    for i in 0..300 {
+        names.insert(format!("steam:{i}"), json!([T, "ffff", "Quake"]));
+    }
+    let long = json!({ "games": { "steam:0": { "f": { "note": [T, "ffff", "n".repeat(20_000)] } } }, "spaces": { "names": names } });
+    let huge = json!({ "games": { "steam:7": { "f": { "note": [T, "ffff", "n".repeat(100_000)], "rating": [T, "ffff", 4] } } } });
+    let size = |v: &Value| v.to_string().len();
+    let mut f = Folder::from([("x".to_string(), serde_json::from_value(long).unwrap()), ("y".to_string(), serde_json::from_value(huge).unwrap())]);
+    let mut a = Pc::new("aaaa", &[("gog:1", "Quake")]);
+    a.user("gog:1", "favorite", true.into());
+    a.sync(&mut f, T);
+    let now = size(&serde_json::to_value(&a.rep.as_ref().unwrap().doc).unwrap());
+    assert!(now < 1_000_000, "{now} bytes");
+    assert_eq!(a.rep.as_ref().unwrap().doc.spaces["names"].len(), 301, "the names themselves stay");
+    assert_eq!(a.get("gog:1", "favorite"), &json!(true));
+}
+
+/// Numbers from another file are not trusted to fit.
+#[test]
+fn hostile_numbers_and_titles() {
+    let doc = json!({ "spaces": {
+        "pins": { "steam:1": [T, "ffff", { "p": i64::MIN, "v": null }], "steam:2": [T, "ffff", { "p": i64::MAX, "v": null }] },
+        "col": { "rpg": [T, "ffff", { "n": "RPG", "g": i64::MAX }] },
+        "custom": { "custom:1": [T, "ffff", { "title": "Two\nlines", "uri": "steam://run/1" }], "custom:2": [T, "ffff", { "title": "Fine", "uri": "steam://run/1" }] },
+    } });
+    let mut f = Folder::from([("x".to_string(), serde_json::from_value(doc).unwrap())]);
+    let mut a = Pc::new("aaaa", &[("steam:1", "One"), ("steam:2", "Two"), ("steam:3", "Three")]);
+    a.sync(&mut f, T);
+    a.set.home_pins.insert(1, "steam:3".into());
+    a.user("steam:1", "collections", json!(["RPG"]));
+    a.sync(&mut f, T + HOUR);
+    a.sync(&mut f, T + 2 * HOUR);
+    assert_eq!(a.set.home_pins, ["steam:1", "steam:3", "steam:2"]);
+    assert!(a.lib["custom"].get("custom:1").is_none() && a.lib["custom"].get("custom:2").is_some());
+}

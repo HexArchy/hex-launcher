@@ -3,10 +3,10 @@
 import { h, ico } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { showThumb } from '../media.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 
-export const MCOLS = 5;
-const TILE_W = 400, ROW = 250, HEAD = 104, GAP = 36, PAD = 20;   // design units; css/media.css has the same tile size
+export const MCOLS = 4, TILE_W = 506;
+const ROW = 310, HEAD = 104, GAP = 36, PAD = 20;   // design units; css/media.css has the same tile size
 const BUFFER = 500;
 
 export function createMediaGrid({ scroll, space, caption }) {
@@ -15,17 +15,16 @@ export function createMediaGrid({ scroll, space, caption }) {
   let live = new Map();   // row number -> { el, cells: [{ el, img, i }] }
   let focus = -1, raf = 0, timer = 0, lastTop = 0, lastAt = 0;
 
-  /** groups: [{ title, items }]. `keep`: stay at the scroll position. */
+  /** groups: [{ title, items }]; without a title the tiles start at once. `keep`: stay at the scroll position. */
   function setGroups(groups, { keep = false } = {}) {
     items = []; rows = []; heads = [];
     let y = PAD;
     for (const g of groups) {
       if (heads.length) y += GAP;
       heads.push(items.length);
-      rows.push({ y, h: HEAD, title: g.title, n: g.items.length });
-      y += HEAD;
+      if (g.title) { rows.push({ y, h: HEAD, title: g.title, n: g.items.length }); y += HEAD; }
       for (let i = 0; i < g.items.length; i += MCOLS) {
-        rows.push({ y, h: ROW, from: items.length + i, to: items.length + Math.min(g.items.length, i + MCOLS), first: i === 0 });
+        rows.push({ y, h: ROW, from: items.length + i, to: items.length + Math.min(g.items.length, i + MCOLS), head: g.title && i === 0 ? HEAD : 0 });
         y += ROW;
       }
       for (const it of g.items) items.push(it);
@@ -46,14 +45,20 @@ export function createMediaGrid({ scroll, space, caption }) {
     return a;
   }
 
+  /** What lies over the picture: name and number of an album, or the marks of a file and, on the focused one, what it is. */
+  function face(it, text) {
+    if (it.album) return [h('span', { class: 'mcap name' }, h('b', null, it.title), h('i', null, it.n.toLocaleString(locale())))];
+    return [it.clip ? h('span', { class: 'mclip' }, ico('play')) : null, it.fav ? h('span', { class: 'mfav' }, ico('hearton')) : null, h('span', { class: 'mcap' }, text.map((s) => h('span', null, s)))];
+  }
+
   function build(r) {
-    if (r.title != null) return { el: h('h2', { class: 'mg-head', style: `transform: translateY(calc(${r.y} * var(--u)))` }, r.title, h('span', null, String(r.n))), cells: [] };
+    if (r.title != null) return { el: h('h2', { class: 'mg-head', style: `transform: translateY(calc(${r.y} * var(--u)))` }, r.title, h('span', null, r.n.toLocaleString(locale()))), cells: [] };
     const cells = [];
     for (let i = r.from; i < r.to; i++) {
       const it = items[i], img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
-      const text = caption(it);
-      cells.push({ i, img, el: h('button', { class: 'mcell ringable' + (i === focus ? ' is-focus' : ''), type: 'button', tabindex: '-1', role: 'option', 'aria-posinset': i + 1, 'aria-setsize': items.length, dataset: { i }, 'aria-label': text },
-        h('span', { class: 'mface' }, img, it.clip ? h('span', { class: 'mclip' }, ico('play')) : null, h('span', { class: 'mcap' }, text))) });
+      const text = it.album ? [it.title, it.n] : caption(it);
+      cells.push({ i, img, el: h('button', { class: 'mcell ringable' + (i === focus ? ' is-focus' : ''), type: 'button', tabindex: '-1', role: 'option', 'aria-posinset': i + 1, 'aria-setsize': items.length, dataset: { i }, 'aria-label': text.join(', ') },
+        h('span', { class: 'mface' }, img, face(it, text))) });
     }
     return { el: h('div', { class: 'mg-row', role: 'presentation', style: `transform: translateY(calc(${r.y} * var(--u)))` }, cells.map((c) => c.el)), cells };
   }
@@ -62,7 +67,7 @@ export function createMediaGrid({ scroll, space, caption }) {
 
   function fill() {
     const w = Math.round(TILE_W * unitPx() * (window.devicePixelRatio || 1));
-    for (const r of live.values()) for (const c of r.cells) if (!c.shown) { c.shown = true; showThumb(c.img, items[c.i], w); }
+    for (const r of live.values()) for (const c of r.cells) if (!c.shown) { c.shown = true; showThumb(c.img, items[c.i].cover || items[c.i], w); }
   }
 
   function render(now = false) {
@@ -91,7 +96,7 @@ export function createMediaGrid({ scroll, space, caption }) {
   function reveal(i) {
     const r = rows[rowOf(i)];
     if (!r) return;
-    const u = unitPx(), view = scroll.clientHeight / u, top = (r.first ? r.y - HEAD : r.y) - 24, bottom = r.y + r.h + 24 + parseFloat(getComputedStyle(scroll).scrollPaddingBottom || 0) / u;
+    const u = unitPx(), view = scroll.clientHeight / u, top = r.y - r.head - 24, bottom = r.y + r.h + 24 + parseFloat(getComputedStyle(scroll).scrollPaddingBottom || 0) / u;
     const at = scroll.scrollTop / u;
     if (top < at) scroll.scrollTop = Math.max(0, top * u);
     else if (bottom > at + view) scroll.scrollTop = (bottom - view) * u;

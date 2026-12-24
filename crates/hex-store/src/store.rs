@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+#[path = "captures.rs"]
+pub mod captures;
 /// A child module: it works on the store's private library file.
 #[path = "copies.rs"]
 pub mod copies;
