@@ -44,7 +44,7 @@ export const state = {
   focusId: null,       // focused tile on home: game id or SPECIAL_LIB
   lastGameId: null,    // last focused real game (keeps the background while a special tile is focused)
   segment: 'installed',// library: installed | all | favorites | hidden
-  sort: 'recent',      // library: recent | name | time | size
+  sort: 'recent',      // library: recent | added | name | time | size
   launcher: null,      // library launcher filter: Source | null
   libFocusId: null,
   libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null },
@@ -211,15 +211,19 @@ export const gameById = (id) => {
 
 // one collator for all comparisons: localeCompare with options sets one up per call (5000 titles: 330 ms instead of 8)
 // The order of the interface language: pinyin in Chinese, and its own letters before the Latin ones where the language does that.
-let byTitle = null, titlesOf = '';
-const cmpName = (a, b) => {
-  const l = uiLang() === 'en' ? 'ru' : locale();   // English: Cyrillic titles stay in front, as they always were
-  if (titlesOf !== l) { titlesOf = l; byTitle = new Intl.Collator(l, { sensitivity: 'base', numeric: true }); }
-  return byTitle.compare(a.title, b.title);
+let byTitle = null, titlesOf = null;
+/** Two titles in the order by name. */
+export const cmpTitles = (a, b) => {
+  const l = uiLang();   // asked for each of 20,000 comparisons: nothing dearer than this
+  if (titlesOf !== l) { titlesOf = l; byTitle = new Intl.Collator(titlesLang(), { sensitivity: 'base', numeric: true }); }
+  return byTitle.compare(a, b);
 };
+export const titlesLang = () => (uiLang() === 'en' ? 'ru' : locale());   // English: Cyrillic titles stay in front, as they always were
+const cmpName = (a, b) => cmpTitles(a.title, b.title);
 const cmpRecent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || cmpName(a, b);
 export const SORTS = {
   recent: cmpRecent,
+  added: (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpRecent(a, b),   // no date: was there before Hex, or came with a new launcher
   name: cmpName,
   time: (a, b) => b.playtimeSecs - a.playtimeSecs || cmpName(a, b),
   size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0) || cmpName(a, b),
@@ -342,6 +346,11 @@ export function homeGames() {
   const last = rest.findIndex((g) => g.lastPlayed);
   if (last > 0) rest.unshift(...rest.splice(last, 1));
   return [...pins, ...rest.slice(0, Math.max(0, HOME_TILES - pins.length))];
+}
+/** How many games of that row did not fit into it. */
+export function homeLeft() {
+  const pinned = new Set(pinnedGames()), list = liveGames(), inst = list.filter((g) => g.installed);
+  return Math.max(0, (inst.length ? inst : list).filter((g) => !pinned.has(g)).length - Math.max(0, HOME_TILES - pinned.size));
 }
 
 /** Games played most recently (independent of the chosen Home section); falls back to the default Home list when nothing was played. */

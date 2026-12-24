@@ -23,7 +23,8 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-lines:empty { display: none; }
 .fr-line { font-size: calc(28 * var(--ut)); font-weight: 400; line-height: 1.3; color: rgba(255, 255, 255, max(.72, var(--dim))); }
 
-.fr-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(16 * var(--u)) calc(40 * var(--u)) calc(110 * var(--u)); }
+.fr-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(16 * var(--u)) calc(40 * var(--u)) calc(110 * var(--u));
+  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); mask-image: linear-gradient(#000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); }
 .fr-scroll::-webkit-scrollbar { display: none; }
 .fr-sec { margin-bottom: calc(18 * var(--u)); }
 .fr-h { margin: calc(26 * var(--u)) calc(24 * var(--u)) calc(12 * var(--u)); font-size: calc(30 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.72, var(--dim))); }

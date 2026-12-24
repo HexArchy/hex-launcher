@@ -55,7 +55,7 @@
   transition: opacity 380ms ease, transform var(--dur-slow) var(--ease); }
 .page.det .pdet { opacity: 1; pointer-events: auto; transform: translateY(0); }
 .pscroll { position: absolute; left: 0; right: 0; top: calc(210 * var(--u)); bottom: 0; overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u))); }
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); }
 .pcontent { position: relative; padding: calc(30 * var(--u)) calc(230 * var(--u)) calc(200 * var(--u)); display: flex; flex-direction: column; gap: calc(76 * var(--u)); }
 /* most answers come within half a second: the word for waiting shows only when they do not */
 .pnote.wait, .sdim.wait { animation: fadein 300ms ease 500ms backwards; }

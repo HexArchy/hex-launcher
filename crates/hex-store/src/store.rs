@@ -1,6 +1,6 @@
 use crate::group::normalize_title;
 use crate::{persist, StoreError};
-use hex_core::{summarize_launchers, Game, HeroArt, LauncherInfo, LibraryPayload, ScannedGame, Session, Settings, Source, UserState};
+use hex_core::{summarize_launchers, Game, HeroArt, LauncherInfo, LibraryPayload, ScannedGame, Session, Settings, SortKey, Source, UserState};
 use hex_sources::ScanReport;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -361,13 +361,19 @@ impl LibraryFile {
     }
 }
 
-/// The same for the settings, in their file and in a backup: the launcher filter and the switched-off launchers.
+/// The same for the settings, in their file and in a backup: the launcher filter, the switched-off launchers and the order "Recently added".
 pub fn settings_for_disk(mut s: Settings) -> Settings {
     let filter = s.launcher.filter(|l| is_later(*l));
     let (off, rest): (Vec<Source>, _) = s.disabled_sources.iter().partition(|l| is_later(**l));
+    let added = s.sort == SortKey::Added;
     s.extra.remove(LATER);
-    if filter.is_some() || !off.is_empty() {
-        s.extra.insert(LATER.into(), serde_json::json!({ "launcher": filter, "disabled": off }));
+    if filter.is_some() || !off.is_empty() || added {
+        let mut later = serde_json::json!({ "launcher": filter, "disabled": off });
+        if added {
+            later["sort"] = serde_json::json!(s.sort);
+            s.sort = SortKey::Recent;
+        }
+        s.extra.insert(LATER.into(), later);
         s.disabled_sources = rest;
         s.launcher = s.launcher.filter(|_| filter.is_none());
     }
@@ -378,6 +384,10 @@ pub fn settings_from_disk(mut s: Settings) -> Settings {
     let Some(v) = s.extra.remove(LATER) else { return s };
     let read = |v: &serde_json::Value| Source::deserialize(v).ok();
     s.launcher = s.launcher.or_else(|| read(&v["launcher"]));
+    // another order chosen in the old version since then stays
+    if s.sort == SortKey::Recent {
+        s.sort = SortKey::deserialize(&v["sort"]).unwrap_or(s.sort);
+    }
     for l in v["disabled"].as_array().into_iter().flatten().filter_map(read) {
         if !s.disabled_sources.contains(&l) {
             s.disabled_sources.push(l);
@@ -2315,6 +2325,34 @@ mod tests {
         let now = st.settings();
         assert_eq!((now.launcher, now.disabled_sources), (s.launcher, s.disabled_sources));
         assert!(now.extra.is_empty() && !st.lib.extra.contains_key(LATER));
+        drop(st);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn hex_0_4_9_never_sees_the_order_recently_added() {
+        let d = tmp("sort-added");
+        let p = Paths::new(&d);
+        let on_disk = || serde_json::from_slice::<serde_json::Value>(&std::fs::read(p.settings()).unwrap()).unwrap();
+        let sort = |set: serde_json::Value| {
+            std::fs::write(p.settings(), serde_json::json!({ "schemaVersion": 1, "settings": set }).to_string()).unwrap();
+            Store::open(Paths::new(&d)).unwrap().settings().sort
+        };
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.set_settings(Settings { sort: SortKey::Added, theme: "black".into(), ..st.settings() }).unwrap();
+        drop(st);
+        let mut v = on_disk()["settings"].take();
+        assert_eq!(v["sort"], "recent", "0.4.9 refuses the whole file over a value it does not know");
+        assert_eq!(sort(v.clone()), SortKey::Added);
+        // the old version carries the key along; what was chosen there counts
+        v["sort"] = serde_json::json!("name");
+        assert_eq!(sort(v.clone()), SortKey::Name);
+        v["sort"] = serde_json::json!("recent");
+        v[LATER]["sort"] = serde_json::json!("rating");
+        assert_eq!(sort(v), SortKey::Recent, "an order of a still newer version");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.set_settings(Settings { sort: SortKey::Size, ..st.settings() }).unwrap();
+        assert!(on_disk()["settings"].get(LATER).is_none());
         drop(st);
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -27,7 +27,11 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 
 .lib-scroll { position: absolute; left: 0; right: 0; top: calc(290 * var(--u)); bottom: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
   padding: calc(34 * var(--u)) 0 calc(var(--hints-h) + 50 * var(--u)); scroll-padding-bottom: var(--hints-h); overscroll-behavior: contain;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u)), #000 calc(100% - 30 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u)), #000 calc(100% - 30 * var(--u)), transparent); }
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); }
+/* the letter a jump arrived at, for a moment (order by name): in the empty margin beside the tiles, where it covers none */
+.lib-letter { position: absolute; right: 0; top: calc(50% - 100 * var(--u)); width: calc(50% - 1060 * var(--u)); height: calc(200 * var(--u)); display: grid; place-items: center;
+  color: #fff; font-size: calc(150 * var(--u)); font-weight: 300; line-height: 1; text-shadow: var(--shadow-text); opacity: 0; transform: scale(.94); pointer-events: none; transition: opacity var(--dur-fade) ease, transform var(--dur-fade) var(--ease); }
+.lib-letter.on { opacity: 1; transform: none; transition-duration: 90ms; }
 .lib-scroll::-webkit-scrollbar { display: none; }
 .lib-grid { display: grid; grid-template-columns: repeat(8, calc(265 * var(--u))); justify-content: center; }
 .lcell { position: relative; display: flex; align-items: flex-start; width: calc(289 * var(--u)); height: calc(425 * var(--u) + 75 * var(--ut)); margin: calc(-12 * var(--u));

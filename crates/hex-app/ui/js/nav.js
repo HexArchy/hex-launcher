@@ -15,7 +15,7 @@ const visible = (el) => el.isConnected && !el.closest('[inert],[hidden]') && el.
 export function scrollersIn(layer) {
   const out = [];
   if (!layer) return out;
-  for (const e of [layer, ...layer.querySelectorAll('*')]) {
+  for (const e of [layer, ...layer.querySelectorAll('*:not(.lcell, .lcell *, svg *)')]) {   // a tile never scrolls, and a library has hundreds of their elements
     if (e.id === 'app' || e === document.body) continue;
     const cs = getComputedStyle(e);
     if (cs.overflowY === 'visible' && cs.overflowX === 'visible') continue;
