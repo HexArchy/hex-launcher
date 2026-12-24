@@ -69,8 +69,9 @@ const whenIdle = (sb) => (sb.updating ? new Promise((r) => sb.addEventListener('
 async function run(sb, fn) { await whenIdle(sb); fn(); await whenIdle(sb); }
 
 /** Starts `url` in `video` and resolves once feeding has begun; `destroy()` releases everything. Rejects when the webview cannot play it.
+ *  `after`: the decoder waits for this promise, the first pieces are fetched meanwhile. `signal`: gives it all up, at any moment.
  *  `resolve`: see parseMpd; such a recording may start late in its own clock and end one piece early. */
-export async function playDash(video, url, { maxHeight = 720, resolve } = {}) {
+export async function playDash(video, url, { maxHeight = 720, resolve, after = null, signal = null } = {}) {
   if (!window.MediaSource) throw new Error('no MSE');
   const ac = new AbortController();
   let dead = false, objUrl = null, ms = null;
@@ -97,8 +98,17 @@ export async function playDash(video, url, { maxHeight = 720, resolve } = {}) {
     if (objUrl) URL.revokeObjectURL(objUrl);
     objUrl = null; ms = null;
   };
+  if (signal) { if (signal.aborted) throw new DOMException('given up', 'AbortError'); signal.addEventListener('abort', destroy, { once: true }); }
   const mpd = parseMpd(await get(url, 'text'), url, maxHeight, resolve);
   for (const t of [mpd.video, mpd.audio].filter(Boolean)) if (!MediaSource.isTypeSupported(t.mime)) throw new Error('codec not supported: ' + t.mime);
+  // the first pieces of each track, on their way while the decoder still waits
+  const ahead = new Map();
+  if (after) {
+    for (const t of [mpd.video, mpd.audio].filter(Boolean)) for (const u of [t.init, t.media(0)]) { const p = get(u, 'buf'); p.catch(() => {}); ahead.set(u, p); }
+    await after;
+    if (dead) return { destroy };
+  }
+  const piece = (u) => { const p = ahead.get(u); ahead.delete(u); return p ? p.catch((e) => { if (dead) throw e; return get(u, 'buf'); }) : get(u, 'buf'); };
   ms = new MediaSource();
   objUrl = URL.createObjectURL(ms);
   video.src = objUrl;
@@ -133,10 +143,10 @@ export async function playDash(video, url, { maxHeight = 720, resolve } = {}) {
     l.busy = true;
     try {
       while (!dead && l.next < l.t.count && bufferedEnd(l.sb) - video.currentTime < LOOKAHEAD) {
-        if (!l.inited) { const init = await get(l.t.init, 'buf'); if (dead) return; await run(l.sb, () => l.sb.appendBuffer(init)); l.inited = true; }
+        if (!l.inited) { const init = await piece(l.t.init); if (dead) return; await run(l.sb, () => l.sb.appendBuffer(init)); l.inited = true; }
         const n = l.next;
         let buf = null;
-        try { buf = await get(l.t.media(n), 'buf'); } catch (e) { if (!resolve || dead || n < l.t.count - 2) throw e; l.next = l.t.count; break; }
+        try { buf = await piece(l.t.media(n)); } catch (e) { if (!resolve || dead || n < l.t.count - 2) throw e; l.next = l.t.count; break; }
         if (dead || n !== l.next) continue;   // a seek moved the lane
         await run(l.sb, () => l.sb.appendBuffer(buf));
         l.next = n + 1;

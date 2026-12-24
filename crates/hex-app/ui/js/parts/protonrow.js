@@ -36,12 +36,12 @@ export function createProtonRow({ el, rerender, shown }) {
     busy = false;
     if (!shown(game)) return;
     rerender();
-    if (ask) openMenu(el(), [{ label: t('ask.cancel'), run: () => {} }, { label: t('pt.anyway'), run: () => change(game, tool, true) }], { title: t('pt.noCopy') });
+    if (ask) openMenu(el(), [{ label: t('ask.cancel'), run: () => {} }, { label: t('pt.anyway'), run: () => change(game, tool, true) }], { title: t('pt.noCopy'), align: 'right' });
     else load(game);
   }
   function choose(game, tool) {
     if (tool === info.current) return;
-    if (info.running) openMenu(el(), [{ label: t('ask.cancel'), run: () => {} }, { label: t('pt.do'), run: () => change(game, tool) }], { title: t('pt.ask') });
+    if (info.running) openMenu(el(), [{ label: t('ask.cancel'), run: () => {} }, { label: t('pt.do'), run: () => change(game, tool) }], { title: t('pt.ask'), align: 'right' });
     else change(game, tool);
   }
   async function pick() {
@@ -51,7 +51,8 @@ export function createProtonRow({ el, rerender, shown }) {
     if (!info || !shown(game)) return;
     if (!info.canSet) { api.protonOpen(game).catch((e) => { console.error(e); toast(t('pt.err.other')); }); return; }
     const names = [null, ...info.tools.map((x) => x.name), ...(info.current && !info.tools.some((x) => x.name === info.current) ? [info.current] : [])];
-    openMenu(el(), names.map((n) => ({ label: label(n), check: n === info.current, run: () => choose(game, n) })), { title: t('pt.row'), note: t('pt.note') });
+    const items = names.map((n) => ({ label: label(n), check: n === info.current, run: () => choose(game, n) }));
+    openMenu(el(), items, { title: t('pt.row'), note: t('pt.note'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
   return {
     load,

@@ -112,11 +112,6 @@ export function mountGameScreen(root) {
     return same ? {} : { screen: to, mode: null, hdr: !!p.hdr && !!s && s.hdr != null };
   }
 
-  function takeTip(tip) {
-    rl.fi = 0;
-    if (tip.kind === 'hdr') save({ hdr: true }); else chooseMode(tip.mode);
-  }
-
   /** What the page says when there is nothing to list. */
   function nothing() {
     if (!info) return failed ? { title: t('gs.loadFail'), acts: [{ label: t('cat.retry'), run: () => { failed = false; render(); load(); } }] } : { title: t('store.loading'), wait: true };
@@ -125,25 +120,21 @@ export function mountGameScreen(root) {
 
   function rows() {
     const p = info.pref || {}, has = choices(info), s = targetOf(info, p), said = sentence(info), tip = suggestion(info);
-    const out = [{ key: 'now', kind: 'info', label: said ? t('gs.will', { s: said }) : t('gs.about') }];
-    const away = [p.screen && !s && screenName(info, p.screen), p.sound && !info.outputs.some((o) => o.id === p.sound.id) && soundName(info, p.sound)].filter(Boolean);
+    const out = [{ key: 'now', kind: 'info', label: t('gs.about') }];
+    const noScreen = !!p.screen && !s, noSound = !!p.sound && !info.outputs.some((o) => o.id === p.sound.id);
     if (info.streaming) out.push({ key: 'stream', kind: 'info', quiet: true, label: t('gs.streaming') });
-    if (away.length) out.push({ key: 'away', kind: 'info', quiet: true, label: t('gs.away', { n: [...new Set(away)].join(', ') }) });
     if (p.mode && p.modeOn && s && p.modeOn !== s.id) out.push({ key: 'other', kind: 'info', quiet: true, label: t('gs.otherScreen') });
-    if (tip) {
-      out.push({ key: 'tip', kind: 'action', label: tip.kind === 'hdr' ? t('gs.tip.hdr') : t('gs.tip.hz', { hz: tip.mode.hz }),
-        desc: tip.kind === 'hdr' ? t('gs.tip.hdrHint') : t('gs.tip.hzHint', { hz: tip.mode.hz, now: tip.now }), run: () => takeTip(tip) });
-    }
     if (has.screen) {
-      out.push({ key: 'screen', kind: 'action', chev: true, label: t('gs.screen'), desc: t('gs.screenHint'), value: p.screen ? screenName(info, p.screen) : t('gs.screenMain'),
+      out.push({ key: 'screen', kind: 'action', chev: true, label: t('gs.screen'), desc: t(noScreen ? 'gs.gone' : 'gs.screenHint'), value: p.screen ? screenName(info, p.screen) : t('gs.screenMain'),
         run: () => pick('screen', t('gs.screen'), t('gs.screenMain'), info.screens, p.screen, (x) => screenName(info, x), toScreen) });
     }
     if (has.mode) {
-      out.push({ key: 'mode', kind: 'action', chev: true, label: t('gs.mode'), desc: s ? t('gs.modeNow', { m: modeText(s.mode) }) : '', value: p.mode ? modeText(p.mode) : t('gs.asis'), run: () => modeMenu() });
+      const now = tip && tip.kind === 'hz' ? t('gs.tip.hzHint', { hz: tip.mode.hz, now: tip.now }) : s ? t('gs.modeNow', { m: modeText(s.mode) }) : '';
+      out.push({ key: 'mode', kind: 'action', chev: true, label: t('gs.mode'), desc: now, value: p.mode ? modeText(p.mode) : t('gs.asis'), run: () => modeMenu() });
     }
-    if (has.hdr) out.push({ key: 'hdr', kind: 'toggle', label: t('gs.hdr'), desc: t(s && s.hdr ? 'gs.hdrOn' : 'gs.hdrHint'), on: !!p.hdr, run: () => save({ hdr: !p.hdr }) });
+    if (has.hdr) out.push({ key: 'hdr', kind: 'toggle', label: t('gs.hdr'), desc: noScreen ? '' : t(tip && tip.kind === 'hdr' ? 'gs.tip.hdrHint' : s && s.hdr ? 'gs.hdrOn' : 'gs.hdrHint'), on: !!p.hdr, run: () => save({ hdr: !p.hdr }) });
     if (has.sound) {
-      out.push({ key: 'sound', kind: 'action', chev: true, label: t('gs.sound'), desc: t('gs.soundHint'), value: p.sound ? soundName(info, p.sound) : t('gs.asis'),
+      out.push({ key: 'sound', kind: 'action', chev: true, label: t('gs.sound'), desc: t(noSound ? 'gs.gone' : 'gs.soundHint'), value: p.sound ? soundName(info, p.sound) : t('gs.asis'),
         run: () => pick('sound', t('gs.sound'), t('gs.asis'), info.outputs, p.sound, (x) => x.name, (x) => ({ sound: x })) });
     }
     if (has.plan) {
