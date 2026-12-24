@@ -9,9 +9,10 @@ const MB = 1024 ** 2;
 
 export function makeSavesCommands({ find, NOW, emit }) {
   const games = new Map();
+  const OWN = { all: null, yes: true, no: false };
   let autoAll = false, keep = 5, travelAll = false, answered = false;
   const synced = () => /&(syncon|sv(ask|wait|took|away))/.test(location.hash);
-  const travel = (id, s) => (synced() ? { on: s.travel ?? travelAll, no: flag('savesnone') ? 'unknown' : id.startsWith('steam:') ? 'cloud' : flag('saveslarge') ? 'large' : '', error: flag('savesfail') ? 'away' : null, maxBytes: 256 * MB, maxFiles: 2000 } : null);
+  const travel = (id, s) => (synced() ? { own: s.travel ?? null, all: travelAll, no: flag('savesnone') ? 'unknown' : id.startsWith('steam:') ? 'cloud' : flag('saveslarge') ? 'large' : '', error: flag('savesfail') ? 'away' : null, maxBytes: 256 * MB, maxFiles: 2000 } : null);
   const st = (id) => {
     if (!games.has(id)) {
       const g = find(id), name = ((g && g.title) || 'Game').replace(/[^\w ]/g, '');
@@ -41,7 +42,7 @@ export function makeSavesCommands({ find, NOW, emit }) {
       const s = st(id), steam = id.startsWith('steam:');
       return JSON.parse(JSON.stringify({
         places: s.places, expected: flag('savesnone') ? '%APPDATA%\\Game\\<user id>' : null, registry: flag('savesnone'), backups: s.backups,
-        auto: s.auto ?? autoAll, autoAll, keep, cloud: steam ? { name: 'Steam', sure: true } : null, running: flag('savesrun'), lastError: null, busy: null, interrupted: false,
+        autoOwn: s.auto ?? null, autoAll, keep, cloud: steam ? { name: 'Steam', sure: true } : null, running: flag('savesrun'), lastError: null, busy: null, interrupted: false,
         travel: travel(id, s),
       }));
     },
@@ -60,7 +61,7 @@ export function makeSavesCommands({ find, NOW, emit }) {
       return true;
     },
     saves_delete: async ({ id, backup }) => { const s = st(id); s.backups = s.backups.filter((b) => b.id !== backup); },
-    saves_set: async (a) => { if (a.id && a.auto != null) st(a.id).auto = a.auto; if (a.autoAll != null) autoAll = a.autoAll; if (a.keep) keep = a.keep; if (a.id && a.travel != null) st(a.id).travel = a.travel; if (a.travelAll != null) travelAll = a.travelAll; },
+    saves_set: async (a) => { if (a.id && a.auto != null) st(a.id).auto = OWN[a.auto]; if (a.autoAll != null) autoAll = a.autoAll; if (a.keep) keep = a.keep; if (a.id && a.travel != null) st(a.id).travel = OWN[a.travel]; if (a.travelAll != null) travelAll = a.travelAll; },
     saves_settings: async () => ({ autoAll, travelAll: synced() ? travelAll : null }),
     saves_ready: async () => {
       const r = { state: 'go', label: '', why: '', cards: [], token: '' };

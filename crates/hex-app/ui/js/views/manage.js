@@ -3,10 +3,10 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById, feature, isReady } from '../state.js';
-import { t } from '../i18n.js';
+import { t, midSentence } from '../i18n.js';
 import { sourceApp, NOT_A_STORE } from '../util.js';
-import { createRows } from '../parts/rows.js';
-import { openMenu } from '../parts/menu.js';
+import { createRows, leftRows } from '../parts/rows.js';
+import { openMenu, isMenuOpen } from '../parts/menu.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { screenLine } from '../gamescreen.js';
@@ -20,9 +20,10 @@ import { openCopies, copyNames } from './copies.js';
 import { openSaves } from './saves.js';
 import { openMods, modsLine } from './mods.js';
 import { changeGameFile, removeGame } from '../custom.js';
-import { ownRows, forgetNote } from '../usernote.js';
+import { ownRows, pinRows, forgetNote } from '../usernote.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
+const RARE = ['verify', 'folder', 'app', 'copies', 'cut', 'pinmove'];   // behind "More..."
 let at = null;   // the row to stand on when the screen opens
 /** `key`: a row of the screen; `inside`: the screen behind it (saves, look) at once, Back then leads to the row. */
 export const openManage = (id, key = null, inside = false) => {
@@ -149,59 +150,71 @@ export function mountManage(root) {
     return rows;
   }
 
+  /** Rare things, and what is done once: behind one row, or a row of its own when there is only one. */
+  function rareRows(g) {
+    const rows = [];
+    if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
+    if (g.installDir && !g.away) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
+    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+    if (!g.addon) rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }), run: () => { resume = holder('copies'); openCopies(!g.copies); } });
+    if (own(g) && canCut(g)) rows.push(cutRow(g));   // the others have it among the launch options
+    if (!g.addon) rows.push(...pinRows(g));
+    // (the demo leaves rows out by their key, and knows a game with a file of its own by this one)
+    return leftRows(g.source === 'custom' ? [...rows, { key: 'cfile', kind: 'action' }] : rows).filter((r) => r.key !== 'cfile');
+  }
+  /** The row a thing is found on: its own, or the one it is behind. */
+  const holder = (key) => (rl.el(key) ? key : key === 'opts' ? 'args' : RARE.includes(key) ? 'more' : key);
+  function openMore(key = null) {
+    const list = game() ? rareRows(game()) : [];
+    if (list.length < 2) return;
+    openMenu(rl.el('more'), list.map((r) => ({ label: r.label, run: r.run })), { align: 'right', index: Math.max(0, list.findIndex((r) => r.key === key)) });
+  }
+
   function rowsOf(g) {
     const rows = [];
-    const head = (key, label) => rows.push({ key: 'h-' + key, kind: 'head', label });
-    if (!g.addon) {
-      head('game', t('cg.sec'));
-      rows.push({ key: 'look', kind: 'action', chev: true, label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } });
-      rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }),
-        run: () => { resume = 'copies'; openCopies(!g.copies); } });
-      if (g.source === 'custom') rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
-    }
-    if (!g.addon) rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }));
+    const group = (key, label, list) => { if (list.length) rows.push(...(label ? [{ key: 'h-' + key, kind: 'head', label }] : []), ...list); };
+
+    // the game on the disk: what people come for. The first row is one that changes nothing
+    const disk = [];
+    if (g.source !== 'thirdparty' && !g.system) disk.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
+    if (mods) disk.push({ key: 'mods', kind: 'action', chev: true, label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
+    if (canMove(g)) disk.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
+    group('disk', isReady(g) ? t('mg.disk') : '', disk);
+
+    const start = [];
     if (isReady(g) && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
-      head('launch', t('mg.launch'));
-      if (own(g)) rows.push(...launchRows(g));   // only its arguments: not worth a page
-      else rows.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t('mg.optsHint'), value: proton.own || (info && (info.args || info.exe || info.skipLauncher)) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
+      const few = own(g) ? launchRows(g) : [];
+      if (few.length && few.length < 3) start.push(...few);   // only its arguments: not worth a page
+      else start.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t(own(g) ? 'mg.optsOwnHint' : 'mg.optsHint'), value: proton.own || (info && (info.args || info.exe || info.skipLauncher)) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
     }
-    const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
-    if (screen) {
-      launchHead();
-      rows.push({ key: 'disp', kind: 'action', chev: true, label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
+    if (g.source === 'custom') start.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
+    if (screen) start.push({ key: 'disp', kind: 'action', chev: true, label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
+    if (g.source === 'steam' && canSwitchSteam()) {
+      const cur = steamActive() || steamList()[0];
+      start.push({ key: 'acc', kind: 'action', avatar: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: () => openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) });
     }
-    if (g.source === 'steam' && steamList().length) {
-      launchHead();
-      const cur = steamActive() || steamList()[0], many = canSwitchSteam();
-      rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
-        run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
+    if (!own(g) && !start.some((r) => r.key === 'opts') && canCut(g)) start.push(cutRow(g));
+    group('launch', t('mg.launch'), start);
+
+    if (!g.addon) {
+      group('game', t('cg.sec'), [
+        { key: 'look', kind: 'action', chev: true, label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } },
+        ...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }),
+      ]);
     }
-    if (!rows.some((r) => r.key === 'opts') && canCut(g)) { launchHead(); rows.push(cutRow(g)); }
     const acts = gameActionRows();   // items add-ons put here (Settings > Add-ons)
-    if (acts.length) { head('addons', t('mg.addons')); for (const a of acts) rows.push({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) }); }
-    panels.forEach((p, i) => {
-      head('pn' + i, p.title + ' · ' + p.addonName);
-      rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
-    });
-    const folder = g.installDir && !g.away;
-    if ((g.source !== 'thirdparty' && !g.system) || folder) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
-    if (folder) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
-    if (g.source !== 'thirdparty' && !g.system) {
-      rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
-    }
-    if (mods) rows.push({ key: 'mods', kind: 'action', chev: true, label: t('mods.title'), ...modsLine(mods), run: () => { resume = 'mods'; openMods(g.id); } });
-    if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
-    if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
-    if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+    group('addons', t('mg.addons'), acts.map((a) => ({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) })));
+    panels.forEach((p, i) => group('pn' + i, p.title + ' · ' + p.addonName, panelRows(p, (act) => runPanel(p, act), 'pn' + i)));
+
+    const rare = rareRows(g);
+    if (rare.length === 1) rows.push(rare[0]);
+    else if (rare.length) rows.push({ key: 'more', kind: 'action', chev: true, label: t('mg.more'), desc: rare.slice(0, 3).map((r, i) => (i ? midSentence(r.label) : r.label).replace(/…$/, '')).join(', '), run: () => openMore() });
+
     if (info ? info.canUninstall || isHexItch(g) : canUninstall(g)) {
       const setup = !!info && !!info.ownUninstaller;
-      head('remove', t('mg.remove'));
-      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : setup ? t('mg.uninstallSetup') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) });
+      group('remove', t('mg.remove'), [{ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : setup ? t('mg.uninstallSetup') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) }]);
     }
-    if (g.source === 'custom') {
-      head('remove', t('mg.remove'));
-      rows.push({ key: 'cremove', kind: 'action', label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) });
-    }
+    if (g.source === 'custom') group('remove', t('mg.remove'), [{ key: 'cremove', kind: 'action', label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) }]);
     return rows;
   }
 
@@ -210,8 +223,8 @@ export function mountManage(root) {
     if (!g) return;
     sub.textContent = g.title;
     title.textContent = t(opts ? 'mg.opts' : 'mg.title');
-    rl.render(opts ? [...launchRows(g), ...(canCut(g) ? [cutRow(g)] : [])] : rowsOf(g), { scope: g.id + (opts ? ':opts' : ''), animate });
-    if (resume) rl.focusKey(resume);   // also when late rows push it down
+    rl.render(opts ? [...launchRows(g), ...(canCut(g) && !own(g) ? [cutRow(g)] : [])] : rowsOf(g), { scope: g.id + (opts ? ':opts' : ''), animate });
+    if (resume) rl.focusKey(opts ? resume : holder(resume));   // also when late rows push it down
   }
 
   subscribe((keys) => {
@@ -219,6 +232,7 @@ export function mountManage(root) {
       const on = state.overlay === 'manage';
       root.hidden = !on;
       if (on && game()) {
+        const goal = at;
         if (at) { resume = at; at = null; }
         rl.fi = 0; rl.reset(); opts = false;
         forgetNote();
@@ -227,6 +241,8 @@ export function mountManage(root) {
         loadLate(game());
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));
+        // the search asked for something behind "More...": the menu opens on it once the page stands
+        if (goal && holder(goal) === 'more' && rl.el('more')) setTimeout(() => { if (state.overlay === 'manage' && !isMenuOpen() && resume === goal) openMore(goal); }, 300);
       } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
     } else if (state.overlay === 'manage' && !game()) set({ overlay: null });
     else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();

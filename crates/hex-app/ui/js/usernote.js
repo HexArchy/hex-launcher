@@ -1,5 +1,5 @@
 // What the user says about a game: a rating of one to five (or none) and one private note. Rows of the "Manage game" screen, next to
-// hiding and the place on Home. The rating travels with the game (state.games); the note does not: it is read for this screen
+// hiding; the place on Home is behind its "More...". The rating travels with the game (state.games); the note does not: it is read for this screen
 // and for the line on the game page (parts/noteline.js), so nothing that lists games (search, add-ons, assistants) can carry it along.
 import { t } from './i18n.js';
 import { set, pinnedGames } from './state.js';
@@ -41,7 +41,7 @@ async function editNote(g, done) {
 /** Rows for `g`. `rl` is the row list of the screen, `done` draws it again. */
 export function ownRows(g, rl, done) {
   if (note.id !== g.id) load(g.id, done);
-  const line = (note.text || '').replace(/\s+/g, ' '), pinned = isPinned(g.id);
+  const line = (note.text || '').replace(/\s+/g, ' ');
   return [
     { key: 'rating', kind: 'action', chev: true, label: t('my.rating'), value: g.rating ? t('my.of', { n: g.rating }) : t('my.none'),
       run: () => openMenu(rl.el('rating'), [...RATINGS.map((n) => ({ label: t('my.of', { n }), check: g.rating === n, run: () => setRating(g.id, n) })),
@@ -49,6 +49,8 @@ export function ownRows(g, rl, done) {
     { key: 'note', kind: 'action', chev: true, label: t('my.note'), desc: line ? (line.length > 90 ? line.slice(0, 90) + '…' : line) : t('my.noteAdd'),
       run: () => { if (note.failed) { toast(t('my.noteFail')); load(g.id, done); } else if (note.text != null) editNote(g, done); } },
     { key: 'hide', kind: 'toggle', label: t('menu.hide'), desc: t('my.hideHint'), on: !!g.hidden, run: () => setHidden(g.id, !g.hidden) },
-    ...(pinned && pinnedGames().length > 1 ? [{ key: 'pinmove', kind: 'action', label: t('menu.pinMove'), desc: t('my.moveHint'), run: () => { set({ overlay: null, screen: 'home' }); startPinMove(g.id); } }] : []),
   ];
 }
+
+/** Another place among the pinned games, when there is more than one. */
+export const pinRows = (g) => (isPinned(g.id) && pinnedGames().length > 1 ? [{ key: 'pinmove', kind: 'action', label: t('menu.pinMove'), desc: t('my.moveHint'), run: () => { set({ overlay: null, screen: 'home' }); startPinMove(g.id); } }] : []);
