@@ -39,7 +39,7 @@ const T = [
     en: 'An open-world racing festival in Mexico, with hundreds of cars.', ru: 'Гоночный фестиваль в открытом мире Мексики и сотни машин.' },
   { app: 504230, title: 'Celeste', store: 'itch', key: '1001', dev: 'Maddy Makes Games', date: ['Jan 25, 2018', '25 янв. 2018'], genres: [1, 25, 23], mac: true, linux: true, gb: 1.2, hours: 22, last: 63, fav: true,
     en: 'A precise platformer about climbing a mountain, and about the reasons to climb it.', ru: 'Точный платформер о восхождении на гору и о том, зачем на неё подниматься.' },
-  { app: 264710, title: 'Subnautica', store: 'epic', key: 'Jaguar', dev: 'Unknown Worlds', date: ['Jan 23, 2018', '23 янв. 2018'], genres: [25, 23], mac: true, gb: 9, hours: 0, last: null, status: 'planned', disk: 1,
+  { app: 264710, title: 'Subnautica', store: 'epic', key: 'Jaguar', dev: 'Unknown Worlds', date: ['Jan 23, 2018', '23 янв. 2018'], genres: [25, 23], mac: true, gb: 9, hours: 0, last: null, status: 'planned', next: 2000, disk: 1,
     en: 'Survival under water: you crashed on an ocean planet, and everything you need is below.', ru: 'Выживание под водой: вы потерпели крушение на планете-океане, и всё нужное — внизу.' },
   { app: 2208920, title: "Assassin's Creed Valhalla", store: 'ubisoft', key: '13504', dev: 'Ubisoft Montreal', pub: ['Ubisoft'], date: ['Nov 10, 2020', '10 нояб. 2020'], genres: [1, 25, 3], gb: 134, hours: 41, last: 260, disk: 1,
     en: 'A Viking clan settles in ninth-century England.', ru: 'Клан викингов обживает Англию девятого века.' },
