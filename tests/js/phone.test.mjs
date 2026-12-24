@@ -32,10 +32,22 @@ test('what people type instead of the code', async () => {
 test('both languages of the phone page say the same things, and every text it asks for is there', async () => {
   const { ALL, setLang, span } = await import(WEB + 'texts.js');
   assert.deepEqual(Object.keys(ALL.ru), Object.keys(ALL.en));
-  const page = ['app.js', 'index.html'].map((f) => fs.readFileSync(new URL(WEB + f, import.meta.url), 'utf8')).join('\n');
+  for (const l of ['de', 'fr', 'es', 'pt-BR']) assert.deepEqual(Object.keys((await import(WEB + `lang/${l}.js`)).default).sort(), Object.keys(ALL.en).sort(), l);
+  const page = ['app.js', 'back.js', 'note.js', 'page.js', 'queue.js', 'sent.js', 'index.html'].map((f) => fs.readFileSync(new URL(WEB + f, import.meta.url), 'utf8')).join('\n');
   for (const [, k] of page.matchAll(/data-(?:t|label|hint)="(\w+)"|\bt\('([\w.]+)'[,)]/g)) if (k) assert.ok(ALL.en[k], k);
   await setLang('en');
   assert.deepEqual([0, 59, 60, 3600, 4385].map(span), ['0 min', '0 min', '1 min', '1 h', '1 h 13 min']);
+});
+
+test('the demo on the site has all that the phone page takes from the two files it replaces', () => {
+  const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  const dir = new URL(WEB, import.meta.url);
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !['link.js', 'secure.js'].includes(f))) {
+    for (const [, names, from] of read(WEB + f).matchAll(/import \{([^}]+)\} from '\.\/(link|secure)\.js'/g)) {
+      const has = read(`../../site/phone/${from}.js`);
+      for (const n of names.split(',').map((x) => x.trim())) assert.match(has, new RegExp(`export (async function|function|const|class) ${n}\\b`), `${f}: ${n}`);
+    }
+  }
 });
 
 test('the QR code (this one was read back with a decoder)', async () => {

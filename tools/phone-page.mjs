@@ -1,5 +1,6 @@
 // The phone page in a headless browser of phone size against the real server with made-up games (crates/hex-phone/examples/demo.rs, 127.0.0.1
-// only): pairs with the code of the link, swipes, taps, types, starts a game, asks before sleep, is removed. Fails on a wrong step or a console error.
+// only): pairs with the code of the link, swipes, taps, types, starts a game, writes its note, orders "Play next", loses the PC and
+// comes back, asks before sleep, is removed. Fails on a wrong step or a console error.
 //   node tools/phone-page.mjs [--shots=<folder>] [--size=390x844] [--lang=ru]
 // Node 22+. Needs `cargo build -p hex-phone --example demo` first (or lets cargo do it).
 import fs from 'node:fs';
@@ -45,7 +46,12 @@ const touch = (type, x, y) => b.send('Input.dispatchTouchEvent', { type, touchPo
 const tap = async (sel) => { const p = await box(sel); await touch('touchStart', p.x, p.y); await b.sleep(40); await touch('touchEnd'); await b.sleep(250); };
 const swipe = async (dx, dy) => { const p = await box('#pad'); await touch('touchStart', p.x, p.y); for (let i = 1; i <= 6; i++) { await touch('touchMove', p.x + (dx * i) / 6, p.y + (dy * i) / 6); await b.sleep(12); } await touch('touchEnd'); };
 const shot = async (name) => { if (!SHOTS) return; await b.sleep(700); fs.mkdirSync(SHOTS, { recursive: true }); await b.shot(path.join(SHOTS, `${name}-${W}x${H}.png`)); };
-const fits = async (name) => check(name + ': nothing wider than the screen, controls at least 40 px', await b.js(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('button, input, textarea')].filter((e) => e.checkVisibility()).every((e) => e.getBoundingClientRect().height >= 40)`));
+const fits = async (name) => check(name + ': nothing wider than the screen, controls at least 40 px', await b.js(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('button, input, textarea')].filter((e) => e.checkVisibility() && !e.closest('.unseen')).every((e) => e.getBoundingClientRect().height >= 40)`)
+  && !(await nameless()), await nameless());
+/** Controls a screen reader has no name for. */
+const nameless = () => b.js(`[...document.querySelectorAll('button, a[href], input, textarea, [tabindex]')].filter((e) => e.checkVisibility() && !(e.getAttribute('aria-label') || e.textContent.trim() || e.labels?.length)).map((e) => e.id || e.className).join(' ')`);
+const press = (sel) => b.js(`document.querySelector(${JSON.stringify(sel)}).click()`);
+const write = async (sel, s) => { await b.js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.focus(); e.select(); })()`); await b.send('Input.insertText', { text: s }); };
 
 try {
   const link = (await said('open ', 300000)).slice(5), origin = new URL(link).origin;
@@ -93,41 +99,99 @@ try {
   await until(() => b.js(`document.querySelectorAll('.game img.on').length > 5`));
   await fits('games');
   await shot('games');
-  await b.js('scrollTo(0, document.body.scrollHeight)');
+  await b.js('scrollTo(0, document.body.scrollHeight)'); 
   check('more games while scrolling', await until(() => b.js(`document.querySelectorAll('.game').length > 45`)));
   await b.js(`scrollTo(0, 0); const q = document.getElementById('query'); q.value = 'hades'; q.dispatchEvent(new Event('input'))`);
   check('search', await until(() => b.js(`[...document.querySelectorAll('.game')].length === 10 && [...document.querySelectorAll('.game')].every((g) => /Hades/.test(g.textContent))`)));
   await tap('.game');
-  await until(() => b.js(`!document.querySelector('#sheetBody .note').hidden`));
+  await until(() => b.js(`document.querySelector('#sheetBody .note').hidden === false`));
   await fits('game');
   await shot('game');
+  // the note: written here, changed at the PC meanwhile, kept without a connection
+  await tap('#sheetBody .note'); check('the note opens with its text', (await b.js(`document.querySelector('#sheetBody textarea')?.value`))?.startsWith('Собрать пепел'));
+  await fits('note');
+  await write('#sheetBody textarea', 'Босс\tвторого круга\nлук'); await shot('note');
+  await press('#sheetBody .main'); check('and is saved as plain text', await said('note demo:0 "Босс второго круга\\nлук" true') && (await until(async () => !(await seen('sheet')))));
+  await tap('.game'); await until(() => b.js(`document.querySelector('#sheetBody .note').hidden === false`)); await tap('#sheetBody .note');
+  await write('#sheetBody textarea', 'моё'); show('note'); await b.sleep(200);
+  await press('#sheetBody .main');
+  check('the text of the PC wins', await until(() => b.js(`document.querySelector('#sheetBody textarea').value === 'Записано на ПК'`)));
+  await b.sleep(300); await fits('note of the PC'); await shot('notepc');
+  await press('#sheetBody .plain'); check('and what was typed is not lost', (await b.js(`document.querySelector('#sheetBody textarea').value`)) === 'моё');
+  show('down'); await b.sleep(400); await press('#sheetBody .main');
+  check('without the PC the text stays', await until(() => b.js(`document.querySelector('#sheetBody [role=status]').textContent.length > 20`), 15000) && (await seen('sheet')));
+  show('up'); await b.sleep(300); lines.length = 0;
+  await press('#sheetBody .main'); check('and is saved once it is back', await said('note demo:0 "моё" true', 20000));
+  await until(async () => !(await seen('sheet')));
+
   // "Play next": from a game's sheet, then its own page
-  check('without games in it there is no "Play next"', !(await seen('tabNext')));
+  await tap('.game'); await until(() => b.js(`document.querySelector('#sheetBody .note').hidden === false`));
+  check('without games in it there is no "Play next"', !(await seen('nextLine')));
   await tap('#sheetBody .plain'); check('added to "Play next"', await said('place demo:0 true last'));
   for (const id of [1, 2]) {
     await b.js(`(() => { const q = document.getElementById('query'); q.value = ${JSON.stringify(['', "baldur", 'balatro'][id])}; q.dispatchEvent(new Event('input')); })()`);
     await until(() => b.js(`document.querySelector('.game')?.dataset.id === 'demo:${id}'`));
     await tap('.game'); await tap('#sheetBody .plain'); check('and another', await said(`place demo:${id} true last`));
   }
-  await until(() => seen('tabNext'));
-  await tap('#tabNext');
+  await b.js(`(() => { const q = document.getElementById('query'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
+  check('one line above the games leads to it', await until(() => seen('nextLine')));
+  await b.sleep(2300); await fits('games with Play next'); await shot('gamesnext');
+  await tap('#nextLine');
   const order = () => b.js(`[...document.querySelectorAll('#queue li .open')].map((e) => e.textContent).join('|')`);
   check('it has its own page, in order', await until(async () => (await order()) === "Hades II|Baldur's Gate 3|Balatro"), await order());
   await b.sleep(2300); await fits('play next'); await shot('next');
-  await tap('#queue li:nth-child(3) .icon'); check('one up', await said("place demo:2 true demo:1") && (await order()) === "Hades II|Balatro|Baldur's Gate 3", await order());
-  await tap('#queue li:nth-child(1) .icon:last-child'); check('one down', await said('place demo:0 true demo:1') && (await order()) === "Balatro|Hades II|Baldur's Gate 3", await order());
-  await tap('#queue li:nth-child(2) .icon:last-child'); check('down to the end', await said('place demo:0 true last'));
-  await b.sleep(400); check('the PC agrees', (await order()) === "Balatro|Baldur's Gate 3|Hades II", await order());
-  for (const id of [2, 1, 0]) { await tap('#queue .open'); await tap('#sheetBody .plain'); check('taken off', await said(`place demo:${id} false`)); await b.sleep(400); }
-  check('an empty list is gone', !(await seen('tabNext')) && (await seen('games')));
+  // the phone's own Back: the sheet, then the list, then no longer this page
+  const past = async () => (await b.send('Page.getNavigationHistory')).result;
+  const goBack = async () => { const h = await past(); await b.send('Page.navigateToHistoryEntry', { entryId: h.entries[h.currentIndex - 1].id }); await b.sleep(300); };
+  const base = (await past()).currentIndex - 1;
+  await tap('#queue .open');
+  check('two things are open, two steps back', (await past()).currentIndex === base + 2 && (await seen('sheet')));
+  await goBack(); check('Back closes the sheet', !(await seen('sheet')) && (await seen('next')));
+  await goBack(); check('and then the list', !(await seen('next')) && (await seen('games')) && (await past()).currentIndex === base);
+  const h = await past(); await b.send('Page.navigateToHistoryEntry', { entryId: h.entries[base + 1].id }); await b.sleep(400);
+  check('Forward opens nothing and stays nowhere', !(await seen('sheet')) && !(await seen('next')) && (await past()).currentIndex === base);
+  await tap('#nextLine'); await tap('#queue .open'); await tap('#sheetBody .icon'); await tap('#nextBack');
+  check('closed by hand it leaves no steps behind', (await seen('games')) && (await past()).currentIndex === base);
+  await tap('#nextLine'); await tap('#queue .open'); await b.send('Page.reload'); await b.sleep(900);
+  check('loaded anew with something open it starts clean', (await until(() => seen('remote'))) && (await past()).currentIndex === base, JSON.stringify((await past()).currentIndex));
+  await tap('#tabGames'); await until(() => seen('nextLine')); await tap('#nextLine'); await until(async () => (await order()) === "Hades II|Baldur's Gate 3|Balatro"); await b.sleep(300);
+  // dragged by the handle: the last one to the top
+  const drag = async (from, to, end = 'touchEnd') => {
+    const a = await box(`#queue li:nth-child(${from}) .grip`), z = await box(`#queue li:nth-child(${to}) .grip`);
+    await touch('touchStart', a.x, a.y);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', a.x, a.y + ((z.y - a.y) * i) / 8); await b.sleep(16); if (i === 5 && from > to) await shot('drag'); }
+    await b.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] }); await b.sleep(250);
+  };
+  await drag(3, 1); check('dragged to the top', await said('place demo:2 true demo:0') && (await order()) === "Balatro|Hades II|Baldur's Gate 3", await order());
+  await drag(1, 3); check('dragged to the end', await said('place demo:2 true last') && (await order()) === "Hades II|Baldur's Gate 3|Balatro", await order());
+  lines.length = 0; await drag(1, 2, 'touchCancel');
+  check('a drag that is broken off changes nothing', !lines.some((l) => l.startsWith('place')) && (await order()) === "Hades II|Baldur's Gate 3|Balatro" && (await b.js(`![...document.querySelectorAll('#queue li')].some((l) => l.style.transform)`)), await order());
+  show('fill'); await until(() => b.js(`document.querySelectorAll('#queue li').length === 10`));
+  { // a long list goes on under the finger
+    const a = await box('#queue li:nth-child(1) .grip');
+    await touch('touchStart', a.x, a.y); await touch('touchMove', a.x, a.y + 40); await touch('touchMove', a.x, H - 20);
+    await b.sleep(1500); await touch('touchEnd');
+    check('dragged past the edge to the very end', await said('place demo:0 true last') && (await order()).endsWith('|Hades II'), await order());
+  }
+  show('three'); await until(async () => (await order()) === "Hades II|Baldur's Gate 3|Balatro"); await b.js('scrollTo(0, 0)');
+  // the way without dragging
+  await b.sleep(400); check('no arrows until they are asked for', !(await b.js(`!!document.querySelector('#queue [data-dir]')`)));
+  await tap('#queue li:nth-child(3) .grip'); await fits('arrows'); await shot('arrows');
+  await tap('#queue [data-dir=up]'); check('one up', await said('place demo:2 true demo:1') && (await order()) === "Hades II|Balatro|Baldur's Gate 3", await order());
+  check('the focus goes along, and it is said where the game is', await b.js(`document.activeElement.dataset.dir === 'up' && /Balatro.*2.*3/.test(document.getElementById('say').textContent)`));
+  await tap('#queue [data-dir=down]'); check('one down', await said('place demo:2 true last'));
+  await b.sleep(400); check('the PC agrees', (await order()) === "Hades II|Baldur's Gate 3|Balatro", await order());
+  for (const id of [0, 1, 2]) { await tap('#queue .open'); await tap('#sheetBody .plain'); check('taken off', await said(`place demo:${id} false`)); await b.sleep(400); }
+  check('an empty list is gone', !(await seen('nextLine')) && (await seen('games')));
   await b.js(`(() => { const q = document.getElementById('query'); q.value = 'hades'; q.dispatchEvent(new Event('input')); })()`);
   await until(() => b.js(`document.querySelector('.game')?.dataset.id === 'demo:0'`));
   await tap('.game');
   await tap('#sheetBody .main'); check('play', await said('play demo:0'));
   show('game');
   check('a running game takes the place of the pad', await until(async () => (await seen('playing')) && !(await seen('pad'))));
-  check('with its clock', /1 .*13 /.test(await text('playTime')), await text('playTime'));
+  check('with its clock', /1\s.*13\s/.test(await text('playTime')), await text('playTime'));
   await fits('playing');
+  await tap('#playNote'); check('the note of the running game opens too', await b.js(`document.querySelector('#sheetBody textarea')?.value === 'моё'`)); await tap('#sheetBody .top .icon');
   await b.sleep(500); await shot('playing');
 
   // a page sent from the TV: shown over whatever is there, opened by nobody but the finger
@@ -172,21 +236,45 @@ try {
   show('childgame');
   check('a game is asked for by name', await until(async () => /Silksong/.test(await text('childAsks'))));
   await fits('childgame'); await shot('childgame');
-  await tap('#childAnswers .plain'); check('not now', await said('reply No true'));
+  await tap('#childAnswers .quiet'); check('not now', await said('reply No true'));
   show('childshut');
   check('a phone that may not answer has no buttons', await until(async () => (await b.js(`!document.querySelector('#childAnswers button')`)) && (await text('childText')).length > 60));
   await shot('childshut');
   show('grown');
   check('the remote is back in a grown-up profile', await until(() => seen('remote')));
 
+  // the PC goes away and comes back; the phone sleeps; another language
+  const hide = (on) => b.js(`Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${on} }); document.dispatchEvent(new Event('visibilitychange'))`);
+  show('down');
+  check('a PC that is gone is said within ten seconds', await until(() => seen('off'), 10000));
+  await fits('no connection'); await shot('off');
+  show('up');
+  check('and the page comes back by itself', await until(() => seen('remote'), 20000));
+  await hide(true); show('down'); await b.sleep(300); show('up'); await b.sleep(300); await hide(false);
+  check('after a sleep in which the PC was started anew it is there at once', await until(() => seen('remote'), 4000));
+  await tap('#pad'); check('and steers', await said('step Ok'));
+  await b.send('Network.enable'); await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await tap('#pad'); check('without Wi-Fi it says so', await until(() => seen('off'), 15000));
+  await b.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  check('and with it comes back', await until(() => seen('remote'), 16000));
+  const was = await text('tabGames'); show('lang');
+  check('the page follows the language of Hex', await until(async () => (await text('tabGames')) !== was));
+  await b.go(origin + '/', 300);
+  check('and remembers it', (await b.js('document.documentElement.lang')) !== LANG);
+  show('lang'); await until(async () => (await text('tabGames')) === was);
+
   await b.go(origin + '/', 700);
   check('nothing sent comes twice', (await until(() => seen('remote'))) && !(await seen('sheet')));
   check('the next visit needs no code', await until(() => seen('remote')));
   show('kick');
   check('a removed phone is back at the code', await until(() => seen('pair')));
-  check('no errors in the console', !b.logs.some((l) => /error|exception/i.test(l)), b.logs.slice(0, 5).join('\n'));
+  { // with nothing open Back is the browser's
+    const h = await past(); await b.send('Page.navigateToHistoryEntry', { entryId: h.entries[0].id }); await b.sleep(500);
+    check('with nothing open Back leaves the page', (await b.js('location.href')) === 'about:blank', await b.js('location.href'));
+  }
+  check('no errors in the console', !b.logs.some((l) => /error|exception/i.test(l) && !/ERR_CONNECTION_REFUSED|ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_RESET|Failed to load resource/.test(l)), b.logs.slice(0, 5).join('\n'));
 } catch (e) {
-  check('the run', false, String(e.stack || e) + '\n' + lines.join('\n'));
+  check('the run', false, String(e.stack || e) + '\n' + lines.join('\n') + '\n' + b.logs.slice(0, 5).join('\n'));
 } finally {
   pc.stdin.write('end\n'); pc.stdin.end();
   b.close();

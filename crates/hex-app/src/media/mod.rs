@@ -2,7 +2,7 @@
 //!
 //! The index is both the list the gallery shows and the allow-list of the image protocol. A file is served, copied, or
 //! revealed only when it is in the index and its real path is still inside the folder it was found in. The page can never name a
-//! folder, no file is ever changed, one is deleted only when the user says so (into the system's recycle bin), and nothing is uploaded.
+//! folder, no file is ever changed (a trimmed clip is a new one, [`trim`]), one is deleted only when the user says so (into the system's recycle bin), and nothing is uploaded.
 //! Whose pictures may be seen is decided in [`sight`].
 //!
 //! Data: `<profile>/media-index.json` (cache), `<profile>/media-thumbs` (small copies, at most `THUMBS_MAX`) and
@@ -15,6 +15,7 @@ mod scan;
 mod send;
 mod serve;
 mod sight;
+mod trim;
 
 use crate::state::AppState;
 use hex_platform::files::plain;
@@ -32,6 +33,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 pub use send::*;
 pub use serve::serve;
+pub use trim::*;
 
 /// The small copies of the gallery count as pictures of the cache (Settings).
 pub fn thumbs_size(root: &Path) -> u64 {
@@ -72,9 +74,10 @@ pub struct Media {
     scanning: AtomicBool,
     /// One walk at a time.
     walk: Mutex<()>,
-    look: RwLock<Option<Arc<Look>>>,
+    /// The last answer to "who may see what", and how often that was thrown away.
+    look: RwLock<(u64, Option<Arc<Look>>)>,
     marks: Mutex<Option<Marks>>,
-    /// Deleted while a walk was under way, which may have seen them before.
+    /// Deleted while a walk was under way, which may have seen them before. Held by everything that changes the index.
     gone: Mutex<HashSet<PathBuf>>,
 }
 
@@ -94,7 +97,7 @@ impl Media {
             scanned: Mutex::new(None),
             scanning: AtomicBool::new(false),
             walk: Mutex::new(()),
-            look: RwLock::new(None),
+            look: RwLock::default(),
             marks: Mutex::new(None),
             gone: Mutex::default(),
         }
@@ -119,7 +122,8 @@ impl Media {
     }
 
     fn drop_entry(&self, path: &Path) {
-        self.gone.lock().unwrap_or_else(PoisonError::into_inner).insert(path.to_path_buf());
+        let mut gone = self.gone.lock().unwrap_or_else(PoisonError::into_inner);
+        gone.insert(path.to_path_buf());
         let l = self.loaded();
         if let Some(i) = l.by_path.get(path) {
             let mut ix = l.ix.clone();
@@ -127,6 +131,40 @@ impl Media {
             self.save_index(&ix);
             self.store(ix);
         }
+    }
+
+    /// Takes over what a walk found, without the files deleted since it began. False: nothing is new.
+    fn settle(&self, mut ix: Index) -> bool {
+        // held until the new index is in place: a file deleted right now is taken out of that one
+        let gone = self.gone.lock().unwrap_or_else(PoisonError::into_inner);
+        if !gone.is_empty() {
+            let dirs = std::mem::take(&mut ix.dirs);
+            ix.entries.retain(|e| !gone.contains(&dirs[e.dir].path.join(&e.name)));
+            ix.dirs = dirs;
+        }
+        let new = ix != self.loaded().ix;
+        if new {
+            self.save_index(&ix);
+            self.store(ix);
+        }
+        new
+    }
+
+    /// Works out who may see what, and keeps it. Begins again when the rules change meanwhile: an answer from before must not stay.
+    fn judge(&self, mut answer: impl FnMut(Arc<Loaded>) -> Look) -> Arc<Look> {
+        loop {
+            let before = self.look.read().unwrap_or_else(PoisonError::into_inner).0;
+            let l = Arc::new(answer(self.loaded()));
+            let mut k = self.look.write().unwrap_or_else(PoisonError::into_inner);
+            if k.0 == before {
+                k.1 = Some(l.clone());
+                return l;
+            }
+        }
+    }
+    fn forget(&self) {
+        let mut k = self.look.write().unwrap_or_else(PoisonError::into_inner);
+        *k = (k.0 + 1, None);
     }
 
     fn loaded(&self) -> Arc<Loaded> {
@@ -203,22 +241,12 @@ fn scan_now(app: &AppHandle, polite: bool) {
     pause();
     m.gone.lock().unwrap_or_else(PoisonError::into_inner).clear();
     let games = games(app);
-    let mut ix = scan::collect(places::fresh(|| steam_root(app)), &|t| games.at(t).is_some(), &pause);
-    {
-        let gone = m.gone.lock().unwrap_or_else(PoisonError::into_inner);
-        if !gone.is_empty() {
-            let dirs = std::mem::take(&mut ix.dirs);
-            ix.entries.retain(|e| !gone.contains(&dirs[e.dir].path.join(&e.name)));
-            ix.dirs = dirs;
-        }
-    }
+    let ix = scan::collect(places::fresh(|| steam_root(app)), &|t| games.at(t).is_some(), &pause);
+    let new = m.settle(ix);
     *m.scanned.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
-    if ix == m.loaded().ix {
-        return;
+    if new {
+        let _ = app.emit(EVENT_CHANGED, ());
     }
-    m.save_index(&ix);
-    m.store(ix);
-    let _ = app.emit(EVENT_CHANGED, ());
 }
 
 /// Ends the scan on every way out: a flag left behind by a panic would stop every later scan.
@@ -286,26 +314,24 @@ fn games(app: &AppHandle) -> Games {
 
 /// What may be shown now, worked out anew: before every list.
 fn look(app: &AppHandle) -> Arc<Look> {
-    let m = app.state::<Media>();
-    let of = m.loaded();
-    let games = games(app);
-    let at = games.resolve(&of.ix);
-    let l = Arc::new(Look { of, games, at });
-    *m.look.write().unwrap_or_else(PoisonError::into_inner) = Some(l.clone());
-    l
+    app.state::<Media>().judge(|of| {
+        let games = games(app);
+        let at = games.resolve(&of.ix);
+        Look { of, games, at }
+    })
 }
 
 /// The last answer, for the many requests of the pictures themselves.
 fn last_look(app: &AppHandle) -> Arc<Look> {
     let m = app.state::<Media>();
-    let last = m.look.read().unwrap_or_else(PoisonError::into_inner).clone();
+    let last = m.look.read().unwrap_or_else(PoisonError::into_inner).1.clone();
     last.filter(|l| Arc::ptr_eq(&l.of, &m.loaded())).unwrap_or_else(|| look(app))
 }
 
 /// Who may see what changed (a PIN was given or taken back, a child's games): the next picture is judged anew.
 pub fn forget(app: &AppHandle) {
     if let Some(m) = app.try_state::<Media>() {
-        *m.look.write().unwrap_or_else(PoisonError::into_inner) = None;
+        m.forget();
     }
     crate::phone::unsend();
 }
@@ -327,8 +353,8 @@ pub struct MediaList {
     truncated: bool,
     can_copy: bool,
     can_trash: bool,
-    /// HDR screenshots without an ordinary twin can be shown.
-    can_hdr: bool,
+    /// The kinds of HDR screenshots this system can read (`jxr`, `heic`), for those without an ordinary twin.
+    hdr: &'static [&'static str],
 }
 
 /// `game`: only the pictures of this one, which is also the only place where those of a hidden game are.
@@ -376,7 +402,7 @@ pub fn media_list(app: AppHandle, rescan: bool, game: Option<String>) -> CmdResu
         truncated: l.ix.truncated,
         can_copy: crate::dialogs::can_copy(),
         can_trash: p.trash().support().is_usable() && !crate::family::is_child(),
-        can_hdr: p.hdr_pictures().support().is_usable(),
+        hdr: p.hdr_pictures().kinds(),
     })
 }
 
@@ -439,7 +465,7 @@ pub fn media_delete(app: AppHandle, path: String) -> CmdResult<()> {
     bin.put(&plain(&real)).map_err(err)?;
     copies.iter().for_each(|p| drop(std::fs::remove_file(p)));
     // the HDR half of the same screenshot goes with it
-    for ext in ["jxr", "wdp"] {
+    for ext in scan::HDR {
         let twin = real.with_extension(ext);
         if twin != real && twin.symlink_metadata().is_ok_and(|m| m.is_file()) {
             let _ = bin.put(&plain(&twin));
@@ -516,6 +542,23 @@ mod tests {
         let games = Games::new(Vec::new(), strict);
         let at = games.resolve(&of.ix);
         Look { of, games, at }
+    }
+
+    #[test]
+    fn an_answer_from_before_a_change_of_the_rules_does_not_stay() {
+        let m = Media::at(std::env::temp_dir().join("hex-media-none"));
+        let mut asked = 0;
+        let l = m.judge(|_| {
+            asked += 1;
+            if asked == 1 {
+                m.forget(); // a PIN was given while this was worked out
+            }
+            see(&m, asked > 1)
+        });
+        assert_eq!(asked, 2);
+        assert!(m.look.read().unwrap().1.as_ref().is_some_and(|k| Arc::ptr_eq(k, &l)));
+        m.forget();
+        assert!(m.look.read().unwrap().1.is_none());
     }
 
     #[test]

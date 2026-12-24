@@ -384,6 +384,7 @@ export function mountStore(root) {
     note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && !home.lost && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
     if (tab !== 'catalog' && home) note.textContent = [home.offline ? t('store.offline') : home.failed && home.failed.length ? t('store.oneFailed', { store: home.failed[0] === 'epic' ? 'Epic Games' : 'Steam' }) : null, home.updatedAt ? ageText(home.updatedAt) : null].filter(Boolean).join(' · ');
     else note.textContent = t('store.offline');
+    if (tab === 'free' && home && home.offline && !(home.free || []).length || tab === 'deals' && home && home.offline && !(home.deals || []).length) note.hidden = true;   // nothing saved to show: the page itself says there is no connection
     if (!home && tab !== 'catalog') { list.append(...skeletons(8)); return; }
     if (tab === 'catalog') {
       renderCatalog();

@@ -78,7 +78,7 @@ function hasWord(q, i, e) {
   if (/^\d/.test(n)) return number(n, e) || (n !== w && e.ws.includes(w));
   if (e.ws.some((t) => t.startsWith(w))) return true;
   if (w.length > 2 && e.ini.some((a) => a.startsWith(w))) return true;   // "gta vice"
-  return !!q.folded && w.length > 3 && e.folded.some((t) => t.startsWith(q.folded[i]));
+  return !!q.folded && q.folded[i].length > 2 && w.length > 3 && e.folded.some((t) => t.startsWith(q.folded[i]));
 }
 /** 0: no, 1: yes, 2: exactly its initials ("gtav" is V before Vice City). */
 function sure(q, e) {

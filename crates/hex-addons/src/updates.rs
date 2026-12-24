@@ -77,6 +77,8 @@ pub struct Look {
     /// How many add-ons were asked about.
     pub asked: usize,
     pub problems: Vec<Problem>,
+    /// Add-ons that are on the stop list now and were on before: the app has to end their sandboxes.
+    pub stopped: Vec<String>,
 }
 
 /// A row of the catalogue.
@@ -179,8 +181,18 @@ impl AddonHost {
             todo
         };
         let mut look = Look::default();
-        // an add-on without an address of its own is looked up in the catalogue, when there is one
-        let catalog = if todo.iter().any(|t| t.2.is_none()) { source.and_then(|s| self.catalog(s, pressed, now, get).ok()) } else { None };
+        let on = |g: &Inner| -> Vec<String> { g.addons.keys().filter(|id| Self::is_on(g, id)).cloned().collect() };
+        let before = on(&self.lock());
+        // the catalogue, when there is one: for the stop list, and for the updates of add-ons without an address of their own
+        let catalog = if self.lock().state.addons.values().any(|s| s.dev_path.is_none() && (pressed || s.enabled)) {
+            source.and_then(|s| self.catalog(s, pressed, now, get).ok())
+        } else {
+            None
+        };
+        {
+            let g = self.lock();
+            look.stopped = before.into_iter().filter(|id| Self::stopped(&g, id).is_some()).collect();
+        }
         todo.retain(|(id, _, url)| url.is_some() || catalog.as_ref().is_some_and(|c| c.addons.iter().any(|a| a.id == *id)));
         look.asked = todo.len();
         for (id, have, url) in todo {
@@ -237,6 +249,7 @@ impl AddonHost {
             Some(s) if !s.continues(known, id) => return Err("the new version is signed by somebody else".into()),
             Some(_) => {}
         }
+        crate::stops::refuse(&g.state.stops, &pkg)?;
         if !crate::semver::newer(&pkg.manifest.version, &m.version) {
             return Err(format!("{} is not newer than {}", pkg.manifest.version, m.version));
         }
@@ -366,6 +379,7 @@ impl AddonHost {
         g.state.addons.insert(id.to_string(), before);
         g.state.trials.remove(id);
         Self::prune_overrides(&mut g, None);
+        Self::keep_stops(&mut g);
         self.save(&mut g);
         true
     }
@@ -421,9 +435,12 @@ impl AddonHost {
         })();
         let mut g = self.lock();
         g.state.catalog = CatalogSeen { key: source.key.clone(), serial: fresh.as_ref().map(|c| c.serial).unwrap_or(serial), at: now };
+        let c = fresh.or_else(|e| kept().map_err(|_| e));
+        if let Ok(c) = &c {
+            Self::take_stops(&mut g, &c.stopped);
+        }
         self.save(&mut g);
-        drop(g);
-        fresh.or_else(|e| kept().map_err(|_| e))
+        c
     }
 
     /// The add-ons of the catalogue that this Hex can run, by name.
@@ -434,6 +451,9 @@ impl AddonHost {
             .into_iter()
             .filter_map(|a| {
                 let version = registry::latest_compatible(&a.versions)?.version.clone();
+                if crate::stops::reason(&c.stopped, &a.id, &version, Some(&a.key)).is_some() {
+                    return None;
+                }
                 Some(CatalogItem { installed: g.addons.contains_key(&a.id), id: a.id, name: a.name, author: a.author, description: a.description, version })
             })
             .collect())
@@ -448,6 +468,7 @@ impl AddonHost {
         if !pkg.signer.as_ref().is_some_and(|s| s.continues(key, id)) {
             return Err("the package is not signed by the author the catalogue names".into());
         }
+        crate::stops::refuse(&self.lock().state.stops, &pkg)?;
         Ok(pkg)
     }
 

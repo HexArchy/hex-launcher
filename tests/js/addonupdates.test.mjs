@@ -29,8 +29,8 @@ const STUBS = {
   './addondev.js': none('bootDev'),
 };
 registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && /\/js\/addon(s|updates)\.js$/.test(ctx.parentURL || '') ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
-const { firstStart, loadAddons } = await import('../../crates/hex-app/ui/js/addons.js');
-const { update, updateAll, withYes } = await import('../../crates/hex-app/ui/js/addonupdates.js');
+const { firstStart, loadAddons, stopText } = await import('../../crates/hex-app/ui/js/addons.js');
+const { lookNow, update, updateAll, withYes } = await import('../../crates/hex-app/ui/js/addonupdates.js');
 const tick = () => new Promise((r) => setTimeout(r, 5));
 const say = (m) => onMessage({ source: x.frames.at(-1).contentWindow, data: m });
 const results = () => x.calls.filter((c) => c[0] === 'addonsUpdateResult').map((c) => c.slice(1));
@@ -106,4 +106,18 @@ test('another author or an older version needs a yes, and each question is asked
   p = withYes(run); await tick(); x.menu.pick(null);
   assert.equal(await p, null);
   await assert.rejects(withYes(async () => { throw 'the size is wrong'; }), (e) => e === 'the size is wrong');
+});
+
+test('a stopped add-on is switched off at once, with one line that says why', async () => {
+  x.list = [addon('dev.t.g', { enabled: false, stopped: 'stolen-key' })];
+  x.answers.addonsLook = () => ({ asked: 1, problems: [], stopped: ['dev.t.g'] });
+  x.answers.addonsWarnings = () => [{ kind: 'stopped', message: 'dev.t.g:stolen-key' }];
+  await lookNow();
+  await tick();
+  assert.equal(x.state.addons[0].enabled, false);
+  assert.deepEqual(x.toasts, ['dev.t.g. adu.stop.stolen-key']);
+  await loadAddons();
+  await tick();
+  assert.equal(x.toasts.length, 1, 'said once');
+  assert.equal(stopText('a-later-word'), 'adu.stop.other');
 });

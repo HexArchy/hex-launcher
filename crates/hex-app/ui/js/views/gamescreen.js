@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu, closeMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
-import { choices, sentence, suggestion, targetOf, screenName, soundName, planName, modeText, sameMode, shortModes } from '../gamescreen.js';
+import { choices, sentence, suggestion, takeFrom, targetOf, screenName, soundName, planName, modeText, sameMode, shortModes } from '../gamescreen.js';
 
 export const openGameScreen = (id) => set({ manageId: id, overlay: 'gamescreen' });
 
@@ -34,45 +34,46 @@ export function mountGameScreen(root) {
   }
 
   /** `part`: what changes in the choice. False: the backend wants the new resolution to be seen first. */
-  async function save(part) {
-    const next = { ...(info.pref || {}), ...part };
+  async function save(part, { id = state.manageId, i = info } = {}) {
+    const next = { ...(i.pref || {}), ...part };
     const empty = !(next.hdr || next.mode || next.screen || next.sound || next.plan);
-    try { await api.displaySetPref(state.manageId, empty ? null : next); }
+    try { await api.displaySetPref(id, empty ? null : next); }
     catch (e) {
       if (String(e) === 'untried') return false;
       console.error(e); toast(t('toast.saveFail')); return true;
     }
     toast(t(empty ? 'gs.off' : 'gs.saved'));
-    if (shown()) await load();   // the backend adds which display a resolution is for
+    if (shown() && state.manageId === id) await load();   // the backend adds which display a resolution is for
     return true;
   }
 
   async function chooseMode(m) {
     if (busy) return;
     busy = true;
-    try { if (!(await save({ mode: m }))) await tryMode(m); } finally { busy = false; }
+    const of = { id: state.manageId, i: info };   // another game's screen may be open by the time the answer is there
+    try { if (!(await save({ mode: m }, of))) await tryMode(m, of); } finally { busy = false; }
   }
 
-  async function tryMode(m) {
-    const s = targetOf(info, info.pref || {});
+  async function tryMode(m, of) {
+    const s = targetOf(of.i, of.i.pref || {});
     if (!s) { toast(t('gs.e.gone')); return; }
     let secs;
     try { secs = await api.displayTry(s.id, m); }
     catch (e) { console.error(e); toast(t(['busy', 'streaming', 'gone'].includes(String(e)) ? 'gs.e.' + e : 'gs.e.failed')); return; }
-    const kept = await ask(s, secs);
+    const kept = await ask(of.i, s, secs);
     let ok = false;
     try { ok = await api.displayTryEnd(kept); } catch (e) { console.error(e); }
     if (!ok) toast(t('gs.back'));
-    else if (!(await save({ mode: m }))) toast(t('toast.saveFail'));
+    else if (!(await save({ mode: m }, of))) toast(t('toast.saveFail'));
   }
 
   /** The focus is on "Go back", as in Windows: a press in the dark must not keep a picture nobody sees. */
-  function ask(s, secs) {
+  function ask(i, s, secs) {
     return new Promise((done) => {
       let yes = false;
       const late = setTimeout(closeMenu, secs * 1000);
       openMenu(null, [{ label: t('gs.keep'), run: () => { yes = true; } }, { label: t('gs.revert'), run: () => {} }], {
-        title: info.screens.length > 1 ? t('gs.askOn', { d: screenName(info, s), n: secs }) : t('gs.ask', { n: secs }), full: true, index: 1,
+        title: i.screens.length > 1 ? t('gs.askOn', { d: screenName(i, s), n: secs }) : t('gs.ask', { n: secs }), full: true, index: 1,
         onclose: () => { clearTimeout(late); setTimeout(() => done(yes)); },   // an item runs after the menu has closed
       });
     });
@@ -93,6 +94,14 @@ export function mountGameScreen(root) {
     const items = [{ label: none, check: !cur, run: () => save(change(null)) },
       ...known.map((x, i) => ({ label: name(x), check: !!cur && x.id === cur.id, sep: i === 0, run: () => save(change(named(x))) }))];
     openMenu(rl.el(key), items, { title, align: 'right', index: Math.max(0, items.findIndex((x) => x.check)) });
+  }
+
+  function sameAs(from) {
+    openMenu(rl.el('same'), from.map((x) => ({ label: x.title, desc: x.said, run: () => {
+      const { hdr, mode, screen, sound, plan } = x.pref;
+      rl.fi = 0;
+      save({ hdr: !!hdr, mode: mode || null, screen: screen || null, sound: sound || null, plan: plan || null });
+    } })), { title: t('gs.same'), align: 'right' });
   }
 
   /** Another display has other modes, and maybe no HDR. */
@@ -139,6 +148,8 @@ export function mountGameScreen(root) {
       out.push({ key: 'plan', kind: 'action', chev: true, label: t('gs.plan'), desc: t('gs.planHint'), value: p.plan ? planName(p.plan) : t('gs.asis'),
         run: () => pick('plan', t('gs.plan'), t('gs.asis'), info.plans, p.plan, planName, (x) => ({ plan: x })) });
     }
+    const from = takeFrom(info, (id) => (gameById(id) || {}).title);
+    if (from.length) out.push({ key: 'same', kind: 'action', chev: true, label: t('gs.same'), desc: t('gs.sameHint'), run: () => sameAs(from) });
     if (said) out.push({ key: 'reset', kind: 'action', label: t('gs.reset'), run: () => { rl.fi = 0; save({ hdr: false, mode: null, screen: null, sound: null, plan: null }); } });
     return out;
   }

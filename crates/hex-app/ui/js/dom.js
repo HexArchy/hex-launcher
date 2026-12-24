@@ -35,6 +35,8 @@ export function ico(name, cls = '') {
   return s;
 }
 
+/** The button that has the focus, to hang a menu on; null when a whole screen or a layer holds it (parts/a11y.js). */
+export const focusedButton = () => { const e = document.activeElement; return e && e.matches('button') && e.offsetParent ? e : null; };
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const reducedMotion = () => document.documentElement.classList.contains('reduce-motion');
 

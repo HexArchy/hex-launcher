@@ -143,6 +143,7 @@ pub const LOOKS: &[&str] = &[
     "bigScreen",
     "startFullscreen",
     "idleScreen",
+    "idleFavs",
 ];
 
 /// Refusals the page has words for.
@@ -245,6 +246,8 @@ mod tests {
         "steam_game_owner",
         "steam_switch",
         "steam_forget",
+        "steam_entry_status",
+        "steam_entry_set",
         "signin_share_status",
         "signin_share_enable",
         "signin_share_folder",
@@ -441,6 +444,8 @@ mod tests {
         "media_copy",
         "media_delete",
         "media_send",
+        "media_trim_info",
+        "media_trim",
         "media_set_backdrop",
         "trophies_overview",
         "year_trophies",

@@ -1,0 +1,28 @@
+{
+  "id": "dev.hex.short-games",
+  "name": { "en": "Short games", "ru": "Короткие игры", "de": "Kurze Spiele" },
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "Hex Launcher",
+  "description": {
+    "en": "A row on Home with the games you have only played for a short time",
+    "ru": "Ряд на главном экране с играми, в которые вы играли совсем недолго",
+    "de": "Eine Reihe auf der Startseite mit Spielen, die du nur kurz gespielt hast"
+  },
+  "entry": "main.js",
+  "permissions": ["home.sections", "games.read", "games.activity"],
+  "contributes": {
+    "homeSections": [{ "id": "short", "title": { "en": "Played only briefly", "ru": "Играли недолго", "de": "Nur kurz gespielt" } }],
+    "settings": [
+      {
+        "key": "maxHours", "type": "number", "min": 1, "max": 20, "default": 3,
+        "label": { "en": "Played for at most, hours", "ru": "Сыграно не больше, часов", "de": "Höchstens gespielt, Stunden" }
+      },
+      {
+        "key": "installedOnly", "type": "toggle", "default": true,
+        "label": { "en": "Installed games only", "ru": "Только установленные игры", "de": "Nur installierte Spiele" }
+      }
+    ],
+    "locales": { "en": "locales/en.json", "ru": "locales/ru.json", "de": "locales/de.json" }
+  }
+}

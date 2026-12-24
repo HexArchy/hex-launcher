@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GATE, ROOT, samples } from './helpers/sandbox.mjs';
+import { GATE, RATES, ROOT, samples } from './helpers/sandbox.mjs';
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const schema = JSON.parse(read('sdk/hexaddon.schema.json'));
@@ -55,6 +55,15 @@ test('the schema and Hex agree on manifests', () => {
 
 test('the manifests of the samples pass the schema', () => {
   for (const s of samples()) assert.ok(valid(schema, s.manifest), s.name);
+});
+
+test('the test sandbox has the limits of Hex', () => {
+  const line = read('crates/hex-addons/src/ratelimit.rs').match(/RATES: Rates = Rates \{(.*)\};/)[1];
+  const theirs = Object.fromEntries([...line.matchAll(/(\w+): \((\d+), ([\d.]+)\)/g)].map((m) => [m[1], [+m[2], +m[3]]]));
+  delete theirs.log;
+  const { none, ...own } = RATES;
+  assert.deepEqual(own, theirs);
+  assert.ok(none);
 });
 
 test('the test sandbox has the gate of Hex', () => {

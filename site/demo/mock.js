@@ -12,9 +12,16 @@ import { makeDemoShop } from './demo/shop.js';
 import { makeEdits } from './demo/edits.js';
 import { makeDisks } from './demo/disks.js';
 import { makePc, visibleRows } from './demo/pc.js';
+import { makeYear } from './demo/year.js';
+import { makeFamily } from './demo/family.js';
+import { makeExtras } from './demo/extras.js';
+import { makePhone } from './demo/phone.js';
+import { RETRO } from './demo/retro.js';
+import { demoTexts } from './demo/texts.js';
 import { onlyShown, say } from './demo/say.js';
 import { toast } from './js/parts/toast.js';
 import { filterRows } from './js/parts/rows.js';
+import { i18nTables } from './js/i18n.js';
 import { sourceName, LAUNCHER_ORDER } from './js/util.js';
 import { makeExtraCommands, playLog } from './mockextras.js';
 import { makePlayCommands } from './mockplay.js';
@@ -51,13 +58,14 @@ const seedName = (n) => SEEDS[n] || n;
 let collections = Array.isArray(saved.collections) ? saved.collections.map(seedName) : [PLAYABLE, COOP];
 
 const pub = (g) => { const { meta, facts, wantBytes, disk, appid, ...rest } = g; return structuredClone(rest); };   // eslint-disable-line no-unused-vars
-let seedSmart = null;
+{ const tables = i18nTables(); for (const id of ['en', 'ru']) demoTexts(tables[id], id); }
+let seedSmart = null, family = null;
 let ready = false;   // the examples below are put together without keeping or announcing anything
 let off = [];   // stores switched off in Settings
 const games = [];
 const find = (id) => games.find((g) => g.id === id) || games.find((g) => g.copies && g.copies.some((c) => c.id === id));
 const persist = () => ready && write(KEY, {
-  games: Object.fromEntries(games.map((g) => [g.id, { f: g.favorite, h: g.hidden, s: g.status, r: g.rating, c: g.collections.map(seedKey), i: g.installed, d: g.disk }])),
+  games: Object.fromEntries(games.map((g) => [g.id, { f: g.favorite, h: g.hidden, s: g.status, r: g.rating, c: g.collections.map(seedKey), i: g.installed, d: g.disk, n: g.playNext ?? null }])),
   collections: collections.map(seedKey), smart: lib.smart().filter((s) => s.id !== seedSmart).map(({ name, rules }) => ({ name, rules })), log: visits.slice(-200), ...edits.state(),
 });
 const visits = Array.isArray(saved.log) ? saved.log.filter((r) => r && typeof r.id === 'string' && r.start > 0 && r.secs > 0) : [];   // what this visitor really played here
@@ -71,7 +79,7 @@ const base = (id, m, i) => {
   const s = past(id);
   return {
     id, title: m.title, icon: null, exeHint: null, owned: true, favorite: s.f ?? !!m.fav, hidden: s.h ?? false, status: s.s !== undefined ? s.s : m.status || null, rating: s.r || null,
-    collections: Array.isArray(s.c) ? s.c.map(seedName).filter((c) => collections.includes(c)) : [], addedAt: Math.floor(NOW - (40 + i * 9) * DAY),
+    playNext: s.n !== undefined ? s.n : m.next || null, collections: Array.isArray(s.c) ? s.c.map(seedName).filter((c) => collections.includes(c)) : [], addedAt: Math.floor(NOW - (40 + i * 9) * DAY),
   };
 };
 GAMES.forEach((m, i) => {
@@ -92,10 +100,18 @@ TITLES.forEach((m, i) => {
   if (m.coop && !s.c) g.collections.push(COOP);
   games.push(g);
 });
+// three games an emulator would start
+RETRO.forEach((m, i) => {
+  const art = (f) => abs(`../games/${m.key}/art/${f}`), bytes = m.kb * 1024;
+  games.push({
+    ...base(m.id, m, i + 12), source: 'emulators', system: m.system, installed: true, sizeBytes: bytes, wantBytes: bytes, installDir: null, playtimeSecs: m.hours * HOUR, playtimeFrom: 'store', lastPlayed: null,
+    cover: art('cover.png'), hero: art('hero.png'), logo: null, heroes: [{ path: art('hero.png'), width: 1920, height: 1080, kind: 'hero' }], facts: m,
+  });
+});
 const edits = makeEdits({ find, changed: () => changed(), kept: saved });
 const lib = makeLibraryCommands({ games, find, library: () => library(), emit: emitKept, collections: () => collections, setCollections: (v) => { collections = v; } });
 const disks = makeDisks({ games, find, emit, changed: () => changed(), NOW, ru });
-for (const g of games) if (g.facts && g.installed) g.installDir = disks.pathOf(g.disk, g);
+for (const g of games) if (g.facts && g.installed && !g.system) g.installDir = disks.pathOf(g.disk, g);
 // the second copies join their tiles; the store of the first one starts it
 for (const m of TITLES) {
   const g = m.copy && find(m.id);
@@ -111,9 +127,11 @@ lib.commands.save_smart_collection({ name: ru() ? 'Ещё не начатые' :
   ready = true;
 });
 
-function library() {
+family = makeFamily({ emit: emitKept, NOW, ru, games, library: () => everything() });
+function library() { return family ? family.view(everything()) : everything(); }
+function everything() {
   const all = games.filter((g) => !off.includes(g.source));
-  const launchers = [...LAUNCHER_ORDER, 'heroic', 'custom'].map((source) => {
+  const launchers = [...new Set([...LAUNCHER_ORDER, 'heroic', 'custom', 'emulators'])].map((source) => {
     const list = games.filter((g) => g.source === source && !g.hidden);
     return { source, name: sourceName(source), installed: true, gameCount: off.includes(source) ? 0 : list.length, installedCount: list.filter((g) => g.installed).length };
   }).filter((l) => games.some((g) => g.source === l.source));
@@ -144,6 +162,9 @@ const log = playLog();
     const n = g.meta ? Math.max(1, Math.round(hours / 0.9)) : Math.min(9, Math.max(2, Math.round(hours / 12)));
     for (let k = 0; k < n; k++) put(g, Math.floor(last) + k * (2 + Math.floor(rnd() * 5)), Math.round((g.meta ? hours / n : 0.8 + rnd() * 1.6) * HOUR * (0.8 + rnd() * 0.4)));
   }
+  // a game that waited a long time: "Welcome back" in the year
+  const old = games.find((g) => g.facts && g.facts.hours > 60 && g.facts.last > 10 && g.facts.last < 40);
+  if (old) for (const d of [212, 216, 221]) put(old, d, Math.round(1.7 * HOUR));
   for (const r of visits) { const g = find(r.id); if (g) log.push({ id: r.id, title: g.title, start: r.start, secs: r.secs }); }
   for (const g of games) {
     const mine = log.filter((r) => r.id === g.id);
@@ -151,6 +172,8 @@ const log = playLog();
     g.lastPlayed = Math.max(...mine.map((r) => r.start + r.secs));
     if (g.meta) g.playtimeSecs = mine.reduce((a, r) => a + r.secs, 0);
   }
+  const kid = family.child();   // a child sees its own numbers
+  if (kid) log.splice(0, log.length, ...log.filter((r) => kid.includes(r.id)));
 }
 
 // ---- the game page: real facts about each game, both languages
@@ -161,7 +184,8 @@ function details(g, lang) {
   const r = isRu(lang), none = { appid: null, hasData: true, movies: [], screenshots: [], sizeBytes: null, source: '', genres: genresOf(g).map((id) => genreName(id, r)) };
   if (g.facts) {
     const f = g.facts, one = r ? f.ru : f.en;
-    return { ...none, shortDescription: one, about: [one, r ? 'В демо игра показана как часть библиотеки: часы и размер для примера. Запускает её установленный Hex Launcher.' : 'The demo shows this game as part of a library: the hours and the size are examples. The installed Hex Launcher starts it.'],
+    return { ...none, shortDescription: one, about: [one, g.system ? (r ? 'Свободная игра с открытым кодом. В демо она показана: установленный Hex Launcher запускает такие игры в вашем эмуляторе.' : 'A free game with open source. The demo only shows it: the installed Hex Launcher starts such games in your own emulator.')
+        : r ? 'В демо игра показана как часть библиотеки: часы и размер для примера. Запускает её установленный Hex Launcher.' : 'The demo shows this game as part of a library: the hours and the size are examples. The installed Hex Launcher starts it.'],
       developers: [f.dev], publishers: f.pub || [f.dev], releaseDate: f.date[r ? 1 : 0] };
   }
   const m = g.meta, txt = r ? m.ru : m.en;
@@ -186,22 +210,25 @@ const notes = [
 ];
 
 // ---- launching: the host loads the game under the launch screen, then shows it
-let staged = null;
+let staged = null, now = null;   // now: the game that starts or runs, for the phone
 const back = (id, why) => { if (staged === id) { staged = null; emit('stage', { id, phase: 'back', reason: why }); } emit('game-state', { id, state: 'stopped' }); };
 const host = createHost({
   find,
   onRunning: (id) => {
+    now = { id, since: Date.now() };
     emit('game-state', { id, state: 'running' });
     if (staged === id) emit('stage', { id, phase: 'game', reason: '' });
   },
   onExit: (id, secs) => {
-    const g = find(id), now = Math.floor(Date.now() / 1000), s = Math.max(0, Math.round(secs));
-    if (g && s >= 1) { visits.push({ id, start: now - s, secs: s }); log.push({ id, title: g.title, start: now - s, secs: s }); }
-    if (g) { g.lastPlayed = now; g.playtimeSecs += s; }
+    now = null;
+    const g = find(id), at = Math.floor(Date.now() / 1000), s = Math.max(0, Math.round(secs));
+    if (g && s >= 1) { visits.push({ id, start: at - s, secs: s }); log.push({ id, title: g.title, start: at - s, secs: s }); }
+    if (g) { g.lastPlayed = at; g.playtimeSecs += s; }
     back(id, 'exit');
     changed();
   },
   onFail: (id, why) => {
+    now = null;
     back(id, 'fail');
     if (why) setTimeout(() => toast(why, 4200), 400);   // after the launch screen has gone
   },
@@ -212,15 +239,17 @@ async function show(g, id) {
   const store = (g.copies || []).find((c) => c.id === id) || g;
   back(g.id, 'exit');
   await sleep(1000);
-  onlyShown(g.title, store.source === 'custom' ? '' : sourceName(store.source));
+  onlyShown(g.title, ['custom', 'emulators'].includes(store.source) ? '' : sourceName(store.source));
 }
 
 const need = (id) => { const g = find(id); if (!g) throw 'unknown game'; return g; };
 const pc = makePc({ find, emit, NOW, ru, abs, playables: games.filter((g) => g.meta), log: () => log, setHero: edits.setHero });
 filterRows(visibleRows);
+const year = makeYear({ log: () => log, find });
+const phone = makePhone({ games, find, emit, running: () => now, note: (id) => edits.state().notes[id], commands: { set_play_next: (a) => own.set_play_next(a), set_game_note: (a) => own.set_game_note(a), couch_volume: (a) => own.couch_volume(a) } });
 
 export const own = {
-  ...extras, ...play, ...lib.commands, ...copies, ...disks, ...pc, ...edits.commands,   // first: the commands below are the demo's own
+  ...extras, ...play, ...lib.commands, ...copies, ...disks, ...pc, ...edits.commands, ...year.commands, ...family.commands, ...phone.commands, ...makeExtras({ find, NOW, ru, onPhone: phone.send }),   // first: the commands below are the demo's own
   get_library: async () => library(),
   refresh: async () => { await sleep(600); const l = library(); emit('library-changed', l); return l; },
   detect_launchers: async () => { await sleep(700); return library().launchers.filter((l) => l.source !== 'custom').map((l) => ({ ...l, enabled: !off.includes(l.source), error: null })); },
@@ -235,6 +264,7 @@ export const own = {
     if (off.join() !== was) emit('library-changed', library());
     return { ...r, rescanOnStart: false };
   },
+  get_stats: async (a) => { const s = await extras.get_stats(a); return { ...s, ...year.told(s.monthly.month) }; },
   stream_view: async () => ({ client: false, pcs: [], sync: false, tell: false, others: false }),
   stage_begin: async ({ id }) => {
     staged = id;
@@ -242,10 +272,11 @@ export const own = {
     setTimeout(() => dispatchEvent(new Event('resize')), 0);
   },
   stage_handoff: async () => { host.reveal(); },
-  stage_end: async () => { staged = null; host.cancel(); },
+  stage_end: async () => { staged = null; if (now && !now.since) now = null; host.cancel(); },
   play: async ({ id }) => {
     const g = need(id);
     emit('game-state', { id: g.id, state: 'launching' });
+    if (g.meta) now = { id: g.id, since: 0 };
     if (g.meta) host.launch(g); else show(g, id);
   },
   quit_game: async ({ id }) => { if (!host.isRunning(id)) return 0; host.quit(); return 1; },
@@ -255,8 +286,6 @@ export const own = {
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
   get_game_news: async () => [],
-  help_places: async () => ({ places: [], partial: false }),
-  help_open: async ({ id }) => { window.open('https://duckduckgo.com/?q=' + encodeURIComponent(need(id).title), '_blank', 'noopener'); },
   game_updated_since: async () => null,
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
   get_pcgw: async () => null,
@@ -285,15 +314,12 @@ export const own = {
   pad_is_ours: async () => true,
   mac_pads: async () => [],
   media_poster: async () => {},
-  profiles_list: async () => [{ id: 'default', name: '', active: true }],
-  family_state: async () => null,
-  display_info: async () => ({ screens: [], outputs: [], plans: [], streaming: false, pref: null, followed: true, hdrGame: false }),
   suggest_games: async (a) => { const r = await play.suggest_games(a); return { ...r, picks: r.picks.map((p) => ({ ...p, reason: reason(find(p.id), p.reason) })) }; },
   library_genres: async ({ lang }) => Object.fromEntries(games.map((g) => [g.id, genresOf(g).map((id) => ({ id, name: genreName(id, isRu(lang)) }))])),
   warm_genres: async () => true,
   library_platforms: async () => Object.fromEntries(games.filter((g) => g.facts).map((g) => [g.id, { ...g.facts.platforms }])),
   third_party_groups: async () => [],
-  emulators_info: async () => ({ names: [], waiting: 0 }),
+  emulators_info: async () => ({ names: ['RetroArch'], waiting: 0 }),
   set_favorite: async ({ id, favorite }) => { need(id).favorite = !!favorite; changed(); },
   set_hidden: async ({ id, hidden }) => { need(id).hidden = !!hidden; changed(); },
   set_status: async ({ id, status }) => { need(id).status = status || null; if (['done', 'dropped'].includes(status)) need(id).playNext = null; changed(); },
@@ -327,10 +353,6 @@ Object.assign(own, makeDemoShop({ games, emit, NOW }));
 export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close'];
 /** The way to these is hidden in the demo (feature switches in pc.js, `visibleRows`, nothing signed in, no add-ons). */
 export const HIDDEN = [
-  // no game of the demo has mods
-  'mods_names', 'mods_choose', 'mods_open', 'mods_seen',
-  // the statistics of the demo cover a few weeks: no year to tell
-  'year_review', 'year_trophies', 'year_picture_save', 'year_picture_copy', 'year_picture_show', 'year_picture_can_copy',
   // the demo does not update itself
   'update_answer',
   // no store ever asks anything here
@@ -342,22 +364,21 @@ export const HIDDEN = [
   'addons_provider_failed', 'addons_provider_ok', 'addons_provider_sanitize', 'addons_remove', 'addons_remove_exe_root', 'addons_route', 'addons_sanitize', 'addons_sanitize_rich', 'addons_set_enabled', 'addons_set_override',
   'addons_set_permission', 'addons_set_setting', 'addons_set_theme', 'addons_store_answer', 'addons_strike', 'addons_wallpaper_apply',
   // nobody is signed in and no friends are linked
-  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
-  'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'profile_create', 'profile_delete', 'profile_switch',
-  // one visitor, no PINs and no child profiles
-  'family_unlock', 'family_lock', 'family_hidden', 'family_pin_set', 'family_pin_asks', 'family_parent', 'family_parent_end', 'family_child_new', 'family_child_set', 'family_child_end', 'family_more', 'family_ask', 'family_ask_end', 'family_allow',
+  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
+  'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
   'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // the pictures of the demo stay where they are, and there is no phone
-  'media_delete', 'media_send',
+  'media_delete', 'media_send', 'media_trim', 'media_trim_info',
   // parts of the installed program
-  'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'display_set_pref', 'display_try', 'display_try_end', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'phone_status', 'phone_set_enabled', 'phone_code', 'phone_remove', 'phone_report', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play', 'phone_answers',
+  'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
+  'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {
+  family.gate(cmd, args);   // a locked screen and a child's profile answer less
   const fn = own[cmd];
   if (fn) return fn(args);
   if (CORE.includes(cmd)) return coreInvoke(cmd, args);

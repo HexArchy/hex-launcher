@@ -56,6 +56,7 @@ mod speech;
 mod stage;
 mod state;
 mod stats;
+mod steamentry;
 mod steamswitch;
 mod storage;
 mod stream;
@@ -755,6 +756,8 @@ fn main() {
             media::media_favourite,
             media::media_delete,
             media::media_send,
+            media::media_trim_info,
+            media::media_trim,
             media::media_poster,
             media::media_set_backdrop,
             extras::get_hltb,
@@ -765,6 +768,8 @@ fn main() {
             steamswitch::steam_game_owner,
             steamswitch::steam_switch,
             steamswitch::steam_forget,
+            steamentry::steam_entry_status,
+            steamentry::steam_entry_set,
             extras::get_friends,
             extras::get_extras_settings,
             extras::set_extras_settings,

@@ -61,3 +61,18 @@ html.demo, html.demo body { overscroll-behavior: none; }
 }
 @keyframes demo-turn { 0%, 20% { transform: rotate(-90deg); } 60%, 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .demo-turn i { animation: none; } }
+
+/* "Hex on the phone": the phone's own page in a drawn phone beside the big screen (demo/phone.js). Its page is laid out 390 wide and scaled as one. */
+.demo-phone { --ph: min(calc(1180 * var(--u)), 86vh); position: fixed; right: calc(56 * var(--u)); bottom: calc(56 * var(--u)); z-index: 150; height: var(--ph); aspect-ratio: 412 / 850;
+  opacity: 0; transform: translateY(calc(60 * var(--u))); transition: opacity 320ms ease, transform 620ms cubic-bezier(.16, 1, .3, 1); }
+.demo-phone.on { opacity: 1; transform: none; }
+.dp-body { position: absolute; inset: 0; border-radius: calc(var(--ph) * .066); background: #000; overflow: hidden;
+  box-shadow: inset 0 0 0 calc(var(--ph) * .004) #6b6f78, 0 calc(30 * var(--u)) calc(110 * var(--u)) rgba(0, 0, 0, .7); }
+.dp-body iframe { position: absolute; left: calc(var(--ph) * .0129); top: calc(var(--ph) * .0129); width: 390px; height: 828px; border: 0; border-radius: 44px; background: #000; color-scheme: dark;
+  transform: scale(var(--dp, 1)); transform-origin: 0 0; }
+.dp-close { position: absolute; right: calc(-14 * var(--u)); top: calc(-14 * var(--u)); width: calc(72 * var(--u)); height: calc(72 * var(--u)); min-width: 32px; min-height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: #fff; color: #0b0d12; cursor: pointer; }
+.dp-close .ico { width: 46%; height: 46%; }
+.dp-close:focus-visible { outline: calc(6 * var(--u)) solid #fff; outline-offset: calc(6 * var(--u)); }
+html.reduce-motion .demo-phone { transition: none; transform: none; }
+@media (prefers-reduced-motion: reduce) { .demo-phone { transition: none; transform: none; } }

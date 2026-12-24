@@ -1,18 +1,15 @@
 // The phone page: remote, games, what is running. Everything it knows comes from one held-open question (`wait`); hidden pages ask nothing.
-import { LinkError, leave, pair, resume, send } from './link.js';
+import { LinkError, endWait, leave, pair, resume, send } from './link.js';
+import { editNote, isWriting, paintNote } from './note.js';
+import { settle, startBack } from './back.js';
+import { $, button, closeSheet, cross, el, image, isSheet, openSheet, show, toast } from './page.js';
+import { forgetQueue, place, showQueue, startQueue } from './queue.js';
 import { cleanCode } from './secure.js';
 import { gifts, watchGifts } from './sent.js';
 import { lang, phoneLang, setLang, span, t } from './texts.js';
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
-const show = (id, on) => ($(id).hidden = !on);
 const PAGE = 45;
+const SPOKE = 'hex-phone-lang';
 
 let state = null;
 let got = 0; // when the state came: the clock of a running game goes on from there
@@ -29,6 +26,10 @@ function label() {
     e.placeholder = t(e.dataset.hint);
     e.setAttribute('aria-label', t(e.dataset.hint));
   }
+  forgetQueue();
+  try {
+    localStorage.setItem(SPOKE, lang()); // "no connection" in the language of Hex too
+  } catch { /* a private window */ }
 }
 
 function screen(name) {
@@ -37,49 +38,73 @@ function screen(name) {
     closeSheet();
     art('');
   }
-}
-
-let toastTimer = 0;
-function toast(text) {
-  $('toast').textContent = text;
-  $('toast').classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2200);
+  settle();
 }
 
 /** Sends, says why not, and finds out what is wrong when nothing answers. */
 async function ask(cmd) {
+  const me = run;
   try {
     const r = await send(cmd);
     if (r.e) toast(t('no.' + (r.e === 'bad' ? 'failed' : r.e)));
     return r;
   } catch (e) {
-    lost(e);
+    if (me === run) lost(e);
     return { e: 'off' };
   }
 }
 
 // ---------- connection ----------
 
+const LONGEST = 10000; // for one try, whatever hangs
+let tries = 0;
+let again = 0;
+
+/** Tries at once a second time, then says what is wrong and goes on trying by itself, less and less often. */
 function lost(e) {
   run++;
+  clearTimeout(again);
   if (e instanceof LinkError && e.message === 'pair') {
+    tries = 0;
     screen('pair');
     return;
   }
-  // the PC closes the page after an answer: that is how it ends, not a fault
-  if (told) return;
-  screen('off');
+  if (document.hidden) return;
+  tries++;
+  if (tries === 1) {
+    connect();
+    return;
+  }
+  // the PC closes the page after an answer: that is how it ends, not a fault. And nobody is interrupted in the middle of a note.
+  if (!told && !isWriting()) {
+    $('offText').textContent = t(tries > 5 ? 'offLong' : 'offText');
+    screen('off');
+  }
+  again = setTimeout(connect, Math.min(15000, 1000 * 2 ** (tries - 1)));
 }
 
 async function connect() {
   const me = ++run;
+  clearTimeout(again);
+  let late = 0;
   try {
-    await resume();
+    await Promise.race([resume(), new Promise((_, no) => (late = setTimeout(() => no(new LinkError('off')), LONGEST)))]);
     if (me === run) watch(me);
   } catch (e) {
     if (me === run) lost(e);
+  } finally {
+    clearTimeout(late);
   }
+}
+
+/** The phone woke up, or is in another network: what was on its way is lost, and nobody would say so for half a minute. */
+function wake() {
+  if (document.hidden) return;
+  // the code is being typed
+  if (!$('pair').hidden && ($('code').value || document.activeElement === $('code'))) return;
+  tries = 0;
+  endWait();
+  connect();
 }
 
 async function watch(me) {
@@ -108,6 +133,7 @@ async function watch(me) {
     // held open twice by two tabs of this phone they would answer each other at once
     if (s.rev === rev && Date.now() - asked < 1000) await new Promise((r) => setTimeout(r, 1000));
     rev = s.rev;
+    tries = 0;
     if (s.child) {
       if (s.lang !== lang() && await setLang(s.lang)) label();
       child(s.child);
@@ -124,9 +150,14 @@ async function watch(me) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { run++; told = ''; }
-  else if ($('pair').hidden) connect();
+  if (!document.hidden) return wake();
+  run++;
+  told = '';
+  clearTimeout(again);
 });
+addEventListener('online', wake);
+addEventListener('pageshow', (e) => e.persisted && wake());
+navigator.connection?.addEventListener?.('change', wake);
 
 function phoneName() {
   const ua = navigator.userAgent;
@@ -160,6 +191,7 @@ $('pairForm').addEventListener('submit', (e) => {
 });
 $('retry').addEventListener('click', () => {
   screen('wait');
+  tries = 1;
   connect();
 });
 
@@ -187,7 +219,7 @@ function child({ may, question: q }) {
       asking = '';
       child({ may, question: null });
     });
-  $('childAnswers').replaceChildren(...(!q ? [] : [...(q.game ? [answer('main', 'allowGame', 'game')] : [answer('main', 'give15', '15'), answer('main', 'give30', '30')]), answer('plain', 'notNow', 'no')]));
+  $('childAnswers').replaceChildren(...(!q ? [] : [...(q.game ? [answer('main', 'allowGame', 'game')] : [answer('main', 'give15', '15'), answer('plain', 'give30', '30')]), answer('quiet', 'notNow', 'no')]));
 }
 
 // ---------- what the state looks like ----------
@@ -197,17 +229,17 @@ function paint() {
   show('remote', tab === 'remote');
   if (tab === 'next' && !state.next.length) {
     tab = 'games'; // the last one was taken off or finished
-    which();
     if (!shown) list(true);
   }
   show('games', tab === 'games');
   show('next', tab === 'next');
-  show('tabNext', !!state.next.length);
-  for (const [id, name] of [['tabRemote', 'remote'], ['tabGames', 'games'], ['tabNext', 'next']]) {
-    $(id).classList.toggle('on', tab === name);
-    $(id).setAttribute('aria-pressed', String(tab === name));
+  for (const [id, on] of [['tabRemote', tab === 'remote'], ['tabGames', tab !== 'remote']]) {
+    $(id).classList.toggle('on', on);
+    $(id).setAttribute('aria-pressed', String(on));
   }
-  if (tab === 'next') queue();
+  settle();
+  nextLine();
+  if (tab === 'next') showQueue(state.next);
   show('pad', !game);
   show('playing', game);
   show('back', !game);
@@ -222,11 +254,12 @@ function paint() {
   const can = state.power.sleep || state.power.shutdown;
   $('powerButton').dataset.can = String(can);
   const p = state.now[0];
-  $('playNote').hidden = !p?.note;
+  // of a hidden game nothing is known here, so nothing can be written
+  $('playNote').hidden = !p?.id;
   if (p) {
     $('playState').textContent = t(p.starting ? 'starting' : 'playing');
     $('playTitle').textContent = p.title || t('hiddenGame');
-    $('playNote').lastElementChild.textContent = p.note;
+    paintNote($('playNote'), p.note);
   }
   clock();
   art(tab === 'remote' ? p?.id || '' : '');
@@ -258,6 +291,11 @@ function link() {
 $('linkClose').addEventListener('click', () => {
   linkClosed = linkSeen;
   show('link', false);
+});
+
+$('playNote').addEventListener('click', () => {
+  const p = state?.now[0];
+  if (p?.id) editNote(p, p.note, () => {});
 });
 
 function clock() {
@@ -385,6 +423,7 @@ function follow(e) {
   const r = pad.getBoundingClientRect();
   dot.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px)`;
 }
+for (const b of $('keys').children) b.addEventListener('click', () => step(b.dataset.step));
 pad.addEventListener('keydown', (e) => {
   const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'ok', Escape: 'back' }[e.key];
   if (!d) return;
@@ -491,7 +530,7 @@ $('mute').addEventListener('click', () => ask({ c: 'mute', on: !state.volume.mut
 
 // ---------- games ----------
 
-let onlyInstalled = true;
+let everything = false; // games that are not installed too; a search always looks at all
 let shown = 0;
 let total = 0;
 let listRun = 0;
@@ -502,27 +541,31 @@ const seen = new IntersectionObserver(
       if (!isIntersecting) continue;
       seen.unobserve(target);
       picture(target.dataset.id, false).then((url) => {
-        if (!url || !target.isConnected) return;
-        const img = el('img');
-        img.alt = '';
-        img.onload = () => img.classList.add('on');
-        img.src = url;
-        target.append(img);
+        if (target.isConnected) image(url, target);
       });
     }
   },
   { rootMargin: '300px' },
 );
-new IntersectionObserver((l) => l.some((e) => e.isIntersecting) && tab === 'games' && shown < total && list(false)).observe($('more'));
+let atEnd = false; // the end of the list is in sight: the next part is fetched now, or as soon as this one is there
+const more = () => atEnd && tab === 'games' && shown < total && list(false);
+new IntersectionObserver((l) => {
+  atEnd = l[l.length - 1].isIntersecting;
+  more();
+}, { rootMargin: '400px' }).observe($('more'));
 
 async function list(fresh) {
   if (!fresh && listBusy) return;
   const me = fresh ? ++listRun : listRun;
   listBusy = true;
-  const r = await ask({ c: 'games', q: $('query').value.trim(), installed: onlyInstalled, from: fresh ? 0 : shown, n: PAGE });
+  const q = $('query').value.trim();
+  const r = await ask({ c: 'games', q, installed: !q && !everything, from: fresh ? 0 : shown, n: PAGE });
   if (me !== listRun) return;
   listBusy = false;
-  if (r.e) return;
+  if (r.e) {
+    if (!fresh) setTimeout(more, 1000);
+    return;
+  }
   if (fresh) {
     waiting.splice(0).forEach((w) => {
       pictures.delete((w.wide ? 'w' : 'c') + w.id);
@@ -543,16 +586,37 @@ async function list(fresh) {
     seen.observe(b);
   }
   show('empty', !total);
+  nextLine();
+  show('others', false);
+  // after the observer has seen where the end is now
+  if (shown < total) setTimeout(more, 100);
+  if (q || everything || shown < total) return;
+  // the end of the installed ones: are there others at all?
+  const all = await send({ c: 'games', from: 0, n: 1 }).catch(() => ({}));
+  if (me === listRun) show('others', all.total > total);
 }
 
-function which() {
-  $('which').textContent = t(onlyInstalled ? 'installed' : 'all');
-}
-$('which').addEventListener('click', () => {
-  onlyInstalled = !onlyInstalled;
-  which();
+$('others').addEventListener('click', () => {
+  everything = true;
   list(true);
 });
+
+/** One line above the games as long as something is in "Play next". */
+let lineOf = '';
+function nextLine() {
+  const ids = state?.next || [];
+  show('nextLine', !!ids.length && !$('query').value.trim());
+  if (ids.join('\n') === lineOf) return;
+  lineOf = ids.join('\n');
+  $('nextCount').textContent = ids.length;
+  $('nextArt').replaceChildren(
+    ...ids.slice(0, 3).map((id) => {
+      const s = el('span', 'thumb');
+      picture(id, false).then((url) => image(url, s));
+      return s;
+    }),
+  );
+}
 let queryTimer = 0;
 $('query').addEventListener('input', () => {
   clearTimeout(queryTimer);
@@ -563,9 +627,10 @@ $('query').addEventListener('keydown', (e) => e.key === 'Enter' && !composing(e)
 async function openGame(g) {
   const pic = el('img', 'wide');
   pic.alt = '';
-  const note = el('p', 'note');
+  const note = el('button', 'note');
+  note.type = 'button';
   note.hidden = true;
-  const parts = [pic, el('h1', '', g.title), el('p', '', g.minutes ? t('played', { t: span(g.minutes * 60) }) : t('never')), note];
+  const parts = [cross(), pic, el('h1', '', g.title), el('p', '', g.minutes ? t('played', { t: span(g.minutes * 60) }) : t('never')), note];
   const queued = state.next.includes(g.id);
   if (!g.installed) parts.push(el('p', '', t('notInstalled')));
   else if (state.zone === 'game') parts.push(el('p', '', t('no.game')));
@@ -588,130 +653,22 @@ async function openGame(g) {
       closeSheet();
       if (await place(g.id, !queued)) toast(t(queued ? 'removed' : 'added'));
     }),
-    button('plain', 'close', closeSheet),
   );
   const mine = openSheet(parts, g.title);
   picture(g.id, true).then(async (url) => {
     const u = url || (await picture(g.id, false));
+    pic.onerror = () => (pic.hidden = true);
     if (u) pic.src = u;
     else pic.hidden = true;
   });
   const full = await send({ c: 'game', id: g.id }).catch(() => ({}));
-  if (sheetRun === mine && full.game?.note) {
-    note.textContent = full.game.note;
-    note.hidden = false;
-  }
+  if (!isSheet(mine) || !full.game) return;
+  paintNote(note, full.game.note || '');
+  note.hidden = false;
+  note.addEventListener('click', () => editNote(g, full.game.note || '', () => {}));
 }
 
-// ---------- "Play next": the PC keeps the order, the page shows it and asks for a change ----------
-
-let queueOf = ''; // the order that is drawn
-let queueRun = 0;
-let moves = 0; // on their way: what the PC says before it has them all is old
-let moving = Promise.resolve();
-
-/** Before the game `before`, or last. True when the PC did it. */
-function place(id, on, before) {
-  const cmd = before ? { c: 'place', id, on, before } : { c: 'place', id, on };
-  return (moving = moving.then(async () => !(await ask(cmd)).e));
-}
-
-const arrow = (dir) => {
-  const b = el('button', 'icon');
-  b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${dir === 'up' ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
-  return b;
-};
-
-async function queue() {
-  if (moves || state.next.join('\n') === queueOf) return;
-  const me = ++queueRun;
-  const r = await ask({ c: 'next' });
-  if (me !== queueRun || r.e) return;
-  const order = r.games.map((g) => g.id).join('\n');
-  if (order === queueOf) return;
-  queueOf = order;
-  draw(r.games);
-}
-
-function draw(games, focus) {
-  $('queue').replaceChildren(
-    ...games.map((g, i) => {
-      const li = el('li');
-      const open = el('button', 'open');
-      const thumb = el('span', 'thumb');
-      open.append(thumb, el('span', '', g.title));
-      open.addEventListener('click', () => openGame(g));
-      picture(g.id, false).then((url) => {
-        if (!url) return;
-        const img = el('img');
-        img.alt = '';
-        img.src = url;
-        thumb.append(img);
-      });
-      li.append(open);
-      for (const dir of ['up', 'down']) {
-        const to = dir === 'up' ? i - 1 : i + 1;
-        const b = arrow(dir);
-        b.disabled = to < 0 || to >= games.length;
-        b.setAttribute('aria-label', t(dir) + ': ' + g.title);
-        b.addEventListener('click', () => move(games, i, to, dir));
-        if (focus && focus.id === g.id && focus.dir === dir) setTimeout(() => (b.disabled ? open : b).focus({ preventScroll: true }));
-        li.append(b);
-      }
-      return li;
-    }),
-  );
-}
-
-/** Shown at once; what the PC says afterwards counts. */
-async function move(games, from, to, dir) {
-  const list = [...games];
-  const [g] = list.splice(from, 1);
-  list.splice(to, 0, g);
-  queueRun++;
-  queueOf = list.map((x) => x.id).join('\n');
-  draw(list, { id: g.id, dir });
-  moves++;
-  if (!(await place(g.id, true, list[to + 1]?.id))) queueOf = '';
-  moves--;
-  if (tab === 'next') queue();
-}
-
-// ---------- sheets ----------
-
-let sheetRun = 0;
-let before = null;
-const button = (cls, text, run) => {
-  const b = el('button', cls, t(text));
-  b.addEventListener('click', run);
-  return b;
-};
-function openSheet(parts, name) {
-  if ($('sheet').hidden) before = document.activeElement;
-  $('sheetBody').replaceChildren(...parts);
-  $('sheetBody').setAttribute('aria-label', name);
-  show('sheet', true);
-  document.body.style.overflow = 'hidden';
-  $('sheetBody').querySelector('button')?.focus({ preventScroll: true });
-  return ++sheetRun;
-}
-function closeSheet() {
-  if ($('sheet').hidden) return;
-  sheetRun++;
-  show('sheet', false);
-  document.body.style.overflow = '';
-  before?.focus?.({ preventScroll: true });
-}
-$('sheetBack').addEventListener('click', closeSheet);
-document.addEventListener('keydown', (e) => {
-  if ($('sheet').hidden) return;
-  if (e.key === 'Escape') closeSheet();
-  if (e.key !== 'Tab') return;
-  const all = [...$('sheetBody').querySelectorAll('button, a[href]')];
-  const at = all.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1);
-  e.preventDefault();
-  all[(at + all.length) % all.length]?.focus();
-});
+// ---------- power ----------
 
 const question = (title, text, yes) =>
   openSheet([el('h1', '', t(title)), ...(text ? [el('p', '', t(text))] : []), button('main', 'yes', yes), button('plain', 'no', closeSheet)], t(title));
@@ -730,19 +687,19 @@ $('powerButton').addEventListener('click', () => {
   if (state.power.sleep) list.push(button('plain', 'sleep', () => power('sleep')));
   if (state.power.shutdown) list.push(button('plain', 'shutdown', () => power('shutdown')));
   list.push(
-    button('plain', 'leave', () =>
+    button('quiet', 'leave', () =>
       question('askLeave', 'leaveText', async () => {
         run++;
         await leave().catch(() => {});
         screen('pair');
       }),
     ),
-    button('main', 'close', closeSheet),
   );
-  openSheet([el('h1', '', t('power')), ...list], t('power'));
+  openSheet([cross(), el('h1', '', t('power')), ...list], t('power'));
 });
 
 watchGifts({ openSheet, closeSheet, button, el, toast });
+startQueue({ ask, picture, openGame, changed: () => tab === 'next' && paint() });
 
 // ---------- start ----------
 
@@ -755,18 +712,30 @@ $('tabGames').addEventListener('click', () => {
   tab = 'games';
   scrollTo(0, 0);
   paint();
-  which();
   if (!shown) list(true);
 });
-$('tabNext').addEventListener('click', () => {
+$('nextLine').addEventListener('click', () => {
   tab = 'next';
   scrollTo(0, 0);
   paint();
+  $('nextBack').focus({ preventScroll: true });
 });
+function leaveNext() {
+  tab = 'games';
+  paint();
+  if (!shown) list(true);
+}
+$('nextBack').addEventListener('click', leaveNext);
 
 await setLang(phoneLang(navigator.language));
+try {
+  const spoke = localStorage.getItem(SPOKE);
+  if (spoke) await setLang(spoke);
+} catch { /* a private window */ }
 label();
 const code = /^#k=([0-9A-Za-z-]+)$/.exec(location.hash)?.[1];
 if (location.hash) history.replaceState(null, '', location.pathname);
+// "Play next" lies under a sheet, and counts only while it can be seen
+startBack({ count: () => ($('sheet').hidden ? 0 : 1) + (tab === 'next' && !$('app').hidden ? 1 : 0), close: () => ($('sheet').hidden ? leaveNext() : closeSheet()) });
 if (code) pairWith(code);
 else connect();

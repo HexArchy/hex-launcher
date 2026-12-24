@@ -3,6 +3,8 @@
 //   node tools/perf-ui.mjs start [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=7] [--cpu=4]
 //   node tools/perf-ui.mjs screens [the same]      the ways from Home: Store, Settings, one move, a library that changed
 //   node tools/perf-ui.mjs load  [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=3] [--cpu=1] [--minutes=0]
+//   node tools/perf-ui.mjs leaks [the same] [--times=20] [--only=stats,mods]      opens and closes every screen, prints what each leaves behind
+//   node tools/perf-ui.mjs gallery [the same]      10,000 screenshots: the first picture and a held arrow
 //
 // The page runs as in the app (`window.__TAURI__` is there, so no mock is part of the start); the answers were recorded from the
 // mock before. With --base both folders take turns, so that other load on the PC meets both. Compare the numbers of one call only:
@@ -214,6 +216,54 @@ async function soak(answers) {
   }
 }
 
+/** How each screen is opened: a patch of the state, or a function of js/open.js or of a view with its arguments (ID = an installed game). */
+const SCREENS = { page: { screen: 'page' }, library: { screen: 'library' }, store: { screen: 'store' }, storepage: null, search: { overlay: 'search' }, settings: { overlay: 'settings' }, downloads: { overlay: 'downloads' }, friends: { overlay: 'friends' }, media: { overlay: 'media' },
+  stats: ['open', 'openStats'], whatplay: ['open', 'openWhatPlay'], trophies: ['open', 'openTrophies'], arrange: ['open', 'openArrange'], padtest: ['open', 'openPadTest'], storage: ['open', 'openStorage'], folderscan: ['views/folderscan', 'openFolderScan'], copies: ['views/copies', 'openCopies'],
+  manage: ['open', 'openManage', 'ID'], gametro: ['open', 'openGameTrophies', 'ID'], gamehelp: ['open', 'openGameHelp', 'ID'], artpick: ['open', 'openArtPick', 'ID'], artedit: ['views/artedit', 'openArtEdit', 'ID'], saves: ['views/saves', 'openSaves', 'ID'], mods: ['views/mods', 'openMods', 'ID'], gamescreen: ['views/gamescreen', 'openGameScreen', 'ID'],
+  filters: ['libfilter', 'openLibraryFilters'], system: ['parts/couch', 'openCouch'] };
+async function leaks(answers) {
+  const times = +(opt.times || 20), only = opt.only && opt.only.split(',');
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, answers[v], 1); await page.js(HOOK); await page.sleep(8000);
+    console.log(`\n${uis[v][0]}: every screen ${times} times; growth from the third to the last time\n\n| screen | nodes | listeners | heap, MB | intervals |\n|---|---|---|---|---|`);
+    const first = await heap();
+    for (const [name, how] of Object.entries(SCREENS)) {
+      if (!how || only && !only.includes(name)) continue;
+      const act = Array.isArray(how) ? `import('/js/${how[0]}.js').then(async (m) => m[${JSON.stringify(how[1])}](${how[2] ? "(await __s()).state.games.find((g) => g.installed).id" : ''}))` : `__s().then((m) => m.set(${JSON.stringify(how)}))`;
+      let a = null, seen = 0;
+      for (let i = 1; i <= times; i++) {
+        await page.js(act + '.then(() => 0)'); await page.sleep(i < 3 ? 900 : 350);
+        if (await page.js(`__s().then((m) => m.state.overlay === ${JSON.stringify(name)} || m.state.screen === ${JSON.stringify(name)} || !!document.querySelector('.fsheet.shown, .couch-open'))`)) seen++;
+        for (let k = 0; k < 3 && !await page.js("__s().then((m) => !m.state.overlay && m.state.screen === 'home' && !document.querySelector('.fsheet.shown, .couch-open'))"); k++) await page.key('Escape', 120);
+        await go({ overlay: null, screen: 'home' }); await page.sleep(150);
+        if (i === 3) a = await heap();
+      }
+      const b = await heap();
+      console.log(`| ${name}${seen < times ? ` (seen ${seen}x)` : ''} | ${b.nodes - a.nodes} | ${b.listeners - a.listeners} | ${(b.heap - a.heap).toFixed(2)} | ${b.intervals - a.intervals} |`);
+    }
+    const last = await heap();
+    console.log(`| from the start to the end | ${first.nodes} -> ${last.nodes} | ${first.listeners} -> ${last.listeners} | ${first.heap.toFixed(1)} -> ${last.heap.toFixed(1)} | ${first.intervals} -> ${last.intervals} |`);
+  }
+}
+
+async function gallery(answers) {
+  const rows = uis.map(() => []);
+  for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u, r = {};
+    await open(v, answers[v], cpu, '#home&media10k');
+    await page.js(HOOK); await page.sleep(6000);
+    const m0 = await metrics();
+    r['gallery opens, ms'] = await opened(`(await __s()).set({ overlay: 'media' })`, '#media .mcell');
+    r['opens, script ms'] = ((await metrics()).ScriptDuration - m0.ScriptDuration) * 1000;
+    await page.sleep(1500); await page.key('ArrowDown', 300);
+    const t = await frames(() => hold('ArrowDown', 60));
+    r['held down p50, ms'] = at(t, 0.5); r['held down p95, ms'] = at(t, 0.95); r['held down max, ms'] = Math.max(...t); r.tiles = await page.js("document.querySelectorAll('#media .mcell').length");
+    rows[v].push(r);
+  }
+  console.log(`gallery, 10000 files, CPU / ${cpu}, median of ${runs} (min-max)\n`);
+  table(rows);
+}
+
 let code = 0;
 try {
   page = await launch({ port: 9000 + Math.floor(Math.random() * 900), browser: 'edge', width: 1920, height: 1080, args: ['--hide-scrollbars'] });
@@ -227,7 +277,7 @@ try {
     answers.push(rec);
   }
   errors.length = 0;
-  await ({ load, screens }[mode] || start)(answers);
+  await ({ load, screens, leaks, gallery }[mode] || start)(answers);
   if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
 } finally { page?.close(); srv.close(); }
 setTimeout(() => process.exit(code), 2500);

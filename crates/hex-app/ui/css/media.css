@@ -59,3 +59,24 @@ html.reduce-motion .mv-media, html.reduce-motion .mv-chrome, html.reduce-motion 
 
 .pshot.pall { display: grid; place-items: center; font-size: calc(34 * var(--ut)); background: rgba(255, 255, 255, .1); }
 .pshot .mclip { pointer-events: none; }
+
+/* "Trim" (js/parts/cliptrim.js): the clip, the strip of its pictures, one button */
+.tr { position: absolute; inset: 0; z-index: 2; background: #000; display: flex; flex-direction: column; align-items: center; gap: calc(40 * var(--u)); padding: calc(52 * var(--u)) calc(180 * var(--u)) calc(140 * var(--u)); }
+.tr-top { align-self: stretch; display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
+.tr-top b { font-size: calc(42 * var(--ut)); font-weight: 600; }
+.tr-top span, .tr-times { font-size: calc(30 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.8, var(--dim))); font-variant-numeric: tabular-nums; }
+.tr-video { flex: 1; min-height: 0; max-width: 100%; border-radius: calc(20 * var(--u)); }
+.tr-edit { align-self: stretch; }
+.tr-strip { position: relative; height: calc(124 * var(--u)); cursor: pointer; touch-action: none; }
+.tr-film { position: absolute; inset: 0; display: flex; overflow: hidden; border-radius: calc(16 * var(--u)); background: rgba(255, 255, 255, .1); }
+.tr-film canvas { flex: 1; min-width: 0; width: 0; height: 100%; }
+.tr-off { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(0, 0, 0, .74); pointer-events: none; }
+.tr-off.end { left: auto; right: 0; }
+.tr-head { position: absolute; left: 0; top: 0; bottom: 0; width: calc(4 * var(--u)); background: #fff; pointer-events: none; }
+.tr-head[hidden] { display: none; }
+.tr-grip { position: absolute; top: calc(-10 * var(--u)); bottom: calc(-10 * var(--u)); width: calc(24 * var(--u)); margin-left: calc(-12 * var(--u)); border-radius: calc(12 * var(--u)); background: #fff; cursor: ew-resize; }
+.tr-grip::after { border-radius: calc(20 * var(--u)); }
+.tr-times { display: flex; justify-content: space-between; padding-top: calc(24 * var(--u)); }
+.tr-times b { margin-left: calc(14 * var(--u)); font-weight: 600; color: #fff; }
+.tr-save { flex: none; width: auto; min-width: calc(520 * var(--u)); padding: 0 calc(56 * var(--u)); }
+@media (forced-colors: active) { .tr-grip, .tr-head { forced-color-adjust: none; background: CanvasText; } }

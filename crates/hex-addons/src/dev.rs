@@ -184,7 +184,7 @@ impl AddonHost {
         if self.info(&id).is_some() {
             return Err(format!("{id} is already installed: choose another name"));
         }
-        author::create_project(dir, name, &id, None)?;
+        author::create_project(dir, name, &id, None, false)?;
         self.dev_link(dir)
     }
 

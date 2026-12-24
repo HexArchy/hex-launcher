@@ -42,7 +42,7 @@ test('also finds', () => {
 
 test('does not find', () => {
   for (const [q, not] of [['doom', 'Room 13'], ['rust', 'Resist'], ['стардью', 'Counter-Strike 2'], ['gta 5', 'Grand Theft Auto: San Andreas'], ['ведьмак 3', 'The Witcher 2: Assassins of Kings'], ['final fantasy 7', 'Final Fantasy X']]) assert.ok(!search(q).includes(not), `${q} -> ${not}`);
-  for (const q of ['', '   ', 'zzzzqq', '---', '(']) assert.deepEqual(search(q), [], q);
+  for (const q of ['', '   ', 'zzzz', 'яяяя', 'zzzzqq', '---', '(']) assert.deepEqual(search(q), [], q);
 });
 
 test('Chinese, Japanese and Korean', () => {

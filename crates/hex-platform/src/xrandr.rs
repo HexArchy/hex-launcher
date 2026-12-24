@@ -1,6 +1,6 @@
 //! Displays under X11 through `xrandr`, the documented command line of the RandR extension. What it sets lasts until the session ends.
-//! Wayland leaves modes to the compositor, each with a tool of its own, and Game Mode sets them per game: not offered there. HDR does not
-//! exist under X11. The parser runs everywhere, so its tests do too.
+//! Wayland is not its business (`kscreen.rs`, `mutter.rs`), and Game Mode sets modes per game: not offered there. HDR does not exist under
+//! X11. The parser runs everywhere, so its tests do too.
 
 use crate::caps::{DisplayMode, Screen};
 

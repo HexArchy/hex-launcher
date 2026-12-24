@@ -9,6 +9,7 @@
 use crate::manifest::{valid_id, Text};
 use crate::semver::{newer, Version};
 use crate::sign::{decode_key, is_hex64, sha256_hex, verified, AuthorKey};
+use crate::stops::{Stop, MAX_STOPS};
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT: u32 = 1;
@@ -58,6 +59,9 @@ pub struct Catalog {
     /// Goes up with every change: a Hex that has seen 12 takes nothing below 12 any more.
     pub serial: u64,
     pub addons: Vec<Entry>,
+    /// What must not run any more (`stops.rs`).
+    #[serde(default)]
+    pub stopped: Vec<Stop>,
 }
 
 fn no_text() -> Text {
@@ -153,6 +157,10 @@ pub fn check_catalog(bytes: &[u8]) -> Result<Catalog, String> {
         }
         check_releases(&a.id, &a.versions)?;
     }
+    if c.stopped.len() > MAX_STOPS {
+        return Err(format!("at most {MAX_STOPS} stops"));
+    }
+    c.stopped.iter().try_for_each(Stop::check)?;
     Ok(c)
 }
 

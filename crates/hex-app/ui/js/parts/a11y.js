@@ -8,9 +8,9 @@ import { state, subscribe, gameById } from '../state.js';
 
 const MARKED = ':is(.is-focus, .focus, .on):not(.sw, i, svg *)';
 const ZONES = '#topbar, #lib-head, #store-tabs, #store-hero';   // they take the browser's focus by themselves (input.js)
-/** What can lie over a screen, the topmost first. The keyboard on the screen is no layer: it types into a field of the one below. */
-const LAYERS = ['stage', 'couch', 'update', 'prompt', 'ask', 'fsheet', 'menu'];
-const FIND = { update: '.upd-full.shown, .upd.ask.shown', prompt: '.ask.prompt.shown', ask: '.ask.shown:not(.prompt, .upd)' };
+/** What can lie over a screen, in the order the keys ask them (input.js). The keyboard on the screen is no layer: it types into a field of the one below. */
+const LAYERS = ['stage', 'couch', 'update', 'ask', 'fsheet', 'menu', 'pin', 'prompt'];
+const FIND = { update: '.upd-full.shown, .upd.ask.shown', prompt: '.ask.prompt.shown', ask: '.ask.shown:not(.prompt, .upd, .pin)', pin: '.ask.pin.shown' };
 const NESTED = '.mv:not([hidden]), .pview:not([hidden]), .yr.shown';   // the picture and video viewers and the year in games live inside their screen
 
 const isField = (e) => e.tagName === 'INPUT' || e.tagName === 'TEXTAREA';
@@ -34,7 +34,7 @@ function top() {
 /** The element that carries the visible focus in a layer. */
 function marked(layer) {
   for (const e of layer.querySelectorAll(MARKED)) {
-    if (e.closest('[inert], [hidden]') || !(e instanceof HTMLElement)) continue;
+    if (e.closest('[inert], [hidden], .no-games .row') || !(e instanceof HTMLElement)) continue;
     return e.matches('button, input') ? e : e.querySelector(':scope > .sel') || e;   // a row of two buttons marks the chosen one inside
   }
   return null;
@@ -117,13 +117,15 @@ function tell(el, layer = shown) {
 }
 
 // Moving the browser's focus asks for a finished layout. Right after a key that would be a second one in the same frame, so it waits for the
-// picture of the key; a held arrow moves it once a frame at most.
-let due = false;
-const now = () => { if (!due) return; due = false; follow(); };
+// picture of the key. A held arrow moves it ten times a second: a reader breaks off its sentence each time anyway, and hears the last one whole.
+const HELD_MS = 100;
+let due = false, movedAt = 0;
+const now = () => { if (!due) return; due = false; movedAt = performance.now(); follow(); };
 export function followSoon() {
   if (due) return;
   due = true;
-  requestAnimationFrame(() => setTimeout(now, 0));
+  const wait = movedAt + HELD_MS - performance.now();
+  if (wait > 17) setTimeout(now, wait); else requestAnimationFrame(() => setTimeout(now, 0));
 }
 
 /** Is the browser's focus on something the arrows did not put it on (Tab, a reader's own command)? Then Enter belongs to that. */
@@ -190,7 +192,7 @@ export function mountA11y(app) {
   window.addEventListener('pointermove', () => { pointed = true; }, { once: true, passive: true });   // until then nobody uses a mouse, whatever the input is called
   const check = () => {
     timer = 0;
-    if (document.hidden) return;
+    if (document.hidden || due) return;   // due: a key is on its way to do the same
     const was = shown, layer = top();
     if (!layer) return;
     if (layer !== was || state.input === 'mouse') enterLayer(layer);

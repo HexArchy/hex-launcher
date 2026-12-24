@@ -1,12 +1,12 @@
 //! "To the phone": one picture or clip the user picked here goes to one phone whose page is open (hex-phone's `sent`). The phone gets this
 //! file and nothing else; it is not told what more there is.
 
-use super::{known, last_look, picture_file, scan, Media};
+use super::{look, picture_file, scan};
 use hex_phone::sent::{Data, MAX_CLIP};
 use hex_store::Sight;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 /// A picture goes as it is up to this size, a bigger one (a 4K screenshot as PNG) as a JPEG of the same width.
 const AS_IT_IS: u64 = 6 * 1024 * 1024;
@@ -61,12 +61,19 @@ fn picture(app: &AppHandle, real: &Path) -> Result<(&'static str, &'static str, 
     Ok(("image/jpeg", "jpg", jpeg))
 }
 
+/// The real file and its game, by the rules of this moment and not the last answer: hiding a game does not throw that one away.
+/// Some(None): the game is hidden and must not be named.
+fn now(app: &AppHandle, path: &str) -> Option<(PathBuf, Option<Option<String>>)> {
+    let look = look(app);
+    let real = look.check(Path::new(path))?;
+    let game = look.of.by_path.get(Path::new(path)).and_then(|i| look.game(*i));
+    Some((real, game.map(|g| (g.sight == Sight::Shown).then(|| g.titles[0].clone()))))
+}
+
 /// `device`: an id of `phone_here`. Errors the page has words for: `big`, `kind`, `recording`, `away`.
 #[tauri::command(async)]
 pub fn media_send(app: AppHandle, path: String, device: String) -> Result<(), String> {
-    let real = known(&app, &path)?;
-    let look = last_look(&app);
-    let title = look.of.by_path.get(Path::new(&path)).and_then(|i| look.game(*i)).map(|g| (g.sight == Sight::Shown).then(|| g.titles[0].clone()));
+    let (real, title) = now(&app, &path).ok_or("not in the gallery")?;
     // no game: nothing to keep back; a hidden one: nothing of it is said
     let (shown, may_name) = match &title {
         Some(Some(t)) => (t.as_str(), true),
@@ -90,8 +97,8 @@ pub fn media_send(app: AppHandle, path: String, device: String) -> Result<(), St
         let (kind, ext, bytes) = picture(&app, &real)?;
         crate::phone::send(&device, shown, &name(ext), kind, Data::Bytes(Arc::new(bytes)))
     };
-    // the picture may have been locked away while it was prepared
-    if app.state::<Media>().look.read().is_ok_and(|l| l.is_none()) {
+    // it may have been locked away or hidden while it was prepared
+    if now(&app, &path).is_none_or(|(_, t)| t != title) {
         crate::phone::unsend();
         return Err("away".into());
     }

@@ -7,7 +7,6 @@ import { openManage, openGameHelp } from '../open.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
-import { storeMenuItems } from '../addonstores.js';
 import { isPinned, togglePin } from '../homeprefs.js';
 import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
@@ -17,7 +16,11 @@ const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
 
-/** `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
+/** The menu of a game from an add-on's store. Set by addonstores.js: there is no such game before the add-ons are loaded. */
+let storeMenu = () => [];
+export const setStoreMenu = (fn) => { storeMenu = fn; };
+
+/** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
 export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0 } = {}) {
   closeMenu();
   items = list;
@@ -32,9 +35,9 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   list.forEach((it, i) => {
     if (it.sep && i > 0) box.append(h('div', { class: 'menu-sep', role: 'separator' }));
     box.append(h('button', {
-      class: 'menu-item' + (i === 0 ? ' on' : ''), type: 'button', role: it.check === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': it.check === undefined ? null : String(!!it.check),
+      class: 'menu-item' + (i === 0 ? ' on' : '') + (it.desc ? ' two' : ''), type: 'button', role: it.check === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': it.check === undefined ? null : String(!!it.check),
       onpointerenter: () => focus(i), onclick: () => { activate(i); },
-    }, hasCheck ? h('i', { class: 'menu-chk', 'aria-hidden': 'true' }, it.check ? '✓' : '') : null, h('span', { class: 'menu-lbl' }, it.label)));
+    }, hasCheck ? h('i', { class: 'menu-chk', 'aria-hidden': 'true' }, it.check ? '✓' : '') : null, h('span', { class: 'menu-lbl' }, it.label, it.desc ? h('small', {}, it.desc) : null)));
   });
   el.append(box);
   el.hidden = false;
@@ -179,7 +182,7 @@ function statusAndCollections(g) {
 
 /** The short "…" menu of one game: six rows at most, in every state. Hiding, the place on Home, the rating, launch options, the folder, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
 export function gameMenuItems(g, { page, onPage, select } = {}) {
-  if (g.addon && g.addon.kind === 'store') return storeMenuItems(g);
+  if (g.addon && g.addon.kind === 'store') return storeMenu(g);
   if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });

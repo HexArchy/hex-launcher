@@ -36,6 +36,19 @@ fn valid_value(kind: Kind, v: &str) -> bool {
     }
 }
 
+/// How well white text can be read on a colour of a theme, as WCAG counts it (1 to 21). `None` for something that is not a colour.
+pub fn contrast_with_white(v: &str) -> Option<f64> {
+    let rgb: Vec<f64> = match v.strip_prefix('#') {
+        Some(d) if d.len() == 3 => d.chars().filter_map(|c| c.to_digit(16)).map(|x| f64::from(x * 17)).collect(),
+        Some(d) if d.len() == 6 && d.is_ascii() => (0..3).filter_map(|i| u8::from_str_radix(&d[i * 2..i * 2 + 2], 16).ok()).map(f64::from).collect(),
+        Some(_) => return None,
+        None => v.split(' ').filter_map(|p| p.parse().ok()).collect(),
+    };
+    let line = |c: f64| if c / 255.0 <= 0.04045 { c / 255.0 / 12.92 } else { ((c / 255.0 + 0.055) / 1.055).powf(2.4) };
+    let [r, g, b] = rgb.as_slice() else { return None };
+    Some(1.05 / (0.2126 * line(*r) + 0.7152 * line(*g) + 0.0722 * line(*b) + 0.05))
+}
+
 /// Checks the variables of one theme.
 pub fn validate_vars(vars: &BTreeMap<String, String>) -> Result<(), String> {
     if vars.is_empty() {
@@ -63,6 +76,13 @@ mod tests {
     #[test]
     fn accepts_colours_and_channels() {
         assert!(validate_vars(&m(&[("--bg-base", "#102030"), ("--accent", "255 200 0"), ("--bg-layer", "#fff")])).is_ok());
+    }
+
+    #[test]
+    fn white_text_on_a_colour() {
+        assert!(contrast_with_white("#000").unwrap() > 20.9 && contrast_with_white("255 255 255").unwrap() < 1.01);
+        assert!(contrast_with_white("#1c1b19").unwrap() > 15.0 && contrast_with_white("#f4f1ea").unwrap() < 1.2);
+        assert!(contrast_with_white("red").is_none());
     }
 
     #[test]

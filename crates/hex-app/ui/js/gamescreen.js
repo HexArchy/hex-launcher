@@ -21,6 +21,20 @@ export const planName = (p) => p.name || (['performance', 'balanced', 'power-sav
 
 const isSet = (p) => !!p && !!(p.hdr || p.mode || p.screen || p.sound || p.plan);
 
+const idOf = (x) => (x ? x.id : null);
+/** The same choice, whatever the devices were called when it was made. */
+const samePref = (a, b) => !!a.hdr === !!b.hdr && (a.mode ? sameMode(a.mode, b.mode) : !b.mode)
+  && ['screen', 'sound', 'plan'].every((k) => idOf(a[k]) === idOf(b[k]));
+
+/** Games whose choice can be taken over: `[{ title, pref, said }]`, by title. One that is chosen here already is no choice. */
+export function takeFrom(info, titleOf) {
+  return Object.entries(info.others || {})
+    .filter(([, p]) => isSet(p) && !samePref(p, info.pref || {}))
+    .map(([id, pref]) => ({ title: titleOf(id), pref, said: sentence({ ...info, pref }) }))
+    .filter((x) => x.title)
+    .sort((a, b) => a.title.localeCompare(b.title));
+}
+
 /** The display the picture settings are for; undefined: the chosen one is not connected. */
 export const targetOf = (info, p) => info.screens.find((s) => (p.screen ? s.id === p.screen.id : s.main));
 

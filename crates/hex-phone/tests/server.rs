@@ -22,6 +22,7 @@ struct Fake {
     did: Mutex<Vec<String>>,
     link: Mutex<Option<Link>>,
     next: Mutex<Vec<String>>,
+    note: Mutex<String>,
     /// A child's profile is open.
     child: AtomicBool,
     question: Mutex<Option<Question>>,
@@ -56,7 +57,13 @@ impl Backend for Fake {
         (1, self.game("steam:1").into_iter().collect())
     }
     fn game(&self, id: &str) -> Option<GameCard> {
-        ["steam:1", "steam:2"].contains(&id).then(|| GameCard { id: id.into(), title: "One".into(), installed: id == "steam:1", ..GameCard::default() })
+        ["steam:1", "steam:2"].contains(&id).then(|| GameCard {
+            id: id.into(),
+            title: "One".into(),
+            installed: id == "steam:1",
+            note: self.note.lock().unwrap().clone(),
+            ..GameCard::default()
+        })
     }
     fn picture(&self, id: &str, _: bool) -> Option<(&'static str, Vec<u8>)> {
         self.game(id).map(|_| ("image/png", vec![5; 100_000]))
@@ -93,6 +100,15 @@ impl Backend for Fake {
             let at = before.and_then(|b| n.iter().position(|x| x == b)).unwrap_or(n.len());
             n.insert(at, id.into());
         }
+        Ok(())
+    }
+    fn set_note(&self, id: &str, was: &str, text: &str) -> Result<(), Refusal> {
+        let mut n = self.note.lock().unwrap();
+        if *n != was {
+            return Err(Refusal::Changed);
+        }
+        *n = text.into();
+        self.log(format!("note {id} {text}"));
         Ok(())
     }
     fn set_volume(&self, v: u8) -> bool {
@@ -630,6 +646,32 @@ fn play_next_is_seen_and_ordered_but_never_with_a_hidden_game() {
 }
 
 #[test]
+fn a_note_is_written_unless_the_pc_has_another_one_by_now() {
+    let r = rig("note");
+    let mut c = pair(&r);
+    let rev = c.ask(r#"{"c":"wait"}"#)["rev"].as_u64().unwrap();
+    assert_eq!(c.ask(r#"{"c":"note","id":"steam:1","v":"boss\nleft","was":""}"#), json!({ "ok": true, "note": "boss\nleft" }));
+    assert!(c.ask(&format!(r#"{{"c":"wait","rev":{rev}}}"#))["rev"].as_u64().unwrap() > rev, "other pages hear of it");
+    // changed at the PC meanwhile: that text stays and is what the phone gets to see
+    *r.fake.note.lock().unwrap() = "from the PC".into();
+    assert_eq!(c.ask(r#"{"c":"note","id":"steam:1","v":"mine","was":"boss\nleft"}"#), json!({ "e": "changed", "note": "from the PC" }));
+    assert_eq!(*r.fake.note.lock().unwrap(), "from the PC");
+    assert_eq!(c.ask(r#"{"c":"note","id":"steam:1","v":"","was":"from the PC"}"#), json!({ "ok": true, "note": "" }), "and it can be taken away");
+    r.fake.took();
+    // a hidden game is as unknown as any other, and its note does not come back with the answer
+    *r.fake.note.lock().unwrap() = "secret".into();
+    assert_eq!(c.ask(r#"{"c":"note","id":"steam:9","v":"x","was":""}"#), json!({ "e": "gone" }));
+    assert_eq!(c.ask(&json!({ "c": "note", "id": "steam:1", "v": "x".repeat(1001), "was": "secret" }).to_string())["e"], "bad");
+    // the longest one fits into a message, whatever it is written in
+    let long = "\u{1f3ae}".repeat(1000);
+    *r.fake.note.lock().unwrap() = long.clone();
+    assert_eq!(c.ask(&json!({ "c": "note", "id": "steam:1", "v": long, "was": long }).to_string())["ok"], true);
+    // a running game changes nothing about it: the note is not the game
+    r.fake.game.store(true, Ordering::SeqCst);
+    assert_eq!(c.ask(&json!({ "c": "note", "id": "steam:1", "v": "x", "was": long }).to_string())["note"], "x");
+}
+
+#[test]
 fn threat_11_a_hostile_phone_has_only_the_list() {
     let r = rig("hostile");
     let mut c = pair(&r);
@@ -838,6 +880,7 @@ fn threat_13_a_childs_profile_opens_nothing_else_to_a_phone() {
         r#"{"c":"cover","id":"steam:1"}"#,
         r#"{"c":"next"}"#,
         r#"{"c":"place","id":"steam:1","on":true}"#,
+        r#"{"c":"note","id":"steam:1","v":"x","was":""}"#,
         r#"{"c":"play","id":"steam:1"}"#,
         r#"{"c":"volume","v":30}"#,
         r#"{"c":"mute","on":true}"#,
@@ -968,7 +1011,8 @@ fn fuzz_commands_of_a_paired_phone() {
     let r = rig("fuzzcmd");
     let mut c = pair(&r);
     let (before, end, mut d, mut n) = (panics().load(Ordering::SeqCst), Instant::now() + fuzz_time(), Dice(0xfee1), 0u64);
-    const SEEDS: [&str; 17] = [
+    const SEEDS: [&str; 18] = [
+        r#"{"c":"note","id":"steam:1","v":"abc","was":""}"#,
         r#"{"c":"next"}"#,
         r#"{"c":"place","id":"steam:1","on":true,"before":"steam:2"}"#,
         r#"{"c":"answer","n":"n1","a":"30"}"#,
@@ -1014,6 +1058,8 @@ fn fuzz_commands_of_a_paired_phone() {
             let fine = did == "Back"
                 || did.starts_with("place steam:1 ")
                 || did.starts_with("place steam:2 ")
+                || did.starts_with("note steam:1 ")
+                || did.starts_with("note steam:2 ")
                 || did.starts_with("volume ")
                 || did.starts_with("mute ")
                 || (did.starts_with("text 7 ") && did.ends_with(" false"));

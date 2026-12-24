@@ -6,9 +6,9 @@ const LOCAL = 20000;   // from the disk or memory of this PC; a sleeping hard di
 const NET = 60000;     // may ask the internet: longer than the timeout of one request in the backend (40 s), which knows the reason better
 
 const READS = new Map([
-  [LOCAL, ['get_accounts', 'get_components', 'get_custom_info', 'get_extras_settings', 'get_launch_options', 'get_stats', 'play_history', 'game_sessions', 'game_note', 'game_updated_since', 'game_copies',
+  [LOCAL, ['get_accounts', 'get_components', 'get_custom_info', 'get_extras_settings', 'get_launch_options', 'get_stats', 'year_review', 'play_history', 'game_sessions', 'game_note', 'game_updated_since', 'game_copies',
     'downloads_view', 'downloads_stores', 'detect_playnite', 'cache_info', 'backup_list', 'backup_preview', 'list_wallpapers', 'notes_list', 'profiles_list', 'display_info',
-    'haptic_status', 'mac_pads', 'vibepollo_status', 'stream_view', 'stream_reach', 'storage_overview', 'storage_room', 'saves_settings', 'third_party_groups', 'steam_accounts', 'steam_game_owner',
+    'haptic_status', 'mac_pads', 'vibepollo_status', 'stream_view', 'stream_reach', 'storage_overview', 'storage_room', 'saves_settings', 'third_party_groups', 'steam_accounts', 'steam_game_owner', 'steam_entry_status',
     'friends_count', 'friends_get_config', 'folder_list', 'media_game', 'shop_get_settings', 'shop_recent', 'suggest_games', 'couch_status',
     'sync_status', 'signin_share_status', 'mcp_get', 'mcp_audit', 'phone_status', 'addons_list', 'addons_broken', 'addons_themes', 'addons_active_theme', 'addons_providers', 'addons_dev_get', 'addons_dev_log']],
   // these walk through folders, on a slow disk for a while

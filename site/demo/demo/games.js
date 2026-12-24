@@ -96,7 +96,7 @@ export const GAMES = [
   },
   {
     key: 'adarkroom', title: 'A Dark Room', url: 'adarkroom/index.html', ready: 'load', sizeMB: 10,
-    hours: 7, lastDays: 6, favorite: false, genres: [25, 23],
+    hours: 7, lastDays: 6, next: 1000, favorite: false, genres: [25, 23],
     developers: ['Doublespeak Games'], publishers: ['Doublespeak Games'], released: { en: '2013', ru: '2013' },
     engine: 'HTML, JavaScript', license: 'MPL-2.0', lang: 'lang',
     pad: null,
@@ -180,7 +180,7 @@ export const GAMES = [
   },
   {
     key: 'radiusraid', title: 'Radius Raid', url: 'radiusraid/index.html', ready: 'load', sizeMB: 1,
-    hours: 2, lastDays: 7.2, favorite: false, genres: [1, 23],
+    hours: 2, lastDays: 7.2, next: 3000, favorite: false, genres: [1, 23],
     developers: ['Jack Rugile'], publishers: ['Jack Rugile'], released: { en: '2014', ru: '2014' },
     engine: 'HTML5 canvas', license: 'MIT',
     pad: { 14: 'ArrowLeft', 15: 'ArrowRight', 12: 'ArrowUp', 13: 'ArrowDown', 0: 'Enter', 9: 'p' }, aim: true, touch: { move: true, aim: true, buttons: [['ok', 'Enter']] },

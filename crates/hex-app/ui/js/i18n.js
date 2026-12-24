@@ -29,6 +29,7 @@ import * as gamehelp from './i18ngamehelp.js';
 import * as willrun from './i18nwillrun.js';
 import * as next from './i18nnext.js';
 import * as pcsync from './i18nsync.js';
+import * as steamentry from './i18nsteamentry.js';
 import * as calm from './i18ncalm.js';
 const ru = {
   // top bar / tabs
@@ -53,7 +54,7 @@ const ru = {
   'det.hint': 'Вниз: подробности',
   // play
   'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.diag': 'Сохранить диагностику', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась', 'play.more': 'Ещё',
-  'launch.why.launcher': 'Лаунчер этой игры не установлен', 'launch.why.file': 'Файл игры не найден: возможно, её удалили или перенесли', 'launch.why.denied': 'Windows не разрешила запуск',
+  'launch.why.launcher': 'Лаунчер этой игры не установлен', 'launch.why.file': 'Файл игры не найден: диск отключён или игру удалили', 'launch.why.denied': 'Windows не разрешила запуск',
   'stage.back': 'В лаунчер', 'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
   'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam',
   // info
@@ -175,8 +176,8 @@ const ru = {
   'wz.r.scan': 'Ищу игры', 'wz.r.scanned': 'Игры', 'wz.r.arts': 'Картинки', 'wz.r.found': 'Найдено игр: {n}', 'wz.r.scanFail': 'Не удалось просмотреть библиотеку. Это можно повторить в настройках.',
   'wz.r.art': 'Картинки подтянутся в фоне', 'wz.r.artN': 'Загружено {done} из {total}', 'wz.r.artOff': 'Скачивание картинок выключено.',
   'wz.r.bg': 'Продолжить в фоне', 'wz.r.doneTitle': 'Всё готово',
-  'wz.s.games': 'Найдено', 'wz.s.accounts': 'Аккаунты', 'wz.s.noAccounts': 'пока нет, войти можно в настройках', 'wz.s.pad': 'Геймпад', 'wz.s.padOn': 'подключён, можно играть с дивана', 'wz.s.padOff': 'не найден, подключите в любой момент',
-  'wz.r.doneText': 'Управление: стрелки и Enter, Esc назад, F11 полный экран. Просто начните печатать, чтобы найти игру. Геймпад: A играть, B назад, LB и RB переключают «Игры» и «Магазин».',
+  'wz.s.games': 'Найдено', 'wz.s.accounts': 'Аккаунты', 'wz.s.noAccounts': 'пока нет, войти можно в настройках',
+  'wz.r.doneText': 'Стрелки и Enter, Esc назад. Чтобы найти игру, просто начните печатать.', 'wz.r.donePad': 'Геймпад подключён, кнопки подписаны внизу экрана.',
   'wz.r.open': 'Начать',
   'err.offline': 'Нет соединения с интернетом. Проверьте подключение и попробуйте ещё раз.',
   'err.blocked': 'Сервер не отвечает. Возможно, его блокирует антивирус, брандмауэр или сеть.',
@@ -521,7 +522,7 @@ const ru = {
   'mg.skip': 'Пропускать лаунчер игры', 'mg.skipHint': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg})',
   'mg.skipSteam': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg}). Steam будет спрашивать подтверждение при каждом запуске',
   'mg.files': 'Файлы', 'mg.filesApp': 'Файлы и лаунчер', 'mg.verifyHint': 'Проверку выполнит {app}', 'mg.remove': 'Удаление', 'mg.uninstallHint': 'Игру удалит {app}',
-  'info.account': 'Аккаунт', 'sw.ownerAway': 'не активен — переключим при запуске',
+  'info.account': 'Аккаунт', 'sw.ownerAway': 'не активен, переключим при запуске',
   'sw.forgot': 'Аккаунт {name} убран из списка Steam на этом ПК', 'sw.forget.running': 'Сначала закройте Steam: пока он запущен, список аккаунтов менять нельзя',
   'sw.forget.active': 'Это активный аккаунт. Сначала переключитесь на другой',
   // Settings > Accounts
@@ -666,7 +667,7 @@ const en = {
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.volume': 'Volume', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.', 'det.noReviews': 'No reviews yet', 'det.openBrowser': 'Opening the trailer in your browser',
   'det.hint': 'Down: details',
   'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.diag': 'Save diagnostics', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start', 'play.more': 'More',
-  'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.file': 'The game file was not found: it may have been removed or moved', 'launch.why.denied': 'Windows did not allow the start',
+  'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
   'stage.back': 'Back to launcher', 'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
   'stage.preGame': 'Press Play in the game’s launcher', 'stage.preSteam': 'Confirm the launch in Steam’s window',
   'info.time': 'Time played', 'info.timeHex': 'Played via Hex', 'info.timeIn': 'Time in {s}', 'info.timePlaynite': 'Playnite and Hex', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.folder': 'Folder', 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
@@ -780,8 +781,8 @@ const en = {
   'wz.r.scan': 'Looking for games', 'wz.r.scanned': 'Games', 'wz.r.arts': 'Pictures', 'wz.r.found': 'Games found: {n}', 'wz.r.scanFail': 'The library could not be scanned. You can try again in settings.',
   'wz.r.art': 'Pictures arrive in the background', 'wz.r.artN': '{done} of {total} downloaded', 'wz.r.artOff': 'Picture download is switched off.',
   'wz.r.bg': 'Continue in the background', 'wz.r.doneTitle': 'All set',
-  'wz.s.games': 'Found', 'wz.s.accounts': 'Accounts', 'wz.s.noAccounts': 'none yet, sign in from Settings', 'wz.s.pad': 'Gamepad', 'wz.s.padOn': 'connected, ready for the couch', 'wz.s.padOff': 'not found, plug one in anytime',
-  'wz.r.doneText': 'Controls: arrows and Enter, Esc to go back, F11 for full screen. Just start typing to find a game. Gamepad: A play, B back, LB and RB switch between Games and Store.',
+  'wz.s.games': 'Found', 'wz.s.accounts': 'Accounts', 'wz.s.noAccounts': 'none yet, sign in from Settings',
+  'wz.r.doneText': 'Arrows and Enter, Esc to go back. To find a game, just start typing.', 'wz.r.donePad': 'Your gamepad is connected, its buttons are shown at the bottom of the screen.',
   'wz.r.open': 'Get started',
   'err.offline': 'No internet connection. Check your connection and try again.',
   'err.blocked': 'The server does not answer. An antivirus, firewall or the network may be blocking it.',
@@ -1295,6 +1296,7 @@ Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);
 Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
+Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

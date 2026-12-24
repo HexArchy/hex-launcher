@@ -54,7 +54,7 @@ export async function start(force = false) {
   try {
     if (!(await batteryLow()) && still()) {
       const m = await import('./idlescreen.js');
-      next = await m.createIdleScreen({ shots: !!state.settings.idleShots, still });
+      next = await m.createIdleScreen({ shots: !!state.settings.idleShots, favs: !!state.settings.idleFavs, still });
     }
   } catch (e) { console.error(e); }
   starting = false;
