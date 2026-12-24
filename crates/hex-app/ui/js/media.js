@@ -8,6 +8,7 @@ import { toast } from './parts/toast.js';
 import { openMenu, openSub } from './parts/menu.js';
 import { isQuiet } from './parts/quiet.js';
 import { edit } from './edits.js';
+import { within } from './patience.js';
 
 let hints = [];
 /** What the hint bar shows for the gallery right now (views/media.js sets it). */
@@ -89,21 +90,22 @@ function askDelete(it) {
 /** The new clip that was cut from `it`, as the list has it. */
 export const pieceOf = (it, made) => ({ ...it, path: it.path.slice(0, -nameOf(it.path).length) + made.name, at: made.at, size: made.size, fav: false });
 
-/** The menu of one file. `viewer`: opened there, where the heart has its own button and the picture is seen in full; `trim(info)`: opens
- *  the page that cuts it, offered when the backend says that it can. */
-export async function mediaMenu(anchor, it, { at, viewer = false, onfav, trim = null } = {}) {
+const ASK_MS = 600;   // for the phone and the clip: the menu opens then without their rows
+/** The menu of one file, the same over its tile and in the viewer, only that the heart has its own button there (`viewer`). `trim(info)`: opens
+ *  the page that cuts a clip, offered when the backend says that it can. What changes a game or takes the file away stands last. `still()`: this file is still the one that is marked. */
+export async function mediaMenu(anchor, it, { at, viewer = false, onfav, trim = null, still = () => true } = {}) {
   const child = isChild();   // looks and marks only: the files, the phone and the look of a game are the parents' matter
-  const ask = (p, what, none) => p.catch((e) => { console.warn(what, e); return none; });
-  const [phones, cut] = child || it.rec ? [[], null] : await Promise.all([ask(api.phoneHere(), 'phones', []), trim ? ask(api.mediaTrimInfo(it.path), 'trim', null) : null]);
-  if (!anchor.isConnected || !state.overlay) return;
+  const ask = (p, what, none) => within(p, ASK_MS, what).catch((e) => { console.warn(what, e); return none; });
+  const [phones, cut] = child || it.rec ? [[], null] : await Promise.all([ask(api.phoneHere(), 'phones', []), trim && it.clip ? ask(api.mediaTrimInfo(it.path), 'trim', null) : null]);
+  if (!anchor.isConnected || !state.overlay || !still()) return;
   const list = [];
   if (phones.length) list.push({ label: t('md.toPhone'), run: () => sendMenu(it, phones) });
   if (!viewer) list.push({ label: t(it.fav ? 'md.unfav' : 'md.fav'), run: async () => { if (await setFav(it) && onfav) onfav(); } });
-  else if (!child && !it.clip && canShow(it) && it.game && gameById(it.game)) list.push({ label: t('md.useBg'), run: () => edit(() => api.mediaSetBackdrop(it.game, it.path), 'md.bgSet') });
   if (!child) {
     if (cut) list.push({ label: t('md.trim'), run: () => trim(cut) });
     if (can.copy && !it.rec) list.push({ label: t('md.copy'), run: () => copy(it) });
     list.push({ label: t('md.reveal'), run: () => tell(api.mediaReveal(it.path), null, 'md.revealFail') });
+    if (!it.clip && canShow(it) && it.game && gameById(it.game)) list.push({ label: t('md.useBg'), run: () => edit(() => api.mediaSetBackdrop(it.game, it.path), 'md.bgSet') });
     if (can.trash && !it.rec) list.push({ label: t('md.delete'), run: () => askDelete(it) });   // Steam looks after its own recordings
   }
   if (list.length) openMenu(anchor, list, { at, align: 'right' });

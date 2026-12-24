@@ -143,8 +143,9 @@ export function mountMedia(root) {
   }
 
   // ---- viewer
-  function openViewer(items, i) {
-    viewer.open(items, i);
+  /** `info`: straight to the page that cuts this clip. */
+  function openViewer(items, i, info = null) {
+    viewer.open(items, i, info);
     scroll.inert = bGroup.inert = back.inert = true;   // the tiles behind take no focus and no stray scrolling
     paintHints();
   }
@@ -196,7 +197,11 @@ export function mountMedia(root) {
   scroll.addEventListener('pointerleave', () => { px = null; });
   scroll.addEventListener('click', (e) => { const i = at(e); if (i >= 0) { grid.setFocus(i, false); openItem(i); } });
   scroll.addEventListener('contextmenu', (e) => { e.preventDefault(); const i = at(e); if (i >= 0) { grid.setFocus(i, false); itemMenu(i, { x: e.clientX, y: e.clientY }); } });
-  const itemMenu = (i, where) => { if (!grid.items[i].album && grid.cell(i)) mediaMenu(grid.cell(i), grid.items[i], { at: where, onfav: () => render(true) }); };
+  function itemMenu(i, where) {
+    const it = grid.items[i], cell = grid.cell(i);
+    if (it.album || !cell) return;
+    mediaMenu(cell, it, { at: where, onfav: () => render(true), trim: (info) => openViewer(grid.items, i, info), still: () => !viewer.isOpen() && grid.items[grid.focus] === it });
+  }
 
   let timer = 0;
   onMediaChanged(() => { if (state.overlay !== 'media' || timer) return; timer = setTimeout(() => { timer = 0; if (state.overlay === 'media') load(); }, 200); });

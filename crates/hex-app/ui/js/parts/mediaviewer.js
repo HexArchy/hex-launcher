@@ -39,7 +39,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   let list = [], idx = 0, dir = 1, video = null, playing = null, img = null, cur = null, idle = 0, ahead = null;   // cur: the focused control, null = the picture
   let z = 1, x = 0, y = 0;
   let light = null, size = null;   // how light the picture is (parts/art.js lightOf) and its [width, height]
-  let trim = null, trimming = 0;   // the page that cuts a clip (parts/cliptrim.js); trimming: counts its openings
+  let trim = null, trimming = 0, only = false;   // the page that cuts a clip (parts/cliptrim.js); trimming: counts its openings; only: opened for it, from the menu of a tile
 
   const buttons = () => all.filter((b) => !b.disabled && !b.hidden && (video || ![bSeek, bPlay, bMute].includes(b)));
   const last = () => (bMore.hidden ? bFav : bMore);
@@ -133,7 +133,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
       for (const ev of ['timeupdate', 'loadedmetadata']) v.addEventListener(ev, mine(paintTime));
       for (const ev of ['loadeddata', 'timeupdate', 'seeked']) v.addEventListener(ev, mine(frame));
       stage.append(v);
-      startClip(v, it).then((p) => { if (video !== v) { p.destroy(); return; } playing = p; if (!isQuiet()) v.play().catch(() => {}); }, mine(() => broken('md.brokenVideo')));
+      startClip(v, it).then((p) => { if (video !== v) { p.destroy(); return; } playing = p; if (!isQuiet() && !only) v.play().catch(() => {}); }, mine(() => broken('md.brokenVideo')));
     } else if (!canShow(it)) broken('md.brokenHdr');
     else {
       // the small copy of the grid is there at once, the full picture takes its place when it is decoded
@@ -186,18 +186,20 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   const seek = (d) => { if (video) seekTo(video.currentTime + d); };
   function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; idx = n; dir = d; show(); }
   const step = (d) => go(idx + d, d);
-  function more() { if (bMore.hidden) return; if (video) video.pause(); mediaMenu(bMore, list[idx], { viewer: true, trim: video ? cut : null }); }
+  function more() { if (bMore.hidden) return; if (video) video.pause(); const it = list[idx]; mediaMenu(bMore, it, { viewer: true, trim: cut, still: () => !el.hidden && !trim && list[idx] === it }); }
 
   // ---- "Trim": a page of its own over the picture
   async function cut(info) {
     const it = list[idx], my = ++trimming;
     let m;
-    try { m = await import('./cliptrim.js'); } catch (e) { console.error(e); return; }
+    try { m = await import('./cliptrim.js'); } catch (e) { console.error(e); only = false; return; }
     if (my !== trimming || el.hidden || list[idx] !== it) return;
     free();   // one decoder for the clip, not two
     stage.inert = chrome.inert = true;
     trim = m.openTrim(el, it, info, { muted, onHints, onClose: (made) => {
       uncut();
+      if (only && !made) { close(); return; }   // back to the tile
+      only = false;
       if (made) {
         const at = list.indexOf(it), n = onAdd(made, it);
         if (list[at] === it) list = [...list.slice(0, at), n, ...list.slice(at)];   // shown at once, before the one it came from
@@ -298,6 +300,6 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     /** What confirm does with the picture itself: 'playPause', 'zoom' or nothing; and whether there is a menu. */
     hints: () => (trim ? trim.hints() : null),
     accepts: () => (video ? 'playPause' : img ? 'zoom' : null), hasMenu: () => !bMore.hidden,
-    open(items, i) { list = items; idx = Math.max(0, Math.min(items.length - 1, i)); dir = 1; el.hidden = false; focus(null); show(); },
+    open(items, i, info = null) { only = !!info; list = items; idx = Math.max(0, Math.min(items.length - 1, i)); dir = 1; el.hidden = false; focus(null); show(); if (info) cut(info); },
   };
 }
