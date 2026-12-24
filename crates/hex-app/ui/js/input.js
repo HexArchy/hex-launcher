@@ -228,7 +228,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.ctrlKey && e.key === ',') { e.preventDefault(); dispatch('settings'); return; }
     if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); dispatch(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && state.undo) { e.preventDefault(); dispatch('undo'); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyJ' && isJoinCard()) { e.preventDefault(); root.classList.add('kbd'); if (!isStageOpen() && !isMenuOpen() && !isSheetOpen()) focusJoinCard(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyJ' && isJoinCard()) { e.preventDefault(); root.classList.add('kbd'); if (!layerOpen()) focusJoinCard(); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && state.screen === 'library' && !state.overlay) { e.preventDefault(); dispatch('markAll'); return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     // Space marks a library tile (multi-select); on a header button it stays the button's own key
