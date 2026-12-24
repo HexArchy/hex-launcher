@@ -1,4 +1,4 @@
-// Mock of the backup commands, see crates/hex-app/src/backup.rs. Design-time: #nobackups, #badbackup (the file is damaged), #oldbackup (made by 0.4.9).
+// Mock of the backup commands, see crates/hex-app/src/backup.rs. Design-time: #nobackups, #badbackup (the file is damaged), #oldbackup (made by 0.4.9), #pinbackup (the newest is from a profile whose PIN is 1234).
 const flag = (f) => location.hash.includes(f);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -14,6 +14,13 @@ export function makeBackupCommands({ NOW, getSettings, setSettings }) {
     list = [{ name, at: NOW, size: 186000, auto }, ...list];
     return name;
   };
+  let given = false;
+  const check = (b, pin) => {
+    if (!flag('pinbackup') || given || b !== list[0]) return;
+    if (!pin) throw 'family:pin:p1';
+    if (pin !== '1234') throw 'family:wrong:0';
+    given = true;
+  };
   const none = { games: 0, gamesLosing: 0, collectionsAdded: 0, collectionsRemoved: 0, customAdded: 0, customRemoved: 0, own: [] };
   const own = [
     { title: 'Old Racer', program: 'D:\\Games\\Old Racer\\racer.exe', args: ['-windowed', '--profile', 'My Profile'] },
@@ -23,11 +30,12 @@ export function makeBackupCommands({ NOW, getSettings, setSettings }) {
     backup_create: async () => { await sleep(300); return add(false); },
     backup_list: async () => list.map((b) => ({ ...b })),
     backup_open_folder: async () => {},
-    backup_preview: async ({ name }) => {
+    backup_preview: async ({ name, pin }) => {
       const b = list.find((x) => x.name === name);
       await sleep(150);
       if (!b) throw 'unreadable';
       if (flag('badbackup')) throw 'damaged';
+      check(b, pin);
       if (flag('oldbackup') || b.size < 20000) return { at: b.at, version: '0.4.9', profile: '', parts: ['settings', 'wishlist', 'options'], library: null, skipped: 0, looks: 0, looksMissing: 0, wishlist: 6, options: 2, unknown: 0, merge: none, replace: none, wishlistRemoved: 1, sync: false };
       return {
         at: b.at, version: '0.5.0', profile: '', parts: ['library', 'settings', 'wishlist', 'options'],

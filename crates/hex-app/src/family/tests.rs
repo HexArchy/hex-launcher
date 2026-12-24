@@ -526,6 +526,53 @@ fn a_child_sees_and_starts_only_its_games() {
 }
 
 #[test]
+fn a_backup_of_a_profile_with_a_pin_asks_for_it() {
+    let h = home("backups");
+    let tag = |id: &str| profiles::tag(&h.dir, id).unwrap();
+    let (mine, kids, guests) = (tag(DEFAULT_ID), tag(&h.kid), tag(&h.guest()));
+    assert_eq!((tag(DEFAULT_ID), mine.len()), (mine.clone(), 32), "it stays the same");
+    let f = h.open();
+    f.unlock("1234", h.clock).unwrap();
+    f.parent("1234", h.clock).unwrap();
+    f.set_pin(&h.kid, None, Some("5555"), h.clock).unwrap();
+
+    let f = h.open_as(&h.guest());
+    f.unlock("1234", h.clock).unwrap();
+    // nobody's here: no tag, another PC, a profile without a PIN
+    for t in [None, Some(""), Some("feed"), Some(guests.as_str())] {
+        assert_eq!(f.open_backup(t, None, h.clock), Ok(()), "{t:?}");
+    }
+    let t = Some(mine.as_str());
+    assert_eq!(f.open_backup(t, None, h.clock), Err("family:pin:default".into()));
+    assert_eq!(f.open_backup(t, Some("5555"), h.clock), Err("family:wrong:0".into()), "a child's does not open it");
+    assert_eq!(f.open_backup(t, Some("1234"), h.clock), Ok(()));
+    // the restore after the preview does not ask again; another profile and a later moment do
+    assert_eq!(f.open_backup(t, None, h.at(599)), Ok(()));
+    assert_eq!(f.open_backup(Some(&kids), None, h.clock), Err(format!("family:pin:{}", h.kid)));
+    assert!(f.open_backup(t, None, h.at(600)).is_err());
+    assert_eq!(f.open_backup(Some(&kids), Some("1234"), h.clock), Ok(()), "a parent's opens a child's");
+    // the same count of wrong tries as everywhere
+    for _ in 0..4 {
+        assert_eq!(f.open_backup(t, Some("0000"), h.at(700)), Err("family:wrong:0".into()));
+    }
+    assert_eq!(f.open_backup(t, Some("0000"), h.at(700)), Err("family:wrong:30".into()));
+    assert_eq!(f.open_backup(t, Some("1234"), h.at(700)), Err("family:wait:30".into()));
+    assert_eq!(f.switch(DEFAULT_ID, Some("1234"), NOON, h.at(700)), Err("family:wait:30".into()));
+    // locked: the way in closes with it
+    assert_eq!(f.open_backup(Some(&kids), Some("1234"), h.at(800)), Ok(()));
+    assert!(f.relock() && f.open_backup(Some(&kids), None, h.at(800)).is_err());
+
+    // in its own profile too: the list of games may be hidden there
+    assert!(h.open_as(DEFAULT_ID).open_backup(t, None, h.clock).is_err());
+    // a profile that is gone and PINs that were reset keep nobody from the data
+    profiles::delete(&h.dir, &h.kid).unwrap();
+    let f = h.open();
+    assert_eq!(f.open_backup(Some(&kids), None, h.clock), Ok(()));
+    std::fs::remove_file(h.dir.join("pins.json")).unwrap();
+    assert_eq!(h.open().open_backup(t, None, h.clock), Ok(()));
+}
+
+#[test]
 fn hidden_games_wait_for_the_pin() {
     let h = home("hidden");
     let mut st = library(&h.dir);
