@@ -6,11 +6,12 @@ import { midSentence, t } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { playLabel } from '../parts/gameblock.js';
 import { fmtLastPlayed } from '../util.js';
-import { unitPx } from '../scale.js';
+import { unitPx, columns } from '../scale.js';
 import { moved } from '../homeprefs.js';
 import { nextGames, placeNext, removeNext } from '../playnext.js';
 
-const STEP = 336, FIT = 6;   // tile and gap in design units; tiles that fit next to each other
+const STEP = 354, GAP = 24;   // tile with its gap in design units (css/whatplay.css)
+const fits = () => columns(STEP, GAP);   // tiles between the margins: six on a 16:9 screen
 
 /** `start(id)` plays or installs; `changed()` runs after the focus or the list changed; `on()` tells whether the page is the one shown. */
 export function createNextPage({ start, changed, on }) {
@@ -61,7 +62,8 @@ export function createNextPage({ start, changed, on }) {
 
   function paint(follow = true) {
     const n = ids.length, carried = moving || (drag && drag.on);
-    if (follow) scroll = Math.max(0, Math.min(n - FIT, k < scroll ? k : k > scroll + FIT - 1 ? k - FIT + 1 : scroll));
+    const fit = fits();
+    if (follow) scroll = Math.max(0, Math.min(n - fit, k < scroll ? k : k > scroll + fit - 1 ? k - fit + 1 : scroll));
     strip.style.transform = `translate3d(calc(var(--u) * ${-scroll * STEP}), 0, 0)`;
     ids.forEach((id, i) => {
       const x = tile(id);
@@ -120,9 +122,11 @@ export function createNextPage({ start, changed, on }) {
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
   strip.addEventListener('wheel', (e) => {
-    const to = Math.max(0, Math.min(ids.length - FIT, scroll + Math.sign(e.deltaY || e.deltaX)));
+    const to = Math.max(0, Math.min(ids.length - fits(), scroll + Math.sign(e.deltaY || e.deltaX)));
     if (to !== scroll) { scroll = to; paint(false); }
   }, { passive: true });
+
+  window.addEventListener('resize', () => { if (on()) paint(); });
 
   return {
     el,

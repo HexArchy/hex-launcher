@@ -5,6 +5,7 @@
 //! * with the optional Real-ESRGAN component (`Settings::ai_upscale`): `art-hero-ai.jpg`, x4, at most 5120 px wide;
 //! * without it: `art-hero-lz.jpg`, Lanczos3 x2, at most 3840 px wide, with a mild unsharp mask.
 //!
+//! A game whose original already fills every connected screen well enough gets none: the page would not show it (`heroes::fills`).
 //! Originals are never touched. One job runs at a time on one background thread; the engine runs at below-normal priority
 //! and is stopped (the job retried later) while any game is running. Installed games go first. A failed job is remembered
 //! for 30 days (`art_failed`).
@@ -100,6 +101,8 @@ pub struct Report {
     pub lanczos: u32,
     pub failed: u32,
     pub already: u32,
+    /// The original is enough on the screens there are.
+    pub enough: u32,
     pub interrupted: bool,
 }
 
@@ -110,6 +113,8 @@ pub struct Ctx {
     pub paused: Arc<dyn Fn() -> bool + Send + Sync>,
     pub stop: Arc<AtomicBool>,
     pub pause_poll: Duration,
+    /// Sizes of the connected screens in pixels; empty when they are not known.
+    pub screens: Arc<dyn Fn() -> Vec<(u32, u32)> + Send + Sync>,
 }
 
 struct Group {
@@ -250,6 +255,7 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
         flush();
     }
 
+    let screens = (cx.screens)();
     let mut since_save = 0u32;
     for g in &groups {
         if cx.stop.load(Ordering::Relaxed) {
@@ -259,6 +265,10 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
         let list = heroes::inventory(&g.dir, g.extra.as_deref());
         let Some(key) = heroes::best_key_art(&list) else { continue };
         if !heroes::needs_enhance(key.width, key.height) {
+            continue;
+        }
+        if heroes::fills(&list, &screens) {
+            rep.enough += 1;
             continue;
         }
         let src = key.path.clone();
@@ -357,10 +367,11 @@ impl ArtService {
         store: SharedStore,
         components: Arc<Components>,
         paused: Arc<dyn Fn() -> bool + Send + Sync>,
+        screens: Arc<dyn Fn() -> Vec<(u32, u32)> + Send + Sync>,
         on_change: Arc<dyn Fn() + Send + Sync>,
     ) -> Arc<ArtService> {
         Arc::new(ArtService {
-            cx: Ctx { store, components, paused, stop: Arc::new(AtomicBool::new(false)), pause_poll: Duration::from_secs(3) },
+            cx: Ctx { store, components, paused, stop: Arc::new(AtomicBool::new(false)), pause_poll: Duration::from_secs(3), screens },
             state: Mutex::new((false, false)),
             held: AtomicBool::new(false),
             on_change,
@@ -499,6 +510,7 @@ mod tests {
             paused: Arc::new(|| false),
             stop: Arc::new(AtomicBool::new(false)),
             pause_poll: Duration::from_millis(5),
+            screens: Arc::new(|| vec![(3840, 2160)]),
         };
         (d, store, comps, cx)
     }
@@ -554,6 +566,26 @@ mod tests {
         assert!(store2.lock().unwrap().art_failed_at("ai:steam_10").is_some());
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    #[test]
+    fn nothing_is_enlarged_for_a_screen_the_original_fills_until_a_larger_one_comes() {
+        let (d, store, _c, mut cx) = setup("screens");
+        let art = d.join("data/covers/steam_10");
+        jpg(&art.join("art-hero.jpg"), 1920, 620);
+        cx.screens = Arc::new(|| vec![(2560, 1440)]);
+        let rep = run(&cx, &|| None, &|| {});
+        assert_eq!((rep.enough, rep.lanczos), (1, 1), "the 640x360 one is still too small: {rep:?}");
+        assert!(!art.join("art-hero-lz.jpg").exists());
+        assert_eq!(store.lock().unwrap().game("steam:10").unwrap().hero.as_deref(), Some(art.join("art-hero.jpg").as_path()));
+        cx.screens = Arc::new(|| vec![(2560, 1440), (3840, 2160)]);
+        assert_eq!(run(&cx, &|| None, &|| {}).lanczos, 1);
+        assert!(art.join("art-hero-lz.jpg").is_file());
+        // back on the small screen the copy stays
+        cx.screens = Arc::new(|| vec![(2560, 1440)]);
+        run(&cx, &|| None, &|| {});
+        assert!(art.join("art-hero-lz.jpg").is_file());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

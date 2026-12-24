@@ -1,4 +1,4 @@
-// Settings > Data and backup > Sync between PCs: the switch, the folder, the state and the PCs that share it.
+// Settings > Phone and other PCs > Sync between PCs: the switch, the folder, the state and the PCs that share it.
 import { midSentence, t } from '../i18n.js';
 import { api, onSyncChanged } from '../ipc.js';
 import { folderName, pickCloud } from './cloudpick.js';

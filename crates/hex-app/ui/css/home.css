@@ -18,7 +18,7 @@
 .tile .face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: #1a1f28; display: block;
   box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .38); }
 .tile .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
-.tile .face img.fade-in { animation: fadein 300ms ease both; }
+.tile .face img.fade-in { animation: fadein 300ms ease backwards; }
 .tile.glass .face { background: rgba(14, 17, 22, .78); display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .3); }
 .tile.glass .ico { width: calc(110 * var(--u)); height: calc(110 * var(--u)); color: #fff; }
 .tile .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(22 * var(--u)); text-align: center;
@@ -66,7 +66,7 @@
 .play::after { border-radius: calc(55 * var(--u)); }
 .play:hover, html.kbd .play:focus-visible, .play.is-focus { transform: scale(1.03); }
 .play:active { transform: scale(.985); }
-.play[aria-disabled="true"] { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
+.play[aria-disabled="true"], .play.busy { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
 /* launch status: a ring and a label while a start is on its way; the stuck state is a quiet glass button that opens the help menu */
 .play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: var(--fs-ctl); }
 .play .plbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; padding: 0 calc(24 * var(--u)); }
@@ -99,9 +99,8 @@
 .peek.off { opacity: 0; pointer-events: none; }
 @keyframes bob { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, calc(8 * var(--u)), 0); } }
 
-.home-empty { top: calc(560 * var(--u)); }   /* under the tile of the library */
-.home.no-games .peek { visibility: hidden; }
-.home.no-games .tile.focus .ring { opacity: 0; }   /* the button has the ring */
+/* no games: the message is all there is; the library comes back with the first game */
+.home.no-games :is(.row, .titleline, .home-libline, .peek) { display: none; }
 
 
 /* library tile focused: the last game's backdrop stays, one line says what Enter does */
@@ -137,7 +136,7 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .wtile:active .wt-in { transform: scale(.97); }
 .wtile .face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: #1a1f28; display: block; box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .38); }
 .wtile .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
-.wtile .face img.fade-in { animation: fadein 300ms ease both; }
+.wtile .face img.fade-in { animation: fadein 300ms ease backwards; }
 .wtile .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(22 * var(--u)); text-align: center; font-size: var(--fs-ctl); font-weight: 600; line-height: 1.22; overflow: hidden; word-break: break-word; color: #fff; background: #181d26; }
 .wtile .ph span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .wt-ring { position: absolute; inset: calc(-12 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92); border-radius: calc(40 * var(--u)); opacity: 0; transition: opacity 180ms ease; pointer-events: none; }
@@ -162,6 +161,7 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .hr-up { position: absolute; right: calc(120 * var(--u)); top: calc(186 * var(--u)); z-index: 3; display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u));
   font-size: var(--fs-ctl); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); }
 .hr-up .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); transform: rotate(180deg); }
+html.kbd :is(.home.moving .home-libline, .hr-up) { display: none; }   /* the hint bar says the same */
 .hr-up::after { inset: calc(-4 * var(--u)); border-radius: calc(46 * var(--u)); }
 /* with the hint bar showing (keyboard / gamepad) the chevron sits above it, not under it */
 html.kbd #home .peek { bottom: calc(112 * var(--u)); }

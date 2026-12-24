@@ -43,8 +43,6 @@
 .ticon.sm .tcorner .tcup { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
 
 /* overview screen */
-.tro-tools { align-items: center; }
-.tro-scan { font-size: var(--fs-text); color: var(--text-quiet); white-space: nowrap; }
 #trophies .stat-scroll { top: calc(200 * var(--u)); }   /* no tabs: the lists begin where they do everywhere */
 #trophies .stt-col { gap: 0; }
 #trophies .stt-body > .empty { margin-top: calc(186 * var(--u)); }

@@ -7,7 +7,7 @@ import { t, lang, steamLang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
-import { state, subscribe, gameById, isChild } from '../state.js';
+import { state, subscribe, gameById, isChild, feature } from '../state.js';
 import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
 import { openMedia, mediaCard, isClip, onMediaGone } from '../media.js';
@@ -25,6 +25,7 @@ import { isAway } from '../parts/noteline.js';
 import { emptyState } from '../parts/empty.js';
 import { askNote } from '../usernote.js';
 import { leftParts, sessionLine, noteCard } from '../parts/leftoff.js';
+import { cardsOf } from '../parts/framesline.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -53,7 +54,7 @@ function once(kind, id, fn) {
 onNetworkBack(() => memo.clear());   // an empty answer without a network says nothing
 
 export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
-  const secs = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'ran', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -278,6 +279,19 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     for (const x of r.sessions) add(fact(sessionWhen(x), fmtDur(x.secs)), (el) => sessionMenu(el, x, { done }));
     if (r.removed.length) add(fact(t('sf.removed'), String(r.removed.length)), (el) => removedMenu(el, r.removed, { done }));
     s.el.append(heading(t('hist.game')), row);
+  }
+  // how it ran the last time (parts/framesline.js)
+  function fillRan(r) {
+    const s = by.ran;
+    clearSec(s);
+    if (r) rowOf(s, cardsOf(r).map(([label, value, wide]) => fact(label, value, wide ? 'wide' : '')), t('ran.title'));
+  }
+  /** Opened from the line on the page: its cards are there at once and keep the focus while the rest comes in above them. */
+  function showRan(r) {
+    if (!r) return;
+    fillRan(r);
+    focusAt('ran', 0);
+    hold = Date.now() + 8000;
   }
   function loadSessions(game, my, asked = api.gameSessions(game.id)) {
     asked.then((r) => { if (my !== token) return; fillSessions(r); refocus(); }).catch(() => {});
@@ -512,6 +526,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const child = isChild();   // only what belongs to the game and this player: no reviews, forums, screenshots of the computer or friends
     if (!child && (game.source === 'steam' || /^steam:/.test(game.id))) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my, sess);
+    if (!child && feature('frames') && gameById(game.id)) api.framesLast(game.id).then((r) => { if (my !== token) return; fillRan(r); refocus(); }).catch(() => {});
     run('mine', api.mediaGame, fillMine);
     if (!child) {
       if (gameById(game.id) && !gameById(game.id).installed) run('fit', askFit, fillFit);
@@ -572,7 +587,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       default: return false;
     }
   }
-  return { el, open, reset, command, setExtras, setPrices, get active() { return active; } };
+  return { el, open, showRan, reset, command, setExtras, setPrices, get active() { return active; } };
 }
 
 /** The optional blocks depend on settings the user can change: forgets their (possibly empty) answers. */

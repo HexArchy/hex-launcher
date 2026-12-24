@@ -378,6 +378,8 @@ const commands = {
   // &nostart: the launch screen gives up after 12 s like the real one
   stage_begin: async ({ id }) => { staged = id; if (location.hash.includes('nostart')) setTimeout(() => { if (staged === id) { staged = null; emit('stage', { id, phase: 'back', reason: 'timeout' }); } }, 12000); },
   stage_handoff: async () => {},
+  library_heard: async () => {},
+  game_end_now: async () => false,
   stage_end: async () => { staged = null; },
   play: async ({ id }) => {
     const g = find(id);

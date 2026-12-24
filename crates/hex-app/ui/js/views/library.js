@@ -10,16 +10,16 @@ import { beside } from '../sections.js';
 import { letterOf, jump, SIGNS, IDEOGRAPHS } from '../letters.js';
 import { say } from '../parts/a11y.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
-import { COLS } from './grid.js';
+import { COLS, repeated } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
-import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
+import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, openedCollection } from '../libfilter.js';
+import { loadGenres } from '../libdata.js';
 import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, countText } from '../select.js';
 import { undoLast, canUndo } from '../undo.js';
 import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
-const SORTS = ['recent', 'added', 'name', 'time', 'size'];
 /** "All owned" only exists once there is something besides the installed games (a signed-in store, an import); before that it would be a copy of the first tab. */
 const hasAll = () => state.games.some((g) => !g.installed);
 /** "Скрытые" only exists while there are hidden games. */
@@ -37,26 +37,23 @@ const visibleSegments = () => SEGMENTS.filter(([k]) => segOn(k));
 export function mountLibrary(root) {
   const segBtns = SEGMENTS.map(([k, key]) => h('button', { class: 'lseg', type: 'button', dataset: { k },
     onclick: () => openSegment(k) }, t(key)));
-  // the same pill controls as the store catalogue toolbar: Фильтры (count), the active-filters chip with ×, Сортировка
-  const filtN = h('i', { class: 'cbtn-n' });
-  const dropFilt = h('button', { class: 'cbtn', type: 'button', onclick: () => openLibraryFilters() }, t('cat.filters'), filtN);
+  // the same pill controls as the store catalogue toolbar: Фильтры (the order too), the active-filters chip with ×
+  const dropFilt = h('button', { class: 'cbtn', type: 'button', onclick: () => openLibraryFilters() }, t('cat.filters'));
   const chipT = h('span', { class: 'cchip-t' });
   const dropReset = h('button', { class: 'cbtn ghost cchip', type: 'button', 'aria-label': t('lib.reset'), title: t('lib.reset'), onclick: () => resetAll() }, chipT, h('b', null, '×'));
-  const sortLbl = h('span');
-  const dropSort = h('button', { class: 'cbtn', type: 'button', onclick: (e) => openSort(e.currentTarget) }, sortLbl, ico('chevron', 'down'));
   const dropMore = h('button', { class: 'cbtn cbtn-more', type: 'button', 'aria-label': t('hint.actions'), title: t('hint.actions'), onclick: (e) => openMore(e.currentTarget) }, ico('dots'));
-  const normal = [h('nav', { class: 'lsegs', 'aria-label': t('lib.title') }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort, dropMore)];
+  const normal = [h('nav', { class: 'lsegs', 'aria-label': t('lib.title') }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropMore)];
   // while several games are being chosen the header shows only that: how many, what to do with them, the way out
   const selN = h('div', { class: 'lsel-n', role: 'status' });
   const selAct = h('button', { class: 'cbtn', type: 'button', onclick: (e) => selectMenu(e.currentTarget) }, t('hint.actions'), ico('chevron', 'down'));
   const selAll = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => markAll() });
-  const selDone = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => stopSelect() }, t('hint.done'));
+  const selDone = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => stopSelect() }, t('hint.cancel'));   // the ticks go, nothing was done with them
   const picking = [selN, h('div', { class: 'ldrops' }, selAct, selAll, selDone)];
   const head = h('div', { class: 'lib-head', id: 'lib-head' }, normal, picking);
   const grid = h('div', { class: 'lib-grid', role: 'listbox', 'aria-label': t('lib.title') });
   const empty = h('div', { class: 'empty-page lib-empty', hidden: true });
   const scroll = h('div', { class: 'lib-scroll' }, grid);
-  const back = h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => (selecting() ? stopSelect() : set({ screen: 'home' })) }, ico('back'));
+  const back = h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => goBack() }, ico('back'));
   const plate = h('div', { class: 'lib-letter', 'aria-hidden': 'true' });
   root.append(back, head, scroll, empty, plate);
 
@@ -84,8 +81,8 @@ export function mountLibrary(root) {
   }
   function paintSelect() {
     const on = selecting(), n = on ? state.sel.size : 0;
-    root.classList.toggle('picking', on);
-    normal.forEach((e) => { e.hidden = on; });
+    root.classList.toggle('chosen', n > 0);
+    normal.forEach((e, i) => { e.hidden = on || (!i && nothing()); });
     picking.forEach((e) => { e.hidden = !on; });
     if (on) {
       selN.textContent = n ? t('sel.n', { n: countText(n) }) : t('sel.pick');
@@ -97,13 +94,12 @@ export function mountLibrary(root) {
 
   function resetAll() { resetLibraryFilters(); persistView(); }
 
-  function openSort(anchor) {
-    openMenu(anchor, SORTS.map((k) => ({ check: state.sort === k, label: t('sort.' + k), run: () => { set({ sort: k }); persistView(); } })));
-  }
+  /** One step: out of choosing, out of the opened collection, then Home. */
+  function goBack() { if (selecting()) stopSelect(); else if (openedCollection()) resetAll(); else set({ screen: 'home' }); }
 
   // the "…" of the library: things that are not about the list itself
   function openMore(anchor) {
-    const s = smartById(state.libFilter.smart), own = filterCount() - (s ? 1 : 0);
+    const s = smartById(state.libFilter.smart), own = filterCount();
     openMenu(anchor, [
       ...(canUndo() ? [{ label: t('a11y.undo'), run: () => undoLast(true) }] : []),
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
@@ -143,7 +139,7 @@ export function mountLibrary(root) {
 
   function rebuild(top) {
     list = libraryGames();
-    vg.setList(list, { top });
+    vg.setList(list, { top, marked: repeated(list) });
     drawEmpty();
     // only what is on the screen can be chosen: nothing unseen is changed
     if (state.sel && state.sel.size) { const ids = new Set(list.map((g) => g.id)), kept = [...state.sel].filter((id) => ids.has(id)); if (kept.length < state.sel.size) setSelection(kept); }
@@ -161,31 +157,22 @@ export function mountLibrary(root) {
     if ((!segOn(state.segment) || (state.segment === 'hidden' && hiddenWaiting())) && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
     segBtns.forEach((b) => { b.hidden = !segOn(b.dataset.k); });
     segBtns.forEach((b) => { const on = b.dataset.k === state.segment; b.classList.toggle('active', on); b.setAttribute('aria-current', String(on)); });
-    sortLbl.textContent = t('sort.' + state.sort);   // never the "Сортировка:" prefix here: the pill keeps one width whether or not a filter chip is shown
-    const f = state.libFilter, open = f.smart ? (smartById(f.smart) || {}).name : f.collection;
     const h1 = document.querySelector('#topbar .heading');
-    if (h1) h1.textContent = open || t('lib.title');   // an open collection names the screen: the chip is too narrow for it
-    const n = filterCount();
-    chipWhole = open && n === 1 ? t('lf.collection') : null;   // the heading already has the name
-    filtN.textContent = String(n);
-    filtN.hidden = !n;
-    dropReset.hidden = !n;
+    if (h1) h1.textContent = openedCollection() || t('lib.title');   // an open collection names the screen; Back leaves it
+    dropReset.hidden = !filterCount();
+    normal[0].hidden = selecting() || nothing();
+    dropFilt.hidden = nothing();
     fitChip();
   }
-  let chipWhole = null;
+  /** Not a single game: there is nothing to sort into tabs or to filter. */
+  const nothing = () => !state.games.length && !state.loading;
   const cut = () => chipT.scrollWidth > chipT.clientWidth + 1 || normal[1].scrollWidth > normal[1].clientWidth + 1;
-  /** The most entries that fit; false when even one does not. */
-  function fillChip() {
-    for (let most = chipWhole ? 1 : 3; most; most--) {
-      chipT.textContent = chipWhole || filterSummary(most);
-      if (!cut()) return true;
-    }
-    return false;
-  }
-  /** No word of the chip is cut: first it names fewer filters, then the buttons get a line of their own. Only a name longer than that line ends in dots. */
+  /** The chip names as many whole filters as fit into the line; when not even one does, only how many there are. */
   function fitChip() {
-    head.classList.remove('two');
-    if (!fillChip()) { head.classList.add('two'); fillChip(); }
+    if (dropReset.hidden || normal[1].hidden) return;
+    dropReset.setAttribute('aria-description', filterSummary(99));
+    for (let most = 3; most; most--) { chipT.textContent = filterSummary(most); if (!cut()) return; }
+    chipT.textContent = String(filterCount());
   }
 
   function focusIndex(i, scrollTo = true) {
@@ -258,7 +245,7 @@ export function mountLibrary(root) {
       paintHead(); stale = true; staleTop ||= view;
       if (state.screen === 'library') { catchUp(); if (keys.has('segment')) vg.reveal(idx()); }
     }
-    else if (keys.has('family') || keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
+    else if (keys.has('loading') || keys.has('family') || keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
     if (keys.has('sel')) paintSelect();
     if (keys.has('screen') && state.screen !== 'library') stopSelect();
     if (keys.has('screen') && state.screen === 'library') {
@@ -285,9 +272,9 @@ export function mountLibrary(root) {
       if (!list.length) {
         if (cmd === 'accept' && emptyBtns.length) { emptyBtns[emptyAt].click(); return true; }
         if ((cmd === 'left' || cmd === 'right') && emptyBtns.length > 1) { moveEmpty(cmd === 'left' ? -1 : 1); return true; }
-        if (cmd === 'filters') { openLibraryFilters(); return true; }
+        if (cmd === 'filters') { if (!nothing()) openLibraryFilters(); return true; }
         if (cmd === 'menu') { openMore(dropMore); return true; }
-        if (cmd === 'back') { set({ screen: 'home' }); return true; }
+        if (cmd === 'back') { goBack(); return true; }
         return false;
       }
       switch (cmd) {
@@ -304,13 +291,13 @@ export function mountLibrary(root) {
         case 'accept': if (list[i]) { if (list[i].addon) play(list[i].id); else openPage(list[i].id); } return true;
         case 'filters': openLibraryFilters(); return true;
         case 'menu': { const g = list[i]; const c = g && grid.querySelector('.lcell.focus'); if (g && c) openMenu(c, menuOf(g)); return true; }
-        case 'back': set({ screen: 'home' }); return true;
+        case 'back': goBack(); return true;
         default: return false;
       }
     },
     /** LB / RB. While games are being chosen the sections are not shown. */
     cycle(d) {
-      const k = selecting() ? null : beside(visibleSegments().map((s) => s[0]), state.segment, d);
+      const k = selecting() || nothing() ? null : beside(visibleSegments().map((s) => s[0]), state.segment, d);
       if (k) openSegment(k);
       return !!k;
     },

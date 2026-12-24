@@ -71,4 +71,3 @@ html.hc .stt-day.on { outline: calc(4 * var(--u)) solid #fff; }
 .stt-lead::after { inset: 0; opacity: 0 !important; }
 html.kbd .stt-lead.on::after { opacity: .9 !important; }
 .stt-game .gicon, .hist-row .gicon { display: block; width: calc(92 * var(--u)); height: calc(92 * var(--u)); margin: 0; border-radius: calc(18 * var(--u)); }
-

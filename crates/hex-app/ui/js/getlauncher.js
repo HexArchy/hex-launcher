@@ -124,7 +124,7 @@ function ownActions(v) {
   if (v.phase === 'failed') {
     // the first one is what helps: the same again fails until there is room, and a file of somebody else is no reason to try again
     const again = { label: t('err.retry'), run: () => start(v.source, v.app) };
-    const room = { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage(state.overlay === 'downloads' ? 'downloads' : undefined)) };
+    const room = { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage(state.overlay, null, { at: 'launcher:' + v.source })) };
     return { signature: [close(), site], address: [site, close()], space: [room, again, site, close()] }[v.issue] || [again, site, close()];
   }
   if (v.phase === 'ready') return [{ label: t(v.issue ? 'gl.again' : 'gl.open'), run: openSetup }, site, stop];
@@ -166,12 +166,6 @@ export function lacksLauncher(source) {
   const l = launcherInfo(source);
   if (isChild() || !l || l.installed || !l.gameCount || state.dlStores.some((s) => s.source === source && s.level === 'full')) return false;
   return !!offerOf(source);
-}
-/** Its row in the settings, under the store. `said`: the row above says already that it is missing. */
-export function lacksRow(source, said = false) {
-  if (!lacksLauncher(source)) return [];
-  const v = state.launcherSetup, on = v && v.source === source && v.phase !== 'done' && v.phase !== 'failed';
-  return [{ key: 'get-' + source, kind: 'action', sub: true, label: offerLabel(state.launcherOffers[source]), desc: on ? setupRow().own.text : said ? '' : t('gl.missing'), run: () => askLauncher(source) }];
 }
 
 export function bindLauncherSetup() {

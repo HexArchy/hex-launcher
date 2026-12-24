@@ -8,7 +8,7 @@ import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { nextGames } from './nextlist.js';
 import { openMenu, isMenuOpen, closeMenu } from './parts/menu.js';
-import { sourceApp, sourceName } from './util.js';
+import { sourceApp, sourceName, sourceShort } from './util.js';
 import { t } from './i18n.js';
 import { shortageOf, shortageText } from './room.js';
 import { askText, askReview, isAskOpen } from './parts/ask.js';
@@ -45,8 +45,11 @@ function untrackLaunch(id) {
   if (i) i.timers.forEach(clearTimeout);
   launchInfo.delete(id);
   late.delete(id);
-  if (lateAsk === id) closeMenu();
+  if (lateAsk === id || helpFor === id) closeMenu();
 }
+let helpFor = null;   // the help menu of a start that is still on its way is open for this one: it goes when the start is over
+/** What the Play button says while a start is on its way. */
+export const waitText = (g) => (launchPhase(g.id) === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(g.source) ? t('play.waitFor', { app: sourceShort(g.source) }) : t('play.launching'));
 /** GOG games Galaxy has not started yet (the `stage` event `late`): the tile and the copy that was started. The user decides, Hex starts nothing by itself. */
 const late = new Map();
 let lateAsk = null;   // the question is open for this one
@@ -95,7 +98,8 @@ function launchReason(e) {
 export function launchHelp(id, failed = false, error = null, copy = null, pressedAt = null) {
   const g = copy || gameById(id);
   if (!g) return;
-  if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
+  const waits = !failed && ['start', 'wait'].includes(launchPhase(id));   // too early to say that the game never came
+  if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : waits ? waitText(g) : t('launch.never', { t: g.title })); return; }
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
   const list = !failed && late.has(id) ? [withoutGalaxy(id)] : [];
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
@@ -104,13 +108,14 @@ export function launchHelp(id, failed = false, error = null, copy = null, presse
   if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }, pressedAt ?? undefined); return; }
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
   if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
+  if (!waits && !isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
   if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
   list.push({ label: t('launch.close'), run: () => {} });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
-  const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
-  openMenu(anchor || null, list, { pressedAt, title, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : waits ? waitText(g) : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
+  openMenu(anchor || null, list, { pressedAt, title, ...(failed ? {} : { onclose: () => { helpFor = null; } }), ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  if (!failed) helpFor = id;
 }
 
 /** Saves the diagnostics as a file and shows it in its folder. */
@@ -200,7 +205,8 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
-  if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
+  if (isQuitting(id)) return;   // an impatient press does not go back into it
+  if (state.running[id]) { if (['wait', 'stuck'].includes(launchPhase(id))) launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
   const fam = isChild() ? await import('./family.js') : null;
   const again = () => play(id, via, copy, start);
@@ -422,11 +428,17 @@ export const openDownload = (source, wanted = null, pressedAt = performance.now(
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quitting = new Set();
+/** Being closed on the user's wish: the button says so and does not lead back into the game. */
+export const isQuitting = (id) => quitting.has(id) && !!state.running[id] && state.running[id] !== 'closing';
+function markQuit(id, on) {
+  if (on) quitting.add(id); else quitting.delete(id);
+  if (state.running[id]) set({ running: { ...state.running } });   // repaints the Play buttons
+}
 
 export async function quitGame(id) {
   const g = gameById(id);
   if (!g || quitting.has(id) || !state.running[id] || isOutside(id)) return;
-  quitting.add(id);
+  markQuit(id, true);
   const copy = started.get(id) || id;
   try {
     let n;
@@ -448,16 +460,17 @@ export async function quitGame(id) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('quit.force'), run: () => forceQuit(id) },
     ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask'), byItself: true });
-  } finally { quitting.delete(id); }
+  } finally { markQuit(id, false); }
 }
 
 async function forceQuit(id) {
   const copy = started.get(id) || id;
+  markQuit(id, true);
   try {
     await api.quitGame(copy, true);
     await sleep(1500);
     if (state.running[id] && (await api.gameProcessCount(copy).catch(() => 1)) > 0) toast(t('toast.quitStill'));
-  } catch (e) { console.error(e); toast(t('toast.quitFail')); }
+  } catch (e) { console.error(e); toast(t('toast.quitFail')); } finally { markQuit(id, false); }
 }
 
 // ---- play status and collections
@@ -529,10 +542,12 @@ export async function verifyGame(id) {
 }
 
 /** `setup`: the game's own uninstaller does it. */
+/** Who removes the game: see parts/uninstallask.js. */
+export const uninstallWay = (g, setup = false) => (isHexItch(g) ? 'hex' : setup ? 'setup' : g.source === 'xbox' ? 'windows' : ASKS_ITSELF.includes(g.source) ? 'client' : 'page');
 export async function uninstallGame(id, anchor, setup = false) {
   const g = gameById(id);
   if (!g) return;
-  const how = isHexItch(g) ? 'hex' : setup ? 'setup' : g.source === 'xbox' ? 'windows' : ASKS_ITSELF.includes(g.source) ? 'client' : 'page';
+  const how = uninstallWay(g, setup);
   try { (await import('./parts/uninstallask.js')).askUninstall(id, { anchor, how, run: () => doUninstall(g, setup) }); } catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 

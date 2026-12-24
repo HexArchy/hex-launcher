@@ -141,8 +141,8 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isUpdateOpen()) return updateCommand(cmd);
     if (isOskOpen()) return oskCommand(cmd);
     if (isAskOpen()) return askCommand(cmd);
+    if (isMenuOpen()) return menuCommand(cmd);   // before the sheet: a long choice of the sheet is a menu
     if (isSheetOpen()) return sheetCommand(cmd);
-    if (isMenuOpen()) return menuCommand(cmd);
     if (isPinOpen()) return pinCommand(cmd);
     if (isJoinFocused()) return joinCardCommand(cmd);
     if (cmd === 'undo' && !state.undo && isJoinCard()) return focusJoinCard();
@@ -463,7 +463,7 @@ function mountGamepad(dispatch, root, stick) {
   function fire(cmd) {
     lastPadAt = performance.now();
     if (idleInput(cmd === 'accept')) return false;
-    if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back'].includes(cmd)) return true;   // there every other button only lights
+    if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
     try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
     return true;

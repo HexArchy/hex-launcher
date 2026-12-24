@@ -2,7 +2,8 @@
 // to open next, so Store, Home and a game page open with their art already there.
 // Bounded (counts per stage, memory cap in parts/artcache.js), paced and quiet: nothing runs while a game is running or
 // the window is hidden, and remote pictures are skipped with "download art" off.
-import { state, subscribe, homeRows, recentlyPlayed, warmSearch, isChild } from './state.js';
+import { state, subscribe, homeRows, recentlyPlayed, isChild } from './state.js';
+import { warmSearch } from './libsearch.js';
 import { imgUrl } from './ipc.js';
 import { warm, wireArtCache, stats } from './parts/artcache.js';
 import { isQuiet } from './parts/quiet.js';
@@ -67,6 +68,15 @@ export function warmHome(prio = 0) {
   return urls.length + heroes.length;
 }
 
+/** Once the window is looked at and no game is in front of it; no timer, Hex may lie in the tray for days. */
+function whenOk(fn) {
+  const events = [[document, 'visibilitychange'], [window, 'focus']];
+  const look = () => setTimeout(() => { if (!waiting || !ok()) return; waiting = false; off(); events.forEach(([e, n]) => e.removeEventListener(n, look)); fn(); }, 0);
+  let waiting = true;
+  events.forEach(([e, n]) => e.addEventListener(n, look));
+  const off = subscribe((keys) => { if (keys.has('running')) look(); });
+}
+
 let started = false, timer = 0;
 const debounced = (fn, ms) => () => { clearTimeout(timer); timer = setTimeout(() => idle(fn), ms); };
 
@@ -76,9 +86,9 @@ export function startPreload(prepare = () => {}) {
   started = true;
   wireArtCache();
   // the user's own computer, no network and no pictures: the library list, the files of the other screens, the search index
-  setTimeout(() => idle(() => { prepare(); warmScreens(idle); idle(warmSearch, 4000); }, 4000), LOCAL_DELAY);
+  setTimeout(() => idle(() => { prepare(); warmScreens(idle); idle(warmSearch, 4000); idle(() => import('./savesgate.js').catch(() => {})); }, 4000), LOCAL_DELAY);
   const run = async () => {
-    if (!ok()) { setTimeout(run, 5000); return; }
+    if (!ok()) { whenOk(() => idle(run, 4000)); return; }
     if (isChild()) { idle(() => { warmHome(); }, 3000); return; }   // no store there
     try { await loadStore(); } catch (e) { /* offline: the cached answer is what it is */ }
     warmStore();

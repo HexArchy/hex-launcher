@@ -1,0 +1,15 @@
+[package]
+name = "hex-play"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The small helper beside a running game: reads its frames from the system and hands back one summary"
+
+[dependencies]
+hex-frames.workspace = true
+hex-platform.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

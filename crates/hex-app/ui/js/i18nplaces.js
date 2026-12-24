@@ -1,8 +1,7 @@
 // Strings of the menu (settings root), the first start in two parts, and the user's own rating and note; i18n.js adds them to its two dictionaries.
 export const ru = {
   'upd.place': 'Обновление Hex Launcher', 'rk.place': 'Активировать ключ игры', 'rk.placeHint': 'Вставьте ключ сюда, в строку поиска',
-  'top.menu': 'Меню и настройки', 'pl.shots': 'Скриншоты',
-  'set.cat.friendsSetHint': 'Чьих друзей показывать, ключ Steam',
+  'pl.shots': 'Скриншоты',
   'wz.w.short': 'Hex Launcher собирает игры из всех ваших лаунчеров на одном экране. Настройка займёт минуту.',
   'wz.r.later': 'Вход в магазины и друзья ждут в меню (шестерёнка наверху), когда захотите.',
   'wz.finish': 'Готово',
@@ -18,8 +17,7 @@ export const ru = {
 };
 export const en = {
   'upd.place': 'Update Hex Launcher', 'rk.place': 'Redeem a game key', 'rk.placeHint': 'Paste the key here, into the search',
-  'top.menu': 'Menu and settings', 'pl.shots': 'Screenshots',
-  'set.cat.friendsSetHint': 'Whose friends to show, Steam key',
+  'pl.shots': 'Screenshots',
   'wz.w.short': 'Hex Launcher puts the games from all your launchers on one screen. Setup takes a minute.',
   'wz.r.later': 'Store sign-in and friends wait in the menu (the gear at the top) for when you want them.',
   'wz.finish': 'Done',

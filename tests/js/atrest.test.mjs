@@ -18,8 +18,20 @@ test('every wait of the Rust side is in the list', () => {
   assert.deepEqual(open, [], 'docs/performance.md, "At rest": when does it run, how often, what does it do? While Hex is hidden use crate::pulse::nap');
 });
 
+/** A function that asks to be called again: setTimeout(NAME) inside of NAME. */
+function again(s) {
+  for (const m of s.matchAll(/setTimeout\((?:async )?(?:function )?(\w+)/g)) {
+    const from = [...s.slice(0, m.index + m[0].length).matchAll(new RegExp(`(?:function |const |let )${m[1]}\\b[^{;]*\\{`, 'g'))].at(-1);
+    if (!from) continue;
+    let deep = 0, i = from.index + from[0].length - 1;
+    for (; i < s.length; i++) { if (s[i] === '{') deep++; else if (s[i] === '}' && !--deep) break; }
+    if (s.slice(from.index + from[0].length, i).includes(`setTimeout(${m[1]}`)) return true;
+  }
+  return false;
+}
+
 test('every repeating timer of the page is in the list', () => {
-  const open = missing(find('crates/hex-app/ui/js', '.js'), /setInterval\(|everySeen\(/, (f) => f.replace('crates/hex-app/ui/js/', ''));
+  const files = find('crates/hex-app/ui/js', '.js'), open = missing(files, { test: (s) => /setInterval\(|everySeen\(/.test(s) || again(s) }, (f) => f.replace('crates/hex-app/ui/js/', ''));
   assert.deepEqual(open, [], 'docs/performance.md, "At rest"; what only draws takes everySeen() of parts/quiet.js, which stands still while the window is hidden');
 });
 

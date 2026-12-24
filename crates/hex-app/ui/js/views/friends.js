@@ -12,6 +12,7 @@ import { openMenu, openSub } from '../parts/menu.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { makeFriendPages } from '../parts/friendpages.js';
 import { gameArtSources, platformName, loadFriendsCfg, setFriendsCfg } from '../friends.js';
+import { setSocial } from '../social.js';
 import { reveal } from '../nav.js';
 
 const EVERY = 150000;
@@ -241,13 +242,14 @@ export function mountFriends(root) {
   async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; load(true); }
 
   // ---- menus
-  const openSettings = () => settingsFrom('friends');
+  const openSettings = () => settingsFrom('net');
 
   function moreMenu() {
     openMenu(more, [
       { label: t('fr.refresh'), run: () => load(true) },
       { label: t('fr.open.settings'), run: openSettings },
-      { label: t('fr.open.accounts'), run: () => settingsFrom('accounts') },
+      { label: t('fr.open.accounts'), run: () => settingsFrom('stores') },
+      ...(state.friendsCfg && state.friendsCfg.social && state.friendsCfg.muted ? [{ label: t('soc.mutedMenu', { n: state.friendsCfg.muted }), run: () => setSocial({ unmute: true }) }] : []),
     ], { title: t('fr.title') });
   }
 

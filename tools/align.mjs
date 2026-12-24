@@ -24,7 +24,8 @@ const GRID = [
   { sel: '.topbar .round-btn', mid: 85, w: 96, h: 96 },
   { sel: '.st-sub', l: 230, t: 123, fs: 30 },
   { sel: '.st-over', l: 230, fs: 28, fw: 400 },
-  { sel: '.st-list', l: 230, t: 190 },
+  { sel: '.st-list:not(.tiled)', l: 230, t: 190 },
+  { sel: '.st-list.tiled', l: 230, t: 250 },   // the menu: large tiles under its two sections
   { sel: '.stt-tabs, .lib-head, .wp-asks', t: 176 },
   { sel: '.stt-tab, .wp-ask, .cbtn:not(.pair *), .cgenre, .ptoggle, .fs-btn, .fs-tag, .menu-item:not(.two)', h: 84, fs: 34 },
   { sel: '.play:not(.busy, .stuck), .quit', h: 94, fs: 38 },
@@ -56,7 +57,7 @@ const TOLERATED = [
 
 // after a change of css: one route of every kind of screen
 const QUICK = ['home/0', 'home/0&manage', 'home/0&system=output', 'home/0&prompt=agreement&pad', 'page/0', 'library/all', 'library/all&sheet', 'store/catalog/grid', 'store/catalog/grid&catmany', 'store/wishlist/ask',
-  'settings', 'settings/data', 'settings/screen', 'settings/devices&sm', 'settings/addons', 'downloads', 'stats', 'storage', 'trophies&tmock', 'whatplay', 'friends&fmock', 'arrange&colls'];
+  'settings', 'settings/root', 'settings/system', 'settings/pictures', 'settings/gamepad', 'settings/net&fmock', 'settings/backups', 'settings/screen', 'settings/devices&sm', 'settings/addons', 'downloads', 'stats', 'storage', 'trophies&tmock', 'whatplay', 'friends&fmock', 'arrange&colls'];
 
 /* eslint-disable no-undef -- browser globals */
 function compare(grid, fonts) {

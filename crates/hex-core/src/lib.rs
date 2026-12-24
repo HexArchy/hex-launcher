@@ -23,8 +23,8 @@ pub use game::{trophy_id_ok, CopyRef, Game, GameId, Hours, PlayedFrom, ScannedGa
 pub use game::{NOTE_MAX, PLAY_NEXT_LIMIT, PLAY_NEXT_MAX, RATING_MAX, STATUSES, TROPHY_PINS_MAX};
 pub use ipc::{
     summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport, PlayniteInfo,
-    PreparePhase, PrepareState, SmartCollection, EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED,
-    EVENT_PREPARE_PROGRESS,
+    PreparePhase, PrepareState, SmartCollection, EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_DETAILS_UPDATED, EVENT_GAME_STATE,
+    EVENT_LIBRARY_CHANGED, EVENT_PREPARE_PROGRESS,
 };
 pub use lang::Lang;
 pub use launch::LaunchCmd;

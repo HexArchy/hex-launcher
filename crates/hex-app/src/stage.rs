@@ -2,7 +2,8 @@
 //! moment only) and shows the game's art, so no store window (Steam's "launching" box, the Epic or Riot client) is seen.
 //! As soon as a window of the game takes the foreground, the launcher steps down to right below it. It is never hidden or
 //! minimised, so when the game closes Windows activates the launcher (the next window in the z-order) and neither the
-//! desktop nor a store window shows. The page then plays its return animation.
+//! desktop nor a store window shows. The page then plays its return animation. Only its page stops drawing behind the game and gives its
+//! memory back (`PageRest`, `background.rs`).
 //!
 //! Anti-cheat safety: only OUR window is moved (topmost, z-order, full screen). Other windows are only looked at
 //! (`GetForegroundWindow`, `GetWindowThreadProcessId`, `GetWindowRect`). Processes come from the launch service's snapshot
@@ -27,7 +28,7 @@
 //!   `store` a store window that stays, or a `prompts` kind such as `agreement` or `admin`), or it closed (`gone`)
 //! - `wake`: the client of a store is being started in the tray first (reason: which one, or empty when that is over)
 //! - `late`: GOG Galaxy was asked for the game and has not started it: the user is asked (`gogstart.rs`)
-//! - `front`: the game's minimised window is being restored, so the page must not start its return
+//! - `front`: the page must not start its return yet: the game's minimised window is being restored, or the display is given back
 //!
 //! The page calls `stage_end` when its return animation is done or when the user leaves the launch screen.
 
@@ -55,16 +56,63 @@ static WAS_WINDOWED: Mutex<bool> = Mutex::new(false);
 static PENDING_GAME: AtomicIsize = AtomicIsize::new(0);
 /// The window above the launch screen now, for `stage_show` (0: none, -1: the system's permission prompt).
 static ABOVE: AtomicIsize = AtomicIsize::new(0);
+/// The page that opened this launch screen is gone (`webcrash.rs`): the next one knows nothing of it and will not end it.
+static LOST: AtomicBool = AtomicBool::new(false);
 /// How long the watcher waits for the page's fade to black before it steps down by itself.
 const HANDOFF_FALLBACK: Duration = Duration::from_millis(900);
 /// The game's window is up behind a store window that keeps the foreground this long: hand over below the game anyway.
 const BEHIND_STORE: Duration = Duration::from_secs(3);
+/// The same with only our own launch screen in front of it: nobody else wants the screen.
+const BEHIND_OURS: Duration = Duration::from_secs(1);
+/// So long another program has the foreground before the page behind the game stops drawing.
+const PAGE_REST: Duration = Duration::from_secs(1);
+/// A pause of the watcher beside the game, and the bell that ends it.
+const PLAY_LOOK: Duration = Duration::from_millis(150);
+/// After the bell: Windows also gives us the focus for a moment between two windows of a game that starts.
+const SETTLE: Duration = Duration::from_millis(60);
+static CAME: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(false), std::sync::Condvar::new());
+/// What the display may take of the black before the return: so long for the last process of the game, so long in all.
+const LAST_PROCESS: Duration = Duration::from_millis(700);
+const DISPLAY_BACK: Duration = Duration::from_millis(1500);
+/// So long a game may take to start itself again: a little more than the launch service waits before it tells the end.
+const RESTART: Duration = Duration::from_secs(12);
 
 /// How many launch screens there were: a new one tells that another game starts.
 static BEGUN: AtomicU64 = AtomicU64::new(0);
 
 pub fn begun() -> u64 {
     BEGUN.load(Ordering::SeqCst)
+}
+
+/// Our window got the focus: the watcher beside a game looks at once.
+pub fn came_forward() {
+    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    CAME.1.notify_all();
+}
+
+/// What rang before the hand-off (the launch screen itself coming to the front) says nothing about the game.
+fn forget_bell() {
+    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+}
+
+fn play_pause() {
+    let g = CAME.0.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut g, _) = CAME.1.wait_timeout_while(g, PLAY_LOOK, |came| !*came).unwrap_or_else(|e| e.into_inner());
+    let came = std::mem::take(&mut *g);
+    drop(g);
+    if came {
+        std::thread::sleep(SETTLE);
+    }
+}
+
+/// Our window for [`own_window`]; 0 where the system does not tell.
+pub(crate) fn own_handle(w: &tauri::WebviewWindow) -> isize {
+    win::hwnd(w)
+}
+
+/// Whether our window is on the screen and in front, and whether it is minimised. Any thread, asks only the system.
+pub(crate) fn own_window(w: isize) -> (bool, bool) {
+    (win::is_foreground(w) && win::shown(w), win::iconic(w))
 }
 
 pub fn is_showing() -> bool {
@@ -341,6 +389,35 @@ impl Unminimize {
     }
 }
 
+/// The game's window under the launch screen, pure: when is it given the screen although it never took the foreground?
+#[derive(Debug, Default)]
+pub struct Behind {
+    seen: Option<(isize, Instant)>,
+    /// Since when only our own window is in front of it.
+    ours: Option<Instant>,
+}
+
+impl Behind {
+    /// `window`: the game's big window as the last scan found it.
+    pub fn step(&mut self, now: Instant, fg: Fg, window: Option<isize>) -> bool {
+        let Some(w) = window else {
+            *self = Behind::default();
+            return false;
+        };
+        // another window (a splash made way for the game) starts anew
+        if self.seen.is_none_or(|(h, _)| h != w) {
+            *self = Behind { seen: Some((w, now)), ours: None };
+        }
+        if fg == Fg::Ours {
+            self.ours.get_or_insert(now);
+        } else {
+            self.ours = None;
+        }
+        let since = |t: Option<Instant>, hold| t.is_some_and(|t| now.duration_since(t) >= hold);
+        since(self.ours, BEHIND_OURS) || since(self.seen.map(|s| s.1), BEHIND_STORE)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoverStep {
     Wait,
@@ -610,6 +687,10 @@ pub fn stage_begin(app: AppHandle, id: String, away: Option<bool>) -> CmdResult<
     let my = GEN.fetch_add(1, Ordering::SeqCst) + 1;
     BEGUN.fetch_add(1, Ordering::SeqCst);
     SHOWING.store(true, Ordering::SeqCst);
+    LOST.store(false, Ordering::SeqCst);
+    // Play on a phone can press it on a page that is hidden behind another game
+    crate::background::page_asked(&app);
+    crate::background::page_seen(&app, true);
     if window_ops_allowed() {
         if let Some(w) = app.get_webview_window("main") {
             let full = w.is_fullscreen().unwrap_or(false);
@@ -630,15 +711,30 @@ pub fn stage_begin(app: AppHandle, id: String, away: Option<bool>) -> CmdResult<
 /// back to windowed if it was, stop the watcher.
 #[tauri::command]
 pub fn stage_end(app: AppHandle) -> CmdResult<()> {
-    GEN.fetch_add(1, Ordering::SeqCst);
     // left before the store was asked for the game: then it is not asked
     crate::wakeup::cancel();
+    end(&app);
+    Ok(())
+}
+
+fn end(app: &AppHandle) {
+    GEN.fetch_add(1, Ordering::SeqCst);
     PENDING_GAME.store(0, Ordering::SeqCst);
     ABOVE.store(0, Ordering::SeqCst);
-    step_down(&app, None);
-    restore_window(&app);
+    crate::background::page_seen(app, true);
+    step_down(app, None);
+    restore_window(app);
     SHOWING.store(false, Ordering::SeqCst);
-    Ok(())
+}
+
+/// The page is gone. A launch screen is taken down, or it would stay black on top of everything; the start of the game goes on. Beside a
+/// running game the watcher stays, for the way back.
+pub fn page_lost(app: &AppHandle) {
+    if is_showing() {
+        end(app);
+    } else {
+        LOST.store(true, Ordering::SeqCst);
+    }
 }
 
 /// The user looks for the window that waits for them: to the front again.
@@ -726,6 +822,80 @@ fn activate_on_main(app: &AppHandle, w: isize) -> bool {
     false
 }
 
+/// The page is hidden behind the game for as long as this lives and says so; however the watcher ends, it is shown again.
+struct PageRest<'a> {
+    app: &'a AppHandle,
+    /// Since when another program is in front.
+    away: Option<Instant>,
+}
+
+impl PageRest<'_> {
+    fn look(&mut self, ours: bool, live: impl Fn() -> bool) {
+        if ours {
+            self.away = None;
+            crate::background::page_seen(self.app, true);
+            return;
+        }
+        if self.away.get_or_insert_with(Instant::now).elapsed() < PAGE_REST || !window_ops_allowed() {
+            return;
+        }
+        crate::background::page_seen(self.app, false);
+        // a new launch screen came between the look and this
+        if !live() {
+            crate::background::page_seen(self.app, true);
+        }
+    }
+}
+
+impl Drop for PageRest<'_> {
+    fn drop(&mut self) {
+        crate::background::page_seen(self.app, true);
+    }
+}
+
+/// The game is over: its screen mode goes back while the picture is black. The `front` event keeps the page from starting its return by itself.
+fn display_back(app: &AppHandle, id: &str, launch: &hex_store::launch::LaunchService) {
+    let from = Instant::now();
+    while !launch.game_pids(id).is_empty() {
+        if from.elapsed() >= LAST_PROCESS {
+            return;
+        }
+        emit(app, id, "front", "");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let (a, game) = (app.clone(), id.to_string());
+    let Some(done) = crate::sysmod::give_back_now(id, move || set_again_if_restarted(&a, &game)) else { return };
+    while from.elapsed() < DISPLAY_BACK {
+        emit(app, id, "front", "");
+        if done.recv_timeout(Duration::from_millis(100)) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            break;
+        }
+    }
+    crate::diag::note(&format!("stage {id}: waited {} ms for the display", from.elapsed().as_millis()));
+}
+
+/// A game that closed to start itself again (new settings, an update) would play on without its screen mode. Ends with the launch
+/// service's word that the game is over.
+fn set_again_if_restarted(app: &AppHandle, id: &str) {
+    let launch = app.state::<AppState>().launch.clone();
+    let from = Instant::now();
+    while from.elapsed() < RESTART && launch.is_active(id) {
+        let pids = launch.game_pids(id);
+        if !pids.is_empty() {
+            let all = hex_platform::Platform::shared().launcher().processes().unwrap_or_default();
+            if all.iter().any(|p| pids.contains(&p.pid) && plays(&p.name)) {
+                return crate::sysmod::display_came_back(app, id);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Of the processes in a game's folder: the game, not what is left or comes after it (its launcher, a crash box, an anti-cheat service).
+fn plays(name: &str) -> bool {
+    !is_helper_exe(name) && !is_prelauncher_exe(name) && !hex_store::prelaunch::is_crash_box(name)
+}
+
 fn steam_appid(id: &str) -> Option<u32> {
     id.strip_prefix("steam:").and_then(|n| n.parse().ok())
 }
@@ -783,8 +953,8 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
         let mut cover = Cover::new(limits, Instant::now());
         let t0 = Instant::now();
         let (game_hwnd, game_owner);
-        // since when the game's window is up while a store window (Riot Client) keeps the foreground
-        let mut behind_since: Option<Instant> = None;
+        // the game's window is up while the launch screen or a store window (Riot Client) keeps the foreground
+        let mut waits = Behind::default();
         let (mut behind_at, mut behind_last) = (Instant::now() - Duration::from_secs(1), None);
         // a pre-launcher window (a known or a `*launcher*` exe) anywhere in the z-order, since it may never have had the
         // foreground, and a minimised game window
@@ -862,9 +1032,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                 None
             };
             behind_last = behind;
-            if behind.is_none() {
-                behind_since = None;
-            }
+            let give_way = waits.step(Instant::now(), kind, behind.map(|(w, _)| w));
             // the system asks for administrator rights (a component, an anti-cheat service): out of its way, and nothing else happens
             let seen = if kind == Fg::Game { crate::prompts::Seen::default() } else { eyes.look(Instant::now()) };
             if seen.permission != asks_admin {
@@ -965,7 +1133,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             // the store keeps its window in front of the running game: go behind the game rather than hide it (the store's
             // window stays where the store put it)
             if let Some((w, pid)) = behind {
-                if behind_since.get_or_insert_with(Instant::now).elapsed() >= BEHIND_STORE {
+                if give_way {
                     let whose = if kind == Fg::Ours { "the launch screen" } else { "another program's window" };
                     crate::diag::note(&format!("stage {id}: game window behind {whose} after {} ms", t0.elapsed().as_millis()));
                     (game_hwnd, game_owner) = (w, pid);
@@ -1038,8 +1206,10 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
         // Linux: the screen was given to a window nobody could name, perhaps a pre-launcher's. The user is busy there: no return yet
         let unnamed = game_hwnd == -1;
         let (mut pre_at, mut pre_runs) = (Instant::now(), unnamed && !launch.prelauncher_pids(&id).is_empty());
+        let mut rest = PageRest { app: &app, away: None };
+        forget_bell();
         let recover = loop {
-            std::thread::sleep(Duration::from_millis(150));
+            play_pause();
             if !live() {
                 return;
             }
@@ -1068,6 +1238,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             };
             let (fg, owner) = win::foreground(&app);
             let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
+            rest.look(kind == Fg::Ours, live);
             // right after the hand-off a store client's window (the Riot Client) may sit over the game's window: the game's
             // window is brought to the front, once or twice in the first minute (`Front`), and nothing else is done
             if kind == Fg::Foreign && owner != front_owner.0 {
@@ -1115,6 +1286,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                 PlayStep::Cover => break true,
                 PlayStep::Back(reason) => {
                     SHOWING.store(true, Ordering::SeqCst);
+                    crate::background::page_seen(&app, true);
                     crate::background::leave_now(&app);
                     if kind != Fg::Ours && window_ops_allowed() {
                         if let Some(w) = app.get_webview_window("main") {
@@ -1122,9 +1294,25 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                         }
                     }
                     step_down(&app, None);
+                    // not within the time in which a game swaps its processes: it would play on without its screen mode
+                    if reason == "exit"
+                        && tracked
+                        && !away
+                        && handed_at.elapsed() >= RECOVER_PERIOD
+                        && !launch.is_outside(&id)
+                        && crate::sysmod::holds_display(&id)
+                    {
+                        display_back(&app, &id, &launch);
+                        if !live() {
+                            return;
+                        }
+                    }
                     restore_window(&app);
                     crate::diag::note(&format!("stage {id}: back ({reason})"));
                     emit(&app, &id, "back", reason);
+                    if LOST.load(Ordering::SeqCst) {
+                        SHOWING.store(false, Ordering::SeqCst);
+                    }
                     // the store may put its own window in front now
                     if reason == "exit" && !away {
                         crate::prompts::after_play(&app, &id, &eyes.known);
@@ -1136,11 +1324,16 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
         if !recover {
             return;
         }
+        if LOST.load(Ordering::SeqCst) {
+            // no page to cover with
+            return;
+        }
         // the window handed to closed while the game runs (a bootstrap or splash window made way for the game's own): the
         // launch screen covers again, on top, until the real game window is in front
         recovers += 1;
         crate::diag::note(&format!("stage {id}: the window handed to closed while the game runs: covering again"));
         SHOWING.store(true, Ordering::SeqCst);
+        drop(rest);
         crate::background::leave_now(&app);
         if window_ops_allowed() {
             if let Some(w) = app.get_webview_window("main") {
@@ -1611,6 +1804,57 @@ mod tests {
         assert_eq!(c.step(at(t0, 5000), Fg::Ours, false), CoverStep::GiveUp("stopped"), "play never started");
         // a game window wins even when the launch already ended (an untracked launch stops after 15 s)
         assert_eq!(Cover::new(L, t0).step(at(t0, 500), Fg::Game, false), CoverStep::HandOff);
+    }
+
+    #[test]
+    fn a_game_window_under_the_launch_screen_is_let_through() {
+        let t0 = Instant::now();
+        let mut b = Behind::default();
+        assert!(!b.step(at(t0, 0), Fg::Ours, Some(1)));
+        assert!(!b.step(at(t0, 900), Fg::Ours, Some(1)));
+        assert!(b.step(at(t0, 1000), Fg::Ours, Some(1)), "only our own window is in the way");
+        // a splash that makes way for the game's window starts the clock again
+        let mut b = Behind::default();
+        assert!(!b.step(at(t0, 0), Fg::Ours, Some(1)));
+        assert!(!b.step(at(t0, 900), Fg::Ours, Some(2)));
+        assert!(!b.step(at(t0, 1800), Fg::Ours, Some(2)));
+        assert!(b.step(at(t0, 1900), Fg::Ours, Some(2)));
+        // a store window in front: three seconds as before, and one of ours after it has gone
+        let mut b = Behind::default();
+        assert!(!b.step(at(t0, 0), Fg::Foreign, Some(1)));
+        assert!(!b.step(at(t0, 2900), Fg::Foreign, Some(1)));
+        assert!(b.step(at(t0, 3000), Fg::Foreign, Some(1)));
+        let mut b = Behind::default();
+        assert!(!b.step(at(t0, 0), Fg::Foreign, Some(1)));
+        assert!(!b.step(at(t0, 1500), Fg::Ours, Some(1)));
+        assert!(!b.step(at(t0, 2000), Fg::Foreign, Some(1)), "it came again");
+        assert!(!b.step(at(t0, 2100), Fg::Ours, Some(1)));
+        assert!(b.step(at(t0, 3000), Fg::Ours, Some(1)), "never later than before");
+        // the window went away
+        assert!(!b.step(at(t0, 3100), Fg::Ours, None));
+        assert!(!b.step(at(t0, 3200), Fg::Ours, Some(1)));
+    }
+
+    #[test]
+    fn the_bell_does_not_take_the_first_moment_for_a_return() {
+        // the only test that rings it: the bell is one for the program
+        came_forward();
+        forget_bell();
+        let from = Instant::now();
+        play_pause();
+        assert!(from.elapsed() >= PLAY_LOOK, "the focus of the launch screen itself: {:?}", from.elapsed());
+        came_forward();
+        let from = Instant::now();
+        play_pause();
+        assert!(from.elapsed() >= SETTLE, "one window of the game made way for the next: {:?}", from.elapsed());
+    }
+
+    #[test]
+    fn what_comes_after_a_game_is_not_its_restart() {
+        assert!(plays("eldenring.exe") && plays("Cyberpunk2077.exe"));
+        for left in ["REDprelauncher.exe", "GameLauncher.exe", "UnityCrashHandler64.exe", "EasyAntiCheat_EOS.exe"] {
+            assert!(!plays(left), "{left}");
+        }
     }
 
     #[test]

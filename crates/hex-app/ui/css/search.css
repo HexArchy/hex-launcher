@@ -7,13 +7,13 @@
 .s-bar .ico { width: calc(56 * var(--u)); height: calc(56 * var(--u)); opacity: .9; }
 .s-input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: var(--fs-title); font-weight: 300; line-height: 1.3; color: #fff; caret-color: transparent; letter-spacing: .04em; user-select: text; }
 .s-input::placeholder { color: var(--text-quiet); }
-.s-scroll { top: calc(210 * var(--u)); }
+.s-scroll { top: calc(180 * var(--u)); }
 .s-scroll .lname { opacity: 1; }
 /* under an overlay the screens fade out, leaving only the dimmed art */
 [data-overlay] .screen.active, [data-overlay] .topbar { opacity: 0; transition: opacity 120ms ease-out; }
 .s-hint { margin: calc(40 * var(--u)) calc(230 * var(--u)) calc(10 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); }
 .s-hint[hidden] { display: none; }
-/* recent queries: one row of quiet pills under the hint */
+/* recent queries: one row of quiet pills */
 .s-qrow { display: flex; flex-wrap: wrap; gap: calc(18 * var(--u)); margin: calc(26 * var(--u)) calc(230 * var(--u)) 0; }
 .s-qrow[hidden] { display: none; }
 .s-scroll .s-qrow + .s-head { margin-top: calc(56 * var(--u)); }
@@ -22,11 +22,16 @@
 .s-q .ico { opacity: .7; }
 html.osk-open .s-qrow { display: none; }
 .s-scroll .lname { font-size: var(--fs-text); font-weight: 400; text-align: left; }
-.s-scroll .s-head { margin-top: calc(36 * var(--u)); }
+/* 40 units from the heading to the pictures of every section: a marked cover grows and its ring needs 24 of them */
+.s-scroll .s-head { margin-top: calc(36 * var(--u)); margin-bottom: calc(28 * var(--u)); }
+.s-scroll .s-sgrid { margin-top: calc(-8 * var(--u)); }
 .s-scroll .lib-grid + .s-head { margin-top: calc(70 * var(--u)); }
 /* the settings that match: at most three rows of the settings list */
 .s-sets { display: flex; flex-direction: column; width: calc(1560 * var(--u)); margin: 0 calc(190 * var(--u)); }
 .s-scroll .s-sets + .s-head { margin-top: calc(56 * var(--u)); }
+.s-scroll > .s-head:nth-child(1 of :not([hidden])) { margin-top: calc(24 * var(--u)); }
+/* what Enter opens while the focus is in the field: the ring without the growth */
+.lcell.first .lring, .scard.first .sring, .s-set.first::after { opacity: 1 !important; }
 .s-none .empty { padding-top: calc(120 * var(--u)); }
 
 /* on-screen keyboard open: the results end above the panel (they scroll there) and the titles under the tiles are not cut through */
@@ -38,5 +43,3 @@ html.osk-open .s-scroll .lname { visibility: hidden; }
 .s-bar .s-caret[hidden] { display: none; }
 .s-bar .s-ruler { position: absolute; left: 0; top: 0; visibility: hidden; white-space: pre; pointer-events: none; font-size: var(--fs-title); font-weight: 300; letter-spacing: .04em; line-height: 1.3; }
 @keyframes s-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
-/* with the on-screen keyboard open the "A opens the keyboard" hint is redundant */
-html.osk-open .s-hint { display: none; }

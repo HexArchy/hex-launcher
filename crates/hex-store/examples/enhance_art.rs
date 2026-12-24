@@ -43,6 +43,7 @@ fn main() {
         paused: Arc::new(|| false),
         stop: Arc::new(AtomicBool::new(false)),
         pause_poll: Duration::from_secs(3),
+        screens: Arc::new(Vec::new),
     };
     let (st2, c2) = (store, components);
     let t0 = std::time::Instant::now();

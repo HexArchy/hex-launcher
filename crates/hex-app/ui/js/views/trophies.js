@@ -80,7 +80,7 @@ export function mountTrophies(root) {
   const content = (d) => h('div', { class: 'stt-cols' }, part('tro.byGame', 'stt-games', d.games.map(gameRow)), part('tro.recent', 'tro-recent', d.recent.slice(0, 5).map(recentRow)));
 
   let asked = false;   // the accounts were opened from here: Back returns to the button
-  const toAccounts = () => { asked = true; settingsFrom('accounts'); };
+  const toAccounts = () => { asked = true; settingsFrom('store-steam'); };
   /** Steam shows no lists without a sign-in any more: the way to it, above what Hex already knows. */
   const gone = () => h('div', { class: 'tro-gone' }, h('p', null, t('tro.gone')), onTop(h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: toAccounts }, t('tro.openAccounts')), toAccounts));
 

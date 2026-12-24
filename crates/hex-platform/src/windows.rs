@@ -16,6 +16,7 @@ pub mod desk;
 pub mod display;
 pub mod elevation;
 pub mod folders;
+mod frames;
 pub mod gamepad;
 pub mod handheld;
 mod hardware;
@@ -81,6 +82,7 @@ pub fn parts() -> Parts {
         pointer: Arc::new(pointer::WinPointer),
         lan: Arc::new(lan::WinLan),
         awake: Arc::new(awake::WinAwake),
+        frames: Arc::new(frames::WinFrames),
         shortcuts: Arc::new(shortcut::LnkFiles),
         stores: Vec::new(),
         tray: Support::Full,

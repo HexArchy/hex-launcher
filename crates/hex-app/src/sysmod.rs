@@ -182,18 +182,10 @@ static TRAY_LANG: std::sync::Mutex<Lang> = std::sync::Mutex::new(Lang::En);
 /// Set by `set_webview_visible`, read by the background-mode supervisor.
 pub static WEBVIEW_HIDDEN: AtomicBool = AtomicBool::new(false);
 
-/// WebView2 does not notice that its host window was hidden (tray) and keeps drawing at the monitor's refresh rate.
-/// Telling the controller makes the page `hidden`, which stops frames and animation timers.
-#[allow(unsafe_code, reason = "WebView2 COM call")]
+/// The window goes to the tray or comes out of it, and the page with it (`background.rs`).
 pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
     WEBVIEW_HIDDEN.store(!visible, Ordering::SeqCst);
-    #[cfg(windows)]
-    // SAFETY: runs on the UI thread with the live WebView2 controller; SetIsVisible takes a plain bool.
-    let _ = w.with_webview(move |wv| unsafe {
-        let _ = wv.controller().SetIsVisible(visible);
-    });
-    #[cfg(not(windows))]
-    let _ = w;
+    crate::background::page_in_tray(w.app_handle(), !visible);
 }
 
 pub fn show_main(app: &AppHandle) {
@@ -484,9 +476,73 @@ pub fn before_game(app: &AppHandle, id: &str, followed: bool) {
     }
 }
 
+/// Whether the end of this game would change the screen. A display that is busy right now is not waited for.
+pub fn holds_display(id: &str) -> bool {
+    display::global(&base_root()).try_lock().is_ok_and(|c| c.holds(id))
+}
+
+/// The game is over and Hex is about to return: its screen goes back now, while the picture is still black, not eight seconds later on Home.
+/// `None`: this game holds nothing, was never seen running, or the display is busy; then its end does it as always.
+/// `then` runs after it, on the same thread.
+pub fn give_back_now(id: &str, then: impl FnOnce() + Send + 'static) -> Option<std::sync::mpsc::Receiver<()>> {
+    if !holds_display(id) {
+        return None;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let id = id.to_string();
+    std::thread::spawn(move || {
+        // asked again under the lock: its end may have been told meanwhile
+        let done = display_lock().gone_early(&id);
+        told(&format!("given back after {id}, before the return"), &done);
+        let _ = tx.send(());
+        then();
+    });
+    Some(rx)
+}
+
+/// It was not the end after all: see [`give_back_now`].
+pub fn display_came_back(app: &AppHandle, id: &str) {
+    let Some(pref) = app.state::<AppState>().display_prefs.get(id) else { return };
+    told(&format!("set again for {id}, which started itself again"), &display_lock().came_back(id, &pref));
+}
+
+/// Games that Play was pressed for before their last run was told as over.
+static AGAIN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn again<T>(f: impl FnOnce(&mut Vec<String>) -> T) -> T {
+    f(&mut AGAIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+}
+
+/// The same game is about to start again and its screen is still set: the end of the last run then gives nothing back for a moment, or the
+/// display would switch there and back. If the start comes, it holds the settings itself; if not, they go back a little later.
+/// False: there is nothing to keep.
+pub fn keep_display_for_next(id: &str) -> bool {
+    let holds = holds_display(id);
+    if holds {
+        again(|a| a.push(id.to_string()));
+    }
+    holds
+}
+
+pub fn keep_display_no_more(id: &str) {
+    again(|a| a.retain(|g| g != id));
+}
+
 /// The game ended, or its start failed.
 pub fn after_game(id: &str) {
-    display_job(DisplayJob::Release(id.to_string()));
+    let job = DisplayJob::Release(id.to_string());
+    let kept = again(|a| {
+        let n = a.len();
+        a.retain(|g| g != id);
+        a.len() < n
+    });
+    if !kept {
+        return display_job(job);
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        display_job(job);
+    });
 }
 
 /// At the start: gives back what the last run could not. A game of that run that is still open keeps its screen until it closes.
