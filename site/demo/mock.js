@@ -272,6 +272,8 @@ export const own = {
     setTimeout(() => dispatchEvent(new Event('resize')), 0);
   },
   stage_handoff: async () => { host.reveal(); },
+  library_heard: async () => {},
+  game_end_now: async () => false,
   stage_end: async () => { staged = null; if (now && !now.since) now = null; host.cancel(); },
   play: async ({ id }) => {
     const g = need(id);

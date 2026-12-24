@@ -25,7 +25,7 @@ const from = async (overlay, page) => { set({ overlay }); await wait(5); setting
 
 test('the bell: Back leaves to the screen below, not to the menu', async () => {
   await from(null, 'notifications');
-  assert.ok(keys().includes('toast'));
+  assert.equal(root.querySelector('.st-title').textContent, t('set.cat.notifications'));
   await back();
   assert.equal(state.overlay, null);
 });

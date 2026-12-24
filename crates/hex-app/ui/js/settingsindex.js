@@ -9,14 +9,13 @@ import { WORDS, FILLER } from './searchwords.js';
 import { PLACES, ACTIONS, lookForPlaynite } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
-import { shopSources } from './shop.js';
 import { streamUsed } from './stream.js';
 import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
 
 const friendsOn = () => !!(state.friendsCfg && state.friendsCfg.enabled);
-const shop = () => state.shopSettings || { region: 'RU' };
-const catalogue = (k) => (shop().sources || {})[k] !== false;
 
+/** A row that moved to another page (js/ways.js): what is left of it on its old page is not shown. */
+export const moved = () => false;
 /**
  * page -> row -> [label, condition]; words of its own may stand between the two. The rows that start with "nav-" are the pages. `condition`: whether this system has the row
  * right now.
@@ -33,16 +32,48 @@ export const ROWS = {
     'nav-system': ['set.cat.system'],
   },
   stores: {
-    'nav-launchers': ['set.cat.launchers'],
-    'nav-accounts': ['set.cat.accounts'],
+    add: ['st.add'],
+    'lib-now': ['set.lib.now'],
+  },
+  // of the pages of the stores only what a person looks for by name; which store has which row depends on this PC
+  'store-steam': {
+    ach: ['set.x.ach'],
+    'steam-key': ['st.closed'],
   },
   system: {
-    'nav-language': ['set.cat.language'],
-    'nav-shop': ['set.cat.shop'],
-    'nav-window': ['set.cat.window', () => feature('windowed') || feature('tray')],
-    'nav-friends': ['set.cat.friends'],
-    'nav-data': ['set.cat.data'],
+    'nav-region': ['set.cat.region'],
+    'nav-start': ['set.cat.start', () => !isChild() || feature('windowed')],
+    'nav-backups': ['set.cat.backups'],
+    'nav-net': ['set.cat.net'],
+    bug: ['bug.report'],
     update: ['upd.check', () => state.updCheck.phase !== 'none'],
+  },
+  region: {
+    lang: ['set.cat.language'],
+    region: ['set.shop.region'],
+    currency: ['set.shop.currency'],
+    gog: ['sys.gog'],
+    epic: ['sys.epic'],
+    plati: ['sys.plati'],
+  },
+  start: {
+    auto: ['set.w.autostart', () => feature('windowed')],
+    start: ['set.w.start', () => feature('windowed')],
+    tray: ['set.w.tray', () => feature('tray')],
+    notices: ['set.n.toast', () => feature('notifications')],
+    updates: ['set.n.updates', () => !feature('notifications')],
+  },
+  backups: {
+    'bk-make': ['bk.make'],
+    saves: ['set.d.saves'],
+    folder: ['bk.folder'],
+  },
+  net: {
+    master: ['wz.f.master'],
+    social: ['soc.set', friendsOn],
+    art: ['sys.art'],
+    hltb: ['set.x.hltb'],
+    outside: ['set.d.outside'],
   },
   devices: {
     'nav-phone': ['set.cat.phone', () => feature('phone')],
@@ -53,44 +84,16 @@ export const ROWS = {
   addons: {
     'nav-mcp': ['set.cat.mcp', () => feature('mcp')],
   },
-  launchers: {
-    'lib-now': ['set.lib.now'],
-    outside: ['set.d.outside'],
-    hltb: ['set.x.hltb'],
-    report: ['set.l.report'],
-  },
-  friends: {
-    master: ['wz.f.master'],
-    social: ['soc.set', friendsOn],
-    'social-card': ['soc.setCard', () => friendsOn() && state.friendsCfg.social],
-  },
-  accounts: {
-    ach: ['set.x.ach'],
-    profile: ['set.x.profile'],
-    'steam-key': ['wz.f.key'],
-  },
   pictures: {
     'nav-home': ['set.cat.home'],
     theme: ['set.p.theme'],
     accent: ['set.p.accent'],
     wall: ['set.p.wall'],
     idle: ['set.w.idle'],
-    steam: ['set.p.steam'],
-    bytitle: ['set.p.title', () => state.settings.downloadArt !== false],
+    steam: ['set.p.steam', moved],
+    bytitle: ['set.p.title', moved],
     ai: ['set.p.ai'],
     sounds: ['snd.row'],
-  },
-  shop: {
-    region: ['set.shop.region'],
-    currency: ['set.shop.currency'],
-    risky: ['set.shop.risky', () => !!shopSources(shop()).plati],
-    gog: ['set.shop.gog', () => catalogue('gog')],
-    epic: ['set.shop.epic', () => catalogue('epic')],
-  },
-  window: {
-    auto: ['set.w.autostart', () => feature('windowed')],
-    start: ['set.w.start', () => feature('windowed')],
-    tray: ['set.w.tray', () => feature('tray')],
   },
   screen: {
     fs: ['set.w.fullscreen', () => feature('windowed')],
@@ -109,28 +112,21 @@ export const ROWS = {
     light: ['set.g.light', () => lightBarPad() || (state.settings.lightBar || 'keep') !== 'keep'],
   },
   notifications: {
-    toast: ['set.n.toast', () => feature('notifications')],
-    updates: ['set.n.updates'],
+    toast: ['set.n.toast', moved],
+    updates: ['set.n.updates', moved],
   },
   profiles: {
     addchild: ['fam.add.kid'],
-  },
-  data: {
-    'bk-make': ['bk.make'],
-    'bk-restore': ['set.cat.restore'],
-    saves: ['set.d.saves'],
-    cache: ['set.d.clear'],
-    bug: ['bug.report'],
   },
 };
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
 const CHILD_KEEPS = {
   root: ['nav-profiles', 'nav-pictures', 'nav-screen', 'nav-gamepad', 'nav-system'],
-  system: ['nav-language', 'nav-window', 'about'],
+  system: ['nav-region', 'nav-start', 'about'],
   // nothing of these pages is a child's; a page that comes from one of them has to say here what a child keeps of it
-  stores: [], store: [], region: ['nav-language', 'language'], start: ['start'], backups: [], net: [],
+  stores: [], store: [], region: ['lang'], start: ['start'], backups: [], net: [],
 };
-const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp'], window: ['auto', 'tray'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
+const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
 const childKeeps = (page, key) => (CHILD_KEEPS[page] ? CHILD_KEEPS[page].includes(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
 
 const entry = (page, key) => (ROWS[page] || {})[key];
