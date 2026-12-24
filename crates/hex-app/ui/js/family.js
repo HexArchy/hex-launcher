@@ -184,10 +184,10 @@ export async function showLock() {
     const own = f.pins.includes(p.id);
     askPin({ title: own ? t('pin.enter', { name: profileName(p) }) : t('pin.parent'), hint: t('pin.switchHint'), run: (pin) => api.profileSwitch(p.id, pin) }).then((ok) => { if (ok == null) show(); });
   };
-  // the file with the PINs itself is damaged: no PIN is right, only a profile that does not ask is a way on
+  // the file with the PINs itself is damaged: no PIN is right. A profile that does not ask is a way on, else the first step of the text
   if (f.broken && !f.pins.length) {
     const free = others.filter((p) => !f.asks.includes(p.id));
-    askPin({ lock: true, back: exit, title: t('pin.broken'), info: { text: howToReset(), btn: free.length ? other(free) : null } });
+    askPin({ lock: true, back: exit, title: t('pin.broken'), info: { text: howToReset(), btn: free.length ? other(free) : { label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) } } });
     return;
   }
   show();
