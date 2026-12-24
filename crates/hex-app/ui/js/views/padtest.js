@@ -1,6 +1,7 @@
 // "Try the controller" (Settings > Controller): a drawing that lights what is pressed, both sticks with their dead zone, the vibration and
 // the charge. "Yes" plays the vibration, "back" leaves; every other button only lights.
 import { h, ico } from '../dom.js';
+import { patchSettings } from '../actions.js';
 import { state, set, subscribe } from '../state.js';
 import { buzz } from '../haptics.js';
 import { t } from '../i18n.js';
@@ -14,6 +15,7 @@ const el = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag
 const BODY = 'M300 128C375 112 625 112 700 128C790 138 850 200 885 312C925 432 952 540 916 588C880 628 822 604 780 534C750 478 720 456 670 456L330 456C280 456 250 478 220 534C178 604 120 628 84 588C48 540 75 432 115 312C150 200 210 138 300 128Z';
 const WAY = 54;                 // how far the dot goes from the middle of a stick
 const HIGH = [265, 262], LOW = [385, 370], RIGHT = [615, 370], FACE = [735, 262];
+const ZONES = { small: 8, standard: 15, large: 25 };
 const CHARGE_EVERY = 15000, DRIFT_AFTER = 2500, LEAVE_AFTER = 120;
 
 let from = null;
@@ -23,14 +25,20 @@ export function mountPadTest(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const name = h('span'), note = h('div', { class: 'pt-note' });
   const say = h('div', { class: 'pt-say', role: 'status' }, name, note);
-  const go = h('button', { class: 'cbtn pt-do', type: 'button', tabindex: '-1', onclick: () => buzz('preview', true) }, t('ctl.buzz'));
+  const go = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', onclick: () => buzz('preview', true) }, t('ctl.buzz'));
+  const zone = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', onclick: () => nextZone() });
+  const acts = h('div', { class: 'pt-acts' }, go, zone);
   const svg = el('svg', { viewBox: '0 0 1000 650', class: 'pt-pad', 'aria-hidden': 'true' });
-  root.append(back, h('h1', { class: 'st-title' }, t('ctl.title')), svg, say, go);
+  root.append(back, h('h1', { class: 'st-title' }, t('ctl.title')), svg, say, acts);
 
   let kind = null, dead = 0, raf = 0, timer = 0, leaving = 0, list = [], shown = null, saidAt = null;
   let parts = {};
   const raw = { mask: 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 };
   const drift = { L: { x: 0, y: 0, since: 0 }, R: { x: 0, y: 0, since: 0 } };
+
+  /** How far a stick moves before it counts: chosen here, where its ring shows it. */
+  const zoneNow = () => Object.keys(ZONES).find((k) => (state.settings.padDeadZone || 15) <= ZONES[k]) || 'large';
+  const nextZone = () => { const all = Object.keys(ZONES); patchSettings({ padDeadZone: ZONES[all[(all.indexOf(zoneNow()) + 1) % all.length]] }); };
 
   function draw() {
     parts = { keys: [], L: null, R: null, lt: null, rt: null };
@@ -97,13 +105,16 @@ export function mountPadTest(root) {
     const text = pad ? [own ? own.name : padName(pad.id) || t('set.cat.gamepad'), own && own.charge].filter(Boolean).join('  ·  ') : t('ctl.none');
     const more = wl ? t('ctl.driftL') : wr ? t('ctl.driftR') : '';
     if (saidAt !== text + more) { saidAt = text + more; name.textContent = text; note.textContent = more; }
-    const mute = state.settings.vibration === 'off' || !pad || state.input === 'pad';   // with the pad in the hand "yes" does it, see the hints
+    const held = !pad || state.input === 'pad', mute = held || state.settings.vibration === 'off';   // with the pad in the hand its buttons do it, see the hints
     if (go.hidden !== mute) go.hidden = mute;
+    if (zone.hidden !== !pad) zone.hidden = !pad;   // it says what is chosen, so it stays with the pad in the hand
+    const says = t('ctl.dead') + ': ' + t('ctl.d.' + zoneNow());
+    if (zone.textContent !== says) zone.textContent = says;
   }
 
   async function load() { const r = await readPads(); list = r.list; }
 
-  const leave = () => { set({ overlay: from ? 'settings' : null, ...(from ? { settingsPage: 'gamepad' } : {}) }); };
+  const leave = () => { set({ overlay: from ? 'settings' : null, ...(from ? { overlayAt: { page: 'gamepad', key: 'try' } } : {}) }); };
 
   subscribe((keys) => {
     if (!keys.has('overlay')) return;
@@ -123,6 +134,7 @@ export function mountPadTest(root) {
   return {
     command(cmd) {
       if (cmd === 'accept') buzz('preview', true);
+      else if (cmd === 'menu') nextZone();
       // the button lights first, then the page goes
       else if (cmd === 'back' && !leaving) { if (state.input === 'pad') leaving = setTimeout(leave, LEAVE_AFTER); else leave(); }
       return true;

@@ -31,7 +31,7 @@ html.osk-open .s-qrow { display: none; }
 .s-scroll .s-sets + .s-head { margin-top: calc(56 * var(--u)); }
 .s-scroll > .s-head:nth-child(1 of :not([hidden])) { margin-top: calc(24 * var(--u)); }
 /* what Enter opens while the focus is in the field: the ring without the growth */
-.lcell.first .lring, .scard.first .sring, .s-set.first::after, .empty-btn.first::after { opacity: 1 !important; }
+.lcell.first .lring, .scard.first .sring, .s-set.first::after { opacity: 1 !important; }
 .s-none .empty { padding-top: calc(120 * var(--u)); }
 
 /* on-screen keyboard open: the results end above the panel (they scroll there) and the titles under the tiles are not cut through */

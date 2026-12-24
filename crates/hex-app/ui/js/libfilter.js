@@ -41,7 +41,7 @@ export async function loadGenres({ warm = false } = {}) {
 }
 
 /** A smart collection on Home depends on genres or hours, so Home is listed again when they arrive. */
-const homeNeedsData = () => state.smart.some((x) => needsData(x.rules));
+export const homeNeedsData = () => state.smart.some((x) => needsData(x.rules));
 
 /** Hours to beat that are on disk; `warm` also looks a few missing ones up in the background (only with the switch on). */
 export async function loadHours(warm = false) {

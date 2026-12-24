@@ -1,5 +1,5 @@
 // Search: full-screen dimmed overlay, big input line, results as square tiles in two sections:
-// "В библиотеке" (games you have), up to five settings, screens and actions (js/settingsindex.js, never doing anything by themselves) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
+// "В библиотеке" (games you have), up to five settings, screens and actions (js/searchfind.js, never doing anything by themselves) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { onNetworkBack } from '../offline.js';
@@ -18,7 +18,8 @@ import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
 import { unitPx } from '../scale.js';
 import { reveal } from '../nav.js';
 import { unfinished } from '../ime.js';
-import { findSettings, learn } from '../settingsindex.js';
+import { learn } from '../settingsindex.js';
+import { findPlaces, ready } from '../searchfind.js';
 import { nameIn } from '../searchwords.js';
 import { holdsKey } from '../keyshape.js';
 import { redeemRow } from '../redeem.js';
@@ -78,13 +79,12 @@ export function mountSearch(root) {
   let shopTerm = '';               // what the store is asked for: the query, or the name of the game in it
   let wanted = null;               // the store card to return to when its results arrive
 
-  let noneBtn = null;              // the one action of an empty result: open the store catalogue
   // focus order: recent queries (one row), library tiles, settings, store cards
-  const flat = () => (noneBtn ? [{ kind: 'act' }] : [...(isOskOpen() ? [] : qList).map((q) => ({ kind: 'q', id: q })), ...libList.map((g) => ({ kind: 'lib', id: g.id })), ...setList.map((s) => ({ kind: 'set', id: setId(s), item: s })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))]);
+  const flat = () => [...(isOskOpen() ? [] : qList).map((q) => ({ kind: 'q', id: q })), ...libList.map((g) => ({ kind: 'lib', id: g.id })), ...setList.map((s) => ({ kind: 'set', id: setId(s), item: s })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))];
   const qn = () => (isOskOpen() ? 0 : qList.length);   // the row is hidden under the on-screen keyboard
   const setId = (s) => s.page + '/' + s.key;
   // a game's key stands last, below everything that was found
-  const settingsFor = (q) => [...(holdsKey(q) ? [] : findSettings(q)), ...(isChild() ? [] : redeemRow(q, () => sets.lastElementChild))];
+  const settingsFor = (q) => [...(holdsKey(q) ? [] : findPlaces(q)), ...(isChild() ? [] : redeemRow(q, () => sets.lastElementChild))];
   const isKey = (s) => !!s && s.page === 'redeem';
   const colsOf = (s) => [Infinity, COLS, 1, STORE_COLS][s];   // of the four sections
   const lens = () => [qn(), libList.length, setList.length, shopList.length];
@@ -105,7 +105,6 @@ export function mountSearch(root) {
     const first = fi < 0 && state.input !== 'pad' ? enterOpens() : null;
     const is = (x, kind, id) => !!x && x.kind === kind && x.id === id;
     const mark = (c, kind, id, cls) => { const on = is(cur, kind, id); if (cls) c.classList.toggle(cls, on); c.classList.toggle('first', is(first, kind, id)); if (on && kind !== 'q') target = c; };
-    if (noneBtn) mark(noneBtn, 'act', undefined, 'is-focus');
     for (const c of qrow.children) mark(c, 'q', c.dataset.q, 'focus');
     for (const c of grid.children) c.classList.toggle('first', is(first, 'lib', c.dataset.id));
     for (const c of sgrid.children) mark(c, 'store', c.dataset.key, 'focus');
@@ -137,9 +136,8 @@ export function mountSearch(root) {
     const term2 = input.value.trim();
     const none = !!term2 && !(holdsKey(term2) && !isChild()) && !libList.length && !setList.length && !shopList.length && shopState !== 'loading';
     const shop = !isChild() && !state.offline;   // a child has no store, and without network it has no answer
-    const e = none ? emptyState({ title: t('search.none'), hint: t(shop ? 'search.noneHint' : isChild() ? 'search.noneChild' : 'search.noneOffline'), acts: shop ? [{ label: t('search.openCatalog'), run: openCatalog }] : [] }) : null;
-    noneBtn = e && e.btns[0] || null;
-    if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
+    // no way to the catalogue from here: it has no field for a word, and the shop has just been asked for this one
+    const e = none ? emptyState({ title: t('search.none'), hint: t(shop || isChild() ? 'search.noneChild' : 'search.noneOffline'), acts: [] }) : null;
     note.replaceChildren(...(e ? [e.el] : []));
     if (none) storeNote.hidden = true, storeHead.hidden = true;
     // the focus stays in the field: a reader is told what Enter opens, or that there is nothing
@@ -166,7 +164,7 @@ export function mountSearch(root) {
     libHead.textContent = t(empty ? 'search.recent' : 'search.inLibrary');
     shopList = [];
     setList = settingsFor(q);
-    if (!learned && q.trim().length > 2) { learned = true; learn().then(() => { if (state.overlay === 'search') again(); }); }
+    if (!learned && q.trim().length > 2) { learned = true; Promise.all([learn(), ready()]).then(() => { if (state.overlay === 'search') again(); }); }
     renderLib(); renderSets();
     const term = shopTerm = name || q.trim();
     ticket++;
@@ -210,7 +208,6 @@ export function mountSearch(root) {
   onNetworkBack(() => { if (state.overlay === 'search' && !shopList.length && ['hidden', 'done'].includes(shopState)) askStore(shopTerm, ++ticket); });
 
   function useQ(x) { input.value = x; run(); input.focus(); input.setSelectionRange(x.length, x.length); }
-  function openCatalog() { set({ overlay: null, storeTab: 'catalog', screen: 'store' }); }
   function focusResult(i) {
     const n = flat().length;
     if (!n) return;
@@ -229,12 +226,11 @@ export function mountSearch(root) {
     const at = { q: input.value, id: setId(s) };
     left = s.run ? { screen: state.screen, pageId: state.pageId, at, gone: false } : null;
     if (s.run) { s.run({ ...at, pasteKey }); return; }
-    const own = s.key.startsWith('nav-') && s.key !== 'nav-home';   // a page opens itself, a row is shown on its page
-    set({ overlay: 'settings', overlayAt: { page: own ? s.key.slice(4) : s.page === 'root' ? null : s.page, key: own ? null : s.key, from: at } });
+    const own = s.key.startsWith('nav-');   // a page opens itself, a row is shown on its page
+    set({ overlay: 'settings', overlayAt: { page: own ? s.key.slice(4) : s.page, key: own ? null : s.key, from: at } });
   }
   function openItem(x) {
     if (x.kind === 'q') { useQ(x.id); return; }
-    if (x.kind === 'act') { openCatalog(); return; }
     rememberQ();   // a query that led to a game is worth offering again
     if (x.kind === 'lib') openGame(x.id); else if (x.kind === 'set') openSetting(x.item); else openShop(x.item);
   }
@@ -243,7 +239,6 @@ export function mountSearch(root) {
     const n = flat().length;
     if (!n) return;
     if (fi < 0) { focusResult(0); return; }
-    if (noneBtn) { if (dir < 0) focusInput(); return; }
     const s = sectionOf(fi), len = lens(), lo = start(s), cols = colsOf(s), col = s ? (fi - lo) % cols : 0;
     if (fi + dir * cols >= lo && fi + dir * cols < lo + len[s]) return focusResult(fi + dir * cols);
     let to = s + dir;
@@ -283,7 +278,7 @@ export function mountSearch(root) {
       input.value = at.q; run();
       fi = flat().findIndex((x) => (x.kind === 'lib' || x.kind === 'set') && x.id === at.id);
       if (fi < 0) wanted = at.id; else paint(true);   // a store card: once the store has answered
-    } else if (on) { warmSearch(); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
+    } else if (on) { warmSearch(); setTimeout(ready, 60); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {
       ticket++; closeOsk();
       root.classList.remove('shown'); input.value = ''; input.blur(); learned = false; libList = []; setList = []; shopList = []; qList = []; renderSets(); qrow.replaceChildren(); qrow.hidden = true; shopState = 'idle';

@@ -17,7 +17,7 @@ const press = async (dir) => { for (const type of ['rawKeyDown', 'keyUp']) await
 const look = () => b.js(`(() => {
   const a = document.getElementById('app').dataset, layer = a.overlay ? document.getElementById(a.overlay) : document.querySelector('.screen.active');
   const seen = (e) => e.checkVisibility({ opacityProperty: true }), text = (e) => (e ? (e.dataset.id || e.getAttribute('aria-label') || e.innerText).replace(/\\s+/g, ' ').trim().slice(0, 50) : '');
-  const tabs = [...layer.querySelectorAll('.lseg, #store-tabs button, [role=tab]')].filter(seen), on = tabs.find((e) => e.classList.contains('active'));
+  const tabs = [...layer.querySelectorAll('.lseg, #store-tabs button, .st-tab, [role=tab]')].filter(seen), on = tabs.find((e) => e.classList.contains('active'));
   const mark = [...layer.querySelectorAll('.focus, .is-focus, .on')].filter((e) => seen(e) && e.matches('button, [role=option], .mcell, .stt-day'))[0], r = mark && mark.getBoundingClientRect();
   return { place: a.screen + '>' + (a.overlay || ''), tabs: tabs.length, at: on ? tabs.indexOf(on) : -1, mark: text(mark), inTab: !!mark && tabs.includes(mark), inView: !r || r.top >= 0 && r.bottom <= innerHeight,
     top: [...layer.querySelectorAll('*')].filter((e) => e.scrollTop > 0).map((e) => Math.round(e.scrollTop)).join(), said: document.getElementById('hints').innerText.includes('Tabs') };
@@ -36,7 +36,7 @@ try {
   await b.key('Escape', 900); ok('store: Back leads to Home', (await look()).place === 'home>');
 
   // [route, keys that move away from the first item]
-  for (const [route, keys] of [['library/installed', ['ArrowRight', 'ArrowDown']], ['library/installed&huge', ['ArrowRight', ...Array(6).fill('ArrowDown')]], ['store/wishlist', ['ArrowRight']], ['stats', []], ['page/1&trolist&tropins', ['ArrowDown', 'ArrowDown']], ['whatplay&next', []]]) {
+  for (const [route, keys] of [['library/installed', ['ArrowRight', 'ArrowDown']], ['library/installed&huge', ['ArrowRight', ...Array(6).fill('ArrowDown')]], ['store/wishlist', ['ArrowRight']], ['stats', []], ['page/1&trolist&tropins', ['ArrowDown', 'ArrowDown']], ['whatplay&next', []], ['settings', ['ArrowRight', 'ArrowDown']]]) {
     await open(route);
     s = await look();
     if (s.tabs < 2) { ok(route + ': has sections', false, say(s)); continue; }
@@ -68,7 +68,7 @@ try {
   await b.key('Enter', 1200); s = await look(); await press('Left'); await press('Right'); await b.key('Escape', 900);
   ok('media: nothing moves behind the viewer', !s.said && (await look()).mark === n.mark);
 
-  for (const route of ['trophies', 'friends&fmock', 'settings', 'downloads', 'page/0', 'page/0&info', 'storepage/steam:1245620', 'search/an', 'storage', 'page/0&manage', 'page/1&news', 'library/all&pick=3']) {
+  for (const route of ['trophies', 'friends&fmock', 'settings/screen', 'downloads', 'page/0', 'page/0&info', 'storepage/steam:1245620', 'search/an', 'storage', 'page/0&manage', 'page/1&news', 'library/all&pick=3']) {
     await open(route);
     s = await look(); await press('Right'); await press('Left'); await press('Left');
     n = await look(); ok(route + ': no sections', !s.said && !n.said && same(s, n), say(n));
