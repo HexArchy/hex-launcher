@@ -172,7 +172,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `notes_read` / `notes_clear` | `{id: number\|null}` (null: all) / none | unread count / `null` |
 | `profiles_list`, `profile_create`, `profile_delete` | none, `{name}`, `{id, pin?}` | `{id, name, active, child}[]`; at most 8, the first profile has an empty name |
 | `profile_switch` | `{id, pin?}` | `null`; restarts the launcher |
-| `family_*` (15 commands) | see "Family" | the state of the PINs and child profiles |
+| `family_*` (16 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
 | `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
 | `export_diagnostics` | none | path of the redacted report in `backups/`; also shown in the file manager |
@@ -890,6 +890,9 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
   title when nothing remembers it. Two copies that ran at the same time count that time once. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
   `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued, copy, session, now, full }] }], more, removed: [Played] }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
   `game_sessions(id) -> { count, secs, sessions: [Played], removed: [Played] }` (all copies of the game, the latest 20). `Played` = `{ copy, title, start, secs, full }`.
+* **Where you left off** (`ui/js/parts/leftoff.js`, drawn by `views/details.js`): the first section of a game's second screen, only when it was not played for 21 days (`isAway`) and there are
+  at least two of: a session, the own note, own captures, dated trophies. It uses `game_sessions`, `game_note`, `media_game` and `get_trophies`, asked beside the details and drawn after 400 ms at
+  the latest; what comes later joins. The row "My screenshots" then leaves out the three pictures shown here. The update notes use the last start too: how many are newer, and a line on the first older one.
 * **Correcting a session** (`session_fix`; `ui/js/parts/sessionfix.js`): in the history (menu of a row) and on the second screen of a game. The recorded session stays as it was; `UserState.extra["cut:<start>"]` says how long it counts, and every reader of the play log goes through
   `UserState::corrected`. So it can be taken back at any time (the message, "Real length", "Removed sessions" under the last day), it cannot get longer than it was, and a sync never brings the old length back: the correction is a value of its own and the last change wins.
   Not touched: the hours of the store, and what a child has used up of today (that is the parent's "more time").
@@ -1020,6 +1023,15 @@ Rules that must stay true:
   It never closes a game. It does not see programs that are not in its library, games it is in doubt about, or anything while Hex is not running or another profile is open. Whoever needs a real lock uses the family settings of the system beside it.
 * **"Ask a parent"** (`family/ask.rs`, `phoneask.rs`): one question at a time, five minutes, one answer. It opens the phone page of a grown-up profile for that question only
   ([phone.md](phone.md), "A child's question"); without such a phone the PIN is asked. An allowed game joins with every copy (`Store::whole_game`); the child is not told its title.
+* **Age ratings** (`family/ages.rs`, on the page "Games for ..."). They help a parent to choose and decide nothing: "Up to 12" marks tiles, the parent saves them after a look at the number, and a rating
+  that comes later marks nothing. `may_start` does not know them. Source: the `ratings` block of Steam's public `appdetails` answer, from `store-cache` in any language and of any age; what is missing is asked for by the open page,
+  one app after another, at least 1.5 s apart, never beside `warm_genres` or a running game, and only while the parent's ten minutes last (`is_parent`, which does not prolong them). The app is the one an id names (`steam:`, or inside
+  a Hydra or CrossOver id, of any copy); a title is not enough, another game of the same name has another age. The files of the other stores that Hex reads carry no board's age: those games say "no rating".
+  Order: the board of the store region, PEGI, ESRB, USK, GRAC, then the age Steam works out from the publisher's answers (`rating_generated`), which is called "Steam" and never by the name of a board. A category that only advises to be with the child ("PG") or an unknown word is no rating.
+* **Naming a board.** Read on 24 December 2026; this is what the pages say, not legal advice. [PEGI](https://pegi.info/page/terms-use): its trademarks and logos need its consent, and rating a product with them needs a signatory of its code.
+  [ESRB](https://www.esrb.org/terms-of-use/): "any use of such marks" without written permission is prohibited, and it counts the letters E, E 10+, T, M, AO and RP among them; no robots on its site. [USK](https://usk.de/en/home/age-classification-for-games-and-apps/graphic-templates/):
+  logo and age symbols are registered trademarks, to be used only for the rated version. None of the three says anything about naming a rating in plain words; the terms of the other boards were not looked up.
+  So Hex shows no logo, symbol, colour or letter of a board, only a number ("13+") and once on the page the board's name as the source, claims no tie to it, asks none of their sites, and rates nothing itself.
 * **Backup and sync.** Sync never runs in a child's profile (`sync::takes_part`), so its sessions stay in it. No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the
   restore page says that the lock has to be set anew. A restore never touches a lock that is there.
 * **A backup of a profile with a PIN.** The folder `backups` is shared by all profiles, so `backup::read_named`, the only way to what is in a file, asks `family::may_open_backup` before the
@@ -1029,7 +1041,7 @@ Rules that must stay true:
   It guards the screen, not the file: a backup is plain text, its checksum finds damage and proves nothing, and whoever edits the file can take the tag out.
 * **Commands**: `family_state`, `family_unlock {pin}`, `family_lock`, `family_hidden {open, pin?}`, `family_pin_set {profile, pin?, next?}`, `family_pin_asks {enter, hidden, pin?}`,
   `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, rules}`, `family_child_end {profile}`,
-  `family_more {minutes, profile?, pin?}`, `family_ask {game?, lang}` (true: a phone was asked), `family_ask_end`, `family_allow {game, pin?}`; `phone_answers {id, on}` in a grown-up profile. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
+  `family_more {minutes, profile?, pin?}`, `family_ask {game?, lang}` (true: a phone was asked), `family_ask_end`, `family_allow {game, pin?}`, `family_ages {ids, lang, fetch}` -> `{board, steps, ages: {id: {age, by?} or null}}` (null: no rating; no entry: not known yet; `fetch`: Steam is asked about the first id); `phone_answers {id, on}` in a grown-up profile. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
   `family-changed`, `family-answer {a}` (`15`, `30`, `game`, `no`, null = nobody).
 
 ## Mods of a game

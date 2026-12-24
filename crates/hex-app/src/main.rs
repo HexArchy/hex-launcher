@@ -863,6 +863,7 @@ fn main() {
             family::family_child_set,
             family::family_child_end,
             family::family_more,
+            family::ages::family_ages,
             family::ask::family_ask,
             family::ask::family_ask_end,
             family::ask::family_allow,

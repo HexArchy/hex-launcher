@@ -32,3 +32,25 @@ test('the nearest release leads, games without a date follow, then what is out',
   list.sort((a, b) => { const x = releaseRank(a, now), y = releaseRank(b, now); return x === y ? 0 : x - y; });
   assert.deepEqual(list.map((x) => x.n), ['soon', 'late', 'someday', 'overdue', 'out']);
 });
+
+const DAYS = (n) => now / 1000 - n * DAY;
+
+test('what is new since the last start, and where the player stopped', async () => {
+  const { sinceLast } = await import('../../crates/hex-app/ui/js/parts/leftoff.js');
+  const posts = [4, 60, 110].map((d) => ({ at: DAYS(d) }));
+  assert.deepEqual(sinceLast(posts, DAYS(90)), { n: 2, here: 2 });
+  assert.deepEqual(sinceLast(posts, DAYS(1)), { n: 0, here: null });
+  assert.deepEqual(sinceLast(posts, DAYS(200)), { n: 3, here: null }, 'older than all of them: there is no place to mark');
+  assert.deepEqual(sinceLast(posts, null), { n: 0, here: null }, 'never played');
+});
+
+test('"Where you left off" needs two things, and shows the latest', async () => {
+  const { leftParts } = await import('../../crates/hex-app/ui/js/parts/leftoff.js');
+  const sess = { sessions: [{ start: DAYS(29), secs: 20 }, { start: DAYS(30), secs: 4800 }] }, shot = (n) => ({ path: String(n) });
+  const tro = { items: [{ id: 'a', unlocked: true, at: 5 }, { id: 'b', unlocked: false }, { id: 'c', unlocked: true, at: 9 }, { id: 'd', unlocked: true, at: 7 }, { id: 'e', unlocked: true, at: null }] };
+  assert.equal(leftParts({}), null);
+  assert.equal(leftParts({ sess, note: '  ', shots: { items: [] }, tro: null }), null);
+  const p = leftParts({ sess, note: ' boss ', shots: { items: [1, 2, 3, 4].map(shot) }, tro });
+  assert.equal(p.session.secs, 4800, 'a start of seconds is no session');
+  assert.deepEqual([p.note, p.shots.length, p.trophies.map((x) => x.id).join('')], ['boss', 3, 'cd']);
+});

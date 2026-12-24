@@ -195,6 +195,7 @@ before the features of this round; compare the numbers of one row only.
     node tools/perf-ui.mjs start|screens|load --base=<other ui folder> [--games=13000] [--runs=9] [--cpu=4] [--minutes=10]
     node tools/perf-ui.mjs leaks [--times=20] [--only=media]     what each screen leaves behind when it is opened and closed
     node tools/perf-ui.mjs gallery                  10,000 screenshots
+    node tools/perf-ui.mjs info                     a game page and its second screen, for a game played lately and one left alone for a month
     node tools/start-files.mjs                      what main.js loads, and through which module
     cargo run --release -p hex-sources --example scan_cost
     cargo run --release -p hex-store --example bench_core -- <scratch dir> emulated [games] [emulated]
@@ -291,7 +292,7 @@ Hidden with the settings of a fresh install, counted in the code (not measured):
 2 moments a minute in which everything happens. The phone feature took another 212 (12 for the network, 200 for the port) and takes 14 now.
 
 Rust, only while something is going on, and over with it: `accounts.rs`, `accounts/accounts.rs`, `accounts/friends.rs`, `accounts/steam.rs`, `addons/host.rs`, `awake.rs` (downloads or a
-stream keep the PC awake; a sleep timer that is set looks every 30 s; parked else), `backup.rs`, `commands.rs`, `details.rs`, `diag.rs` (the first two minutes), `display.rs`, `dldone.rs`, `downloads/butler/licence.rs`,
+stream keep the PC awake; a sleep timer that is set looks every 30 s; parked else), `backup.rs`, `commands.rs`, `details.rs`, `diag.rs` (the first two minutes), `display.rs`, `dldone.rs`, `family/ages.rs` (while a parent has the games of a child open), `downloads/butler/licence.rs`,
 `downloads/butler/mod.rs`, `downloads/butler/rpc.rs`, `downloads/butler/signin.rs`, `downloads/butler/tool.rs`, `downloads/safe.rs`, `extras.rs`, `folderscan.rs` (once, 45 s after the start),
 `hardware.rs`, `haptics/mod.rs` (parked without a rumble), `macpads.rs`, `main.rs`, `mcp.rs`, `mcp/pipe.rs`, `media/mod.rs` (a walk that waits for the window looks once a minute),
 `padmouse/mod.rs`, `phoneask.rs`, `platform/clientwin_linux.rs`, `platform/clientwin_macos.rs`, `platform/display_linux.rs`, `platform/drives.rs`, `platform/unix.rs`,

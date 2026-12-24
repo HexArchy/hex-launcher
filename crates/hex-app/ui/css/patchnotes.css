@@ -31,6 +31,19 @@
 .pn-end { margin-top: calc(64 * var(--u)); padding-left: calc(8 * var(--u)); }
 .pn-end p { margin-left: calc(-8 * var(--u)); font-size: calc(30 * var(--ut)); color: rgba(255, 255, 255, max(.76, var(--dim))); }
 
+/* what is new since the last start: how many beside the game's name, and the place where the player stopped */
+.pn-game:has(.pn-new) { display: flex; }
+.pn-game > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.pn-game .pn-new { flex: none; color: rgba(255, 255, 255, max(.74, var(--dim))); }
+.pn-game .pn-new::before { content: '·'; margin: 0 calc(16 * var(--u)); }
+.pn-post .pn-here { display: flex; align-items: center; gap: calc(28 * var(--u)); margin-bottom: calc(56 * var(--u)); font-size: calc(30 * var(--ut)); color: rgba(255, 255, 255, max(.78, var(--dim))); }
+.pn-here::after { content: ''; flex: 1; height: calc(2 * var(--u)); background: rgba(255, 255, 255, .22); }
+
+/* "Where you left off", the first section of the second screen */
+.lo-last { font-weight: 400; margin: calc(-12 * var(--u)) 0 calc(8 * var(--u)); font-size: calc(32 * var(--ut)); color: rgba(255, 255, 255, max(.8, var(--dim))); text-shadow: var(--shadow-text); }
+.pcard.pfact.lo-note { width: calc(760 * var(--u)); max-width: none; min-height: calc(292 * var(--u)); }
+.lo-note .pfv { font-weight: 400; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+
 /* one quiet line under "Last played": the game got an update since */
 .psec .k .kn { display: block; font-style: normal; font-size: calc(28 * var(--ut)); font-weight: 400; line-height: 1.3; white-space: nowrap; color: rgba(255, 255, 255, max(.74, var(--dim))); text-shadow: var(--shadow-text); }
 .psec .k .kn[hidden] { display: none; }
