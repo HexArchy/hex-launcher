@@ -128,6 +128,7 @@ export const api = {
   windowToggleMaximize: () => call('window_toggle_maximize'),
   windowClose: () => call('window_close'),
   windowIsMaximized: () => call('window_is_maximized'),
+  fullScreenDisplays: () => call('full_screen_displays'),
   windowSetFullscreen: (fullscreen) => call('window_set_fullscreen', { fullscreen }),
   getComponents: () => call('get_components'),
   installComponent: (id) => call('install_component', { id }),
@@ -295,7 +296,7 @@ export const api = {
   storageRemove: (id) => call('storage_remove', { id }),
   storageRoom: (source, need) => call('storage_room', { source, need }),
   getStats: (month) => call('get_stats', { ...zoneArgs(), month: month || null }),
-  playHistory: () => call('play_history', zoneArgs()),
+  playHistory: (to = null) => call('play_history', { ...zoneArgs(), to }),   // to: "2026-09-14", every day down to that one
   yearReview: (period) => call('year_review', { period, ...zoneArgs() }),   // period: "2026" or "2026-12"
   yearTrophies: (period, lang) => call('year_trophies', { period, ...zoneArgs(), lang }),
   yearCanCopy: () => call('year_picture_can_copy'),

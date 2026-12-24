@@ -32,7 +32,7 @@ import { mountHints } from './parts/hints.js';
 import { mountA11y } from './parts/a11y.js';
 import { mountQuiet } from './parts/quiet.js';
 import { mountIdle } from './parts/idle.js';
-import { setUiScale, setTextSize, sizeForPanel } from './scale.js';
+import { setUiScale, setScreenEdges, setTextSize, sizeForPanel } from './scale.js';
 import { mountPower } from './power.js';
 import { applyTheme } from './theme.js';
 import { loadNotes, bindSystemEvents } from './system.js';
@@ -56,6 +56,7 @@ async function boot() {
   state.settings = settings;
   const hs = /[&#]scale=(\d+)/.exec(location.hash);   // design-time: #home/0&scale=125
   setUiScale(hs ? +hs[1] : settings.uiScale);
+  setScreenEdges(settings.screenEdges);
   const ht = /[&#]text=(\w+)/.exec(location.hash);   // design-time: #home/0&text=largest
   const syncText = () => setTextSize(ht ? ht[1] : state.settings.textSize, state.env?.textScale);
   // a small screen held in the hands: the very first start picks the text size, from then on it is the user's setting
@@ -108,6 +109,7 @@ async function boot() {
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
   mountA11y($('app'));
   const padtest = lazyView('overlay', 'padtest', () => import('./views/padtest.js'), 'mountPadTest');
+  const edges = lazyView('overlay', 'edges', () => import('./views/edges.js'), 'mountEdges');
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const gamehelp = lazyView('overlay', 'gamehelp', () => import('./views/gamehelp.js'), 'mountGameHelp');
@@ -116,7 +118,7 @@ async function boot() {
   const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
   const gamescreen = lazyView('overlay', 'gamescreen', () => import('./views/gamescreen.js'), 'mountGameScreen');
   mountIdle();   // before the input: what wakes the interface does nothing else
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, gamescreen, padtest, gamehelp });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, edges, saves, media, downloads, folderscan, kidgames, patchnotes, mods, gamescreen, padtest, gamehelp });
   mountHints($('hints'));
   mountQuiet();
 
@@ -140,7 +142,7 @@ async function boot() {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
     if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('settings') || keys.has('offline')) renderTop();
-    if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
+    if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); setScreenEdges(state.settings.screenEdges); }
     if (keys.has('maximized')) renderWin();
   });
   syncMotion();

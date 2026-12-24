@@ -356,7 +356,7 @@ delete own.pathOf;
 Object.assign(own, makeDemoShop({ games, emit, NOW }));
 
 /** Answered by the launcher's own mock on purpose: neutral answers without anybody's data. */
-export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close'];
+export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close', 'full_screen_displays'];
 /** The way to these is hidden in the demo (feature switches in pc.js, `visibleRows`, nothing signed in, no add-ons). */
 export const HIDDEN = [
   // the demo does not update itself

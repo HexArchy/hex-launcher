@@ -151,9 +151,10 @@ fn restore_library(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
 /// In the settings part: this profile had a PIN (`pin`) or was a child's (`child`).
 const LOCK_KEY: &str = "familyLock";
 
-/// Machine-specific parts of the settings are not carried over: the autostart entry and the wallpaper path.
+/// Machine-specific parts of the settings are not carried over: the autostart entry, the wallpaper path and the display for full screen.
 fn portable_settings(mut s: Settings) -> Settings {
     s.wallpaper = None;
+    s.full_screen_on = None;
     s.autostart = false;
     s
 }
@@ -188,6 +189,7 @@ fn merge_settings(cur: &Settings, imported: &Value) -> Settings {
     let mut s = serde_json::from_value::<Settings>(Value::Object(all)).map_or_else(|_| cur.clone(), hex_store::settings_from_disk).clamped();
     s.autostart = cur.autostart;
     s.wallpaper = cur.wallpaper.clone();
+    s.full_screen_on = cur.full_screen_on.clone();
     s.setup_done = cur.setup_done;
     s.setup_offer = cur.setup_offer.clone();
     s

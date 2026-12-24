@@ -10,10 +10,12 @@ class Node {
   }
   setAttribute(k, v) { if (k === 'class') this.className = v; else if (k === 'hidden') this.hidden = true; else this.attrs[k] = v; }
   getAttribute(k) { return this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(k, f) { (this.on[k] ||= []).push(f); }
   removeEventListener(k, f) { this.on[k] = (this.on[k] || []).filter((x) => x !== f); }
   click() { for (const f of this.on.click || []) f({ target: this, preventDefault() {}, stopPropagation() {} }); }
   append(...els) { for (const e of els.flat()) { const n = e instanceof Node ? e : Object.assign(new Node('#text'), { text: String(e) }); n.parentElement = this; this.children.push(n); } }
+  prepend(...els) { const old = this.children; this.children = []; this.append(...els); this.children.push(...old); }
   appendChild(e) { this.append(e); return e; }
   replaceChildren(...els) { this.children = []; this.append(...els); }
   remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((x) => x !== this); this.parentElement = null; }
@@ -27,6 +29,7 @@ class Node {
   getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; }
   get offsetWidth() { return 0; }
   focus() {}
+  getClientRects() { return []; }
 }
 
 const root = new Node('html'), body = new Node('body');

@@ -28,7 +28,7 @@ pub use ipc::{
 };
 pub use lang::Lang;
 pub use launch::LaunchCmd;
-pub use settings::{Segment, Settings, SortKey, View};
+pub use settings::{DisplayName, Segment, Settings, SortKey, View};
 pub use source::{LauncherInfo, LibrarySource, Source, SourceError};
 pub use thirdparty::{GroupLauncher, LauncherGroup};
 
