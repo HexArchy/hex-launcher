@@ -41,7 +41,8 @@ fn number(v: &Value<'_>) -> Option<f64> {
 }
 
 fn setting(space: &str, key: &str) -> Option<f64> {
-    number(&portal_value(space, key)?)
+    let v = portal_value(space, key)?;
+    number(&v)
 }
 
 fn portal_value(space: &str, key: &str) -> Option<OwnedValue> {
@@ -67,7 +68,8 @@ fn word<'a>(v: &'a Value<'_>) -> Option<&'a str> {
 /// Other desktops may have the key too, but not their own choice in it.
 pub fn gnome_clock() -> Option<&'static str> {
     std::env::var("XDG_CURRENT_DESKTOP").ok().filter(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("GNOME")))?;
-    match word(&portal_value("org.gnome.desktop.interface", "clock-format")?)? {
+    let v = portal_value("org.gnome.desktop.interface", "clock-format")?;
+    match word(&v)? {
         "24h" => Some("h23"),
         "12h" => Some("h12"),
         _ => None,
