@@ -193,6 +193,8 @@ Same method and the same limits as the section above; 5000 games, CPU slowed fou
 before the features of this round; compare the numbers of one row only.
 
     node tools/perf-ui.mjs start|screens|load --base=<other ui folder> [--games=13000] [--runs=9] [--cpu=4] [--minutes=10]
+    node tools/perf-ui.mjs leaks [--times=20] [--only=media]     what each screen leaves behind when it is opened and closed
+    node tools/perf-ui.mjs gallery                  10,000 screenshots
     node tools/start-files.mjs                      what main.js loads, and through which module
     cargo run --release -p hex-sources --example scan_cost
     cargo run --release -p hex-store --example bench_core -- <scratch dir> emulated [games] [emulated]
@@ -214,6 +216,23 @@ before the features of this round; compare the numbers of one row only.
 * 13 000 games at 1x: a held arrow on Home and in the Library p95 67 ms, the filter opens in 68 ms, a game page in 38 ms. 3 000 games are no faster, the drawing decides.
 * Ten minutes of moving around with 13 000 games (Home, game page, Library, filter, four overlays, Store; 48 rounds and more): nodes 3163, listeners 484, intervals 3 and heap 44.7 -> 44.4 MB from
   round 12 to round 48. Nothing stays behind.
+
+Second step: what Home does not show loads behind its first picture (`afterPicture` and `mountSoon` in js/lazy.js, used at the end of main.js): the game page, the Library, Search, the
+folder scan, add-ons, the phone page, preloading, and the commands only menus and Settings need. 5 builds in turns, 3 000 games, 4x, median of 21 (min-max):
+
+| start | before the round | integ d053b8d2 | now | now, texts in one file (trial) | now, bundled (trial) |
+|---|---|---|---|---|---|
+| ready, ms | 328 (280-384) | 405 (360-525) | 375 (320-517) | 331 (306-433) | 285 (231-444) |
+| first Home, ms | 568 (488-725) | 656 (565-865) | 591 (492-856) | 546 (496-725) | 494 (425-690) |
+| scripts asked for until 0.3 s after Home | 101 | 139 | 140 | 112 | 59 |
+
+* What is left is the number of files. The 27 `i18n<area>.js` files cost about 45 ms at 4x; they are separate only so that branches do not meet in one file.
+* An `<img>` whose `src` changes after it left the page is never freed by Chromium, and it keeps the elements around it: take the address away first, then the element. The gallery kept
+  208 nodes per opening that way; 26 other screens, 20 times each, keep nothing.
+* Tried and taken out: measuring the tiles of all pictures that arrive in one frame together. 18 % less layout under a held arrow, but the Library's first tiles came at 112 instead of 76 ms.
+* The browser's focus for screen readers follows a held arrow ten times a second instead of every frame: half its work on Home (96 -> 49 ms for 60 steps), no difference in the frames that
+  could be told from the noise.
+* A scan that found what the last one found does not write `library.json`.
 
 | scan, launchers that are not there | before | after |
 |---|---|---|
