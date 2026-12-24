@@ -24,19 +24,29 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
   const gFrom = grip('tr.start', 0), gTo = grip('tr.end', 1);
   const before = h('i', { class: 'tr-off' }), after = h('i', { class: 'tr-off end' }), head = h('i', { class: 'tr-head', hidden: true });
   const strip = h('div', { class: 'tr-strip' }, h('div', { class: 'tr-film', 'aria-hidden': 'true' }, pictures), before, after, head, gFrom, gTo);
-  const tFrom = h('b'), tTo = h('b');
+  const what = h('span'), when = h('b'), label = h('span', { class: 'tr-at' }, what, when);   // which end is held, and where it stands
   const save = h('button', { class: 'play ringable tr-save', type: 'button', tabindex: '-1', onclick: () => keep() }, t('tr.save'));
   const el = h('div', { class: 'tr', role: 'dialog', 'aria-label': t('tr.title') },
     h('div', { class: 'tr-top' }, h('b', { role: 'heading', 'aria-level': '1' }, t('tr.title')), length), video,
-    h('div', { class: 'tr-edit' }, strip, h('div', { class: 'tr-times' }, h('span', null, t('tr.start'), tFrom), h('span', null, t('tr.end'), tTo))), save);
+    h('div', { class: 'tr-edit' }, strip, h('div', { class: 'tr-times' }, label)), save);
   const stops = [gFrom, gTo, save];
 
-  function focus(n) { cur = n; stops.forEach((b, i) => b.classList.toggle('is-focus', i === n)); onHints(); }
+  function focus(n) { cur = n; stops.forEach((b, i) => b.classList.toggle('is-focus', i === n)); place(); onHints(); }
+  /** The label under the grip that is marked, never past the ends of the strip. */
+  function place() {
+    label.hidden = cur > 1;
+    if (cur > 1) return;
+    const s = cur === 0 ? from() : to;
+    what.textContent = t(cur === 0 ? 'tr.start' : 'tr.end'); when.textContent = clock(s);
+    const room = strip.clientWidth, w = label.offsetWidth;
+    label.style.transform = `translateX(${Math.max(0, Math.min(room - w, s / info.secs * room - w / 2))}px)`;
+  }
+  window.addEventListener('resize', place);
   function paint() {
     const a = from() / info.secs * 100, b = to / info.secs * 100;
     before.style.width = a + '%'; after.style.width = 100 - b + '%';
     gFrom.style.left = a + '%'; gTo.style.left = b + '%';
-    tFrom.textContent = clock(from()); tTo.textContent = clock(to);
+    place();
     for (const [g, s] of [[gFrom, from()], [gTo, to]]) { g.setAttribute('aria-valuenow', String(tenth(s))); g.setAttribute('aria-valuetext', clock(s)); }
     length.textContent = t('tr.length', { n: clock(to - from()) });
   }
@@ -102,7 +112,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
     onClose(made);
   }
   const drop = (v) => { v.pause(); v.removeAttribute('src'); v.load(); };
-  function dispose() { gone = true; cancelAnimationFrame(playing); playing = 0; drop(video); el.remove(); }
+  function dispose() { gone = true; window.removeEventListener('resize', place); cancelAnimationFrame(playing); playing = 0; drop(video); el.remove(); }
 
   /** The strip fills from left to right; a second decoder does it and is given back. */
   async function film() {
@@ -151,7 +161,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
 
   return {
     dispose,
-    hints: () => (cur < 2 ? [['move', 'tr.h.move'], ['accept', playing ? 'tr.h.stop' : 'tr.h.play'], ['back', 'hint.back']] : [['accept', 'hint.select'], ['back', 'hint.back']]),
+    hints: () => (cur < 2 ? [['sides', 'tr.h.move'], ['updown', 'tr.h.ends'], ['accept', playing ? 'tr.h.stop' : 'tr.h.play'], ['back', 'hint.back']] : [['accept', 'hint.select'], ['back', 'hint.back']]),
     command(cmd) {
       switch (cmd) {
         case 'left': move(-1); break;

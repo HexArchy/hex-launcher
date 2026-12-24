@@ -8,20 +8,30 @@ import { toast } from './parts/toast.js';
 import { openMenu, openSub } from './parts/menu.js';
 import { isQuiet } from './parts/quiet.js';
 import { edit } from './edits.js';
+import { within } from './patience.js';
 
 let hints = [];
 /** What the hint bar shows for the gallery right now (views/media.js sets it). */
 export const mediaHints = () => hints;
 export const setMediaHints = (list) => { hints = list; };
 
-/** Opens the gallery. `game`: only that game's files; `path`: straight in the viewer, whose Back returns to where it was opened. */
+/** Opens the gallery. `game`: only that game's files; `path`: straight in the viewer, whose Back returns to where it was opened;
+ *  `pick`: to choose the background of that game, and nothing else. */
 export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay === 'media' ? null : state.overlay, ...opts }, overlay: 'media' });
 
 /** What a file is, by its name. `rec`: a recording of Steam (a list of pieces, played by parts/dashplay.js); `hdr`: JPEG XR or HEIF, shown as an ordinary copy. */
 const kindOf = (name) => { const rec = name === 'session.mpd'; return { rec, clip: rec || /\.(mp4|m4v|webm|mov)$/i.test(name), hdr: /\.(jxr|wdp|heic|heif)$/i.test(name) }; };
 export const isClip = (path) => kindOf(nameOf(path)).clip;
 const nameOf = (path) => path.split(/[\\/#]/).pop();
-export const whenText = (at) => new Date(at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'long', year: 'numeric', ...clockOpts() });
+/** Day and time; the year only when it is not this one. */
+export function whenText(at) {
+  const d = new Date(at * 1000);
+  return d.toLocaleString(locale(), { day: 'numeric', month: 'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }), ...clockOpts() });
+}
+/** The name the backend gives a piece that was cut from a clip (CUT in media/scan.rs). */
+export const isPiece = (path) => / - clip(?: \d+)?\.\w+$/.test(nameOf(path));
+/** When a file was made. A piece has the time of its original: it says that it is one, or the two could not be told apart. */
+export const madeText = (it) => whenText(it.at) + (isPiece(it.path) ? ', ' + t('md.piece') : '');
 export const gameTitle = (it) => (it.game && gameById(it.game) || {}).title || '';
 
 /** Everything in the gallery, newest first: { items: [{ path, at, size, game, clip, rec, hdr, fav }], scanning, truncated }. `game`: only this one's. */
@@ -35,6 +45,10 @@ export async function loadMedia(rescan = false, game = null) {
 // what this system can do with a file; what it cannot (Linux without wl-copy or xclip) is not offered
 let can = { copy: false, trash: false, hdr: [] };
 export const canShow = (it) => !it.hdr || can.hdr.includes(it.path.split('.').pop().toLowerCase());
+
+/** Can be the background of a game. */
+export const usable = (it) => !it.clip && canShow(it);
+export const useBackdrop = (it, id = it.game) => edit(() => api.mediaSetBackdrop(id, it.path), 'md.bgSet');
 
 const gone = new Set();
 /** `fn(it)`: a file was deleted here. */
@@ -52,13 +66,14 @@ const near = typeof IntersectionObserver === 'function' && new IntersectionObser
 }, { rootMargin: '50%', scrollMargin: '50%' });
 const due = new WeakMap();
 const whenNear = (el, fn) => { if (near) { due.set(el, fn); near.observe(el); } else requestAnimationFrame(fn); };
+export const reveal = (it) => tell(api.mediaReveal(it.path), null, 'md.revealFail');
 
 /** A card of the game page's row "My screenshots". `card` builds the page's own kind of card. */
 export function mediaCard(x, card) {
   const kind = kindOf(nameOf(x.path)), img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
   const el = card('pshot', img, kind.clip ? h('span', { class: 'mclip' }, ico('play')) : null);
-  el.setAttribute('aria-label', x.takenAt ? whenText(x.takenAt) : nameOf(x.path).slice(0, 80));
   whenNear(el, () => showThumb(img, { path: x.path, ...kind }, 640));   // in the page by then: stills are drawn for visible cards only
+  el.setAttribute('aria-label', x.takenAt ? madeText({ at: x.takenAt, path: x.path }) : nameOf(x.path).slice(0, 80));
   return el;
 }
 
@@ -88,21 +103,22 @@ function askDelete(it) {
 /** The new clip that was cut from `it`, as the list has it. */
 export const pieceOf = (it, made) => ({ ...it, path: it.path.slice(0, -nameOf(it.path).length) + made.name, at: made.at, size: made.size, fav: false });
 
-/** The menu of one file. `viewer`: opened there, where the heart has its own button and the picture is seen in full; `trim(info)`: opens
- *  the page that cuts it, offered when the backend says that it can. */
-export async function mediaMenu(anchor, it, { at, viewer = false, onfav, trim = null } = {}) {
+const ASK_MS = 600;   // for the phone and the clip: the menu opens then without their rows
+/** The menu of one file, the same over its tile and in the viewer, only that the heart has its own button there (`viewer`). `trim(info)`: opens
+ *  the page that cuts a clip, offered when the backend says that it can. What changes a game or takes the file away stands last. `still()`: this file is still the one that is marked. */
+export async function mediaMenu(anchor, it, { at, viewer = false, onfav, trim = null, still = () => true } = {}) {
   const child = isChild();   // looks and marks only: the files, the phone and the look of a game are the parents' matter
-  const ask = (p, what, none) => p.catch((e) => { console.warn(what, e); return none; });
-  const [phones, cut] = child || it.rec ? [[], null] : await Promise.all([ask(api.phoneHere(), 'phones', []), trim ? ask(api.mediaTrimInfo(it.path), 'trim', null) : null]);
-  if (!anchor.isConnected || !state.overlay) return;
+  const ask = (p, what, none) => within(p, ASK_MS, what).catch((e) => { console.warn(what, e); return none; });
+  const [phones, cut] = child || it.rec ? [[], null] : await Promise.all([ask(api.phoneHere(), 'phones', []), trim && it.clip ? ask(api.mediaTrimInfo(it.path), 'trim', null) : null]);
+  if (!anchor.isConnected || !state.overlay || !still()) return;
   const list = [];
   if (phones.length) list.push({ label: t('md.toPhone'), run: () => sendMenu(it, phones) });
   if (!viewer) list.push({ label: t(it.fav ? 'md.unfav' : 'md.fav'), run: async () => { if (await setFav(it) && onfav) onfav(); } });
-  else if (!child && !it.clip && canShow(it) && it.game && gameById(it.game)) list.push({ label: t('md.useBg'), run: () => edit(() => api.mediaSetBackdrop(it.game, it.path), 'md.bgSet') });
   if (!child) {
     if (cut) list.push({ label: t('md.trim'), run: () => trim(cut) });
     if (can.copy && !it.rec) list.push({ label: t('md.copy'), run: () => copy(it) });
-    list.push({ label: t('md.reveal'), run: () => tell(api.mediaReveal(it.path), null, 'md.revealFail') });
+    list.push({ label: t('md.reveal'), run: () => reveal(it) });
+    if (usable(it) && it.game && gameById(it.game)) list.push({ label: t('md.useBg'), run: () => useBackdrop(it) });
     if (can.trash && !it.rec) list.push({ label: t('md.delete'), run: () => askDelete(it) });   // Steam looks after its own recordings
   }
   if (list.length) openMenu(anchor, list, { at, align: 'right' });

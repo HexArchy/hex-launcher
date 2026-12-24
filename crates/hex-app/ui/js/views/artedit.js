@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { askText } from '../parts/ask.js';
 import { openMenu } from '../parts/menu.js';
-import { openMedia } from '../media.js';
+import { openMedia, loadMedia, usable } from '../media.js';
 import { PICTURES, edit, isEdited, resetEdit } from '../edits.js';
 import { openArtPick } from './artpick.js';
 
@@ -25,7 +25,12 @@ export function mountArtEdit(root) {
 
   let resume = null;    // the row to return to from a screen opened here
   let working = null;   // the picture being prepared: a big one takes a second or two
+  let shots = null;     // the game with a screenshot that can be its background
   const leave = () => set({ overlay: 'manage' });
+  async function lookForShots(id) {
+    shots = null;
+    try { if ((await loadMedia(false, id)).items.some(usable) && state.artEditId === id) shots = id; } catch (e) { console.warn('shots', e); }
+  }
   const game = () => gameById(state.artEditId);
 
   async function rename(g) {
@@ -49,7 +54,7 @@ export function mountArtEdit(root) {
       { label: t('ed.file'), run: () => fromFile(g, field) },
       { label: t('ed.steam'), run: go(() => openArtPick(g.id, null, field)) },
     ];
-    if (field === 'hero') items.push({ label: t('ed.shots'), run: go(() => openMedia({ game: g.id })) });
+    if (field === 'hero' && shots === g.id) items.push({ label: t('ed.shots'), run: go(() => openMedia({ game: g.id, pick: true })) });
     if (isEdited(g, field)) items.push({ label: t('ed.reset'), run: () => resetEdit(g.id, field) });
     openMenu(rl.el(field), items, { title: t('ed.' + field), align: 'right' });
   }
@@ -92,6 +97,7 @@ export function mountArtEdit(root) {
       if (on && game()) {
         rl.fi = 0; rl.reset();
         render(true);
+        lookForShots(state.artEditId);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
     } else if (state.overlay === 'artedit') { if (!game()) set({ overlay: null }); else if (keys.has('libVer')) render(); }
