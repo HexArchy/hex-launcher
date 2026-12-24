@@ -3031,7 +3031,7 @@ export const texts = {
   'lf.good.lang': '내 언어',
   'lf.goodUnknown': '아직 정보가 없는 게임: {n}개. 목록에 표시되지 않습니다',
   'fit.anti.all': 'Windows용 게임이며 안티치트가 Linux에서 작동하지 않습니다',
-  'fit.anti.online': 'Windows용 게임입니다. 안티치트 때문에 Linux에서 온라인 플레이를 할 수 없습니다',
+  'fit.anti.online': 'Windows용 게임. 안티치트로 Linux 온라인 플레이 불가',
   'fit.anti.deck': 'Steam Deck에서 지원되지 않습니다. 안티치트가 Linux를 차단합니다',
   'fit.antiSrc': '안티치트 정보: AreWeAntiCheatYet 목록, {d}',
   'pt.row': 'Proton 버전',
