@@ -43,7 +43,7 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 * `SCHEMA_VERSION = 1`.
 
 ### Rules for sources
-Read-only. Three other places write to a launcher's files: `hex-downloads` (see "Downloads"), the Steam account switch (`hex-accounts`) and the streaming host entry (`hex-app/src/vibepollo.rs`). Copy database files before opening. Never read tokens, cookies or passwords. Never sign in, never execute or install anything.
+Read-only. Four other places write to a launcher's files: `hex-downloads` (see "Downloads"), the Steam account switch and Hex's own entry in Steam (`hex-accounts`) and the streaming host entry (`hex-app/src/vibepollo.rs`). Copy database files before opening. Never read tokens, cookies or passwords. Never sign in, never execute or install anything.
 Return `LaunchCmd` data only. One failing source must not break others: `scan_all` isolates `Err` and panics per source.
 Custom games have no adapter: the store owns them (`hex-store/src/custom.rs`).
 
@@ -757,6 +757,12 @@ Logic and tests: `hex-accounts/src/steamswitch.rs` (loginusers.vdf parse/edit th
 Switch order: ask Steam to exit (`steam.exe -shutdown`, wait up to 45 s; on timeout nothing is changed) -> `.bak` + edit `MostRecent` in loginusers.vdf -> `AutoLoginUser` + `RememberPassword=1` -> start Steam (`-silent` if it ran silent). A failure after the shutdown still restarts Steam. Refused while a Steam game launched by Hex is running.
 Commands: `steam_accounts -> {available, running, active, accounts[{steamId, name, accountName, remembered, active, avatar, games}]}`, `steam_game_owner(id) -> {steamId, name, active, remembered} | null`,
 `steam_switch(steamId, playId?) -> {status: already|switched|login, played}`, `steam_forget(steamId)` (refused while Steam runs and for the active account); event `steam-accounts-changed` (the answer of `steam_accounts`). UI: `ui/js/steam.js` (Settings > Accounts row, "..." menu item, owner line on the game page, "switch and play?" before Play on another account's game). Mock: `ui/mocksteam.js` (`&smock` inside the real app; flags nosteam, steamone, steamlogin, steamfail, steamrun).
+
+### Hex in the Steam library
+`steam_entry_status -> {available, installed, running}`, `steam_entry_set(on) -> the same`; errors `no-steam | no-account | unreadable | busy` and those of the switch. UI: one row in Settings > Window (`ui/js/parts/steamrow.js`), which asks when Steam runs. `available` is false without Steam, without an account that has signed in, for a Steam in Flatpak or Snap (it cannot start a program outside) and where Steam must stay up (Game Mode).
+* **Format** (`hex-accounts/src/steamshortcuts.rs`): `userdata/<account>/config/shortcuts.vdf` is Valve's binary KeyValues (Source SDK 2013). The code finds where each entry lies and cuts or inserts bytes there, so entries of others and unknown fields stay byte for byte; a file with anything it cannot measure is refused. The writer takes any name, program and options: single games could be added with it.
+* **Steps** (`hex-accounts/src/steamentry.rs`): try the edit -> close Steam (the switch's own steps) -> read again, because Steam writes the file when it closes -> pictures into `config/grid` -> copy to `shortcuts.vdf.hex-bak`, new file by rename -> start Steam if it ran. A Steam that was closed stays closed.
+* **Whose is it**: Hex's entry has the launch option `--big-screen`; Hex's pictures (`crates/hex-app/steam`, drawn by `node tools/steam-art.mjs`) carry a text near their start. Undo takes off only those. An entry the user made by hand for the same program is not doubled or changed, it only gets the pictures it does not have. When Hex has moved, its entry gets the new path and keeps its number.
 
 ## Hydra, custom games, monthly stats
 

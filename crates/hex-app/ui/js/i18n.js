@@ -27,6 +27,7 @@ import * as gamehelp from './i18ngamehelp.js';
 import * as willrun from './i18nwillrun.js';
 import * as next from './i18nnext.js';
 import * as pcsync from './i18nsync.js';
+import * as steamentry from './i18nsteamentry.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -1295,6 +1296,7 @@ Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);
 Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
+Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

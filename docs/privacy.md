@@ -114,6 +114,7 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Move a Steam game | the game's folder, its manifest and workshop record; on Linux also its Proton prefix |
 | Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
+| Show Hex in your Steam library (Settings, Window) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
 | Show Hex, or single games, on other screens (Settings, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
 

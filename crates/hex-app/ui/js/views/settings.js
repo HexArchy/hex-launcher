@@ -28,6 +28,7 @@ import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
 import { loadSteamAccounts } from '../steam.js';
+import { createSteamRow } from '../parts/steamrow.js';
 import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
@@ -89,7 +90,7 @@ function sectioned(rows) {
 
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
 const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
-const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'mini', 'bigpad'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
+const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'mini', 'bigpad', 'steamentry'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
 const childRows = (rows, page = '') => {
   if (!isChild()) return rows;
   const left = page ? rows.filter((r) => !(CHILD_HAS_NOT[page] || []).includes(r.key))
@@ -138,7 +139,7 @@ export function mountSettings(root) {
       await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
     stream: () => away.load(),
-    window: async () => { if (isChild()) return; try { data.hasShots = (await loadMedia()).items.some((x) => !x.clip); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
+    window: async () => { if (isChild()) return; steamRow.load(); try { data.hasShots = (await loadMedia()).items.some((x) => !x.clip); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     data: async () => {
       sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
@@ -177,6 +178,7 @@ export function mountSettings(root) {
   onMcpChanged(() => { if (state.overlay === 'settings' && (page === 'mcp' || page === 'mcplog')) load[page](); });
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: t('ask.cancel'), run: () => {} }, { label: doLabel, run }], { title });
   const fp = createFamilyPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, confirm });
+  const steamRow = createSteamRow({ rl, rerender: () => { if (page === 'window') render(); }, confirm });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
@@ -386,6 +388,7 @@ export function mountSettings(root) {
       ...(feature('windowed') ? [{ key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t(feature('tray') ? 'set.w.miniHint' : 'set.w.miniHintBar'), on: !!state.settings.startMinimized, run: () => patchSettings(state.settings.startMinimized ? { startMinimized: false } : { startMinimized: true, bigScreen: false }) },
         { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) }] : []),
       ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
+      ...steamRow.rows(),
       { key: 'idle', kind: 'action', chev: true, label: t('set.w.idle'), desc: t('set.w.idleHint'), value: idleText(state.settings.idleScreen || 0),
         run: () => openMenu(rl.el('idle'), [0, 3, 5, 10].map((n) => ({ check: (state.settings.idleScreen || 0) === n, label: idleText(n), run: () => patchSettings({ idleScreen: n }) })), { title: t('set.w.idle') }) },
       ...(state.settings.idleScreen && data.hasShots ? [{ key: 'idleshots', kind: 'toggle', label: t('set.w.idleShots'), desc: t('set.w.idleShotsHint'), on: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots }) }] : []),

@@ -342,7 +342,7 @@ export const HIDDEN = [
   'addons_provider_failed', 'addons_provider_ok', 'addons_provider_sanitize', 'addons_remove', 'addons_remove_exe_root', 'addons_route', 'addons_sanitize', 'addons_sanitize_rich', 'addons_set_enabled', 'addons_set_override',
   'addons_set_permission', 'addons_set_setting', 'addons_set_theme', 'addons_store_answer', 'addons_strike', 'addons_wallpaper_apply',
   // nobody is signed in and no friends are linked
-  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
+  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
   'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'profile_create', 'profile_delete', 'profile_switch',
   // one visitor, no PINs and no child profiles
   'family_unlock', 'family_lock', 'family_hidden', 'family_pin_set', 'family_pin_asks', 'family_parent', 'family_parent_end', 'family_child_new', 'family_child_set', 'family_child_end', 'family_more', 'family_ask', 'family_ask_end', 'family_allow',

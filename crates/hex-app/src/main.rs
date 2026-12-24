@@ -56,6 +56,7 @@ mod speech;
 mod stage;
 mod state;
 mod stats;
+mod steamentry;
 mod steamswitch;
 mod storage;
 mod stream;
@@ -759,6 +760,8 @@ fn main() {
             steamswitch::steam_game_owner,
             steamswitch::steam_switch,
             steamswitch::steam_forget,
+            steamentry::steam_entry_status,
+            steamentry::steam_entry_set,
             extras::get_friends,
             extras::get_extras_settings,
             extras::set_extras_settings,
