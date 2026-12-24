@@ -19,6 +19,16 @@ export function loadSteamAccounts(force = false) {
   return loading;
 }
 
+/** Who is signed in right now, without the pictures and numbers (they stay as they were): what Play waits for. */
+async function lookAtAccounts() {
+  const v = await api.steamAccounts(true).catch(() => null);
+  if (!v) return;
+  const old = new Map(steamList().map((a) => [a.steamId, a]));
+  // the numbers come from the full list, so an account that is new here needs it
+  if ((v.accounts || []).some((a) => !old.has(a.steamId))) { loadSteamAccounts(true); }
+  set({ steamAcc: { ...v, accounts: (v.accounts || []).map((a) => { const o = old.get(a.steamId); return o ? { ...a, avatar: o.avatar, games: o.games } : a; }) } });
+}
+
 export const steamList = () => (state.steamAcc && state.steamAcc.available ? state.steamAcc.accounts : []);
 export const steamActive = () => steamList().find((a) => a.active) || null;
 /** Switching makes sense with at least two accounts, and only where Steam may be restarted (not in Steam Deck's Game Mode). */
@@ -100,9 +110,11 @@ export async function steamPlayGate(g, anchor) {
   const pressedAt = performance.now();
   if (g.source !== 'steam' || !g.installed || isChild()) return true;
   if (state.steamBusy) { toast(t('sw.err.busy')); return false; }
-  await loadSteamAccounts(true);   // fresh: the user may have switched inside Steam itself
+  // fresh: the user may have switched inside Steam itself. Both at once, and a slow disk does not hold the game back.
+  const late = sleep(1500).then(() => null), owner = canSwitchSteam() ? ownerOf(g.id) : null;
+  await Promise.race([lookAtAccounts(), late]);
   if (!canSwitchSteam()) return true;
-  const o = await Promise.race([ownerOf(g.id), sleep(1500).then(() => null)]);
+  const o = await Promise.race([owner || ownerOf(g.id), late]);
   if (!o || (steamActive() && steamActive().steamId === o.steamId)) return true;
   const acc = steamList().find((a) => a.steamId === o.steamId);
   if (!acc) return true;

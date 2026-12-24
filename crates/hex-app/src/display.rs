@@ -332,6 +332,7 @@ impl Controller {
                     self.write(&r);
                 }
                 self.adopt(game);
+                self.ran.remove(game); // a new run of it, not seen yet
                 return Vec::new();
             }
             // left from before: "what it was" must always be the user's own state

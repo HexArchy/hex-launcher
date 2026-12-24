@@ -7,7 +7,7 @@ import { h } from '../dom.js';
 import { api, onStage, imgUrl } from '../ipc.js';
 import { state, set, gameById, subscribe } from '../state.js';
 import { t } from '../i18n.js';
-import { pickHero, devW } from './art.js';
+import { pickHero, devW, CORS } from './art.js';
 import { hintNode } from './glyphs.js';
 import { promptTitle, padText } from '../prompts.js';
 import { sourceShort, fmtDur } from '../util.js';
@@ -93,11 +93,12 @@ function lookAlike(src) {
   return copy;
 }
 
-/** The art for a launch whose backdrop is not on screen, decoded before anything moves. */
-async function heroArt(game) {
-  const src = imgUrl(pickHero(game), devW()) || imgUrl(game.square, devW()) || imgUrl(game.cover, devW(0.5));
+/** The art for a launch whose backdrop is not on screen, decoded before anything moves. `k`: the page is about to be so many times as wide. */
+async function heroArt(game, k = 1) {
+  const src = imgUrl(pickHero(game), devW(k)) || imgUrl(game.square, devW(k)) || imgUrl(game.cover, devW(0.5 * k));
   if (!src) return null;
   const img = h('img', { alt: '', draggable: 'false' });
+  if (CORS) img.crossOrigin = 'anonymous';   // like the backdrop and the tiles, or the same picture is read twice
   img.src = src;
   try { await Promise.race([img.decode(), new Promise((_, rej) => setTimeout(rej, 450))]); } catch { /* shown when it arrives */ }
   return img;
@@ -132,6 +133,23 @@ function freeze(el, props = ['transform', 'opacity', 'filter']) {
 }
 const sanim = (el, frames, opts) => { const a = anim(el, frames, opts); a.id = 'stage'; return a; };
 
+const covers = () => innerWidth >= screen.width - 2 && innerHeight >= screen.height - 2;
+/** The window grows to the whole screen: until it covers it, or does not grow any more. To be called before it is asked to (`asked`: the
+ *  answer), as the page may hear of its new size first. */
+export function grown(asked) {
+  if (covers()) return Promise.resolve();
+  return new Promise((done) => {
+    let timer = 0;
+    const end = () => { clearTimeout(timer); removeEventListener('resize', look); done(); };
+    const wait = (ms) => { clearTimeout(timer); timer = setTimeout(end, ms); };
+    let moved = false, answered = false;
+    // a screen with a notch or a bar is never covered: a size that came and stays is the one
+    const look = () => { moved = true; if (covers()) end(); else if (answered) wait(100); };
+    addEventListener('resize', look);
+    asked.then(() => { answered = true; if (covers()) end(); else wait(moved ? 100 : 400); });
+  });
+}
+
 /** Shows the launch screen for `game`. `phase()` is the Play button's phase ('start' | 'wait' | 'stuck'). */
 export async function openStage(game, { phase = () => 'start', from = '' } = {}) {
   if (st || !game) return;
@@ -141,11 +159,14 @@ export async function openStage(game, { phase = () => 'start', from = '' } = {})
   document.documentElement.classList.add('staging');
   hideCursor();
   set({ stage: 'cover' });
+  // a window that is not full screen yet grows first; measure after that. The picture is read meanwhile, for the size to come.
+  const grows = !state.fullscreen && !covers();
+  let hero = bgShows(id) ? null : heroArt(game, grows ? Math.max(1, screen.width / innerWidth) : 1);
   const begin = api.stageBegin(id, !!from).catch((e) => console.error(e));
-  // a window that is not full screen yet grows first; measure after that
-  if (!state.fullscreen) { await begin; await new Promise((r) => { addEventListener('resize', r, { once: true }); setTimeout(r, 400); }); await frame(); }
+  if (grows) { await grown(begin); await frame(); }
   const own = bgShows(id);
-  const art = own ? null : await heroArt(game);
+  if (!own && !hero) hero = heroArt(game);
+  const art = own ? null : await hero;
   if (st !== s) return;
   const src = logoSource(id);
 
