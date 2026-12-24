@@ -8,6 +8,7 @@ pub mod deals;
 mod deals_service;
 pub mod extras;
 pub mod fit;
+pub mod guides;
 pub mod markup;
 pub mod money;
 pub mod net;

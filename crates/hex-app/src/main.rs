@@ -23,6 +23,7 @@ mod extras;
 mod family;
 mod folderscan;
 mod friends;
+mod gamehelp;
 mod gamelookup;
 mod haptics;
 mod hardware;
@@ -685,6 +686,8 @@ fn main() {
             details::get_game_reviews,
             news::get_game_news,
             news::game_updated_since,
+            gamehelp::help_places,
+            gamehelp::help_open,
             details::get_store_size,
             details::open_external,
             launchopts::get_launch_options,

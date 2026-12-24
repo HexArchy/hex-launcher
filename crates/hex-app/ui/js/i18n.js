@@ -21,6 +21,7 @@ import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
+import * as gamehelp from './i18ngamehelp.js';
 import * as willrun from './i18nwillrun.js';
 import * as next from './i18nnext.js';
 const ru = {
@@ -1295,6 +1296,7 @@ Object.assign(ru, family.ru); Object.assign(en, family.en);
 Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
+Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);
 Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 export const IS_MAC = OS === 'mac';

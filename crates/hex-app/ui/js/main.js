@@ -112,11 +112,12 @@ async function boot() {
   mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
+  const gamehelp = lazyView('overlay', 'gamehelp', () => import('./views/gamehelp.js'), 'mountGameHelp');
   const kidgames = lazyView('overlay', 'kidgames', () => import('./views/kidgames.js'), 'mountKidGames');
   const folderscan = mountFolderScan($('folderscan'));
   const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
   mountIdle();   // before the input: what wakes the interface does nothing else
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, padtest });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, gamehelp, padtest });
   mountHints($('hints'));
   mountQuiet();
 
