@@ -5,7 +5,7 @@ import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STA
 import { sourceShort } from './util.js';
 import { steamLang as storeLang, t, plural, quoted } from './i18n.js';
 import { toast } from './parts/toast.js';
-import { openFilters, closeFilters } from './parts/filtersheet.js';
+import { openFilters, closeFilters, updateFiltersMeta } from './parts/filtersheet.js';
 import { askText } from './parts/ask.js';
 import { rulesOf, needsData } from './rules.js';
 
@@ -109,7 +109,10 @@ const SIZES = [{ max: 10 }, { min: 10, max: 50 }, { min: 50 }, { min: 100 }];
 /** The choices of a row; a value saved by another build that is not among them is offered too. */
 const options = (list, cur) => [null, ...list, ...(cur != null && !list.some((x) => JSON.stringify(x) === JSON.stringify(cur)) ? [cur] : [])];
 
-/** The rows of the library's sheet. `edit`: the conditions of a smart collection instead of the library's own filter. */
+let wide = false;   // the rare filters are shown
+const RARE = ['rating', 'timeToBeat', 'played', 'size', 'text'];
+
+/** The rows of the library's sheet, the rare ones behind one row until they are asked for or in use. `edit`: the conditions of a smart collection instead of the library's own filter. */
 function sheetRows(draft, choice, edit) {
   const systems = knownSystems();
   const row = (id, label, list, text, any = 'lf.any') => choice(id, t(label), options(list, draft[id]), () => draft[id], (v) => { draft[id] = v; }, (v) => (v == null ? t(any) : text(v)));
@@ -121,15 +124,17 @@ function sheetRows(draft, choice, edit) {
     ...(edit ? [row('installed', 'lf.installed', [true, false], (v) => t(v ? 'lf.instYes' : 'lf.instNo'), 'lf.anyI')] : []),
     row('genre', 'lf.genre', knownGenres().map((g) => g.id), genreName),
     row('status', 'lf.status', ['open', ...STATUSES], statusLabel),
-    row('rating', 'lf.rating', RATED, ratingText, 'lf.anyF'),
     ...(coll.length < 2 && !draft.collection ? [] : [choice('collection', t('lf.collection'), coll, () => (draft.smart ? { smart: draft.smart } : draft.collection ? { name: draft.collection } : null),
       (v) => { draft.collection = (v && v.name) || null; draft.smart = (v && v.smart) || null; }, (v) => (!v ? t('lf.anyF') : v.name || (smartById(v.smart) || {}).name || ''))]),
-    ...(state.hltbOn || draft.timeToBeat || Object.keys(state.hours).length ? [row('timeToBeat', 'lf.ttb', HOURS, (v) => rangeText(v, 'r.hours'), 'lf.anyN')] : []),
-    row('played', 'lf.played', PLAYED, playedText),
-    row('size', 'lf.size', SIZES, (v) => rangeText(v, 'size.gb')),
     ...(edit ? [{ id: 'favorite', label: t('lf.favOnly'), kind: 'toggle', value: () => '', on: () => draft.favorite === true, flip: () => { draft.favorite = draft.favorite ? null : true; } }] : []),
-    { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? quoted(draft.text.trim()) : t('lf.unset')),
-      edit: async (refresh) => { const v = await askText({ title: t('lf.textAsk'), placeholder: draft.text, okLabel: t('ask.ok'), maxLength: 60 }); if (v != null) { draft.text = v; refresh(); } } },
+    ...(wide || RARE.some((k) => draft[k] && (k !== 'text' || draft.text.trim())) ? [
+      row('rating', 'lf.rating', RATED, ratingText, 'lf.anyF'),
+      ...(state.hltbOn || draft.timeToBeat || Object.keys(state.hours).length ? [row('timeToBeat', 'lf.ttb', HOURS, (v) => rangeText(v, 'r.hours'), 'lf.anyN')] : []),
+      row('played', 'lf.played', PLAYED, playedText),
+      row('size', 'lf.size', SIZES, (v) => rangeText(v, 'size.gb')),
+      { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? quoted(draft.text.trim()) : t('lf.unset')),
+        edit: async (refresh) => { const v = await askText({ title: t('lf.textAsk'), placeholder: draft.text, okLabel: t('ask.ok'), maxLength: 60 }); if (v != null) { draft.text = v; refresh(); } } },
+    ] : [{ id: 'more', label: t('lf.more'), kind: 'text', value: () => '', edit: () => { wide = true; updateFiltersMeta(null); } }]),
   ];
 }
 
@@ -157,12 +162,14 @@ function applyFilter(q) {
 
 /** The one filters sheet of the library. Applies when it closes. */
 export function openLibraryFilters() {
+  wide = false;
   loadGenres({ warm: true });
   openFilters({ ...state.libFilter, launcher: state.launcher }, null, applyFilter, spec);
 }
 
 /** The same sheet for the conditions of a smart collection. `done(draft)` runs when it closes with changes. */
 export function editRules(name, known, partly, done) {
+  wide = false;
   const { source, ...f } = known, none = () => ({ ...NO_FILTER(), launcher: null, installed: null, favorite: null });
   openFilters({ ...none(), ...f, launcher: source || null }, null, ({ launcher, ...q }) => done({ ...q, source: launcher }),
     { title: name, hint: t(partly ? 'sc.partly' : 'sc.hint'), show: t('lo.save'), defaults: none, rows: (draft, { choice }) => sheetRows(draft, choice, true) });

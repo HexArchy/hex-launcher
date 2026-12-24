@@ -28,11 +28,11 @@ const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'prof
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
-const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar)/;
+const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
 const OUTSIDE = /^(В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
-const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as)/;
+const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background)/;
 /** Errors a route asks for. */
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
 const MAX_ROWS = 45;
@@ -55,7 +55,8 @@ function inPage() {
     const ae = document.activeElement, dom = ae && ae !== document.body && ae.tagName !== 'BODY' && seen(ae) ? ae : null;
     const f = dom && dom !== top && !dom.contains(top) && !dom.matches('[role=dialog], .screen') ? dom : marks[0] || null;   // a layer that holds the focus itself has nothing to press
     const all = f && top ? [...top.querySelectorAll('button, input, textarea')] : [];
-    return { place: app.screen + (app.overlay ? '>' + app.overlay : '') + (document.querySelector('.yr.shown') ? '>year' : '') + (document.querySelector('.pview:not([hidden])') ? '>pictures' : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null, fact: !!f && f.matches('[data-kind=item], .pfact'),
+    const title = ['settings', 'manage'].includes(app.overlay) ? '#' + document.getElementById(app.overlay).querySelector('.st-title')?.textContent : '';   // their pages are places too
+    return { place: app.screen + (app.overlay ? '>' + app.overlay + title : '') + (document.querySelector('.yr.shown') ? '>year' : '') + (document.querySelector('.pview:not([hidden])') ? '>pictures' : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null, fact: !!f && f.matches('[data-kind=item], .pfact'),
       text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button:not(.st-back)')].filter(seen).length : 0 };
   }
   async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; if (i > 20 && a.focus === null && a.controls > 1 && !a.waited) { await wait(900); a = look(); a.waited = 1; } } return a; }
@@ -149,7 +150,7 @@ async function main() {
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})()` });
-      if (!n) { await b.go(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); if (gaps.length) report.set('i18n: missing in one language: ' + gaps.join(', '), 1); }
+      if (!n) { await b.go(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); const miss = [...gaps.missingInEn, ...gaps.missingInRu]; if (miss.length) report.set('i18n: missing in one language: ' + miss.join(', '), 1); }
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;

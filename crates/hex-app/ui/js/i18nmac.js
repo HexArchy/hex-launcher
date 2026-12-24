@@ -3,7 +3,7 @@
 export const ru = {
   'launch.why.denied': 'macOS не разрешила запуск',
   'exit.toTray': 'Скрыть в строку меню', 'set.w.tray': 'Значок в строке меню', 'set.w.trayHint': 'Закрытое окно остаётся в строке меню; выйти можно из меню значка',
-  'set.w.miniHint': 'Окно не появится при старте (останется в строке меню или в Dock)', 'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно скрыто',
+  'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно скрыто',
   'dl.restartNote': '{app} на несколько секунд закроется и снова откроется в фоне.',
   'cg.dropRejected': 'Перетащите приложение (.app) или ссылку на игру', 'cg.pickFilter': 'Приложения и ссылки',
   'home.moving': 'Двигайте влево и вправо, ⏎ или A — готово', 'set.h.moving': 'Стрелки двигают, ⏎ или B — готово',
@@ -15,14 +15,13 @@ export const ru = {
   'md.emptyHint': 'Снимки и записи Steam появятся здесь сами. Снимки экрана macOS Hex не читает: среди них бывает личное',
   'sync.rowHint': 'Hex одинаковый на всех ваших ПК, через вашу папку: iCloud Drive, OneDrive, Syncthing, сетевой диск',
   'dl.pauseNote': 'На паузе {app} закрыт. Он откроется в фоне, когда вы продолжите загрузку.',
-  'set.w.miniHintBar': 'Окно не появится при старте, только значок в Dock',
   'pr.h.admin': 'Решаете только вы, в окне macOS. Оно открыто поверх остальных.',
   'md.reveal': 'Показать в Finder',
 };
 export const en = {
   'launch.why.denied': 'macOS did not allow the start',
   'exit.toTray': 'Hide to the menu bar', 'set.w.tray': 'Icon in the menu bar', 'set.w.trayHint': 'A closed window stays in the menu bar; quit from the icon menu',
-  'set.w.miniHint': 'No window at start (it stays in the menu bar or the Dock)', 'set.w.bigPadHint': 'The window opens full screen, even when it is hidden',
+  'set.w.bigPadHint': 'The window opens full screen, even when it is hidden',
   'dl.restartNote': '{app} will close for a few seconds and open again in the background.',
   'cg.dropRejected': 'Drop an application (.app) or a game link', 'cg.pickFilter': 'Applications and links',
   'home.moving': 'Move left and right, ⏎ or A when done', 'set.h.moving': 'Arrows move it, ⏎ or B when done',
@@ -34,7 +33,6 @@ export const en = {
   'md.emptyHint': 'Captures made with Steam show up here by themselves. Hex does not read macOS screenshots: some of them are private',
   'sync.rowHint': 'The same Hex on all your PCs, through your own folder: iCloud Drive, OneDrive, Syncthing, a network drive',
   'dl.pauseNote': '{app} stays closed while paused. It opens in the background when you resume.',
-  'set.w.miniHintBar': 'No window at start, only the icon in the Dock',
   'pr.h.admin': 'Only you decide, in the window of macOS. It is above all the others.',
   'md.reveal': 'Show in Finder',
 };
