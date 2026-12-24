@@ -9,6 +9,7 @@ import { openFriends } from '../friends.js';
 import { openDownloads, topDownloads } from '../downloads.js';
 import { openCouch } from './couch.js';
 import { offerDot } from './places.js';
+import { everySeen } from './quiet.js';
 
 export function toggleFullscreen(force) {
   const f = typeof force === 'boolean' ? force : !state.fullscreen;
@@ -80,7 +81,7 @@ export function mountTopbar(root) {
     right.inert = state.screen === 'page' || state.screen === 'storepage';
     requestAnimationFrame(moveLine);
   }
-  setInterval(() => { clock.textContent = clockText(); }, 15000);
+  everySeen(() => { clock.textContent = clockText(); }, 15000);
   window.addEventListener('resize', () => requestAnimationFrame(moveLine));
   document.fonts && document.fonts.ready.then(moveLine);
   render();

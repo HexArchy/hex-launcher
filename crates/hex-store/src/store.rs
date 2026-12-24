@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock};
 
 /// A child module: it works on the store's private library file.
 #[path = "away.rs"]
@@ -454,6 +454,8 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    /// Rung when there is something for the thread that writes later.
+    pub(crate) bell: Arc<Bell>,
     /// See [`Store::settings_doubtful`].
     settings_doubtful: bool,
     /// See [`Store::take_unused_art`].
@@ -466,7 +468,26 @@ pub struct Store {
     pub(crate) last_batch: Option<crate::batch::Undo>,
 }
 
+/// Wakes the thread that writes what clicks changed: it has no timer, and a ring before its wait is not lost.
+#[derive(Default)]
+pub struct Bell(Mutex<bool>, Condvar);
+
+impl Bell {
+    pub fn ring(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.1.notify_all();
+    }
+    pub fn wait(&self) {
+        let g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *self.1.wait_while(g, |rung| !*rung).unwrap_or_else(PoisonError::into_inner) = false;
+    }
+}
+
 impl Store {
+    pub fn bell(&self) -> Arc<Bell> {
+        self.bell.clone()
+    }
+
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
         let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
@@ -495,6 +516,7 @@ impl Store {
             measured,
             rev: 0,
             dirty: AtomicBool::new(false),
+            bell: Arc::default(),
             settings_doubtful,
             unused_art: AtomicBool::new(false),
             changes: AtomicU64::new(0),
@@ -1758,6 +1780,7 @@ impl Store {
         let r = persist::write_big_json_atomic(&self.paths.library(), self.lib.for_disk().as_ref().unwrap_or(&self.lib));
         if r.is_err() {
             self.dirty.store(true, Ordering::SeqCst);
+            self.bell.ring();
         }
         r
     }
@@ -1768,6 +1791,7 @@ impl Store {
     pub(crate) fn mark_dirty(&self) {
         self.changes.fetch_add(1, Ordering::SeqCst);
         self.dirty.store(true, Ordering::SeqCst);
+        self.bell.ring();
     }
 
     /// Whether user-state changes are waiting for [`Store::flush`].
@@ -2009,6 +2033,7 @@ impl Drop for Store {
     fn drop(&mut self) {
         // nothing to report to here; the next open reads the last good file
         let _ = self.flush();
+        self.bell.ring(); // the thread that writes later sees that there is no store any more
     }
 }
 

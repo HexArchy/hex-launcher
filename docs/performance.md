@@ -244,9 +244,49 @@ folder scan, add-ons, the phone page, preloading, and the commands only menus an
 * 3 000 + 10 000 emulated games: reading the collection 250 ms, `apply_scan` with its save 67 ms, `library()` 44 ms, payload 5.6 MB (4 ms to write).
 * A rescan that finds nothing new answers `null`; before, the page parsed and drew the whole library again after every start (3 000 games at 4x: 200 ms of page work).
 
-Timers that run while nothing happens. Rust: background mode 2 s, library flusher 1 s, new pad 1.5 s (asks XInput only with "Big screen when a pad connects" on), sync 10 s and
-sign-ins 15 s (both only look at their switch while off), friends 60 s, shop 60 s. Page: clock 15 s, hints 2 s, pad poll (only with a pad). The update card and the store question no
-longer look every 0.7 s; they wait only while a menu is in their way. While a game runs the network ones pause (see "Background mode").
+Timers that run while nothing happens: "At rest". The update card and the store question no longer look every 0.7 s; they wait only while a menu is in their way.
+
+## At rest
+
+Hex in the tray and nothing going on. `pulse.rs` holds the two ways to wait: `nap(seen, away)` keeps a loop's own pace while Hex is looked at and rounds the
+long pause up to common half minutes while it is not, so all loops wake in one moment; `ring()` ends every rest at once (the window is back, a game came or went, a switch was
+turned). `wake::rest` (friends, shop) and the pauses of the download service use the same half minutes. **A new timer, loop or poll is entered here**:
+`tests/js/atrest.test.mjs` fails for a file with a wait that this section does not name.
+
+| Rust, always there | seen | hidden | what it does |
+|---|---|---|---|
+| `background.rs` | 2 s | 30 s, four quick looks after a ring | looks at the window; notices that the PC slept (`wake.rs`), and while seen drives and power |
+| `outside.rs`, no thread of its own | 30 to 120 s | the same, on the wake-ups above | the list of processes, for games started elsewhere; off with its switch; 10 s apart only while a program may be a game |
+| `state.rs`, the library writer | – | – | asleep on a bell in the store; a change rings, it is written a second later |
+| `vibepollo.rs`, a new pad | 1.5 s | 1.5 s | only with "Big screen when a pad connects" on (off from the start); else asleep, a look at the switch every 10 min |
+| `sync.rs` | 10 s | 60 s | the folder of the sync. Off: reads its switch every 2 min, hidden 10 min |
+| `signins.rs` | 15 s | 2 min | the folder of the sign-ins. Off: as above |
+| `downloads.rs`, `downloads/service.rs` | 20 s, busy 10 s, waiting 5 s | 60 s | progress of the stores' downloads, read from their files |
+| `friends.rs` | 60 s to 10 min | 5 min | nothing is asked while hidden |
+| `shop.rs` | 60 s to 6 h | 5 min | nothing is asked while hidden |
+| `updater.rs` | 6 h | 6 h | one small file from the release page |
+| `saves/travel.rs` | 15 min | 15 min | saves of other PCs in the sync folder; off: returns at once |
+| `family/mod.rs`, child profile only | 10 s | 30 s, 10 s beside a game | the clock of the play time |
+| `phone.rs`, phone feature on only | 5 s | 30 s, 5 s with a phone at hand | whether the PC is still in the same home network |
+| `phone/server.rs`, phone feature on only | 5 s | 5 s | sleeps in the system until a phone calls (`platform/lan.rs`); 5 s is the longest wait for the end of a lost address |
+
+Hidden with the settings of a fresh install, counted in the code (not measured): 137 wake-ups a minute before (writer 60, new pad 40, supervisor 30, sign-ins 4, sync 2, downloads 1), now
+2 moments a minute in which everything happens. The phone feature took another 212 (12 for the network, 200 for the port) and takes 14 now.
+
+Rust, only while something is going on, and over with it: `accounts.rs`, `accounts/accounts.rs`, `accounts/friends.rs`, `accounts/steam.rs`, `addons/host.rs`, `awake.rs` (downloads or a
+stream keep the PC awake; parked else), `backup.rs`, `commands.rs`, `details.rs`, `diag.rs` (the first two minutes), `display.rs`, `dldone.rs`, `downloads/butler/licence.rs`,
+`downloads/butler/mod.rs`, `downloads/butler/rpc.rs`, `downloads/butler/signin.rs`, `downloads/butler/tool.rs`, `downloads/safe.rs`, `extras.rs`, `folderscan.rs` (once, 45 s after the start),
+`hardware.rs`, `haptics/mod.rs` (parked without a rumble), `macpads.rs`, `main.rs`, `mcp.rs`, `mcp/pipe.rs`, `media/mod.rs` (a walk that waits for the window looks once a minute),
+`padmouse/mod.rs`, `phoneask.rs`, `platform/clientwin_linux.rs`, `platform/clientwin_macos.rs`, `platform/display_linux.rs`, `platform/drives.rs`, `platform/unix.rs`,
+`platform/windows/desk.rs`, `platform/windows/pointer.rs`, `platform/windows/toast.rs`, `prompts/mod.rs`, `saves.rs`, `selfshot.rs`, `shop/net.rs`, `shop/titleart.rs`, `shop/wishlist.rs`,
+`sources/sqlite.rs`, `stage.rs`, `steamswitch.rs`, `storage.rs`, `store/artlink.rs`, `store/components.rs`, `store/diskuse.rs`, `store/enhance.rs`, `store/launch.rs` (a running game),
+`store/persist.rs`, `store/saves/travel/shelf.rs`, `store/sealed.rs`, `store/squareart.rs`, `store/steamart.rs`, `stream/wake.rs`, `syncfolder.rs`, `sysmod.rs`, `trophies.rs`,
+`webview_rt.rs`, `winstate.rs`.
+
+The page has no repeating timer while the window is hidden and nothing is going on. `everySeen()` of `parts/quiet.js` stops with the window and runs once when it is back: `parts/topbar.js` (clock
+15 s), `parts/hints.js` (2 s), `addons.js` (watchdog and tasks of add-ons, 60 s, only with such an add-on), `parts/couch.js` (system menu open). Others live only as long as what they
+belong to: `input.js` (a pad is there and the window is seen), `parts/goodnight.js` (the countdown), `parts/idle.js` (ambient picture on battery), `parts/opening.js`, `parts/phonerows.js`,
+`parts/pinpad.js`, `parts/streamplay.js`, `phone.js` (a phone is in use), `views/friends.js`, `views/padtest.js` (their screen is open).
 
 ## Rust side: scan, store, art passes
 
@@ -302,11 +342,11 @@ Headless Edge, mock backend with pictures, 1280x800, software drawing, no pad, 4
 * A pad nobody has touched for 30 s is read 20 times a second, not 40. The first press brings the full rate back.
 * On mains as well: the watcher of a running game looked for the end of the program every 20 ms, 50 wake-ups a second for as long as the game ran; now 5 (counted in
   the code, not measured).
-* Still running beside a game: the launch stage 6.7 times a second, the library writer once, the supervisor every 2 s; the phone page, when it is on, 3.3 times.
+* Still running beside a game: the launch stage 6.7 times a second, the library writer and the supervisor hardly ever ("At rest").
 
 ## Background mode, threads, weak PCs
 
-* `background.rs`: one supervisor thread (wakes every 2 s) puts the launcher in background mode while the window is hidden / minimised or a game runs:
+* `background.rs`: one supervisor thread ("At rest") puts the launcher in background mode while the window is hidden / minimised or a game runs:
   process priority BELOW_NORMAL, EcoQoS (power throttling), WebView2 `MemoryUsageTargetLevel` Low (window out of sight), working set trimmed;
   all of it is undone on show. The shop and friends refresh wait (5 min) while in background. Measured hidden in the tray: 0.13 % of a core, RSS 33 MB (was
   44.8 % and 510 MB), priority class BelowNormal (checked by `idle-hidden`).

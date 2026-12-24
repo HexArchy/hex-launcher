@@ -23,6 +23,7 @@ const STUBS = {
   './edits.js': none('storeTitle'),
   './i18n.js': 'export const lang = () => "en"; export const t = (k, v) => k + (v && v.n ? "(" + v.n + ")" : "");',
   './parts/toast.js': G + 'export const toast = (m) => x.toasts.push(m);',
+  './parts/quiet.js': 'export const everySeen = () => () => {};',
   './parts/menu.js': G + 'export const openMenu = (at, list, o) => { x.menu = { title: o.title, labels: list.map((i) => i.label), pick: (n) => { if (o.onclose) o.onclose(); if (n !== null) list[n].run(); } }; };',
   './addonstores.js': 'export const storesOf = () => [];' + none('storeGames', 'activateStoreGame', 'forgetStores'),
   './addonevents.js': none('bindAddonEvents'),

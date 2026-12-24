@@ -47,6 +47,7 @@ mod platform;
 mod prepare;
 mod profiles;
 mod prompts;
+mod pulse;
 mod riotinfo;
 mod saves;
 mod scrub;
@@ -322,6 +323,8 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
                 std::thread::spawn(move || sysmod::quit_by_hand(&a));
             }
         }
+        // back from the tray or the task bar: the resting loops do not wait for their half minute
+        tauri::WindowEvent::Focused(true) if background::is_background() => pulse::ring(),
         // An .exe, a shortcut or an Internet shortcut.
         tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app, paths),
         _ => {}

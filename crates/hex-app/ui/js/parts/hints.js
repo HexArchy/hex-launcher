@@ -13,6 +13,7 @@ import { canGoNext } from '../undo.js';
 import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
 import { mediaHints } from '../media.js';
+import { everySeen } from './quiet.js';
 
 function whatPlayHints() {
   const el = document.getElementById('whatplay').classList;
@@ -82,6 +83,6 @@ export function mountHints(root) {
   let queued = 0;
   const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; paint(); }); };
   new MutationObserver(later).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-overlay', 'data-screen'] });
-  setInterval(() => { if (!document.hidden) paint(); }, 2000);
+  everySeen(paint, 2000);
   paint();
 }

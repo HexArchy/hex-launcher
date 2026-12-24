@@ -574,7 +574,7 @@ pub(super) fn start(app: &AppHandle) {
         std::thread::sleep(Duration::from_secs(25));
         loop {
             round(&app);
-            std::thread::sleep(ROUND);
+            crate::wake::rest(ROUND, ROUND);
         }
     });
 }
