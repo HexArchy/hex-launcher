@@ -672,7 +672,7 @@ pub fn start_pad_watch(app: &AppHandle) {
         if connected_pads().is_none() {
             return;
         }
-        let mut known = None; // None: not watched, so the pads of the next look are no news
+        let mut known: Option<u32> = None; // None: not watched, so the pads of the next look are no news
         let mut last = std::time::SystemTime::now();
         let mut quiet_until = last;
         loop {
