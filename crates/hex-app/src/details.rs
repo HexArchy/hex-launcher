@@ -565,9 +565,14 @@ struct LibApp {
 fn library_appids(app: &AppHandle) -> Vec<LibApp> {
     let state = app.state::<AppState>();
     let Ok(st) = state.store.lock() else { return Vec::new() };
-    let titles = steam_titles(&st);
+    apps_of(&st)
+}
+
+fn apps_of(st: &hex_store::Store) -> Vec<LibApp> {
+    let titles = steam_titles(st);
     st.games()
         .into_iter()
+        .filter(|g| !hex_store::group::own_tile(&g.id)) // see `resolve_appid`
         .filter_map(|g| appid_for(&g.id, &g.title, &titles).map(|appid| LibApp { appid, installed: g.installed, hidden: g.hidden, id: g.id }))
         .collect()
 }
@@ -897,6 +902,27 @@ pub fn open_external(url: String) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// The link gives a console game its pictures. "Runs on a Mac", "for several players" and the genres of the PC version are not about it.
+    #[test]
+    fn a_picture_link_makes_no_steam_game_of_an_emulated_one() {
+        use hex_core::{LauncherInfo, ScannedGame, Source};
+        let d = std::env::temp_dir().join(format!("hex-libapps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
+        let scan = |source, id: &str, t: &str| hex_sources::ScanReport {
+            source,
+            info: LauncherInfo { installed: true, exe: None },
+            result: Ok(vec![ScannedGame::new(source, id, t, true)]),
+        };
+        st.apply_scan(vec![scan(Source::Steam, "7", "Doom"), scan(Source::Gog, "9", "Quake"), scan(Source::Emulators, "snes/sonic.sfc", "Sonic")]).unwrap();
+        st.set_art_link("gog:9", Some(2310)).unwrap();
+        st.set_art_link("emulators:snes/sonic.sfc", Some(71113)).unwrap();
+        let mut apps: Vec<(String, u32)> = apps_of(&st).into_iter().map(|a| (a.id, a.appid)).collect();
+        apps.sort();
+        assert_eq!(apps, [("gog:9".to_string(), 2310), ("steam:7".to_string(), 7)]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn prune_keeps_library_store_data_and_fresh_files() {
