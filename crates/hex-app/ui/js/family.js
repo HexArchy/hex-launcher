@@ -3,8 +3,10 @@ import { api, onBackendEvent } from './ipc.js';
 import { state, set, subscribe, setLibrary, isChild } from './state.js';
 import { t, lang } from './i18n.js';
 import { toast } from './parts/toast.js';
-import { askPin, askNewPin, pinInfo, isPinOpen } from './parts/pinpad.js';
+import { askPin, askNewPin, pinInfo, pinBehind, isPinOpen } from './parts/pinpad.js';
 import { openMenu, closeMenu } from './parts/menu.js';
+import { askChoice } from './parts/ask.js';
+import { fmtDur } from './util.js';
 
 const why = (e) => (/family:(\w+)/.exec(String((e && e.message) || e)) || [])[1] || '';
 export const profileName = (p) => (p && p.name) || t('prof.main');
@@ -15,7 +17,8 @@ export async function loadFamily() {
 
 /** How to go on without the PIN, under the pads of a grown-up's own profile. A child reads it only on the lock screen, as everybody does. */
 export const forgotLink = () => (isChild() ? [] : [{ label: t('pin.forgot'), run: forgot }]);
-const forgot = () => pinInfo(t('pin.forgotTitle'), [t('pin.forgotText', { dir: state.family.folder }), t('pin.honest')]);
+const howToReset = () => t('pin.forgotText', { dir: state.family.folder });
+const forgot = () => pinInfo(t('pin.forgotTitle'), howToReset());
 
 /** Runs what only a parent may do; asks for the PIN when the backend wants it. Answers null when the user left. */
 export async function asParent(run) {
@@ -49,6 +52,17 @@ export function switchProfile(p, ask) {
   if (!state.family || !state.family.asks.includes(p.id)) { ask(() => go(null).catch((e) => { console.error(e); toast(t('toast.saveFail')); })); return; }
   const own = state.family.pins.includes(p.id);
   askPin({ title: own ? t('pin.enter', { name: profileName(p) }) : t('pin.parent'), hint: t('pin.switchHint'), run: go });
+}
+
+/** No games are chosen for this child: the same words and the one way on wherever the games would stand. Choosing them needs a grown-up's profile. */
+export const childEmpty = () => ({ title: t('fam.empty'), hint: t('fam.emptyHint'), acts: [{ label: t('fam.emptyGo'), run: toGrownUp }] });
+export const childHasNone = () => isChild() && !state.games.length;
+async function toGrownUp() {
+  const pressedAt = performance.now(), kids = Object.keys(state.family.children), at = document.activeElement && document.activeElement.closest('.empty-btn');
+  const list = (await api.profilesList().catch((e) => { console.error(e); return []; })).filter((p) => !kids.includes(p.id));
+  const go = (p) => switchProfile(p, (restart) => restart());
+  if (list.length === 1) go(list[0]);
+  else openMenu(at, list.map((p) => ({ label: profileName(p), run: () => go(p) })), { title: at ? '' : t('fam.emptyGo'), pressedAt });   // the button above it says what the names are for
 }
 
 /** Runs `run(pin)` for a backup; one of a profile with a PIN asks for it first. Null: the user left. */
@@ -92,7 +106,8 @@ export async function timeLeft(again, pressedAt = null) {
 export function refused(e, again = null, game = null, pressedAt = null) {
   const k = why(e);
   if (k === 'day' || k === 'evening' || (k === 'game' && game)) {
-    openMenu(null, [{ label: t('launch.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k), byItself: pressedAt == null, pressedAt });
+    closeMenu();
+    askChoice({ title: t('fam.no.' + k), buttons: [[t('fam.ask'), true]], byItself: pressedAt == null, pressedAt }).then((yes) => { if (yes) askParent(null, again, k === 'game' ? game : null); });
     return true;
   }
   if (!['game', 'child', 'locked'].includes(k)) return false;
@@ -148,7 +163,7 @@ export function moreTime(anchor, again = null, profile = null) {
       if (again) again();
     } catch (e) { console.error(e); toast(t('toast.saveFail')); }
   };
-  openMenu(anchor, [15, 30].map((m) => ({ label: t('fam.more.' + m), run: () => give(m) })), { title: t('fam.more'), align: 'right' });
+  openMenu(anchor, [15, 30].map((m) => ({ label: fmtDur(m * 60), run: () => give(m) })), { title: t('fam.more'), align: 'right' });
 }
 
 // ---- the lock screen, before anything of the profile is read
@@ -156,17 +171,25 @@ export function moreTime(anchor, again = null, profile = null) {
 export async function showLock() {
   const f = state.family, list = await api.profilesList().catch(() => []);
   const me = list.find((p) => p.id === f.profile), others = list.filter((p) => p.id !== f.profile);
-  const pick = () => openMenu(null, others.map((p) => ({ label: profileName(p), run: () => leave(p) })), { title: t('pin.other') });
-  const exit = () => openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }, { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }], { title: t('exit.title'), index: 1 });
+  const over = (list, o) => { openMenu(null, list, { ...o, onclose: () => pinBehind(false) }); pinBehind(true); };
+  const pick = (from = others) => over(from.map((p) => ({ label: profileName(p), run: () => leave(p) })), { title: t('pin.other') });
+  const exit = () => over([{ label: t('ask.cancel'), run: () => {} }, { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }, { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }], { title: t('exit.title'), index: 1 });
+  const other = (from) => ({ label: t('pin.other') + '…', run: () => pick(from) });
   const show = () => askPin({ lock: true, back: exit, wait: f.wait, note: f.broken ? t('pin.broken') : '',
     title: f.pins.includes(f.profile) ? t('pin.enter', { name: profileName(me) }) : t('pin.parent'), run: (pin) => api.familyUnlock(pin),
-    links: [...(others.length ? [{ label: t('pin.other') + '…', run: pick }] : []), { label: t('pin.forgot'), run: forgot }] }).then((ok) => { if (ok) location.reload(); });
+    links: [...(others.length ? [other()] : []), { label: t('pin.forgot'), run: forgot }] }).then((ok) => { if (ok) location.reload(); });
   /** The other profile may ask as well: its pad takes the place of this one, and Back returns here. */
   const leave = (p) => {
     if (!f.asks.includes(p.id)) { api.profileSwitch(p.id, null).catch((e) => { console.error(e); toast(t('toast.saveFail')); }); return; }
     const own = f.pins.includes(p.id);
     askPin({ title: own ? t('pin.enter', { name: profileName(p) }) : t('pin.parent'), hint: t('pin.switchHint'), run: (pin) => api.profileSwitch(p.id, pin) }).then((ok) => { if (ok == null) show(); });
   };
+  // the file with the PINs itself is damaged: no PIN is right. A profile that does not ask is a way on, else the first step of the text
+  if (f.broken && !f.pins.length) {
+    const free = others.filter((p) => !f.asks.includes(p.id));
+    askPin({ lock: true, back: exit, title: t('pin.broken'), info: { text: howToReset(), btn: free.length ? other(free) : { label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) } } });
+    return;
+  }
   show();
 }
 

@@ -8,6 +8,7 @@ import { t, steamLang, locale, midSentence } from '../i18n.js';
 import { play, install } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
+import { childEmpty, childHasNone } from '../family.js';
 import { fillFace, heroSrc, devW, analyze, brightness, CORS } from '../parts/art.js';
 import { fmtDur, fmtLastPlayed } from '../util.js';
 import { columns } from '../scale.js';
@@ -200,7 +201,7 @@ export function mountWhatPlay(root) {
       if (zone === 'empty') zone = 'card';
     } else if (data || failed) {
       const [text, label, run] = empty();
-      const e = emptyState({ title: text, acts: [{ label, run }] });
+      const e = emptyState(childHasNone() ? childEmpty() : { title: text, acts: [{ label, run }] });
       emptyBtn = e.btns[0];
       row.replaceChildren(e.el);
       if (zone !== 'ask' && zone !== 'tab') zone = 'empty';

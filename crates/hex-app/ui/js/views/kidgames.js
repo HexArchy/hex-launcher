@@ -2,13 +2,14 @@
 // The age ratings on the covers only help to choose: they come in while the page is open, and what comes in marks nothing by itself.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, SORTS } from '../state.js';
+import { state, set, subscribe, SORTS, cmpTitles, titlesLang } from '../state.js';
 import { t, steamLang } from '../i18n.js';
 import { toast } from '../parts/toast.js';
 import { emptyPage } from '../parts/empty.js';
 import { refresh } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { asParent } from '../family.js';
+import { letterOf, jump } from '../letters.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 
@@ -19,18 +20,15 @@ export function mountKidGames(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const title = h('h1', { class: 'st-title' });
   const count = h('div', { role: 'status' }), about = h('div', { class: 'kg-about' });
-  const all = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', onclick: () => every(true), onpointerenter: () => focusHead(head().indexOf(all)) }, t('kg.all'));
-  const none = h('button', { class: 'cbtn ghost', type: 'button', tabindex: '-1', onclick: () => every(false), onpointerenter: () => focusHead(head().indexOf(none)) }, t('kg.clear'));
-  const upTo = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', 'aria-haspopup': 'menu', onclick: () => chooseAge(), onpointerenter: () => focusHead(head().indexOf(upTo)) }, h('span', {}), ico('chevron', 'down'));
-  const head = () => [all, none, upTo].filter((b) => !b.hidden);
+  const many = h('button', { class: 'cbtn', type: 'button', tabindex: '-1', 'aria-haspopup': 'menu', onclick: () => chooseMany(), onpointerenter: () => focusHead() }, t('kg.choose'));
   const grid = h('div', { class: 'lib-grid', role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': t('lib.title') });
   const scroll = h('div', { class: 'lib-scroll' }, grid);
-  root.append(back, title, h('div', { class: 'lib-head' }, h('div', { class: 'lsel-n' }, count, about), h('div', { class: 'ldrops' }, [all, none, upTo])), scroll);
+  root.append(back, title, h('div', { class: 'lib-head' }, h('div', { class: 'lsel-n' }, count, about), h('div', { class: 'ldrops' }, many)), scroll);
   const empty = emptyPage(root, scroll);
 
-  let list = [], picked = new Set(), focus = null, hi = -1, before = '', many = false, saving = false;   // hi: the button above the grid that has the focus
-  const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => (hi < 0 ? focus : null), decorate: mark });
-  let rated = { board: '', steps: [], ages: {} }, limit = 12, missed = 0, run = 0;   // run: one filling of the page; the next one ends it
+  let list = [], picked = new Set(), focus = null, onHead = false, before = '', byMenu = false, saving = false;   // onHead: the button above the grid has the focus
+  const vg = createVGrid({ scroll, grid, showSource: false, focusId: () => (onHead ? null : focus), decorate: mark });
+  let rated = { board: '', steps: [], ages: {} }, missed = 0, run = 0;   // run: one filling of the page; the next one ends it
   const ids = (g) => [g.id, ...(g.copies || []).map((c) => c.id)];
 
   function mark(el, g) {
@@ -52,31 +50,34 @@ export function mountKidGames(root) {
     return a === undefined ? '' : a ? a.age + '+' + (a.by ? ' ' + a.by : '') : t('kg.noAge');
   }
   const unknown = () => list.filter((g) => !(g.id in rated.ages));
-  const upToText = (n) => (n ? t('kg.upTo', { n }) : t('kg.anyAge'));
   function paintAges() {
-    upTo.hidden = !Object.values(rated.ages).some(Boolean);
-    upTo.firstChild.textContent = upToText(limit);
     const n = unknown().length;
     about.textContent = !rated.board || !list.length ? '' : t('kg.ageBy', { board: rated.board }) + (missed ? '  ·  ' + t('kg.ageMissed', { n: missed }) : n ? '  ·  ' + t('kg.ageLoads', { n }) : '');
   }
   function paint() {
     count.textContent = !list.length ? '' : picked.size ? t('kg.n', { n: picked.size }) : t('kg.none');
-    head().forEach((b, i) => b.classList.toggle('focus', i === hi));
-    vg.paintFocus(hi < 0 ? focus : null);
+    many.classList.toggle('focus', onHead);
+    vg.paintFocus(onHead ? null : focus);
     vg.redecorate();
   }
   const idx = () => list.findIndex((g) => g.id === focus);
-  function focusAt(i) { if (!list.length) return; hi = -1; focus = list[Math.max(0, Math.min(list.length - 1, i))].id; vg.reveal(idx()); paint(); }
-  function focusHead(i) { hi = i; paint(); }
+  function focusAt(i) { if (!list.length) return; onHead = false; focus = list[Math.max(0, Math.min(list.length - 1, i))].id; vg.reveal(idx()); paint(); }
+  function focusHead() { onHead = true; paint(); }
+  const letterAt = (i) => letterOf(list[i].title, cmpTitles, titlesLang()).key;
   function toggle(id) { if (picked.has(id)) picked.delete(id); else picked.add(id); paint(); }
-  function every(on) { picked = new Set(on ? list.map((g) => g.id) : []); many = on; paint(); }
+  function every(on) { picked = new Set(on ? list.map((g) => g.id) : []); byMenu = true; paint(); }
   /** Marks what is rated up to `n` and takes the mark from what is rated higher. A game without a rating stays as the parent left it. */
   function markUpTo(n) {
-    limit = n; many = true;
+    byMenu = true;
     for (const g of list) { const a = rated.ages[g.id]; if (a) picked[a.age <= n ? 'add' : 'delete'](g.id); }
-    paintAges(); paint();
+    paint();
   }
-  const chooseAge = () => openMenu(upTo, rated.steps.map((n) => ({ label: upToText(n), run: () => markUpTo(n) })), { title: t('kg.byAge'), note: t('kg.byAgeNote'), align: 'right', index: Math.max(0, rated.steps.indexOf(limit)) });
+  /** Many games at once. The button says no value: what is ticked is seen on the tiles and in the number. */
+  function chooseMany() {
+    const steps = Object.values(rated.ages).some(Boolean) ? rated.steps : [];
+    openMenu(many, [{ label: t('kg.all'), run: () => every(true) }, { label: t('kg.clear'), run: () => every(false) },
+      ...steps.map((n, i) => ({ label: n ? t('kg.upTo', { n }) : t('kg.anyAge'), sep: !i, run: () => markUpTo(n) }))], { title: t('kg.which'), note: steps.length ? t('kg.byAgeNote') : '', align: 'right' });
+  }
 
   /** What is kept comes at once; the rest one by one while the page is open, what is on the screen first. */
   async function fillAges() {
@@ -86,8 +87,6 @@ export function mountKidGames(root) {
     try {
       await ask(list.map((g) => g.id), false);
       if (!open()) return;
-      limit = rated.steps.filter((n) => n <= 12).pop() || 0;
-      paintAges();
       while (open() && row < 3) {
         if (document.hidden) { await new Promise((r) => setTimeout(r, 5000)); continue; }   // nobody is looking
         const rest = unknown().filter((g) => !failed.has(g.id)), g = rest.find((x) => vg.has(x.id)) || rest[0];
@@ -106,10 +105,10 @@ export function mountKidGames(root) {
     // what this parent hid is not shown to pick from, unless it is allowed already; an add-on's games start only through the add-on
     list = state.games.filter((g) => !g.addon && (allowed(g) || (g.installed && !g.hidden))).sort((a, b) => allowed(b) - allowed(a) || SORTS.name(a, b));
     picked = new Set(list.filter(allowed).map((g) => g.id));
-    before = [...picked].sort().join(); many = false; hi = -1; focus = list[0] ? list[0].id : null;
+    before = [...picked].sort().join(); byMenu = false; onHead = false; focus = list[0] ? list[0].id : null;
     title.textContent = t('kg.title', { name: job.name });
     empty.show(list.length ? null : { title: t('kg.empty'), hint: t('lib.emptyScanHint'), acts: [{ label: t('lib.rescan'), run: async () => { await refresh(); if (state.overlay === 'kidgames') open(); } }] });
-    all.hidden = none.hidden = !list.length;
+    many.hidden = !list.length;
     rated = { board: '', steps: [], ages: {} }; missed = 0;
     paintAges();
     vg.setList(list, { top: true });
@@ -121,12 +120,12 @@ export function mountKidGames(root) {
     if (saving) return;
     if (before === [...picked].sort().join()) { close(); return; }
     // many games at one press: the parent sees the number once more
-    if (many) openMenu(null, [{ label: t('kg.save'), run: save }, { label: t('kg.drop'), run: close }], { title: picked.size ? t('kg.ask', { n: picked.size }) : t('kg.askNone') });
+    if (byMenu) openMenu(null, [{ label: t('kg.save'), run: save }, { label: t('kg.drop'), run: close }], { title: picked.size ? t('kg.ask', { n: picked.size }) : t('kg.askNone') });
     else save();
   }
   const close = () => set({ overlay: 'settings', overlayAt: { page: 'profile', key: 'games' } });
   async function save() {
-    saving = many = true;   // not saved, by a refused PIN or a failure: the choice stays, and the next Back offers to leave without it
+    saving = byMenu = true;   // not saved, by a refused PIN or a failure: the choice stays, and the next Back offers to leave without it
     const seen = new Set(list.flatMap(ids));
     const games = [...picked, ...job.rules.games.filter((id) => !seen.has(id))];   // allowed games this library does not have now stay allowed
     try {
@@ -136,8 +135,8 @@ export function mountKidGames(root) {
     saving = false;
   }
 
-  grid.addEventListener('click', (e) => { const c = e.target.closest('.lcell'); if (c) { hi = -1; focus = c.dataset.id; toggle(focus); } });
-  grid.addEventListener('pointerover', (e) => { const c = e.target.closest('.lcell'); if (c && state.input === 'mouse' && (c.dataset.id !== focus || hi >= 0)) { hi = -1; focus = c.dataset.id; paint(); } });
+  grid.addEventListener('click', (e) => { const c = e.target.closest('.lcell'); if (c) { onHead = false; focus = c.dataset.id; toggle(focus); } });
+  grid.addEventListener('pointerover', (e) => { const c = e.target.closest('.lcell'); if (c && state.input === 'mouse' && (c.dataset.id !== focus || onHead)) { onHead = false; focus = c.dataset.id; paint(); } });
 
   subscribe((keys) => {
     if (!keys.has('overlay')) return;
@@ -151,20 +150,18 @@ export function mountKidGames(root) {
       const i = idx();
       if (cmd === 'back') { leave(); return true; }
       if (empty.command(cmd)) return true;
-      if (hi >= 0) {
-        if (cmd === 'left' || cmd === 'right') focusHead(Math.max(0, Math.min(head().length - 1, hi + (cmd === 'left' ? -1 : 1))));
-        else if (cmd === 'down') focusAt(i < 0 ? 0 : i);
-        else if (cmd === 'accept') head()[hi].click();
+      if (onHead) {
+        if (cmd === 'down') focusAt(i < 0 ? 0 : i);
+        else if (cmd === 'accept') many.click();
         return true;
       }
       if (cmd === 'left') focusAt(i - 1);
       else if (cmd === 'right') focusAt(i + 1);
       else if (cmd === 'down') focusAt(i + COLS);
-      else if (cmd === 'up') { if (i >= COLS) focusAt(i - COLS); else if (list.length) focusHead(0); }
+      else if (cmd === 'up') { if (i >= COLS) focusAt(i - COLS); else if (list.length) focusHead(); }
       else if (cmd === 'first') focusAt(0);
       else if (cmd === 'last') focusAt(list.length - 1);
-      else if (cmd === 'pageLeft') focusAt(i - COLS * 3);
-      else if (cmd === 'pageRight') focusAt(i + COLS * 3);
+      else if (cmd === 'pageLeft' || cmd === 'pageRight') focusAt(jump(list.length, Math.max(0, i), cmd === 'pageLeft' ? -1 : 1, letterAt));   // from letter to letter, as in the library by name
       else if ((cmd === 'accept' || cmd === 'mark') && list[i]) toggle(focus);
       return true;
     },

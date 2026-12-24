@@ -8,6 +8,7 @@ const { setInterval: every } = globalThis;
 globalThis.setInterval = (...a) => every(...a).unref();
 const ui = '../../crates/hex-app/ui/js/';
 const { openMenu, menuCommand, isMenuOpen, CALM, LATE } = await import(ui + 'parts/menu.js');
+const { askChoice, askCommand, isAskOpen } = await import(ui + 'parts/ask.js');
 const { holdCard, promptCommand } = await import(ui + 'parts/prompt.js');
 Object.getPrototypeOf(app).animate = () => ({});
 const layer = Object.assign(document.createElement('div'), { after() {} }), byId = document.getElementById;
@@ -49,6 +50,23 @@ test('a menu that follows from a press is an ordinary one, unless the answer too
   assert.equal(done.length, 3);
 });
 
+test('a question with buttons only follows it too: the best way has the focus, the last button and Back answer null', async () => {
+  const ask = (o) => askChoice({ title: 'x', buttons: [['yes', 'yes']], ...o });
+  let answer = ask({ byItself: true });
+  askCommand('accept');
+  app.querySelector('.ask').querySelectorAll('.cbtn')[1].click();
+  assert.ok(isAskOpen());
+  now += CALM;
+  askCommand('accept');
+  assert.equal(await answer, 'yes');
+  answer = ask({ byItself: true });
+  askCommand('back');
+  assert.equal(await answer, null);
+  answer = ask({ pressedAt: now });
+  askCommand('right'); askCommand('accept');
+  assert.equal(await answer, null);
+});
+
 test('a card follows the same rule', () => {
   const done = [], open = (o) => holdCard({ title: 'x', buttons: [['yes', () => done.push('yes')]], back: () => done.push('back'), ...o });
   let card = open();
@@ -69,7 +87,7 @@ test('a card follows the same rule', () => {
 test('every menu that can come late or by itself says which, and nobody has a time of his own', () => {
   // file -> words of the menus in it. EVENT: nobody pressed. WAIT: the answer to a press
   const EVENT = { 'getlauncher.js': ["'gl.signIn'", 'issueText(v), align'], 'actions.js': ["title: t('gog.late'), onclose", "t('quit.ask')"], 'mcp.js': ["'mcp.ask'"], 'parts/goodnight.js': ["true, title: t('night.game')"], 'views/gamescreen.js': ["'gs.ask'"] };
-  const WAIT = { 'getlauncher.js': ["'gl.needPage'"], 'actions.js': ["launch.failTitle', { t: name", 'shortageText(lack), index', "'tp.pick'"], 'family.js': ["'fam.no.' + k), by", "'fam.asked'"], 'addons.js': ["'addon.exe.ask'"],
+  const WAIT = { 'getlauncher.js': ["'gl.needPage'"], 'actions.js': ["launch.failTitle', { t: name", 'shortageText(lack), index', "'tp.pick'"], 'family.js': ["'fam.no.' + k), buttons", "'fam.asked'"], 'addons.js': ["'addon.exe.ask'"],
     'addonstores.js': ["'addon.store.where'"], 'addonupdates.js': ["'adu.older', {"], 'steam.js': ["'sw.ask', {"], 'parts/nolauncher.js': ["'nl.which'"] };
   for (const [all, word] of [[EVENT, 'byItself'], [WAIT, 'pressedAt']]) for (const [f, words] of Object.entries(all)) {
     const lines = src(f).split('\n');
