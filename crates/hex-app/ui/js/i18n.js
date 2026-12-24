@@ -37,6 +37,7 @@ import * as calm from './i18ncalm.js';
 import * as goodfor from './i18ngoodfor.js';
 import * as outside from './i18noutside.js';
 import * as dlwake from './i18ndlwake.js';
+import * as leftovers from './i18nleftovers.js';
 const ru = {
   // top bar / tabs
   'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -1300,6 +1301,7 @@ Object.assign(ru, pcsaves.ru); Object.assign(en, pcsaves.en);
 Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
+Object.assign(ru, leftovers.ru); Object.assign(en, leftovers.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 Object.assign(ru, cloudpad.ru); Object.assign(en, cloudpad.en);

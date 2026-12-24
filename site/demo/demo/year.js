@@ -38,7 +38,7 @@ export function makeYear({ log, find }) {
     }
     pages.push(page('games', fresh(), { title: first && find(first.k).title, count: by.length }));
     pages.unshift(page('hours', fresh(), { title: '', secs, count: days.length }));
-    return { period, since: dayOf(began), soFar: false, secs, games: by.length, activeDays: days.length, top: by.slice(0, 5).map((g) => ({ id: g.k, title: find(g.k).title, secs: g.secs })), pages };
+    return { period, since: dayOf(began), soFar: false, secs, games: by.length, activeDays: days.length, before: null, top: by.slice(0, 5).map((g) => ({ id: g.k, title: find(g.k).title, secs: g.secs })), pages };
   }
   const blobOf = async (png) => (await fetch('data:image/png;base64,' + png)).blob();
   return {

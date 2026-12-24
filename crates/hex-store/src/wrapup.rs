@@ -113,6 +113,14 @@ pub struct Named {
     pub secs: u64,
 }
 
+/// The year before, for one line of comparison.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Before {
+    pub year: i32,
+    pub secs: u64,
+    pub games: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
@@ -125,6 +133,8 @@ pub struct Review {
     pub secs: u64,
     pub games: u32,
     pub active_days: u32,
+    /// Only for a year, and only when Hex counted through the whole one before it.
+    pub before: Option<Before>,
     /// The five most played ones, for the picture.
     pub top: Vec<Named>,
     pub pages: Vec<Page>,
@@ -191,6 +201,23 @@ fn is_new(g: &LogGame, f: &First, log_start: i64, from: i64) -> bool {
     let watched = f.start >= log_start + KNOWS_AFTER;
     // a store that counts much more than Hex saw knows of earlier play
     !g.imported && (arrived || watched) && g.store_secs <= f.total + f.total / 4 + HOUR
+}
+
+/// The year before `year`, when Hex was there from its first day on and enough was played in it to tell something.
+fn before(log: &PlayLog, zone: &Zone, year: i32) -> Option<Before> {
+    let last = Period::Year(year - 1);
+    let days = last.days();
+    let begin = zone.midnight(days.0);
+    // a broken date from long ago proves nothing
+    let sane = first_day(1990, 1) * DAY;
+    if !log.rows.iter().any(|r| (sane..=begin).contains(&r.start)) {
+        return None;
+    }
+    let parts = parts(log, zone, days);
+    let secs: u64 = parts.iter().map(|p| p.secs).sum();
+    let active = parts.iter().map(|p| p.day).collect::<BTreeSet<_>>().len();
+    let (least_hours, least_days, _) = last.least();
+    (secs >= least_hours * HOUR && active >= least_days).then(|| Before { year: year - 1, secs, games: ranking(log, parts.iter()).len() as u32 })
 }
 
 /// `None`: not enough was played, or it is too early to tell.
@@ -313,6 +340,10 @@ pub fn review(log: &PlayLog, zone: &Zone, now: i64, period: Period) -> Option<Re
         return None;
     }
     out.truncate(MOST_PAGES);
+    let before = match period {
+        Period::Year(y) => before(log, zone, y),
+        Period::Month(..) => None,
+    };
     let period = match period {
         Period::Year(y) => format!("{y:04}"),
         Period::Month(y, m) => format!("{y:04}-{m:02}"),
@@ -324,6 +355,7 @@ pub fn review(log: &PlayLog, zone: &Zone, now: i64, period: Period) -> Option<Re
         secs,
         games: rank.len() as u32,
         active_days: active as u32,
+        before,
         top: named.iter().take(5).map(|(g, s)| Named { id: log.games[*g].id.clone(), title: log.games[*g].title.clone(), secs: *s }).collect(),
         pages: out,
     })
@@ -421,6 +453,27 @@ mod tests {
         let short: Vec<_> = (1..=20).map(|d| ("A", at(2026, 3, d, 18), 5)).collect();
         assert!(year(&log(&short), at(2027, 1, 1, 0)).is_none(), "an hour or so in all");
         assert_eq!(years(&l, &Zone::fixed(0), at(2027, 1, 1, 0)), [2026]);
+    }
+
+    #[test]
+    fn the_year_before_counts_only_when_hex_saw_all_of_it() {
+        let now = at(2027, 1, 5, 12);
+        let l = |rows: &[(&'static str, i64, u64)]| {
+            let mut v: Vec<_> = (1..=6).flat_map(|d| [("A", at(2026, 3, d, 18), 60), ("B", at(2026, 7, d, 18), 50), ("C", at(2026, 9, d, 18), 40)]).collect();
+            v.extend_from_slice(rows);
+            log(&v)
+        };
+        let of_2025: Vec<_> = (1..=6).flat_map(|d| [("A", at(2025, 2, d, 18), 60), ("B", at(2025, 11, d, 18), 60)]).collect();
+        let before = |l: &PlayLog| year(l, now).unwrap().before;
+        assert_eq!(before(&l(&of_2025)), None, "Hex came in February 2025");
+        let mut whole = of_2025.clone();
+        whole.push(("A", at(2024, 12, 30, 18), 30));
+        assert_eq!(before(&l(&whole)), Some(Before { year: 2025, secs: 12 * 3600, games: 2 }));
+        let mut broken = l(&of_2025);
+        broken.rows.insert(0, LogRow { start: 0, secs: 60, ..Default::default() });
+        assert_eq!(before(&broken), None, "a session of 1970 is a broken date");
+        assert_eq!(before(&l(&[("A", at(2024, 12, 30, 18), 30), ("A", at(2025, 5, 1, 18), 600)])), None, "one day is no year to compare with");
+        assert_eq!(review(&l(&whole), &Zone::fixed(0), now, Period::Month(2026, 3)).and_then(|r| r.before), None);
     }
 
     #[test]

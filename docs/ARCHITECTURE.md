@@ -903,8 +903,9 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
   `years` / `monthTold` say which years, and whether the shown month, have enough for "Your year in games". `zones` = `[[unix, minutes ahead of UTC], ...]`, every clock change of the last years (`ui/js/zones.js`), so an
   evening of last summer is cut at the midnight of that summer (`hex_store::zone`); without it `tzOffsetMin` counts for all days.
 * **Your year in games** (`hex_store::wrapup`, pure; `src/yearreview.rs`; `ui/js/views/yearreview.js`): `year_review(period: "2026" | "2026-11", tzOffsetMin, zones?) -> Review | null`,
-  `Review = { period, since, soFar, secs, games, activeDays, top: [{ id, title, secs }], pages: [{ kind, id, title, secs, date, count, late }] }`, `kind` = `hours | top | month | evening | find | back | finished | games`. Only the play log
+  `Review = { period, since, soFar, secs, games, activeDays, before: { year, secs, games } | null, top: [{ id, title, secs }], pages: [{ kind, id, title, secs, date, count, late }] }`, `kind` = `hours | top | month | evening | find | back | finished | games`. Only the play log
   counts: a store's total has no days. A page is there only when the data carries it, and `null` means too little to tell: a year needs 5 h on 5 days and 5 pages and is told from 1 December, a month 3 h on 3 days and 3 pages once it is over.
+  `before` is the year before, only when Hex counted from its first day on; the pages say in one line how much more or less it was.
   An evening belongs to the day it began (days start at 05:00 there). `year_trophies(period, tzOffsetMin, zones?, lang) -> { count, name, id, game, rarity } | null`: Steam trophies with a date, from disk only.
   The picture at the end is drawn on a canvas (`parts/yearcard.js`); `year_picture_save(period, png) -> path` puts it into `Pictures/Hex Launcher` and never over another file, `year_picture_show(path)`,
   `year_picture_copy(period, png)`, `year_picture_can_copy()`. Only PNG of 1080x1350 or 1920x1080 is taken. Nothing of this goes to the network. Mock: `ui/mockyear.js`.

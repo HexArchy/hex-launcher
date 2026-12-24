@@ -5,7 +5,7 @@ import './helpers/dom.mjs';
 import { zoneSteps } from '../../crates/hex-app/ui/js/zones.js';
 
 globalThis.location ??= { hash: '' };
-const { withTrophies, pageWords, gapText } = await import('../../crates/hex-app/ui/js/views/yearreview.js');
+const { withTrophies, pageWords, gapText, against } = await import('../../crates/hex-app/ui/js/views/yearreview.js');
 const { wrap } = await import('../../crates/hex-app/ui/js/parts/yearcard.js');
 
 const at = (iso) => Date.parse(iso) / 1000;
@@ -34,6 +34,19 @@ test('the first page says since when Hex counts, if that was within the year', (
   assert.match(a.note, /3/);
   assert.notEqual(a.note, b.note);
   assert.ok(!/undefined|NaN|\{/.test(JSON.stringify([a, b].map((x) => Object.values(x)))));
+});
+
+test('one line against the year before, only when there is one', () => {
+  const r = (secs, games, before, soFar = false) => ({ secs: secs * 3600, games, soFar, before: before && { year: 2025, secs: before[0] * 3600, games: before[1] } });
+  assert.equal(against('hours', r(100, 5, null)), '');
+  assert.match(against('hours', r(138, 5, [100, 5])), /38.*2025/);
+  assert.notEqual(against('hours', r(138, 5, [100, 5])), against('hours', r(62, 5, [100, 5])));
+  assert.match(against('hours', r(100.5, 5, [100, 5])), /2025/);
+  assert.match(against('games', r(1, 6, [1, 5])), /1 .*2025/);
+  assert.equal(against('games', r(1, 5, [1, 5])), '');
+  // a year that still runs is not called a smaller one
+  assert.equal(against('hours', r(62, 4, [100, 5], true)) + against('games', r(62, 4, [100, 5], true)), '');
+  assert.match(against('hours', r(138, 5, [100, 5], true)), /38/);
 });
 
 test('a break is told in months, then in years', () => {
