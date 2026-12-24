@@ -105,7 +105,9 @@ try {
   ok('Game page: a swipe up shows the details', await info(), await place());
   await shot('page-details');
   await swipe(4, 400, 420, 410);
-  ok('Game page: a swipe from the left edge leads back', await place() === 'library', await place());
+  ok('Game page: a swipe from the left edge leads from the details to Play', await place() === 'page' && !(await info()), await place());
+  await swipe(4, 400, 420, 410);
+  ok('Game page: another one leads back', await place() === 'library', await place());
 
   // Rows and overlays
   await open('settings/launchers');
