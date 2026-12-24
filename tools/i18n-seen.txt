@@ -282,11 +282,11 @@ ui:set.h.moving adffa6
 ui:set.h.noRows e7cd91
 ui:set.h.reset ba83f3
 ui:set.h.move 6ecc3d
-ui:search.placeholder cfc027
+ui:search.placeholder 5b4416 de=cfc027 es=cfc027 fr=cfc027 ja=cfc027 ko=cfc027 pl=cfc027 pt-BR=cfc027 tr=cfc027 uk=cfc027 zh-CN=cfc027
 ui:search.hint 9f063e
 ui:search.recent 6c30b7
 ui:search.none 9f5cac
-ui:search.noneHint e899e8
+ui:search.noneHint d6b353 de=e899e8 es=e899e8 fr=e899e8 ja=e899e8 ko=e899e8 pl=e899e8 pt-BR=e899e8 tr=e899e8 uk=e899e8 zh-CN=e899e8
 ui:search.openCatalog 29f2ac
 ui:set.title 74a883
 ui:set.loadFail edf014
@@ -511,7 +511,7 @@ ui:acc.signOut 48f0d3
 ui:acc.cancel 19766e
 ui:acc.refresh 309b10
 ui:acc.openLauncher 4f47b3
-ui:acc.download d01cbc
+ui:acc.download cdd8e3 de=d01cbc es=d01cbc fr=d01cbc ja=d01cbc ko=d01cbc pl=d01cbc pt-BR=d01cbc tr=d01cbc uk=d01cbc zh-CN=d01cbc
 ui:acc.signOutOf 298626
 ui:acc.err.timeout 17e2ab
 ui:acc.err.window 6a35f3
@@ -1062,9 +1062,6 @@ ui:dsk.played bdf443
 ui:dsk.noDate e2a47c
 ui:dsk.shared 1d7277
 ui:dsk.waiting 39d8e6
-ui:dsk.remove fe1995
-ui:dsk.removeIn 231a3e
-ui:dsk.ask fd49e1
 ui:dsk.askFree 446590
 ui:dsk.askShared 2af6ec
 ui:dsk.openedApp b8a8b1
@@ -1093,10 +1090,8 @@ ui:lo.loadFail a0eb45
 ui:verify.steam 92c79d
 ui:verify.page 9a4e79
 ui:verify.fail 971920
-ui:uninstall.ask 79ce38
 ui:uninstall.do fe1995
 ui:uninstall.client a6c24f
-ui:uninstall.askWin 7ce493
 ui:uninstall.win 774528
 ui:mg.uninstallWin 079202
 ui:uninstall.page 8368ba
@@ -1517,9 +1512,7 @@ ui:acc.itchNote 2f8125
 ui:acc.itchPlain db9147
 ui:acc.itchKey bbf11e
 ui:acc.err.butler b20e5a
-ui:uninstall.askHex fa7c7c
 ui:mg.uninstallHex 8f7be0
-ui:uninstall.askSetup 5864d8
 ui:uninstall.setup 1ed97b
 ui:mg.uninstallSetup 93ff4d
 ui:dl.retry d8b839
@@ -3034,11 +3027,11 @@ ui:pt.inSteam 2200cb
 ui:pt.note 74d3fc
 ui:pt.ask 3216c8
 ui:pt.do a9d96f
-ui:pt.working 41fb9c
-ui:pt.saved fa8654
-ui:pt.done 633553
-ui:pt.noCopy f00343
-ui:pt.anyway f532d9
+ui:pt.working 211bfd de=41fb9c es=41fb9c fr=41fb9c ja=41fb9c ko=41fb9c pl=41fb9c pt-BR=41fb9c tr=41fb9c uk=41fb9c zh-CN=41fb9c
+ui:pt.saved cc3768 de=fa8654 es=fa8654 fr=fa8654 ja=fa8654 ko=fa8654 pl=fa8654 pt-BR=fa8654 tr=fa8654 uk=fa8654 zh-CN=fa8654
+ui:pt.done a6e84f de=633553 es=633553 fr=633553 ja=633553 ko=633553 pl=633553 pt-BR=633553 tr=633553 uk=633553 zh-CN=633553
+ui:pt.noCopy 285e7c de=f00343 es=f00343 fr=f00343 ja=f00343 ko=f00343 pl=f00343 pt-BR=f00343 tr=f00343 uk=f00343 zh-CN=f00343
+ui:pt.anyway 420dc9 de=f532d9 es=f532d9 fr=f532d9 ja=f532d9 ko=f532d9 pl=f532d9 pt-BR=f532d9 tr=f532d9 uk=f532d9 zh-CN=f532d9
 ui:pt.err.gone 148458
 ui:pt.err.file dbc663
 ui:pt.err.other e9fb84

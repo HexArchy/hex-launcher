@@ -7,6 +7,7 @@ import { t, plural, midSentence } from '../i18n.js';
 import { fmtSize, fmtLast, neverKnown, originName, sourceApp } from '../util.js';
 import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
+import { askUninstall } from '../parts/uninstallask.js';
 import { toast } from '../parts/toast.js';
 import { refresh, openFolder } from '../actions.js';
 import { reveal } from '../nav.js';
@@ -84,10 +85,9 @@ export function mountStorage(root) {
 
   // ---- one game
 
-  const IN_HEX = ['direct', 'hex', 'setup'];   // no launcher window to look for
   function gameMenu(g, el) {
     const d = driveOf(g), tile = gameById(g.id), list = [];
-    if (g.remove !== 'none') list.push({ label: IN_HEX.includes(g.remove) ? t('dsk.remove') : t('dsk.removeIn', { app: sourceApp(g.source) }), run: () => confirmRemove(g, el) });
+    if (g.remove !== 'none') list.push({ label: t('uninstall.do'), run: () => confirmRemove(g, el) });
     if (tile) list.push({ label: t('menu.page'), run: () => pageFromOverlay(tile.id, { id: g.id, only }) });
     if (d && d.ready) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
     if (!list.length) { toast(t('dsk.offlineHint', { t: g.title })); return; }
@@ -95,12 +95,9 @@ export function mountStorage(root) {
   }
 
   function confirmRemove(g, el) {
-    const app = sourceApp(g.source);
-    const parts = [g.remove === 'hex' ? t('uninstall.askHex', { t: short(g.title, 30) }) : g.remove === 'setup' ? t('uninstall.askSetup', { t: short(g.title, 30) }) : t('dsk.ask', { t: short(g.title, 30), app })];
-    if (g.sharedWith) parts.push(t('dsk.askShared', { t: short(g.sharedWith, 24) }));
-    else if (g.sizeBytes != null) parts.push(t('dsk.askFree', { s: fmtSize(g.sizeBytes - (g.modsBytes || 0)) }));
-
-    openMenu(el.isConnected ? el : root, [{ label: t('ask.cancel'), run: () => {} }, { label: IN_HEX.includes(g.remove) ? t('dsk.remove') : t('menu.openApp', { app }), run: () => remove(g) }], { title: parts.join(' '), align: 'right' });
+    const d = driveOf(g), how = { hex: 'hex', setup: 'setup', direct: 'client' }[g.remove] || (g.source === 'xbox' ? 'windows' : 'page');
+    askUninstall(g.id, { anchor: el.isConnected ? el : root, how, align: 'right', run: () => remove(g),
+      disk: { title: g.title, source: g.source, drive: d && d.name !== '/' ? d.name : '', bytes: g.sizeBytes == null ? null : g.sizeBytes - (g.modsBytes || 0), shared: g.sharedWith } });
   }
 
   async function remove(g) {
