@@ -1,7 +1,8 @@
 // The settings by name: the one place that says what a row is called, where it stands and when this system has it. What else people type for
 // it is in js/searchwords.js, the screens and games beside the settings in js/searchplaces.js. The pages (views/settings.js) take the label and the condition of their rows from here, the search (views/search.js) finds them here.
 // A row that is added to a page needs its line here: tests/js/settingsindex.test.mjs compares the two.
-import { state, feature, isChild, gameById, searchGames } from './state.js';
+import { state, feature, isChild, gameById } from './state.js';
+import { searchGames } from './libsearch.js';
 import { t, lang } from './i18n.js';
 import { normalize } from './util.js';
 import { swapLayout } from './searchindex.js';
@@ -14,8 +15,6 @@ import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
 
 const friendsOn = () => !!(state.friendsCfg && state.friendsCfg.enabled);
 
-/** A row that moved to another page (js/ways.js): what is left of it on its old page is not shown. */
-export const moved = () => false;
 /**
  * page -> row -> [label, condition]; words of its own may stand between the two. The rows that start with "nav-" are the pages. `condition`: whether this system has the row
  * right now.
@@ -91,8 +90,6 @@ export const ROWS = {
     accent: ['set.p.accent'],
     wall: ['set.p.wall'],
     idle: ['set.w.idle'],
-    steam: ['set.p.steam', moved],
-    bytitle: ['set.p.title', moved],
     ai: ['set.p.ai'],
     sounds: ['snd.row'],
   },
@@ -112,10 +109,6 @@ export const ROWS = {
     vib: ['set.g.vib', () => feature('haptics')],
     light: ['set.g.light', () => lightBarPad() || (state.settings.lightBar || 'keep') !== 'keep'],
   },
-  notifications: {
-    toast: ['set.n.toast', moved],
-    updates: ['set.n.updates', moved],
-  },
   profiles: {
     addchild: ['fam.add.kid'],
   },
@@ -127,7 +120,7 @@ const CHILD_KEEPS = {
   // nothing of these pages is a child's; a page that comes from one of them has to say here what a child keeps of it
   stores: [], store: [], region: ['lang'], start: ['start'], backups: [], net: [],
 };
-const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
+const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'ai', 'comp'], gamepad: ['mouse', 'pair'], notifications: ['about'] };
 const childKeeps = (page, key) => (CHILD_KEEPS[page] ? CHILD_KEEPS[page].includes(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
 
 const entry = (page, key) => (ROWS[page] || {})[key];

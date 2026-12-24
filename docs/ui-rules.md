@@ -26,7 +26,7 @@ One place and one size for one role, in units of the 2560x1440 canvas. The varia
 |---|---|
 | Side margin | 230 (`--side`): title, tabs, rows, first tile; back button at 110 |
 | Top line | middle at 85 (`--head-mid`): back, title, buttons at the right, top bar; second line of a title (`.st-sub`) from 123; the parent's name above a deeper title (`.st-over`) is a note that ends where the title begins |
-| Tabs, list | tabs from 176, a list from 190 |
+| Tabs, list | tabs from 176, a list from 190, the tiles of the menu from 250 |
 | Title | `--fs-title` 60, weight 400; the name of a game `--fs-name` 64; the one question of a whole screen `--fs-big` 80 |
 | Heading | `--fs-head` 48/600: a dialog, an empty page, a number that counts |
 | Row, section | `--fs-row` 38: name of a row 500, name of a section 600, main button |

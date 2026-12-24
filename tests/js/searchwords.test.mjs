@@ -11,7 +11,7 @@ location.hash = '#home&screens&nonotes';
 const { api } = await import(ui + 'ipc.js');
 const { state } = await import(ui + 'state.js');
 const { setLang, i18nTables } = await import(ui + 'i18n.js');
-const { learn, ROWS, moved } = await import(ui + 'settingsindex.js');
+const { learn, ROWS } = await import(ui + 'settingsindex.js');
 const { findPlaces: findSettings } = await import(ui + 'searchfind.js');
 const { WORDS, nameIn } = await import(ui + 'searchwords.js');
 const { PLACES, ACTIONS } = await import(ui + 'searchplaces.js');
@@ -200,7 +200,7 @@ test('Russian words', () => assert.deepEqual(check('ru', parse(RU)), []));
 test('English words', () => assert.deepEqual(check('en', parse(EN)), []));
 
 test('every line has its words, and the table has no line of its own', () => {
-  const labels = new Set([...Object.values(ROWS).flatMap((rows) => Object.values(rows).filter((r) => r[1] !== moved).map((r) => r[0])), ...Object.values(PLACES).map((p) => p[0]), ...Object.values(ACTIONS).map((a) => a[0])]);
+  const labels = new Set([...Object.values(ROWS).flatMap((rows) => Object.values(rows).map((r) => r[0])), ...Object.values(PLACES).map((p) => p[0]), ...Object.values(ACTIONS).map((a) => a[0])]);
   assert.deepEqual(Object.keys(WORDS).filter((k) => !labels.has(k)), []);
   assert.deepEqual([...labels].filter((k) => !(k in WORDS) && !Object.values(ROWS).some((rows) => Object.values(rows).some((r) => r[0] === k && typeof r[1] === 'string'))), []);
   const { ru, en } = i18nTables();

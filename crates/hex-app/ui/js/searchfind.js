@@ -5,7 +5,8 @@
 //   2. the other keyboard layout;   3. a name written by ear in the other alphabet ("стим", "zagruzki");   4. a slip of the fingers.
 // Then the words of the whole sentence are weighed: the rarer a word, the more it says. A row has to answer for most of what was said, and
 // words nobody here knows speak for the name of a game: no row at all is better than an unrelated one. Loaded with the search, not at start.
-import { state, gameById, isChild, searchGames } from './state.js';
+import { state, gameById, isChild } from './state.js';
+import { searchGames } from './libsearch.js';
 import { t, lang } from './i18n.js';
 import { normalize } from './util.js';
 import { swapLayout } from './searchindex.js';
@@ -13,7 +14,7 @@ import { translit, within } from './fuzzy.js';
 import { stemOf } from './searchstem.js';
 import { WORDS, FILLER, VERBS } from './searchwords.js';
 import { PLACES, ACTIONS } from './searchplaces.js';
-import { ROWS, has, moved } from './settingsindex.js';
+import { ROWS, has } from './settingsindex.js';
 import { leftRows } from './parts/rows.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
 import ru from './searchlang/ru.js';
@@ -71,7 +72,7 @@ function book() {
     tell(i, also.replace(/=\S+/g, ''), 0.85);
     tell(i, (also.match(/=\S+/g) || []).join(' ').replace(/=/g, ''), 1);
   };
-  for (const [page, rows] of Object.entries(ROWS)) for (const { key } of leftRows(Object.keys(rows).filter((k) => rows[k][1] !== moved).map((k) => ({ key: k })))) add('row', page + '/' + key, rows[key][0], { page, row: key, words: typeof rows[key][1] === 'string' ? rows[key][1] : '' });
+  for (const [page, rows] of Object.entries(ROWS)) for (const { key } of leftRows(Object.keys(rows).map((k) => ({ key: k })))) add('row', page + '/' + key, rows[key][0], { page, row: key, words: typeof rows[key][1] === 'string' ? rows[key][1] : '' });
   for (const [id, p] of Object.entries(PLACES)) add('place', id, p[0], { p });
   for (const [id, a] of Object.entries(ACTIONS)) add('act', id, a[0], { a });
   // what means the same: a line that knows one word of a group is found by the others

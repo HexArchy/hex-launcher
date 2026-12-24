@@ -2,6 +2,7 @@
 // keyboard / gamepad. It uses the CSS `translate` property, so it adds to the layers' own transform. Off with reduced
 // motion, under overlays and on the game page.
 import { state, subscribe } from '../state.js';
+import { debounce } from '../util.js';
 
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
 
@@ -18,12 +19,17 @@ export function mountParallax(bg) {
     }
     queue();
   }
+  // once the arrow rests: under a held one the tile stands still and the row passes, and a picture that moves is drawn anew for every frame
+  const toTile = debounce(() => {
+    if (state.screen !== 'home' || state.overlay) return;
+    const t = document.querySelector('#home .tile.focus');
+    if (t) { const r = t.getBoundingClientRect(); aim(r.left + r.width / 2, innerHeight / 2); }
+  }, 170);
   window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') aim(e.clientX, e.clientY); }, { passive: true });
   subscribe((keys) => {
     // back to rest under an overlay, on the game page or with reduced motion
     if ((keys.has('settings') && reduced()) || ((keys.has('overlay') || keys.has('screen')) && (state.overlay || state.screen === 'page'))) aim(innerWidth / 2, innerHeight / 2);
     if (!keys.has('focusId') || state.screen !== 'home' || state.input === 'mouse') return;
-    const t = document.querySelector('#home .tile.focus');
-    if (t) { const r = t.getBoundingClientRect(); aim(r.left + r.width / 2, innerHeight / 2); }
+    toTile();
   });
 }

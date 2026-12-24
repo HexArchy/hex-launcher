@@ -242,7 +242,7 @@ export function mountFriends(root) {
   async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; load(true); }
 
   // ---- menus
-  const openSettings = () => settingsFrom('friends');
+  const openSettings = () => settingsFrom('net');
 
   function moreMenu() {
     openMenu(more, [
