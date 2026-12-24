@@ -7,7 +7,7 @@ import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js'
 import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, loadImg, analyze, focusPos, brightness, devW, rotationArt, CORS } from '../parts/art.js';
+import { pickHero, loadImg, analyze, brightness, devW, fullSrc, framing, heroEntry, rotationArt, CORS } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 import { onBattery } from '../power.js';
@@ -60,7 +60,7 @@ export function mountBackground(root) {
 
   async function show(game, alt = null, slow = !!alt) {
     const path = game ? pickHero(game) : null;
-    const heroSrc = alt || imgUrl(path, devW());
+    const heroSrc = alt || (path && fullSrc(path));
     const coverSrc = game ? imgUrl(game.cover, devW(0.35)) : null;
     const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square, devW())}|${state.screen === "store" || state.screen === "storepage"}|${innerWidth}` : '';
     if (k === key || k === missed) return;
@@ -129,17 +129,12 @@ export function mountBackground(root) {
     img.alt = ''; img.draggable = false;
     const a = analyze(img, 'h:' + heroSrc);
     if (a && a.logo && !isEdited(game, 'hero')) { if (alt) return false; return fallback(); }   // a wordmark is no background (the backend may not have judged it yet)
-    // crop a wide hero horizontally around its most detailed part
-    const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight;
-    const px = ia > va && a ? focusPos(a.p[0], va / ia, 50, 35, 65) : 50;
-    // a tall picture in a wide window keeps its top (heads) in view
-    const py = ia < va && a ? focusPos(a.p[1], ia / va, 30, 0, 22) : 40;
-    img.style.objectPosition = `${px}% ${py}%`;
-    img.style.transformOrigin = `${Math.max(30, Math.min(70, px))}% 45%`;
+    const f = framing(img, a, heroEntry(game, heroSrc));
+    img.style.objectPosition = `${f.x}% ${f.y}%`;
+    img.style.transformOrigin = f.origin;
     layer.append(img);
     if (img.decode) await img.decode().catch(() => {});
-    const fx = Math.min(1, va / ia), fy = Math.min(1, ia / va), x0 = ((1 - fx) * px) / 100, y0 = ((1 - fy) * py) / 100;
-    finish(a ? a.tint : defaultTint(), a && brightness(a.g, [x0, y0, x0 + fx, y0 + fy]));
+    finish(a ? a.tint : defaultTint(), a && brightness(a.g, f.view));
     return true;
   }
 
@@ -151,7 +146,7 @@ export function mountBackground(root) {
   /** The pictures to rotate through: the game's other good key art (local), then full-size Steam screenshots (cached store page). */
   async function rotationList(game) {
     if (isEdited(game, 'hero')) return [];   // the user chose this picture: it stays
-    const local = rotationArt(game).map((p) => imgUrl(p, devW()));
+    const local = rotationArt(game).map(fullSrc);
     let shots = [];
     if (state.settings.downloadArt === false || navigator.connection?.saveData) return local.map((u) => [u]);
     try {
@@ -176,7 +171,7 @@ export function mountBackground(root) {
       if (!rotationAllowed()) { rot.timer = setTimeout(tick, rotateMs()); return; }
       if (!rot.list) rot.list = await rotationList(game);
       if (rot.id !== id || chain !== rotChain) return;
-      const cur = imgUrl(pickHero(game), devW());
+      const first = pickHero(game), cur = first && fullSrc(first);
       // the cycle starts with the usual hero, which is already on screen;
       // each entry is [preferred, fallback...]: the 4K original of a screenshot, then its 1080p copy
       const cycle = [[cur], ...rot.list.filter((e) => e.length && e[0] !== cur)];
