@@ -184,6 +184,9 @@ if (/[&#]emus/.test(location.hash)) {
   if (location.hash.includes('emuaway')) Object.assign(games.find((g) => g.id === 'emulators:ps2.lantern-road'), { installed: false, lastPlayed: Math.floor(NOW - 600) });
 }
 
+// &drvaway: the drive with two of the games is not connected
+if (location.hash.includes('drvaway')) games.filter((g) => g.installed && !g.system && ['steam', 'epic'].includes(g.source)).slice(0, 2).forEach((g) => { g.away = true; });
+
 // design-time #...many (245 games), #...huge (1800) and #...giant (5000)
 if (/many|huge|giant/.test(location.hash)) {
   const base = [...games];

@@ -2,7 +2,7 @@
 // Reached from the last row of the game menu (game page and library tile).
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, gameById, feature } from '../state.js';
+import { state, set, subscribe, gameById, feature, isReady } from '../state.js';
 import { t } from '../i18n.js';
 import { sourceApp, NOT_A_STORE } from '../util.js';
 import { createRows } from '../parts/rows.js';
@@ -59,7 +59,7 @@ export function mountManage(root) {
   async function loadInfo(g) {
     info = null; infoFailed = false; infoFor = g.id; cinfo = null;
     if (g.source === 'custom') api.getCustomInfo(g.id).then((r) => { if (infoFor === g.id) { cinfo = r; if (state.overlay === 'manage') render(); } });
-    if (!g.installed) return;
+    if (!isReady(g)) return;
     try { const r = await api.getLaunchOptions(g.id); if (infoFor === g.id) info = r; }
     catch (e) { console.error(e); if (infoFor === g.id) infoFailed = true; }
     if (state.overlay === 'manage') render();
@@ -67,7 +67,7 @@ export function mountManage(root) {
 
   /** A row that needs an answer first. No row on an error: the page itself is not worth one here. */
   async function late(g, ask, show) {
-    if (!g.installed || g.addon) return;
+    if (!isReady(g) || g.addon) return;
     let r = null;
     try { r = await ask(g.id); } catch (e) { console.error(e); }
     if (!r || state.overlay !== 'manage' || state.manageId !== g.id || !show(r)) return;
@@ -136,7 +136,7 @@ export function mountManage(root) {
       if (g.source === 'custom') rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
     }
     if (!g.addon) rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }));
-    if (g.installed && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
+    if (isReady(g) && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
       head('launch', t('mg.launch'));
       if (own(g)) rows.push(...launchRows(g));   // only its arguments: not worth a page
       else rows.push({ key: 'opts', kind: 'nav', label: t('mg.opts'), desc: t('mg.optsHint'), value: info && (info.args || info.exe || info.skipLauncher) ? t('mg.optsOwn') : '', run: () => { mainFi = rl.fi; opts = true; rl.fi = 0; render(true); } });
@@ -158,8 +158,9 @@ export function mountManage(root) {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
-    if ((g.source !== 'thirdparty' && !g.system) || g.installDir) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
-    if (g.installDir) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
+    const folder = g.installDir && !g.away;
+    if ((g.source !== 'thirdparty' && !g.system) || folder) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
+    if (folder) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
     if (g.source !== 'thirdparty' && !g.system) {
       rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }

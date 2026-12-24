@@ -1636,7 +1636,7 @@ export const texts = {
   'mg.remove': 'Suppression',
   'mg.uninstallHint': '{app} désinstalle le jeu',
   'info.account': 'Compte',
-  'sw.ownerAway': 'inactif : changement de compte au lancement',
+  'sw.ownerAway': 'inactif : question posée au lancement',
   'sw.forgot': 'Compte {name} retiré de la liste Steam sur ce PC',
   'sw.forget.running': 'Fermez d’abord Steam : la liste des comptes ne peut pas changer tant qu’il est ouvert',
   'sw.forget.active': 'C’est le compte actif. Passez d’abord à un autre',

@@ -1633,7 +1633,7 @@ ui:mg.verifyHint 1e7bdf
 ui:mg.remove 6b7b35
 ui:mg.uninstallHint 614c30
 ui:info.account 7e1b0d
-ui:sw.ownerAway 03c8e8
+ui:sw.ownerAway 696186
 ui:sw.forgot f2af14
 ui:sw.forget.running 0c7017
 ui:sw.forget.active 2a473e
@@ -3062,6 +3062,7 @@ phone:noGames 9f5cac
 phone:play bd84d5
 phone:started ce4283
 phone:notInstalled b1e138
+phone:driveOff 9d795c
 phone:played 96a8d8
 phone:never 41b854
 phone:close 7d9eb7

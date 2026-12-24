@@ -521,7 +521,7 @@ const ru = {
   'mg.skip': 'Пропускать лаунчер игры', 'mg.skipHint': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg})',
   'mg.skipSteam': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg}). Steam будет спрашивать подтверждение при каждом запуске',
   'mg.files': 'Файлы', 'mg.filesApp': 'Файлы и лаунчер', 'mg.verifyHint': 'Проверку выполнит {app}', 'mg.remove': 'Удаление', 'mg.uninstallHint': 'Игру удалит {app}',
-  'info.account': 'Аккаунт', 'sw.ownerAway': 'не активен, переключим при запуске',
+  'info.account': 'Аккаунт', 'sw.ownerAway': 'не активен: при запуске спросим',
   'sw.forgot': 'Аккаунт {name} убран из списка Steam на этом ПК', 'sw.forget.running': 'Сначала закройте Steam: пока он запущен, список аккаунтов менять нельзя',
   'sw.forget.active': 'Это активный аккаунт. Сначала переключитесь на другой',
   // Settings > Accounts
@@ -1125,7 +1125,7 @@ const en = {
   'mg.skip': 'Skip the game’s launcher', 'mg.skipHint': 'The game starts at once, without its own window with a Play button ({arg})',
   'mg.skipSteam': 'The game starts at once, without its own window with a Play button ({arg}). Steam asks to confirm every launch',
   'mg.files': 'Files', 'mg.filesApp': 'Files and launcher', 'mg.verifyHint': '{app} does the check', 'mg.remove': 'Removal', 'mg.uninstallHint': '{app} removes the game',
-  'info.account': 'Account', 'sw.ownerAway': 'not active: we will switch on launch',
+  'info.account': 'Account', 'sw.ownerAway': 'not active: we will ask on launch',
   'sw.forgot': 'Account {name} removed from the Steam list on this PC', 'sw.forget.running': 'Close Steam first: the account list cannot change while it runs',
   'sw.forget.active': 'This is the active account. Switch to another one first',
   // Settings > Accounts

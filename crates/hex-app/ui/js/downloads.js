@@ -1,7 +1,7 @@
 // Downloads: state, the words for a row, and what the user can do with it. The work is done by the backend (crates/hex-downloads);
 // `route` says what will be seen of the store client: quiet | clientRestart | clientClosed | clientWindow.
 import { api, onDownloadsChanged } from './ipc.js';
-import { state, set, gameById, isChild } from './state.js';
+import { state, set, gameById, isChild, isReady } from './state.js';
 import { t, steamLang } from './i18n.js';
 import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
 import { openMenu } from './parts/menu.js';
@@ -75,7 +75,7 @@ export const storeInfo = (source) => state.dlStores.find((s) => s.source === sou
 /** Hex does everything for this store itself (itch.io with butler): there may be no store window to go to. */
 const isFull = (source) => storeInfo(source)?.level === 'full';
 const hasWindow = (source) => !isFull(source) || storeInfo(source).actions.some((a) => a.action === 'openClient');
-export const canMove = (g) => !!g.installed && !!storeInfo(g.source)?.actions.some((a) => a.action === 'move');
+export const canMove = (g) => isReady(g) && !!storeInfo(g.source)?.actions.some((a) => a.action === 'move');
 
 /** What the top bar shows: Hex's own queue and running work. Updates a store has merely planned stay quiet. */
 export function topDownloads() {

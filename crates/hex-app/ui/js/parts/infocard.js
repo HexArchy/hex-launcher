@@ -2,7 +2,7 @@
 import { h, enter } from '../dom.js';
 import { playtimeInfo, fmtLast, fmtSize } from '../util.js';
 import { t } from '../i18n.js';
-import { onMac, macRun } from '../state.js';
+import { onMac, macRun, isAway } from '../state.js';
 
 export function createInfoCard() {
   const v = { time: h('b'), last: h('b'), size: h('b'), mac: h('b') };
@@ -22,7 +22,7 @@ export function createInfoCard() {
     timeCell.hidden = !pt.text;
     v.last.textContent = fmtLast(g);
     lastCell.hidden = !v.last.textContent;   // no date known: hide the cell rather than show "Unknown"
-    v.size.textContent = fmtSize(g.sizeBytes) || (g.installed ? '—' : t(g.system ? 'emu.away' : 'info.notInstalled'));
+    v.size.textContent = fmtSize(g.sizeBytes) || (isAway(g) ? t('emu.away') : g.installed ? '—' : t('info.notInstalled'));
     const run = onMac() ? macRun(g) : null;
     macCell.hidden = !run;
     if (run) v.mac.textContent = t('mac.' + run);
