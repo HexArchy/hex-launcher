@@ -52,14 +52,14 @@ export function currentHints() {
   if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
   if (state.overlay === 'edges') return [['move', 'ed.move'], ['accept', 'hint.done']];
   if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['menu', 'ctl.deadShort'], ['back', 'hint.back']];
-  if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [['move', 'yr.h.page'], ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
+  if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [...(document.querySelector('#stats .yr-row.on') ? [] : [['move', 'yr.h.page']]), ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
   if (state.overlay === 'stats') return statsHints();
   if (state.overlay === 'whatplay') return whatPlayHints();
   if (state.overlay === 'storage') return [['accept', 'hint.select'], ['back', 'hint.back']];
-  if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];
+  if (state.overlay === 'trophies') return [['accept', document.querySelector('#trophies .empty .on') ? 'hint.select' : 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'media') return mediaHints();
   if (state.overlay === 'patchnotes') return [['move', 'news.hint'], ...[['.pn-end .cbtn', 'news.steam'], ['.pn-nav .next', 'news.older'], ['.pn-nav .vbtn', 'news.newer']].filter(([s]) => document.querySelector(s + '.focus')).slice(0, 1).map(([, k]) => ['accept', k]), ['back', 'hint.back']];
-  if (state.overlay === 'gametro') return [['accept', 'hint.open'], ...(document.querySelector('#gametro .gtro-tools .stt-tab') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
+  if (state.overlay === 'gametro') return [...(document.querySelector('#gametro .on:not([data-kind=item])') ? [['accept', document.querySelector('#gametro .empty .on') ? 'hint.select' : 'hint.open']] : []), ...(document.querySelector('#gametro .gtro-tools [role=tab]') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
   if (state.overlay === 'friends' && document.querySelector('#friends .fr-panel.sub')) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.actions'], ['back', 'hint.close']];
   // the message about a finished game names the next one: for as long as it stands there, that is what the button does

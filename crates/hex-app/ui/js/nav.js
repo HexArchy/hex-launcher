@@ -11,11 +11,12 @@ const ACTIONABLE = 'button:not([disabled]), input:not([disabled]):not([type=hidd
 
 const visible = (el) => el.isConnected && !el.closest('[inert],[hidden]') && el.getClientRects().length > 0;
 
+const CARDS = '.lcell, .scard, .tile, .wtile, .pcard';
 /** Visible scroll containers inside `layer` (also the ones the app scrolls by script: overflow hidden with more content). */
 export function scrollersIn(layer) {
   const out = [];
   if (!layer) return out;
-  for (const e of [layer, ...layer.querySelectorAll('*:not(.lcell, .lcell *, svg *)')]) {   // a tile never scrolls, and a library has hundreds of their elements
+  for (const e of [layer, ...layer.querySelectorAll(`*:not(${CARDS}, :is(${CARDS}) *, svg *)`)]) {   // a tile never scrolls, and a library or a catalogue has thousands of their elements
     if (e.id === 'app' || e === document.body) continue;
     const cs = getComputedStyle(e);
     if (cs.overflowY === 'visible' && cs.overflowX === 'visible') continue;
@@ -29,7 +30,7 @@ export function scrollersIn(layer) {
 
 // Scanning a layer walks every element, and a held arrow fires 30 times a second: reuse the scan for a moment.
 let scanLayer = null, scanAt = 0, scanned = [];
-function cachedScrollers(layer) {
+export function cachedScrollers(layer) {
   const now = performance.now();
   if (layer !== scanLayer || now - scanAt > 700 || scanned.some((e) => !e.isConnected)) { scanLayer = layer; scanAt = now; scanned = scrollersIn(layer); }
   return scanned;
@@ -102,9 +103,9 @@ function chromeInsets() {
  * Scroll `el` into view in every scroll container around it, keeping `margin` px (default 24u) to the container edge and out from under
  * the top bar and the hint bar. Sticky headers inside a container belong to its `scroll-padding`.
  * The first / last control of a container also brings the container's own start / end into view, so a heading above or a note below
- * can be reached by walking to the first / last control.
+ * can be reached by walking to the first / last control (`ends = false` for the shorter of two lists: its last row is not the end of the page).
  */
-export function reveal(el, margin = 24 * unitPx()) {
+export function reveal(el, margin = 24 * unitPx(), ends = true) {
   if (!el || !el.isConnected) return;
   const insets = chromeInsets();
   for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
@@ -127,6 +128,7 @@ export function reveal(el, margin = 24 * unitPx()) {
       else if (r.left < left) p.scrollLeft -= left - r.left;
       else if (r.right > right) p.scrollLeft += r.right - right;
     }
+    if (!ends) continue;
     const acts = controls(p).filter((a) => a !== el);
     const after = acts.some((a) => !el.contains(a) && !a.contains(el) && (el.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
     const before = acts.some((a) => !el.contains(a) && !a.contains(el) && (el.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_PRECEDING));

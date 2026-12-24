@@ -74,6 +74,144 @@ fn page_best_price_is_buyable_only_and_typed() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+/// Calls to Steam for other regions than the user's.
+fn other_regions(http: &FakeHttp) -> usize {
+    http.calls.lock().unwrap().iter().filter(|u| u.contains("price_overview") && !u.contains("cc=ru")).count()
+}
+
+#[test]
+fn other_regions_are_a_question_of_their_own() {
+    let http = net();
+    let (s, d) = svc("regions", http.clone());
+    let p = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(p.regions.is_empty() && p.steam.is_some() && p.title == "ELDEN RING");
+    assert_eq!(other_regions(&http), 0);
+    let r = s.regions("steam:1245620").unwrap();
+    assert_eq!(r.iter().map(|r| r.region.as_str()).collect::<Vec<_>>(), ["KZ"], "the others answered in a currency that is not theirs");
+    assert_eq!(other_regions(&http), 5);
+    // a page that does not know the question still finds them in its answer, from the disk by now
+    assert_eq!(s.game_page("steam:1245620", None, &nothing()).unwrap().regions, r);
+    assert_eq!(other_regions(&http), 5);
+    assert!(s.regions("gog:x").unwrap().is_empty());
+    assert!(s.regions("steam:abc").is_err() && s.regions("../x").is_err());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// `FakeHttp` with a host that answers only when it is let.
+struct Gated {
+    inner: Arc<FakeHttp>,
+    host: &'static str,
+    gate: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl hex_shop::net::Http for Gated {
+    fn get(&self, url: &str) -> Result<Vec<u8>, hex_shop::net::NetError> {
+        if url.contains(self.host) {
+            let _ = self.gate.lock().unwrap().recv_timeout(std::time::Duration::from_secs(30));
+        }
+        self.inner.get(url)
+    }
+}
+
+#[test]
+fn slow_exchange_rates_hold_nobody_up() {
+    use std::time::{Duration, Instant};
+    let (go, gate) = std::sync::mpsc::channel();
+    let d = std::env::temp_dir().join(format!("hex-shop-it-rates-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let inner = net();
+    let s = ShopService::with_http(&Paths::new(&d), Arc::new(Gated { inner: inner.clone(), host: "cbr.ru", gate: gate.into() }));
+    let day = parse_iso("2026-12-12T12:00:00Z").unwrap();
+    s.set_fixed_now(day);
+    let (tell, late) = std::sync::mpsc::channel();
+    s.on_late_news(move |n| {
+        let _ = tell.send(n);
+    });
+    // nothing on disk: two seconds, then the answer without them
+    let t0 = Instant::now();
+    let p = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert!(t0.elapsed() >= Duration::from_millis(1900) && t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
+    assert!(p.rates_date.is_none() && p.steam.is_some());
+    go.send(()).unwrap();
+    assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
+    assert_eq!(s.game_page("steam:1245620", None, &nothing()).unwrap().rates_date.as_deref(), Some("12.12.2026"));
+    // old ones are used at once and asked for again behind the answer
+    s.set_fixed_now(day + 3 * 86400);
+    inner.set_contains("cbr.ru", String::from_utf8_lossy(&fx("cbr_xml_daily.xml")).replace("12.12.2026", "15.12.2026").into_bytes());
+    let t0 = Instant::now();
+    assert_eq!(s.game_page("steam:1245620", None, &nothing()).unwrap().rates_date.as_deref(), Some("12.12.2026"));
+    assert!(t0.elapsed() < Duration::from_millis(1500), "{:?}", t0.elapsed());
+    go.send(()).unwrap();
+    assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
+    assert_eq!(s.rates().unwrap().date, "15.12.2026");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// Everything below the shop's folder, with what is in it.
+fn files(d: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(d).unwrap().flatten() {
+        if e.path().is_dir() {
+            out.extend(files(&e.path()));
+        } else {
+            out.push((e.path(), std::fs::read(e.path()).unwrap()));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn a_page_from_the_disk_asks_nobody_and_writes_nothing() {
+    let http = net();
+    let (s, d) = svc("disk", http.clone());
+    s.set_settings(ShopSettings { region: "RU".into(), ..Default::default() }).unwrap();
+    let disk = || s.game_page_as(PageAsk::Disk, "steam:1245620", Some("Elden Ring"), "ru", &nothing()).unwrap();
+    // never seen: the title of the tile, and every shop still to come
+    let before = files(&d);
+    let p = disk();
+    assert_eq!((p.title.as_str(), p.steam.is_none(), p.best.is_none(), p.info.is_none()), ("Elden Ring", true, true, true));
+    assert_eq!(p.pending, ["steam", "gog", "plati"]);
+    assert_eq!((http.count(), files(&d)), (0, before));
+    // seen: the same page as the full answer, but for the other regions
+    s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    let full = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(full.pending.is_empty() && full.best.is_some());
+    let (calls, before) = (http.count(), files(&d));
+    assert_eq!(disk(), full);
+    // days later the price is still there and says that it is old
+    s.set_fixed_now(parse_iso("2026-12-20T12:00:00Z").unwrap());
+    let p = disk();
+    assert!(p.steam.as_ref().unwrap().price.stale && p.best.as_ref().unwrap().price.stale && p.pending.is_empty());
+    assert_eq!((http.count(), files(&d)), (calls, before), "no question, no \"recently viewed\", no point in the price history");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_slow_shop_does_not_hold_the_page_up() {
+    use std::time::{Duration, Instant};
+    let (go, gate) = std::sync::mpsc::channel();
+    let d = std::env::temp_dir().join(format!("hex-shop-it-slowshop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let s = ShopService::with_http(&Paths::new(&d), Arc::new(Gated { inner: net(), host: "plati.market", gate: gate.into() }));
+    s.set_fixed_now(parse_iso("2026-12-12T12:00:00Z").unwrap());
+    let (tell, late) = std::sync::mpsc::channel();
+    s.on_late_news(move |n| _ = tell.send(n));
+    s.rates();
+    assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
+    let t0 = Instant::now();
+    let p = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(t0.elapsed() >= Duration::from_millis(2900) && t0.elapsed() < Duration::from_secs(20), "{:?}", t0.elapsed());
+    assert_eq!(p.pending, ["plati"]);
+    assert_eq!(p.best.as_ref().map(|o| o.provider), Some(Provider::Steam), "the best so far");
+    go.send(()).unwrap();
+    assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Page("steam:1245620".into())));
+    let p = s.game_page_as(PageAsk::Disk, "steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(p.pending.is_empty());
+    assert_eq!(p.best.as_ref().map(|o| o.provider), Some(Provider::Plati));
+    let _ = std::fs::remove_dir_all(d);
+}
+
 #[test]
 fn owned_games_are_not_offered_for_purchase() {
     let (s, d) = svc("owned", net());
@@ -99,7 +237,9 @@ fn wishlist_history_drop_badge_and_hero() {
     let (s, d) = svc("wish", http.clone());
     let w = s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
     assert!(w.item.in_wishlist && !w.dropped);
-    assert_eq!(w.price_now.as_ref().unwrap().rub, Some(359900));
+    // the answer does not wait for Steam
+    assert!(w.price_now.is_none() && http.count() == 0);
+    assert_eq!(s.wishlist(&nothing())[0].price_now.as_ref().unwrap().rub, Some(359900));
     assert!(!s.badge());
     // day 3: the price falls
     s.set_fixed_now(parse_iso("2026-12-15T12:00:00Z").unwrap());
@@ -518,7 +658,8 @@ fn a_wished_game_that_comes_out_is_told_once() {
     let out = day("2026-12-14T17:00:00Z");
     let http = Arc::new(FakeHttp::new().with_contains("include_release", release(true, out)).with_contains("IStoreBrowseService", fx("steam_getitems.json")));
     let (s, d) = svc("release", http.clone());
-    let w = s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    let w = s.wishlist(&nothing()).remove(0);
     assert!(w.item.coming_soon && w.item.release_at == Some(out) && w.item.release_by.as_deref() == Some("day"));
     assert!(s.refresh_all(&nothing()).unwrap().released.is_empty(), "still ahead");
     s.set_fixed_now(day("2026-12-15T12:00:00Z"));

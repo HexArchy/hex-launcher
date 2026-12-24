@@ -5,7 +5,7 @@ import './helpers/dom.mjs';
 
 const { idleInput, guardInput } = await import('../../crates/hex-app/ui/js/parts/idle.js');
 const { noteText } = await import('../../crates/hex-app/ui/js/system.js');
-const { updateFact } = await import('../../crates/hex-app/ui/js/downloads.js');
+const { updateFact, updateNow, updateLabel, failedInstall } = await import('../../crates/hex-app/ui/js/downloads.js');
 const { canReturn } = await import('../../crates/hex-app/ui/js/gamereturn.js');
 const { leftText } = await import('../../crates/hex-app/ui/js/parts/timeleft.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
@@ -41,6 +41,41 @@ test('an update stands in the place of the size, with the numbers the store give
   state.running = { 'steam:1': 'running' };
   assert.equal(fact({}), null, 'the game runs already');
   state.running = {};
+});
+
+test('Play waits only for an update that runs and that its store wants first', () => {
+  const g = { id: 'steam:1', source: 'steam', installed: true };
+  const now = (d, game = g) => { state.downloads = { active: [{ id: 'steam:1', source: 'steam', kind: 'update', state: 'downloading', ...d }], recent: [] }; const x = updateNow(game); return x && updateLabel(x); };
+  assert.match(now({ bytesDone: 35, bytesTotal: 100 }), /35/);
+  assert.equal(now({}), t('upn.now'));
+  assert.equal(now({ state: 'verifying', bytesDone: 35, bytesTotal: 100 }), t('upn.now'));
+  for (const s of ['queued', 'paused']) assert.equal(now({ state: s }), null);
+  assert.equal(now({}, { ...g, installed: false }), null);
+  state.dlStores = [{ source: 'steam', level: 'full', actions: [] }];
+  assert.equal(now({}), null, 'such a game starts without it');
+  state.dlStores = [];
+  state.downloads = { active: [], recent: [] };
+});
+
+test('an install says how long it takes, once the store knows', () => {
+  const g = { id: 'steam:1', source: 'steam', installed: false };
+  const fact = (d) => { state.downloads = { active: [{ id: 'steam:1', source: 'steam', kind: 'install', state: 'downloading', ...d }], recent: [] }; return updateFact(g); };
+  assert.match(fact({ etaSecs: 740 }).value, /12/);
+  assert.equal(fact({}), null);
+  assert.equal(fact({ state: 'queued', etaSecs: 740 }), null);
+  state.downloads = { active: [], recent: [] };
+});
+
+test('a failed install stays on the page until it is tried again, is there, or was followed by a good one', () => {
+  const g = { id: 'steam:1', source: 'steam', installed: false }, d = (state) => ({ id: 'steam:1', kind: 'install', state });
+  const at = (recent, active = []) => { state.downloads = { active, recent }; return failedInstall(g); };
+  assert.ok(at([d('failed')]));
+  assert.equal(at([d('done'), d('failed')]), null);
+  assert.equal(at([d('failed')], [d('queued')]), null);
+  assert.equal(at([{ ...d('failed'), kind: 'move' }]), null);
+  at([d('failed')]);
+  assert.equal(failedInstall({ ...g, installed: true }), null);
+  state.downloads = { active: [], recent: [] };
 });
 
 test('the button leads back only to a running game whose window is known', () => {

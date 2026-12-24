@@ -1,6 +1,6 @@
 // Are the interface sounds (ui/js/sounds.js) quiet, short and free of clicks? Renders each into a buffer in a headless Edge
 // (OfflineAudioContext: nothing is played) and measures it.
-//   node tools/sounds.mjs [--port=9391]
+//   node tools/sounds.mjs [--port=<n>]
 // Loudness is K-weighted as in ITU-R BS.1770, for the loudest 100 ms: the usual 400 ms window flatters sounds this short. Speech lies
 // around -24..-16 LUFS. A click is energy above 6 kHz, where these tones have nothing, and a first or last sample that is not silence.
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const port = +(/--port=(\d+)/.exec(process.argv.join(' ')) || [0, 9391])[1];
+const at = +(/--port=(\d+)/.exec(process.argv.join(' ')) || [0, 0])[1];
 const RATE = 48000, LIMITS = { peak: -21, loud: -28, ms: { focus: 80, select: 160, back: 160, launch: 900, note: 600 }, high: -60, edge: -80 };
 const db = (x) => 20 * Math.log10(Math.max(x, 1e-9));
 
@@ -24,11 +24,11 @@ function loudest(x, ms) {
 }
 const peak = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
-const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: port + 1, base: '/' });
-const page = await launch({ port, browser: 'edge', width: 400, height: 300 });
+const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at && at + 1, base: '/' });
+const page = await launch({ port: at, browser: 'edge', width: 400, height: 300 });
 let bad = 0;
 try {
-  await page.send('Page.navigate', { url: `http://127.0.0.1:${port + 1}/css/base.css` });   // the origin of the modules, without the app
+  await page.send('Page.navigate', { url: `http://127.0.0.1:${srv.address().port}/css/base.css` });   // the origin of the modules, without the app
   await new Promise((r) => setTimeout(r, 800));
   const got = await page.js(`(async () => {
     const { TONES, render } = await import('/js/sounds.js'), out = {};

@@ -10,13 +10,13 @@ import { serve, launch } from '../site/cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.slice(k.length + 3) : d; };
-const from = arg('webkit'), out = arg('out'), tol = +arg('tol', 14), port = +arg('port', 8790);
+const from = arg('webkit'), out = arg('out'), tol = +arg('tol', 14), at = +arg('port', 0);
 if (!from || !out) { console.error('--webkit=<dir> and --out=<dir> are needed'); process.exit(2); }
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 const checks = fs.readFileSync(path.join(ROOT, 'crates/hex-e2e/js/checks.js'), 'utf8'), probe = fs.readFileSync(path.join(ROOT, 'tools/mac/probe.js'), 'utf8');
 fs.mkdirSync(out, { recursive: true });
 
-const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
+const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at, base: '/' }), port = srv.address().port;
 const todo = fs.readdirSync(from).filter((f) => f.endsWith('.json')).sort(), total = todo.length;
 const lines = new Map();
 let nr = 0;
@@ -25,7 +25,7 @@ const both = (b, left, right, w, h) => b.js(`(async () => { const pic = async (d
   g.fillStyle = '#f0f'; g.fillRect(0, 0, c.width, c.height); g.drawImage(a, 0, 0, ${w}, ${h}); g.drawImage(z, ${w} + 8, 0, ${w}, ${h});
   const u = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .9 })).arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); })()`);
 async function worker(n) {
-  const b = await launch({ port: port + 1 + n, browser: 'edge', width: 1280, height: 800 });
+  const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: 1280, height: 800 });
   try {
     await b.send('Emulation.setUserAgentOverride', { userAgent: MAC, platform: 'MacIntel' });
     await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });

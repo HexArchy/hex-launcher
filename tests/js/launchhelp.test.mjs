@@ -1,4 +1,4 @@
-// A start that failed: four ways on at most, and how long a message stays. Run: npm test (node only, no browser).
+// A start that failed or takes too long: the ways on, and how long a message stays. Run: npm test (node only, no browser).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { app } from './helpers/dom.mjs';
@@ -10,7 +10,7 @@ location.hash = '#home&nonotes';
 const { api } = await import(ui + 'ipc.js');
 const { state } = await import(ui + 'state.js');
 const { setLang } = await import(ui + 'i18n.js');
-const { launchHelp, launchPhase, play, quitGame, bindBackendEvents } = await import(ui + 'actions.js');
+const { launchHelp, launchPhase, play, quitGame, stopWaiting, bindBackendEvents } = await import(ui + 'actions.js');
 const { playLabel } = await import(ui + 'parts/gameblock.js');
 const { menuCommand, isMenuOpen, closeMenu } = await import(ui + 'parts/menu.js');
 const { readMs } = await import(ui + 'parts/toast.js');
@@ -28,8 +28,20 @@ test('again, the launcher, a report, close', () => {
   assert.deepEqual(items(), ['Повторить', 'Открыть Steam', 'Сообщить об ошибке', 'Закрыть']);
   closeMenu();
   launchHelp(g.id);
-  assert.deepEqual(items(), ['Открыть Steam', 'Сообщить об ошибке', 'Перестать ждать', 'Закрыть']);
+  assert.deepEqual(items(), ['Повторить', 'Проверить файлы', 'Открыть Steam', 'Сообщить об ошибке', 'Перестать ждать']);
   closeMenu();
+  const own = state.games.find((x) => x.source === 'custom' || x.source === 'riot');   // Hex has no way to check these files
+  launchHelp(own.id);
+  assert.ok(!items().includes('Проверить файлы'));
+  closeMenu();
+});
+
+test('waiting is stopped only while the game is starting', () => {
+  state.running = { a: 'launching', b: 'running' };
+  stopWaiting('a');
+  stopWaiting('b');
+  assert.deepEqual(state.running, { b: 'running' });
+  state.running = {};
 });
 
 const rest = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,9 +59,9 @@ test('a start that takes long can be given up, and the menu goes when the game c
     Date.now = () => now() + 9000;
     assert.equal(launchPhase(g.id), 'wait');
     await play(g.id);
-    assert.deepEqual(items(), ['Открыть Riot Client', 'Перестать ждать', 'Закрыть']);
+    assert.deepEqual(items(), ['Открыть Riot Client', 'Повторить', 'Перестать ждать']);
     assert.equal(layer.querySelector('.menu-title').textContent, playLabel(g));
-    menuCommand('down'); menuCommand('accept');
+    menuCommand('down'); menuCommand('down'); menuCommand('accept');
     assert.equal(state.running[g.id], undefined);
     Date.now = now;
     await play(g.id, 'here');

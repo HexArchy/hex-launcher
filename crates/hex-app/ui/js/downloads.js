@@ -38,33 +38,47 @@ export function downloadOf(g) {
   const ids = [g.id, ...(g.copies || []).map((c) => c.id)];
   return allDownloads().active.find((d) => d.kind === 'install' && ids.includes(d.id)) || null;
 }
-/** The move of this game that is on its way, or null. */
-export const moveOf = (id) => allDownloads().active.find((d) => d.kind === 'move' && d.id === id) || null;
-/** The install of this game that went wrong and was not tried again, or null. */
+/** The install of this game that failed last: until it is tried again, is there, or the list is cleared. */
 export function failedInstall(g) {
   if (g.installed || downloadOf(g)) return null;
   const ids = [g.id, ...(g.copies || []).map((c) => c.id)];
-  return allDownloads().recent.find((d) => d.kind === 'install' && d.state === 'failed' && ids.includes(d.id)) || null;
+  const d = allDownloads().recent.find((x) => x.kind === 'install' && ids.includes(x.id));
+  return d && d.state === 'failed' ? d : null;
 }
+const part = (d) => (d.bytesTotal ? Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) : null);
+const percent = (d) => (d.state === 'downloading' ? part(d) : null);
+const percentOf = (d) => { const p = part(d); return p == null ? '' : t('cat.score', { p }); };
+/** The update that runs now and that the store wants to finish before the game starts. */
+export function updateNow(g) {
+  if (!g.installed) return null;
+  return allDownloads().active.find((d) => d.kind === 'update' && d.id === g.id && isBusy(d) && !isFull(d.source)) || null;
+}
+export const updateLabel = (d) => { const p = percent(d); return p == null ? t('upn.now') : t('upn.part', { p }); };
+/** The move of this game that is on its way, or null. */
+export const moveOf = (id) => allDownloads().active.find((d) => d.kind === 'move' && d.id === id) || null;
 /** What Play has to wait for, in the place of the size: { label, value }; null when nothing does. Numbers a store does not give are left out. */
 export function updateFact(g) {
-  if (!g.installed || state.running[g.id]) return null;
+  if (state.running[g.id]) return null;
+  if (!g.installed) {
+    const d = downloadOf(g);
+    return d && d.state === 'downloading' && d.etaSecs != null ? { label: t('dl.s.downloading'), value: t('upn.left', { t: fmtDur(d.etaSecs) }) } : null;
+  }
   const d = allDownloads().active.find((x) => x.kind === 'update' && x.id === g.id);
   if (!d) return null;
   if (isBusy(d)) {
-    const part = d.state === 'downloading' ? percentOf(d) : '';
-    return { label: t('upn.now'), value: d.state === 'downloading' && d.etaSecs != null ? t('upn.left', { t: fmtDur(d.etaSecs) }) : part || t('dl.s.' + d.state) };
+    const p = percent(d);
+    return { label: t('upn.now'), value: d.state === 'downloading' && d.etaSecs != null ? t('upn.left', { t: fmtDur(d.etaSecs) }) : p != null ? t('cat.score', { p }) : t('dl.s.' + d.state) };
   }
   if (isFull(d.source)) return null;   // such a game starts without it
   const rest = d.bytesTotal ? d.bytesTotal - (d.bytesDone || 0) : 0;
   return rest > 0 ? { label: t('upn.first'), value: fmtSize(rest) } : { label: t('upn.label'), value: t('upn.before') };
 }
-const percentOf = (d) => (d.bytesTotal ? t('cat.score', { p: Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) }) : '');
 /** The same in one word, for a row that is about something else: "Up next", "40%". */
 export const shortState = (d) => (d.state === 'queued' ? t('dl.next') : (d.state === 'downloading' && percentOf(d)) || stateText(d));
 export function downloadLabel(d) {
   if (d.state === 'queued') return t('dl.next');
-  if (d.state === 'downloading' && d.bytesTotal) return t('play.loading', { p: Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) });
+  const p = percent(d);
+  if (p != null) return t('play.loading', { p });
   return t('dl.s.' + d.state);
 }
 
@@ -237,8 +251,10 @@ export function targetRows(targets, choose, room = makeRoom) {
 /** "About 18 GB needed. Where to install?" */
 const placeTitle = (plan, question) => [plan.sizeBytes ? t('dl.need', { s: fmtSize(plan.sizeBytes) }) : '', t(question)].filter(Boolean).join(' ');
 
+/** The Play button on the screen: the questions after pressing it hang there. */
+export const playButton = () => [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
 // the button that was pressed, else the middle of the screen (gamepad: nothing has the DOM focus)
-const installAnchor = (el) => el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent) || null;
+const installAnchor = (el) => el || playButton();
 const installPlace = (el) => (installAnchor(el) ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } });
 
 const fits = new Map();   // "id|language" -> what is known about the game on this computer

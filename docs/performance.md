@@ -289,6 +289,15 @@ integration branch without these changes. 5,000 games, an arrow held 60 (Library
 * Moving around for 12 minutes with 5,000 games: heap 21.4 -> 22.2 MB after the warm-up (the build of the round before: 21.2 -> 21.7), elements and listeners flat.
 * The scan at every start answered with the mock's 26 games and replaced the synthetic library: a bench that suddenly runs at 60 frames has to be looked at, not believed.
 
+### Backdrop, neighbours, warm-up (December 2026)
+
+`node tools/perf-ui.mjs art`: single steps on Home, a picture takes the backend 120 ms, builds in turns, median of 3. Focus to the new backdrop p50 132 -> 2 ms, p95 148 -> 7; on the way back 16 -> 2;
+the first backdrop stands still 283 instead of 1375 ms after Home. Library with 5,000 games: a held letter jump p95 67 -> 17 ms.
+
+* `parts/nextup.js` holds the backdrop and the logo of the two neighbours once the focus rests (one on battery, none in the tray, `lite` or with a wallpaper), three window-sized pictures at most.
+* Whoever loads a full-window picture ahead uses `fullSrc()`: another width, height or `crossorigin` is another picture to the browser, read and decoded again.
+* Behind the Library the picture changes after 400 ms of rest, by a fade of 300 ms. Under it and under overlays it does not rotate.
+
 ## At rest
 
 Hex in the tray and nothing going on. `pulse.rs` holds the two ways to wait: `nap(seen, away)` keeps a loop's own pace while Hex is looked at and rounds the
@@ -372,7 +381,8 @@ Rules that keep it so:
 
 * No disk access while the store lock is held in a pass; look at the files first, then lock and apply.
 * A pass saves and reports only when something changed. Background work calls `emit_library_if_changed`, user actions `emit_library_changed`.
-* The page subscribes to events after its first `get_library`; events sent before that are repeated after 5 s and 20 s (`repeat_early_events`).
+* The page subscribes to events after its first `get_library` and then says so (`library_heard`); if a library was sent in between and differs from the one the
+  page has, it is sent once more. Nothing is repeated on a timer.
 * `cover-checks.json` is a cache of the Steam stand-in verdicts; deleting it costs one full check.
 
 ## On battery (December 2026)

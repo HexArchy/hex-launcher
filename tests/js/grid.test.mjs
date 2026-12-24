@@ -16,7 +16,6 @@ const where = (r, what) => `css/${r.file}:${r.line} ${r.sel.slice(0, 60)}: ${wha
 
 // 'file selector': why this one has its own size
 const SIZES = {
-  'access.css .big-text .stt-big': 'a number that shares its line at larger text',
   'friends.css .fr-marks .lmark': 'a letter inside a mark of 34 units',
   'hints.css .gl': 'a letter drawn on a key',
   'padtest.css .pt-pad text': 'a letter inside the drawing, in units of the drawing',

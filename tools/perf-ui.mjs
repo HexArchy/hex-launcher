@@ -5,6 +5,7 @@
 //   node tools/perf-ui.mjs load  [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=3] [--cpu=1] [--minutes=0]
 //   node tools/perf-ui.mjs leaks [the same] [--times=20] [--only=stats,mods]      opens and closes every screen, prints what each leaves behind
 //   node tools/perf-ui.mjs info [the same]         a game page and its second screen: a game played lately, and one left alone for a month
+//   node tools/perf-ui.mjs art [the same] [--delay=120]      the backdrop: how long the picture of the next game takes, pictures asked for twice
 //   node tools/perf-ui.mjs gallery [the same]      10,000 screenshots: the first picture and a held arrow
 //
 // `--size=2560x1080` is the window (1920x1080), `--uis=a@<dir>,b@<dir>` compares more than two folders.
@@ -43,10 +44,16 @@ function picture(name) {   // <w>x<h>-<n>.png
   pictures.set(name, png);
   return png;
 }
+const arts = [];           // [host, address] of every picture asked for
 const asked = new Map();   // host -> { js: [n, bytes], css: ... }
 const srv = http.createServer((q, r) => {
   const url = decodeURIComponent(q.url.split('?')[0]), host = q.headers.host.split('.')[0], root = path.join(uis[+host.split('-')[0]]?.[1] || uis[0][1]);
-  if (url.startsWith('/__art/')) { r.writeHead(200, { 'content-type': 'image/png' }); r.end(picture(url.slice(7))); return; }
+  if (url.startsWith('/__art/')) {
+    const send = () => { r.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' }); r.end(picture(url.slice(7))); };
+    arts.push([host, url]);
+    if (mode === 'art' && url.startsWith('/__art/1')) setTimeout(send, +(opt.delay || 120)); else send();   // the backend makes the copy first
+    return;
+  }
   const f = path.join(root, url);
   if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   const body = fs.readFileSync(f), ext = path.extname(f), sum = asked.get(host) || {};
@@ -69,7 +76,7 @@ function library(rec, n) {
     const emu = i >= 3000, source = emu ? 'emulators' : SRC[i % SRC.length], a = i % 24;
     const g = { ...t, id: `${source}:${emu ? 'ps2.' : ''}${100000 + i}`, source, title: `${W[i % 12]} ${W[(i * 7 + 3) % 12]} ${i}`, rating: null, installed: emu || i % 3 !== 2, favorite: i % 97 === 0, hidden: false, status: null, collections: [],
       playtimeSecs: i % 5 ? (i * 977) % 400000 : 0, lastPlayed: i % 4 ? now - i * 5400 : null, addedAt: i % 50 === 7 ? now - (i % 20) * 86400 : null,
-      cover: `/__art/240x360-${a}.png`, square: `/__art/300x300-${a}.png`, hero: emu ? null : `/__art/1280x720-${a}.png`, heroes: [], logo: null, icon: null, exeHint: null };
+      cover: `/__art/240x360-${a}.png`, square: `/__art/300x300-${a}.png`, hero: emu ? null : `/__art/1280x720-${mode === 'art' ? i % 120 : a}.png`, heroes: [], logo: null, icon: null, exeHint: null };
     // the page takes http(s) addresses as they are
     for (const k of ['cover', 'square', 'hero']) if (g[k]) g[k] = 'http://ORIGIN' + g[k];
     if (emu) g.system = SYS[i % SYS.length]; else delete g.system;
@@ -317,9 +324,33 @@ async function gallery(answers) {
   table(rows);
 }
 
+/** Single steps on Home with the caches on: from the focus to the new backdrop, there and back. */
+async function art(answers) {
+  const rows = uis.map(() => []);
+  await page.send('Network.setCacheDisabled', { cacheDisabled: false });
+  for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u, r = {}, host = await open(v, answers[v], cpu);
+    r['first backdrop still, ms after Home'] = await page.js(`new Promise((ok) => { const look = () => { const l = document.querySelector('.bg-layer.in'); if (l && !l.getAnimations({ subtree: true }).length) ok(performance.now() - __p.home); else requestAnimationFrame(look); }; look(); })`);
+    await page.js(`(async () => { const m = await import('/js/state.js'), W = window.__w = { at: 0, took: [] }; m.subscribe((k) => { if (k.has('focusId')) W.at = performance.now(); });
+      new MutationObserver((l) => { for (const x of l) for (const n of x.addedNodes) if (n.matches?.('.bg-layer') && W.at) { W.took.push(performance.now() - W.at); W.at = 0; } }).observe(document.querySelector('.bg'), { childList: true }); })()`);
+    await page.sleep(9000);
+    const all = arts.filter(([h]) => h === host).map(([, a]) => a);
+    r['pictures asked for after the start'] = all.length; r['of them again'] = all.length - new Set(all).size;
+    for (const [name, key] of [['there', 'ArrowRight'], ['back', 'ArrowLeft']]) {
+      await page.js('__w.took = []; __w.at = 0');
+      for (let k = 0; k < 14; k++) await page.key(key, 700);
+      const t = await page.js('__w.took');
+      r[name + ': focus to backdrop p50, ms'] = median(t); r[name + ': p95, ms'] = at(t, 0.95); r[name + ': shown of 14'] = t.length;
+    }
+    rows[v].push(r);
+  }
+  console.log(`backdrop, ${games} games, a picture takes ${opt.delay || 120} ms, CPU / ${cpu}, median of ${runs} (min-max)\n`);
+  table(rows);
+}
+
 let code = 0;
 try {
-  page = await launch({ port: 9000 + Math.floor(Math.random() * 900), browser: 'edge', width, height, args: ['--hide-scrollbars'] });
+  page = await launch({ browser: 'edge', width, height, args: ['--hide-scrollbars'] });
   await page.send('Performance.enable'); await page.send('Network.enable'); await page.send('Network.setCacheDisabled', { cacheDisabled: true });
   const answers = [];
   for (let v = 0; v < uis.length; v++) {
@@ -331,7 +362,7 @@ try {
     answers.push(rec);
   }
   errors.length = 0;
-  await ({ load, screens, leaks, gallery, info }[mode] || start)(answers);
+  await ({ load, screens, leaks, gallery, info, art }[mode] || start)(answers);
   if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
 } finally { page?.close(); srv.close(); }
 setTimeout(() => process.exit(code), 2500);
