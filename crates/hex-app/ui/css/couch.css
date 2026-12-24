@@ -26,6 +26,15 @@
 .cm-row.on .cm-track::before { background: rgba(0, 0, 0, .2); }
 .cm-row.on .cm-fill { background: #000; }
 .cm-v { flex: none; min-width: calc(150 * var(--ut)); text-align: right; font-variant-numeric: tabular-nums; }
+.cm-row[data-key=later] .cm-l { white-space: normal; line-height: 1.2; }
+.cm-when { flex: none; font-size: calc(30 * var(--ut)); font-weight: 400; opacity: max(.72, var(--dim)); }
+/* the minute before a planned sleep (js/parts/goodnight.js) */
+.goodnight { position: absolute; inset: 0; z-index: 89; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(28 * var(--u)); text-align: center; padding: calc(80 * var(--u)); background: #0b0c10; opacity: 0; transition: opacity var(--dur-sheet) ease; }
+.goodnight.shown { opacity: 1; }
+.gn-title { font-size: calc(72 * var(--ut)); font-weight: 300; line-height: 1.2; }
+.gn-line { font-size: calc(40 * var(--ut)); font-weight: 400; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.gn-stop { margin-top: calc(36 * var(--u)); min-width: calc(360 * var(--u)); padding: calc(24 * var(--u)) calc(56 * var(--u)); border-radius: calc(48 * var(--u)); background: #f2f2f2; color: #000; font-size: calc(36 * var(--ut)); font-weight: 600; }
+.gn-any { font-size: calc(30 * var(--ut)); font-weight: 400; color: var(--text-dim); }
 /* one focus on screen: the ring below goes out; the hint bar and messages stay readable */
 html.couch-open .ringable::after { opacity: 0 !important; }
 html.couch-open .hints { z-index: 65; }

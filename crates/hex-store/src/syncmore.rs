@@ -52,6 +52,7 @@ pub const SETTINGS_THAT_TRAVEL: [&str; 17] = [
     "idleScreen",
     "idleShots",
     "idleFavs",
+    "notifyUpdates",
 ];
 /// `homeRows` and `homePins` travel as lists of their own.
 pub const SETTINGS_THAT_STAY: [&str; 22] = [

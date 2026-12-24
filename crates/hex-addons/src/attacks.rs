@@ -746,6 +746,48 @@ fn the_stop_list_stays_without_a_net_and_never_goes_back() {
     e.host.remove(ID).unwrap();
 }
 
+/// The page asks every hour. No net at the one look of the day must not mean a day without the stop list.
+#[test]
+fn a_stop_list_that_was_not_there_is_asked_for_again_soon() {
+    const HOUR: u64 = 3600;
+    let (e, k, owner, w) = (env("stopagain"), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    used(&e, &k);
+    let (down, asked) = (std::cell::Cell::new(true), std::cell::RefCell::new(Vec::new()));
+    let get = |u: &str, m: u64| {
+        if u == LIST {
+            asked.borrow_mut().push(());
+        }
+        if down.get() {
+            Err("offline".into())
+        } else {
+            w.get(u, m)
+        }
+    };
+    let start = 100 * DAY_SECS;
+    // each hour of the days from `from` on, the hours in which it was asked for
+    let hours = |from: u64, n: u64| -> Vec<u64> {
+        (from..from + n)
+            .filter(|h| {
+                let before = asked.borrow().len();
+                e.host.look(false, start + h * HOUR - h % 2, Some(&src), &get);
+                asked.borrow().len() > before
+            })
+            .collect()
+    };
+    assert_eq!(hours(0, 80), [0, 1, 3, 7, 15, 31, 55, 79]);
+    // back again: good for a day, and the pauses start anew the next time
+    down.set(false);
+    stop(&w, &owner, 5, json!([]));
+    assert_eq!(hours(80, 48), [103, 127]);
+    down.set(true);
+    assert_eq!(hours(128, 32), [151, 152, 154, 158]);
+    // while it is gone the user's own look is made at once, and what came in time stops the add-on
+    down.set(false);
+    stop(&w, &owner, 6, json!([{ "id": ID, "reason": "harmful" }]));
+    assert_eq!(e.host.look(true, start + 160 * HOUR, Some(&src), &get).stopped, [ID]);
+}
+
 #[test]
 fn the_state_file_is_lost_and_the_stop_list_is_not() {
     let (e, k, owner, w) = (env("stop3"), key(), key(), Web::default());

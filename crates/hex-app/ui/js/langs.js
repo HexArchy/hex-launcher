@@ -3,7 +3,7 @@
 
 export const LANGS = [   // each by its own name, in the order of the list in Settings
   { id: 'de', name: 'Deutsch', locale: 'de-DE', steam: 'german', quotes: '„“' },
-  { id: 'en', name: 'English', locale: 'en-US', steam: 'english', quotes: '“”' },
+  { id: 'en', name: 'English', locale: 'en-US', steam: 'english', quotes: '""' },
   { id: 'es', name: 'Español', locale: 'es-ES', steam: 'spanish', quotes: '«»' },
   { id: 'fr', name: 'Français', locale: 'fr-FR', steam: 'french', quotes: ['«\u00a0', '\u00a0»'] },
   { id: 'pl', name: 'Polski', locale: 'pl-PL', steam: 'polish', quotes: '„”' },

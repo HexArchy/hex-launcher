@@ -2,10 +2,10 @@
 // game's second screen (details.js) share the wording here.
 import { h, ico } from '../dom.js';
 import { t, plural, locale, cap } from '../i18n.js';
-import { fmtDur } from '../util.js';
+import { clockText, fmtDur } from '../util.js';
 import { gameIcon } from '../parts/art.js';
 
-const time = (ts) => new Date(ts * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+const time = (ts) => clockText(new Date(ts * 1000));
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** "Сегодня", "Вчера", "Пятница, 11 декабря"; the year only when it is not this one. */

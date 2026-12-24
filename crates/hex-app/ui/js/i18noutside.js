@@ -13,7 +13,7 @@ export const en = {
   'set.d.outside': 'Notice games started outside Hex',
   'set.d.outsideHint': 'While Hex is open or in the tray, their time counts too: from Steam, a shortcut, another launcher. It only knows the games of your library and keeps nothing about other programs',
   'sf.short': 'Shorten', 'sf.shortTo': 'How long did you really play?', 'sf.out': 'Remove session', 'sf.whole': 'Back to its real length: {d}', 'sf.was': 'It was {d}',
-  'sf.open': 'Game page', 'sf.shortened': '“{t}”: {d} now', 'sf.gone': '“{t}”: session removed', 'sf.back': '“{t}”: the session is {d} again', 'sf.fail': 'Could not correct the session',
+  'sf.open': 'Game page', 'sf.shortened': '"{t}": {d} now', 'sf.gone': '"{t}": session removed', 'sf.back': '"{t}": the session is {d} again', 'sf.fail': 'Could not correct the session',
   'sf.removed': 'Removed sessions', 'sf.removedAsk': 'Which session to bring back?', 'sf.pin': 'Only a grown-up can correct the time', 'sf.more': 'Correct session',
   'sf.none': 'No sessions, all of them were removed',
   'note.time.over': 'Time is up for today. Save and close the game',

@@ -23,10 +23,16 @@ export function noteText(n) {
     case 'release': return t('note.release', { title: n.title });
     case 'found': return n.body ? t('note.foundMore', { title: n.title, n: n.body }) : t('note.found', { title: n.title });
     case 'folder': return n.body ? t('note.folderMore', { title: n.title, n: n.body }) : t('note.folder', { title: n.title });
+    case 'done': return doneText(n.title, n.body);
     case 'update': return t('note.update', { v: n.title });
     case 'time': return n.title === '0' ? t('note.time.over') : t(n.body === 'evening' ? 'note.time.evening' : 'note.time.day', { n: n.title });
     default: return n.title;
   }
+}
+/** `title` is empty for games the user hid. */
+function doneText(title, more) {
+  if (title) return more ? t('note.doneMore', { title, n: more }) : t('note.done', { title });
+  return t(more ? 'note.doneMany' : 'note.doneOne');
 }
 export const noteAge = (n) => fmtLastPlayed(n.at);
 
@@ -40,6 +46,8 @@ export function bindSystemEvents() {
   });
   syncSounds();
   subscribe((keys) => { if (keys.has('settings')) syncSounds(); });
+  onBackendEvent('download-done', (m) => toast(m.more || !m.title ? doneText(m.title, m.more) : t('dl.t.' + m.kind, { t: m.title }), 5000));
+  onBackendEvent('couch-later', (p) => import('./parts/goodnight.js').then((m) => m.showNight(p)));
   // macOS: the green button and the Window menu change full screen without asking the page
   onBackendEvent('window-fullscreen', (on) => { if (on !== state.fullscreen && !isStageOpen()) set({ fullscreen: on }); });
   onLibrarySave((r) => toast(t(r.ok ? 'toast.libSaved' : 'toast.libSaveFail'), r.ok ? undefined : 8000));
@@ -56,15 +64,23 @@ export function bindBigScreen() {
     set({ fullscreen: true, screen: 'home', overlay: state.overlay === 'wizard' ? 'wizard' : null, ...(p && p.launch ? { launchBig: true } : {}) });
     if (p && p.play) playAsked(p.play);
   });
+  // a shortcut on the desktop was used while Hex runs
+  onBackendEvent('play-asked', () => api.getLaunchMode().then((m) => { if (m && m.play) playAsked(m.play); }).catch((e) => console.error(e)));
   // a pad the page sees (the backend also watches XInput while the window is hidden); the backend checks the option
   window.addEventListener('gamepadconnected', () => { if (state.settings.bigScreenOnPad && !state.fullscreen) api.enterBigScreen().catch(() => {}); });
 }
 
-/** The start came from a game's own entry in Moonlight on another screen (hex-app/src/stream/host.rs). */
-function playAsked(id) {
+/** The start came from a game's own entry in Moonlight on another screen (hex-app/src/stream/host.rs), or from its shortcut on the desktop. */
+async function playAsked(id) {
   const g = gameById(id);
   if (state.overlay === 'wizard') return;
-  if (!g) { if (isChild()) import('./family.js').then((m) => m.refused('family:game', () => playAsked(id), id)); return; }   // a shortcut to a game a parent has not allowed
+  if (!g) {
+    const f = await import('./family.js');
+    if (isChild()) f.refused('family:game', () => playAsked(id), id);   // a shortcut to a game a parent has not allowed
+    else if (!f.hiddenWaiting()) toast(t('cut.gone'));
+    else if (await f.openHidden() && gameById(id)) playAsked(id);
+    return;
+  }
   set({ focusId: g.id, lastGameId: g.id });
   setTimeout(() => import('./actions.js').then((m) => m.play(g.id)), 600);   // Home is in place, so the launch screen has something to grow from
 }
@@ -78,6 +94,7 @@ export async function openNote(n) {
   else if (n.kind === 'free') tab({ screen: 'store', storeTab: 'free' });
   else if (n.kind === 'found') tab({ screen: 'home', homeJump: 'recent' });
   else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan(null, at && { overlay: 'settings', at }));
+  else if (n.kind === 'done') { const g = gameById(n.key); tab(g ? { screen: 'page', pageId: g.id, pageOver: null, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen } : { screen: 'home', homeJump: 'recent' }); }
   else if (n.kind === 'update') import('./parts/update.js').then((m) => m.askAgain());
 }
 

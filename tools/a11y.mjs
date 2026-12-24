@@ -28,7 +28,7 @@ const ROUTES = [
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в Windows|Same as Windows|As in Windows|Выключить|Shut down|Сон|Sleep|Закрыть Hex|Close Hex|Lock now|Заблокировать|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Oyna|Şimdi kilitle|Çık|Hex Launcher'dan çık|Yeniden başlat|Türkçe|Windows ile aynı|Kapat|Uyku|Jak w |Wyłącz|Uśpij|Zamknij Hex|Грати|Заблокувати|Вийти|Перезавантажити|Перезапустити|Українська|Як у |Вимкнути|Закрити Hex)/;
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
 /** Rows that are gone once they were used: nothing to come back to. */
-const ONCE = /^(Закончить настройку|Finish setup)/;
+const ONCE = /^(Закончить настройку|Finish setup|Отметить всё|Mark all)/;
 const MAX_ROWS = +arg('rows', 40);
 
 // ---- runs in the page
@@ -36,7 +36,7 @@ const MAX_ROWS = +arg('rows', 40);
 function inPage() {
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const LAYERS = ['.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown', '.upd-full.shown', '.fsheet.shown', '#menu:not([hidden])', '.tr', '.mv:not([hidden])', '.pview:not([hidden])'];
+  const LAYERS = ['.goodnight', '.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown', '.upd-full.shown', '.fsheet.shown', '#menu:not([hidden])', '.tr', '.mv:not([hidden])', '.pview:not([hidden])'];
   const top = () => {
     for (const s of LAYERS) { const e = [...document.querySelectorAll(s)].find((x) => seen(x)); if (e) return e; }
     const o = document.getElementById('app')?.dataset.overlay;

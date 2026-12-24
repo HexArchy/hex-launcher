@@ -19,7 +19,7 @@ export const en = {
   'wz.r.later': 'Store sign-in, friends and picture options wait in the menu for when you want them.',
   'wz.finish': 'Done',
   'so.title': 'Finish setup', 'so.hint': 'Store sign-in, friends, pictures and window', 'so.never': 'Do not offer again',
-  'my.rating': 'My rating', 'my.of': '{n} of 5', 'my.none': 'Not rated', 'my.rated': 'My rating of “{t}”: {n} of 5', 'my.unrated': 'Rating of “{t}” removed',
+  'my.rating': 'My rating', 'my.of': '{n} of 5', 'my.none': 'Not rated', 'my.rated': 'My rating of "{t}": {n} of 5', 'my.unrated': 'Rating of "{t}" removed',
   'my.note': 'Note', 'my.noteAdd': 'For yourself: where you stopped, what to try', 'my.noteAsk': 'Note about the game', 'my.noteHint': 'Seen only in Hex. Add-ons and AI assistants never get it. With sync on, the note is in your shared folder too',
   'my.noteSaved': 'Note saved', 'my.noteGone': 'Note removed', 'my.fail': 'Could not save', 'my.noteFail': 'Could not read the note',
   'my.hideHint': 'Hidden games stay in the library, under Hidden', 'my.moveHint': 'Choose its place among the pinned games',

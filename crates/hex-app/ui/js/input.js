@@ -4,7 +4,7 @@ import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
 import { state, set, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
-import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
+import { isMenuOpen, menuCommand, blurMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
 import { isPinOpen, pinCommand } from './parts/pinpad.js';
@@ -324,11 +324,12 @@ export function mountInput(v) {   // v: the mounted views by name
     const dir = wheelStep(e, performance.now());
     if (dir) wheelNav(dir, e);
   }, { passive: true });
-  window.addEventListener('blur', closeMenu);
+  window.addEventListener('blur', blurMenu);
 
   // A swipe where nothing scrolls by itself does what the wheel or the arrow on the screen does.
   const layered = () => layerOpen() || state.opening || state.overlay;
   mountTouch({
+    layer: layerOpen,
     back: () => { if (layered() || state.screen !== 'home' || state.homeRows) dispatch('back'); },
     swipe: (dir) => {
       if (layered()) return false;

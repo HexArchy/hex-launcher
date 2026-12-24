@@ -43,9 +43,9 @@ export const en = {
   'soc.private': 'Steam does not show the games of this friend, so shared ones could not be marked', 'soc.moreGames': 'The last {n} are shown. Search finds the rest',
   'soc.checking': 'Checking whether you can play together...',
   'soc.v.together': 'You can play together', 'soc.v.sameStore': 'Only if you both have it on {p}', 'soc.v.noConsole': 'Not with an Xbox console', 'soc.v.limited': 'Together only in some cases', 'soc.v.noOnline': 'This game has no online play', 'soc.v.unknown': 'Unknown whether you can play together',
-  'soc.d.noConsole': 'If your friend plays the PC version, the answer can be different.', 'soc.d.unknown': 'PCGamingWiki does not say. The game’s own page is the place to check.', 'soc.d.noData': 'There is no data about this game, or it cannot be read right now.',
+  'soc.d.noConsole': 'If your friend plays the PC version, the answer can be different.', 'soc.d.unknown': 'PCGamingWiki does not say. The game\'s own page is the place to check.', 'soc.d.noData': 'There is no data about this game, or it cannot be read right now.',
   'soc.d.note': 'The condition, as PCGamingWiki puts it: {s}', 'soc.d.more': 'PCGamingWiki adds: {s}', 'soc.d.account': 'You will need a {a} account.', 'soc.d.accountAny': 'The game asks for an account of its publisher.',
-  'soc.d.pair': 'Your copy: {a}. Your friend: {b}.', 'soc.d.better': 'It is better to start the copy from {p}: that one works together.', 'soc.d.has': 'You both have the game.', 'soc.d.hasNot': 'It is not among your friend’s games on Steam.',
+  'soc.d.pair': 'Your copy: {a}. Your friend: {b}.', 'soc.d.better': 'It is better to start the copy from {p}: that one works together.', 'soc.d.has': 'You both have the game.', 'soc.d.hasNot': 'It is not among your friend\'s games on Steam.',
   'soc.d.src': 'Source: PCGamingWiki, CC BY-NC-SA', 'soc.text': 'Text of the invitation',
   'soc.copyOpen': 'Copy and open the {p} chat', 'soc.copyApp': 'Copy and open {p}', 'soc.copyOnly': 'Copy the text', 'soc.sendHint': 'Paste the text into the chat and send it',
   'soc.edit': 'Change the text', 'soc.editAsk': 'Text of the invitation', 'soc.session': 'Add a link to my game', 'soc.sessionHint': 'It leads straight to you while the game runs',
@@ -57,5 +57,5 @@ export const en = {
   'soc.set': 'Invitations and playing together', 'soc.setHint': 'Invite a friend to a game, check crossplay, join them. Hex sends nothing by itself',
   'soc.setCard': 'Tell me when I can join', 'soc.setCardHint': 'A card when a Steam friend opens a session in a game you have. Not while you play',
   'soc.setMuted': 'Show cards about everybody again', 'soc.setMutedHint': 'Muted friends: {n}',
-  'soc.setNote': 'Platforms do not hand invitations to other programs: they arrive in the Steam, Epic Games, EA or Xbox app. Hex can see a friend’s open session on Steam only.',
+  'soc.setNote': 'Platforms do not hand invitations to other programs: they arrive in the Steam, Epic Games, EA or Xbox app. Hex can see a friend\'s open session on Steam only.',
 };

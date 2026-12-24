@@ -56,6 +56,8 @@ pub fn parts() -> Parts {
         pads: Arc::new(crate::padread_linux::JoystickPads),
         pointer: Arc::new(crate::pointer_linux::XtestPointer),
         lan: Arc::new(crate::lan::UnixLan),
+        awake: Arc::new(crate::awake_linux::LinuxAwake),
+        shortcuts: Arc::new(crate::shortcut::DesktopFiles),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         moonlight: Arc::new(LinuxMoonlight { home: home.clone(), xdg_config: xdg_config.clone() }),
         cloud_play: Arc::new(LinuxCloudPlay(home.clone())),
@@ -505,6 +507,13 @@ pub fn parse_meminfo(text: &str) -> Option<u64> {
 impl SystemInfo for LinuxSystem {
     fn language(&self) -> &'static str {
         unix::language_from_env(|k| std::env::var(k).ok())
+    }
+    /// The switch of GNOME, else the locale for times (KDE writes its choice there).
+    fn clock(&self) -> String {
+        crate::desktop::gnome_clock().map(str::to_string).unwrap_or_else(|| {
+            let v = ["LC_ALL", "LC_TIME", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
+            unix::locale_tag(&v.unwrap_or_default())
+        })
     }
     /// Two computers set up the same way are both called "steamdeck".
     fn machine_key(&self) -> String {

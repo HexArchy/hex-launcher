@@ -56,6 +56,8 @@ pub struct Features {
     pub phone: bool,
     /// Hex has a window beside others and may start with the session (not in Steam Deck's Game Mode).
     pub windowed: bool,
+    /// A game can have a shortcut on the desktop.
+    pub shortcuts: bool,
 }
 
 /// Pure: the answer for a platform value (tests build it from fakes).
@@ -80,6 +82,7 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
         dialogs: usable(Capability::Dialogs),
         phone: usable(Capability::Lan) && usable(Capability::SecretStore),
         windowed: !hex_platform::host::game_mode(),
+        shortcuts: usable(Capability::Shortcuts),
     };
     let mut caps = caps;
     if windows {

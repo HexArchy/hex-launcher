@@ -41,15 +41,39 @@ fn number(v: &Value<'_>) -> Option<f64> {
 }
 
 fn setting(space: &str, key: &str) -> Option<f64> {
+    let v = portal_value(space, key)?;
+    number(&v)
+}
+
+fn portal_value(space: &str, key: &str) -> Option<OwnedValue> {
     let c = session().ok()?;
     let p = Proxy::new(&c, PORTAL, PORTAL_PATH, "org.freedesktop.portal.Settings").ok()?;
-    let v: OwnedValue = p.call("ReadOne", &(space, key)).or_else(|_| p.call("Read", &(space, key))).ok()?;
-    number(&v)
+    p.call("ReadOne", &(space, key)).or_else(|_| p.call("Read", &(space, key))).ok()
 }
 
 /// GNOME's own tool, for a desktop without portals.
 fn gsetting(schema: &str, key: &str) -> Option<String> {
     crate::unix::run_capture("gsettings", &["get", schema, key], Duration::from_secs(2)).map(|s| s.trim().to_string())
+}
+
+fn word<'a>(v: &'a Value<'_>) -> Option<&'a str> {
+    match v {
+        Value::Value(v) => word(v),
+        Value::Str(s) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+/// "Time format" of GNOME. Only through the portal: its default depends on the locale, and [`gsetting`] runs without one.
+/// Other desktops may have the key too, but not their own choice in it.
+pub fn gnome_clock() -> Option<&'static str> {
+    std::env::var("XDG_CURRENT_DESKTOP").ok().filter(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("GNOME")))?;
+    let v = portal_value("org.gnome.desktop.interface", "clock-format")?;
+    match word(&v)? {
+        "24h" => Some("h23"),
+        "12h" => Some("h12"),
+        _ => None,
+    }
 }
 
 /// "Large text" / the font scale of GNOME, Cinnamon, Budgie, in percent.
@@ -216,6 +240,35 @@ pub fn login_can(what: &str) -> bool {
 /// `Suspend`, `Reboot`, `PowerOff`; never with a password question.
 pub fn login_do(what: &str) -> zbus::Result<()> {
     login(|p| p.call::<_, _, ()>(what, &(false,)))
+}
+
+/// logind's own countdown to sleep stands still while this file is open.
+pub fn inhibit_idle(why: &str) -> zbus::Result<zbus::zvariant::OwnedFd> {
+    login(|p| p.call("Inhibit", &("idle", "Hex Launcher", why, "block")))
+}
+
+/// The desktop's own countdown to sleep stands still as long as this connection lives. `None`: nobody here takes such a wish.
+pub fn inhibit_desktop(why: &str) -> Option<Connection> {
+    const GNOME: &str = "org.gnome.SessionManager";
+    const OTHERS: &str = "org.freedesktop.PowerManagement";
+    /// Against sleep only: the screen may go dark.
+    const SUSPEND: u32 = 4;
+    let c = session().ok()?;
+    let done = if has_name(&c, GNOME, false) {
+        Proxy::new(&c, GNOME, "/org/gnome/SessionManager", GNOME).and_then(|p| p.call::<_, _, u32>("Inhibit", &("hex-launcher", 0u32, why, SUSPEND)))
+    } else {
+        Proxy::new(&c, OTHERS, "/org/freedesktop/PowerManagement/Inhibit", "org.freedesktop.PowerManagement.Inhibit")
+            .and_then(|p| p.call::<_, _, u32>("Inhibit", &("Hex Launcher", why)))
+    };
+    done.is_ok().then_some(c)
+}
+
+/// How long nobody has touched keyboard or mouse, from GNOME's compositor. Wayland itself has no such question for one moment.
+pub fn idle_gnome() -> Option<Duration> {
+    const IDLE: &str = "org.gnome.Mutter.IdleMonitor";
+    let c = session().ok()?;
+    let p = Proxy::new(&c, IDLE, "/org/gnome/Mutter/IdleMonitor/Core", IDLE).ok()?;
+    p.call::<_, _, u64>("GetIdletime", &()).ok().map(Duration::from_millis)
 }
 
 #[cfg(test)]

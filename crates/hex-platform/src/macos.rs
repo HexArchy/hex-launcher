@@ -55,6 +55,8 @@ pub fn parts() -> Parts {
         pads: Arc::new(crate::padread_macos::GcPads),
         pointer: Arc::new(crate::pointer_macos::MacPointer),
         lan: Arc::new(crate::lan::UnixLan),
+        awake: Arc::new(crate::awake_macos::MacAwake),
+        shortcuts: Arc::new(crate::shortcut::AppBundles),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         moonlight: Arc::new(MacMoonlight { home: home.clone() }),
         cloud_play: Arc::new(MacCloudPlay(home.clone())),
@@ -339,6 +341,18 @@ impl SystemInfo for MacSystem {
         match first {
             Some(l) => hex_core::Lang::from_tag(&l).unwrap_or_default().code(),
             None => unix::language_from_env(|k| std::env::var(k).ok()),
+        }
+    }
+    /// Language & Region: the switch "24-hour time" where it was moved, else the region.
+    fn clock(&self) -> String {
+        let read = |key: &str| unix::run_capture("/usr/bin/defaults", &["read", "-g", key], Duration::from_secs(3)).map(|v| v.trim().to_string());
+        let on = |key: &str| read(key).is_some_and(|v| v == "1");
+        if on("AppleICUForce24HourTime") {
+            "h23".into()
+        } else if on("AppleICUForce12HourTime") {
+            "h12".into()
+        } else {
+            unix::locale_tag(&read("AppleLocale").unwrap_or_default())
         }
     }
     fn text_scale(&self) -> u32 {

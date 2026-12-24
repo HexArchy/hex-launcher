@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashSet};
+use std::fs;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::Path;
 
 pub const MAX_HEAD: u64 = 4 << 20;
 const FORMAT: u64 = 1;
@@ -85,7 +88,7 @@ pub fn content(places: &[PlaceRec], list: &[FileRec]) -> String {
 }
 
 /// Things that run when they are opened or merely lie in the right folder.
-const PROGRAMS: [&str; 45] = [
+const PROGRAMS: [&str; 63] = [
     "exe",
     "dll",
     "com",
@@ -131,6 +134,24 @@ const PROGRAMS: [&str; 45] = [
     "py",
     "pyw",
     "asi",
+    "ps1xml",
+    "vb",
+    "ws",
+    "msc",
+    "mst",
+    "xll",
+    "appref-ms",
+    "settingcontent-ms",
+    "library-ms",
+    "search-ms",
+    "website",
+    "ksh",
+    "csh",
+    "fish",
+    "scpt",
+    "applescript",
+    "terminal",
+    "pyc",
 ];
 
 pub fn is_program_name(path: &str) -> bool {
@@ -140,13 +161,31 @@ pub fn is_program_name(path: &str) -> bool {
     })
 }
 
-/// The first bytes of a program, whatever its name is.
-pub fn is_program(head: &[u8]) -> bool {
-    let at = |n: usize| head.get(n..n + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
-    // two letters alone would also be in every 65,536th compressed save
-    let windows = head.starts_with(b"MZ") && at(0x3c).and_then(|p| head.get(p..)).is_some_and(|h| h.starts_with(b"PE\0\0"));
-    let mac = [[0xfe, 0xed, 0xfa, 0xce], [0xfe, 0xed, 0xfa, 0xcf], [0xce, 0xfa, 0xed, 0xfe], [0xcf, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe]];
-    windows || head.starts_with(b"\x7fELF") || head.starts_with(b"#!/") || mac.iter().any(|m| head.starts_with(m))
+/// The beginning of a program, whatever the file's name is.
+pub fn is_program(p: &Path) -> io::Result<bool> {
+    let mut f = fs::File::open(p)?;
+    let mut head = Vec::new();
+    f.by_ref().take(64).read_to_end(&mut head)?;
+    if head.starts_with(b"MZ") && head.len() == 64 {
+        // two letters alone would also be in every 65,536th compressed save. Where the rest begins is the file's own choice, so it is
+        // looked for there and not only near the start
+        let mut sign = Vec::new();
+        f.seek(SeekFrom::Start(u32::from_le_bytes([head[60], head[61], head[62], head[63]]).into()))?;
+        f.take(4).read_to_end(&mut sign)?;
+        return Ok(sign == b"PE\0\0");
+    }
+    let script = head.strip_prefix(b"#!").is_some_and(|r| r.trim_ascii_start().starts_with(b"/"));
+    // Mach-O, and several of them in one file
+    let mac: [[u8; 4]; 7] = [
+        [0xfe, 0xed, 0xfa, 0xce],
+        [0xfe, 0xed, 0xfa, 0xcf],
+        [0xce, 0xfa, 0xed, 0xfe],
+        [0xcf, 0xfa, 0xed, 0xfe],
+        [0xca, 0xfe, 0xba, 0xbe],
+        [0xbe, 0xba, 0xfe, 0xca],
+        [0xca, 0xfe, 0xba, 0xbf],
+    ];
+    Ok(script || head.starts_with(b"\x7fELF") || mac.iter().any(|m| head.starts_with(m)))
 }
 
 /// Names and sizes that every system can take. The same rules for what goes out and what comes in.

@@ -194,6 +194,14 @@ try {
   await tap('#playNote'); check('the note of the running game opens too', await b.js(`document.querySelector('#sheetBody textarea')?.value === 'моё'`)); await tap('#sheetBody .top .icon');
   await b.sleep(500); await shot('playing');
 
+  // a picture that comes while a note is written waits for the end of it
+  await tap('#playNote'); await b.js(`document.querySelector('#sheetBody textarea').value = 'half a'`); show('send');
+  await b.sleep(1500);
+  check('a sent picture does not take the note away', await b.js(`document.querySelector('#sheetBody textarea')?.value === 'half a'`));
+  await tap('#sheetBody .top .icon');
+  check('and opens after it', await until(() => b.js(`document.querySelector('#sheetBody img.gift')?.naturalWidth === 1280`)));
+  await tap('#sheetBody .plain'); await until(async () => !(await seen('sheet')));
+
   // a page sent from the TV: shown over whatever is there, opened by nobody but the finger
   await tap('#tabGames'); show('link');
   check('a link from the TV shows on the first page', await until(() => seen('link')));

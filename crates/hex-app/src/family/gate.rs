@@ -38,6 +38,7 @@ pub const LOCKED: &[&str] = &[
     "couch_volume",
     "couch_output",
     "couch_power",
+    "couch_later",
     "haptic",
     "haptic_status",
     "mac_pads",
@@ -324,6 +325,8 @@ mod tests {
         "addons_catalog_install",
         "addons_dev_key",
         "addons_dev_key_create",
+        // parents choose what lies on the desktop
+        "shortcut_make",
         "phone_status",
         "phone_set_enabled",
         "phone_code",
