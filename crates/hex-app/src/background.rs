@@ -406,6 +406,19 @@ mod tests {
         }
     }
 
+    /// The page of a window in the tray sleeps, and no event tells of a window that is only shown: who shows it says so first.
+    #[test]
+    fn whoever_shows_the_window_wakes_its_page() {
+        for (file, text) in [("mcp.rs", include_str!("mcp.rs")), ("sysmod.rs", include_str!("sysmod.rs")), ("vibepollo.rs", include_str!("vibepollo.rs"))] {
+            for show in ["w.show()", "ShowWindow(hw"] {
+                for (at, _) in text.match_indices(show) {
+                    let before: Vec<&str> = text[..at].lines().rev().take(4).collect();
+                    assert!(before.iter().any(|l| l.contains("set_webview_visible(&w, true)")), "{file}: {show} at byte {at}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_request_ends_when_it_is_met_or_old() {
         let mut p = Page { window: 1, tray: false, behind_game: true, asked: Some(Instant::now()), shown: false, keyboard: 0 };
