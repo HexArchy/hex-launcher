@@ -117,13 +117,15 @@ function tell(el, layer = shown) {
 }
 
 // Moving the browser's focus asks for a finished layout. Right after a key that would be a second one in the same frame, so it waits for the
-// picture of the key; a held arrow moves it once a frame at most.
-let due = false;
-const now = () => { if (!due) return; due = false; follow(); };
+// picture of the key. A held arrow moves it ten times a second: a reader breaks off its sentence each time anyway, and hears the last one whole.
+const HELD_MS = 100;
+let due = false, movedAt = 0;
+const now = () => { if (!due) return; due = false; movedAt = performance.now(); follow(); };
 export function followSoon() {
   if (due) return;
   due = true;
-  requestAnimationFrame(() => setTimeout(now, 0));
+  const wait = movedAt + HELD_MS - performance.now();
+  if (wait > 17) setTimeout(now, wait); else requestAnimationFrame(() => setTimeout(now, 0));
 }
 
 /** Is the browser's focus on something the arrows did not put it on (Tab, a reader's own command)? Then Enter belongs to that. */
@@ -190,7 +192,7 @@ export function mountA11y(app) {
   window.addEventListener('pointermove', () => { pointed = true; }, { once: true, passive: true });   // until then nobody uses a mouse, whatever the input is called
   const check = () => {
     timer = 0;
-    if (document.hidden) return;
+    if (document.hidden || due) return;   // due: a key is on its way to do the same
     const was = shown, layer = top();
     if (!layer) return;
     if (layer !== was || state.input === 'mouse') enterLayer(layer);

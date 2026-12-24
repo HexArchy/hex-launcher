@@ -14,9 +14,6 @@ import { mountTopbar } from './parts/topbar.js';
 import { offerAtStart } from './parts/places.js';
 import { mountWinctl } from './parts/winctl.js';
 import { mountHome } from './views/home.js';
-import { mountPage } from './views/page.js';
-import { mountLibrary } from './views/library.js';
-import { mountSearch } from './views/search.js';
 import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { bindDownloads } from './downloads.js';
 import { bindPrompts } from './prompts.js';
@@ -24,25 +21,20 @@ import { mountPrompts } from './parts/prompt.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { bindStream } from './stream.js';
-import { mountCustomDrop } from './custom.js';
-import { mountPathPicker } from './parts/pathpicker.js';
-import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
-import { bindPhone } from './phone.js';
-import { lazyView } from './lazy.js';
+import { lazyView, afterPicture, mountSoon } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountUpdate, loadUpdate } from './parts/update.js';
 import { mountHints } from './parts/hints.js';
 import { mountA11y } from './parts/a11y.js';
 import { mountQuiet } from './parts/quiet.js';
 import { mountIdle } from './parts/idle.js';
-import { startPreload } from './preload.js';
 import { setUiScale, setTextSize, sizeForPanel } from './scale.js';
 import { mountPower } from './power.js';
 import { applyTheme } from './theme.js';
 import { loadNotes, bindSystemEvents } from './system.js';
-import { bootAddons } from './addons.js';
+import { loadAddonTheme } from './addontheme.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -82,7 +74,6 @@ async function boot() {
   if (firstStart) { $('wizard').classList.add('at-once'); $('wizard').hidden = false; }
   setLibrary(lib);
   const returned = await loadUpdate();   // after an update: back to where it was started from
-  loadThirdParty();   // launcher groups: the play picker and Settings need them
 
   const app = $('app');
   $('library').setAttribute('aria-label', t('lib.title'));
@@ -92,11 +83,11 @@ async function boot() {
   const bg = mountBackground($('bg'));
   mountParallax($('bg'));
   const home = mountHome($('home'));
-  const page = mountPage($('page'));
+  const page = lazyView('screen', 'page', () => import('./views/page.js'), 'mountPage', { early: true });
   const store = lazyView('screen', 'store', () => import('./views/store.js'), 'mountStore');
   const storepage = lazyView('screen', 'storepage', () => import('./views/storepage.js'), 'mountStorePage');
-  const library = mountLibrary($('library'));
-  const search = mountSearch($('search'));
+  const library = lazyView('screen', 'library', () => import('./views/library.js'), 'mountLibrary', { early: true });
+  const search = lazyView('overlay', 'search', () => import('./views/search.js'), 'mountSearch', { early: true });
   const settingsView = lazyView('overlay', 'settings', () => import('./views/settings.js'), 'mountSettings');
   const stats = lazyView('overlay', 'stats', () => import('./views/stats.js'), 'mountStats');
   const whatplay = lazyView('overlay', 'whatplay', () => import('./views/whatplay.js'), 'mountWhatPlay');
@@ -111,8 +102,6 @@ async function boot() {
   const artpick = lazyView('overlay', 'artpick', () => import('./views/artpick.js'), 'mountArtPick');
   const artedit = lazyView('overlay', 'artedit', () => import('./views/artedit.js'), 'mountArtEdit');
   const copies = lazyView('overlay', 'copies', () => import('./views/copies.js'), 'mountCopies');
-  mountCustomDrop();
-  mountPathPicker();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
   mountA11y($('app'));
   const padtest = lazyView('overlay', 'padtest', () => import('./views/padtest.js'), 'mountPadTest');
@@ -120,7 +109,7 @@ async function boot() {
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const gamehelp = lazyView('overlay', 'gamehelp', () => import('./views/gamehelp.js'), 'mountGameHelp');
   const kidgames = lazyView('overlay', 'kidgames', () => import('./views/kidgames.js'), 'mountKidGames');
-  const folderscan = mountFolderScan($('folderscan'));
+  const folderscan = lazyView('overlay', 'folderscan', () => import('./views/folderscan.js'), 'mountFolderScan', { early: true });
   const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
   const gamescreen = lazyView('overlay', 'gamescreen', () => import('./views/gamescreen.js'), 'mountGameScreen');
   mountIdle();   // before the input: what wakes the interface does nothing else
@@ -129,7 +118,7 @@ async function boot() {
   mountQuiet();
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
-  const lazyScreens = { store, storepage };
+  const lazyScreens = { page, library, store, storepage };
   const syncScreen = () => {
     app.dataset.screen = state.screen;
     if (!['page', 'storepage'].includes(state.screen)) app.dataset.top = state.screen;
@@ -165,7 +154,6 @@ async function boot() {
   bindShopEvents();
   bindFriendsEvents();
   bindMcpEvents();
-  bindPhone();
   bindTrophyEvents();
   bindSteamEvents();
   bindDownloads();
@@ -180,9 +168,7 @@ async function boot() {
   loadNotes();
   bindSystemEvents();
   if (!child) {
-    loadComponents();
-    loadShopSettings();
-    bootAddons();
+    loadAddonTheme();
     loadStore();   // not awaited: the Store tab fills in later
     bindStream();
   }
@@ -199,7 +185,20 @@ async function boot() {
   } finally {
   bg.start();   // library, route and focus are in place: the first frame already has the hero
   }
-  startPreload(library.prepare);
+  // what nobody sees on the first picture and nobody can ask for before it
+  afterPicture(async () => {
+    const more = (load, run) => load().then(run).catch((e) => console.error(e));
+    await mountSoon();
+    more(() => import('./preload.js'), (m) => m.startPreload(library.prepare));
+    loadThirdParty();   // launcher groups: the play picker and Settings need them
+    more(() => import('./custom.js'), (m) => m.mountCustomDrop());
+    more(() => import('./parts/pathpicker.js'), (m) => m.mountPathPicker());
+    more(() => import('./phone.js'), (m) => m.bindPhone());
+    if (child) return;
+    loadComponents();
+    loadShopSettings();
+    more(() => import('./addons.js'), (m) => m.bootAddons());
+  });
   if (window.__hexReady) window.__hexReady();
 }
 

@@ -236,8 +236,8 @@ export function mountSearch(root) {
   });
 
   return {
-    /** Open with an initial character (typing anywhere). */
-    open(text = '') { set({ overlay: 'search' }); if (text) { input.value = text; run(); } },
+    /** Open with an initial character (typing anywhere). Open already: more keys came while this file was loading. */
+    open(text = '') { if (state.overlay === 'search') text = input.value + text; set({ overlay: 'search' }); if (text) { input.value = text; run(); } },
     command(cmd) {
       if (document.activeElement === input && cmd !== 'back') {
         if (cmd === 'accept' && state.input === 'pad') { showKeys(true); return true; }
