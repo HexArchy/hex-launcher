@@ -117,7 +117,7 @@ export function mountGameTrophies(root) {
 
   function trophyRow(x) {
     const secret = x.hidden && !x.unlocked;
-    const sub = x.unlocked ? (x.at ? t('tro.at', { date: when(x.at) }) : '')  : t(pins.includes(x.id) ? 'tro.pinned' : 'tro.locked');
+    const sub = x.unlocked ? (x.at ? t('tro.at', { date: when(x.at) }) : '') : t(pins.includes(x.id) ? 'tro.pinned' : 'tro.locked');
     const desc = secret ? t('tro.hiddenHint') : x.desc || '';
     const b = h('button', { class: 'gtro-r ringable' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), type: 'button' },
       trophyIcon(x),
