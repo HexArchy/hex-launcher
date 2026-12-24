@@ -7,6 +7,39 @@ use std::path::Path;
 
 pub struct WinElevation;
 
+/// Starts a program whose own manifest asks for administrator rights (`CreateProcess` refuses it with 740): the shell shows Windows'
+/// permission box, and only a yes there starts it. Blocks until the box is answered. `args` is one ready line. Returns the pid.
+pub(super) fn start_asking(exe: &Path, args: &str, cwd: Option<&Path>) -> std::io::Result<u32> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::GetProcessId;
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (file, par, dir) = (wide(exe.as_os_str()), wide(args.as_ref()), cwd.map(|d| wide(d.as_os_str())));
+    // SAFETY: SHELLEXECUTEINFOW is plain data; all-zero is a valid initial value.
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    // no message box of the shell: a refusal comes back as an error
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.lpFile = file.as_ptr();
+    info.lpParameters = par.as_ptr();
+    info.lpDirectory = dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr());
+    info.nShow = 1; // SW_SHOWNORMAL
+
+    // SAFETY: `info` points at NUL-terminated strings that outlive the call; the handle of our own child is closed right away.
+    unsafe {
+        if ShellExecuteExW(&mut info) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if info.hProcess.is_null() {
+            return Ok(0);
+        }
+        let pid = GetProcessId(info.hProcess);
+        CloseHandle(info.hProcess);
+        Ok(pid)
+    }
+}
+
 impl Elevation for WinElevation {
     fn support(&self) -> Support {
         Support::Full

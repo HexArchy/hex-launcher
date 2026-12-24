@@ -134,7 +134,7 @@ fn is_ours(e: &Value) -> bool {
         && e.get("cmd").and_then(|v| v.as_str()).is_some_and(|c| c.contains(FLAG_BIG) && c.to_lowercase().contains("hex-launcher"))
 }
 
-fn read_apps(file: &Path) -> Result<Value, String> {
+pub(crate) fn read_apps(file: &Path) -> Result<Value, String> {
     match std::fs::read(file) {
         Ok(b) => {
             let b = b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b);
@@ -171,7 +171,7 @@ fn clear_readonly(file: &Path) {
 
 /// Keeps a `.bak` of the user's original file (once, never overwritten by our own later edits), then writes a temp file
 /// and renames it, so a crash never leaves a half-written apps.json.
-fn write_apps(file: &Path, v: &Value) -> Result<(), String> {
+pub(crate) fn write_apps(file: &Path, v: &Value) -> Result<(), String> {
     if file.is_file() {
         let bak = file.with_file_name("apps.json.bak");
         if !bak.exists() {
@@ -252,7 +252,7 @@ pub fn remove_from(config_dir: &Path) -> Result<bool, String> {
     let mut v = read_apps(&file)?;
     let Some(apps) = v.get_mut("apps").and_then(|a| a.as_array_mut()) else { return Ok(false) };
     let before = apps.len();
-    apps.retain(|e| !is_ours(e));
+    apps.retain(|e| !is_ours(e) && crate::stream::host::id_of(e).is_none()); // the single games go with it
     if apps.len() == before {
         return Ok(false);
     }
@@ -440,8 +440,8 @@ pub(crate) fn helper_location_ok(exe: &Path, env: &dyn Fn(&str) -> Option<String
         || under(env("LOCALAPPDATA"), Some("Hex Launcher"))
 }
 
-/// `hex-launcher.exe --vibepollo add|remove` (the elevated re-run). Works on the real host, no window.
-pub fn run_helper(action: &str) -> i32 {
+/// `hex-launcher.exe --vibepollo add|remove|games <list>` (the elevated re-run). Works on the real host, no window.
+pub fn run_helper(action: &str, list: &str) -> i32 {
     // Elevated: nothing may be loaded from the exe's own folder (a planted DLL), and the exe must sit where only the
     // installer puts it (audit H2).
     lock_dll_search();
@@ -457,6 +457,8 @@ pub fn run_helper(action: &str) -> i32 {
     let r = match action {
         "add" => hex_platform::app_exe().map_err(|e| e.to_string()).and_then(|exe| make_cover().and_then(|c| install_into(&host.config_dir(), &exe, &c))),
         "remove" => remove_from(&host.config_dir()).map(|_| ()),
+        "games" => crate::stream::host::unpack(list)
+            .and_then(|l| crate::stream::host::set_games(&host.config_dir(), &hex_platform::app_exe().map_err(|e| e.to_string())?, &l)),
         _ => Err("unknown action".into()),
     };
     match r {
@@ -482,6 +484,10 @@ pub struct VpStatus {
     pub found: bool,
     pub name: String,
     pub installed: bool,
+    /// Single games Hex put on the list.
+    pub games: Vec<String>,
+    /// The program keeps its list in a file of the user's choice, which Hex leaves alone.
+    pub own_list: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -494,8 +500,12 @@ pub struct VpResult {
 
 fn status_of(host: Option<&Host>) -> VpStatus {
     match host {
-        Some(h) => VpStatus { found: true, name: h.name.clone(), installed: is_installed(&h.config_dir()) },
-        None => VpStatus { found: false, name: String::new(), installed: false },
+        Some(h) => {
+            let dir = h.config_dir();
+            let (games, own_list) = (crate::stream::host::games_on(&dir), crate::stream::host::own_list(&dir));
+            VpStatus { found: true, name: h.name.clone(), installed: is_installed(&dir), games, own_list }
+        }
+        None => VpStatus { found: false, name: String::new(), installed: false, games: Vec::new(), own_list: false },
     }
 }
 
@@ -528,6 +538,19 @@ fn apply(action: &str) -> CmdResult<VpResult> {
     Ok(VpResult { status: status_of(Some(&host)), elevated })
 }
 
+/// Puts exactly these games on the list (`stream::host`), with the administrator step when the file needs it.
+pub(crate) fn apply_games(want: &[crate::stream::host::Entry]) -> CmdResult<VpResult> {
+    let host = find_host_with(false).ok_or("not found")?;
+    let dir = host.config_dir();
+    let elevated = !can_write(&dir);
+    if !elevated {
+        crate::stream::host::set_games(&dir, &hex_platform::app_exe().map_err(|e| e.to_string())?, want)?;
+    } else if run_elevated(&format!("{FLAG_HELPER} games {}", crate::stream::host::pack(want)?))? != EXIT_OK {
+        return Err("failed".into());
+    }
+    Ok(VpResult { status: status_of(Some(&host)), elevated })
+}
+
 #[tauri::command]
 pub async fn vibepollo_add() -> CmdResult<VpResult> {
     tauri::async_runtime::spawn_blocking(|| apply("add")).await.map_err(|e| e.to_string())?
@@ -544,11 +567,13 @@ pub struct LaunchMode {
     pub big_screen: bool,
     /// The setup program was told to make no sound: the very first start keeps to that.
     pub no_sound: bool,
+    /// A game to start at once: this start came from a game's entry on another PC's screen (`stream::host`).
+    pub play: Option<String>,
 }
 
 #[tauri::command(async)]
 pub fn get_launch_mode() -> LaunchMode {
-    LaunchMode { big_screen: LAUNCH_BIG.load(Ordering::SeqCst), no_sound: std::env::args().any(|a| a == "--no-sound") }
+    LaunchMode { big_screen: LAUNCH_BIG.load(Ordering::SeqCst), no_sound: std::env::args().any(|a| a == "--no-sound"), play: crate::stream::host::take() }
 }
 
 /// Brings the window up fullscreen and focused, and the UI goes to Home. Not remembered as the "start fullscreen" choice.
@@ -563,7 +588,7 @@ pub fn enter_big_screen(app: &AppHandle, launch: bool) {
         let _ = w.set_fullscreen(true);
         let _ = w.set_focus();
     }
-    let _ = app.emit("big-screen", json!({ "launch": launch }));
+    let _ = app.emit("big-screen", json!({ "launch": launch, "play": if launch { crate::stream::host::take() } else { None } }));
 }
 
 #[tauri::command(async)]

@@ -7,6 +7,8 @@ use crate::couch::{AudioControl, PowerControl, SystemStatus};
 use crate::desk::{Clipboard, Dialogs};
 use crate::error::Capability;
 use crate::folders::UserFolders;
+use crate::padread::PadReader;
+use crate::pointer::PointerControl;
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -53,6 +55,7 @@ pub struct Parts {
     pub elevation: Arc<dyn Elevation>,
     pub system: Arc<dyn SystemInfo>,
     pub streaming: Arc<dyn StreamingHost>,
+    pub moonlight: Arc<dyn crate::StreamClient>,
     pub audio: Arc<dyn AudioControl>,
     pub power: Arc<dyn PowerControl>,
     pub status: Arc<dyn SystemStatus>,
@@ -62,6 +65,8 @@ pub struct Parts {
     pub clipboard: Arc<dyn Clipboard>,
     pub steam: Arc<dyn crate::steam::SteamClient>,
     pub windows: Arc<dyn ClientWindows>,
+    pub pads: Arc<dyn PadReader>,
+    pub pointer: Arc<dyn PointerControl>,
     pub lan: Arc<dyn crate::lan::LanInfo>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
@@ -135,6 +140,10 @@ impl Platform {
     pub fn streaming(&self) -> &dyn StreamingHost {
         &*self.p.streaming
     }
+    /// Moonlight: plays a game from another PC.
+    pub fn moonlight(&self) -> &dyn crate::StreamClient {
+        &*self.p.moonlight
+    }
     pub fn audio(&self) -> &dyn AudioControl {
         &*self.p.audio
     }
@@ -169,6 +178,14 @@ impl Platform {
     /// Windows of the store clients (questions a store asks the user).
     pub fn client_windows(&self) -> &dyn ClientWindows {
         &*self.p.windows
+    }
+    /// Game pads read while another program is in front.
+    pub fn pads(&self) -> &dyn PadReader {
+        &*self.p.pads
+    }
+    /// Pointer, mouse buttons and Escape for a pad that steers a store's window.
+    pub fn pointer(&self) -> &dyn PointerControl {
+        &*self.p.pointer
     }
     pub fn stores(&self) -> &[Arc<dyn StoreLocator>] {
         &self.p.stores
@@ -229,6 +246,7 @@ impl Platform {
                         }
                     }
                     Capability::StreamingHost => self.p.streaming.support(),
+                    Capability::StreamClient => self.p.moonlight.support(),
                     Capability::Audio => self.p.audio.support(),
                     Capability::Power => self.p.power.support(),
                     Capability::SystemStatus => self.p.status.support(),
@@ -237,6 +255,8 @@ impl Platform {
                     Capability::Dialogs => self.p.dialogs.support(),
                     Capability::Clipboard => self.p.clipboard.support(),
                     Capability::ClientWindows => self.p.windows.support(),
+                    Capability::PadReader => self.p.pads.support(),
+                    Capability::Pointer => self.p.pointer.support(),
                     Capability::Lan => self.p.lan.support(),
                 },
             })
@@ -302,6 +322,9 @@ mod tests {
         fn total_ram_bytes(&self) -> Result<u64> {
             Ok(2)
         }
+        fn utc_offset_min(&self) -> Result<i32> {
+            Ok(180)
+        }
     }
 
     struct NoStatus;
@@ -342,6 +365,7 @@ mod tests {
             elevation: Arc::new(Unsupported(Reason::NotOnThisOs)),
             system: Arc::new(FakeSystem),
             streaming: Arc::new(Unsupported(Reason::NotImplemented)),
+            moonlight: Arc::new(crate::moonlight::FakeClient::default()),
             audio: Arc::new(crate::couch::DryRun::default()),
             power: Arc::new(Unsupported(Reason::NotImplemented)),
             status: Arc::new(NoStatus),
@@ -351,6 +375,8 @@ mod tests {
             clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
             steam: Arc::new(crate::steam::FakeSteam::default()),
             windows: Arc::new(crate::clientwin::FakeWindows::default()),
+            pads: Arc::new(Unsupported(Reason::NotImplemented)),
+            pointer: Arc::new(crate::pointer::FakePointer::default()),
             lan: Arc::new(crate::lan::FakeLan::default()),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),

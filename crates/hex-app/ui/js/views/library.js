@@ -1,7 +1,8 @@
 // PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles (virtualised: only the rows in view are in the DOM).
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
-import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById } from '../state.js';
+import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, isChild } from '../state.js';
+import { hiddenWaiting, openHidden } from '../family.js';
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
@@ -10,7 +11,8 @@ import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
 import { openFolderScan } from './folderscan.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
-import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, undoSelect, countText } from '../select.js';
+import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, countText } from '../select.js';
+import { undoLast } from '../undo.js';
 import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
@@ -18,12 +20,17 @@ const SORTS = ['recent', 'name', 'time', 'size'];
 /** "All owned" only exists once there is something besides the installed games (a signed-in store, an import); before that it would be a copy of the first tab. */
 const hasAll = () => state.games.some((g) => !g.installed);
 /** "Скрытые" only exists while there are hidden games. */
-const segOn = (k) => (k === 'all' ? hasAll() : k === 'hidden' ? hiddenCount() > 0 : true);
+const segOn = (k) => (k === 'all' ? hasAll() : k === 'hidden' ? hiddenCount() > 0 || hiddenWaiting() : true);
+/** Opens a tab; the hidden games may ask for the PIN first. */
+async function openSegment(k) {
+  try { if (k === 'hidden' && !(await openHidden())) return; } catch (e) { console.error(e); return; }
+  set({ segment: k, libFocusId: null }); persistView();
+}
 const visibleSegments = () => SEGMENTS.filter(([k]) => segOn(k));
 
 export function mountLibrary(root) {
   const segBtns = SEGMENTS.map(([k, key]) => h('button', { class: 'lseg', type: 'button', dataset: { k },
-    onclick: () => { set({ segment: k, libFocusId: null }); persistView(); } }, t(key)));
+    onclick: () => openSegment(k) }, t(key)));
   // the same pill controls as the store catalogue toolbar: Фильтры (count), the active-filters chip with ×, Сортировка
   const filtN = h('i', { class: 'cbtn-n' });
   const dropFilt = h('button', { class: 'cbtn', type: 'button', onclick: () => openLibraryFilters() }, t('cat.filters'), filtN);
@@ -93,7 +100,7 @@ export function mountLibrary(root) {
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
-      { label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }, { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
+      ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }]), { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);
@@ -133,7 +140,7 @@ export function mountLibrary(root) {
     vg.paintFocus(state.libFocusId);
   }
   function paintHead() {
-    if (!segOn(state.segment) && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
+    if ((!segOn(state.segment) || (state.segment === 'hidden' && hiddenWaiting())) && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
     segBtns.forEach((b) => { b.hidden = !segOn(b.dataset.k); });
     segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
     sortLbl.textContent = t('sort.' + state.sort);   // never the "Сортировка:" prefix here: the pill keeps one width whether or not a filter chip is shown
@@ -207,7 +214,7 @@ export function mountLibrary(root) {
       paintHead(); stale = true; staleTop ||= view;
       if (state.screen === 'library') catchUp();
     }
-    else if (keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
+    else if (keys.has('family') || keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
     if (keys.has('sel')) paintSelect();
     if (keys.has('screen') && state.screen !== 'library') stopSelect();
     if (keys.has('screen') && state.screen === 'library') {
@@ -225,7 +232,7 @@ export function mountLibrary(root) {
     prepare: catchUp,
     command(cmd) {
       const i = idx();
-      if (cmd === 'undo') { undoSelect(); return true; }
+      if (cmd === 'undo') { undoLast(); return true; }
       if (selecting()) {
         if (cmd === 'accept' || cmd === 'mark') { if (list[i]) mark(list[i].id); return true; }
         if (cmd === 'menu') { selectMenu(grid.querySelector('.lcell.focus') || selAct); return true; }
@@ -259,7 +266,7 @@ export function mountLibrary(root) {
     cycleSegment(d) {
       const keys = visibleSegments().map((s) => s[0]);
       const k = keys[(keys.indexOf(state.segment) + d + keys.length) % keys.length];
-      set({ segment: k, libFocusId: null }); persistView();
+      openSegment(k);
     },
     /** Number of tiles in the DOM (design-time check of the virtualisation). */
     rendered: () => vg.rendered(),

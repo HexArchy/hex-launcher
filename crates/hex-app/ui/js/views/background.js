@@ -16,7 +16,7 @@ import { onBattery } from '../power.js';
 const ROTATE_FIRST_MS = 12000, ROTATE_MS = 15000, DISSOLVE_MS = 2000;
 const rotateMs = () => (onBattery() ? 2 * ROTATE_MS : ROTATE_MS);
 /** Good enough for a full-window backdrop: wide (not a portrait or a strip), big enough not to look soft. */
-const goodBackdrop = (img) => {
+export const goodBackdrop = (img) => {
   const w = img.naturalWidth, hh = img.naturalHeight, r = w / hh;
   return w >= Math.min(1600, devW() * 0.7) && r >= 1.3 && r <= 2.8;
 };
@@ -129,7 +129,7 @@ export function mountBackground(root) {
     return true;
   }
 
-  const rotationAllowed = () => !document.hidden && !document.documentElement.classList.contains('reduce-motion')
+  const rotationAllowed = () => !document.hidden && !document.documentElement.classList.contains('reduce-motion') && !document.documentElement.classList.contains('idling')
     && !Object.keys(state.running || {}).length && state.screen !== 'store' && state.screen !== 'storepage' && !(state.settings.wallpaper && state.screen !== 'page');
   function stopRotation() { clearTimeout(rot.timer); rot = { id: null, list: null, i: 0, timer: 0, src: null }; }
   /** The pictures to rotate through: the game's other good key art (local), then full-size Steam screenshots (cached store page). */
@@ -181,7 +181,7 @@ export function mountBackground(root) {
 
   // nothing is shown until start(): boot sets the library, route and focus first, so the first layer is the real hero
   let started = false;
-  const update = debounce(() => {
+  const sync = () => {
     if (!started) return;
     const g = target();
     // the same game again (a library refresh, a settings write): the rotation keeps its timer and place; the usual hero is
@@ -190,10 +190,14 @@ export function mountBackground(root) {
     stopRotation();
     show(g);
     if (g && g.id) armRotation(g);
-  }, 80);
+  };
+  // the picture leads: one move or a new screen asks for it at once; a held arrow asks for none until it rests
+  let moved = 0;
+  const rest = debounce(sync, 170);
+  const update = (now) => { const t = performance.now(), quick = now || t - moved > 300; moved = t; if (quick) sync(); rest(); };
   subscribe((keys) => {
     if (keys.has('settings')) { syncWall(); update(); paintTint(); }
-    if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update();
+    if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update(keys.has('screen'));
   });
   window.addEventListener('resize', debounce(() => { if (started) show(target()); }, 300));
   syncWall();

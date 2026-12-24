@@ -168,7 +168,7 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
     })
 }
 
-fn source_of(state: &AppState, s: Source) -> CmdResult<&dyn hex_core::LibrarySource> {
+pub(crate) fn source_of(state: &AppState, s: Source) -> CmdResult<&dyn hex_core::LibrarySource> {
     state.sources.iter().find(|x| x.id() == s).map(|b| b.as_ref()).ok_or_else(|| format!("no adapter for {}", s.as_str()))
 }
 
@@ -178,6 +178,7 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 }
 
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
+    crate::family::may_start(id)?;
     crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
     let built = if game.source == Source::Custom {
@@ -303,6 +304,10 @@ fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: Stri
 /// One log line for a launch: the program (and whether it exists) with the store's own arguments, or the link's scheme.
 fn describe_launch(source: Source, cmd: &hex_core::LaunchCmd) -> String {
     match cmd {
+        // the files of emulated games are personal: only how many arguments there were is written
+        hex_core::LaunchCmd::Exe { exe, args, .. } if source == Source::Emulators => {
+            format!("{exe} [{}] {} args", if std::path::Path::new(exe).is_file() { "found" } else { "by name" }, args.len())
+        }
         // a custom game's link may carry anything: only the scheme is written
         hex_core::LaunchCmd::Uri { uri } if source == Source::Custom => format!("link {}:", uri.split(':').next().unwrap_or("?")),
         hex_core::LaunchCmd::Uri { uri } => format!("link {uri}"),
@@ -350,7 +355,13 @@ pub fn set_favorite(app: AppHandle, state: State<'_, AppState>, id: String, favo
 
 #[tauri::command(async)]
 pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden: bool) -> CmdResult<()> {
-    state.store.lock().map_err(err)?.set_hidden(&id, hidden).map_err(err)?;
+    {
+        let mut st = state.store.lock().map_err(err)?;
+        if !hidden && st.is_veiled(&id) {
+            return Err("family:hidden".into());
+        }
+        st.set_hidden(&id, hidden).map_err(err)?;
+    }
     if !hidden {
         crate::state::rerun_art_passes(&app); // its pictures were not fetched while it was hidden
     }
@@ -360,6 +371,14 @@ pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden
 #[tauri::command(async)]
 pub fn set_status(app: AppHandle, state: State<'_, AppState>, id: String, status: Option<String>) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_status(&id, status.as_deref()).map_err(err)?;
+    emit_library_changed(&app)
+}
+
+/// Puts a game into the "Play next" list (before the game `before`, or last) or takes it out. A game that is there already moves.
+/// Rejects with `full` when the list has its ten games.
+#[tauri::command(async)]
+pub fn set_play_next(app: AppHandle, state: State<'_, AppState>, id: String, on: bool, before: Option<String>) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.set_play_next(&id, on, before.as_deref()).map_err(err)?;
     emit_library_changed(&app)
 }
 
@@ -492,22 +511,28 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
         (before, after)
     };
     after.autostart = crate::setup::autostart_enabled();
-    crate::haptics::configure(&after);
+    settings_changed(&app, &before, &after);
+    Ok(after)
+}
+
+/// What follows from new settings, whether the user or sync changed them.
+pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Settings) {
+    let state = app.state::<AppState>();
+    crate::haptics::configure(after);
     if before.tray != after.tray {
-        crate::sysmod::sync_tray(&app, after.tray);
+        crate::sysmod::sync_tray(app, after.tray);
     }
     if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
     }
     if !before.setup_done && after.setup_done {
         // the wizard finished: scan and fetch art now (idempotent with `start_preparation`)
-        crate::prepare::start(&app);
+        crate::prepare::start(app);
     } else if !before.download_art && after.download_art && after.setup_done {
-        crate::state::start_art_pass(&app); // switched on later in settings: fetch now
+        crate::state::start_art_pass(app); // switched on later in settings: fetch now
     } else if !before.art_by_title && after.art_by_title && after.setup_done {
-        crate::state::rerun_art_passes(&app);
+        crate::state::rerun_art_passes(app);
     }
-    Ok(after)
 }
 
 #[tauri::command]
@@ -764,7 +789,12 @@ pub async fn game_process_count(state: State<'_, AppState>, id: String) -> CmdRe
 /// The groups of third-party launchers found on this PC (empty: the entry is hidden), with the remembered choice of each.
 #[tauri::command(async)]
 pub fn third_party_groups(state: State<'_, AppState>) -> CmdResult<Vec<hex_core::LauncherGroup>> {
-    Ok(hex_sources::thirdparty::groups(&state.thirdparty))
+    let mut groups = hex_sources::thirdparty::groups(&state.thirdparty);
+    if crate::family::is_child() {
+        let st = state.store.lock().map_err(err)?;
+        groups.retain(|g| st.game(&Source::Thirdparty.make_id(&g.id)).is_some());
+    }
+    Ok(groups)
 }
 
 fn third_party_pick(state: &AppState, group: &str, launcher: &str) -> CmdResult<hex_core::LaunchCmd> {
@@ -785,6 +815,12 @@ pub fn third_party_play(state: State<'_, AppState>, group: String, launcher: Str
     third_party_pick(&state, &group, &launcher)?;
     state.thirdparty.set(&group, &launcher).map_err(err)?;
     play_impl(&state, &Source::Thirdparty.make_id(&group))
+}
+
+/// The emulators the last look at the libraries found, and how many of their games wait for a core.
+#[tauri::command(async)]
+pub fn emulators_info() -> hex_sources::emulators::Info {
+    hex_sources::emulators::info()
 }
 
 #[cfg(test)]

@@ -7,6 +7,8 @@ use std::io::Read;
 use std::path::Path;
 
 pub const MAX_FILES: usize = 200;
+/// Folders inside each other.
+const MAX_DEPTH: usize = 6;
 pub const MAX_TOTAL: u64 = 8 * 1024 * 1024;
 pub const MAX_FILE: u64 = 2 * 1024 * 1024;
 pub const MAX_ENTRY: usize = 512 * 1024;
@@ -81,6 +83,9 @@ pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageE
         if !safe_rel_path(p) {
             return Err(PackageError::Path(p.clone()));
         }
+        if p.matches('/').count() > MAX_DEPTH {
+            return Err(PackageError::TooLarge);
+        }
         // Windows and macOS take names that differ only in capitals for one file
         if !seen.insert(p.to_lowercase()) {
             return Err(PackageError::Path(format!("{p} twice")));
@@ -143,7 +148,8 @@ pub(crate) fn file_in(dir: &Path, rel: &str, max: u64) -> Option<std::path::Path
 }
 
 /// Files an addon's author keeps next to the code (types, sources, tool settings, finished packages). They are left out when a folder is
-/// read or packed; a finished `.hexaddon` that contains them is still refused.
+/// read or packed, and in an archive too: what is installed is read from its folder at the next start, and both must see the same files.
+/// Those of a type no addon may have (`.ts`, `.map`...) still refuse an archive.
 pub fn is_dev_only(name: &str, dir: bool) -> bool {
     let n = name.to_ascii_lowercase();
     if dir {
@@ -151,6 +157,13 @@ pub fn is_dev_only(name: &str, dir: bool) -> bool {
     }
     ["package.json", "package-lock.json", "jsconfig.json", "tsconfig.json", "hexaddon.schema.json", sign::HANDOVER_FILE].contains(&n.as_str())
         || [".ts", ".map", ".hexaddon", ".sha256"].iter().any(|x| n.ends_with(x))
+}
+
+/// What `folder_files` would pass over, for a path in an archive (names with a dot in front are dealt with before).
+fn passed_over(path: &str) -> bool {
+    let mut parts = path.rsplit('/');
+    let file = parts.next().unwrap_or_default();
+    ALLOWED_EXTS.contains(&ext_of(file).as_str()) && (is_dev_only(file, false) || parts.any(|dir| is_dev_only(dir, true)))
 }
 
 /// The archive of a checked package.
@@ -179,7 +192,7 @@ pub fn read_source(dir: &Path) -> Result<Package, PackageError> {
 
 fn folder_files(dir: &Path) -> Result<Vec<(String, Vec<u8>)>, PackageError> {
     fn walk(base: &Path, dir: &Path, depth: usize, out: &mut Vec<(String, Vec<u8>)>, total: &mut u64) -> Result<(), PackageError> {
-        if depth > 6 {
+        if depth > MAX_DEPTH {
             return Err(PackageError::TooLarge);
         }
         let rd = std::fs::read_dir(dir).map_err(|e| PackageError::Io(e.to_string()))?;
@@ -240,6 +253,9 @@ pub fn read_zip(bytes: &[u8]) -> Result<Package, PackageError> {
         }
         if !safe_rel_path(&name) {
             return Err(PackageError::Path(name));
+        }
+        if passed_over(&name) {
+            continue;
         }
         if f.size() > MAX_FILE {
             return Err(PackageError::TooLarge);

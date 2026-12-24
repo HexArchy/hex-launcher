@@ -2,11 +2,13 @@
 import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { mountParallax } from './parts/parallax.js';
 import { staggerIn } from './parts/stagger.js';
+import { landOnTile } from './parts/fly.js';
 import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { setLang, setSystemLang, t } from './i18n.js';
+import { bindFamily, showLock } from './family.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
 import { offerAtStart } from './parts/places.js';
@@ -21,6 +23,7 @@ import { bindPrompts } from './prompts.js';
 import { mountPrompts } from './parts/prompt.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
+import { bindStream } from './stream.js';
 import { mountCustomDrop } from './custom.js';
 import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
@@ -33,6 +36,7 @@ import { mountUpdate, loadUpdate } from './parts/update.js';
 import { mountHints } from './parts/hints.js';
 import { mountAnnounce } from './parts/announce.js';
 import { mountQuiet } from './parts/quiet.js';
+import { mountIdle } from './parts/idle.js';
 import { startPreload } from './preload.js';
 import { setUiScale, setTextSize, sizeForPanel } from './scale.js';
 import { mountPower } from './power.js';
@@ -43,7 +47,11 @@ import { bootAddons } from './addons.js';
 const $ = (id) => document.getElementById(id);
 
 async function boot() {
-  const [settings, lib, env, platform] = await Promise.all([api.getSettings(), api.getLibrary(), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null)]);
+  let refused = null;   // a locked profile gives out no library
+  const [settings, lib, env, platform, family] = await Promise.all([api.getSettings(), api.getLibrary().catch((e) => { refused = e; }), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null), api.familyState().catch(() => null)]);
+  const locked = !!family && family.mode === 'locked', child = !!family && family.child;
+  if (refused && !locked) throw refused;
+  state.family = family;
   if (platform) state.platform = platform;
   if (env) { state.env = env; setSystemLang(env.systemLanguage); }
   const hl = /[&#]lang=(en|ru)/.exec(location.hash);   // design-time: #home/0&lang=en
@@ -61,8 +69,15 @@ async function boot() {
   mountPower();
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
+  if (locked) {
+    mountInput({}); mountHints($('hints')); mountWinctl($('winctl'));
+    bindFamily();
+    await showLock();
+    if (window.__hexReady) window.__hexReady();
+    return;
+  }
   // the very first start: the setup is the first picture, so its background covers the window until its file is there
-  const firstStart = !isOnboarded(settings) && isTauri && location.hash.length <= 1;
+  const firstStart = !child && !isOnboarded(settings) && isTauri && location.hash.length <= 1;
   if (firstStart) { $('wizard').classList.add('at-once'); $('wizard').hidden = false; }
   setLibrary(lib);
   const returned = await loadUpdate();   // after an update: back to where it was started from
@@ -98,12 +113,16 @@ async function boot() {
   mountCustomDrop();
   mountPathPicker();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
+  const padtest = lazyView('overlay', 'padtest', () => import('./views/padtest.js'), 'mountPadTest');
   mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
-  const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
+  const gamehelp = lazyView('overlay', 'gamehelp', () => import('./views/gamehelp.js'), 'mountGameHelp');
+  const kidgames = lazyView('overlay', 'kidgames', () => import('./views/kidgames.js'), 'mountKidGames');
   const folderscan = mountFolderScan($('folderscan'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, patchnotes, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, mods, media, downloads, folderscan });
+  const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
+  mountIdle();   // before the input: what wakes the interface does nothing else
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, gamehelp, padtest });
   mountHints($('hints'));
   mountQuiet();
 
@@ -111,9 +130,11 @@ async function boot() {
   const lazyScreens = { store, storepage };
   const syncScreen = () => {
     app.dataset.screen = state.screen;
+    if (!['page', 'storepage'].includes(state.screen)) app.dataset.top = state.screen;
     const was = Object.entries(screens).find(([, el]) => el.classList.contains('active'));
     for (const [k, el] of Object.entries(screens)) { el.classList.toggle('active', k === state.screen); el.inert = k !== state.screen; }
     renderTop();
+    if (was && was[0] === 'page' && state.screen === 'library') landOnTile($('library').querySelector('.lcell.focus'));
     // tiles stagger in after the content is rendered, but not when Back returns from a game / store page
     if (!was || (was[0] !== state.screen && !['page', 'storepage'].includes(was[0]))) { const el = screens[state.screen]; Promise.resolve(lazyScreens[state.screen]?.ready()).then(() => requestAnimationFrame(() => staggerIn(el))); }
   };
@@ -149,17 +170,21 @@ async function boot() {
   mountPrompts();
   bindPrompts();
   mountUpdate();
-  loadSteamAccounts();
+  bindFamily();
+  if (!child) loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
   // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)
   loadGenres({ warm: onMac() });
-  loadComponents();
-  loadShopSettings();
   loadNotes();
   bindSystemEvents();
-  loadDisplay();
-  bootAddons();
-  loadStore();   // not awaited: the Store tab fills in later
+  if (!child) {
+    loadComponents();
+    loadShopSettings();
+    loadDisplay();
+    bootAddons();
+    loadStore();   // not awaited: the Store tab fills in later
+    bindStream();
+  }
 
   let typed = null;
   try {

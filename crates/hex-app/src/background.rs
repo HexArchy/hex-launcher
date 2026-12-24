@@ -52,7 +52,11 @@ pub fn leave_now(app: &AppHandle) {
 
 fn apply(w: &tauri::WebviewWindow, on: bool, window_gone: bool) {
     BACKGROUND.store(on, Ordering::Relaxed);
-    crate::diag::step(if on { "background mode on: low priority, EcoQoS, trimmed memory" } else { "background mode off" });
+    crate::diag::step(match (on, cfg!(windows)) {
+        (true, true) => "background mode on: low priority, EcoQoS, trimmed memory",
+        (true, false) => "background mode on",
+        (false, _) => "background mode off",
+    });
     #[cfg(windows)]
     win::process(on);
     if on && window_gone {

@@ -4,6 +4,7 @@
 import { makeBackupCommands } from './mockbackup.js';
 import { makeSyncCommands } from './mocksync.js';
 import { makeSigninCommands } from './mocksignin.js';
+import { makeFamilyCommands } from './mockfamily.js';
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -20,7 +21,7 @@ const REPORT = ['Hex Launcher diagnostics', 'version: 0.4.9', 'created: 20261212
   'accounts (state only):', '  steam: SignedIn', '  epic: Expired', '', 'log (last 300 lines; titles, folders, names and keys are replaced):',
   ...Array.from({ length: 12 }, (_, i) => `[${String(1200 + i * 340).padStart(6)} ms] play steam:#${i + 1}: starting <game> -> ${i % 3 ? 'started' : 'failed: <path> (os error 5)'}`)].join('\n');
 
-export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
+export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, onFamily }) {
   const H1 = 3600, D = 86400;
   let nextId = 10;
   let notes = flag('nonotes') ? [] : [
@@ -33,8 +34,17 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
   let cache = { storeBytes: 38 * MB + 400 * 1024, artBytes: 912 * MB };
   let profiles = [{ id: 'default', name: '', active: true }];
   if (!flag('oneprofile')) profiles.push({ id: 'p1', name: 'Аня', active: false });
+  const create = (name) => {
+    const n = String(name).split(/\s+/).filter(Boolean).join(' ').slice(0, 30);
+    if (!n) throw 'empty profile name';
+    if (profiles.length >= 8) throw 'too many profiles';
+    if (profiles.some((p) => p.name.toLowerCase() === n.toLowerCase())) throw 'a profile with this name exists';
+    profiles.push({ id: 'p' + nextId++, name: n, active: false });
+    return profiles[profiles.length - 1].id;
+  };
+  const family = makeFamilyCommands({ emit, NOW, library, profiles: { create, list: () => profiles, add: (p) => profiles.push(p), open: (id) => { profiles = profiles.map((p) => ({ ...p, active: p.id === id })); } } });
+  onFamily(family);
   const displayPrefs = {};
-  const vp = { installed: flag('vpon') };
   const modes = [240, 180, 120, 100, 75, 60, 48].map((hz) => ({ w: 3840, h: 2160, hz })).concat([165, 144, 120, 60].map((hz) => ({ w: 3200, h: 1800, hz })), [165, 144, 60].map((hz) => ({ w: 2560, h: 1440, hz })), [165, 144, 60].map((hz) => ({ w: 1920, h: 1080, hz })), [60].map((hz) => ({ w: 1600, h: 900, hz })), [60].map((hz) => ({ w: 1280, h: 720, hz })), [60].map((hz) => ({ w: 1024, h: 768, hz })));
 
   // design-time: #...&notify delivers a new note 4 s after start
@@ -61,21 +71,16 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
     notes_read: async ({ id }) => { notes.forEach((n) => { if (id == null || n.id === id) n.read = true; }); emit('notes-changed', unread()); return unread(); },
     notes_clear: async () => { notes = []; emit('notes-changed', 0); },
     profiles_list: async () => profiles.map((p) => ({ ...p })),
-    profile_create: async ({ name }) => {
-      const n = String(name).split(/\s+/).filter(Boolean).join(' ').slice(0, 30);
-      if (!n) throw 'empty profile name';
-      if (profiles.length >= 8) throw 'too many profiles';
-      if (profiles.some((p) => p.name.toLowerCase() === n.toLowerCase())) throw 'a profile with this name exists';
-      profiles.push({ id: 'p' + nextId++, name: n, active: false });
-      return profiles.map((p) => ({ ...p }));
-    },
-    profile_delete: async ({ id }) => {
+    ...family.commands,
+    profile_create: async ({ name }) => { create(name); return profiles.map((p) => ({ ...p })); },
+    profile_delete: async ({ id, pin }) => {
       const p = profiles.find((x) => x.id === id);
       if (!p || p.id === 'default' || p.active) throw 'cannot delete';
+      family.remove(id, pin);
       profiles = profiles.filter((x) => x.id !== id);
       return profiles.map((x) => ({ ...x }));
     },
-    profile_switch: async ({ id }) => { profiles = profiles.map((p) => ({ ...p, active: p.id === id })); location.reload(); },
+    profile_switch: async ({ id, pin }) => { family.allow(id, pin); profiles = profiles.map((p) => ({ ...p, active: p.id === id })); location.reload(); },
     display_info: async () => (flag('nodisplay')
       ? { hdrSupported: false, hdrOn: false, current: null, modes: [], prefs: {} }
       : { hdrSupported: true, hdrOn: false, current: modes[0], modes, prefs: { ...displayPrefs } }),
@@ -91,15 +96,16 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
         features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
       };
     },
-    // design-time: #novp = Vibepollo not installed, #vpon = entry exists, #bigscreen = started with --big-screen
+    // design-time: #bigscreen = started with --big-screen
     get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false }),
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
     // design-time: #nopad = no pad Hex can drive itself, #xpad = an Xbox pad; the page falls back to the Gamepad API on false
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
     mac_pads: async () => (flag('macos') && !flag('nopad') ? [{ name: 'Xbox Wireless Controller', battery: 80, charging: false }, { name: 'DualSense Wireless Controller', battery: 35, charging: true }] : []),
+    // design-time: #nopadmouse = not possible here (Wayland), #macos&noax = the permission is missing
+    pad_mouse_view: async () => { const usable = !flag('nopadmouse'), allowed = usable && !flag('noax'); return { usable, allowed, ready: allowed && getSettings().padMouse }; },
+    pad_mouse_ask: async () => {},
+    pad_is_ours: async () => true,
     haptic_status: async () => (flag('nopad') ? [] : flag('xpad') ? [{ kind: 'xbox', conn: '' }] : [{ kind: 'dualsense', conn: 'usb' }]),
-    vibepollo_status: async () => ({ found: !flag('novp'), name: flag('vpsun') ? 'Sunshine' : 'Vibepollo', installed: vp.installed }),
-    vibepollo_add: async () => { await sleep(700); if (flag('vpfail')) throw 'failed'; if (flag('vpdecline')) throw 'declined'; vp.installed = true; return { status: { found: true, name: 'Vibepollo', installed: true }, elevated: !flag('vpuser') }; },
-    vibepollo_remove: async () => { await sleep(500); vp.installed = false; return { status: { found: true, name: 'Vibepollo', installed: false }, elevated: false }; },
   };
 }

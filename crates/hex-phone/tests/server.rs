@@ -3,7 +3,7 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use hex_phone::crypto::{client, code_key, Key, SessionKeys, PAIR_ID};
-use hex_phone::{Action, Backend, Field, GameCard, Limits, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
 use hex_platform::lan::{LanKind, LanNet};
 use hex_platform::secret::{KeySealer, MemoryStore};
 use hex_platform::Sealer;
@@ -20,6 +20,7 @@ struct Fake {
     ui: Mutex<Ui>,
     game: AtomicBool,
     did: Mutex<Vec<String>>,
+    link: Mutex<Option<Link>>,
 }
 impl Fake {
     fn log(&self, s: String) -> bool {
@@ -55,6 +56,9 @@ impl Backend for Fake {
     }
     fn picture(&self, id: &str, _: bool) -> Option<(&'static str, Vec<u8>)> {
         self.game(id).map(|_| ("image/png", vec![5; 100_000]))
+    }
+    fn link(&self) -> Option<Link> {
+        self.link.lock().unwrap().clone()
     }
     fn volume(&self) -> Option<Volume> {
         Some(Volume { level: 40, muted: false })
@@ -223,6 +227,16 @@ fn a_phone_pairs_steers_and_comes_back() {
     assert_eq!((pic[0], pic.len()), (1, 100_001));
     let v = r.phone.view();
     assert_eq!((v.devices[0].name.as_str(), v.devices[0].here, v.code.is_none()), ("iPhone", true, true));
+
+    // a page sent from the TV: only https, whatever the app says
+    let link = |url: &str| Some(Link { n: 1, what: "wiki".into(), title: "One".into(), url: url.into() });
+    assert_eq!(s["link"], Value::Null);
+    *r.fake.link.lock().unwrap() = link("https://one.wiki.gg/");
+    assert_eq!(c.ask(r#"{"c":"wait"}"#)["link"], json!({"n":1,"what":"wiki","title":"One","url":"https://one.wiki.gg/"}));
+    for bad in ["http://one.wiki.gg/", "javascript:alert(1)", "intent://x"] {
+        *r.fake.link.lock().unwrap() = link(bad);
+        assert_eq!(c.ask(r#"{"c":"wait"}"#)["link"], Value::Null, "{bad}");
+    }
 
     // held open until something changes
     let known = c.ask(r#"{"c":"wait"}"#)["rev"].as_u64().unwrap();
@@ -604,4 +618,224 @@ fn a_restart_and_a_change_of_network_keep_the_phones() {
     assert_eq!(now, next.addresses());
     assert_eq!(back.ask(r#"{"c":"nav","d":"up"}"#), json!({"ok":true}), "the page goes on by itself");
     next.stop();
+}
+
+// ---------------------------------------------------------------- the review before the release
+
+/// "Remove" while the phone is just greeting: the greeting read its key before, and must not leave a session behind.
+#[test]
+fn threat_8_a_greeting_on_its_way_does_not_outlive_the_removal() {
+    let r = rig("race");
+    let mut inside = 0;
+    for i in 0..60u64 {
+        let c = pair(&r);
+        let (body, g) = greeting(r.addr, &c.id, &c.device);
+        // on an open connection, so that the greeting is read at once
+        let mut s = TcpStream::connect(r.addr).unwrap();
+        s.write_all(format!("GET /key HTTP/1.1\r\nHost: {}\r\n\r\n", r.addr).as_bytes()).unwrap();
+        assert_eq!(answer(&mut s).0, 200);
+        let head = format!(
+            "POST /open HTTP/1.1\r\nHost: {0}\r\nOrigin: http://{0}\r\nContent-Type: application/octet-stream\r\nContent-Length: {1}\r\n\r\n",
+            r.addr,
+            body.len()
+        );
+        s.write_all(&[head.as_bytes(), &body].concat()).unwrap();
+        std::thread::sleep(Duration::from_micros(i * 100));
+        r.phone.remove(&c.id);
+        let (status, _, a) = answer(&mut s);
+        if status != 200 {
+            continue;
+        }
+        inside += 1;
+        let v: Value = serde_json::from_slice(&a).unwrap();
+        let keys = client::keys(&g.session, &unhex(v["salt"].as_str().unwrap()));
+        let mut late = Client { addr: r.addr, id: c.id.clone(), device: c.device, sid: unhex(v["sid"].as_str().unwrap()), keys, n: 0 };
+        assert_eq!(late.plain(r#"{"c":"nav","d":"ok"}"#), Err(401), "round {i}: a removed phone steers");
+    }
+    println!("{inside} greetings were answered");
+    assert!(r.fake.took().is_empty() && r.phone.view().devices.is_empty());
+}
+
+/// The browser of a phone keeps its key per address and port: a switch turned off and on at once must not end on another port.
+#[test]
+fn the_port_is_free_again_at_once() {
+    let r = rig("port");
+    let port = r.addr.port();
+    for _ in 0..5 {
+        // a phone is connected and stays so
+        let mut s = TcpStream::connect(r.addr).unwrap();
+        s.write_all(format!("GET /key HTTP/1.1\r\nHost: {}\r\n\r\n", r.addr).as_bytes()).unwrap();
+        assert_eq!(answer(&mut s).0, 200);
+        r.phone.stop();
+        let failed = r.phone.listen_on(&[LanNet::this_pc()], port);
+        assert!(failed.is_empty(), "off and on: {failed:?}");
+    }
+    // Windows has just been told that the network is private, or the router gave another mask
+    let other = LanNet { kind: LanKind::Unknown, ..LanNet::this_pc() };
+    let failed = r.phone.listen_on(&[other], port);
+    assert!(failed.is_empty(), "the network has another kind now: {failed:?}");
+}
+
+/// How long each fuzz test runs: a moment in CI, minutes by hand with `HEX_FUZZ_SECS=300`.
+fn fuzz_time() -> Duration {
+    std::env::var("HEX_FUZZ_SECS").ok().and_then(|s| s.parse().ok()).map_or(Duration::from_millis(400), Duration::from_secs)
+}
+struct Dice(u64);
+impl Dice {
+    fn roll(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as usize
+    }
+    /// A few bytes changed, cut, doubled or put in.
+    fn spoil(&mut self, b: &mut Vec<u8>) {
+        const BITS: [&[u8]; 14] = [
+            b"\r\n",
+            b"\n",
+            b"\0",
+            b":",
+            b" ",
+            b"\r\n\r\n",
+            b"Content-Length: 5\r\n",
+            b"Transfer-Encoding: chunked\r\n",
+            b"\xff",
+            b"-1",
+            b"%00",
+            b"\t",
+            b"99999999999999999999",
+            b"\"",
+        ];
+        for _ in 0..=self.roll(4) {
+            let at = self.roll(b.len().max(1)).min(b.len());
+            match self.roll(5) {
+                0 if at < b.len() => b[at] = self.roll(256) as u8,
+                1 => b.truncate(at),
+                2 => {
+                    let end = (at + self.roll(40)).min(b.len());
+                    let part = b[at..end].to_vec();
+                    b.splice(at..at, part);
+                }
+                3 if at < b.len() => drop(b.remove(at)),
+                _ => drop(b.splice(at..at, BITS[self.roll(BITS.len())].iter().copied())),
+            }
+        }
+    }
+}
+
+/// Counts panics of any thread while it lives; the server's threads would else die without a word.
+fn panics() -> &'static std::sync::atomic::AtomicUsize {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let old = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |p| {
+            if std::thread::current().name().is_some_and(|n| n.starts_with("hex-phone")) {
+                N.fetch_add(1, Ordering::SeqCst);
+            }
+            old(p);
+        }));
+    });
+    &N
+}
+
+#[test]
+fn fuzz_requests_from_the_network() {
+    let r = rig("fuzzhttp");
+    let mut c = pair(&r);
+    let (before, end, mut d, mut n) = (panics().load(Ordering::SeqCst), Instant::now() + fuzz_time(), Dice(0x5eed), 0u64);
+    let host = r.addr.to_string();
+    while Instant::now() < end {
+        let body = c.body(r#"{"c":"nav","d":"ok"}"#);
+        let sealed = d.roll(2) == 0;
+        let mut m = match d.roll(3) {
+            0 => format!("GET /key HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nConnection: close\r\n\r\n").into_bytes(),
+            1 => {
+                let j = json!({ "id": c.id, "enc": B64.encode([7; 32]), "text": B64.encode([9; 40]) }).to_string();
+                format!("POST /open HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{j}", j.len()).into_bytes()
+            }
+            _ => {
+                let mut m = format!("POST /m HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).into_bytes();
+                let mut b = body.clone();
+                if sealed {
+                    // only what is sealed is touched, so it always reaches the check
+                    let at = 24 + d.roll(b.len() - 24);
+                    b[at] ^= 1 + d.roll(255) as u8;
+                } else {
+                    b[..24].fill(d.roll(256) as u8);
+                }
+                m.extend_from_slice(&b);
+                m
+            }
+        };
+        if !sealed {
+            d.spoil(&mut m);
+        }
+        let mut s = TcpStream::connect(r.addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let _ = s.write_all(&m);
+        let _ = s.shutdown(std::net::Shutdown::Write);
+        let mut back = Vec::new();
+        let _ = s.take(300_000).read_to_end(&mut back);
+        assert!(back.is_empty() || back.starts_with(b"HTTP/1.1 "), "{:?}", String::from_utf8_lossy(&m));
+        assert!(!back.windows(9).any(|w| w == b"sk-secret"));
+        n += 1;
+    }
+    println!("{n} requests");
+    assert_eq!(panics().load(Ordering::SeqCst), before);
+    assert!(r.fake.took().is_empty(), "nothing was done");
+    assert_eq!(c.ask(r#"{"c":"nav","d":"up"}"#), json!({"ok":true}), "the phone is still served");
+}
+
+/// A hostile phone: every message is sealed right, what is in it is not. Only what the list allows on a closed screen may come of it.
+#[test]
+fn fuzz_commands_of_a_paired_phone() {
+    let r = rig("fuzzcmd");
+    let mut c = pair(&r);
+    let (before, end, mut d, mut n) = (panics().load(Ordering::SeqCst), Instant::now() + fuzz_time(), Dice(0xfee1), 0u64);
+    const SEEDS: [&str; 12] = [
+        r#"{"c":"nav","d":"ok"}"#,
+        r#"{"c":"nav","d":"back"}"#,
+        r#"{"c":"text","field":7,"v":"abc","done":true}"#,
+        r#"{"c":"text","field":7,"v":"abc"}"#,
+        r#"{"c":"games","q":"x","installed":true,"from":0,"n":45}"#,
+        r#"{"c":"game","id":"steam:1"}"#,
+        r#"{"c":"cover","id":"steam:1","wide":true}"#,
+        r#"{"c":"play","id":"steam:2"}"#,
+        r#"{"c":"volume","v":30}"#,
+        r#"{"c":"power","a":"shutdown"}"#,
+        r#"{"c":"power","a":"sleep","yes":4294967295}"#,
+        r#"{"c":"mute","on":false}"#,
+    ];
+    let mut s = TcpStream::connect(r.addr).unwrap();
+    while Instant::now() < end {
+        r.fake.on("home", if n % 2 == 0 { "settings" } else { "wizard" }, "");
+        let mut plain = SEEDS[d.roll(SEEDS.len())].as_bytes().to_vec();
+        if d.roll(8) > 0 {
+            d.spoil(&mut plain);
+        }
+        if plain.windows(5).any(|w| w == b"leave") {
+            continue;
+        }
+        c.n += 1;
+        let mut b = c.sid.to_vec();
+        b.extend_from_slice(&c.n.to_be_bytes());
+        b.extend_from_slice(&c.keys.seal(&c.sid, c.n, &plain).unwrap());
+        let head = format!(
+            "POST /m HTTP/1.1\r\nHost: {0}\r\nOrigin: http://{0}\r\nContent-Type: application/octet-stream\r\nContent-Length: {1}\r\n\r\n",
+            r.addr,
+            b.len()
+        );
+        s.write_all(&[head.as_bytes(), &b].concat()).unwrap();
+        let (status, _, a) = answer(&mut s);
+        assert_eq!(status, 200, "{:?}", String::from_utf8_lossy(&plain));
+        assert!(!c.keys.open(&c.sid, c.n, &a).unwrap().is_empty());
+        for did in r.fake.took() {
+            let fine = did == "Back" || did.starts_with("volume ") || did.starts_with("mute ") || (did.starts_with("text 7 ") && did.ends_with(" false"));
+            assert!(fine, "{did} came of {:?}", String::from_utf8_lossy(&plain));
+        }
+        n += 1;
+    }
+    println!("{n} commands");
+    assert_eq!(panics().load(Ordering::SeqCst), before);
 }

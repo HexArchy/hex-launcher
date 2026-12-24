@@ -281,10 +281,10 @@ export function storeTile(a, sourceId, it) {
 }
 
 /** One list item (a tile or a library game of an addon) as a Game-shaped object the Home row and the library can draw. */
-function toGame(a, kind, sourceId, it) {
+export function toGame(a, kind, sourceId, it) {
   if (it.game) {   // a reference to a real library game: shown as that game, with all its normal behaviour
     const real = gameById(it.game);
-    if (real) return real;
+    if (real && !real.hidden) return real;
   }
   const art = artUrl(a.id, it.art);
   return {
@@ -561,6 +561,7 @@ function metaNode(md) {
 /** Panels and metadata that addons put on the game page, asked in parallel (each with a timeout): [{ addon, addonName, panel, title, node, game }]. */
 export async function gamePanels(g) {
   const out = [];
+  if (g.hidden) return out;   // for addons a hidden game is not there
   await Promise.all(state.addons.filter((a) => a.enabled && a.hasEntry).map(async (a) => {
     const game = gameArg(a, g);
     if (granted(a, 'game.panels')) {
@@ -628,6 +629,7 @@ export async function runCommand(a, c) {
 export const hasLaunchHooks = () => state.addons.some((a) => a.enabled && a.hasEntry && granted(a, 'launch.hooks') && (a.contributes.launchHooks || []).length);
 
 export async function runLaunchHooks(when, g) {
+  if (g.hidden) return;
   const todo = [];
   for (const a of state.addons) {
     if (!a.enabled || !a.hasEntry || !granted(a, 'launch.hooks')) continue;
@@ -737,5 +739,5 @@ export async function setSetting(id, key, value) {
 export function bootAddons() {
   loadAddonTheme();
   const go = async () => { await bootDev(); loadAddons(); bindAddonEvents(); bootUpdates(); };
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 800);
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 250);   // WebKit has no idle callback
 }

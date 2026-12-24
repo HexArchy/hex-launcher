@@ -52,8 +52,11 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(LinuxDialogs),
         clipboard: Arc::new(LinuxClipboard),
         windows: Arc::new(crate::clientwin_linux::X11Windows),
+        pads: Arc::new(crate::padread_linux::JoystickPads),
+        pointer: Arc::new(crate::pointer_linux::XtestPointer),
         lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
+        moonlight: Arc::new(LinuxMoonlight { home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)
             .iter()
@@ -70,6 +73,23 @@ pub fn parts() -> Parts {
 /// Is `program` on `PATH`?
 pub(crate) fn which(program: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(program)).find(|c| c.is_file()))
+}
+
+struct LinuxMoonlight {
+    home: PathBuf,
+    xdg_config: Option<PathBuf>,
+}
+
+impl crate::StreamClient for LinuxMoonlight {
+    fn find(&self) -> Result<Option<crate::moonlight::Client>> {
+        Ok(crate::moonlight::linux_clients(&self.home, which("moonlight")).into_iter().find(|c| c.exe.exists()))
+    }
+    fn hosts(&self) -> Result<Vec<crate::moonlight::RemoteHost>> {
+        use crate::moonlight::{hosts_from, linux_settings, parse_ini, read_small};
+        let at = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        let newest = linux_settings(&self.home, self.xdg_config.as_deref()).into_iter().filter(|p| at(p).is_some()).max_by_key(at);
+        Ok(newest.and_then(|p| read_small(&p)).map(|b| hosts_from(&parse_ini(&String::from_utf8_lossy(&b)))).unwrap_or_default())
+    }
 }
 
 // ---- folders and dialogs -------------------------------------------------------------------------------------------------------------
@@ -463,6 +483,9 @@ impl SystemInfo for LinuxSystem {
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)
     }
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        Ok(crate::hardware::Hardware { ram_bytes: self.total_ram_bytes().ok(), ..crate::hardware::read_linux(Path::new("/")) })
+    }
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
         crate::drives::linux::list()
     }
@@ -475,6 +498,9 @@ impl SystemInfo for LinuxSystem {
             libc::setpriority(libc::PRIO_PROCESS as _, 0, 19);
             libc::syscall(libc::SYS_ioprio_set, WHO_PROCESS, 0, IDLE_CLASS);
         }
+    }
+    fn utc_offset_min(&self) -> Result<i32> {
+        unix::utc_offset_min()
     }
     fn total_ram_bytes(&self) -> Result<u64> {
         let t = std::fs::read_to_string("/proc/meminfo")?;
@@ -583,5 +609,6 @@ mod tests {
         assert!(!p.supports(crate::Capability::DisplayControl));
         assert_eq!(p.stores().len(), 3);
         assert!(p.system().total_ram_bytes().unwrap() > 0);
+        assert!((-14 * 60..=14 * 60).contains(&p.system().utc_offset_min().unwrap()));
     }
 }

@@ -17,17 +17,18 @@ const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.s
 const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
-const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon'];
-const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
-  'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
+const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
+const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'library/all&child', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+  'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere',
+  'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'padtest', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
-  'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_',
+  'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_', 'page/0&away',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
   'settings/sync&syncon&fail=sync_status', 'settings/signins&sgon&fail=signin_share_status', 'downloads&fail=downloads_view', 'settings/launchers&fail=third_', 'settings/pictures&fail=addons_themes.list_wall.get_components', 'settings/data&fail=cache_.saves_.backup_list.sync_', 'store/catalog&fail=shop_front',
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
-const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
+const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
 /** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
 const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
@@ -87,6 +88,12 @@ async function walk(b, open, route, lang, put) {
   s = await b.js('__walk.look()');
   const done = new Set(), inSheet = s.layers;
   await holes();
+  if (route === 'padtest') {   // there every button of the pad only lights, except "yes" and "back"
+    for (const k of ['R3', 'L3', 'X', 'D']) { const r = await press(k); if (r.place !== s.place || r.layers !== s.layers) put(`${k} leaves the test page`); }
+    await press('A');
+    if ((await press('B')).place === s.place) put('Back does nothing');
+    return 1;
+  }
   // (a row of the kind "item" is text to read: it takes the focus so that a gamepad can scroll to it)
   // the system menu opens over everything and leaves everything as it was; undo with nothing to undo does nothing
   const sys = await press('R3');
@@ -94,7 +101,8 @@ async function walk(b, open, route, lang, put) {
   else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
   const undo = await press('L3');
   if (undo.place !== s.place || undo.layers !== s.layers || undo.focus !== s.focus) put('L3 changes something with nothing to undo');
-  if (!s.focus) { if (s.controls) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers) put('Back does nothing'); return 1; }
+  // a page with nothing to press: Back is known by what it shows, for a settings page and the settings root are the same place
+  if (!s.focus) { if (s.controls) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers && x.text === s.text) put('Back does nothing'); return 1; }
   for (let i = 0; i < MAX_ROWS; i++) {
     const key = s.nr + '|' + s.focus;
     if (done.has(key)) break;
@@ -119,7 +127,7 @@ async function walk(b, open, route, lang, put) {
         }
       } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true' && !s.fact) put(`${at} does nothing`); } else {
         if (!a.focus && !(await b.js('new Promise((r) => setTimeout(() => r(__walk.look().focus), 1500))'))) put(`${at}: pressing it loses the focus`);
-        if (a.state != null && a.state !== s.state) await press('A');   // put a switch back
+        if (a.state != null && a.state !== s.state && (await press('A')).layers !== inSheet) await press('B');   // put a switch back (it may ask for a PIN)
       }
     }
     s = await press('D');
@@ -145,7 +153,7 @@ async function main() {
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|saves|mods|artedit|copies|keys|sheet|fmock|info|wait=/.test(route) ? 1900 : 900);
+        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=/.test(route) ? 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }

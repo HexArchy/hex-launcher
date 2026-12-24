@@ -90,7 +90,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-note.big { font-size: calc(32 * var(--ut)); line-height: 1.4; color: rgba(255, 255, 255, max(.82, var(--dim))); }
 .fr-verdict { padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(14 * var(--u)); gap: calc(14 * var(--u)); }
 .fr-inv { margin: calc(8 * var(--u)) calc(24 * var(--u)) calc(20 * var(--u)); padding: calc(24 * var(--u)) calc(28 * var(--u)); border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .07); font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.4;
-  overflow-wrap: anywhere; user-select: text; }
+  overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 
 /* a friend who can be joined: one card, no focus of its own */
 .joincard { position: absolute; right: calc(64 * var(--u)); top: calc(150 * var(--u)); z-index: 40; width: calc(980 * var(--u)); padding: calc(32 * var(--u)) calc(36 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(20, 24, 31, .98);

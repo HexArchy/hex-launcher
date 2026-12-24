@@ -60,8 +60,8 @@ pub struct GameStateEvent {
     pub state: GameRunState,
 }
 
-/// Launcher bar entries in `Source::ALL` order for every source that is installed or has games. Custom, Thirdparty, Heroic,
-/// Lutris and CrossOver show only with games; Hydra, itch.io, Amazon and Rockstar with games or an install. Hidden games are not counted.
+/// Launcher bar entries in `Source::ALL` order for every source that is installed or has games. Custom, Thirdparty, Emulators, Heroic,
+/// Lutris, CrossOver and Minecraft instances show only with games; Hydra, itch.io, Amazon, Rockstar and the small launchers with games or an install. Hidden games are not counted.
 pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) -> Vec<LauncherSummary> {
     Source::ALL
         .iter()
@@ -70,8 +70,11 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
             let game_count = mine.clone().count() as u32;
             let installed_count = mine.filter(|g| g.installed).count() as u32;
             let launcher_installed = detected.iter().any(|(s, i)| *s == src && i.installed);
-            if (matches!(src, Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover) && game_count == 0)
-                || (matches!(src, Source::Hydra | Source::Itch | Source::Amazon | Source::Rockstar) && game_count == 0 && !launcher_installed)
+            if (matches!(src, Source::Custom | Source::Thirdparty | Source::Emulators | Source::Heroic | Source::Lutris | Source::Crossover | Source::Prism)
+                && game_count == 0)
+                || ((src.is_small() || matches!(src, Source::Hydra | Source::Itch | Source::Amazon | Source::Rockstar))
+                    && game_count == 0
+                    && !launcher_installed)
             {
                 return None;
             }

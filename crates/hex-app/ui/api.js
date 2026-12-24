@@ -70,7 +70,7 @@ export const api = {
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
   // launch screen (src/stage.rs)
-  stageBegin: (id) => call('stage_begin', { id }),
+  stageBegin: (id, away) => call('stage_begin', { id, away: !!away }),
   stageHandoff: () => call('stage_handoff'),
   stageEnd: () => call('stage_end'),
   stageShow: () => call('stage_show'),
@@ -93,6 +93,7 @@ export const api = {
   itchGames: () => call('itch_games'),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
+  emulatorsInfo: () => call('emulators_info'),
   thirdPartyGroups: () => call('third_party_groups'),
   thirdPartyOpen: (group, launcher) => call('third_party_open', { group, launcher }),
   thirdPartyPlay: (group, launcher) => call('third_party_play', { group, launcher }),
@@ -102,6 +103,7 @@ export const api = {
   setRating: (id, rating) => call('set_rating', { id, rating: rating || null }),
   gameNote: (id) => call('game_note', { id }),
   setGameNote: (id, note) => call('set_game_note', { id, note }),
+  setPlayNext: (id, on, before) => call('set_play_next', { id, on, before: before || null }),
   setStatus: (id, status) => call('set_status', { id, status: status || null }),
   createCollection: (name) => call('create_collection', { name }),
   deleteCollection: (name) => call('delete_collection', { name }),
@@ -145,6 +147,8 @@ export const api = {
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
   getGameNews: (id) => call('get_game_news', { id }),
+  helpPlaces: (id, lang) => call('help_places', { id, lang }),
+  helpOpen: (id, kind, achievement, to, lang) => call('help_open', { id, kind, achievement, to, lang }),
   updatedSincePlayed: (id) => call('game_updated_since', { id }),
   getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
   openExternal: (url) => call('open_external', { url }),
@@ -175,7 +179,7 @@ export const api = {
   shopCatalogExtra: (source) => call('shop_catalog_extra', { source }),
   shopSales: () => call('shop_sales'),
   shopRefresh: (force) => call('shop_refresh', { force: !!force }),
-  shopHardware: (key) => call('shop_hardware', { key }),
+  shopHardware: (key, lang) => call('shop_hardware', { key, lang }),
   cacheInfo: () => call('cache_info'),
   clearCache: (kind) => call('clear_cache', { kind }),
   exportDiagnostics: () => call('export_diagnostics'),
@@ -208,8 +212,21 @@ export const api = {
   notesClear: () => call('notes_clear'),
   profilesList: () => call('profiles_list'),
   profileCreate: (name) => call('profile_create', { name }),
-  profileDelete: (id) => call('profile_delete', { id }),
-  profileSwitch: (id) => call('profile_switch', { id }),
+  profileDelete: (id, pin) => call('profile_delete', { id, pin: pin || null }),
+  profileSwitch: (id, pin) => call('profile_switch', { id, pin: pin || null }),
+  // PINs and child profiles (src/family/mod.rs); each answers with the new state
+  familyState: () => call('family_state'),
+  familyUnlock: (pin) => call('family_unlock', { pin }),
+  familyLock: () => call('family_lock'),
+  familyHidden: (open, pin) => call('family_hidden', { open, pin: pin || null }),
+  familyPinSet: (profile, pin, next) => call('family_pin_set', { profile, pin: pin || null, next: next || null }),
+  familyPinAsks: (enter, hidden, pin) => call('family_pin_asks', { enter, hidden, pin: pin || null }),
+  familyParent: (pin) => call('family_parent', { pin }),
+  familyParentEnd: () => call('family_parent_end'),
+  familyChildNew: (name) => call('family_child_new', { name }),
+  familyChildSet: (profile, games, minutes, until) => call('family_child_set', { profile, games, minutes: minutes || null, until: until || null }),
+  familyChildEnd: (profile) => call('family_child_end', { profile }),
+  familyMore: (minutes, profile, pin) => call('family_more', { minutes, profile: profile || null, pin: pin || null }),
   displayInfo: () => call('display_info'),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   quitApp: () => call('quit_app'),
@@ -224,10 +241,24 @@ export const api = {
   // gamepad haptics (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
   haptic: (name) => call('haptic', { name }),
   hapticStatus: () => call('haptic_status'),
+  // the pad as a mouse in a store's window: { usable, allowed, ready }; pad_is_ours: does a press belong to Hex although another window has the focus?
+  padMouseView: () => call('pad_mouse_view'),
+  padMouseAsk: () => call('pad_mouse_ask'),
+  padIsOurs: () => call('pad_is_ours'),
   macPads: () => call('mac_pads'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),
   vibepolloRemove: () => call('vibepollo_remove'),
+  // playing from another PC (src/stream): the PCs, starting there, waking one; and single games on the list of the host program here
+  streamView: () => call('stream_view'),
+  streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
+  streamOpen: () => call('stream_open'),
+  streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),
+  streamReach: (pc) => call('stream_reach', { pc }),
+  streamWake: (pc) => call('stream_wake', { pc }),
+  streamWakeStop: () => call('stream_wake_stop'),
+  streamTell: (on) => call('stream_tell', { on: !!on }),
+  streamHostGames: (ids) => call('stream_host_games', { ids }),
   getLaunchOptions: (id) => call('get_launch_options', { id }),
   setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
@@ -499,7 +530,7 @@ export async function onDownloadsChanged(fn) {
   return (await getBackend()).listen('downloads-changed', (e) => fn(e.payload));
 }
 
-/** Subscribe to `big-screen` (payload: { launch }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
+/** Subscribe to `big-screen` (payload: { launch, play }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
 export async function onBigScreen(fn) {
   return (await getBackend()).listen('big-screen', (e) => fn(e.payload));
 }
@@ -538,6 +569,11 @@ export async function onMcpConfirm(fn) {
 /** Subscribe to `signin-share-changed`: a request, an answer or a removal of the sign-in transfer. */
 export async function onSigninShareChanged(fn) {
   return (await getBackend()).listen('signin-share-changed', () => fn());
+}
+
+/** Subscribe to `settings-changed` (payload: Settings): another PC changed them, through sync. */
+export async function onSettingsChanged(fn) {
+  return (await getBackend()).listen('settings-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `sync-changed`: a sync between PCs started or ended. */

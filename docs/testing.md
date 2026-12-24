@@ -24,7 +24,8 @@ What it does:
 - Starts it with `HEX_OFFSCREEN=1` + `HEX_WINDOW=1920x1080`: the window sits far outside every monitor, has no taskbar button
   and is never activated, so nobody is disturbed. `HEX_DATA` is a fresh copy of `tests/e2e/fixture` (ten fake games, setup done,
   no rescan), `HEX_DRY_RUN`, `HEX_NO_ACCOUNTS`, `HEX_NO_ART`, `HEX_NO_UPDATE` and `HEX_NO_SHOP` are set: nothing is launched,
-  no account is touched, no key is used. The DevTools port is a free one picked per run.
+  no account is touched, no key is used. `HEX_NO_SHOP` means no request for the store at all, also none of the page's own; only
+  `shop/wishlist.json` is written (it holds the region). The DevTools port is a free one picked per run.
 - These switches (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`)
   are read only by debug builds and by builds whose identifier starts with `local.hex.selftest` (`crates/hex-app/src/devenv.rs`); a normal release
   build ignores them (audit L10). A selftest build for any other tool must keep that identifier prefix.
@@ -122,6 +123,35 @@ These are real and are left failing on purpose (fix them in the UI, do not allow
 - `page.*`: on a game without art the title in the placeholder tile (`.ptile .ph`) is wider than the tile and cut (~5 px on the right).
 - `store.kbd`: in the empty wishlist the button "Импорт по ссылке" keeps `is-focus` while the focus moves to the tabs: two focus rings at once.
 - Warnings only: very long titles end with an ellipsis in the search/stats lists.
+
+## The engine of macOS (WKWebView)
+
+The tests above see Chromium. On a Mac the same UI runs in Safari's engine, and two small tools show it there without a window on the screen
+and without any permission question (no screen recording, no AppleScript).
+
+**The mock UI.** On a Mac with the command line tools, in the repository:
+
+```
+node tools/legible.mjs --list > routes.txt        # any computer; the Mac needs no node
+swiftc -O tools/mac/shots.swift -o /tmp/shots
+/tmp/shots --out=/tmp/wk --routes-file=routes.txt --jpg [--sizes=1280x800,2560x1440] [--text=standard,largest] [--langs=ru,en]
+```
+
+It writes a picture and a `.json` of every page (console errors, blocked content, failed loads, the checks of `hex-e2e`, the place of every
+element) and serves the files with the app's own rules (CSP). 222 pages take a minute. `--live` leaves the animations on, `--js=<file>` runs a script
+of yours in every page. Copy the folder to a computer with Edge and compare:
+
+```
+node tools/mac/pair.mjs --webkit=wk --out=pairs     # left WebKit, right Edge; lists what only one of them shows; two browsers at a time
+```
+
+A few units of difference in height are the font (San Francisco instead of Segoe UI). What counts: "only in WebKit" findings, "scroll bar takes
+room", messages of the page. Known traps of this engine: `user-select` works only as `-webkit-user-select`, a `max-height` in percent of a flex item
+is computed differently, there is no `requestIdleCallback`, `steps()` animations are drawn by the page and not by the compositor.
+
+**The app itself.** A selftest build takes pictures of its own page: `HEX_SHOTS=<folder>:600,2000,quit` (milliseconds after the window is shown;
+`quit` leaves the way "Exit" does, so the exit code can be checked). With `HEX_OFFSCREEN=1` it stays outside the screen and is silent. Build with
+`TAURI_CONFIG='{"identifier":"local.hex.selftest.mac"}'` and give the same switches as in the list above. Its page keeps no data between runs.
 
 ## Performance harness (`hex-perf`)
 

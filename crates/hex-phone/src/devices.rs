@@ -69,6 +69,10 @@ impl Devices {
         &self.list
     }
 
+    pub fn has(&self, id: &str) -> bool {
+        self.list.iter().any(|d| d.id == id)
+    }
+
     pub fn key(&self, id: &str, now: i64) -> Option<Key> {
         self.list.iter().find(|d| d.id == id && now - d.seen < FORGET_AFTER).map(|d| d.key)
     }

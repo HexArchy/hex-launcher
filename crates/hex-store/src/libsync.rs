@@ -11,10 +11,16 @@
 //! - A deletion is a value too (`null`) and stays, so an old file cannot bring the thing back.
 //! - Play time is the union of sessions (known by their start) plus the time that has no session (the larger one). It never
 //!   counts a session twice and never goes down.
+//! - A space this PC has never told about (it joins, or its Hex just learned the space) is written with the lowest stamp and only where
+//!   the others have nothing: an update of Hex never overrules what somebody chose elsewhere.
+//! - One game may have another id on another PC (Steam there, GOG here). Ids with the same title are one tile (`syncmore::kin`).
+//! - **A new kind of data is a new space, never a new field of [`GameDoc`] or [`Doc`]**: an older Hex carries spaces it does not know
+//!   and would drop fields.
 //! - A library that is older than the replica (reset, or put back from `.bak`) never counts as "the user deleted all this".
 
 use crate::custom::{is_valid_def, AWAY};
 use crate::libdata::{good_id, good_name, insert_custom, is_blank, remove_custom, secret_name, sessions_json, sessions_of, slot, sum, Obj, OWN_WORDS};
+use crate::syncmore::{self, More, Pictures, Spaces};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,7 +40,7 @@ pub const REV: &str = "syncRev";
 pub struct Reg(pub i64, pub String, pub Value);
 
 impl Reg {
-    fn newer_than(&self, o: &Reg) -> bool {
+    pub(crate) fn newer_than(&self, o: &Reg) -> bool {
         (self.0, &self.1).cmp(&(o.0, &o.1)).then_with(|| self.2.to_string().cmp(&o.2.to_string())).is_gt()
     }
     fn ok(&self) -> bool {
@@ -42,9 +48,9 @@ impl Reg {
     }
 }
 
-type Regs = BTreeMap<String, Reg>;
+pub(crate) type Regs = BTreeMap<String, Reg>;
 
-fn merge_regs(a: &mut Regs, b: &Regs) {
+pub(crate) fn merge_regs(a: &mut Regs, b: &Regs) {
     for (k, r) in b {
         if r.ok() && a.get(k).is_none_or(|x| r.newer_than(x)) {
             a.insert(k.clone(), r.clone());
@@ -70,7 +76,7 @@ pub struct GameDoc {
 #[serde(default)]
 pub struct Doc {
     games: BTreeMap<String, GameDoc>,
-    spaces: BTreeMap<String, Regs>,
+    pub(crate) spaces: BTreeMap<String, Regs>,
 }
 
 const COL: &str = "col";
@@ -79,7 +85,7 @@ const CUSTOM: &str = "custom";
 const ART: &str = "art";
 /// Fields that belong to a tile, not to one copy of a game: `Store` sets them on all copies, so must a change from elsewhere.
 fn of_tile(f: &str) -> bool {
-    matches!(f, "favorite" | "hidden" | "status" | "rating" | "note") || f.starts_with("in:")
+    matches!(f, "favorite" | "hidden" | "status" | "rating" | "note" | "playNext") || f.starts_with("in:")
 }
 
 impl Doc {
@@ -119,7 +125,7 @@ fn member(cols: Option<&Regs>, key: &str, r: &Reg) -> Option<String> {
 #[serde(default)]
 pub struct View {
     fields: BTreeMap<String, BTreeMap<String, Value>>,
-    spaces: BTreeMap<String, BTreeMap<String, Value>>,
+    spaces: Spaces,
     /// Games added by hand on another PC, shown here as not installed. Removing such an entry is about this PC only.
     away: BTreeSet<String>,
 }
@@ -129,6 +135,9 @@ pub struct View {
 pub struct Replica {
     pub rev: u64,
     mine: View,
+    /// What travels besides the library, as it was here after the last run (see [`More`]).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    more: Spaces,
     pub doc: Doc,
     #[serde(skip_serializing_if = "Option::is_none")]
     before: Option<Box<Before>>,
@@ -143,16 +152,29 @@ struct Before {
     replica: Option<Replica>,
 }
 
+impl Replica {
+    /// What is really here after the run: a value this version did not take is no edit of the user.
+    pub fn settle(&mut self, more: &More) {
+        for (space, vals) in more.facts(&self.doc) {
+            self.more.insert(space, vals);
+        }
+    }
+}
+
+pub fn is_path(s: &str) -> bool {
+    s.contains(":\\") || s.contains(":/") && !s.contains("://") || s.starts_with(['/', '\\'])
+}
+
 fn looks_like_path(v: &Value) -> bool {
     match v {
-        Value::String(s) => s.contains(":\\") || s.contains(":/") && !s.contains("://") || s.starts_with(['/', '\\']),
+        Value::String(s) => is_path(s),
         Value::Array(a) => a.iter().any(looks_like_path),
         Value::Object(o) => o.values().any(looks_like_path),
         _ => false,
     }
 }
 
-fn strings(v: Option<&Value>) -> impl Iterator<Item = &str> {
+pub(crate) fn strings(v: Option<&Value>) -> impl Iterator<Item = &str> {
     v.and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
 }
 
@@ -193,11 +215,12 @@ fn view(lib: &Value) -> View {
         }
     }
     out.spaces.insert(CUSTOM.into(), custom);
+    out.spaces.extend(syncmore::view(lib));
     out
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Trust {
+pub(crate) enum Trust {
     /// The library follows from the replica: every difference is the user's doing.
     Known,
     /// This PC joins: its library adds to the others', and a thing deleted elsewhere long ago is not taken from it.
@@ -208,14 +231,14 @@ enum Trust {
 
 /// Who writes, when, and how far the library is trusted.
 #[derive(Clone, Copy)]
-struct By<'a> {
-    how: Trust,
-    dev: &'a str,
-    now: i64,
+pub(crate) struct By<'a> {
+    pub how: Trust,
+    pub dev: &'a str,
+    pub now: i64,
 }
 
 /// One value of the library against the doc. `was`: its value at the last run. `above`: the stamp has to be later than this.
-fn note(regs: &mut Regs, key: &str, was: Option<&Value>, is: Option<&Value>, by: By, above: i64, same: impl Fn(&Reg, &Value) -> bool) {
+pub(crate) fn note(regs: &mut Regs, key: &str, was: Option<&Value>, is: Option<&Value>, by: By, above: i64, same: impl Fn(&Reg, &Value) -> bool) {
     let old = regs.get(key);
     let is = is.unwrap_or(&Value::Null);
     if was.unwrap_or(&Value::Null) == is || old.is_some_and(|r| same(r, is)) || (old.is_none() && is.is_null()) {
@@ -231,10 +254,13 @@ fn note(regs: &mut Regs, key: &str, was: Option<&Value>, is: Option<&Value>, by:
     regs.insert(key.to_string(), Reg(t, by.dev.to_string(), is.clone()));
 }
 
-fn capture(doc: &mut Doc, mine: &View, lib: &Value, by: By) {
-    let is = view(lib);
+/// The spaces of the library that this replica knows, or (`fresh`) those it has never told about.
+fn capture_spaces(doc: &mut Doc, mine: &View, is: &View, by: By, fresh: bool) {
     let none = BTreeMap::new();
-    for (space, vals) in &is.spaces {
+    for (space, vals) in is.spaces.iter().filter(|(s, _)| mine.spaces.contains_key(*s) != fresh) {
+        if syncmore::capture(doc, space, mine.spaces.get(space).unwrap_or(&none), vals, by) {
+            continue;
+        }
         let was = mine.spaces.get(space).unwrap_or(&none);
         let regs = doc.spaces.entry(space.clone()).or_default();
         for key in vals.keys().chain(was.keys()).collect::<BTreeSet<_>>() {
@@ -258,6 +284,10 @@ fn capture(doc: &mut Doc, mine: &View, lib: &Value, by: By) {
             }
         }
     }
+}
+
+fn capture(doc: &mut Doc, mine: &View, is: &View, lib: &Value, by: By) {
+    let none = BTreeMap::new();
     let cols = doc.spaces.get(COL);
     for (id, vals) in &is.fields {
         let was = mine.fields.get(id).unwrap_or(&none);
@@ -290,7 +320,8 @@ fn capture(doc: &mut Doc, mine: &View, lib: &Value, by: By) {
 }
 
 /// Puts what `new` has over `old` into the library. `all`: the whole doc, not only the difference.
-fn apply(lib: &mut Value, old: &Doc, new: &mut Doc, groups: &[Vec<String>], all: bool, now: i64) {
+fn apply(lib: &mut Value, old: &Doc, new: &mut Doc, groups: &[Vec<String>], all: bool, now: i64, pics: &Pictures) {
+    let groups = &syncmore::kin(lib, new, groups);
     // a tile is one game: the newest value of any of its copies is the value of all
     for ids in groups {
         let mut best = Regs::new();
@@ -385,6 +416,8 @@ fn apply(lib: &mut Value, old: &Doc, new: &mut Doc, groups: &[Vec<String>], all:
         slot(top, "art").remove(&id);
     }
 
+    syncmore::apply(top, old, new, all, pics);
+
     for (id, g) in &new.games {
         let before = if all || added.contains(id) { None } else { old.games.get(id) };
         if (before == Some(g) && cols.is_empty()) || !good_id(id) {
@@ -473,8 +506,11 @@ fn apply_play(u: &mut Obj, before: Option<&GameDoc>, g: &GameDoc, now: i64) {
         u.insert("playtimeSecs".into(), sum_all.into());
     }
     let last = u.get("lastPlayed").and_then(Value::as_i64).unwrap_or(0);
-    if g.l > last && g.l <= now / 1000 + DAY {
-        u.insert("lastPlayed".into(), g.l.into());
+    // a date from a PC whose clock ran ahead stays in the doc for good: then the newest session that can be true says it
+    let sane = now / 1000 + DAY;
+    let new = if g.l <= sane { g.l } else { g.s.range(..=sane).next_back().map_or(0, |s| *s.0) };
+    if new > last {
+        u.insert("lastPlayed".into(), new.into());
     }
     let mut own = sessions_of(u);
     let n = own.len();
@@ -500,11 +536,20 @@ pub struct Outcome {
     /// The library to save, when it differs. Save the replica first: if the second write is lost, the next run finds the library
     /// this one started from, and goes on from [`Before`].
     pub library: Option<Value>,
+    /// What the rest (settings, wishlist) should be. Apply it, then [`Replica::settle`] with what is there, then save both.
+    pub more: More,
 }
 
 /// One run. `replica`: of the last run, `None` when this PC joins. `others`: the docs found in the folder, this PC's own included.
 /// `groups`: ids of the copies behind each tile. `now` in ms.
 pub fn run(lib: &Value, replica: Option<&Replica>, others: &[Doc], groups: &[Vec<String>], dev: &str, now: i64) -> Outcome {
+    run_all(lib, replica, others, groups, dev, now, &More::default(), &Pictures::new())
+}
+
+/// [`run`] with what travels besides the library, and the pictures that are on this PC.
+#[allow(clippy::too_many_arguments)]
+pub fn run_all(lib: &Value, replica: Option<&Replica>, others: &[Doc], groups: &[Vec<String>], dev: &str, now: i64, more: &More, pics: &Pictures) -> Outcome {
+    let last = replica;
     let lib_rev = lib[REV].as_u64().unwrap_or(0);
     let top = replica.map_or(0, |r| r.rev).max(lib_rev);
     let replica = match replica.and_then(|r| r.before.as_deref().filter(|b| b.lib_rev == lib_rev && lib_rev < r.rev)) {
@@ -516,31 +561,43 @@ pub fn run(lib: &Value, replica: Option<&Replica>, others: &[Doc], groups: &[Vec
         Some(r) if lib_rev < r.rev => Trust::Old,
         Some(_) => Trust::Known,
     };
-    let start = replica.map(|r| r.doc.clone()).unwrap_or_default();
-    let mut doc = start.clone();
+    let mut doc = replica.map(|r| r.doc.clone()).unwrap_or_default();
+    let is = view(lib);
+    // the rest is saved on its own: a library that could not be written says nothing about it
+    let told = last.map(|r| &r.more).cloned().unwrap_or_default();
+    if let Some(r) = last {
+        for (space, regs) in r.doc.spaces.iter().filter(|(s, _)| more.has(s)) {
+            merge_regs(doc.spaces.entry(space.clone()).or_default(), regs);
+        }
+    }
     let mine = replica.filter(|_| how == Trust::Known).map(|r| r.mine.clone()).unwrap_or_default();
     let by = By { how, dev, now };
     if how == Trust::Known {
         // against the state the user saw, before anything newer is mixed in
-        capture(&mut doc, &mine, lib, by);
+        capture_spaces(&mut doc, &mine, &is, by, false);
+        capture(&mut doc, &mine, &is, lib, by);
     }
+    more.capture(&mut doc, &told, by, false);
     let local = doc.clone();
     others.iter().for_each(|o| doc.merge(o));
+    capture_spaces(&mut doc, &mine, &is, if how == Trust::Known { By { how: Trust::New, ..by } } else { by }, true);
     if how != Trust::Known {
-        capture(&mut doc, &mine, lib, by);
+        capture(&mut doc, &mine, &is, lib, by);
     }
+    more.capture(&mut doc, &told, by, true);
     let mut out = lib.clone();
-    apply(&mut out, &local, &mut doc, groups, how != Trust::Known, now);
+    apply(&mut out, &local, &mut doc, groups, how != Trust::Known, now, pics);
     let differs = out != *lib || how != Trust::Known;
     let (rev, before) = if differs {
         out[REV] = (top + 1).into();
-        let replica = replica.map(|r| Replica { before: None, ..r.clone() });
+        let replica = replica.map(|r| Replica { before: None, more: Spaces::new(), ..r.clone() });
         (top + 1, Some(Box::new(Before { lib_rev, replica })))
     } else {
         // the library follows from this replica, whatever a run that failed had in mind
         (lib_rev.max(replica.map_or(0, |r| r.rev)), replica.and_then(|r| r.before.clone()))
     };
-    Outcome { replica: Replica { rev, mine: view(&out), doc, before }, library: differs.then_some(out) }
+    let more = more.wanted(&doc);
+    Outcome { replica: Replica { rev, mine: view(&out), more: told, doc, before }, library: differs.then_some(out), more }
 }
 
 #[cfg(test)]
@@ -584,7 +641,9 @@ mod tests {
         }
         /// What the user sees, without the order of things.
         fn seen(&self) -> View {
-            View { away: BTreeSet::new(), ..view(&self.lib) }
+            let mut v = View { away: BTreeSet::new(), ..view(&self.lib) };
+            v.spaces.remove("names"); // each PC knows the games of its own launchers
+            v
         }
         fn time(&self, id: &str) -> u64 {
             self.lib["user"][id]["playtimeSecs"].as_u64().unwrap_or(0)
@@ -703,6 +762,47 @@ mod tests {
         a.u("steam:1").as_object_mut().unwrap().remove("note");
         both(&mut a, &mut b, &mut f, T + 2000);
         assert!(is_blank(&b.lib["user"]["steam:1"]["note"]));
+    }
+
+    #[test]
+    fn two_pcs_that_reorder_play_next_end_with_one_order_and_every_game() {
+        let mut f = BTreeMap::new();
+        let next = |p: i64| json!({ "playNext": p });
+        let mut a = Pc::new("a", lib(json!({ "steam:1": next(100), "steam:2": next(200), "steam:3": next(300), "steam:4": {} }), json!([])));
+        let mut b = Pc::new("b", lib(json!({ "epic:9": next(200), "steam:4": {} }), json!([])));
+        let order = |p: &Pc| {
+            let mut v: Vec<_> = p.lib["user"].as_object().unwrap().iter().filter_map(|(id, u)| Some((u["playNext"].as_i64()?, id.clone()))).collect();
+            v.sort();
+            v.into_iter().map(|x| x.1).collect::<Vec<_>>()
+        };
+        // two lists become one: nothing is dropped, and the same place is told apart by the id
+        both(&mut a, &mut b, &mut f, T);
+        assert_eq!(order(&a), ["steam:1", "epic:9", "steam:2", "steam:3"]);
+        assert_eq!(order(&b), order(&a));
+        // offline: here 3 goes first and 4 is added; there 3 goes last and 1 is finished
+        *a.u("steam:3") = next(50);
+        *a.u("steam:4") = next(400);
+        *b.u("steam:3") = next(500);
+        *b.u("steam:1") = json!({ "status": "done" });
+        a.sync(&mut f, T + 1000);
+        b.sync(&mut f, T + 2000);
+        both(&mut a, &mut b, &mut f, T + 3000);
+        assert_eq!(order(&a), ["epic:9", "steam:2", "steam:4", "steam:3"], "the later move wins, the other edits stay");
+        assert_eq!(order(&b), order(&a));
+        assert_eq!(a.lib["user"]["steam:1"]["status"], "done");
+        // an old file in the folder does not bring the finished game back
+        let old = Doc {
+            games: [("steam:1".to_string(), GameDoc { f: [("playNext".to_string(), Reg(T, "a".into(), json!(100)))].into(), ..Default::default() })].into(),
+            ..Default::default()
+        };
+        f.insert("old".into(), old);
+        both(&mut a, &mut b, &mut f, T + 4000);
+        assert!(!order(&a).contains(&"steam:1".to_string()));
+        // every copy of a tile follows
+        a.groups = vec![vec!["steam:2".into(), "gog:2".into()]];
+        *b.u("steam:2") = next(900);
+        both(&mut b, &mut a, &mut f, T + 5000);
+        assert_eq!(a.lib["user"]["gog:2"]["playNext"], 900);
     }
 
     #[test]

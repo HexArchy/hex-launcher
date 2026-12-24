@@ -25,14 +25,15 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 
 ## Core types (hex-core)
 
-* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
-  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
-  Custom). `make_id(native) -> "steam:578080"`.
+* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar vkplay wargaming lesta hoyoplay humble indiegala gamejolt legacy prism hydra heroic lutris crossover thirdparty emulators custom`.
+  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, VK Play, Wargaming, Lesta, HoYoPlay, Humble, IndieGala, Game Jolt, Legacy Games, Prism/MultiMC instances, Hydra, Heroic, Lutris, CrossOver, third-party,
+  emulators, Custom). `make_id(native) -> "steam:578080"`.
 * `Game` (wire, camelCase): the TS block below. Pictures are absolute local file paths, never URLs. Optional fields are present as `null`; the three marked `?` there are left out when empty.
 * `ScannedGame`: what an adapter reports (`source, nativeId, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed?, cover?, hero?, logo?, icon?, exeHint?`),
   no user state. `Game::merge(scanned, &UserState)` takes the newer last-played; play time: section "Play time".
-* `UserState { favorite, hidden, playtimeSecs, lastPlayed?, sessions: [{start, secs}], status?, collections, rating?, note? }`: survives rescans.
+* `UserState { favorite, hidden, playtimeSecs, lastPlayed?, sessions: [{start, secs}], status?, collections, rating?, note?, playNext? }`: survives rescans.
   `rating` (1..5) and `note` are written to every copy of a tile, like the status, and are left out when empty. An unreadable value reads as none.
+  `playNext` is the place in "Play next" (section "What to play"); `Game.playNext` repeats it and is left out when the game is not in the list.
 * `LaunchCmd` is data, never executed in sources: `{"kind":"uri","uri":"steam://rungameid/1"}` or
   `{"kind":"exe","exe":"x.exe","args":[],"cwd":null}`.
 * `LauncherInfo { installed, exe? }`, `SourceError` (`NotInstalled | Unsupported | Io | Parse | Other`).
@@ -56,7 +57,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `get_library` | none | `LibraryPayload` |
 | `refresh` | none | `LibraryPayload` (rescans all launchers off the UI thread, emits `library-changed`) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
-| `stage_begin` | `{id}` | `null` (launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
+| `stage_begin` | `{id, away?}` | `null` (`away`: the game runs on another PC, the window to wait for is the streaming program's; launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
 | `stage_handoff` | none | `null` (the page has faded to black: the window steps down right below the game's window) |
 | `stage_show` | none | `null` (the window that waits for the user above the launch screen: to the front again; a permission prompt: Hex is minimised so the taskbar can be reached) |
 | `update_view` | none | `{state: UpdateState|null, outcome: {ok, version, notes, place}|null}`: an update question that is open, and once after a restart how the update ended |
@@ -83,6 +84,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `save_smart_collection` | `{id: string\|null, name, rules}` | `SmartCollection` (created or changed), emits `library-changed`; rejects with `name taken` when an ordinary or smart collection has the name |
 | `delete_smart_collection` | `{id}` | `null`, emits `library-changed` |
 | `update_games` | `{ids, change}`, `change` = `{kind:"favorite"\|"hidden", on}`, `{kind:"status", status: string\|null}` or `{kind:"collection", name, on}` (adding creates a missing collection) | `{token, count}`; one save and one `library-changed` for any number of games, unknown ids are skipped |
+| `set_play_next` | `{id, on, before?}` | `null`; puts the game before the game `before`, or last; `on: false` takes it out. A new game is refused with `full` when ten are in the list |
 | `undo_update_games` | `{token}` | number of games put back; only the newest `update_games` of this run, only the field it changed |
 | `library_hltb` | `{warm}` | `{enabled, hours: {[gameId]: number}}` main-story hours from the disk cache; `warm` also looks missing games up in the background, one in two minutes, only while the user's switch is on (then `genres-updated`) |
 | `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
@@ -117,6 +119,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
 | `get_game_news` | `{id}` | `{id, at, title, lead, blocks[], cut, url}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
+| `help_places` | `{id, lang}` | `{places: {kind, url, host, count, ru}[], partial}`: where a stuck player finds help for this game, best first, at most 6 (`hex_shop::guides`: Steam community guides, wiki, PCGamingWiki, Discord or site; Wikidata is CC0). Only what is known to exist; `partial`: a service did not answer. Asked for only when the user opens the list |
+| `help_open` | `{id, kind, achievement, to, lang}` | opens a place of the list just given, by its `kind`, or (`kind` null) a web search for the game or one achievement; `to`: `browser` or `phone` (rejects without a connected phone and for hidden games). The page never sends an address; it is checked in Rust again (`guides::allowed`) |
 | `game_updated_since` | `{id}` | when Steam updated the game after it was last played (from the local `appmanifest`, no network), else `null` |
 | `get_store_size` | `{id, lang}` | bytes or `null` |
 | `get_pcgw` | `{id}` | `{title, url, saves[], saveRows[{os, path}], cloud, hdr, ultrawide, controller, net}` or `null` (PCGamingWiki) |
@@ -134,14 +138,16 @@ Library, game page and system commands without a section of their own (the rest 
 | `haptic_status` | none | `{kind, conn}[]` |
 | `display_info` | none | `{hdrSupported, hdrOn, current: {w, h, hz}\|null, modes[], prefs: {[gameId]: {hdr, mode}}}` |
 | `display_set_pref` | `{id, pref: {hdr, mode}\|null}` | `null` |
-| `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen}` / `null` |
-| `vibepollo_status` | none | `{found, name, installed}` |
-| `vibepollo_add` / `vibepollo_remove` | none | `{status, elevated}` |
+| `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen, play?}` (`play`: a game id from `--play=`, given once) / `null` |
+| `vibepollo_status` | none | `{found, name, installed, games: id[], ownList}` (`ownList`: its configuration names another list of apps, which Hex leaves alone) |
+| `vibepollo_add` / `vibepollo_remove` | none | `{status, elevated}` (remove takes the single games off too) |
+| `stream_*` | | see [Playing from another PC](#playing-from-another-pc) |
 | `list_wallpapers` / `open_wallpapers_folder` | none | `{name, path}[]` / `null` |
 | `notes_list` | none | `{items[{id, kind, title, body, at, read, key}], unread}`: the notification centre, at most 100 |
 | `notes_read` / `notes_clear` | `{id: number\|null}` (null: all) / none | unread count / `null` |
-| `profiles_list`, `profile_create`, `profile_delete` | none, `{name}`, `{id}` | `{id, name, active}[]`; at most 8, the first profile has an empty name |
-| `profile_switch` | `{id}` | `null`; restarts the launcher |
+| `profiles_list`, `profile_create`, `profile_delete` | none, `{name}`, `{id, pin?}` | `{id, name, active, child}[]`; at most 8, the first profile has an empty name |
+| `profile_switch` | `{id, pin?}` | `null`; restarts the launcher |
+| `family_*` (12 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
 | `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
 | `export_diagnostics` | none | path of the redacted report in `backups/`; also shown in the file manager |
@@ -159,7 +165,7 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_catalog_meta` | `{lang}` | `{genres, tags, currency, priceSteps, offline}` |
 | `shop_catalog_extra` | `{source: "gog"\|"epic"}` | `CatalogItem[]` |
 | `shop_related` | `{key, lang}` | `{dlc, demo, similar, byDeveloper, developer, offline}` |
-| `shop_hardware` | `{key}` | `{pc, min, rec, verdict: "ok"\|"lowRam"\|"lowGpu"\|"lowDisk"\|"unknown"}` or `null` |
+| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, via: "crossover"\|"proton"\|null, tier, deck, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere |
 | `shop_ignore` | `{key, on}` | `null` |
 | `shop_wishlist_target` | `{key, minor: number\|null}` | the target price as `Money` or `null` |
 | `shop_wishlist_import_profile` | `{input}` | `{added, total, status}` |
@@ -179,10 +185,10 @@ Hex on the phone (`src/phone.rs`, `docs/phone.md`): `phone_status`, `phone_set_e
 `phone_network_settings` opens the network page of Windows. The phone's own requests are not commands of this list: they end in the `phone-*` events below.
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"vkplay"|"wargaming"|"lesta"|"hoyoplay"|"humble"|"indiegala"|"gamejolt"|"legacy"|"prism"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"emulators"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot"|"storehero"|"user" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
-interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
+interface Game { id:string; source:Source; system?:string /*console of an emulated game*/; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   square:string|null /*square tile art*/; favorite:boolean; hidden:boolean; exeHint:string|null; status:string|null; collections:string[]; rating:number|null; addedAt:number|null;
   originalTitle?:string /*only when the user renamed the game*/; edited?:("title"|"cover"|"hero"|"logo"|"icon")[] /*what the user changed*/;
@@ -194,11 +200,12 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
-  uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; lightBar:"keep"|"dim"|"off";
-  theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null }
+  uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
+  theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
+  idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/ }
 ```
 
-`LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party and custom only with games.
+`LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar, the launchers of `hex-sources::more` and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party, emulators and custom only with games.
 Counts exclude hidden games. The UI dims launchers with `gameCount == 0` and moves them to the end.
 
 Events (Tauri `listen`):
@@ -217,7 +224,7 @@ Events (Tauri `listen`):
 | `power-source` | `bool`: the computer runs from its battery (first answer: `Environment.onBattery`) |
 | `drives-changed` | nothing; a drive or memory card came or went, the page calls `refresh` |
 | `system-woke` | nothing; the computer slept and the network is back (or a minute has passed) |
-| `big-screen` | `{launch}`: big-screen mode was asked for |
+| `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
@@ -227,7 +234,7 @@ Events (Tauri `listen`):
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
 Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
-`media-changed`, `trophies-changed`, `custom-drop`, `folder-scan`, `folder-drop`, `saves-changed`, `sync-changed`.
+`media-changed`, `trophies-changed`, `custom-drop`, `folder-scan`, `folder-drop`, `saves-changed`, `sync-changed`, `settings-changed`.
 
 `ui/api.js` is the only place that calls `window.__TAURI__`; everything else uses `api.*`, `onLibraryChanged`, `onGameState`, `imgUrl`.
 When `window.__TAURI__` is absent it uses `ui/mock.js` (same commands and shapes, 30 fake games, simulated play).
@@ -344,7 +351,8 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 
 | where | files | written by |
 |---|---|---|
-| data root | `profiles.json`; `window.json`; `display-restore.json`; `webview-mode.txt` | `profiles.rs`; `winstate.rs`; `display.rs`; `main.rs` |
+| data root | `pins.json`; `family.json`; `family-time.json` (all three in "Family") | `family/` |
+| | `profiles.json`; `window.json`; `display-restore.json`; `webview-mode.txt` | `profiles.rs`; `winstate.rs`; `display.rs`; `main.rs` |
 | | `webview/` (WebView profile; `accounts/<store>` and the Xbox sign-in below it) | the WebView |
 | | `logs/startup.log`, `startup.prev.log` | `diag.rs` |
 | | `backups/` (`hex-backup-*.json`, `hex-diagnostics-*.txt`) | `backup.rs`, `bugreport.rs` |
@@ -366,7 +374,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `restore-undo/`, `restore-replaced/`, `tmp/` | `undo.rs`, Playnite import |
 
 Files of other programs Hex changes: Steam `loginusers.vdf` (copy in `.vdf.bak`) and, on Linux and macOS, `registry.vdf`; Steam and Epic install records (see "Downloads");
-the streaming host's `apps.json` (copy in `.bak`) and `hex-launcher.png` beside it. In a folder the user chose: `Hex Launcher/{Sync,Backups,Sign-in}`.
+the streaming host's `apps.json` (copy in `.bak`) and `hex-launcher.png` beside it. In a folder the user chose: `Hex Launcher/{Sync,Pictures,Backups,Sign-in}`.
 
 Public store API (final): `Store::{open, paths, settings, set_settings, games, game, library, scan_errors, apply_scan, set_favorite, set_hidden,
 record_session, user_state_mut, save, is_image_allowed}`, `Paths`, `LaunchService::{new, play, run_untracked, is_active}`, `LaunchSink`,
@@ -454,7 +462,15 @@ Pre-launchers (`Pre`): a game's own launcher window with a Play button (known ex
 
 A store's agreement, install dialog, sign-in or component installer opens in a window of the store, which could stay behind the full-screen window. `prompts::expect(app, source, game, why)` is called right before Hex asks a store for something: windows open at that moment are not questions. A thread then looks every 0.3 s (2 s while a download only runs, 10 s while a game runs). A new window of the client or of an installer it started (path and parent process, `who.rs`; never a title) is raised once, or the client's main window when no new one comes in 2.5 s; when it closes Hex waits 0.7 s for a second question and returns to the front. Nothing is raised while a game runs or the user is in another program: then a notification, the tray and the download list say it. `watch.rs` is the pure decision logic. Kinds: `agreement install uninstall signIn cloud launchChoice arguments installer admin window silent`; `canShow` is false for a permission prompt that is already on top. On the launch screen `LaunchEyes` reads Steam's `logs/console_log.txt` ("waiting for user response to ShowEula") and lifts that window. While the system's permission prompt is up nothing is raised and our window is not topmost.
 
-An open question blocks Pause of that store, because pausing closes the client. The user answers, never Hex: no window is read, clicked, typed into, moved or closed. The one question shown inside Hex is the licence of an itch.io game, because butler hands over its whole text and takes the answer. The windows come from `hex_platform::ClientWindows`; `Support::Partial` means "minimised" is not exact, so only windows with a new id count there; unsupported (Wayland, Game Mode) follows nothing.
+An open question blocks Pause of that store, because pausing closes the client. The user answers, never Hex: no window is read, typed into, moved or closed, and clicked only by the pad in the user's hand (next paragraph). The one question shown inside Hex is the licence of an itch.io game, because butler hands over its whole text and takes the answer. The windows come from `hex_platform::ClientWindows`; `Support::Partial` means "minimised" is not exact, so only windows with a new id count there; unsupported (Wayland, Game Mode) follows nothing.
+
+**The pad as a mouse** (`src/padmouse`, setting `padMouse`). When Hex has just brought a store's window to the front (`prompts`, `prompt_show`, a store's question on the launch screen; never a game's own pre-launcher), the pad moves the pointer in it: right stick pointer, RT or "yes" left click, LT right click, left stick wheel, "no" Escape, the left face button the system's on-screen keyboard, Start back to Hex. `gate.rs` decides (pure): it is over for good when Hex, a running game or, for 1.5 s, another program is in front; it waits during the permission prompt and while the picture of the desktop is older than 1.5 s. `hands.rs` turns buttons and sticks into actions (pure): nothing is pressed in a window before every button was up in it. `drive.rs` is the only caller of `PointerControl`'s input methods and asks the desktop again right before every event: the window in front, and for clicks and the wheel also the one under the pointer, must belong to the store (or be the keyboard Hex opened). A long pseudo-random test holds that rule. It stands down when another program moves the pointer with the same stick (a Steam desktop layout), and says so once when the system ignores it (a window with administrator rights). Meanwhile the page hears `pad-mouse` (`true` / `false`) and leaves the pad alone.
+
+| Command | Arguments | Answer |
+|---|---|---|
+| `pad_mouse_view` | | `{usable, allowed, ready}`: possible on this system, permitted by it (macOS: Accessibility), and switched on too |
+| `pad_mouse_ask` | | shows the system's question for the permission |
+| `pad_is_ours` | | `bool`: the page lost the focus and a button was pressed; `false` when another window covers at least half of its screen or the pad steers a store's window |
 
 A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart.
 
@@ -521,7 +537,7 @@ itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` 
 
 ## Design rules (UI)
 
-The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings).
+The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings). What the buttons and sticks of each pad mean (dead zone, "yes" on the bottom or the right, faster repeat, pads without a standard mapping, a stick that never rested) is `ui/js/padlogic.js`, without the browser in it; `input.js` only decides when they count: a button held while Hex gets the focus back has to be let go first.
 
 Screens live in `ui/js/views` (Home, Game page, Library, Store, Search, Settings, wizard, ...), shared pieces in `ui/js/parts`.
 Design-time only: without `window.__TAURI__` the UI uses the mocks and understands a URL hash for screenshots; the routes and flags are listed at the top of `ui/js/hashstate.js`.
@@ -545,7 +561,20 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
-* A game bought on Steam or Epic that EA, Ubisoft Connect or Rockstar also registers stays that store's copy (`util::copy_of_other_store`).
+* Smaller launchers (`more/`, one file each; its head names where every fact comes from). All read files and registry only, cap a file at 32 MiB,
+  and drop ids, folders and programs that point outside the game's folder:
+
+  | Launcher | Installed games | Start | Uninstall |
+  |---|---|---|---|
+  | VK Play | its uninstall entries | `vkplay://play/<id>` | `vkplay://uninstall/<id>` |
+  | Wargaming, Lesta Game Center | the centre's `apps` files, uninstall entries; `game_info.xml`, `metadata.xml` | the program named by `metadata.xml` | `wgc_api.exe --uninstall` |
+  | HoYoPlay | its registry keys, one per game | the game's program (Windows asks for administrator rights) | in the client |
+  | Humble App | `config.json` | `humble://launch/<id>` | `humble://uninstall/<id>` |
+  | IndieGala, Game Jolt | the client's JSON lists | the game's program | in the client |
+  | Legacy Games | its registry keys, one per game | the game's program | the game's own `Uninstall.exe` |
+  | Prism Launcher, MultiMC | `instances/*/instance.cfg`, only instances played once | the launcher with `--launch <instance>` | in the launcher |
+
+* A game bought on Steam or Epic that EA, Ubisoft Connect, Rockstar or a launcher of `more/` also registers stays that store's copy (`util::copy_of_other_store`).
 * Following a game: any process of its folder that is no helper (`quit::is_side_process`: anti-cheat, crash reporters, `gamelaunchhelper.exe`,
   store clients). An exe hint names the game's own process; when only another one stays for 20 s, that one is the game (`launch::Watch`).
 
@@ -769,10 +798,16 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
   title when nothing remembers it. Two copies that ran at the same time count that time once. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
   `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
   `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
-* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library }`; without `mode` the
-  last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} }`, worded by the UI (`wp.why.*`).
-  Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, `suggest_reset()` forgets that. Answers and refusals: `what-to-play.json` in the
+* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, learned }`; without `mode` the
+  last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} | added }`, worded by the UI (`wp.why.*`).
+  Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, the second
+  time for 10, then for 30; playing it forgives. A genre that is turned down often sinks, a game shown on several days without being played too, and the three picks differ in series and genre.
+  Demos, soundtracks, servers and tools are never offered; online-only games get no story reasons. `suggest_reset()` forgets everything learned (`learned` tells whether there is anything). Answers and memory: `what-to-play.json` in the
   profile's folder. Only cached data is read (HowLongToBeat only while it is switched on, genres from `appdetails`), never the network. Mocks of both: `ui/mockplay.js`.
+* **Play next** (`hex_store::playnext`; `js/playnext.js`, `js/views/playnext.js`): an ordered list of at most ten games, the first page of "What to play?"; with an empty list that page and the tabs do not exist.
+  There is no list in the file: each game has a place, `UserState.playNext` (smaller = sooner, gaps between them, renumbered when a gap is used up), so moving one game writes one value, and backup
+  and sync carry it like any other field: two PCs that moved different games keep both moves, for the same game the later one wins. After a sync there may be more than ten; all are shown and nothing can be
+  added until there is room. `done` and `dropped` take the place away, undo brings both back. Hidden games keep their place and are not shown. The picks leave these games out.
 * **Stats**: `get_stats(tzOffsetMin, month?, zones?) -> { totalSecs, totalSessions, today, week, month, days, top, recent, monthly, months, years, monthTold }`: `monthly` is a `MonthView` for `YYYY-MM` (default the current
   month), `months` the months with data plus the current one, newest first;
   `years` / `monthTold` say which years, and whether the shown month, have enough for "Your year in games". `zones` = `[[unix, minutes ahead of UTC], ...]`, every clock change of the last years (`ui/js/zones.js`), so an
@@ -808,7 +843,8 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
 | EA | with a sign-in (beta, tied to ea.com's front end) |
 | itch.io, Hydra | their local databases |
 | Heroic, Lutris | `store/timestamp.json`; `lutris --list-games --json`. Heroic's count of an Epic or GOG game is shown as that store's: Heroic reports it there |
-| Ubisoft, Battle.net, Riot, Rockstar, Amazon | nothing Hex can read with what it has: Hex's own time |
+| Prism Launcher, MultiMC | `instance.cfg` of the instance |
+| Ubisoft, Battle.net, Riot, Rockstar, Amazon, the other launchers of `more/` | nothing Hex can read with what it has: Hex's own time |
 | Xbox | Hex's own time: the account has it, but Hex promises that the Xbox sign-in is used only for friends (`set.f.xboxNote`) |
 
 GOG and EA answer per game: a sync asks for at most 40, games installed or played lately first, an answer is kept for a day (an hour for those), and the first
@@ -817,11 +853,11 @@ refusal ends it. The answers live in the accounts cache until sign-out; a failur
 ## Names and pictures of the user
 `hex-store/src/useredits.rs`, commands in `hex-app/src/artedit.rs`, screen "Название и картинки" (`views/artedit.js`, overlay `artedit`, route `#library/<tab>/<n>&artedit`; mock `mockedit.js`, flags `edited`, `edfail=<code>`, `edcancel`).
 
-* **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
+* **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height, sha? }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
 * **Tile and copies**: an edit belongs to the tile and is kept on every copy, so another chosen copy, or a copy that leaves, changes nothing. A new copy with the same store title inherits it. Split: both halves keep the look, later edits are separate. Join: the game the join was started from decides, what it lacks comes from the other; undoing the join gives each its own back.
 * **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules; search and rules match the original too. A custom game has no store title, its name is the user's.
 * **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when no edit and no kept automatic backup names it any more (`backup::sweep_pictures`). Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
-* **Backup and sync**: a backup carries all of it (`looks`). Sync carries only the name of a game added by hand.
+* **Backup and sync**: a backup carries all of it (`looks`). So does sync; a picture is known by `sha` (SHA-256 of its file), which older records get at the first run.
 * Backgrounds chosen by older versions (`media.json`, `backdrops/`) move here at the first start.
 
 ## Game saves (backup and restore)
@@ -850,6 +886,37 @@ Rules that must stay true:
 - Paths go through `Guard`: absolute, no `..`, no network paths, no links out of the folder, never a drive root, home, Documents, AppData or another shared folder as a whole.
 - "Running" is decided from the process list, Hex's own launches and Steam's `RunningAppID`; no process is ever opened. While a restore runs, Play is refused.
 - Registry saves are not copied, and the screen says so.
+
+## Family: PINs and child profiles
+
+`hex-app/src/family/` (`mod.rs` rules and commands, `gate.rs` what may be asked, `pin.rs`, `clock.rs`), UI `js/family.js`, `parts/pinpad.js`, `parts/familyrows.js`,
+`views/kidgames.js`. Its one place is Settings > Profiles; without a PIN and without a child profile nothing of it is seen or runs.
+
+* **What it is.** It keeps people out of the screen, not out of the files, and the page says so. Whoever can delete files of this Windows / macOS / Linux user can undo it.
+* **PIN.** 4 to 6 digits, argon2id with a random salt per PIN, in `pins.json`. After 5 wrong tries there is a wait (30 s, then longer, at most 15 minutes) which a restart does not
+  shorten. A child's own PIN ends that count too, but only until 40 wrong tries have come together; then every wrong try waits until an adult's PIN is given. A damaged file keeps the lock. The reset is deleting `pins.json` while Hex is closed: nothing else is lost, the rules of the children stay, and Settings > Profiles says
+  for a while that somebody did it.
+* **Where the PIN is asked**: at the start of Hex and on the way into the profile (`enter`), for hidden games (`hidden`), or both. Hidden games then are missing everywhere until their
+  tab is opened, and are put away again on Home. Closing the window to the tray locks again; while a game runs, with the end of the game.
+* **The gate.** `family::gated` stands in front of `generate_handler!`. While locked only `LOCKED` answers, in a child's profile also `CHILD` with the game it names. A command in none
+  of the lists is refused, and `every_command_was_decided_about_once` fails until it is put into one: **a new command needs a line in `gate.rs`**, and in `CHILD_MAY` of
+  `ui/mockfamily.js` when a child may use it.
+* **The view.** `hex_store::View` narrows the `Store` itself, so lists, search, statistics, suggestions, the assistant and the phone cannot name another game. Questions about running
+  programs use `every_copy`; sync and backup write the whole library. A new list in `hex-store` has to go through `shown_ids` / `in_view`.
+* **Every start** ends in `play_impl`, which asks `family::may_start`; `--play=<id>` waits for the PIN and then goes the same way. Playing from another PC is closed to a child. The assistant (MCP) answers nothing in a locked or a child's profile, add-ons are not loaded, the phone is
+  not started in a child's profile and shows no games while locked, and the background work of accounts, shop, friends, sync, downloads and folders does not begin for a child.
+* **Rules** (`family.json`, base folder): `{games[], minutes?, until?}` per child; `games` holds every copy of a chosen tile. Changing them needs the PIN of an adult's profile; it
+  opens the page for ten minutes or until Settings is closed. The last PIN of an adult cannot be removed while a child profile exists. A child cannot change its own rules, nor be
+  switched to another profile without a PIN of its own.
+* **Time** (`family-time.json`): only while a game started by Hex runs, by the monotonic clock. The day never goes back, so a clock set back gives nothing; a clock set forward uses
+  up the next day. Another time zone is followed from the next day on. One note 10 minutes and one 1 minute before the end through the usual notifications (kind `time`).
+  **Hex never closes or touches the game**; it only starts no new one. A parent gives 15 or 30 minutes with the PIN.
+* **Backup and sync.** Sync never runs in a child's profile (`sync::takes_part`), so its sessions stay in it. No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the
+  restore page says that the lock has to be set anew. A restore never touches a lock that is there.
+* **Commands**: `family_state`, `family_unlock {pin}`, `family_lock`, `family_hidden {open, pin?}`, `family_pin_set {profile, pin?, next?}`, `family_pin_asks {enter, hidden, pin?}`,
+  `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, games, minutes?, until?}`, `family_child_end {profile}`,
+  `family_more {minutes, profile?, pin?}`. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
+  `family-changed`.
 
 ## Mods of a game
 
@@ -890,6 +957,10 @@ Rules that must stay true:
   `sysmod::shutdown_cleanup`: `LaunchService::shutdown_and_wait(2 s)` stops the trackers (a running game is recorded as a session and `Stopped` is emitted),
   then the display is restored and the pad released. It runs once; a second caller waits for the first. The updater passes it as `on_before_exit`. New `play`
   calls are refused once shutdown began. Closing the launcher while a game runs restores the display anyway (a log line says so).
+* **Idle screen** (`ui/js/parts/idle.js` watches, `ui/js/parts/idlescreen.js` shows and loads on first use; `Settings.idleScreen`, off by default). One timer compares the time of the last input;
+  `idleInput()` sees every key, pointer and pad press before `input.js` and takes the one that wakes. `busy()` is the list of what it must not cover (a running game, downloads, first start, a text
+  field, a question, a playing video, a window without focus), checked before it starts and on every state change; the battery is asked at the start and every five minutes. It holds no wake lock and plays no video, so the system's
+  own screen-off comes as usual. Design time: `#home/2&idle`.
 * **System menu** (`hex-app/src/couch.rs`, `ui/js/parts/couch.js`; F10, right stick click, the clock). `couch_status() -> { audio: {volume, muted, outputs: [{id, name, current}]} | null,
   battery: {percent, charging} | null, network: {kind: wifi|wired|other|offline, internet} | null, pads: [{name, percent, level, charging}], power: {sleep, restart, shutdown} }`;
   what is null, false or empty is not drawn. `couch_volume({volume?, muted?})`, `couch_output({id}) -> audio`, `couch_power({action: sleep|restart|shutdown, withGame})`.
@@ -928,7 +999,7 @@ Rules that must stay true:
 * **Vibepollo entry and elevation.** `apps.json` of Sunshine/Apollo/Vibepollo sits in an admin-owned folder, but the entry we add points at `hex-launcher.exe`,
   which is in a folder the user can write to. If the host started entries elevated or as SYSTEM, anything that replaced our exe would run with those rights.
   So the entry is explicitly unelevated (`"elevated": false` on the app and on its prep command; asserted in a test) and the help text must not suggest
-  changing that. Only the file write itself may ask for UAC (`--vibepollo add|remove` re-run through `runas` when `apps.json` is not writable): that helper edits
+  changing that. Only the file write itself may ask for UAC (`--vibepollo add|remove|games` re-run through `runas` when `apps.json` is not writable): that helper edits
   `apps.json` and nothing else. Users who run the host as a service with "Run as administrator" forced for all apps should install Hex Launcher to
   `Program Files` (admin-writable only) before adding the entry.
 
@@ -972,6 +1043,7 @@ Game saves are another feature; the two are named apart in the UI.
 Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pure functions (and a simulation of three PCs), `hex-app/src/sync.rs` the files and the timing.
 
 - The folders on offer come from `platform::get().clouds()`, the cloud of the system first (iCloud Drive on a Mac, OneDrive on Windows; Linux has none of its own). Hex signs in nowhere: the cloud's own program moves the files.
+- What travels and what stays, for every kind of data: [SYNC.md](SYNC.md). A new one gets its line there.
 - `<chosen folder>/Hex Launcher/Sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
   are left out until the next run; conflicted copies merge without effect,
   also those in a doubled folder (`Hex Launcher 2`). A file that is still in the cloud (cloud-only on Windows, dataless or an `.icloud` stub on a Mac) is requested, counted as `away` and never read as empty. `syncfolder.rs` reads on a
@@ -981,10 +1053,14 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 - `<profile>/sync.json` is this PC's config (`enabled, folder, device, ...`), `<profile>/library-sync.json` the replica: the merged state plus what the library looked like after the last run.
   A difference from that is an edit of the user. `syncRev` in `library.json` tells whether the library belongs to the replica; an older or reset library only gets filled, it deletes nothing.
 - Values are registers `[ms, device, value]`, the last change wins and is always stamped after the value it replaces; deletions are kept as `null`. Play time = union of sessions + the larger time without sessions.
-- Synced: `UserState` (unknown fields too; nothing that looks like a path or a secret), collections, smart collections, games added by hand (title, link or file name), picture links.
-  Not synced: settings, wishlist, launch options, copy rules, imports. A new keyed list joins as another space in `libsync::view` and `apply`.
+- In the merged state (`Doc`): `games` (`UserState`, unknown fields too; nothing that looks like a path or a secret) and `spaces`, keyed lists: `col`, `smart`, `custom`, `art` (`libsync.rs`); `names`, `split`, `first`, `join`, `look` (from `library.json`) and
+  `set`, `pins`, `rows`, `wish`, `wishOff`, `wishSet` (from other files, `syncmore::More`; read and written by `hex-app/src/syncrest.rs`). **New data is a new space, never a new field of `Doc` or `GameDoc`**: an older Hex carries spaces it does not know and drops fields.
+- A space this PC has not told about yet (it joins, or was just updated) is written after the others were read, with the lowest stamp: it fills gaps and overrules nothing. Settings nobody chose are not told at all.
+- Ids with one title are one tile for the merge, over all PCs (`syncmore::kin`); `elsewhere` in `library.json` has the titles of ids only other PCs have, so their sessions count for the tile here.
+- Order of a run: settings and wishlist, then the replica, then the library. A crash in between repeats, it loses nothing. A settings or wishlist file that was missing or damaged at the start is only filled (`settings_doubtful`, `Wishlist::doubtful`).
+- Pictures the user gave to games: `<chosen folder>/Hex Launcher/Pictures/<sha256>.jpg|png`, written once by whoever has them. Taken in only with the right checksum and after decoding; until then the game keeps its look. One that no file names is deleted after 30 days, and only when every file could be read.
 - A game added by hand elsewhere has the folder `<other-pc>` (`custom::AWAY`): not installed until the user picks its file. Removing such an entry stays local; a file of this PC is never dropped because of another.
-- Runs 8 s after the start, within a minute of a change, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
+- Runs 8 s after the start, within 40 s of a change here or in the folder, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
 
 | Command | Args | Returns |
 |---|---|---|
@@ -994,7 +1070,33 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 | `sync_now` | none | the status |
 | `sync_backups` | `on` | the status; keeps backups in the folder too |
 
-Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Event `sync-changed` (no payload): a run started or ended.
+Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `full` (the disk of this PC), `failed`. Events: `sync-changed` (no payload): a run started or ended; `settings-changed` (`Settings`): a run brought settings of another PC.
+
+## Playing from another PC
+
+Code: `hex-app/src/stream/` (`mod.rs` what is offered and the start, `wake.rs` Wake-on-LAN, `host.rs` single games on the host's list), `hex-platform/src/moonlight.rs` (`StreamClient`),
+`hex-app/src/vibepollo.rs` (the "Hex Launcher" entry), `ui/js/stream.js` (which PC for which game), `ui/js/parts/streamplay.js` (the wait and the start), `ui/js/parts/streamrows.js` (Settings).
+There is no streaming protocol and no pairing of our own: Moonlight does both.
+
+- **Moonlight's settings are read, never written**: per paired PC the id, name, network card address, addresses and list of apps. The file also holds its private key; the reader takes named values only and that is not one of them.
+  Start: `moonlight stream <id of the PC> <app>`, no shell; an app whose name would read as an option is not offered. The process ends with the session, so it is what the launch service watches.
+- **What is offered**: an app with the game's name → the game; else, when the PC says it has the game, its "Hex Launcher" or "Desktop"; when it says nothing, those only for a game that is not here. A synced PC without Moonlight: Steam games,
+  through the game's page in Steam, where the user presses Stream (Steam documents no link that starts a stream from a chosen PC).
+- **What the other PC has** comes from its sync file: `"pc": {"v": 1, "installed": [ids]}`, written only with `stream_tell` on. Ids only; an id that looks like a path is left out. `Store::listable_installed` decides what may be named outside of this PC (never a hidden game), for this list and for the host's; a further rule belongs there; another `v` is ignored; older versions of Hex skip the key.
+- **Waking**: Moonlight's port is tried first; a magic packet goes out only from a home-network address, to its broadcast address, every 10 s for two minutes at most, until the user stops it. The address is the one Moonlight learnt or the one typed (`stream.json`).
+- **Play time is counted once**, by the PC the game runs on when Hex is there; that reaches this one through sync. This PC counts only a game started by its own name on a host without Hex. Trophies, saves and the display mode of this PC are left alone in every case.
+- **Single games on the host's list** start `hex-launcher.exe --big-screen --play=<id>`; only entries with Hex's own mark are changed or removed.
+
+| Command | Args | Returns |
+|---|---|---|
+| `stream_view` | none | `{client, pcs: {id, name, paired, hex, desktop, games, known, has, steam, wake, mac}[], sync, tell, others}` (`games`: offered by name, `has`: installed there, `known`: it says so) |
+| `stream_start` | `pc`, `how` = `game`, `hex`, `desktop`, `steam`, `id?` | null; errors `gone`, `noMoonlight`, `notPaired`, `failed` |
+| `stream_open` | none | null; opens Moonlight |
+| `stream_reach` | `pc` | `up`, `asleep` (can be woken) or `silent` |
+| `stream_wake` / `stream_wake_stop` | `pc` / none | `up`, `late` or `stopped` / null |
+| `stream_set_mac` | `pc`, `mac` (empty: forget it) | the view; error `badMac` |
+| `stream_tell` | `on` | null |
+| `stream_host_games` | `ids` (the whole list) | `{status, elevated}`; errors `tooMany`, `declined`, `failed` |
 
 ## Add-ons
 
@@ -1016,7 +1118,7 @@ Commands: `addons_list`, `addons_install(path, older, otherAuthor)` (rejects wit
 * **Navigation**: the main window may only navigate to its own pages (`nav_allowed` in `main.rs`). CSP has `object-src 'none'; base-uri 'none'; form-action 'none'` and `frame-src` limited to `hexaddon` and `https://www.youtube-nocookie.com` (sandboxed trailer iframe); `connect-src` adds only the three Steam video hosts (DASH segments), `media-src` adds `blob:` (MSE).
 * **Per-window command ACL (not done)**: every command is allowed for the `main` window through `capabilities/default.json`; remote sign-in windows cannot call commands in Tauri 2.13
   (they are remote origins and have no capability). A `tauri_build` app manifest listing the ~290 commands would add a second list to keep in sync with `main.rs`; it was left out on purpose.
-* **Elevated helper** (`--vibepollo add|remove`): first call is `SetDefaultDllDirectories(System32)`; in a release build it runs only from `Program Files` or `%LOCALAPPDATA%\Hex Launcher`.
+* **Elevated helper** (`--vibepollo add|remove|games <list>`; the list is checked again on the other side: ids of a fixed alphabet, 40 at most): first call is `SetDefaultDllDirectories(System32)`; in a release build it runs only from `Program Files` or `%LOCALAPPDATA%\Hex Launcher`.
   Installs are per-machine (Program Files, not user-writable) since 0.4.6; the `%LOCALAPPDATA%` location is still accepted for copies installed before that. Adding the entry through the host's local API is not done.
 * **Windows programs** (`rundll32`, `powershell`, `explorer`, `expand`, `icacls`, `whoami`) are started by absolute path (`hex_store::sysdir`). The WebView2 bootstrapper must have the exact Microsoft subject.
 * **Test switches** (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, ...) work only in debug and `local.hex.selftest*` builds (`devenv.rs`).
@@ -1048,3 +1150,19 @@ detection in `hex-sources/src/thirdparty/`, `Source::Thirdparty` (wire `thirdpar
   `&mock=thirdparty` inside the real app (`&tp=one` / `&tp=none` for one launcher / nothing found).
 * **UI.** Settings > Launchers: the row "Сторонние лаунчеры" (hidden when nothing is found) opens an accordion: families > launchers, each launchable;
   rows are keyed `tp`, `tpg-<group>`, `tpl-<group>-<launcher>`; works with keyboard and gamepad like the rest of the list.
+
+## Games of emulators
+
+`hex-sources/src/emulators/`: one source (`Source::Emulators`) for RetroArch playlists (`.lpl`), Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, the Ryujinx family and
+ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Every game carries its console's name (`Game.system`), shown where others show the launcher.
+
+* **What is read:** the lists of an emulator and the game folders set in it, nothing else. Games, BIOS files and cores are never searched for, named, linked or fetched. Every file
+  is untrusted: sizes, depth and counts are capped, a broken file gives no games, network-share paths are refused, at most 20 000 games are taken.
+* **One tile per game:** discs, regions and versions of one game on one console are one tile; titles lose the tags of a dump (`title.rs`). The id is `emulators:<system>.<slug>`,
+  made from the file name, so a corrected title keeps favourites and play time. These tiles never fold with PC games of the same title (`group::own_tile`).
+* **Start:** the emulator with its own arguments and the path as one argument, no shell; Flatpak and `.app` included. A game whose list has no core chosen in RetroArch is not shown,
+  only counted. `exe_hint` holds the emulator's process names joined with `|` (`launch.rs`, `Matcher.names`). The log gets the number of arguments, never the path.
+* **Pictures:** the emulator's own covers first; the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
+* **Left out on purpose:** launch arguments, folder and size, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
+* **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers, hidden when there is no emulator; the row `system`
+  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&lfp=<console>`.

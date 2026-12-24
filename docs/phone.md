@@ -44,6 +44,14 @@ The address of the PC and the fact that a phone talks to Hex are visible to othe
 The key of the phone lies in the storage of its browser. Someone who can unlock the phone can use the page. Safari forgets the storage of a site
 that was not opened for a week of use; then the phone is paired again. The same is true when the router gives the PC another address.
 
+A browser keeps that key per address and port and knows nothing else about the PC. So whatever answers at `http://192.168.1.20:47815` when the
+page is opened again gets the key: a computer with that address in another Wi-Fi, or a program of another Windows user on the same PC that took the
+port first (Hex then moves to the next one). Back in the home network that key is good for the list of commands until the phone is removed.
+Only a certificate, or an app instead of a page, would cure this. Rule for the user: do not open the page in other networks; if it happened, remove the phone and pair it again.
+
+Somebody in the network can always be a nuisance: use up the five tries of a code while it is on the screen (Hex shows a new one), or hold the 32
+connections with several addresses. The remote then does not answer; the rest of Hex does not notice.
+
 ## Pairing
 
 1. Settings > Phone shows a QR code: `http://<address>:<port>/#k=<code>`. The part after `#` is never sent by a browser. The page takes it out of the
@@ -69,7 +77,7 @@ No key, code, or typed text is ever logged.
 
 | Command | Allowed when |
 |---|---|
-| `wait` state of Hex, held open up to 25 s until something changes | always |
+| `wait` state of Hex, held open up to 25 s until something changes; with the link the user sent from "Guides and maps", if any | always; the link only shows (a tap opens it), is `https://` or left out, goes after 3 hours, and is gone at once if its game becomes hidden |
 | `games`, `game`, `cover` | always; hidden games and switched-off stores do not exist here |
 | `nav` up, down, left, right, ok, back | Hex is in front, no game runs, the screen is on the list of open screens; elsewhere only `back` |
 | `text` into the focused field | Hex is in front, no game runs, the field is still the same one |
@@ -78,12 +86,15 @@ No key, code, or typed text is ever logged.
 | `power` sleep, shutdown | in two steps: the first answer is a question with a one-time number valid for 20 s, the second sends it back |
 | `leave` | always: the phone forgets itself |
 
+A report to the developer ("Report a bug") can be written from the phone, but the yes to sending it is given on the PC.
+
 Open screens: Home, the library, a game's page, the store, update notes, search, statistics, trophies, "What to play", filters. On every other screen (settings, accounts,
 "Manage game", questions of stores, menus, updates), and on every screen added later until it is put on the list in
 `crates/hex-phone/src/policy.rs`, the phone can only go back (which answers the assistant's "start this game?" with no; questions of stores and updates do not even take that). There, text may still be typed into a field somebody opened at the PC, because a long key is
 exactly what one does not want to type with a gamepad; the phone does not see what is in such a field and cannot confirm it.
 
-The page of Hex says which screen is open (`phone_report`), Rust decides. The page checks once more when the step arrives.
+The page of Hex says which screen is open (`phone_report`), Rust decides. The page checks once more when the step arrives: steps sent in a burst are
+all decided on the same report, and the first of them may have led to a hidden game or to a question.
 
 Profiles: the phone sees what the active profile sees, which is also what the TV shows. Paired phones belong to the profile they were paired in: with
 another profile active they are not let in and are not listed.

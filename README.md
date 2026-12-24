@@ -104,6 +104,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | GOG Galaxy | ✅ | ✅ through Heroic | ✅ through Heroic |
 | Battle.net | ✅ | 🧪 not tried yet | |
 | EA app · Riot · Ubisoft Connect · Amazon Games · Rockstar Games Launcher | ✅ | | |
+| VK Play · Wargaming · Lesta · HoYoPlay · Humble App · IndieGala · Game Jolt · Legacy Games | 🧪 not tried yet | | |
 | Xbox app · PC Game Pass · Microsoft Store games | ✅ | | |
 | itch.io | ✅ | ✅ | ✅ |
 | Hydra | ✅ | | 🧪 not tried yet |
@@ -183,7 +184,7 @@ No ads. No telemetry. The full list of sites, stored data and changed files is i
 - **itch.io is the exception.** Signing in there is optional. Its games are installed by butler, itch.io's own tool, which Hex downloads when you sign in; butler keeps its access key itself, **unencrypted**, in the Hex data folder until you sign out.
 - **Network.** Artwork, game facts and prices, the stores you signed in to, update checks, and the sites of add-ons you allowed. A bug report goes to the developer only when you send it.
 - **Your files.** Screenshots, clips and saves stay on this computer. Backups hold no sign-ins or keys.
-- **Sync** is off by default and goes through a folder you choose. Its files are not encrypted: whoever can open that folder can read your list of games, play time and computer names. Sign-ins are not part of it; you can move them to your next computer once, encrypted, with a code you type yourself ([how it works](docs/SIGNIN-TRANSFER.md)).
+- **Sync** is off by default and goes through a folder you choose. Its files are not encrypted: whoever can open that folder can read your games, play time, notes, wishlist and computer names ([what travels](docs/SYNC.md)). Sign-ins are not part of it; you can move them to your next computer once, encrypted, with a code you type yourself ([how it works](docs/SIGNIN-TRANSFER.md)).
 
 ## ❓ FAQ
 

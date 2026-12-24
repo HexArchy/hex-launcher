@@ -49,7 +49,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     initial: was ? rubM(was) : null, discountPercent: was ? Math.round((1 - now / was) * 100) : 0 });
 
   function ownership(key, title) {
-    const g = games.find((x) => x.id === key) || games.find((x) => norm(x.title) === norm(title));
+    const g = games.find((x) => x.id === key) || (title && games.find((x) => norm(x.title) === norm(title)));
     return g ? { owned: true, gameId: g.id, installed: !!g.installed } : { owned: false, gameId: null, installed: false };
   }
 
@@ -337,11 +337,14 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     shop_refresh: async () => { changed('home'); },
     shop_hardware: async ({ key }) => {
       await sleep(500);
-      if (!key.startsWith('steam:') || flag('nohw')) return null;
-      const low = flag('lowram');
-      return { pc: { ramGb: low ? 8 : 32, cpu: 'AMD Ryzen 7 5800X 8-Core Processor', gpu: 'NVIDIA GeForce RTX 3070', vramGb: 8, freeGb: flag('nofree') ? null : flag('lowdisk') ? 13 : 184 },
-        min: { ramGb: 12, storageGb: 60, cpu: 'INTEL CORE I5-8400 or AMD RYZEN 3 3300X', gpu: 'NVIDIA GEFORCE GTX 1060 3 GB' }, rec: { ramGb: 16, storageGb: 60, cpu: 'Intel Core i7-8700K', gpu: 'NVIDIA GeForce GTX 1070' },
-        verdict: low ? 'lowRam' : flag('lowdisk') ? 'lowDisk' : 'ok' };
+      if (flag('nohw') || ownership(key).installed) return null;
+      const v = (level, parts = [], need = null, have = null) => ({ level, parts, fine: [], need, have });
+      const verdict = flag('lowram') ? v('no', ['memory'], 12, 8) : flag('lowdisk') ? v('no', ['disk'], 60, 13) : flag('lowgpu') ? v('below', ['graphics'])
+        : flag('newgpu') ? v('partly', ['graphics']) : flag('crossover') || flag('proton') || flag('deck') ? null : v('well');
+      const min = ['OS: Windows 10', 'Processor: INTEL CORE I5-8400 or AMD RYZEN 3 3300X', 'Memory: 12 GB RAM', 'Graphics: NVIDIA GEFORCE GTX 1060 3 GB or AMD RADEON RX 580 4 GB', 'DirectX: Version 12', 'Storage: 60 GB available space'];
+      const rec = ['OS: Windows 10/11', 'Processor: INTEL CORE I7-8700K or AMD RYZEN 5 3600X', 'Memory: 16 GB RAM', 'Graphics: NVIDIA GEFORCE GTX 1070 8 GB or AMD RADEON RX VEGA 56 8 GB', 'DirectX: Version 12', 'Storage: 60 GB available space'];
+      const via = flag('crossover') ? 'crossover' : flag('proton') ? 'proton' : null;
+      return { verdict, strange: flag('newgpu') ? ['graphics'] : [], via, tier: via ? 'gold' : null, deck: flag('deck') ? 3 : null, text: { min, rec } };
     },
     shop_get_settings: async () => shown(),
     shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase(), sources: { ...(s.sources || settings.sources) } }); delete settings.active; changed('home'); return shown(); },

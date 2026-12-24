@@ -1,9 +1,10 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
-import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
+import { api, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
-import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo } from './state.js';
+import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild } from './state.js';
 import { toast } from './parts/toast.js';
+import { offerUndo } from './undo.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
@@ -42,7 +43,7 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
 }
 /** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
-export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source) && !launcherMissing(g.source);
+export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra', 'prism', 'emulators'].includes(g.source) && !launcherMissing(g.source);
 const launcherMissing = (source) => { const l = launcherInfo(source); return !!l && l.installed === false; };
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
@@ -66,11 +67,13 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
   const list = [];
-  if (failed && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
+  if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
-  if (hasLauncherApp(g)) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  list.push({ label: t('bug.report'), run: () => reportBug() });
-  list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
+  if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+  if (!isChild()) {
+    list.push({ label: t('bug.report'), run: () => reportBug() });
+    list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
+  }
   if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
   list.push({ label: t('launch.close'), run: () => {} });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
@@ -119,8 +122,10 @@ export function errorHelp(title, action = null) {
   const anchor = ae && ae !== document.body && ae.offsetParent ? ae : null;
   const list = [];
   if (action) list.push(action);
-  list.push({ label: t('bug.report'), run: () => reportBug() });
-  list.push({ label: t('launch.diag'), run: () => saveDiag(anchor) });
+  if (!isChild()) {
+    list.push({ label: t('bug.report'), run: () => reportBug() });
+    list.push({ label: t('launch.diag'), run: () => saveDiag(anchor) });
+  }
   list.push({ label: t('launch.close'), run: () => {} });
   buzz('error');
   openMenu(anchor, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
@@ -143,19 +148,22 @@ export function playCopy(id, copy) {
   if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
-/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. */
-export async function play(id, via = null, copy = null, start = null) {
+/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. `from`: the name of the PC the game runs on (parts/streamplay.js). */
+export async function play(id, via = null, copy = null, start = null, from = '') {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
   const tile = gameById(id), g = copy || tile;
   if (!tile) return;
   id = tile.id;
   const asks = promptOfGame(id);
   if (asks) return showPrompt(asks);   // the button says "needs your answer"
-  if (!g.installed) return install(g.id);
+  if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
+  const fam = isChild() ? await import('./family.js') : null;
+  const again = () => play(id, via, copy, start);
+  if (fam && !(await fam.timeLeft(again))) return;   // the time of the day is over: says so before the launch screen comes
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
   if (!(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
   if (state.running[id]) return;
@@ -164,7 +172,7 @@ export async function play(id, via = null, copy = null, start = null) {
   set({ running: { ...state.running, [id]: 'launching' } });
   trackLaunch(id);
   // the launch screen covers the store windows until the game is in front
-  if (!via) openStage(g, { phase: () => launchPhase(id) });
+  if (!via) openStage(g, { phase: () => launchPhase(id), from });
   try {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;
     const hooks = !!ad && ad.hasLaunchHooks();
@@ -179,6 +187,8 @@ export async function play(id, via = null, copy = null, start = null) {
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     if (e && e.said) { toast(e.said, 6000); return; }
+    if (fam && fam.refused(e, again)) return;
+    if (from) { toast(t('sm.e.failed', { pc: from }), 6000); return; }
     launchHelp(id, true, e, copy);
   }
 }
@@ -272,6 +282,7 @@ export async function removeComponent(id) {
 
 export function bindBackendEvents() {
   onLibraryChanged((p) => { setLibrary(p); loadHexItch(); });
+  onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
   bindStage();
   onPrepareProgress((p) => set({ prepare: p }));
   onAccountChanged((a) => putAccount(a));
@@ -394,7 +405,14 @@ async function forceQuit(id) {
 export async function setStatus(id, status) {
   const g = gameById(id);
   if (!g) return;
-  try { await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title })); }
+  try {
+    if (g.playNext != null && (status === 'done' || status === 'dropped')) {   // finished: it leaves "Play next" by itself, and one step brings both back
+      const r = await api.updateGames([id], { kind: 'status', status });
+      offerUndo(t('nx.over', { t: g.title, s: t('st.' + status) }), { token: r.token });
+      return;
+    }
+    await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title }));
+  }
   catch (e) { console.error(e); toast(t('toast.collFail')); }
 }
 
@@ -433,7 +451,7 @@ export async function removeCollection(name) {
 
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
-const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar'];   // the client asks at once and removes the game
+const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'];   // the client asks at once and removes the game
 /** Xbox / Store games are removed on their page in Windows settings. */
 export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
 /** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */

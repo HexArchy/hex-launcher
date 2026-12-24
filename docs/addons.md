@@ -134,13 +134,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # add --rev <commit> to build exactly the tool you looked at
+      # whoever can change this tool gets your key: add --rev <commit> to build exactly the one you looked at
       - run: cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
-      - run: hex-addon test addon
-      # only this step sees the key
+      # only this step sees the key, and nothing of the add-on has run before it
       - run: hex-addon pack addon --out site
         env:
           HEX_ADDON_KEY: ${{ secrets.HEX_ADDON_KEY }}
+      # runs the add-on's code: a mistake stops here, before anything is published
+      - run: hex-addon test addon
       - run: hex-addon verify site/*.hexaddon
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -249,7 +250,9 @@ off();   // stop listening
 | `game.stopped` | `events.games` | `{ game, seconds }`, `game` as above |
 | `download.changed` | `events.downloads` | `{ id, source, kind, state, issue, error, bytesDone, bytesTotal, speedBps, etaSecs }`, with `games.read` also `title`; without it `id` is `null`. On every change of state, and at most every 2 s while bytes arrive. Unknown values are `null`; `source` is `custom` for the store of an add-on |
 
-Games the user hid never appear in events, as in `hex.games.list()`; a game hidden just now is named once more, in `removed`.
+Games the user hid never appear in events, as in `hex.games.list()`; a game hidden just now is named once more, in `removed`. Panels,
+metadata and launch hooks are not asked about a hidden game either, and a tile that names one is drawn as your own tile. Only an action
+the user presses on such a game (`gameActions`) gets its id.
 
 Events arrive while Hex runs; what happened while it was closed is not replayed. Hex starts your script when an event is due, so do not rely
 on variables from an hour ago: use `hex.storage`.
@@ -345,7 +348,7 @@ Allowed files: `.js`, `.json`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.txt`,
 html) refuses the whole package: **add-ons carry no native code**. A file with an allowed name and the content of a program or an archive is
 refused too. When Hex reads or packs a **folder** it skips development files (`.ts`, `.map`, `jsconfig.json`, `tsconfig.json`,
 `package.json`, `package-lock.json`, the schema, `node_modules`), finished packages (`.hexaddon`, `.sha256`) and everything that starts with
-`.`. A `.hexaddon` file that contains a `.ts` or `.map` is refused.
+`.`. In a `.hexaddon` file the ones of an allowed type are left out as well, so a signature must not name them (`hex-addon` never does); one with a `.ts` or `.map` is refused.
 
 Limits: 200 files, 2 MB per file, 8 MB in total, folders up to 6 deep, manifest up to 64 KB, entry script up to 512 KB, no `..` or absolute
 paths, no links.

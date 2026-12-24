@@ -257,6 +257,10 @@ impl ServerHandler for UserServer {
             self.s.audit.record(&client, &tidy(&name, 40), "invalid", "unknown tool");
             return Err(McpError::invalid_params(format!("unknown tool: {}", tidy(&name, 40)), None));
         }
+        if let Some(why) = self.s.backend.closed() {
+            self.s.audit.record(&client, &name, "denied", "");
+            return Ok(fail(why.to_string()).into());
+        }
         // One budget for every connection: the client-reported name is not an identity.
         let verdict = self.s.limiter.lock().unwrap_or_else(|p| p.into_inner()).check("*", class_of(&name), Instant::now());
         if let Err(wait) = verdict {

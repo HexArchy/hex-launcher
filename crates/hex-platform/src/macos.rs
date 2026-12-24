@@ -50,11 +50,30 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(MacDialogs),
         clipboard: Arc::new(MacClipboard),
         windows: Arc::new(crate::clientwin_macos::MacWindows),
+        pads: Arc::new(crate::padread_macos::GcPads),
+        pointer: Arc::new(crate::pointer_macos::MacPointer),
         lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
+        moonlight: Arc::new(MacMoonlight { home: home.clone() }),
         steam: Arc::new(crate::steam_macos::MacSteam),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
         tray: Support::Full,
+    }
+}
+
+struct MacMoonlight {
+    home: PathBuf,
+}
+
+impl crate::StreamClient for MacMoonlight {
+    fn find(&self) -> Result<Option<crate::moonlight::Client>> {
+        let apps = [PathBuf::from("/Applications"), self.home.join("Applications")];
+        let dirs = apps.iter().map(|a| a.join("Moonlight.app/Contents/MacOS"));
+        Ok(dirs.map(|d| crate::moonlight::Client { exe: d.join("Moonlight"), image_dir: d, image_name: "Moonlight".into() }).find(|c| c.exe.is_file()))
+    }
+    fn hosts(&self) -> Result<Vec<crate::moonlight::RemoteHost>> {
+        use crate::moonlight::{hosts_from, mac_settings, parse_plist, read_small};
+        Ok(read_small(&mac_settings(&self.home)).map(|b| hosts_from(&parse_plist(&b))).unwrap_or_default())
     }
 }
 
@@ -297,6 +316,17 @@ impl SystemInfo for MacSystem {
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)
     }
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        use crate::hardware::{mac_gpus, one_line, version, Hardware};
+        let ask = |program: &str, args: &[&str]| unix::run_capture(program, args, Duration::from_secs(8)).unwrap_or_default();
+        Ok(Hardware {
+            os_version: version(&ask("/usr/bin/sw_vers", &["-productVersion"])),
+            cpu: one_line(&ask("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"])),
+            ram_bytes: self.total_ram_bytes().ok(),
+            gpus: mac_gpus(&ask("/usr/sbin/system_profiler", &["SPDisplaysDataType", "-json"])),
+            ..Hardware::new(Os::Macos)
+        })
+    }
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
         crate::drives::macos::list()
     }
@@ -304,6 +334,9 @@ impl SystemInfo for MacSystem {
     fn idle_this_thread(&self) {
         // SAFETY: only changes the calling thread's class; background QoS also slows its disk access.
         unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_BACKGROUND, 0) };
+    }
+    fn utc_offset_min(&self) -> Result<i32> {
+        unix::utc_offset_min()
     }
     fn total_ram_bytes(&self) -> Result<u64> {
         unix::run_capture("/usr/sbin/sysctl", &["-n", "hw.memsize"], Duration::from_secs(3))
@@ -429,6 +462,7 @@ mod tests {
         assert!(OpenLauncher.processes().unwrap().iter().any(|p| p.pid == me));
         let s = MacSystem;
         assert!(s.total_ram_bytes().unwrap() > 1 << 30);
+        assert!((-14 * 60..=14 * 60).contains(&s.utc_offset_min().unwrap()));
         assert!(s.os_line().starts_with("macOS "));
         assert!(matches!(s.language(), "ru" | "en"));
         assert!(s.free_bytes(Path::new("/")).unwrap() > 0);

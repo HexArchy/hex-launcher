@@ -1,10 +1,10 @@
 // Game page: small tile and title on top, logo, Play, details. Down from the buttons opens the second screen
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, gameById, leavePage } from '../state.js';
+import { state, set, subscribe, gameById, leavePage, isChild } from '../state.js';
 import { play, quitGame } from '../actions.js';
 import { api } from '../ipc.js';
-import { sourceName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
+import { originName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t, locale } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
@@ -14,6 +14,7 @@ import { dateText } from '../parts/priceline.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
 import { ownedGameFor } from '../friends.js';
+import { createNoteLine } from '../parts/noteline.js';
 import { checkRoom, shortageText } from '../room.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts } from '../steam.js';
 
@@ -36,20 +37,22 @@ export function mountPage(root) {
   colLast.append(updNote);
   const colHltb = col(t('info.hltb'), v.hltb);
   colHltb.hidden = true;
+  const colSize = col(t('info.size'), v.size), colFrom = col(t('info.launcher'), v.launcher), colFolder = col(t('info.folder'), v.folder, 'wide');
   const ownName = h('b'), ownNote = h('em', { hidden: true });
   const colOwner = h('div', { class: 'k own', hidden: true }, h('span', null, t('info.account')), ownName, ownNote);
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
   const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
     h('div', { class: 'cols' },
-      colTime, colLast, col(t('info.size'), v.size), colHltb,
-      col(t('info.launcher'), v.launcher), colOwner, col(t('info.folder'), v.folder, 'wide')));
+      colTime, colLast, colSize, colHltb,
+      colFrom, colOwner, colFolder));
   // one compact trophy line: cup, "23/50 · 46%" and a thin bar; hidden when the account has no trophies for the game
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
   const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
   // too little room for the install: says so before the button is pressed
   const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => openStorage() });
-  sec.append(tline, fline, rline);
+  const note = createNoteLine((l, on) => showLine(l, on)), nline = note.el;
+  sec.append(nline, tline, fline, rline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
@@ -62,7 +65,7 @@ export function mountPage(root) {
   let inDetails = false;
   let fi = 0;   // 0 play, 1 more, 2 quit (only while the game runs)
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
-  const lines = [tline, fline, rline];
+  const lines = [nline, tline, fline, rline];
   let line = null;   // the line under the facts that has the focus instead of a button
   const paintFocus = () => { btns().forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
   const setFocus = (i) => { fi = i; line = null; paintFocus(); };
@@ -74,6 +77,7 @@ export function mountPage(root) {
   block.buttons.forEach((b, j) => b.addEventListener('pointerenter', () => !inDetails && setFocus(j)));
   quit.addEventListener('pointerenter', () => !inDetails && setFocus(2));
 
+  const setDirect = (on) => { direct = on; root.classList.toggle('direct', on); };
   function openDetails() {
     const g = gameById(state.pageId);
     if (!g || inDetails || state.screen !== 'page') return;
@@ -108,7 +112,7 @@ export function mountPage(root) {
   function fillSize(g) {
     fillRoom(g);
     v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
-    if (g.sizeBytes != null || g.installed || storeSize.has(g.id)) return;
+    if (g.sizeBytes != null || g.installed || storeSize.has(g.id) || isChild()) return;
     storeSize.set(g.id, null);
     api.getStoreSize(g.id, storeLang()).then((b) => {
       storeSize.set(g.id, b || null);
@@ -149,7 +153,7 @@ export function mountPage(root) {
   function fillHltb(g) {
     if (hltbFor !== g.id) colHltb.hidden = true;
     hltbFor = g.id;
-    if (g.addon) return;
+    if (g.addon || isChild()) return;
     api.getHltb(g.id, g.title).then((r) => {
       if (hltbFor !== g.id || !r) return;
       const nf = (n) => new Intl.NumberFormat(locale()).format(n);
@@ -186,7 +190,7 @@ export function mountPage(root) {
   function fillOwner(g) {
     if (ownFor !== g.id) colOwner.hidden = true;
     ownFor = g.id;
-    if (g.source !== 'steam' || !g.installed) { colOwner.hidden = true; return; }
+    if (g.source !== 'steam' || !g.installed || isChild()) { colOwner.hidden = true; return; }
     (steamList().length ? Promise.resolve() : loadSteamAccounts()).then(() => (steamList().length > 1 ? ownerOf(g.id) : null)).then((o) => {
       if (ownFor !== g.id) return;
       const acc = o ? steamList().find((a) => a.steamId === o.steamId) : null;
@@ -220,8 +224,11 @@ export function mountPage(root) {
     colLast.hidden = !v.last.textContent;
     fillUpdated(g);
     fillSize(g);
-    v.launcher.textContent = sourceName(g.source);
+    colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');
+    v.launcher.textContent = originName(g);
+    colSize.hidden = colFolder.hidden = !!g.system;   // the files belong to the emulator's own folders
     v.folder.textContent = g.installDir || t('info.notInstalled');
+    note.fill(g);
     fillTro(g);
     fillOwner(g);
     fillHltb(g);
@@ -229,17 +236,19 @@ export function mountPage(root) {
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
-    if (keys.has('pageId') && !keys.has('screen')) direct = false;
+    if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
     if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) block.update(cg); }
+    if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) note.fill(cg); }   // back from "Manage game", where the note can change
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
     if (keys.has('screen')) {
       direct = false;
       if (state.screen === 'page') {
+        setDirect(!!state.pageInfo);   // the class stays while the page fades out again
         closeDetails(); setFocus(0); fill();
-        if (state.pageInfo) { direct = true; openDetails(); }
+        if (direct) openDetails();
       } else { closeDetails(); if (state.screen !== 'storepage' && !(state.pageOver && state.pageOver.on === state.screen)) state.pageOver = null; }
       if (state.pageInfo) set({ pageInfo: false });
     }
@@ -267,6 +276,7 @@ export function mountPage(root) {
         case 'right': if (!line) setFocus(Math.min(btns().length - 1, fi + 1)); return true;
         case 'accept': (line || btns()[fi]).click(); return true;
         case 'menu': block.more.click(); return true;
+        case 'filters': if (!nline.hidden) note.edit(); return true;
         case 'up': if (line) { const l = nextLine(-1); if (l) setLine(l); else setFocus(fi); return true; }   // falls through
         case 'back': leavePage(); return true;
         case 'down': { const l = nextLine(1); if (l) setLine(l); else openDetails(); return true; }

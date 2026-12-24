@@ -254,7 +254,7 @@ pub(crate) fn args_direct(state: &AppState, g: &Game) -> bool {
 
 /// Stores whose client is an exe called with the game's name: arguments cannot be passed on to the game.
 fn client_starts(s: Source) -> bool {
-    matches!(s, Source::Riot | Source::BattleNet | Source::Rockstar | Source::Xbox)
+    matches!(s, Source::Riot | Source::BattleNet | Source::Rockstar | Source::Xbox | Source::Prism)
 }
 
 /// The command to run for this game once the user's options are applied. Without a chosen exe, arguments reach Steam
@@ -319,7 +319,7 @@ pub fn manage_uri(source: Source, native_id: &str, what: Manage) -> Option<Strin
 
 /// The client asks right away and removes the game itself; the others open a page with the button.
 pub(crate) fn asks_itself(s: Source) -> bool {
-    matches!(s, Source::Steam | Source::Ubisoft | Source::Rockstar)
+    matches!(s, Source::Steam | Source::Ubisoft | Source::Rockstar | Source::VkPlay | Source::Wargaming | Source::Lesta | Source::Humble)
 }
 
 /// The command behind verify / uninstall: a launcher link, or the game's page in Windows settings for an Xbox / Store game.
@@ -333,12 +333,16 @@ pub(crate) fn manage_cmd(source: Source, native_id: &str, what: Manage) -> Optio
         },
         (Source::Ubisoft, Manage::Uninstall) => hex_sources::ubisoft::uninstall_cmd(native_id),
         (Source::Rockstar, Manage::Uninstall) => hex_sources::rockstar::uninstall_cmd(native_id),
+        (Source::VkPlay, Manage::Uninstall) => hex_sources::more::vkplay::uninstall_cmd(native_id),
+        (Source::Wargaming | Source::Lesta, Manage::Uninstall) => hex_sources::more::wargaming::uninstall_cmd(source, native_id),
+        (Source::Humble, Manage::Uninstall) => hex_sources::more::humble::uninstall_cmd(native_id),
+        (Source::Legacy, Manage::Uninstall) => hex_sources::more::legacy::uninstall_cmd(native_id),
         _ => manage_uri(source, native_id, what).map(LaunchCmd::uri),
     }
 }
 
 pub(crate) fn own_uninstaller(source: Source) -> bool {
-    source == Source::Gog && !hex_sources::gog::GogSource::galaxy_installed()
+    source == Source::Legacy || source == Source::Gog && !hex_sources::gog::GogSource::galaxy_installed()
 }
 
 #[derive(Debug, Serialize)]
@@ -372,8 +376,18 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         let g = game_of(&state, &id)?;
         let o = state.launch_opts.get(&id).unwrap_or_default();
         // These start from their own file: no other exe to pick, no folder scan.
-        let own_file =
-            matches!(g.source, Source::Custom | Source::Xbox | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover);
+        let own_file = matches!(
+            g.source,
+            Source::Custom
+                | Source::Xbox
+                | Source::Prism
+                | Source::Hydra
+                | Source::Thirdparty
+                | Source::Emulators
+                | Source::Heroic
+                | Source::Lutris
+                | Source::Crossover
+        );
         let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = args_direct(&state, &g);
         let uninstall = manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some();
@@ -492,7 +506,7 @@ mod tests {
         assert_eq!(apply(epic.clone(), &g, &o), epic);
         let direct = apply(LaunchCmd::exe("a.exe", vec!["-base".into()]), &g, &o);
         assert_eq!(direct, LaunchCmd::exe("a.exe", vec!["-base".into(), "-x".into()]));
-        for s in [Source::Riot, Source::BattleNet, Source::Rockstar] {
+        for s in [Source::Riot, Source::BattleNet, Source::Rockstar, Source::Prism] {
             let client = LaunchCmd::exe("client.exe", vec!["--start".into()]);
             assert_eq!(apply(client.clone(), &game(s, "a", None), &o), client, "{s:?}: not for the client");
         }

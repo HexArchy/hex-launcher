@@ -17,8 +17,12 @@ pub mod elevation;
 pub mod folders;
 pub mod gamepad;
 pub mod handheld;
+mod hardware;
 pub mod lan;
+pub mod moonlight;
 mod padbattery;
+pub mod padread;
+pub mod pointer;
 pub mod power;
 pub mod procs;
 pub mod quiet;
@@ -54,6 +58,7 @@ pub fn parts() -> Parts {
         elevation: Arc::new(elevation::WinElevation),
         system: Arc::new(WinSystem),
         streaming: Arc::new(streaming::WinStreaming),
+        moonlight: Arc::new(moonlight::WinMoonlight),
         audio: Arc::new(audio::WinAudio),
         power: Arc::new(power::WinPower),
         status: Arc::new(power::WinStatus),
@@ -63,10 +68,23 @@ pub fn parts() -> Parts {
         clipboard: Arc::new(desk::WinClipboard),
         steam: Arc::new(steam::WinSteam),
         windows: Arc::new(clientwin::WinClientWindows),
+        pads: Arc::new(padread::WinPads),
+        pointer: Arc::new(pointer::WinPointer),
         lan: Arc::new(lan::WinLan),
         stores: Vec::new(),
         tray: Support::Full,
     }
+}
+
+/// Starts a program of the system the way Explorer does; needed for the ones that carry their own rights in the manifest.
+fn shell_open(exe: &Path) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNOACTIVATE};
+    let file: Vec<u16> = exe.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let none = std::ptr::null();
+    // SAFETY: `file` is NUL-terminated and outlives the call; the other texts may be null.
+    let r = unsafe { ShellExecuteW(std::ptr::null_mut(), none, file.as_ptr(), none, none, SW_SHOWNOACTIVATE) };
+    (r as isize > 32).then_some(()).ok_or_else(|| PlatformError::Other(format!("{} did not start", exe.display())))
 }
 
 // ---- DPAPI ---------------------------------------------------------------------------------------------------------------------------
@@ -208,6 +226,9 @@ impl Paths for WinPaths {
 
 pub struct WinLauncher;
 
+/// The program's manifest asks for administrator rights.
+const ERROR_ELEVATION_REQUIRED: i32 = 740;
+
 /// `rundll32 url.dll,FileProtocolHandler <uri>`: hands the URI to the registered handler without cmd.exe parsing `&`, `^`, `%`.
 fn rundll32(uri: &str) -> Result<()> {
     let mut c = std::process::Command::new(sysdir::sys32("rundll32.exe"));
@@ -256,7 +277,13 @@ impl ProcessLauncher for WinLauncher {
             let line =
                 std::iter::once(exe.to_string_lossy().into_owned()).chain(args.iter().cloned()).map(|a| quiet::quote_arg(&a)).collect::<Vec<_>>().join(" ");
             let dir = cwd.or_else(|| exe.parent().filter(|p| !p.as_os_str().is_empty()));
-            return quiet::spawn(&line, dir).map_err(Into::into);
+            return match quiet::spawn(&line, dir) {
+                Err(e) if e.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) => {
+                    let args = args.iter().map(|a| quiet::quote_arg(a)).collect::<Vec<_>>().join(" ");
+                    elevation::start_asking(exe, &args, dir).map_err(Into::into)
+                }
+                r => r.map_err(Into::into),
+            };
         }
         let mut c = std::process::Command::new(exe);
         c.args(args).creation_flags(CREATE_NO_WINDOW);
@@ -399,6 +426,24 @@ impl SystemInfo for WinSystem {
         Ok(free)
     }
 
+    fn utc_offset_min(&self) -> Result<i32> {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
+        use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut utc, mut local) = (zero, zero);
+        // SAFETY: both pointers are to live FILETIME values on this stack.
+        let ok = unsafe {
+            GetSystemTimeAsFileTime(&mut utc);
+            FileTimeToLocalFileTime(&utc, &mut local)
+        };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let ticks = |f: &FILETIME| (i64::from(f.dwHighDateTime) << 32) | i64::from(f.dwLowDateTime);
+        Ok(((ticks(&local) - ticks(&utc)) / 600_000_000) as i32)
+    }
+
     fn total_ram_bytes(&self) -> Result<u64> {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
         // SAFETY: zeroed POD with dwLength set, as the API requires.
@@ -409,6 +454,10 @@ impl SystemInfo for WinSystem {
             return Err(std::io::Error::last_os_error().into());
         }
         Ok(m.ullTotalPhys)
+    }
+
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        Ok(hardware::read(self.total_ram_bytes().ok()))
     }
 
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
@@ -490,6 +539,7 @@ mod tests {
         let s = WinSystem;
         assert!(s.free_bytes(&std::env::temp_dir()).unwrap() > 0);
         assert!(s.total_ram_bytes().unwrap() > 512 * 1024 * 1024);
+        assert!((-14 * 60..=14 * 60).contains(&s.utc_offset_min().unwrap()));
         assert!(!s.os_line().is_empty());
     }
 

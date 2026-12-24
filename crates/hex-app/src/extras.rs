@@ -170,7 +170,11 @@ pub(crate) fn gate(which: &str) -> &'static RateGate {
     static PCGW: OnceLock<RateGate> = OnceLock::new();
     static HLTB: OnceLock<RateGate> = OnceLock::new();
     static STEAM: OnceLock<RateGate> = OnceLock::new();
+    static WIKIDATA: OnceLock<RateGate> = OnceLock::new();
+    static GUIDES: OnceLock<RateGate> = OnceLock::new();
     match which {
+        "wikidata" => WIKIDATA.get_or_init(|| RateGate::new(Duration::from_millis(500), 40, Duration::from_secs(300))),
+        "steam-guides" => GUIDES.get_or_init(|| RateGate::new(Duration::from_millis(250), 60, Duration::from_secs(300))),
         "pcgw" => PCGW.get_or_init(|| RateGate::new(Duration::from_millis(1500), 30, Duration::from_secs(300))),
         "hltb" => HLTB.get_or_init(|| RateGate::new(Duration::from_millis(2500), 12, Duration::from_secs(300))),
         _ => STEAM.get_or_init(|| RateGate::new(Duration::from_millis(600), 60, Duration::from_secs(300))),

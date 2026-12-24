@@ -7,7 +7,7 @@ use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub struct AppState {
     pub store: Arc<Mutex<Store>>,
@@ -89,15 +89,27 @@ struct Sink {
     open: hex_store::playlog::OpenSessions,
 }
 
+impl Sink {
+    /// Played on another PC (`stream`): the screen mode and the saves of this one have nothing to do with it.
+    fn away(&self, id: &str) -> bool {
+        self.app.try_state::<AppState>().is_some_and(|s| s.launch.is_away(id))
+    }
+}
+
 impl LaunchSink for Sink {
     fn state(&self, event: GameStateEvent) {
         // with the play line this tells "never started" (stopped without running) from "started and closed" in a friend's log
         if event.state != hex_core::GameRunState::Launching {
             crate::diag::note(&format!("game {}: {:?}", event.id, event.state).to_lowercase());
         }
-        crate::sysmod::on_game_state(&self.app, &event.id, event.state);
+        if !self.away(&event.id) {
+            crate::sysmod::on_game_state(&self.app, &event.id, event.state);
+        }
         crate::haptics::on_game_state(&event.id, event.state);
         crate::phone::on_game_state(&event.id, event.state);
+        if event.state == hex_core::GameRunState::Stopped {
+            crate::family::game_over(&self.app);
+        }
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }
     fn session(&self, game_id: &str, session: Session) {
@@ -109,6 +121,9 @@ impl LaunchSink for Sink {
             }
         }
         let _ = crate::commands::emit_library_changed(&self.app);
+        if self.away(game_id) {
+            return; // its saves are on the other PC
+        }
         crate::trophies::on_session_end(&self.app, game_id);
         crate::saves::on_session_end(&self.app, game_id);
     }
@@ -154,7 +169,9 @@ pub(crate) fn open_data(base: &std::path::Path, sealer: Arc<dyn hex_platform::Se
     let store = Arc::new(Mutex::new(st));
     seed_ea_offers(&store, &root.join("ea-offers.json"));
     let accounts = Arc::new(hex_accounts::Accounts::open_with(&root, sealer));
-    let shop = Arc::new(hex_shop::ShopService::open(&Paths::new(&root)));
+    // the switch must hold for the page too: it asks for the store by itself soon after the start
+    let paths = Paths::new(&root);
+    let shop = Arc::new(if crate::shop::switched_off() { hex_shop::ShopService::offline(&paths) } else { hex_shop::ShopService::open(&paths) });
     if shop.is_fresh() {
         shop.adopt_region(system_country().as_deref());
     }
@@ -178,6 +195,8 @@ impl AppState {
         let base = Paths::default_root();
         let data = open_data(&base, hex_platform::Platform::shared().sealer_arc())?;
         let (store, open) = (data.store, data.open);
+        crate::family::init(&base);
+        store.lock().map_err(|_| "store lock")?.set_view(crate::family::view());
         start_library_flusher(&app, &store);
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone(), open });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).

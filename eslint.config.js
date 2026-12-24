@@ -22,7 +22,8 @@ const common = {
 };
 
 export default [
-  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "crates/*/tests/fixtures/**", "crates/hex-phone/web/vendor/**", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**"] },
+  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "crates/*/tests/fixtures/**", "crates/hex-phone/web/vendor/**", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**",
+    "tools/mac/probe.js"] },   // probe.js: the body of an async function, `await` and `return` at the top level
   js.configs.recommended,
   {
     // ES modules of the interface
@@ -72,7 +73,7 @@ export default [
   },
   {
     // site build helpers (node): the headless-browser driver, the game art, the media
-    files: ["tools/site/**/*.mjs", "tools/installer-art.mjs", "tools/release-notes.mjs", "tools/legible.mjs", "tools/walk.mjs", "tools/touch.mjs", "tools/phone-page.mjs", "crates/hex-addon-cli/src/*.mjs"],
+    files: ["tools/site/**/*.mjs", "tools/installer-art.mjs", "tools/release-notes.mjs", "tools/legible.mjs", "tools/walk.mjs", "tools/touch.mjs", "tools/mac/*.mjs", "tools/phone-page.mjs", "crates/hex-addon-cli/src/*.mjs"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.node } },
     rules: common,
   },
