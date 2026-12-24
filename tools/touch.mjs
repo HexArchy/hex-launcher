@@ -77,7 +77,8 @@ try {
   // a layer over Home takes the finger: nothing under a PIN pad moves
   await open('home/0&pinned');
   await b.js(`import('/js/parts/pinpad.js').then((m) => { m.askPin({ title: 'PIN', run: async () => 1 }); })`);
-  await swipe(620, 700, 620, 250);
+  const key = await at('.pin-key', 7);
+  await swipe(...key, key[0], 100);
   ok('PIN pad: a swipe does not reach Home under it', await place() === 'home' && await b.js(`import('/js/parts/pinpad.js').then((m) => m.isPinOpen())`), await place());
 
   // Library
