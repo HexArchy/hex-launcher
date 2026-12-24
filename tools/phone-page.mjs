@@ -204,7 +204,7 @@ try {
   await b.sleep(500); await shot('playing');
   await tap('#tabGames'); await until(() => b.js(`document.querySelectorAll('.game').length > 1`));
   await tap('.game:nth-child(2)');
-  check('another game says what to close first', await b.js(`!document.querySelector('#sheetBody .main') && [...document.querySelectorAll('#sheetBody p')].some((p) => p.textContent.length > 40)`));
+  check('another game says what to close first', await b.js(`!document.querySelector('#sheetBody .main') && document.querySelectorAll('#sheetBody p').length === 2`));
   await shot('other'); await tap('#sheetBody .icon'); await tap('#tabRemote');
 
   // a picture that comes while a note is written waits for the end of it
