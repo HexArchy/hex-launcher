@@ -8,6 +8,8 @@ const TIER = { platinum: 'good', gold: 'good', silver: 'mixed', bronze: 'mixed',
 const macVersion = (v) => { const minor = Math.round((v % 1) * 100); return Math.floor(v) + (minor ? '.' + minor : ''); };
 const gb = (n) => new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: n < 10 ? 1 : 0 }).format(n);
 
+export const fitTitle = () => t(onMac() ? 'fit.titleMac' : 'fit.title');
+
 /** One sentence for the answer of `shop_hardware`. */
 export function fitText(fit) {
   const v = fit.verdict, mac = onMac();

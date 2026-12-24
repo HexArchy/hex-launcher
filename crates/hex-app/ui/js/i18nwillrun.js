@@ -1,6 +1,6 @@
 // Strings of "will it run here?" (js/parts/willrun.js); i18n.js adds them to its two dictionaries. {pc} is one of the fit.pc* words.
 export const ru = {
-  'fit.title': 'Пойдёт ли здесь', 'fit.pc': 'на этом компьютере', 'fit.pcMac': 'на этом Mac',
+  'fit.title': 'Пойдёт ли на этом ПК', 'fit.pc': 'на этом ПК', 'fit.pcMac': 'на этом Mac',
   'fit.well': 'Хорошо пойдёт {pc}', 'fit.enough': 'Должна пойти: минимальные требования выполнены',
   'fit.below.graphics': 'Пойдёт, но видеокарта слабее рекомендуемой', 'fit.below.processor': 'Пойдёт, но процессор слабее рекомендуемого',
   'fit.below.memory': 'Пойдёт, но рекомендуют {need} ГБ памяти, а здесь {have}', 'fit.below.videoMemory': 'Пойдёт, но видеопамяти меньше, чем рекомендуют',
@@ -17,7 +17,7 @@ export const ru = {
   'fit.min': 'Минимальные', 'fit.rec': 'Рекомендуемые',
 };
 export const en = {
-  'fit.title': 'Will it run here', 'fit.pc': 'this PC', 'fit.pcMac': 'this Mac',
+  'fit.title': 'Will it run on this PC', 'fit.pc': 'this PC', 'fit.pcMac': 'this Mac',
   'fit.well': 'Runs well on {pc}', 'fit.enough': 'Should run: the minimum requirements are met',
   'fit.below.graphics': 'Runs, but the graphics card is below the recommended one', 'fit.below.processor': 'Runs, but the processor is below the recommended one',
   'fit.below.memory': 'Runs, but {need} GB of memory is recommended, {pc} has {have}', 'fit.below.videoMemory': 'Runs, but with less video memory than recommended',

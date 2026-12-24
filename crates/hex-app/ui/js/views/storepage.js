@@ -13,7 +13,7 @@ import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, s
 import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
 import { toast } from '../parts/toast.js';
-import { fitText, fitDetails } from '../parts/willrun.js';
+import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { createDetails, storeLang } from './details.js';
 import { reveal } from '../nav.js';
 import { unitPx } from '../scale.js';
@@ -135,7 +135,7 @@ export function mountStorePage(root) {
     const row = full
       ? rowBtn('sreq', [h('span', { class: 'srow-l' }, text), h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' + (hwOpen ? ' open' : '') }, ico('chevron')))], () => { hwOpen = !hwOpen; build(f); if (hwOpen) showSection(); })
       : h('p', { class: 'sinfo' }, text);
-    return section(t('fit.title'), row, hwOpen ? full : null);
+    return section(fitTitle(), row, hwOpen ? full : null);
   }
 
   // the opened text is read without a step: its section goes to the top of the column
