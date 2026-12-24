@@ -2,7 +2,7 @@
 import { state, subscribe } from '../state.js';
 import { isMenuOpen } from './menu.js';
 import { isSheetOpen, isSheetTags } from './filtersheet.js';
-import { isAskOpen } from './ask.js';
+import { isAskOpen, isChoiceOpen } from './ask.js';
 import { isPinOpen, pinHints } from './pinpad.js';
 import { isOskOpen } from './osk.js';
 import { isJoinFocused } from './joincard.js';
@@ -33,7 +33,7 @@ export function currentHints() {
   if (isCouchOpen()) return couchHints();
   if (isUpdateOpen()) return updateHints();
   if (isOskOpen()) return [];   // the keyboard has its own line
-  if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
+  if (isAskOpen()) return [['accept', 'hint.select'], ['back', isChoiceOpen() ? 'hint.close' : 'hint.cancel']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isPinOpen()) return pinHints();

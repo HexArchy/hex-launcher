@@ -5,6 +5,8 @@ import { t, lang } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { askPin, askNewPin, pinInfo, isPinOpen } from './parts/pinpad.js';
 import { openMenu, closeMenu } from './parts/menu.js';
+import { askChoice } from './parts/ask.js';
+import { fmtDur } from './util.js';
 
 const why = (e) => (/family:(\w+)/.exec(String((e && e.message) || e)) || [])[1] || '';
 export const profileName = (p) => (p && p.name) || t('prof.main');
@@ -92,7 +94,8 @@ export async function timeLeft(again, pressedAt = null) {
 export function refused(e, again = null, game = null, pressedAt = null) {
   const k = why(e);
   if (k === 'day' || k === 'evening' || (k === 'game' && game)) {
-    openMenu(null, [{ label: t('launch.close'), run: () => {} }, { label: t('fam.ask'), run: () => askParent(null, again, k === 'game' ? game : null) }], { title: t('fam.no.' + k), byItself: pressedAt == null, pressedAt });
+    closeMenu();
+    askChoice({ title: t('fam.no.' + k), buttons: [[t('fam.ask'), true]], byItself: pressedAt == null, pressedAt }).then((yes) => { if (yes) askParent(null, again, k === 'game' ? game : null); });
     return true;
   }
   if (!['game', 'child', 'locked'].includes(k)) return false;
@@ -148,7 +151,7 @@ export function moreTime(anchor, again = null, profile = null) {
       if (again) again();
     } catch (e) { console.error(e); toast(t('toast.saveFail')); }
   };
-  openMenu(anchor, [15, 30].map((m) => ({ label: t('fam.more.' + m), run: () => give(m) })), { title: t('fam.more'), align: 'right' });
+  openMenu(anchor, [15, 30].map((m) => ({ label: fmtDur(m * 60), run: () => give(m) })), { title: t('fam.more'), align: 'right' });
 }
 
 // ---- the lock screen, before anything of the profile is read

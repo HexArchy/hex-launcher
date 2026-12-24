@@ -52,9 +52,10 @@ test('the button leads back only to a running game whose window is known', () =>
 });
 
 test('only a child with a limit sees what is left', () => {
-  const as = (left, child = true) => { state.family = { child, profile: 'p2', children: { p2: { left } } }; return leftText(); };
+  const as = (left, child = true, why = 'day') => { state.family = { child, profile: 'p2', children: { p2: { left, why } } }; return leftText(); };
   assert.match(as(42), /42/);
   assert.equal(as(0), t('fam.no.day'));
+  assert.equal(as(0, true, 'evening'), t('fam.no.evening'));   // the same words as in the question
   assert.equal(as(null), '');
   assert.equal(as(42, false), '');
   state.family = null;

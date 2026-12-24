@@ -142,7 +142,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const lock = f.canLock ? [{ key: 'lock', kind: 'action', label: t('fam.lock'), run: () => api.familyLock().catch(failed) }] : [];
     if (isChild()) {
       const k = f.children[p.id];
-      return [{ key: 'used', kind: 'info', label: k ? usedText(k) : '' }, ...(k && k.left != null ? [{ key: 'today', kind: 'action', chev: true, label: t('fam.more'), desc: t('fam.moreHint'), run: () => askParent(rl.el('today'), rerender) }] : []), ...lock,
+      return [{ key: 'used', kind: 'info', label: k ? usedText(k) : '' }, ...(k && k.left != null ? [{ key: 'today', kind: 'action', chev: true, label: t('fam.moreAsk'), desc: t('fam.moreHint'), run: () => askParent(rl.el('today'), rerender) }] : []), ...lock,
         { key: 'calm', kind: 'info', quiet: true, label: t('fam.calm') }];
     }
     return [

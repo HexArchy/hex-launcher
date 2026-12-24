@@ -19,6 +19,8 @@ export const CALM = 600;
 export const LATE = 1000;
 /** Starts such a moment: a function that says whether it still lasts. */
 export const calm = (on = true) => { const end = on ? performance.now() + CALM : 0; return () => performance.now() < end; };
+/** The moment of a menu or a question that came by itself, or long after the press that asked for it. */
+export const calmAfter = (byItself, pressedAt) => calm(byItself || (pressedAt != null && performance.now() - pressedAt > LATE));
 
 let quiet = calm(false);
 let items = [], idx = 0, open = false, asks = false, onClose = null, lastAt = null;
@@ -35,7 +37,7 @@ export const setStoreMenu = (fn) => { storeMenu = fn; };
 /** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. `byItself`: no press asked for it (an event of the backend): it takes no choice at first. `pressedAt` (performance.now()): the press that asked for it, when something was waited for in between; after `LATE` it is the same. */
 export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0, byItself = false, pressedAt = null } = {}) {
   closeMenu();
-  quiet = calm(byItself || (pressedAt != null && performance.now() - pressedAt > LATE));
+  quiet = calmAfter(byItself, pressedAt);
   items = list;
   idx = 0;
   open = true;
