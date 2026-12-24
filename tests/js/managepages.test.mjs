@@ -58,3 +58,21 @@ test('the warning about mods does not open on the row that removes it for good',
   assert.equal(mods.focused(), 'play');
   assert.equal(mods.keys().at(-1), 'seen');
 });
+
+test('saves: the copies stand before the folders, and a restore shows on its copy', async () => {
+  await saves.open('gog:1207658924');
+  assert.deepEqual(saves.keys().slice(0, 4), ['now', 'auto', 'travel', 'b-3-auto']);
+  const at = (k) => saves.keys().findIndex((x) => x.startsWith(k));
+  assert.ok(at('dir') < at('p-') && saves.keys().at(-1) === 'add', String(saves.keys()));
+  for (const all of [false, true]) {
+    if (all) saves.row('all').click();
+    saves.row('b-3-auto').click();
+    menuCommand('accept');   // Restore
+    menu.querySelectorAll('.menu-item')[1].click();   // Yes
+    await wait(50);
+    assert.equal(saves.text('b-3-auto', '.st-v'), t('sv.restoring'));
+    if (!all) assert.equal(saves.text('now', '.st-v'), '');
+    await wait(1500);
+    assert.equal(saves.text('b-3-auto', '.st-v'), '', 'over');
+  }
+});

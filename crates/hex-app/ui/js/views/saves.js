@@ -35,6 +35,7 @@ export function mountSaves(root) {
 
   let first = false;
   let info = null, failed = false, busy = '', seq = 0;
+  let restoring = null;   // the copy being restored: { game, id }
   const game = () => gameById(state.manageId);
   const shown = () => state.overlay === 'saves';
 
@@ -50,11 +51,11 @@ export function mountSaves(root) {
   }
 
   /** One backend call at a time. The answer is told even if the screen was left meanwhile. */
-  async function act(what, fn) {
+  async function act(what, fn, copy = null) {
     if (busy || (info && info.busy)) { toast(t('sv.e.busy')); return; }
-    busy = what; render();
+    busy = what; restoring = copy; render();
     try { await fn(); } catch (e) { console.error(e); toast(errText(e), 5000); }
-    busy = '';
+    busy = ''; restoring = null;
     await load();
     if (shown()) render();
   }
@@ -74,7 +75,7 @@ export function mountSaves(root) {
     ask('b-' + b.id, (c && c.sure ? t('sv.cloudAsk', { name: c.name }) + ' ' : '') + t('sv.restoreAsk', { when: whenIn(b.at) }), t('sv.restoreYes'), () => act('restore', async () => {
       const kept = await api.savesRestore(id, b.id);
       toast(t(kept ? 'sv.restored' : 'sv.restoredNew'), 6000);
-    }));
+    }, { game: id, id: b.id }));
   }
   const backupMenu = (id, b) => openMenu(rl.el('b-' + b.id), [
     { label: t('sv.restore'), run: () => restoreAsk(id, b) },
@@ -117,7 +118,8 @@ export function mountSaves(root) {
     openMenu(rl.el('keep'), items, { title: t('sv.keep'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
-  const copyRow = (id, b) => ({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b), run: () => backupMenu(id, b) });
+  const copyRow = (id, b) => ({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b),
+    value: restoring && restoring.game === id && restoring.id === b.id ? t('sv.restoring') : '', run: () => backupMenu(id, b) });
 
   /** What the page says when there is nothing to list. */
   function nothing(g) {
@@ -129,11 +131,11 @@ export function mountSaves(root) {
   function rowsOf(g) {
     const rows = [], id = g.id;
     const add = { key: 'add', kind: 'action', chev: true, label: t('sv.add'), desc: t('sv.addHint'), run: () => pick(id) };
-    const work = busy || info.busy, last = info.backups.find((b) => ['manual', 'auto'].includes(b.kind));
+    const last = info.backups.find((b) => ['manual', 'auto'].includes(b.kind));
     if (info.interrupted) rows.push({ key: 'half', kind: 'info', label: t('sv.interrupted') });
     if (info.places.some((p) => !p.excluded && p.files)) {
       rows.push({ key: 'now', kind: 'action', label: t('sv.now'), desc: last ? t('sv.last', { when: whenIn(last.at) }) : t('sv.never'),
-        value: work === 'backup' ? t('sv.copying') : work === 'restore' ? t('sv.restoring') : '', run: () => backup(id) });
+        value: (busy || info.busy) === 'backup' ? t('sv.copying') : info.busy === 'restore' && !restoring ? t('sv.restoring') : '', run: () => backup(id) });   // a restore shows on its copy, when it is known
     }
     if (info.places.length && !id.startsWith('emulators:')) {   // an emulator keeps its own saves: nothing is copied by itself there
       rows.push(ownRow(id, 'auto', info.autoOwn, info.autoAll,
@@ -143,11 +145,6 @@ export function mountSaves(root) {
     if (tr && !tr.no) {
       rows.push(ownRow(id, 'travel', tr.own, tr.all, { label: t('svt.row'), desc: (tr.own ?? tr.all) && tr.error ? sendErr(tr.error) : t('svt.rowHint') }, (v) => { tr.own = v; }));
     } else if (tr && info.places.length && !(tr.no === 'cloud' && info.cloud && info.backups.length)) rows.push({ key: 'travel', kind: 'info', quiet: true, label: t('svt.no.' + (tr.no === 'cloud' && id.startsWith('gog:') && !state.settings.gogGalaxy ? 'cloudOwn' : NO.includes(tr.no) ? tr.no : 'any'), { size: size(tr.maxBytes) }) });
-    rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });
-    for (const [i, p] of info.places.entries()) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: t('sv.folder', { n: i + 1 }), desc: placeDesc(p), run: () => placeMenu(id, p) });
-    if (!info.places.length) rows.push({ key: 'none', kind: 'info', label: t(info.expected ? 'svt.none' : 'sv.none') });
-    rows.push(add);
-    if (info.registry) rows.push({ key: 'reg', kind: 'info', quiet: true, label: t('sv.registry') });
     if (info.backups.length) {
       rows.push({ key: 'h-copies', kind: 'head', label: t('sv.copies') });
       rows.push(...info.backups.slice(0, NEWEST).map((b) => copyRow(id, b)));   // the newest first, of every kind
@@ -156,6 +153,11 @@ export function mountSaves(root) {
       rows.push({ key: 'keep', kind: 'action', chev: true, label: t('sv.keep'), desc: t('sv.keepHint'), value: String(info.keep), run: keepMenu });
       rows.push({ key: 'dir', kind: 'action', label: t('sv.openCopies'), run: () => api.savesOpenBackups(id).catch((e) => { console.error(e); toast(t('sv.e.io')); }) });
     }
+    rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });
+    for (const [i, p] of info.places.entries()) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: t('sv.folder', { n: i + 1 }), desc: placeDesc(p), run: () => placeMenu(id, p) });
+    if (!info.places.length && !info.registry) rows.push({ key: 'none', kind: 'info', label: t(info.expected ? 'svt.none' : 'sv.none') });
+    rows.push(add);
+    if (info.registry) rows.push({ key: 'reg', kind: 'info', quiet: true, label: t('sv.registry') });
     return rows;
   }
 
