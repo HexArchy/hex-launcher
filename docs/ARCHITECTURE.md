@@ -1267,6 +1267,7 @@ There is no streaming protocol and no pairing of our own: Moonlight does both.
 | `bluetooth_open` (`couch.rs`) | none | null; opens the system's Bluetooth page |
 | `stream_start` | `pc`, `how` = `game`, `hex`, `desktop`, `steam`, `id?` | null; errors `gone`, `noMoonlight`, `notPaired`, `failed` |
 | `stream_open` | none | null; opens Moonlight |
+| `stream_site` | none | null; opens Moonlight's site in the browser |
 | `stream_reach` | `pc` | `up`, `asleep` (can be woken) or `silent` |
 | `stream_wake` / `stream_wake_stop` | `pc` / none | `up`, `late` or `stopped` / null |
 | `stream_set_mac` | `pc`, `mac` (empty: forget it) | the view; error `badMac` |

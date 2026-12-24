@@ -60,8 +60,8 @@ async function galaxyLate(copy) {
   if (helpBusy()) { toast(t('gog.late')); return; }   // the Play button keeps the choice
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
   lateAsk = id;
-  openMenu(anchor, [withoutGalaxy(id), { label: t('gog.wait'), run: () => {} }],
-    { title: t('gog.late'), index: 1, onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+  openMenu(anchor, [{ label: t('gog.wait'), run: () => {} }, withoutGalaxy(id)],
+    { title: t('gog.late'), onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
 }
 const withoutGalaxy = (id) => ({ label: t('gog.direct'), run: async () => {
   const copy = late.get(id), g = gameById(id);
@@ -122,7 +122,7 @@ export async function saveDiag(anchor = null) {
   toast(t('set.d.diagDone'));
   if (helpBusy()) return;
   const at = anchor ? undefined : { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 };
-  openMenu(anchor, [{ label: t('bug.sendIt'), run: () => reportBug() }, { label: t('bug.notNow'), run: () => {} }], { title: t('bug.offer'), at });
+  openMenu(anchor, [{ label: t('bug.notNow'), run: () => {} }, { label: t('bug.sendIt'), run: () => reportBug() }], { title: t('bug.offer'), at });
 }
 
 let reporting = false;
@@ -448,8 +448,8 @@ export async function quitGame(id) {
       if (!left || !state.running[id]) return;
     }
     openMenu(null, [
-      { label: t('quit.force'), run: () => forceQuit(id) },
       { label: t('quit.wait'), run: () => {} },
+      { label: t('quit.force'), run: () => forceQuit(id) },
     ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask') });
   } finally { quitting.delete(id); }
 }
