@@ -50,7 +50,9 @@ export function mountWizard(root) {
   let fromSettings = false;
   let mode = 'all';                              // first | more | all, see the top of the file
   const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
-  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, 'launchers', 'prepare'] : mode === 'more' ? optional() : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
+  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, ...(onlyOne() && step !== 'launchers' ? [] : ['launchers']), 'prepare'] : mode === 'more' ? optional() : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
+  /** One launcher with games: there is nothing to choose, so its step is left out of the first start (it is a switch in Settings). */
+  const onlyOne = () => { const l = (det || []).filter(isHere); return !detBusy && l.length === 1 && !l[0].error && l[0].gameCount > 0; };
   const idx = () => order.indexOf(step);
   const go = (to, animate = true) => { step = to; render(animate); if (to === 'prepare') startPrepare(); };
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
@@ -325,11 +327,15 @@ export function mountWizard(root) {
   }
   async function detect() {
     if (detBusy) return;
+    const waited = !det;   // the first search of this start, not one the person asked for
     detBusy = true; render(false);
     try { det = await api.detectLaunchers(); }
     catch (e) { console.error(e); det = det || []; }
     detBusy = false;
-    if (step === 'launchers' && state.overlay === 'wizard') render(!det.some(isHere));   // nothing found: the focus goes to "Install a launcher"
+    if (state.overlay !== 'wizard') return;
+    // "Next" was pressed before the search ended: the step was only the wait for it
+    if (step === 'launchers' && waited && mode === 'first' && onlyOne()) { rebuildOrder(); go('prepare'); } else if (step === 'launchers') render(!det.some(isHere));   // nothing found: the focus goes to "Install a launcher"
+    else if (step === 'welcome') render(false);   // the number of steps
   }
 
   async function doImport() {

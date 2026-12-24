@@ -46,12 +46,46 @@ test('after an install the search starts by itself, once for one change', async 
   set({ launchers: [launcher('steam', 0)], libVer: state.libVer + 1 });
   await until('the new launcher is on the page', () => keys().includes('l-steam'));
   assert.equal(here(), 'next');
+  await start([]);
+  wizard.command('accept');
+  found = [launcher('steam', 5)];
+  set({ launchers: found, libVer: state.libVer + 1 });
+  await until('one launcher with games keeps the page it was installed on', () => keys().includes('l-steam'));
   found = [];
   await start([]);
   wizard.command('accept'); scans = 0;
   for (let i = 0; i < 4; i++) { set({ launchers: [launcher('epic')], libVer: state.libVer + 1 }); await new Promise((r) => setTimeout(r, 20)); }
   assert.equal(scans, 1);   // the scan does not find what the library has: no endless search
   api.detectLaunchers = scan;
+});
+
+test('one launcher with games: two presses to Home, its step is left out', async () => {
+  await start([launcher('steam')]);
+  assert.match(root.querySelector('.wz-step').textContent, /2/);
+  wizard.command('accept');
+  assert.deepEqual(keys(), ['finish']);
+  wizard.command('accept');
+  assert.equal(state.overlay, null);
+});
+
+test('one launcher, "Next" before the search ended: the wait goes on to the last step', async () => {
+  const scan = api.detectLaunchers;
+  let end;
+  api.detectLaunchers = () => new Promise((r) => { end = () => r([launcher('steam')]); });
+  await start([]);
+  wizard.command('accept');
+  assert.deepEqual(keys(), ['back', 'next']);
+  end();
+  await until('the last step', () => keys().join() === 'finish');
+  api.detectLaunchers = scan;
+});
+
+test('the step stays where there is something to choose or to see', async () => {
+  for (const list of [[launcher('steam'), launcher('epic')], [launcher('steam', 0)], [launcher('steam', 3, { error: 'x' })]]) {
+    await start(list);
+    wizard.command('accept');
+    assert.ok(keys().includes('l-steam') && here() === 'next');
+  }
 });
 
 test('the offered launchers: only what is not here, Steam on top, the rare ones apart', async () => {
