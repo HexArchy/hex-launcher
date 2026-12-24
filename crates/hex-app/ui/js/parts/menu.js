@@ -5,7 +5,7 @@ import { state, STATUSES, isChild } from '../state.js';
 import { sourceApp } from '../util.js';
 import { openManage, openGameHelp } from '../open.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, setHidden, openLauncher, install, quitGame, stopWaiting, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
+import { toggleFavorite, setHidden, openLauncher, install, quitGame, stopWaiting, isStarting, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
 import { isPinned, togglePin } from '../homeprefs.js';
 import { isNext, addNext, removeNext } from '../playnext.js';
@@ -205,9 +205,9 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
-  const running = state.running[g.id] && state.running[g.id] !== 'closing';
+  const starts = isStarting(g.id), running = starts || (state.running[g.id] && state.running[g.id] !== 'closing');
   // one row for what the game is doing: end it, choose its launcher or install it
-  if (running) { if (!isOutside(g.id)) list.push(state.running[g.id] === 'launching' ? { label: t('launch.stopWaiting'), run: () => stopWaiting(g.id) } : { label: t('play.quit'), run: () => quitGame(g.id) }); }
+  if (running) { if (starts || !isOutside(g.id)) list.push(starts ? { label: t('launch.stopWaiting'), run: () => stopWaiting(g.id) } : { label: t('play.quit'), run: () => quitGame(g.id) }); }
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   else if (!g.installed && !g.system && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);

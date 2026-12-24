@@ -9,9 +9,15 @@ import { isEdited } from '../edits.js';
 /** Pictures that are measured are asked for with this. */
 export const CORS = location.protocol !== 'file:';   // file:// design previews cannot use CORS
 
-const LS_KEY = 'hex.art.v3';
+const LS_KEY = 'hex.art.v4';
 let store = {};
-try { store = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch { store = {}; }
+try { store = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); localStorage.removeItem('hex.art.v3'); } catch { store = {}; }
+/** What is known under `key`; the entries used last are kept longest. */
+function known(key) {
+  const v = store[key];
+  if (v) { delete store[key]; store[key] = v; }
+  return v;
+}
 let saveT = 0;
 function remember(key, v) {
   store[key] = v;
@@ -51,12 +57,17 @@ export function looksLikeLogo(d, n) {
   return extreme / opaque >= 0.85 && colour / opaque <= 0.03;
 }
 
+/** One entry per picture and shape: the copies of other sizes say the same, one that was cut to the window does not. */
+const artKey = (key, w, hh) => key.replace(/\?w=\d+(&h=\d+)?$/, '') + '@' + (w / hh).toFixed(1);
+
 /** Dark version of the picture's dominant colour ("r g b" for rgb(var(--tint) / a)), plus column / row detail profiles. */
 export function analyze(img, key) {
   const back = key.startsWith('h:');   // a background: also how bright it is where the texts stand
-  if (store[key] && store[key].p && 'logo' in store[key] && (!back || store[key].g)) return store[key];   // older entries without the logo flag or the light are judged again
   const nw = img.naturalWidth, nh = img.naturalHeight;
   if (!nw || !nh) return null;
+  key = artKey(key, nw, nh);
+  const had = known(key);
+  if (had) return had;
   const sc = 64 / Math.max(nw, nh);
   const w = Math.max(8, Math.round(nw * sc)), hh = Math.max(8, Math.round(nh * sc));
   let d;
@@ -89,7 +100,7 @@ export function analyze(img, key) {
   let strong = 0;
   for (let y = 1; y < hh; y++) for (let x = 1; x < w; x++) { const i = y * w + x; if (Math.abs(lum[i] - lum[i - 1]) + Math.abs(lum[i] - lum[i - w]) > 24) strong++; }
   const detail = strong / (w * hh);
-  const norm = (a) => { const m = Math.max(...a) || 1; return a.map((v) => r2(v / m)); };
+  const norm = (a) => { const m = Math.max(...a) || 1; return a.map((v) => Math.round((v / m) * 35).toString(36)).join(''); };   // a character per value, 0 to z
   const out = { tint, p: [norm(cols), norm(rows)], sd: r2(sd), detail: r2(detail), logo, ...(back && { g: lightGrid(lum, w, hh) }) };
   remember(key, out);
   return out;
@@ -154,11 +165,11 @@ function hsl2rgb(hh, s, l) {
 /** Position (0..100) of a window covering `frac` of the axis, over the most detailed part, biased to the centre. */
 export function focusPos(profile, frac, dflt = 50, lo = 0, hi = 100) {
   if (!profile || frac >= 0.98) return dflt;
-  const n = profile.length, win = Math.max(1, Math.round(n * frac));
+  const n = profile.length, at = [...profile].map((c) => parseInt(c, 36)), win = Math.max(1, Math.round(n * frac));
   let best = -1, bestS = -1;
   for (let s = 0; s + win <= n; s++) {
     let sum = 0;
-    for (let i = s; i < s + win; i++) sum += profile[i];
+    for (let i = s; i < s + win; i++) sum += at[i];
     const centre = s + win / 2, off = Math.abs(centre - n / 2) / (n / 2);
     sum *= 1 - 0.45 * off;
     if (sum > bestS) { bestS = sum; best = s; }
@@ -166,6 +177,21 @@ export function focusPos(profile, frac, dflt = 50, lo = 0, hi = 100) {
   const room = n - win;
   return room > 0 ? Math.max(lo, Math.min(hi, Math.round((best / room) * 100))) : dflt;
 }
+
+/** Was the middle of `img` cut out for this window (hex-store images.rs cut_for)? `c`: the picture's entry in `heroes`. */
+const isCut = (img, c) => !!c && c.width > 0 && c.height > 0 && img.naturalWidth / img.naturalHeight < (c.width / c.height) * 0.97;
+
+/** How a picture fills the window: { x, y } is its object-position, `view` the part that is seen (for `brightness`), `origin` where it grows from.
+ *  A wide one shows its most detailed part, but no more than 15 % off the middle; one that was cut has only that part left. A tall one keeps its top (heads). */
+export function framing(img, a, c) {
+  const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight, cut = isCut(img, c);
+  const x = ia > va && a ? focusPos(a.p[0], va / ia, 50, cut ? 0 : 35, cut ? 100 : 65) : 50;
+  const y = ia < va && a ? focusPos(a.p[1], ia / va, 30, 0, 22) : 40;
+  const fx = Math.min(1, va / ia), fy = Math.min(1, ia / va), x0 = ((1 - fx) * x) / 100, y0 = ((1 - fy) * y) / 100;
+  return { x, y, view: [x0, y0, x0 + fx, y0 + fy], origin: `${cut ? 35 + x * 0.3 : Math.max(30, Math.min(70, x))}% 45%` };
+}
+/** The entry in the game's art of the picture at the address `src`. */
+export const heroEntry = (game, src) => ((game && game.heroes) || []).find((c) => fullSrc(c.path) === src);
 
 /** Picks the art that needs the least enlargement for this window (device px). Key art beats screenshots while <= 2.5x. */
 export function pickHero(game, vw = innerWidth * devicePixelRatio, vh = innerHeight * devicePixelRatio) {
@@ -196,6 +222,10 @@ export function rotationArt(game, vw = innerWidth * devicePixelRatio, vh = inner
 
 /** Device pixels for the heximg width hint, so the backend serves a copy that size instead of the original: `frac` of the window width. */
 export const devW = (frac = 1) => Math.round(innerWidth * (window.devicePixelRatio || 1) * frac);
+/** The address of a picture that fills the window. Whoever loads one ahead has to ask with the very same address. */
+export const fullSrc = (path) => imgUrl(path, devW(), Math.round(innerHeight * (window.devicePixelRatio || 1)));
+/** The tiles of the Home rows are 452u wide, so their covers are asked for that much larger. */
+export const ROW_TILE = 1.5;
 /** Device pixels of a tile face (241u wide) with headroom for the focus zoom; `k` times that for art cropped to fit. */
 export const tileW = (k = 1) => Math.round(241 * unitPx() * (window.devicePixelRatio || 1) * 1.25 * k);
 
@@ -210,6 +240,25 @@ export function loadImg(src) {
   });
 }
 
+const HELD_MOST = 3;       // window-sized: 8 MB each at 1080p, 15 at 1440p
+const held = new Map();    // address -> its picture on the way, decoded and measured
+/** Loads a backdrop ahead of time (parts/nextup.js). */
+export function holdHero(src) {
+  if (held.has(src)) return held.get(src);
+  const p = loadImg(src).then(async (img) => { await img.decode?.().catch(() => {}); analyze(img, 'h:' + src); return img; });
+  p.catch(() => { if (held.get(src) === p) held.delete(src); });
+  held.set(src, p);
+  while (held.size > HELD_MOST) held.delete(held.keys().next().value);
+  return p.catch(() => null);
+}
+/** The picture at `src`: the one that was held, else loaded now. It belongs to the caller from then on. */
+export function takeHero(src) {
+  const p = held.get(src);
+  held.delete(src);
+  return p || loadImg(src);
+}
+export const releaseHeroes = () => held.clear();
+
 // Steam logos are 1280x720 canvases with transparent margins: this finds the box of the visible part.
 const logoCache = new Map();
 export async function logoInfo(path) {
@@ -219,17 +268,21 @@ export async function logoInfo(path) {
   const p = (async () => {
     const img = await loadImg(src);
     const key = 'logo:' + src;
-    let box = store[key];
+    let box = known(key);
     if (!box) {
       box = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
       try {
-        const w = img.naturalWidth, hh = img.naturalHeight;
+        const sc = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * sc)), hh = Math.max(1, Math.round(img.naturalHeight * sc)), kx = img.naturalWidth / w, ky = img.naturalHeight / hh;
         const d = draw(img, w, hh);
         let x0 = w, y0 = hh, x1 = -1, y1 = -1;
         for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
           if (d[(y * w + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
         }
-        if (x1 >= x0 && y1 >= y0) box = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+        if (x1 >= x0 && y1 >= y0) {   // read on a small copy, so with one of its pixels to spare on every side
+          if (sc < 1) { x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(w - 1, x1 + 1); y1 = Math.min(hh - 1, y1 + 1); }
+          box = { x: Math.round(x0 * kx), y: Math.round(y0 * ky), w: Math.round((x1 - x0 + 1) * kx), h: Math.round((y1 - y0 + 1) * ky) };
+        }
       } catch { /* tainted canvas: show the whole picture */ }
       box.nw = img.naturalWidth; box.nh = img.naturalHeight;
       remember(key, box);
@@ -247,10 +300,10 @@ function placeholder(title, game) {
 }
 
 /** Art candidates of a game for a tile, best first. Art of another shape is cropped to fit rather than shown as a text tile. */
-function candidates(game, square, wide) {
+function candidates(game, square, wide, k = 1) {
   if (!game) return [];
-  const sq = game.square ? { src: imgUrl(game.square, tileW()), kind: 'square' } : null;
-  const cv = game.cover ? { src: imgUrl(game.cover, tileW()), kind: 'cover' } : null;
+  const sq = game.square ? { src: imgUrl(game.square, tileW(k)), kind: 'square' } : null;
+  const cv = game.cover ? { src: imgUrl(game.cover, tileW(k)), kind: 'cover' } : null;
   const hp = game.hero || (game.heroes && game.heroes[0] && game.heroes[0].path) || null;
   const hr = hp ? { src: imgUrl(hp, tileW(3)), kind: 'hero' } : null;
   // a wide card: a tall cover would lose its lettering there
@@ -260,9 +313,11 @@ function candidates(game, square, wide) {
 }
 
 /** Fills `face` with the square art (`square`), the wide art (`wide`) or the cover of `game`, or the placeholder. The crop keeps the most detailed part of a tall cover in view. */
-export function fillFace(face, game, { lazy = true, square = false, wide = false, ratio = 0 } = {}) {
+export function fillFace(face, game, { lazy = true, square = false, wide = false, ratio = 0, k = 1 } = {}) {
   face.textContent = '';
-  const list = candidates(game, square, wide);
+  const list = candidates(game, square, wide, k);
+  let there = false;   // decoded before: shown in the same frame, no fade
+  const shown = (img) => { if (!there) img.classList.add('fade-in'); };
   const next = (i) => {
     face.classList.remove('fit');
     for (const el of [...face.children]) if (el.matches('img, .fit-bg, .ph')) el.remove();   // the caller's ring and marks stay
@@ -272,7 +327,7 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
     img.addEventListener('error', () => next(i + 1), { once: true });
     img.addEventListener('load', () => {
-      if (own) { img.classList.add('fade-in'); return; }
+      if (own) { shown(img); return; }
       const ar = img.naturalWidth / img.naturalHeight;
       const box = ratio ? null : face.getBoundingClientRect();   // measuring makes the browser lay the page out once per picture
       const boxAr = ratio || (box.height > 0 ? box.width / box.height : 1);
@@ -281,7 +336,7 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
         // only a wide Steam header in a portrait tile is shown whole over its blurred copy; blurred side bars
         // look broken in a square tile, so a portrait cover there is cropped instead
         face.classList.add('fit');
-        const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
+        const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true', crossorigin: CORS ? 'anonymous' : null });
         bg.src = src;
         face.insertBefore(bg, img);
       } else if (crop && Math.abs(ar - boxAr) > 0.02) {
@@ -292,11 +347,12 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
       }
       // a cover that says nothing (blank, or a lone glyph on flat colour) falls through to the next candidate
       const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
-      if (isEdited(game, 'cover') && kind === 'cover') { img.classList.add('fade-in'); return; }   // the user chose it: shown as it is
+      if (isEdited(game, 'cover') && kind === 'cover') { shown(img); return; }   // the user chose it: shown as it is
       if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { next(i + 1); return; }
-      img.classList.add('fade-in');
+      shown(img);
     }, { once: true });
     img.src = src;
+    there = img.complete && img.naturalWidth > 0;
     face.prepend(img);
   };
   next(0);
@@ -311,12 +367,12 @@ export function gameIcon(g) {
 }
 
 /** The first picture a tile of `game` would load, so it can be warmed up ahead of time. */
-export function tileSrc(game, square = false) {
-  const c = candidates(game, square)[0];
+export function tileSrc(game, square = false, k = 1) {
+  const c = candidates(game, square, false, k)[0];
   return c ? c.src : null;
 }
 /** The window-sized hero url `background.js` asks for, or null. */
 export function heroSrc(game) {
   const p = game ? pickHero(game) : null;
-  return p ? imgUrl(p, devW()) : null;
+  return p ? fullSrc(p) : null;
 }

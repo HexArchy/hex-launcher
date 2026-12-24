@@ -195,8 +195,8 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 
 | command | args | returns |
 |---|---|---|
-| `shop_page` | also `cached?: boolean` | the same `StorePage`; `true`: what is on disk is enough, for the first frame |
-| `shop_page_regions` | `{key}` | `RegionPrice[]`: the same game in other regions |
+| `shop_page` | also `cached?: boolean` | `StorePage`, see "A store page in three questions" |
+| `shop_page_regions` | `{key}` | `RegionPrice[]`: the same game in other regions, up to five calls to Steam; empty for a game of another store and with Steam prices off |
 | `redeem_open` (`src/redeem.rs`) | `{source}` | opens the place where this store takes a game key. The key is never an argument: `ui/js/redeem.js` puts it in the clipboard |
 | `shop_front` | `{lang}` | `{topSellers, newReleases, comingSoon, genres, updatedAt, offline}` |
 | `shop_catalog` | `{query: CatalogQuery}` | `{items, nextStart, hasMore, total, offline, stale}` |
@@ -213,6 +213,38 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_refresh` | `{force?}` | `null` |
 | `shop_title_art` | `{title}` | a `data:` URL or `null` |
 | `shop_art_search` | `{term}` | `StoreItem[]` |
+
+**A store page in three questions.** Steam lets us ask 150 times in five minutes, 200 ms apart, so a page asks only for what it shows.
+
+| `cached` | what comes | what it costs |
+|---|---|---|
+| left out | everything in one answer, `regions` too; `pending` is empty. Nothing in the UI asks it | up to nine calls to Steam, and the slowest shop |
+| `true` | what is on disk, however old (`price.stale`, `price.fetchedAt`). Without a page on disk: `title` as handed over, `steam`, `best`, `info` are `null` | no request, a few ms; "recently viewed", wishlist and price history stay as they are |
+| `false` | the full answer but `regions` (always empty) | up to four calls to Steam; three seconds at most for GOG, Epic and plati.ru |
+
+`pending` names the shops (`steam`, `gog`, `epic`, `plati`) whose answer is not in the page: one row "comparing" stands for them instead of "no data" (whatever
+`plati.note` and `official[].note` say), and `best` is only the best so far. The page asks in this order:
+
+1. At once, without a question: the tile it was opened from (`title`, `image`, `hero`, `price` or `priceNow`, `ownership`, `inWishlist`; `tilePage` in `ui/js/storeoffers.js`). A tile
+   without `ownership` or `inWishlist` is not enough for a page.
+2. `shop_page {key, title, lang, cached: true}` and `shop_page {key, title, lang, cached: false}` together. The first is painted only while the second is not
+   there; the second replaces it, the focus stays on the row with the same key (`steam`, `gog`, `epic`, `plati:<url>`, `fold`, `target`, `req`). The row "comparing" stands on
+   top while plati.ru is pending (mostly the cheapest) and below the prices for the other shops, so an answer takes the place that waited for it. What was changed by hand meanwhile
+   (wishlist, target price, not interested) wins over an answer asked for before.
+3. With `pending` in the second answer: on `shop-changed {what: "page", key}` once more with `cached: true`. What is `pending` in that answer did not answer
+   and is shown as "no data"; it is not asked for again until the page is opened anew. The event may come before the second answer is painted: remember it.
+
+The page shows no prices of other regions any more, so nothing asks `shop_page_regions`; the command stays for a screen that wants them, once per opened page.
+
+A page asked again after a purchase (`onBought`) uses `cached: false`. `shop-changed` with `page` or `rates` needs no `shop_home`; on `rates` the page drops
+`state.shopRates` and asks `shop_rates`, which waits two seconds at most.
+
+`shop_wishlist_add` answers once the game is saved: `priceNow` is `null` unless its price was known. `shop-changed {what: "wishlist"}` comes twice, at once
+and with the price. Until the second one a tile without a price must not say that the game is not sold here.
+
+The catalogue and the arrow keys need no new question. `shop_catalog` gives the next page for `query.start = nextStart`; items of earlier pages do not
+change with it, so cells are appended. A cell is drawn anew when one of these differs: `price`, `free`, `ownership`, `inWishlist`, `ignored`, `score`, `comingSoon`;
+all of them after `libVer`. Cards (`.scard`, `.tile`, `.wtile`, `.pcard`) never scroll, so a scan for scrolling areas may leave them out with all they hold.
 
 MCP server settings (`src/mcp.rs`, `docs/mcp.md`): `mcp_get`, `mcp_set_enabled {enabled}`, `mcp_revoke` (new token) and `mcp_forget_clients` return
 `{enabled, running, error, protocol, exe, claudeDesktop, claudeCode, generic, trusted[]}`; `mcp_audit {limit?}` returns `{at, client, tool, outcome, note}[]`, `mcp_audit_clear` empties it;
@@ -272,7 +304,7 @@ Events (Tauri `listen`):
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
 | `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action: "sleep", left: 0, ask: true}`: the sleep timer ran out over a game and asks; `{action: null}`: it is over |
 | `play-asked` | none: a second start named a game, `get_launch_mode` has it |
-| `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
+| `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed; `{what: "rates"}`: `shop_rates` has new ones; `{what: "page", key}`: the shops that were `pending` on this page are through / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
 | `phone-changed` | `{active, paired}`: the state of Settings > Phone and other PCs > Phone; `paired` = the name of a phone just let in |
@@ -687,7 +719,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 - `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
 - `i18n.js` has `i18nGaps()` (ru and en must have the same keys; `node tools/i18n.mjs` for the other languages) and `setSystemLang()` (system language from `get_environment`).
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size and position are restored otherwise.
-- Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage).
+- Hero and logo choice, tint, crop analysis and the place of a picture in the window (`framing`) live in `parts/art.js` (cached in localStorage); `parts/nextup.js` loads the neighbours' ahead.
 - Bright backgrounds: `analyze` also keeps how light the picture is in 12 x 8 cells; `brightness` turns the part in the window into three strengths (left, bottom, top) before the layer is shown, and `.s-bright` in `css/base.css` darkens only those edges. Below 130 of 255 there is no such layer. "What to play?" (`TEXTS` in `js/views/whatplay.js`) darkens its whole background, the viewer of the gallery (`js/parts/mediaviewer.js`) only a narrow edge under its texts, by the picture as it is zoomed or the frame of the clip, and it fades away with them. Mock: `&brightart`; check: `node tools/legible.mjs --contrast --low`.
 - `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy it to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.
 

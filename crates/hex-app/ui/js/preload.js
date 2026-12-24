@@ -2,20 +2,21 @@
 // to open next, so Store, Home and a game page open with their art already there.
 // Bounded (counts per stage, memory cap in parts/artcache.js), paced and quiet: nothing runs while a game is running or
 // the window is hidden, and remote pictures are skipped with "download art" off.
-import { state, subscribe, homeRows, recentlyPlayed, isChild } from './state.js';
+import { state, subscribe, homeRows, homeGames, recentlyPlayed, isChild } from './state.js';
 import { warmSearch } from './libsearch.js';
 import { imgUrl } from './ipc.js';
 import { warm, wireArtCache, stats } from './parts/artcache.js';
 import { isQuiet } from './parts/quiet.js';
 import { itemArt, storeArtUrls } from './parts/storecard.js';
-import { tileSrc, heroSrc } from './parts/art.js';
+import { tileSrc, heroSrc, ROW_TILE } from './parts/art.js';
+import { startNextup } from './parts/nextup.js';
 import { cat, loadFront } from './catalog.js';
 import { loadStore } from './shop.js';
 import { warmScreens } from './lazy.js';
 
 const START_DELAY = 3500;   // the first screen gets the CPU and the network first
 const LOCAL_DELAY = 1500;
-const LIMITS = { deals: 24, free: 10, wish: 16, front: 8, home: 14, heroes: 3 };
+const LIMITS = { deals: 24, free: 10, wish: 16, front: 8, home: 14, covers: 3 };
 
 const idle = (fn, timeout = 1500) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, 60));
 const first = (item, n = 1) => storeArtUrls(itemArt(item)).slice(0, n);
@@ -49,21 +50,19 @@ export function warmFront(prio = 0) {
   return urls.length;
 }
 
-/** The first tiles of every Home row in the shape Home draws them, then the heroes of the games in reach. */
+/** The first tiles of every Home row in the shape Home draws them, then the covers of the games in reach (their backdrops: parts/nextup.js). */
 export function warmHome(prio = 0) {
   const urls = [];
   const rows = homeRows();
   const seen = new Set();
-  const add = (g, sq) => { const s = tileSrc(g, sq); if (s && !seen.has(s)) { seen.add(s); urls.push(s); } };
+  const add = (g, sq) => { const s = tileSrc(g, sq, sq ? 1 : ROW_TILE); if (s && !seen.has(s)) { seen.add(s); urls.push(s); } };
   const top = recentlyPlayed(LIMITS.home);
   top.forEach((g) => add(g, true));
   for (const r of rows) r.games.slice(0, LIMITS.home).forEach((g) => add(g, false));
-  warm(urls, prio);
-  // window-sized heroes of the games most likely to be focused next, decoded once and not kept
-  const heroes = top.slice(0, LIMITS.heroes).map(heroSrc).filter(Boolean);
-  const covers = top.slice(0, LIMITS.heroes).map((g) => imgUrl(g.cover, Math.round(innerWidth * (devicePixelRatio || 1) * 0.35))).filter(Boolean);
-  warm([...heroes, ...covers], 0, { hold: false });
-  return urls.length + heroes.length;
+  warm(urls, prio, { owner: 'home' });
+  const covers = top.slice(0, LIMITS.covers).map((g) => imgUrl(g.cover, Math.round(innerWidth * (devicePixelRatio || 1) * 0.35))).filter(Boolean);
+  warm(covers, 0, { hold: false, owner: 'home' });
+  return urls.length;
 }
 
 /** Once the window is looked at and no game is in front of it; no timer, Hex may lie in the tray for days. */
@@ -75,6 +74,15 @@ function whenOk(fn) {
   const off = subscribe((keys) => { if (keys.has('running')) look(); });
 }
 
+/** The backdrop the next start will most likely show first: the start asks for it before the page is there. */
+function noteFirst() {
+  const src = state.settings.wallpaper || isChild() ? null : heroSrc(homeGames()[0]);
+  try {
+    if (src) localStorage.setItem('hex.hero0', JSON.stringify({ url: src, vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio }));
+    else localStorage.removeItem('hex.hero0');
+  } catch { /* quota */ }
+}
+
 let started = false, timer = 0;
 const debounced = (fn, ms) => () => { clearTimeout(timer); timer = setTimeout(() => idle(fn), ms); };
 
@@ -83,6 +91,7 @@ export function startPreload(prepare = () => {}) {
   if (started) return;
   started = true;
   wireArtCache();
+  startNextup();
   // the user's own computer, no network and no pictures: the library list, the files of the other screens, the search index
   setTimeout(() => idle(() => { prepare(); warmScreens(idle); idle(warmSearch, 4000); idle(() => import('./savesgate.js').catch(() => {})); }, 4000), LOCAL_DELAY);
   const run = async () => {
@@ -95,9 +104,11 @@ export function startPreload(prepare = () => {}) {
     idle(async () => { if (!ok()) return; try { await loadFront(); } catch (e) { /* offline */ } warmFront(); }, 6000);
   };
   setTimeout(() => idle(run, 4000), START_DELAY);
+  noteFirst();
   // new store, library or catalogue data warms its own art
   const again = debounced(() => { if (ok()) { warmStore(); warmHome(); } }, 2500);
   subscribe((keys) => {
+    if (keys.has('libVer') || keys.has('settings')) idle(noteFirst);
     if (keys.has('store') || keys.has('libVer') || keys.has('settings')) again();
     if (keys.has('catVer') && cat.front) idle(() => warmFront(), 2000);
     // what the opened Store tab shows goes first

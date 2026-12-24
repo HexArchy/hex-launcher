@@ -84,7 +84,9 @@ async function press(c) {
 }
 /* eslint-enable no-undef */
 
-const b = await launch({ port: 9377, width: 1920, height: 1080, browser: 'edge' });
+// a port nobody listens on: with a fixed one a second run would steer the browser of the first
+const free = await new Promise((ok) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const b = await launch({ port: free, width: 1920, height: 1080, browser: 'edge' });
 const size = (w, h) => b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, screenWidth: 1920, screenHeight: 1080, deviceScaleFactor: 1, mobile: false });
 await b.send('Runtime.addBinding', { name: '__grow' });
 b.on('Runtime.bindingCalled', () => size(1920, 1080));

@@ -69,6 +69,7 @@ export function mountStore(root) {
   const scroll = h('div', { class: 'sscroll' }, list);
   root.append(h('h1', { class: 'sr-only' }, t('tab.store')), head, scroll);
 
+  let grid = null;           // the catalogue list as it stands: { head, flat, more }
   let cells = [];            // rows of { el, item?, activate, menu? }
   let fr = 0, fc = 0, focusKey = null, shownSig = '';
   let moved = false;         // until someone moves, a view that fills up row by row keeps its focus at the very start
@@ -156,6 +157,31 @@ export function mountStore(root) {
     const badge = item.score != null && !item.comingSoon ? t('det.positive', { p: item.score }) : item.ignored ? t('cat.ignoredNote') : null;
     return { el: createStoreCard(item, { soon, badge }), item, activate: () => openStorePage(item.key, item.title, item), menu: () => itemMenu(item, true) };
   }
+  // what a tile of the list shows; the library is behind some of it, so a new library draws all of them anew
+  const catSig = (i) => JSON.stringify([i.key, i.title, i.image, i.hero, i.price, i.free, i.ownership, i.inWishlist, i.ignored, i.score, i.comingSoon, i.releaseAt, i.releaseBy]);
+  const gridCell = (item) => Object.assign(catCell(item), { sig: catSig(item) });
+  const gridHead = () => JSON.stringify([{ ...cat.query, start: 0 }, filtersCount() ? summary() : '', STORE_COLS]);
+  const moreText = () => t(cat.loading ? 'cat.loadingMore' : 'cat.more');
+  const moreRow = () => { const el = pill('cbtn cmore', moreText()); return { el, box: h('div', { class: 'cmore-row' }, el), row: [{ el, activate: loadMore }] }; };
+
+  /** The list with more games at its end: the tiles that stand there stay the same elements. False: it has to be drawn anew. */
+  function growGrid() {
+    if (!grid || !grid.flat.length || state.storeTab !== 'catalog' || cat.mode !== 'grid' || viewSig() !== shownSig || grid.head !== gridHead()) return false;
+    const { flat } = grid, same = (c, item) => !!item && (c.item === item || c.sig === catSig(item));
+    if (!flat.every((c, i) => same(c, cat.items[i]))) return false;
+    const fresh = cat.items.slice(flat.length).map(gridCell);
+    flat.push(...fresh);
+    if (grid.more) grid.more.box.remove();
+    list.append(...fresh.map((c) => c.el));
+    grid.more = cat.hasMore ? moreRow() : null;
+    if (grid.more) list.append(grid.more.box);
+    cells = [cells[0], ...chunk(flat, STORE_COLS), ...(grid.more ? [grid.more.row] : [])];
+    fr = Math.min(fr, cells.length - 1); fc = Math.min(fc, cells[fr].length - 1);
+    note.hidden = !(cat.stale && !cat.offline);
+    wire();
+    return true;
+  }
+
   const pill = (cls, ...kids) => h('button', { class: cls, type: 'button', tabindex: '-1' }, ...kids);
   function skeletons(n) { return Array.from({ length: n }, () => h('span', { class: 'scard skel', 'aria-hidden': 'true' }, h('span', { class: 'sfwrap' }, h('span', { class: 'sface' })), h('span', { class: 'sname' }), h('span', { class: 'smeta' }))); }
 
@@ -209,7 +235,7 @@ export function mountStore(root) {
     loadMeta().then((m) => m && updateFiltersMeta(m));
   }
 
-  function renderGrid() {
+  function renderGrid(old) {
     const n = filtersCount();
     const filtersBtn = pill('cbtn', t('cat.filters'), n ? h('i', { class: 'cbtn-n' }, String(n)) : null);
     const sortBtn = pill('cbtn', t('cat.sortBy', { s: t('cat.sort.' + cat.query.sort) }), ico('chevron', 'down'));
@@ -231,14 +257,12 @@ export function mountStore(root) {
     for (let most = 2; said && sum && most && said.scrollWidth > said.clientWidth + 1; most--) said.textContent = summary(undefined, undefined, most);
     cells.push(toolRow);
     if (cat.items.length) {
-      const cs = cat.items.map(catCell);
+      const stand = new Map(old ? old.flat.map((c) => [c.sig, c]) : []);
+      const cs = cat.items.map((i) => stand.get(catSig(i)) || gridCell(i));
       list.append(...cs.map((c) => c.el));
       cells.push(...chunk(cs, STORE_COLS));
-      if (cat.hasMore) {
-        const more = pill('cbtn cmore', cat.loading ? t('cat.loadingMore') : t('cat.more'));
-        list.append(h('div', { class: 'cmore-row' }, more));
-        cells.push([{ el: more, activate: loadMore }]);
-      }
+      grid = { head: gridHead(), flat: cs, more: cat.hasMore ? moreRow() : null };
+      if (grid.more) { list.append(grid.more.box); cells.push(grid.more.row); }
     } else if (cat.loading || !cat.loaded) {
       list.append(...skeletons(2 * STORE_COLS));
     } else if (cat.offline) {
@@ -250,7 +274,7 @@ export function mountStore(root) {
     }
   }
 
-  function renderCatalog() { if (cat.mode === 'front') renderFront(); else renderGrid(); }
+  function renderCatalog(old) { if (cat.mode === 'front') renderFront(); else renderGrid(old); }
 
   function renderFree(home) {
     const items = home.free || [];
@@ -369,8 +393,8 @@ export function mountStore(root) {
 
   function renderBody() {
     const home = state.store;
-    const tab = state.storeTab;
-    cells = [];
+    const tab = state.storeTab, old = grid;
+    cells = []; grid = null;
     list.className = 'sbody ' + tab + (tab === 'catalog' ? ' ' + cat.mode : '');
     list.replaceChildren();
     note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && !home.lost && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
@@ -379,7 +403,7 @@ export function mountStore(root) {
     if (tab === 'free' && home && home.offline && !(home.free || []).length || tab === 'deals' && home && home.offline && !(home.deals || []).length) note.hidden = true;   // nothing saved to show: the page itself says there is no connection
     if (!home && tab !== 'catalog') { list.append(...skeletons(2 * STORE_COLS)); return; }
     if (tab === 'catalog') {
-      renderCatalog();
+      renderCatalog(old);
     } else if (tab === 'wishlist') {
       const items = sortWish(home.wishlist || []);
       if (!items.length && home.lost) {
@@ -417,17 +441,7 @@ export function mountStore(root) {
     }
     // rows scroll by mouse drag; letting go focuses what is in view
     list.querySelectorAll('.crow-items').forEach((rowEl) => dragScroll(rowEl, { onEnd: () => focusInView(rowEl) }));
-    // hover focuses, click activates, right click opens the menu
-    cells.forEach((row, r) => row.forEach((c, i) => {
-      c.el.addEventListener('pointerenter', () => { if (fr !== r || fc !== i) { fr = r; fc = i; moved = true; paint(false); } });
-      c.el.addEventListener('click', () => { fr = r; fc = i; c.activate && c.activate(); });
-      c.el.addEventListener('contextmenu', (e) => {
-        const m = c.menu && c.menu();
-        if (!m) return;
-        e.preventDefault(); fr = r; fc = i; paint(false);
-        openMenu(null, withRegion(m), { at: { x: e.clientX, y: e.clientY } });
-      });
-    }));
+    wire();
     let found = false;
     const sig = viewSig(), nothing = cells.some((r) => r.nothing);
     // a game may stand in several rows: the one at the old place comes first
@@ -452,6 +466,23 @@ export function mountStore(root) {
       else if (nothing) { fr = cells.findIndex((r) => r.nothing); fc = 0; }   // an empty page: its button
       else { fr = (tab === 'deals' || tab === 'wishlist') && !(cells[0] && cells[0][0] && cells[0][0].item) && cells[1] && cells[1][0] && cells[1][0].item ? 1 : 0; fc = 0; }   // open on the first game, not on the sorting
     }
+  }
+
+  /** Hover focuses, click activates, right click opens the menu. A tile that stays keeps its listeners and learns its new place. */
+  function wire() {
+    cells.forEach((row, r) => row.forEach((c, i) => {
+      const known = !!c.at;
+      c.at = [r, i];
+      if (known) return;
+      c.el.addEventListener('pointerenter', () => { if (fr !== c.at[0] || fc !== c.at[1]) { [fr, fc] = c.at; moved = true; paint(false); } });
+      c.el.addEventListener('click', () => { [fr, fc] = c.at; c.activate && c.activate(); });
+      c.el.addEventListener('contextmenu', (e) => {
+        const m = c.menu && c.menu();
+        if (!m) return;
+        e.preventDefault(); [fr, fc] = c.at; paint(false);
+        openMenu(null, withRegion(m), { at: { x: e.clientX, y: e.clientY } });
+      });
+    }));
   }
 
   onNetworkBack(() => { for (const k of Object.keys(auxAt)) delete auxAt[k]; refillCatalog(); if (state.screen === 'store') loadAux(); });
@@ -479,6 +510,7 @@ export function mountStore(root) {
   const viewSig = () => state.storeTab + (state.storeTab === 'catalog' ? cat.mode : '') + (cells.some((r) => r.nothing) ? ':none' : '');
 
   function render(animate = false) {
+    if (!animate && growGrid()) { paint(false); return; }
     const at = viewSig() === shownSig ? scroll.scrollTop : 0;
     renderBody();
     const sig = viewSig();
@@ -520,6 +552,8 @@ export function mountStore(root) {
   subscribe((keys) => {
     const own = keys.has('storeTab') || keys.has('store') || keys.has('catVer');
     const was = keys.has('storeTab') ? coming : null;
+    if (keys.has('libVer')) grid = null;
+    if (keys.has('catMore') && grid && grid.more) grid.more.el.textContent = moreText();
     if (keys.has('storeTab')) { focusKey = was; coming = null; }   // another tab starts at its top, or where one was
     if (own || keys.has('libVer')) { if (state.screen === 'store') { stale = false; render(keys.has('storeTab')); if (was) paint(true); } else stale = true; }
     if (keys.has('shopSettings')) delete auxAt.cat;

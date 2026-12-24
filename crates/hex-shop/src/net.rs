@@ -3,7 +3,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::io::Read;
-use std::sync::Mutex;
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -149,6 +150,7 @@ pub struct UreqHttp {
     steam_bg: RateGate,
 }
 
+/// Of an answer as it is read, unpacked: a small one cannot grow beyond it.
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 impl UreqHttp {
@@ -159,6 +161,8 @@ impl UreqHttp {
             .timeout_connect(Duration::from_secs(10))
             .timeout(Duration::from_secs(25))
             .redirects(0)
+            // a store page asks Steam for several things at once: their connections are kept for the next page
+            .max_idle_connections_per_host(4)
             // Wikimedia answers generic agents with 429: say who we are and link the public project page.
             .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION"), " (+https://github.com/HexArchy/hex-launcher)"))
             .build();
@@ -188,8 +192,12 @@ fn redirect_target(url: &str, r: &ureq::Response) -> Result<Result<Vec<u8>, Stri
 
 fn read_body(r: ureq::Response) -> Result<Vec<u8>, NetError> {
     let mut buf = Vec::new();
-    r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
-    Ok(buf)
+    match r.into_reader().take(MAX_BYTES).read_to_end(&mut buf) {
+        // an empty answer that says it is packed; one that broke off carries ureq's own words in the error
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && buf.is_empty() && e.get_ref().is_none() => Ok(buf),
+        Err(e) => Err(NetError::Net(e.to_string())),
+        Ok(_) => Ok(buf),
+    }
 }
 
 fn map_error(e: ureq::Error) -> NetError {
@@ -314,6 +322,58 @@ impl Http for FakeHttp {
     }
 }
 
+/// The next thing sent, waiting until `until` at most (without one: for as long as somebody can still send).
+pub(crate) fn next_by<T>(rx: &Receiver<T>, until: Option<Instant>) -> Option<T> {
+    match until {
+        Some(t) => rx.recv_timeout(t.saturating_duration_since(Instant::now())).ok(),
+        None => rx.recv().ok(),
+    }
+}
+
+/// Work done once at a time on a thread of its own. Whoever needs its result gives it a moment at most.
+#[derive(Default)]
+pub(crate) struct Errand {
+    began: Mutex<Option<Instant>>,
+    done: Condvar,
+}
+
+impl Errand {
+    /// Starts `work`, unless one is under way.
+    pub fn start(self: &Arc<Self>, work: impl FnOnce() + Send + 'static) {
+        /// Ends the errand even when the work panics.
+        struct End(Arc<Errand>);
+        impl Drop for End {
+            fn drop(&mut self) {
+                *self.0.began() = None;
+                self.0.done.notify_all();
+            }
+        }
+        {
+            let mut began = self.began();
+            if began.is_some() {
+                return;
+            }
+            *began = Some(Instant::now());
+        }
+        let end = End(self.clone());
+        std::thread::spawn(move || {
+            let _end = end;
+            work();
+        });
+    }
+
+    fn began(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.began.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Returns when the work under way has ended, or `most` after it began.
+    pub fn wait(&self, most: Duration) {
+        let began = self.began();
+        let Some(at) = *began else { return };
+        let _ = self.done.wait_timeout_while(began, most.saturating_sub(at.elapsed()), |b| *b == Some(at));
+    }
+}
+
 /// Failure memory: after a transport error (timeout, DNS, refused) a host is not asked again for a while, so one dead host
 /// (CBR, plati...) cannot add its connect timeout to every command. HTTP status errors do not count.
 pub struct Backoff {
@@ -433,6 +493,66 @@ mod tests {
         assert!(matches!(b.get(url), Err(NetError::Net(m)) if m.contains("recently")), "a real network error still pauses it");
         forget_failures();
         assert!(b.get(url).is_ok(), "the network is back");
+    }
+
+    #[test]
+    fn an_errand_runs_once_at_a_time_and_nobody_waits_longer_than_said() {
+        let e = Arc::new(Errand::default());
+        e.wait(Duration::from_secs(60)); // nothing is under way
+        let (go, gate) = std::sync::mpsc::channel::<()>();
+        e.start(move || {
+            let _ = gate.recv();
+        });
+        e.start(|| panic!("a second one must not start"));
+        let t0 = Instant::now();
+        e.wait(Duration::from_millis(60));
+        e.wait(Duration::from_millis(60)); // counted from the start of the work: the second caller does not wait again
+        assert!(t0.elapsed() >= Duration::from_millis(50) && t0.elapsed() < Duration::from_millis(1000), "{:?}", t0.elapsed());
+        go.send(()).unwrap();
+        e.wait(Duration::from_secs(60));
+        assert!(e.began().is_none() && t0.elapsed() < Duration::from_secs(30));
+    }
+
+    /// 64 KB of zeros, packed. Packed pieces may follow one another: many of them are one long answer.
+    fn packed() -> Vec<u8> {
+        let head = [31, 139, 8, 0, 0, 0, 0, 0, 2, 10, 237, 193, 1, 1, 0, 0, 0, 128, 144, 254, 175, 238, 8, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let tail = [0, 0, 0, 0, 0, 106, 235, 142, 151, 215, 0, 0, 1, 0];
+        [&head[..], &[0u8; 49], &tail].concat()
+    }
+
+    /// Asks a server of this test that answers with `head` and `body`; the request it saw comes back too.
+    fn ask(head: &str, body: Vec<u8>) -> (String, Result<Vec<u8>, NetError>) {
+        use std::io::{BufRead, BufReader, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", server.local_addr().unwrap());
+        let head = format!("HTTP/1.1 200 OK\r\n{head}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = server.accept().unwrap();
+            let seen: Vec<String> = BufReader::new(s.try_clone().unwrap()).lines().map(Result::unwrap).take_while(|l| !l.is_empty()).collect();
+            // whoever has read enough hangs up
+            let _ = s.write_all(head.as_bytes()).and_then(|()| s.write_all(&body));
+            seen.join("\n").to_lowercase()
+        });
+        let r = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build().get(&url).call().unwrap();
+        let got = read_body(r);
+        (serve.join().unwrap(), got)
+    }
+
+    #[test]
+    fn packed_answers_are_asked_for_and_cut_at_the_limit_once_unpacked() {
+        let (seen, got) = ask("Content-Encoding: gzip\r\n", packed());
+        assert!(seen.contains("accept-encoding: gzip"), "{seen}");
+        assert_eq!(got.unwrap(), vec![0u8; 64 * 1024]);
+        // 6 KB that would be 4 MB
+        let (_, got) = ask("Content-Encoding: gzip\r\n", packed().repeat(64));
+        assert_eq!(got.unwrap().len() as u64, MAX_BYTES);
+        // an answer that broke off is no answer
+        let (_, got) = ask("Content-Encoding: gzip\r\n", packed()[..60].to_vec());
+        assert!(matches!(got, Err(NetError::Net(_))), "{got:?}");
+        let (_, got) = ask("Content-Encoding: gzip\r\n", vec![]);
+        assert_eq!(got.unwrap(), b"", "nothing, said to be packed");
+        let (_, got) = ask("Content-Length: 9\r\n", vec![]);
+        assert!(matches!(got, Err(NetError::Net(_))), "{got:?}");
     }
 
     #[test]

@@ -87,7 +87,7 @@ impl Downloader for HttpDownloader {
             .redirects(5)
             .user_agent("HexLauncher/0.1 (component manager)")
             .build();
-        let resp = agent.get(url).call().map_err(|e| e.to_string())?;
+        let resp = as_it_is(&agent, url).call().map_err(|e| e.to_string())?;
         save(resp, dest, max, progress)
     }
 }
@@ -108,7 +108,7 @@ impl Downloader for PinnedDownloader {
             .build();
         let mut at = pinned(url, self.0)?;
         for _ in 0..8 {
-            let resp = agent.get(&at).call().map_err(|e| e.to_string())?;
+            let resp = as_it_is(&agent, &at).call().map_err(|e| e.to_string())?;
             if !(300..400).contains(&resp.status()) {
                 return save(resp, dest, max, progress);
             }
@@ -119,6 +119,11 @@ impl Downloader for PinnedDownloader {
         }
         Err("too many redirects".into())
     }
+}
+
+/// A request for the file itself, not packed for the way: only then does the answer say how much there is to load.
+fn as_it_is(agent: &ureq::Agent, url: &str) -> ureq::Request {
+    agent.get(url).set("Accept-Encoding", "identity")
 }
 
 /// The address when it is https, without a user name or a port, on one of these hosts.
@@ -463,6 +468,44 @@ pub fn safe_unzip(zip_path: &Path, out: &Path, max_total: u64, progress: &mut dy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The answers of a server that packs what it sends for everybody who takes it packed, and then cannot say how long it is unpacked.
+    #[test]
+    fn a_download_knows_its_size_and_shows_how_far_it_is() {
+        use std::io::{BufRead, BufReader};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x.zip", server.local_addr().unwrap());
+        let file: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+        let sent = file.clone();
+        let serve = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut s, _) = server.accept().unwrap();
+                let head: Vec<String> = BufReader::new(s.try_clone().unwrap()).lines().map(Result::unwrap).take_while(|l| !l.is_empty()).collect();
+                assert!(!head.iter().any(|l| l.to_lowercase().contains("gzip")), "{head:?}");
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", sent.len()).and_then(|()| s.write_all(&sent));
+            }
+        });
+        let d = std::env::temp_dir().join(format!("hex-test-size-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let dest = d.join("x.zip");
+        let mut steps = Vec::new();
+        let mut note = |got, total| {
+            steps.push((got, total));
+            true
+        };
+        HttpDownloader.download(&url, &dest, 1 << 20, &mut note).unwrap();
+        assert!(steps.len() > 2 && steps.iter().all(|s| s.1 == Some(300_000)) && steps.last().unwrap().0 == 300_000, "{steps:?}");
+        assert_eq!(std::fs::read(&dest).unwrap(), file);
+        // too large: known from the first line of the answer, nothing is loaded
+        let mut calls = 0;
+        let r = HttpDownloader.download(&url, &dest, 1000, &mut |_, _| {
+            calls += 1;
+            true
+        });
+        assert!(r.is_err() && calls == 0);
+        serve.join().unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn a_pinned_download_never_leaves_its_hosts() {

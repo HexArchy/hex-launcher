@@ -58,7 +58,7 @@ export function placeholder(title) {
 
 /** The addresses a tile will try, dead ones last. Used by fillStoreFace and the warm-up. */
 export function storeArtUrls(src) {
-  const all = artChain(src).map(imgUrl).filter(Boolean);
+  const all = artChain(src).map((u) => imgUrl(u)).filter(Boolean);
   // a failure is often a throttled burst, so a dead address is still tried, last
   return all.filter((u) => !isDead(u)).concat(all.filter(isDead));
 }
