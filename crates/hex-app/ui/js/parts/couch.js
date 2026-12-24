@@ -30,7 +30,7 @@ export const isCouchOpen = () => open;
 /** What the main button does right now, for the hint bar. */
 export function couchHints() {
   const r = rows[idx] || {};
-  return [...(r.key === 'timer' ? [['move', 'hint.change']] : []), ['accept', r.key === 'volume' ? 'hint.mute' : r.key === 'game' && canReturn(gameId) ? 'play.back' : 'hint.select'], ...(r.more ? [['menu', 'hint.actions']] : []), ['back', view === 'main' ? 'hint.close' : 'hint.back']];
+  return [...(r.key === 'timer' || r.key === 'volume' ? [['move', 'hint.change']] : []), ['accept', r.key === 'volume' ? 'hint.mute' : r.key === 'game' && canReturn(gameId) ? 'play.back' : 'hint.select'], ...(r.more ? [['menu', 'hint.actions']] : []), ['back', view === 'main' ? 'hint.close' : 'hint.back']];
 }
 
 const games = () => Object.keys(state.running || {});
@@ -71,6 +71,11 @@ function paintVolume() {
   row.querySelector('.ico').innerHTML = ico(a.muted || !a.volume ? 'mute' : 'volume').innerHTML;
   row.setAttribute('aria-valuenow', a.volume);
   row.setAttribute('aria-valuetext', a.muted ? t('couch.muted') : percent(a.volume));
+}
+/** What the outputs are called here: Windows says "device (driver)", the driver goes unless two would then read the same. */
+export function outputNames(names) {
+  const short = names.map((n) => (n.endsWith(')') && n.split(' (')[0].trim()) || n);
+  return names.map((n, i) => (short.filter((s) => s === short[i]).length > 1 ? n : short[i]));
 }
 async function pickOutput(id) {
   show('main', 'output');
@@ -119,7 +124,8 @@ function gameRow() {
   if (!there && !behind) return [];
   const more = () => show('game');
   const go = behind ? h('span', { class: 'cm-go', onclick: (e) => { e.stopPropagation(); more(); } }, ico('chevron')) : null;
-  const r = row('game', 'pad', title, there ? leaveTo(returnToGame) : more, go);
+  // the picture of a pad stands above for the battery of the controller, so the way back says what it does
+  const r = there ? row('game', 'play', t('play.back'), leaveTo(returnToGame), go) : row('game', 'pad', title, more, go);
   if (there) r.el.setAttribute('aria-label', t('play.back') + ': ' + title);
   return [{ ...r, ...(behind ? { more, side: (d) => { if (d > 0) more(); } } : {}) }];
 }
@@ -159,8 +165,8 @@ function mainRows() {
     track.addEventListener('click', (e) => e.stopPropagation());
     v.addEventListener('wheel', (e) => setVolume(s.audio.volume + (e.deltaY < 0 ? STEP : -STEP)), { passive: true });
     rows.push({ key: 'volume', el: v, run: toggleMute, side: (d) => setVolume(status.audio.volume + d * STEP) });
-    const outs = s.audio.outputs, now = outs.find((o) => o.current);
-    if (outs.length > 1) rows.push(row('output', 'speaker', now ? now.name : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
+    const outs = s.audio.outputs, now = outs.findIndex((o) => o.current);
+    if (outs.length > 1) rows.push(row('output', 'speaker', now >= 0 ? outputNames(outs.map((o) => o.name))[now] : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
   }
   const p = s.power || {};
   // Sleep keeps its distance from what ends the session
@@ -171,7 +177,10 @@ function mainRows() {
   if (p.shutdown) rows.push(row('shutdown', 'power', t('couch.shutdown'), () => show('shutdown'), plan('shutdown')));
   return rows;
 }
-const outputRows = () => status.audio.outputs.map((o) => row(o.id, o.current ? 'check' : null, o.name, () => pickOutput(o.id)));
+function outputRows() {
+  const outs = status.audio.outputs, names = outputNames(outs.map((o) => o.name));
+  return outs.map((o, i) => row(o.id, o.current ? 'check' : null, names[i], () => pickOutput(o.id)));
+}
 function askRows() {
   if (view === 'exit') return [row('cancel', null, t('ask.cancel'), () => show('main', 'exit')), row('yes', ICON.exit, t('couch.exit'), exit)];
   const l = (view !== 'restart' && status && status.later) || {}, a = view;
