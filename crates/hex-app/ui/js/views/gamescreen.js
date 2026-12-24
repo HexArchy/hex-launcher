@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu, closeMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
-import { choices, sentence, suggestion, targetOf, screenName, soundName, planName, modeText, sameMode, shortModes } from '../gamescreen.js';
+import { choices, sentence, suggestion, takeFrom, targetOf, screenName, soundName, planName, modeText, sameMode, shortModes } from '../gamescreen.js';
 
 export const openGameScreen = (id) => set({ manageId: id, overlay: 'gamescreen' });
 
@@ -95,6 +95,14 @@ export function mountGameScreen(root) {
     openMenu(rl.el(key), items, { title, align: 'right', index: Math.max(0, items.findIndex((x) => x.check)) });
   }
 
+  function sameAs(from) {
+    openMenu(rl.el('same'), from.map((x) => ({ label: x.title, desc: x.said, run: () => {
+      const { hdr, mode, screen, sound, plan } = x.pref;
+      rl.fi = 0;
+      save({ hdr: !!hdr, mode: mode || null, screen: screen || null, sound: sound || null, plan: plan || null });
+    } })), { title: t('gs.same'), align: 'right' });
+  }
+
   /** Another display has other modes, and maybe no HDR. */
   function toScreen(to) {
     const p = info.pref || {}, s = targetOf(info, { screen: to });
@@ -139,6 +147,8 @@ export function mountGameScreen(root) {
       out.push({ key: 'plan', kind: 'action', chev: true, label: t('gs.plan'), desc: t('gs.planHint'), value: p.plan ? planName(p.plan) : t('gs.asis'),
         run: () => pick('plan', t('gs.plan'), t('gs.asis'), info.plans, p.plan, planName, (x) => ({ plan: x })) });
     }
+    const from = takeFrom(info, (id) => (gameById(id) || {}).title);
+    if (from.length) out.push({ key: 'same', kind: 'action', chev: true, label: t('gs.same'), desc: t('gs.sameHint'), run: () => sameAs(from) });
     if (said) out.push({ key: 'reset', kind: 'action', label: t('gs.reset'), run: () => { rl.fi = 0; save({ hdr: false, mode: null, screen: null, sound: null, plan: null }); } });
     return out;
   }

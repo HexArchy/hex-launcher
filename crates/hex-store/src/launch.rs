@@ -275,6 +275,11 @@ impl LaunchService {
         lock(&self.active.games).get(game_id) == Some(&false)
     }
 
+    /// The games that are launching or running.
+    pub fn active(&self) -> Vec<String> {
+        self.active.ids()
+    }
+
     /// Whether an active game can be followed by its folder (false for a link with no install folder: its processes are unknown).
     pub fn game_tracked(&self, game_id: &str) -> bool {
         lock(&self.matchers).get(game_id).is_some_and(Matcher::can_track)

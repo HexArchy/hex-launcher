@@ -75,12 +75,12 @@ impl Games {
 
     fn of_entry<'a>(&self, ix: &Index, e: &'a Entry, dir: Option<usize>, seen: &mut HashMap<&'a str, Option<usize>>) -> Option<usize> {
         let kind = ix.roots[ix.dirs[e.dir].root].kind;
-        if kind == Kind::Steam {
+        if matches!(kind, Kind::Steam | Kind::SteamClips) {
             return dir;
         }
         let mut name = "";
         if !matches!(kind, Kind::Obs | Kind::System) {
-            name = title_in(kind, scan::stem(&e.name));
+            name = title_in(kind, scan::uncut(scan::stem(&e.name)));
             if !name.is_empty() {
                 if let Some(g) = *seen.entry(name).or_insert_with(|| self.title(name)) {
                     return Some(g);
@@ -108,7 +108,7 @@ impl Games {
     fn of_dir(&self, ix: &Index, d: &Dir) -> Option<usize> {
         let root = &ix.roots[d.root];
         match root.kind {
-            Kind::Steam => self.by_app.get(&d.appid?).copied(),
+            Kind::Steam | Kind::SteamClips => self.by_app.get(&d.appid?).copied(),
             Kind::Gamebar | Kind::Obs | Kind::System => None,
             _ => {
                 // the nearest folder named like a game, below the capture folder

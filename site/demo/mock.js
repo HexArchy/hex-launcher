@@ -371,7 +371,7 @@ export const HIDDEN = [
   'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // the pictures of the demo stay where they are, and there is no phone
-  'media_delete', 'media_send',
+  'media_delete', 'media_send', 'media_trim', 'media_trim_info',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
   'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',

@@ -44,6 +44,7 @@ export function makeExtras({ find, NOW, ru, onPhone }) {
   // ---- screen and sound: the launcher's mock, with devices nobody takes for their own
   const screen = makeScreenCommands(), names = { 'DELL U2723QE': ['Monitor (demo)', 'Монитор (демо)'], 'LG TV': ['TV (demo)', 'Телевизор (демо)'], 'Headphones (USB Audio)': ['Headphones (demo)', 'Наушники (демо)'], 'LG TV (NVIDIA High Definition Audio)': ['TV speakers (demo)', 'Звук телевизора (демо)'] };
   const named = (x) => (names[x.name] ? { ...x, name: names[x.name][ru() ? 1 : 0] } : x);
+  const inPref = (p) => ({ ...p, ...(p.screen ? { screen: named(p.screen) } : {}), ...(p.sound ? { sound: named(p.sound) } : {}) });
 
   return {
     help_places: async ({ id, lang }) => ({ places: places(id, lang), partial: false }),
@@ -58,6 +59,6 @@ export function makeExtras({ find, NOW, ru, onPhone }) {
     mods_choose: async ({ way: w }) => { way = w; },
     mods_open: async () => { say('folder'); },
     ...screen,
-    display_info: async (a) => { const r = await screen.display_info(a); return { ...r, hdrGame: find(a.id)?.appid === 1091500, screens: r.screens.map(named), outputs: r.outputs.map(named), pref: r.pref && { ...r.pref, ...(r.pref.screen ? { screen: named(r.pref.screen) } : {}), ...(r.pref.sound ? { sound: named(r.pref.sound) } : {}) } }; },
+    display_info: async (a) => { const r = await screen.display_info(a); return { ...r, hdrGame: find(a.id)?.appid === 1091500, screens: r.screens.map(named), outputs: r.outputs.map(named), pref: r.pref && inPref(r.pref), others: Object.fromEntries(Object.entries(r.others).map(([id, p]) => [id, inPref(p)])) }; },
   };
 }

@@ -3,8 +3,7 @@
 //! Secrets: Secret Service through the `keyring` crate. Paths: XDG. Launching: `xdg-open`. Processes: `/proc`, with
 //! Wine/Proton games resolved to their `.exe` so the install-folder matcher in hex-store keeps working. Signals for
 //! quitting. Stores: Steam (native, Flatpak, Snap), Heroic, Lutris. Gamepads: `/dev/hidraw`. Notifications:
-//! `notify-send`. Autostart: `~/.config/autostart`. Streaming: Sunshine. Display modes: `xrandr` under X11
-//! (Wayland has no common API: KDE, GNOME and gamescope would each need their own path).
+//! `notify-send`. Autostart: `~/.config/autostart`. Streaming: Sunshine. Displays: `display_linux.rs`.
 
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
@@ -38,7 +37,7 @@ pub fn parts() -> Parts {
         sealer: Arc::new(KeySealer::new(keyring)),
         paths: Arc::new(FixedPaths(paths)),
         launcher: Arc::new(XdgLauncher),
-        display: Arc::new(crate::xrandr::Xrandr),
+        display: Arc::new(crate::display_linux::Displays),
         gamepad: Arc::new(Hidraw),
         notifier: Arc::new(NotifySend),
         autostart: Arc::new(FileAutostart { flavor: Flavor::XdgDesktop, file: file_for(Flavor::XdgDesktop, &home, xdg_config.as_deref()) }),

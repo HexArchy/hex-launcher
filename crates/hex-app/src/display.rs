@@ -6,12 +6,13 @@
 //! launcher quits, and at the next start if the launcher or the PC died in between. Put back is only what still is as we left it: a
 //! change the user made during the game stays. A display or output that is away keeps its line in the record until it is back. While
 //! somebody plays from this PC on another device nothing is changed or put back: the streaming program owns the screen then.
+//! The settings belong to the game they were chosen for: when it ends and another game runs on, that one gets its own.
 //! A resolution can be chosen only after it was seen on the screen (`Controller::try_mode`, Windows' own 15 seconds).
 
-use hex_platform::{AudioControl, DisplayControl, DisplayMode, PowerControl, StreamingHost};
+use hex_platform::{AudioControl, DisplayControl, DisplayMode, DisplayPart, PowerControl, StreamingHost};
 use hex_store::persist;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -114,14 +115,37 @@ pub struct Info {
 
 // ---- the record
 
+/// `was`: the platform's own snapshot of all displays before the change, where it has one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "what", rename_all = "camelCase")]
 enum Change {
-    Main { from: String, to: String },
-    Mode { screen: String, from: Mode, to: Mode },
-    Hdr { screen: String, from: bool },
-    Sound { from: String, to: String },
-    Plan { from: String, to: String },
+    Main {
+        from: String,
+        to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
+    },
+    Mode {
+        screen: String,
+        from: Mode,
+        to: Mode,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
+    },
+    Hdr {
+        screen: String,
+        from: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
+    },
+    Sound {
+        from: String,
+        to: String,
+    },
+    Plan {
+        from: String,
+        to: String,
+    },
 }
 
 impl Change {
@@ -191,6 +215,12 @@ pub struct Controller {
     /// Games of this run that hold the record, with how often each was started: a game can start again before the end of its last run
     /// was handled.
     live: HashMap<String, u32>,
+    /// What the running games asked for, for the time when they are alone.
+    wants: HashMap<String, Pref>,
+    /// Those whose processes were seen: without them they have ended, not just not begun.
+    ran: HashSet<String>,
+    /// Those that were found gone; the word about their end is still on its way (see `gone`).
+    early: HashSet<String>,
     trial: Option<(Instant, String, Mode)>,
     /// Modes the user saw and kept since the start.
     seen: Vec<(String, Mode)>,
@@ -201,13 +231,14 @@ pub struct Controller {
 impl Controller {
     pub fn new(pc: Pc, base_root: &Path) -> Controller {
         let pause = Duration::from_millis(500);
-        Controller { pc, file: base_root.join("display-restore.json"), live: HashMap::new(), trial: None, seen: Vec::new(), pause }
+        let file = base_root.join("display-restore.json");
+        Controller { pc, file, live: HashMap::new(), wants: HashMap::new(), ran: HashSet::new(), early: HashSet::new(), trial: None, seen: Vec::new(), pause }
     }
 
     fn record(&self) -> Option<Record> {
         let mut r = persist::read_json_lenient::<Record>(&self.file).ok().and_then(|(v, _)| v)?;
         if let (Some(from), Some(s)) = (r.hdr.take(), self.screens().and_then(|s| s.into_iter().find(|s| s.main))) {
-            r.changes.push(Change::Hdr { screen: s.id, from });
+            r.changes.push(Change::Hdr { screen: s.id, from, was: None });
             r.at = hex_store::now_unix();
         }
         Some(r)
@@ -235,6 +266,23 @@ impl Controller {
         self.record().map(|r| r.games).unwrap_or_default()
     }
 
+    /// The processes of this game are there.
+    pub fn runs(&mut self, game: &str) {
+        self.ran.insert(game.to_string());
+    }
+
+    /// The other games that hold settings and were seen running: is one gone by now, its end is only not told yet (see `gone`).
+    pub fn others(&self, than: &str) -> Vec<String> {
+        self.live.keys().filter(|g| *g != than && self.ran.contains(*g)).cloned().collect()
+    }
+
+    /// A running game has ended before anybody said so. The `release` that still comes for it is not for a new start of it.
+    pub fn gone(&mut self, game: &str) -> Vec<&'static str> {
+        let done = self.release(game);
+        self.early.insert(game.to_string());
+        done
+    }
+
     /// Something waits to be put back and nobody holds it any more.
     pub fn owes(&self) -> bool {
         self.record().is_some_and(|r| !self.held(&r))
@@ -251,9 +299,10 @@ impl Controller {
         if pref.is_empty() || self.pc.streaming.session_active() {
             return Vec::new();
         }
+        self.wants.insert(game.to_string(), pref.clone());
         if let Some(mut r) = self.record() {
             if self.held(&r) {
-                // Another game runs with its own settings: they stay for both, and the last one to close gives them back.
+                // Another game runs with its own settings: they stay while it does (see `hand_over`).
                 if !r.games.iter().any(|g| g == game) {
                     r.games.push(game.to_string());
                     self.write(&r);
@@ -264,19 +313,27 @@ impl Controller {
             // left from before: "what it was" must always be the user's own state
             self.settle();
         }
+        let done = self.apply(game, pref);
+        if done.is_some() {
+            self.adopt(game);
+        }
+        done.unwrap_or_default()
+    }
+
+    /// Makes the changes for a game while nobody holds any. `None`: nothing had to be changed, or nothing may be.
+    fn apply(&mut self, game: &str, pref: &Pref) -> Option<Vec<&'static str>> {
         let old = self.record().unwrap_or_default();
         let plan: Vec<Change> = self.plan(pref).into_iter().filter(|c| !old.changes.iter().any(|o| o.same_thing(c))).collect();
         if plan.is_empty() {
-            return Vec::new();
+            return None;
         }
         let mut r = Record { games: vec![game.to_string()], changes: old.changes, at: hex_store::now_unix(), hdr: None };
         let kept = r.changes.len();
         r.changes.extend(plan.iter().cloned());
         // The way back is on disk before anything changes. If it cannot be written, nothing changes.
         if !self.write(&r) {
-            return Vec::new();
+            return None;
         }
-        self.adopt(game);
         let mut done = Vec::new();
         r.changes.truncate(kept);
         for mut c in plan {
@@ -293,7 +350,7 @@ impl Controller {
             r.changes.push(c);
         }
         self.write(&r);
-        done
+        Some(done)
     }
 
     /// The differences between what is and what the game wants, out of what this PC has right now.
@@ -301,6 +358,7 @@ impl Controller {
         let mut out = Vec::new();
         if pref.screen.is_some() || pref.mode.is_some() || pref.hdr {
             let all = self.screens().unwrap_or_default();
+            let was = self.pc.display.snapshot();
             let main = all.iter().find(|s| s.main);
             // the chosen display is not there: its mode and HDR are not meant for another one
             let target = match &pref.screen {
@@ -309,16 +367,16 @@ impl Controller {
             };
             if let Some(t) = target {
                 if let Some(m) = main.filter(|m| m.id != t.id) {
-                    out.push(Change::Main { from: m.id.clone(), to: t.id.clone() });
+                    out.push(Change::Main { from: m.id.clone(), to: t.id.clone(), was: was.clone() });
                 }
                 let have = Mode::from(t.mode);
                 if let Some(want) = pref.mode.filter(|m| *m != have && pref.mode_on.as_ref().is_none_or(|on| *on == t.id)) {
                     if self.pc.display.modes(&t.id).unwrap_or_default().contains(&want.into()) {
-                        out.push(Change::Mode { screen: t.id.clone(), from: have, to: want });
+                        out.push(Change::Mode { screen: t.id.clone(), from: have, to: want, was: was.clone() });
                     }
                 }
                 if pref.hdr && t.hdr == Some(false) {
-                    out.push(Change::Hdr { screen: t.id.clone(), from: false });
+                    out.push(Change::Hdr { screen: t.id.clone(), from: false, was });
                 }
             }
         }
@@ -341,7 +399,7 @@ impl Controller {
         match c {
             Change::Main { to, .. } => self.pc.display.set_main(to).is_ok(),
             Change::Mode { screen, to, .. } => self.pc.display.set_mode(screen, (*to).into()).is_ok(),
-            Change::Hdr { screen, from } => self.pc.display.set_hdr(screen, !from).is_ok(),
+            Change::Hdr { screen, from, .. } => self.pc.display.set_hdr(screen, !from).is_ok(),
             // the sound of a TV goes away for a moment when its picture changes
             Change::Sound { to, .. } => (0..if screen_moved { 4 } else { 1 }).any(|n| {
                 if n > 0 {
@@ -355,22 +413,30 @@ impl Controller {
 
     /// Puts one thing back if it still is as we left it. False: not possible now, to be tried again.
     fn undo(&self, c: &Change) -> bool {
+        let d = self.pc.display;
+        // exactly as it was, or at least by its plain value
+        let exact = |part, id: &str, was: &Option<String>| was.as_ref().is_some_and(|w| d.put_back(part, id, w).is_ok());
         match c {
-            // Main display and mode were set for the moment only. When their display went away, Windows has gone back by itself.
-            Change::Main { from, to } => {
+            // Main display and mode were set for the moment only: when their display went away, the system has gone back by itself.
+            // Where they are saved (`lasting`), they are there again with the display.
+            Change::Main { from, to, was } => {
                 let Some(all) = self.screens() else { return false };
-                let ours = all.iter().any(|s| s.main && s.id == *to) && all.iter().any(|s| s.id == *from);
-                !ours || self.pc.display.set_main(from).is_ok()
+                let here = |id: &String| all.iter().any(|s| s.id == *id);
+                if !here(from) || !here(to) {
+                    return !d.lasting();
+                }
+                let ours = all.iter().any(|s| s.main && s.id == *to);
+                !ours || exact(DisplayPart::Main, from, was) || d.set_main(from).is_ok()
             }
-            Change::Mode { screen, from, to } => {
+            Change::Mode { screen, from, to, was } => {
                 let Some(all) = self.screens() else { return false };
-                let ours = all.iter().any(|s| s.id == *screen && Mode::from(s.mode).like(*to));
-                !ours || self.pc.display.set_mode(screen, (*from).into()).is_ok()
+                let Some(s) = all.iter().find(|s| s.id == *screen) else { return !d.lasting() };
+                !Mode::from(s.mode).like(*to) || exact(DisplayPart::Mode, screen, was) || d.set_mode(screen, (*from).into()).is_ok()
             }
             // Windows remembers HDR for a display that is away
-            Change::Hdr { screen, from } => match self.screens().unwrap_or_default().iter().find(|s| s.id == *screen) {
+            Change::Hdr { screen, from, was } => match self.screens().unwrap_or_default().iter().find(|s| s.id == *screen) {
                 None => false,
-                Some(s) => s.hdr != Some(!from) || self.pc.display.set_hdr(screen, *from).is_ok(),
+                Some(s) => s.hdr != Some(!from) || exact(DisplayPart::Hdr, screen, was) || d.set_hdr(screen, *from).is_ok(),
             },
             Change::Sound { from, to } => {
                 let Ok(all) = self.pc.audio.outputs() else { return false };
@@ -413,21 +479,67 @@ impl Controller {
 
     /// A game ended, or did not start.
     pub fn release(&mut self, game: &str) -> Vec<&'static str> {
+        if self.early.remove(game) {
+            return Vec::new();
+        }
         match self.live.get_mut(game) {
-            None => return Vec::new(),
+            None => {
+                self.wants.remove(game);
+                self.ran.remove(game);
+                return Vec::new();
+            }
             Some(n) if *n > 1 => {
                 *n -= 1;
                 return Vec::new();
             }
             Some(_) => self.live.remove(game),
         };
+        self.wants.remove(game);
+        self.ran.remove(game);
+        self.hand_over(game);
         self.settle()
+    }
+
+    /// The game whose settings these are has ended and another one runs on: it gets its own, as if it had been started now. The same
+    /// ones, or a game that was only found running, change nothing.
+    fn hand_over(&mut self, gone: &str) {
+        let Some(r) = self.record() else { return };
+        let left: Vec<String> = r.games.iter().filter(|g| self.live.contains_key(*g)).cloned().collect();
+        let Some((next, pref)) = left.first().and_then(|n| Some((n.clone(), self.wants.get(n)?.clone()))) else { return };
+        if r.games.first().is_none_or(|g| g != gone) || self.pc.streaming.session_active() {
+            return;
+        }
+        // `settle` and `apply` are for a time without games
+        let live = std::mem::take(&mut self.live);
+        if !self.fits(&pref, &r) {
+            self.settle();
+            self.apply(&next, &pref);
+        }
+        self.live = live;
+        if let Some(mut now) = self.record() {
+            // also for the next start of Hex: these games are the ones it has to look for
+            now.games = left;
+            self.write(&now);
+        }
+    }
+
+    /// Whether the changes in the record are those this game wants.
+    fn fits(&self, pref: &Pref, r: &Record) -> bool {
+        let wanted = |c: &Change| match c {
+            Change::Main { to, .. } => pref.screen.as_ref().is_some_and(|s| s.id == *to),
+            Change::Mode { to, .. } => pref.mode.is_some_and(|m| m.like(*to)),
+            Change::Hdr { from, .. } => pref.hdr != *from,
+            Change::Sound { to, .. } => pref.sound.as_ref().is_some_and(|s| s.id == *to),
+            Change::Plan { to, .. } => pref.plan.as_ref().is_some_and(|s| s.id == *to),
+        };
+        r.changes.iter().all(wanted) && self.plan(pref).is_empty()
     }
 
     /// Hex closes: nobody will see the games end, so everything goes back now.
     pub fn release_all(&mut self) -> Vec<&'static str> {
         self.trial = None;
         self.live.clear();
+        self.wants.clear();
         self.settle()
     }
 
@@ -448,7 +560,7 @@ impl Controller {
         let mut r = self.record().unwrap_or_default();
         r.games = vec![TRIAL.into()];
         r.at = hex_store::now_unix();
-        r.changes.push(Change::Mode { screen: screen.into(), from: s.mode.into(), to: mode });
+        r.changes.push(Change::Mode { screen: screen.into(), from: s.mode.into(), to: mode, was: self.pc.display.snapshot() });
         if !self.write(&r) {
             return Err("failed");
         }
@@ -476,8 +588,9 @@ impl Controller {
         self.trial.as_ref().map(|t| t.0.saturating_duration_since(Instant::now()))
     }
 
-    /// What may be saved for a game. A mode has to have been seen on its display: kept in a trial, in use now, or saved before.
-    pub fn checked(&self, mut new: Pref, old: Option<&Pref>) -> Option<Pref> {
+    /// What may be saved for a game. A mode has to have been seen on its display: kept in a trial, in use now, or saved before, for this
+    /// game or another one (`known`).
+    pub fn checked<'a>(&self, mut new: Pref, known: impl IntoIterator<Item = &'a Pref>) -> Option<Pref> {
         new.mode_on = None;
         let Some(m) = new.mode else { return Some(new) };
         let all = self.screens().unwrap_or_default();
@@ -489,7 +602,14 @@ impl Controller {
             new.mode_on = Some(t.id.clone());
             return Some(new);
         }
-        let old = old.filter(|o| o.mode == new.mode && o.screen.as_ref().map(|s| &s.id) == new.screen.as_ref().map(|s| &s.id))?;
+        let id = |p: &Pref| p.screen.as_ref().map(|s| s.id.clone());
+        let mut same: Vec<&Pref> = known.into_iter().filter(|o| o.mode == new.mode && (id(o) == id(&new) || o.mode_on.is_some())).collect();
+        // seen on the display it is for now, else as it was chosen
+        let here = same.iter().position(|o| target.is_some_and(|t| o.mode_on.as_ref() == Some(&t.id)));
+        let old = match here {
+            Some(i) => same.swap_remove(i),
+            None => same.into_iter().find(|o| id(o) == id(&new))?,
+        };
         new.mode_on = old.mode_on.clone();
         Some(new)
     }
