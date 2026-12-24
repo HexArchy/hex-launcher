@@ -174,11 +174,11 @@ function inPage() {
         if ((line || clamp) && ours(s)) out.push({ check: 'cut-word', sel: name(el), msg: `"${s.slice(0, 60)}" ends in "…"` });
         else if (line && el.clientWidth < fs * 4) out.push({ check: 'cut-word', sel: name(el), msg: `only ${Math.round(el.clientWidth / fs * 2)} letters of "${s.slice(0, 40)}" are left` });
       }
-      // a word broken in the middle (overflow-wrap) reads as two
+      // a word broken in the middle (overflow-wrap) reads as two; Chinese and Japanese break anywhere
       const rng = document.createRange();
       for (const el of all) for (const n of el.childNodes) {
         if (n.nodeType !== 3 || !ours(el.textContent.replace(/\s+/g, ' ').trim())) continue;
-        for (const m of n.textContent.matchAll(/[\p{L}]{4,}/gu)) { rng.setStart(n, m.index); rng.setEnd(n, m.index + m[0].length); const r = [...rng.getClientRects()].filter((x) => x.width > 1); if (r.length > 1 && r[r.length - 1].top > r[0].bottom - 2) { out.push({ check: 'broken-word', sel: name(el), msg: `"${m[0]}" goes over two lines` }); break; } }
+        for (const m of n.textContent.matchAll(/[\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Hangul}]{4,}/gu)) { rng.setStart(n, m.index); rng.setEnd(n, m.index + m[0].length); const r = [...rng.getClientRects()].filter((x) => x.width > 1); if (r.length > 1 && r[r.length - 1].top > r[0].bottom - 2) { out.push({ check: 'broken-word', sel: name(el), msg: `"${m[0]}" goes over two lines` }); break; } }
       }
       // the margin of the window: text and buttons that nothing scrolls sideways
       const side = (e) => e.closest('aside, .sheet, .fsheet'), sideways = (e) => { for (let p = e.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p); if (/auto|scroll/.test(o.overflowX) && p.scrollWidth > p.clientWidth + 1 || p.matches('.track, .hr-list, .nx-strip, .tile, .drag-x')) return true; } return false; };
