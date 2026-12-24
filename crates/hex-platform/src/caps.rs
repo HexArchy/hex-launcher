@@ -135,8 +135,16 @@ pub struct Screen {
     pub hdr: Option<bool>,
 }
 
+/// What of a display is put back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisplayPart {
+    Main,
+    Mode,
+    Hdr,
+}
+
 /// Displays: which there are, their modes, HDR, and which is the main one. Every change is one the system forgets by itself (a restart, a
-/// new sign-in), except HDR on Windows, which the system keeps per display.
+/// new sign-in), except HDR on Windows, which the system keeps per display, and everything where `lasting` says so.
 pub trait DisplayControl: Send + Sync {
     fn support(&self) -> Support;
     fn screens(&self) -> Result<Vec<Screen>>;
@@ -146,6 +154,19 @@ pub trait DisplayControl: Send + Sync {
     fn set_mode(&self, id: &str, mode: DisplayMode) -> Result<()>;
     fn set_hdr(&self, id: &str, on: bool) -> Result<()>;
     fn set_main(&self, id: &str) -> Result<()>;
+    /// The system saves the main display and the mode too, and has them again when a display that was away comes back.
+    fn lasting(&self) -> bool {
+        false
+    }
+    /// All displays as they are now, for `put_back`, in words only this adapter reads. `None`: the plain values say it all.
+    fn snapshot(&self) -> Option<String> {
+        None
+    }
+    /// Puts one part of display `id` back as it was at the snapshot, with what the plain values leave out: 59.94 Hz or 60, the scale,
+    /// where the other displays stand.
+    fn put_back(&self, _: DisplayPart, _: &str, _: &str) -> Result<()> {
+        Err(crate::PlatformError::unsupported(Capability::DisplayControl, Reason::NotImplemented))
+    }
 }
 
 // ---- gamepads ---------------------------------------------------------------------------------------------------------------------
