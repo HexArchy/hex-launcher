@@ -4,7 +4,7 @@ use hex_store::components::Components;
 use hex_store::enhance::ArtService;
 use hex_store::procs::{ProcInfo, ProcessSource};
 use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -235,6 +235,10 @@ impl AppState {
             store.clone(),
             components.clone(),
             Arc::new(move || l2.any_active()),
+            Arc::new({
+                let app = app.clone();
+                move || screens(&app)
+            }),
             Arc::new(move || {
                 crate::commands::emit_library_if_changed(&a2);
             }),
@@ -322,6 +326,40 @@ fn flush_pause(failed: u32) -> Duration {
     Duration::from_secs((1u64 << failed.min(5)).min(30))
 }
 
+/// The longer and the shorter side of the largest screen the enhancer has worked for; 0: it has not run yet.
+static LARGEST: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+
+/// Sizes of the connected screens in pixels.
+fn screens(app: &AppHandle) -> Vec<(u32, u32)> {
+    let all: Vec<_> = app.available_monitors().unwrap_or_default().iter().map(|m| (m.size().width, m.size().height)).collect();
+    for s in &all {
+        is_larger(*s);
+    }
+    all
+}
+
+/// Whether this is larger than anything before it, which it is from then on no more.
+fn is_larger((w, h): (u32, u32)) -> bool {
+    let grown = |n: usize, v: u32| LARGEST[n].fetch_max(v, Ordering::SeqCst) < v;
+    grown(0, w.max(h)) | grown(1, w.min(h))
+}
+
+/// A window larger than every screen so far stands on a new one, for which some pictures have to be enlarged after all.
+fn watch_for_larger_screens(app: &AppHandle) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    let Some(win) = app.get_webview_window("main") else { return };
+    let app = app.clone();
+    ONCE.call_once(move || {
+        win.on_window_event(move |e| {
+            if let tauri::WindowEvent::Resized(s) = e {
+                if LARGEST[0].load(Ordering::SeqCst) > 0 && is_larger((s.width, s.height)) {
+                    app.state::<AppState>().art.kick();
+                }
+            }
+        });
+    });
+}
+
 /// The art passes stand still while a game runs and decode at the lowest priority.
 fn manners(app: &AppHandle) -> hex_store::steamart::Manners {
     let launch = app.state::<AppState>().launch.clone();
@@ -333,6 +371,7 @@ fn manners(app: &AppHandle) -> hex_store::steamart::Manners {
 pub fn start_art_pass(app: &AppHandle) {
     use tauri::Manager;
     let state = app.state::<AppState>();
+    watch_for_larger_screens(app);
     // the override list is applied to the art already on disk first (local, no network): existing caches stop showing the update art
     {
         let (store, handle) = (state.store.clone(), app.clone());
