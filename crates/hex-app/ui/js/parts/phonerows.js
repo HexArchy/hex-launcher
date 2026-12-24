@@ -31,7 +31,7 @@ export function createPhonePage({ rl, isPage, rerender }) {
   }
 
   function take(n) {
-    s = n;
+    s = { devices: [], addresses: [], code: null, ...n };   // these three are missing until the phone side has started
     ends = s.code ? performance.now() + s.code.left * 1000 : 0;
     clearInterval(timer);
     // the code goes when the page is left or its time is over
@@ -85,6 +85,7 @@ export function createPhonePage({ rl, isPage, rerender }) {
     ];
     // said before the question of the system comes
     if (!s.enabled) return [...rows, { key: 'fire', kind: 'info', label: t(windows() ? 'phone.fireWin' : onMac() ? 'phone.fireMac' : 'phone.fireLinux') }, { key: 'safe', kind: 'info', quiet: true, label: t('phone.safe') }];
+    if (s.net === 'off') return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];   // on, but still starting: 'changed' follows
     if (s.net === 'public') {
       rows.push({ key: 'net', kind: 'info', label: t('phone.public') });
       if (s.networkSettings) rows.push({ key: 'netgo', kind: 'action', label: t('phone.netOpen'), desc: t('phone.netOpenHint'), run: () => api.phoneNetworkSettings().catch((e) => { console.error(e); toast(t('phone.netFail')); }) });
