@@ -13,7 +13,7 @@ import { translit, within } from './fuzzy.js';
 import { stemOf } from './searchstem.js';
 import { WORDS, FILLER, VERBS } from './searchwords.js';
 import { PLACES, ACTIONS } from './searchplaces.js';
-import { ROWS, has, moved } from './settingsindex.js';
+import { ROWS, has } from './settingsindex.js';
 import { leftRows } from './parts/rows.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
 import ru from './searchlang/ru.js';
@@ -71,7 +71,7 @@ function book() {
     tell(i, also.replace(/=\S+/g, ''), 0.85);
     tell(i, (also.match(/=\S+/g) || []).join(' ').replace(/=/g, ''), 1);
   };
-  for (const [page, rows] of Object.entries(ROWS)) for (const { key } of leftRows(Object.keys(rows).filter((k) => rows[k][1] !== moved).map((k) => ({ key: k })))) add('row', page + '/' + key, rows[key][0], { page, row: key, words: typeof rows[key][1] === 'string' ? rows[key][1] : '' });
+  for (const [page, rows] of Object.entries(ROWS)) for (const { key } of leftRows(Object.keys(rows).map((k) => ({ key: k })))) add('row', page + '/' + key, rows[key][0], { page, row: key, words: typeof rows[key][1] === 'string' ? rows[key][1] : '' });
   for (const [id, p] of Object.entries(PLACES)) add('place', id, p[0], { p });
   for (const [id, a] of Object.entries(ACTIONS)) add('act', id, a[0], { a });
   // what means the same: a line that knows one word of a group is found by the others

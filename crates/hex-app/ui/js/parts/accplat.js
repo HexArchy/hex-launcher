@@ -3,13 +3,12 @@
 // The other platforms have one account each, keyed by their account id. Steam passwords are never handled here.
 // This is the model; the view only draws it.
 import { t, plural } from '../i18n.js';
-import { state, feature, launcherInfo } from '../state.js';
-import { sourceName, sourceApp, byLauncherOrder } from '../util.js';
+import { state, feature } from '../state.js';
+import { sourceName, byLauncherOrder } from '../util.js';
 import { steamList, switchSteam, forgetSteam } from '../steam.js';
-import { accountSignIn, accountCancel, accountSync, accountSignOut, openLauncher, openDownload } from '../actions.js';
+import { accountSignIn, accountCancel, accountSync, accountSignOut } from '../actions.js';
 import { xboxSignIn, xboxCancel, xboxSignOut } from '../friends.js';
-import { accountError, setupLabel } from './accounts.js';
-import { lacksLauncher, lacksRow, offerOf, offerLabel } from '../getlauncher.js';
+import { accountError } from './accounts.js';
 import { openMenu } from './menu.js';
 import { awayRows } from './rows.js';
 
@@ -75,14 +74,6 @@ export const needsSignIn = (p) => platformAccounts(p).some(gone);
 
 /** itch.io signs in in the user's browser, the others in a window of Hex. */
 const waitText = (p) => t(p === 'itch' ? 'acc.signingInWeb' : 'acc.signingIn');
-
-function platformDesc(p, list) {
-  if (busy(p)) return waitText(p);
-  if (!list.length) return t('acc.out');
-  if (list.length === 1) return list[0].name + '  ·  ' + list[0].sub;
-  const act = list.find((a) => a.active);
-  return t('acc.count', { n: list.length, w: plural('u.account', list.length) }) + (act ? '  ·  ' + t('acc.activeIs', { name: act.name }) : '');
-}
 
 const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: t('ask.cancel'), run: () => {} }, { label: doLabel, run }], { title });
 
@@ -160,44 +151,5 @@ export function storeAccounts(p, ctl) {
   }
   const itch = p !== 'itch' ? [] : list.length ? [t('acc.itchKey')] : [t('acc.itchNote'), t('acc.itchPlain')];
   rows.push({ key: 'privacy', kind: 'info', quiet: true, label: [t('acc.privacy'), ...itch].join(' ') });
-  return rows;
-}
-
-/**
- * Rows of the page. `open` = the expanded platform (or null). `ctl` = { toggle(p), anchor(key), account(p, acc) }.
- */
-export function accountRows(open, ctl) {
-  const itch = state.accounts.some((x) => x.source === 'itch' && signedIn(x));
-  const rows = [{ key: 'intro', kind: 'info', label: t('acc.privacy') + (itch ? ' ' + t('acc.itchPlain') : '') }];
-  if (!state.accounts.length && !state.friendsCfg) rows.push({ key: 'none', kind: 'info', quiet: true, label: t('acc.none') });
-  for (const p of ACC_PLATFORMS) {
-    if (p === 'itch' && !state.accounts.some((x) => x.source === p)) continue;   // a build that cannot sign in there
-    const list = platformAccounts(p);
-    const isOpen = open === p;
-    const a = state.accounts.find((x) => x.source === p);
-    if (!supported(p) && !list.length && (a || p === 'xbox')) {   // Ubisoft, Battle.net, Riot: no sign-in, their games come with the launcher. One row, and it does the one thing there is
-      const here = a ? a.launcherInstalled : !!launcherInfo(p)?.installed, offer = here ? null : offerOf(p);
-      if (offer === false) continue;   // no launcher for this system: nothing to press
-      rows.push({ key: 'plat-' + p, kind: 'action', lead: p, label: sourceName(p), desc: here ? t('gl.comes') : setupLabel(p) || t('gl.missing'),
-        value: here ? t('dl.a.openClient', { app: sourceApp(p) }) : offer ? offerLabel(offer) : '', run: () => (here ? openLauncher(p) : openDownload(p)) });
-      continue;
-    }
-    rows.push({ key: 'plat-' + p, kind: 'nav', lead: p, open: isOpen, label: sourceName(p) + (a && a.beta ? ' (' + t('acc.beta') + ')' : ''),
-      desc: platformDesc(p, list) + (lacksLauncher(p) ? '  ·  ' + t('gl.missing') : ''), run: () => ctl.toggle(p) });
-    if (!isOpen) continue;
-    for (const acc of list) {
-      rows.push({ key: 'acc-' + p + '-' + acc.id, kind: 'account', sub: true, menu: true, lead: acc.avatar ? null : p, avatar: acc.avatar || null,
-        label: acc.name, desc: acc.sub, value: acc.steam && acc.active ? t('acc.active') : '',
-        run: () => ctl.account(p, acc) });
-    }
-    if (p === 'itch') {
-      rows.push({ key: 'note-itch', kind: 'info', sub: true, quiet: true, label: list.length ? t('acc.itchKey') : t('acc.itchNote') + ' ' + t('acc.itchPlain') });
-      if (a.error && !busy(p)) rows.push({ key: 'err-itch', kind: 'info', sub: true, quiet: true, label: accountError(a.error) });
-    }
-    if (supported(p)) {
-      rows.push(...lacksRow(p, true));
-      rows.push({ key: 'add-' + p, kind: 'action', sub: true, label: busy(p) ? t('acc.cancel') : t('acc.add'), desc: busy(p) ? waitText(p) : '', run: () => addAccount(p, ctl.anchor('add-' + p)) });
-    }
-  }
   return rows;
 }

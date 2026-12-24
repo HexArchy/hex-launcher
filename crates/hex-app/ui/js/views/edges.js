@@ -1,4 +1,4 @@
-// "Screen edges" (Settings, "Window and start"): a television that cuts off the border of the picture. Four corners show where the interface
+// "Screen edges" (Settings, "Screen and text"): a television that cuts off the border of the picture. Four corners show where the interface
 // ends; the arrows, the stick or the two buttons move them together, everything follows at once. "Yes" and "back" both keep what is seen.
 import { h } from '../dom.js';
 import { state, set, subscribe } from '../state.js';
