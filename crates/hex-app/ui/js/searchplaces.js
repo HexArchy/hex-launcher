@@ -12,6 +12,7 @@ import { openMenu, gameMenuItems } from './parts/menu.js';
 import { canManage, canUninstall } from './actions.js';
 import { NOT_A_STORE } from './util.js';
 import { streamUsed } from './stream.js';
+import { canSwitchSteam } from './steam.js';
 
 const adult = () => !isChild();
 const tab = (segment) => async () => {
@@ -76,6 +77,6 @@ export const ACTIONS = {
   status: ['menu.statusColl', (g, at) => openMenu(null, gameMenuItems(g, { page: () => page(g, at) }), { title: g.title }), (g) => !g.addon],
   trophies: ['det.tro', (g) => openGameTrophies(g.id), (g) => here(g) && !NOT_A_STORE.includes(g.source)],
   help: ['help.title', (g) => openGameHelp(g.id), (g) => adult() && !g.addon],
-  account: ['sw.row', managed('acc'), (g) => here(g) && g.source === 'steam'],
+  account: ['sw.row', managed('acc'), (g) => here(g) && g.source === 'steam' && canSwitchSteam()],
   copies: ['cp.join', managed('copies'), (g) => adult() && !g.addon],
 };

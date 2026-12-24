@@ -5,6 +5,7 @@ import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount
 import { hiddenWaiting, openHidden } from '../family.js';
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
+import { beside } from '../sections.js';
 import { letterOf, jump, SIGNS, IDEOGRAPHS } from '../letters.js';
 import { say } from '../parts/a11y.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
@@ -22,10 +23,13 @@ const SORTS = ['recent', 'added', 'name', 'time', 'size'];
 const hasAll = () => state.games.some((g) => !g.installed);
 /** "Скрытые" only exists while there are hidden games. */
 const segOn = (k) => (k === 'all' ? hasAll() : k === 'hidden' ? hiddenCount() > 0 || hiddenWaiting() : true);
-/** Opens a tab; the hidden games may ask for the PIN first. */
+const places = {};   // section -> the game one was on
+/** Opens a tab, where one was in it; the hidden games may ask for the PIN first. */
 async function openSegment(k) {
   try { if (k === 'hidden' && !(await openHidden())) return; } catch (e) { console.error(e); return; }
-  set({ segment: k, libFocusId: null }); persistView();
+  if (k === state.segment) return;
+  places[state.segment] = state.libFocusId;
+  set({ segment: k, libFocusId: places[k] || null }); persistView();
 }
 const visibleSegments = () => SEGMENTS.filter(([k]) => segOn(k));
 
@@ -142,7 +146,7 @@ export function mountLibrary(root) {
     // only what is on the screen can be chosen: nothing unseen is changed
     if (state.sel && state.sel.size) { const ids = new Set(list.map((g) => g.id)), kept = [...state.sel].filter((id) => ids.has(id)); if (kept.length < state.sel.size) setSelection(kept); }
     // the focused game left the list (hidden, removed): its place goes to the next one; a new list (no id) starts at the top
-    if (list.length && idx() < 0) set({ libFocusId: list[state.libFocusId ? Math.min(lastIdx, list.length - 1) : 0].id });
+    if (list.length && idx() < 0) set({ libFocusId: list[state.libFocusId && !top ? Math.min(lastIdx, list.length - 1) : 0].id });
     lastIdx = Math.max(0, idx());
     vg.paintFocus(state.libFocusId);
   }
@@ -250,7 +254,7 @@ export function mountLibrary(root) {
     const view = keys.has('segment') || keys.has('sort') || keys.has('launcher') || keys.has('libFilter');
     if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours') || keys.has('goodFor')) && filterNeedsData())) {
       paintHead(); stale = true; staleTop ||= view;
-      if (state.screen === 'library') catchUp();
+      if (state.screen === 'library') { catchUp(); if (keys.has('segment')) vg.reveal(idx()); }
     }
     else if (keys.has('family') || keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
     if (keys.has('sel')) paintSelect();
@@ -302,10 +306,11 @@ export function mountLibrary(root) {
         default: return false;
       }
     },
-    cycleSegment(d) {
-      const keys = visibleSegments().map((s) => s[0]);
-      const k = keys[(keys.indexOf(state.segment) + d + keys.length) % keys.length];
-      openSegment(k);
+    /** LB / RB. While games are being chosen the sections are not shown. */
+    cycle(d) {
+      const k = selecting() ? null : beside(visibleSegments().map((s) => s[0]), state.segment, d);
+      if (k) openSegment(k);
+      return !!k;
     },
     /** Number of tiles in the DOM (design-time check of the virtualisation). */
     rendered: () => vg.rendered(),

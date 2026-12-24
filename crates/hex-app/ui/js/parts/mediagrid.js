@@ -122,12 +122,13 @@ export function createMediaGrid({ scroll, space, caption }) {
       while (rows[m] && rows[m].title != null) m += d;
       return rows[m] ? Math.min(rows[m].to - 1, rows[m].from + col) : -1;
     },
-    /** First tile of the next section, or of this / the previous one. */
+    /** How many sections there are. */
+    sections: () => heads.length,
+    /** First tile of the next (1) or the previous (-1) section; `i` itself where there is none. */
     section(i, d) {
       let g = 0;
       while (g + 1 < heads.length && heads[g + 1] <= i) g++;
-      if (d < 0) return heads[i > heads[g] ? g : Math.max(0, g - 1)];
-      return heads[g + 1] ?? items.length - 1;
+      return heads[g + d] ?? i;
     },
     cell(i) { for (const r of live.values()) for (const c of r.cells) if (c.i === i) return c.el; return null; },
     refill() { fill(); },

@@ -271,8 +271,6 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
         if (zoomed()) { y -= d * innerHeight * 0.18; apply(); return true; }
         if (d > 0) { if (!cur) focus(video ? bSeek : last()); else if (cur === bSeek) focus(bPlay); } else focus(cur && cur !== bSeek && video ? bSeek : null);
         return true;
-      case 'prevTab': step(-1); return true;
-      case 'nextTab': step(1); return true;
       case 'pageLeft': if (video) seek(-SEEK * 2); else zoomTo(z / STEP_ZOOM); return true;
       case 'pageRight': if (video) seek(SEEK * 2); else zoomTo(z * STEP_ZOOM); return true;
       case 'first': go(0, 1); return true;

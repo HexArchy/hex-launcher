@@ -160,8 +160,6 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
         case 'pageRight': move(10); break;
         case 'up': focus(Math.max(0, cur - 1)); break;
         case 'down': focus(Math.min(2, cur + 1)); break;
-        case 'prevTab': focus(0); break;
-        case 'nextTab': focus(1); break;
         case 'accept': if (cur === 2) keep(); else if (!saving) play(); break;
         case 'back': close(null); break;
         default:

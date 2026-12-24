@@ -279,8 +279,8 @@ export function openYear(root, period, onClose) {
     command(cmd) {
       if (cmd === 'back' || cmd === 'settings') { close(); return true; }
       if (keep && keep.command(cmd)) return true;
-      if (cmd === 'left' || cmd === 'prevTab' || cmd === 'pageLeft') go(at - 1);
-      else if (cmd === 'right' || cmd === 'nextTab' || cmd === 'pageRight' || cmd === 'accept') go(at + 1);
+      if (cmd === 'left' || cmd === 'pageLeft') go(at - 1);
+      else if (cmd === 'right' || cmd === 'pageRight' || cmd === 'accept') go(at + 1);
       else if (cmd === 'first') go(0);
       else if (cmd === 'last') go(pages.length - 1);
       return true;
