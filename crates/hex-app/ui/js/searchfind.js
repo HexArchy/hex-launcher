@@ -11,7 +11,7 @@ import { normalize } from './util.js';
 import { swapLayout } from './searchindex.js';
 import { translit, within } from './fuzzy.js';
 import { stemOf } from './searchstem.js';
-import { WORDS, FILLER } from './searchwords.js';
+import { WORDS, FILLER, VERBS } from './searchwords.js';
 import { PLACES, ACTIONS } from './searchplaces.js';
 import { ROWS, has } from './settingsindex.js';
 import { leftRows } from './parts/rows.js';
@@ -28,9 +28,11 @@ const more = {};   // language -> its file, once it is here
 /** Everything the search of this language needs. Asked for when the search opens; until it is here Russian and English answer. */
 export async function ready() {
   const l = lang();
-  if (l === 'ru' || l === 'en' || more[l]) return;
-  more[l] = (await import(`./searchlang/${l}.js`)).default;
-  if (l === lang()) dict = null;
+  if (l !== 'ru' && l !== 'en' && !more[l]) {
+    more[l] = (await import(`./searchlang/${l}.js`)).default;
+    dict = null;
+  }
+  book();   // before the first key, not with it
 }
 
 // ---- a word by ear
@@ -87,7 +89,7 @@ function book() {
   words.forEach((e) => byStem.get(e.s).forEach((x) => x.groups.forEach((g) => e.groups.add(g))));
   const ears = new Map();
   for (const e of words.values()) { const k = ear(e.w); if (k.length > 2 && !filler.has(e.w)) { const l = ears.get(k); if (l) l.push(e); else ears.set(k, [e]); } }
-  dict = { lines, words, byStem, phrases: [...phrases.filter((p) => p.group != null), ...phrases.filter((p) => p.group == null)], lead, ears, list: [...words.values()], filler, weak: new Set([...stems('weak')].map(stem)), stem, seen: new Map() };
+  dict = { lines, words, byStem, phrases: [...phrases.filter((p) => p.group != null), ...phrases.filter((p) => p.group == null)], lead, ears, list: [...words.values()], filler, talk: stems('talk'), weak: new Set([...stems('weak')].map(stem)), stem, seen: new Map() };
   dictOf = lang();
   return dict;
 }
@@ -112,7 +114,8 @@ function plainly(b, w, open) {
   if (exact) out.push([exact, 1]);
   if (w.length > 2) for (const e of b.byStem.get(s) || []) if (e !== exact) out.push([e, 0.9]);
   if (CJK.test(w)) { for (const e of b.list) if (e !== exact && (e.w.includes(w) || (e.w.length > 1 && w.includes(e.w)))) out.push([e, 0.8]); return out; }
-  for (const e of b.list) if (e !== exact && e.s !== s && ((open && w.length > 2 && e.w.startsWith(w)) || (s.length > 3 && e.w.startsWith(s)) || (e.s.length > 3 && w.startsWith(e.s) && w.length - e.s.length < 5))) out.push([e, open && e.w.startsWith(w) ? 0.8 : 0.7]);
+  const loose = !out.length;   // a word that is known needs no guessing: "working" is not "workshop"
+  for (const e of b.list) if (e !== exact && e.s !== s && ((open && w.length > 2 && e.w.startsWith(w)) || (loose && s.length > 3 && e.w.startsWith(s)) || (loose && e.s.length > 3 && w.startsWith(e.s) && w.length - e.s.length < 5))) out.push([e, open && e.w.startsWith(w) ? 0.8 : 0.7]);
   // "потише", "побольше": a little more of the same
   if (!out.length && /^по.{4,}(?:е|ше|ей)$/.test(w)) return plainly(b, w.slice(2), false).map(([e, v]) => [e, v * 0.95]);
   return out;
@@ -125,13 +128,15 @@ function slipped(b, w, open) {
     if (swapped(w, e.w)) { least = Math.min(least, 1); out.push([e, 1]); continue; }
     const max = Math.min(slips(Math.min(w.length, e.w.length + 1)), least);
     if (!max) continue;
-    let d = 0;
-    for (d = 1; d <= max; d++) if (within(w, e.w, d) || (open && w.length > 5 && e.w.length > w.length && within(w, e.w.slice(0, w.length), d))) break;
+    let d = 1;
+    for (; d <= max; d++) if (within(w, e.w, d) || (open && w.length > 5 && e.w.length > w.length && within(w, e.w.slice(0, w.length), d))) break;
     if (d <= max) { least = d; out.push([e, d]); }
   }
   const near = out.filter(([, d]) => d === least).map(([e, d]) => [e, 0.85 - 0.1 * d]);
   // by ear with a slip: "дуалшок" and "dualshock", "иксбох"
   if (!near.length && k.length > 5) for (const [x, l] of b.ears) if (x[0] === k[0] && x.length > 4 && within(k, x, 1) && bones(k).length > 2) near.push(...l.map((e) => [e, 0.7]));
+  // slang makes its own endings: "скидосы", "темка"
+  if (!near.length && CYR.test(w)) for (const e of b.list) { let n = 0; while (n < w.length && w[n] === e.w[n]) n++; if (n > 3 && w.length - n < 4 && e.w.length - n < 4) near.push([e, 0.65]); }
   return near;
 }
 function meaning(b, w, open) {
@@ -158,7 +163,7 @@ function meaning(b, w, open) {
 
 // ---- the whole of it
 
-const ENOUGH = 0.36;   // of what was said, by weight, a row has to answer for
+const ENOUGH = 0.36;   // of what was said, by weight or by the number of words, a row has to answer for
 
 /** A row this system does not have, or not yet, leads to the page it would be on: "пригласить" to Friends while they are off. */
 const instead = (b, l) => {
@@ -181,6 +186,11 @@ const result = (l, g, named = false) => {
  * action may name a game ("удалить hades"); without a name it is the game the search was opened over.
  */
 export function findPlaces(query, max = 5) {
+  const found = search(query, max);
+  // the other layout has letters on the keys of "." and ",": the whole line once more ("dsrk.xbnm" is "выключить")
+  return found.length || !/[\p{L}][,.;'[\]`]\S/u.test(query) ? found : search(swapLayout(query), max);
+}
+function search(query, max) {
   const b = book(), said = split(query).filter((w) => !/^\d+$/.test(w)), whole = said.join('');
   if (!said.length || (whole.length < 3 && !(CJK.test(whole) && whole.length > 1) && !/^(?:ии|ai|тв|tv|pc|пк)$/.test(whole))) return [];
   const stems = said.map(b.stem), open = !/\s$/.test(query);
@@ -208,7 +218,7 @@ export function findPlaces(query, max = 5) {
   for (const x of known) x.weight = x.m.lines.size ? (x.weak ? 0.1 : 1) / (1 + Math.log(x.m.lines.size)) : 0.35;
   const sum = known.reduce((a, x) => a + x.weight, 0) || 1;
   // words nobody here knows: the name of a game, unless the sentence is clear without them
-  const clear = !strange.length || trusted(known, strange, spoken);
+  const clear = !strange.length || !known.every((x) => VERBS.has(x.w)) && trusted(known, strange, spoken, said.some((w) => b.talk.has(w)));
   const g = currentGame(), hits = [], named = new Map();
   const gamesOf = (text) => { if (!named.has(text)) named.set(text, text.length < 2 ? [] : searchGames(text).slice(0, 2)); return named.get(text); };
   const last = q[q.length - 1], lone = q.length === 1;
@@ -216,13 +226,14 @@ export function findPlaces(query, max = 5) {
     const phrase = spoken.get(i) || 0, fit = known.map((x) => x.m.lines.get(i) || 0), n = fit.filter(Boolean).length;
     if (!phrase && (!n || (plain && spoken.size))) return;
     const covered = known.reduce((a, x, k) => a + Math.max(fit[k], understood.has(x.i) ? phrase : 0) * x.weight, 0) / sum;
+    const share = 0.9 * known.reduce((a, x, k) => a + Math.max(fit[k], understood.has(x.i) ? phrase : 0), 0) / (known.length || 1);
     const all = plain ? n === known.length : known.every((x, k) => x.weak || fit[k] || (phrase && understood.has(x.i)));
     const second = lone && l.second.has(q[0].m.s);
     const names = (w, x) => w.w === x.w || w.s === x.m.s || (x === last && open && x.w.length > 2 && w.w.startsWith(x.w)) || x.m.hits.some(([e, v]) => v > 0.6 && e.s === w.s);
     const starts = second || (q.length <= l.own.length && q.every((x, k) => names(l.own[k], x)));
     const rank = (starts ? (l.kind === 'place' ? 0.33 : 0.3) : 0) + (all ? 0.2 : 0) + (phrase ? 0.15 + 0.05 * spokenOf.get(i) : 0) + (!plain && known.some((x, k) => x.weak && fit[k]) ? 0.15 : 0)
       + 0.3 * (second ? 1 : l.core.reduce((a, w) => a + (q.some((x) => names(w, x)) ? 1 : 0), 0) / (l.core.length || 1));
-    if (l.kind !== 'act') { const at = there(l) ? l : instead(b, l); if (clear && at && covered > ENOUGH) hits.push({ score: covered + rank + (at !== l ? -0.1 : l.kind === 'place' || l.page === 'root' ? 0.03 : 0), make: () => result(at) }); return; }
+    if (l.kind !== 'act') { const at = there(l) ? l : instead(b, l); if (clear && at && Math.max(covered, share) > ENOUGH) hits.push({ score: covered + rank + (at !== l ? -0.1 : l.kind === 'place' || l.page === 'root' ? 0.03 : 0), make: () => result(at) }); return; }
     if (isChild() && !l.a) return;
     const rest = q.filter((x) => !x.weak && !x.m.lines.get(i) && !(phrase && understood.has(x.i)));
     if (!rest.length || (clear && covered > 0.6)) { if (g && l.a[2](g)) hits.push({ act: true, score: covered + rank - 0.12, make: () => result(l, g) }); }
@@ -237,12 +248,14 @@ export function findPlaces(query, max = 5) {
 }
 
 const DOING = /(?:ть|ться|тся|л|ла|ли|ите|йте)$/;   // titles are nouns, sentences have verbs
+const ACTS = /(?:ть|ться|тся|[аяеи]л[аи]?|[аяуюе]ет|ют|ит|ите|йте)$/;
 /** Whether a sentence is clear in spite of words nobody here knows. */
-function trusted(known, strange, spoken) {
+function trusted(known, strange, spoken, talk) {
   if (spoken.size) return strange.length <= 2;
   const strong = known.filter((x) => !x.weak && x.m.sure >= 0.7), latin = strange.filter((x) => !CYR.test(x.w)).length;
   if (!strong.length) return false;
+  if (talk && strange.length <= 2 && strong.some((x) => x.m.sure >= 0.9 && [...x.m.lines.values()].some((v) => v >= 0.8))) return true;
+  if (!latin && strange.length < 3 && strange.every((x) => ACTS.test(x.w)) && strong.some((x) => x.m.sure >= 0.9)) return true;
   if (latin) return strong.length >= 2 && strong.length > strange.length;
   return strong.length > strange.length || (strong.length === strange.length && strong.some((x) => x.m.sure >= 0.9 && (DOING.test(x.w) || [...x.m.lines.values()].some((v) => v >= 0.9))));
 }
-export const explain = (q) => split(q).map((w) => { const m = meaning(book(), w, false); return w + ': ' + m.hits.map(([e, v]) => e.w + ' ' + v).join(', ') + ' | ' + [...m.lines].map(([i, v]) => book().lines[i].id + ' ' + v.toFixed(2)).join(', '); }).join('\n');

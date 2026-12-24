@@ -115,7 +115,7 @@ const ru = {
   'set.h.col': 'Коллекция', 'set.h.empty': 'Пока пусто', 'set.h.moving': 'Стрелки двигают, Enter или B — готово',
   'set.h.noRows': 'Здесь появятся ваши коллекции и ряды дополнений. Коллекцию можно создать в меню игры «Статус и коллекции».', 'set.h.reset': 'Вернуть порядок и набор по умолчанию', 'set.h.move': 'Переместить',
   // search
-  'search.placeholder': 'Игры, настройки, действия', 'search.hint': 'Начните вводить название. На геймпаде A открывает экранную клавиатуру.', 'search.recent': 'Недавние игры', 'search.none': 'Ничего не найдено', 'search.noneHint': 'Проверьте написание или поищите в каталоге магазина', 'search.noneChild': 'Проверьте написание', 'search.noneOffline': 'Нет сети, поэтому в магазине не искали', 'search.openCatalog': 'Открыть каталог магазина',
+  'search.placeholder': 'Игры, настройки, действия', 'search.hint': 'Начните вводить название. На геймпаде A открывает экранную клавиатуру.', 'search.recent': 'Недавние игры', 'search.none': 'Ничего не найдено', 'search.noneChild': 'Проверьте написание', 'search.noneOffline': 'Нет сети, поэтому в магазине не искали',
   // settings
   'set.title': 'Настройки', 'set.loadFail': 'Не удалось загрузить данные этой страницы.', 'set.partFail': 'Не удалось загрузить',
   'set.p.addonThemes': 'Темы дополнений', 'set.p.wallList': 'Список обоев', 'set.d.cacheSize': 'Размер временных файлов', 'set.l.scanFail': 'Не удалось найти лаунчеры. Попробуйте ещё раз',
@@ -714,7 +714,7 @@ const en = {
   'home.moving': 'Move left and right, Enter or A when done', 'hint.rows': 'Rows', 'hint.games': 'To games', 'hint.done': 'Done',
   'set.h.col': 'Collection', 'set.h.empty': 'Nothing here yet', 'set.h.moving': 'Arrows move it, Enter or B when done',
   'set.h.noRows': 'Your collections and add-on rows will appear here. To make a collection, open a game\'s menu and choose "Status and collections".', 'set.h.reset': 'Restore the default rows and order', 'set.h.move': 'Move',
-  'search.placeholder': 'Games, settings, actions', 'search.hint': 'Start typing a title. On a controller, A opens the on-screen keyboard.', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneHint': 'Check the spelling or look in the store catalog', 'search.noneChild': 'Check the spelling', 'search.noneOffline': 'No network, so the store was not searched', 'search.openCatalog': 'Open the store catalog',
+  'search.placeholder': 'Games, settings, actions', 'search.hint': 'Start typing a title. On a controller, A opens the on-screen keyboard.', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneChild': 'Check the spelling', 'search.noneOffline': 'No network, so the store was not searched',
   'set.title': 'Settings', 'set.loadFail': 'Could not load the data of this page.', 'set.partFail': 'Could not load',
   'set.p.addonThemes': 'Add-on themes', 'set.p.wallList': 'List of wallpapers', 'set.d.cacheSize': 'Size of the temporary files', 'set.l.scanFail': 'Could not look for launchers. Try again',
   'sync.lost': 'Could not read the state of the sync. The sync itself is not affected.', 'sg.lost': 'Could not read the state of the transfer. The transfer itself is not affected.',

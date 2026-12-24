@@ -14,7 +14,7 @@ export const WORDS = {
   'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',
   'set.cat.mcp': 'claude chatgpt нейросеть ии ассистент помощник ai assistant',
   'set.cat.phone': 'смартфон мобильный пульт андроид айфон qr код приложение android iphone smartphone mobile remote control app',
-  'set.cat.home': 'главный экран ряды порядок закреплённые настроить rows order home screen pinned customize arrange',
+  'set.cat.home': 'плитки tiles главный экран ряды порядок закреплённые настроить rows order home screen pinned customize arrange',
   'set.cat.pictures': 'внешний вид оформление дизайн appearance design look',
   'set.cat.language': 'english русский перевод сменить поменять английский translation change russian',
   'set.cat.screen': 'экран дисплей display screen',
@@ -35,7 +35,7 @@ export const WORDS = {
   'set.l.report': 'не найдена missing',
   // friends
   'wz.f.master': 'список list',
-  'soc.set': 'позвать пригласить invite',
+  'soc.set': 'share позвать пригласить invite',
   'soc.setCard': 'карточка card',
   'wz.f.key': 'ключ api',
   // look

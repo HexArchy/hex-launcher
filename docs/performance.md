@@ -384,6 +384,7 @@ Headless Edge, mock backend with pictures, 1280x800, software drawing, no pad, 4
 
 * Not measured in the real WebView2 yet: everything in "Very large libraries, idle pad, forced layouts" and "Start with some thirty screens". Run `idle-visible`, `home-keys`, `library-scroll` and the `big-*` scenarios on
   an interactive desktop. A pad's share of the 5.8 % that is timer wake-ups and Chromium's own pad thread is not changed by a lighter poll.
+* Finding settings and actions in the search (`js/searchfind.js`), 5000 games, 170 key presses in node: median 0.14 ms, 95 % below 8 ms, longest 15 ms (before: 0.27, 16 and 100 ms). Its word book (about 20 ms) is made when the search opens.
 * Four times slower CPU and 5000 games: a search key press still takes about 100 ms, above the 50 ms budget.
 * Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.
 * The 75-92 ms GPU task at the first video frame of a session is not removable from the page (see "Trailer"); `game-page` shows a similar single 60-70 ms frame in some full-core runs (first page open after the library scroll), not on 2 cores.

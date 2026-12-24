@@ -1,0 +1,60 @@
+какие магазины тут вообще подцеплены? -> root/nav-launchers | root/nav-accounts
+разлогиниться -> root/nav-accounts
+кореша -> place/friends | root/nav-friends
+смартфон -> devices/nav-phone | root/nav-devices
+купил новый ноут, как не вводить все пароли заново -> devices/nav-signins | devices/nav-sync | data/bk-restore
+плагины -> root/nav-addons
+русский язык -> root/nav-language
+кнопки проверить -> gamepad/try | root/nav-gamepad
+крестик и кружок перепутаны -> gamepad/confirm | root/nav-gamepad
+мышка с геймпада -> gamepad/mouse
+пищит при каждом нажатии, выключите -> gamepad/sounds | window/tray
+чтобы сын не играл больше часа в день -> root/nav-profiles | profiles/addchild
+выйти -> root/quit | root/nav-accounts
+уведомления задолбали -> root/nav-notifications | notifications/toast
+игра пропала из списка -> launchers/lib-now | place/hidden | place/add
+темная тема -> pictures/theme
+фон -> pictures/wall
+у игр пустые квадратики вместо картинок -> pictures/steam | */look
+на весь экран -> window/fs
+чтоб сам не запускался когда комп включаю -> window/auto
+края обрезаны на телике -> screen/edges
+резервная копия -> data/bk-make | data/saves
+сейвы -> data/saves | */saves
+у меня всё глючит, куда написать -> data/bug
+скока я наиграл -> place/stats
+скрины -> place/media
+память -> place/storage | */move | data/cache
+перенести на другой диск -> */move | place/storage
+добавить игру с торрента -> place/add | place/folder
+халява -> place/free | place/deals
+ключик -> place/redeem
+в сон -> place/sleep
+громкость -> place/volume
+yfeiybrb -> place/output
+j,jb -> pictures/wall
+how do i sign out of ubisoft -> root/nav-accounts
+freinds -> place/friends | root/nav-friends
+sync between my desktop and laptop -> devices/nav-sync | root/nav-devices
+langauge -> root/nav-language
+bluetooth -> gamepad/pair | root/nav-gamepad
+o button should be select not x -> gamepad/confirm
+who's playing -> root/nav-profiles
+close this thing -> root/quit
+notifcations -> root/nav-notifications | notifications/toast
+howlongtobeat -> launchers/hltb
+screensaver -> pictures/idle
+change store country -> shop/region
+keep it running in the background when i hit X -> window/tray
+UI too small -> screen/scale | screen/text
+hard to read the grey letters -> screen/contrast | screen/text
+report bug -> data/bug
+playtime -> place/stats
+my clips -> place/media
+what's eating all my space -> place/storage | data/cache
+all my games -> place/owned | place/installed
+wishlist -> place/wishlist
+where do I type in the code from the card I got for Christmas? -> place/redeem
+verify files -> */verify
+folder -> */open
+uninstall -> */uninstall | place/storage

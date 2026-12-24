@@ -20,7 +20,7 @@ export default {
     'account profile',
     'password pin passcode lock',
     'store shop launcher',
-    'kid child children son daughter kids toddler family',
+    'kid child children son daughter kids toddler family family_sharing',
     'parent parental mom dad',
     'limit restrict restriction block',
     'pc computer laptop desktop console',
@@ -38,7 +38,7 @@ export default {
     'cant_see cant_read hard_to_read eyesight',
     'picture image photo artwork art',
     'background wallpaper backdrop',
-    'cover poster boxart',
+    'cover poster boxart box_art',
     'look appearance design style',
     'dark black night',
     'colour color',
@@ -78,6 +78,7 @@ export default {
     'language translation',
     'read_aloud read_out narrator text_to_speech',
     'suggest recommend pick choose should_play what_to_play which_game',
+    'ai chatgpt neural assistant',
     'help guide walkthrough stuck how_to_beat',
     'stream streaming cast remote remote_play play_remotely',
     'cloud online_backup',
@@ -91,8 +92,9 @@ export default {
     'reset start_over from_scratch',
   ],
   filler: 'whats hows wheres when while then than that these those there here it its is isnt be been being was were will would could should shall may might do does did doing done have has had having you your yours he she they them his her him their our us we who whom whose which wich why '
-    + 'so just only also too very really much many some any all every each if else but not no yes from by into onto out up down off over under after before again still already now always never ever about as menu '
+    + 'so just only also too very really much many some any all every each if else but not no yes from by into onto out up down off over under after before again still already now always never today tonight week month ever about as menu '
     + 'show see look find view tell give let lets put use using change changing keep keeps get gets got something anything nothing stuff thing things im ive id dont cant wont doesnt',
+  talk: 'i im ive me my mine is are am was isnt arent cant dont doesnt wont how why where can want please does do',
   weak: 'game games play playing played gaming app program',
   apart: 'news',
 };
