@@ -1,8 +1,9 @@
 //! The phone page with made-up games, on 127.0.0.1 only: `cargo run -p hex-phone --example demo [folder with pictures]`.
-//! Prints the address with a code; lines on stdin change what Hex "shows": `home`, `settings`, `ask`, `away`, `game`, `stop`, `link`, `code`, `kick`.
+//! Prints the address with a code; lines on stdin change what Hex "shows": `home`, `settings`, `ask`, `away`, `game`, `stop`, `link`, `code`, `kick`,
+//! `child` (a child asks for time), `childgame` (for a game), `childshut` (this phone may not answer), `grown` (back in a grown-up profile).
 //! Everything the phone does is printed. tools/phone-page.mjs drives it.
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
-use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Reply, Step, Ui, Volume};
 use hex_platform::lan::LanNet;
 use hex_platform::secret::{KeySealer, MemoryStore};
 use std::io::BufRead;
@@ -28,6 +29,8 @@ struct Demo {
     ui: Mutex<Ui>,
     game: Mutex<bool>,
     link: Mutex<Option<Link>>,
+    child: Mutex<bool>,
+    question: Mutex<Option<Question>>,
     volume: Mutex<Volume>,
     lang: String,
     pictures: Vec<PathBuf>,
@@ -121,6 +124,17 @@ impl Backend for Demo {
     fn now(&self) -> i64 {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
     }
+    fn only_questions(&self) -> bool {
+        *self.child.lock().unwrap()
+    }
+    fn question(&self) -> Option<Question> {
+        self.question.lock().unwrap().clone()
+    }
+    fn reply(&self, n: &str, a: Reply) -> bool {
+        let ok = self.question.lock().unwrap().take_if(|q| q.n == n).is_some();
+        println!("reply {a:?} {ok}");
+        ok
+    }
 }
 
 fn main() {
@@ -130,6 +144,8 @@ fn main() {
         ui: Mutex::default(),
         game: Mutex::new(false),
         link: Mutex::default(),
+        child: Mutex::default(),
+        question: Mutex::default(),
         volume: Mutex::new(Volume { level: 46, muted: false }),
         lang: args.get(1).cloned().unwrap_or_else(|| "ru".into()),
         pictures,
@@ -161,6 +177,16 @@ fn main() {
                 let n = link.as_ref().map_or(1, |l| l.n + 1);
                 *link = Some(Link { n, what: "wiki".into(), title: "ELDEN RING".into(), url });
             }
+            c @ ("child" | "childgame" | "childshut") => {
+                *demo.child.lock().unwrap() = true;
+                phone.view().devices.iter().for_each(|d| {
+                    phone.set_answers(&d.id, c != "childshut");
+                });
+                let game = (c == "childgame").then(|| "Hollow Knight: Silksong".into());
+                let who = if demo.lang == "ru" { "Маша" } else { "Kid" };
+                *demo.question.lock().unwrap() = Some(Question { n: c.into(), who: who.into(), game, used: 60 });
+            }
+            "grown" => *demo.child.lock().unwrap() = false,
             "code" => code(),
             "kick" => phone.view().devices.iter().for_each(|d| {
                 phone.remove(&d.id);

@@ -531,6 +531,11 @@ impl Store {
         self.all_copies_raw()
     }
 
+    /// The copy with this id and the others of its game, whatever the view says: for a parent who is asked to allow it.
+    pub fn whole_game(&self, id: &str) -> Vec<Game> {
+        self.fold(self.all_copies_raw()).into_iter().find(|g| g.iter().any(|c| c.id == id)).unwrap_or_default()
+    }
+
     /// Problems found while opening (a damaged file that was moved aside). Empty normally.
     pub fn open_warnings(&self) -> &[String] {
         &self.warnings

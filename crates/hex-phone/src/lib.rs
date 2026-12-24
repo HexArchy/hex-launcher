@@ -12,7 +12,7 @@ pub mod policy;
 mod server;
 mod session;
 
-pub use command::{Action, Command, Refusal, Step};
+pub use command::{Action, Command, Refusal, Reply, Step};
 pub use policy::{Field, Ui, Zone};
 pub use server::{Limits, Phone, View};
 
@@ -57,6 +57,19 @@ pub struct Link {
     pub url: String,
 }
 
+/// What a child asks a parent. Shown only to a phone that may answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Question {
+    /// Random, another one for every question; the answer has to name it.
+    pub n: String,
+    /// The child's profile.
+    pub who: String,
+    /// The game that is wished for; None: more time.
+    pub game: Option<String>,
+    /// Minutes played today.
+    pub used: u64,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Volume {
     pub level: u8,
@@ -97,4 +110,16 @@ pub trait Backend: Send + Sync {
     /// The list of phones or the code changed. `paired`: the name of a phone that has just been let in.
     fn changed(&self, paired: Option<&str>);
     fn now(&self) -> i64;
+
+    /// A child's profile is open: the server answers with nothing but its question, lets no new phone in and writes nothing.
+    fn only_questions(&self) -> bool {
+        false
+    }
+    fn question(&self) -> Option<Question> {
+        None
+    }
+    /// False: that question is over, or this is no answer to it.
+    fn reply(&self, _n: &str, _a: Reply) -> bool {
+        false
+    }
 }

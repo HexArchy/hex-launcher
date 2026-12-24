@@ -345,14 +345,14 @@ export const HIDDEN = [
   'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
   'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'profile_create', 'profile_delete', 'profile_switch',
   // one visitor, no PINs and no child profiles
-  'family_unlock', 'family_lock', 'family_hidden', 'family_pin_set', 'family_pin_asks', 'family_parent', 'family_parent_end', 'family_child_new', 'family_child_set', 'family_child_end', 'family_more',
+  'family_unlock', 'family_lock', 'family_hidden', 'family_pin_set', 'family_pin_asks', 'family_parent', 'family_parent_end', 'family_child_new', 'family_child_set', 'family_child_end', 'family_more', 'family_ask', 'family_ask_end', 'family_allow',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
   'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'display_set_pref', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'phone_status', 'phone_set_enabled', 'phone_code', 'phone_remove', 'phone_report', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',
+  'mcp_set_enabled', 'phone_status', 'phone_set_enabled', 'phone_code', 'phone_remove', 'phone_answers', 'phone_report', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {

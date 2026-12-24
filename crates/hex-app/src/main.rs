@@ -38,6 +38,7 @@ mod news;
 mod notify;
 mod padmouse;
 mod phone;
+mod phoneask;
 mod platform;
 mod prepare;
 mod profiles;
@@ -808,6 +809,9 @@ fn main() {
             family::family_child_set,
             family::family_child_end,
             family::family_more,
+            family::ask::family_ask,
+            family::ask::family_ask_end,
+            family::ask::family_allow,
             mods::mods_info,
             mods::mods_choose,
             mods::mods_open,
@@ -817,6 +821,7 @@ fn main() {
             phone::phone_set_enabled,
             phone::phone_code,
             phone::phone_remove,
+            phone::phone_answers,
             phone::phone_report,
             phone::phone_network_settings,
         ]))

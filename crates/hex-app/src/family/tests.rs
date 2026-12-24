@@ -34,7 +34,7 @@ fn home(name: &str) -> Home {
 }
 
 fn rules(minutes: Option<u32>, until: Option<u32>) -> Rules {
-    Rules { games: ["steam:1", "epic:d"].map(String::from).into(), minutes, until }
+    Rules { games: ["steam:1", "epic:d"].map(String::from).into(), minutes, until, ..Rules::default() }
 }
 
 impl Home {
@@ -148,7 +148,7 @@ fn a_child_gets_into_no_grown_up_profile() {
 fn rules_belong_to_a_parent() {
     let h = home("rules");
     let guest = h.guest();
-    let free = Rules { games: BTreeSet::new(), minutes: None, until: None };
+    let free = Rules::default();
     let f = h.open_as(&h.kid);
     // the child itself, also with the page's own calls
     assert_eq!(f.set_rules(&h.kid, free.clone(), h.clock), Err("family:pin".into()));
@@ -288,6 +288,186 @@ fn time_counts_only_play_and_survives_a_restart_and_the_clock() {
     assert_eq!(Family::open(&h.dir, later(13), h.clock).start("steam:1", later(13), h.clock), Ok(()), "tomorrow");
 }
 
+/// NOON is a Saturday.
+#[test]
+fn free_days_have_their_own_minutes_and_evening() {
+    let h = home("weekend");
+    let f = h.open();
+    f.unlock("1234", h.clock).unwrap();
+    f.parent("1234", h.clock).unwrap();
+    let r = Rules { free_minutes: Some(120), free_until: Some(0), ..rules(Some(60), Some(20 * 60)) };
+    f.set_rules(&h.kid, r.clone(), h.clock).unwrap();
+    for bad in [
+        Rules { free_minutes: Some(5), ..r.clone() },
+        Rules { free_until: Some(60), ..r.clone() },
+        Rules { free_days: 0, ..r.clone() },
+        Rules { free_days: 128, ..r.clone() },
+    ] {
+        assert!(f.set_rules(&h.kid, bad, h.clock).is_err());
+    }
+    let _ = h.open_as(&h.kid);
+    let left = |hours: i64| {
+        let now = later(hours);
+        let f = Family::open(&h.dir, now, h.clock);
+        (f.start("steam:1", now, h.clock).err(), f.state(now, h.clock).children[&h.kid].as_ref().unwrap().left)
+    };
+    assert_eq!(left(0), (None, Some(120)), "Saturday");
+    assert_eq!(left(11), (None, Some(120)), "Saturday, 23:00: no evening");
+    assert_eq!(left(13), (None, Some(120)), "the night after it");
+    assert_eq!(left(24), (None, Some(120)), "Sunday");
+    assert_eq!(left(37), (None, Some(60)), "01:00 on Monday is still Sunday's evening, but Monday's minutes");
+    assert_eq!(left(44), (None, Some(60)), "Monday 08:00");
+    assert_eq!(left(56), (Some("family:evening".into()), Some(0)), "Monday 20:00");
+    assert_eq!(left(7 * 24 + 14), (None, Some(120)), "02:00 on Sunday");
+    assert_eq!(left(6 * 24 + 14), (Some("family:evening".into()), Some(0)), "02:00 on Saturday is still Friday's evening");
+    // on a school day the clock is set to Saturday: that is Saturday's time, played early
+    let h2 = home("weekendclock");
+    let f = h2.open();
+    f.unlock("1234", h2.clock).unwrap();
+    f.parent("1234", h2.clock).unwrap();
+    f.set_rules(&h2.kid, r, h2.clock).unwrap();
+    let k = Family::open(&h2.dir, later(48), h2.clock);
+    drop(k);
+    let _ = h2.open_as(&h2.kid);
+    let k = Family::open(&h2.dir, later(48), h2.clock);
+    for (now, secs) in [(later(48), 3600), (later(7 * 24), 7200)] {
+        for s in 1..=secs / 10 {
+            k.tick(now, h2.at(if secs == 7200 { 3600 } else { 0 } + s * 10), true);
+        }
+    }
+    assert!(k.start("steam:1", later(7 * 24), h2.at(10_800)).is_err());
+    let mut i = lock(&k.inner);
+    k.save_time(&mut i, h2.clock);
+    drop(i);
+    for day in 3..7 {
+        let now = later(24 * day);
+        assert!(Family::open(&h2.dir, now, h2.clock).start("steam:1", now, h2.clock).is_err(), "day {day}: spent");
+    }
+    // rules from before there were free days
+    let old: Rules = serde_json::from_str(r#"{"games":["steam:1"],"minutes":60,"until":null}"#).unwrap();
+    assert_eq!(old, Rules { games: ["steam:1".to_string()].into(), minutes: Some(60), ..Rules::default() });
+}
+
+#[test]
+fn a_question_is_answered_once_in_time_and_with_what_was_asked() {
+    use hex_phone::Reply::{Game, Half, No, Quarter};
+    let h = home("ask");
+    let gone = || Err("family:gone".to_string());
+    let f = h.open_as(&h.kid);
+    let n = |f: &Family, t: Instant| f.question(t).unwrap().n;
+    let left = |f: &Family| f.state(NOON, h.clock).children[&h.kid].as_ref().unwrap().left;
+    assert_eq!(f.reply("", Half, NOON, h.clock), gone(), "nothing was asked");
+    f.ask(None, h.clock).unwrap();
+    let q = f.question(h.clock).unwrap();
+    assert_eq!((q.who.as_str(), q.game.as_deref(), q.n.len()), ("Kid", None, 32));
+    assert_eq!(f.reply("0123", Half, NOON, h.clock), gone(), "another question's number");
+    assert_eq!(f.reply(&q.n, Game, NOON, h.clock), gone(), "no game was asked for");
+    f.reply(&q.n, Half, NOON, h.clock).unwrap();
+    assert_eq!(left(&f), Some(90));
+    assert_eq!(f.reply(&q.n, Half, NOON, h.clock), gone(), "once");
+    // a new question kills the old one, five minutes kill both
+    f.ask(None, h.clock).unwrap();
+    let old = n(&f, h.clock);
+    f.ask(None, h.clock).unwrap();
+    assert_eq!(f.reply(&old, Quarter, NOON, h.clock), gone());
+    let late = n(&f, h.clock);
+    assert!(f.question(h.at(300)).is_none());
+    assert_eq!(f.reply(&late, Quarter, NOON, h.at(300)), gone());
+    // taken back, or answered with the PIN here
+    f.ask(None, h.clock).unwrap();
+    let q = n(&f, h.clock);
+    f.ask_end();
+    assert_eq!(f.reply(&q, Quarter, NOON, h.clock), gone());
+    f.ask(None, h.clock).unwrap();
+    let q = n(&f, h.clock);
+    f.give(None, 15, Some("1234"), NOON, h.clock).unwrap();
+    assert_eq!(f.reply(&q, Quarter, NOON, h.clock), gone());
+    assert_eq!(left(&f), Some(105));
+    // a no holds for ten minutes
+    f.ask(None, h.clock).unwrap();
+    f.reply(&n(&f, h.clock), No, NOON, h.clock).unwrap();
+    assert_eq!(left(&f), Some(105));
+    assert!(f.ask(None, h.at(599)).is_err() && f.question(h.at(599)).is_none());
+    // a game: this one with its copies, for good, and no time with it
+    f.ask(Some(wish()), h.at(600)).unwrap();
+    let q = f.question(h.at(600)).unwrap();
+    assert_eq!(q.game.as_deref(), Some("Quake"));
+    assert_eq!(f.reply(&q.n, Half, NOON, h.at(600)), gone());
+    f.reply(&q.n, Game, NOON, h.at(600)).unwrap();
+    assert_eq!(left(&f), Some(105));
+    assert_eq!(h.open().start("gog:2", NOON, h.clock), Ok(()), "kept");
+    assert_eq!(f.start("steam:3", NOON, h.at(600)), Err("family:game".into()));
+    assert!(matches!(f.view(), View::Only(g) if g.len() == 4));
+}
+
+fn wish() -> ask::Wish {
+    ask::Wish { title: "Quake".into(), copies: ["steam:2", "gog:2"].map(String::from).into() }
+}
+
+#[test]
+fn nobody_but_a_parent_answers_a_question() {
+    use hex_phone::Reply::Half;
+    let h = home("askwho");
+    // not from a grown-up's profile, and not for a locked one
+    let p = h.open();
+    p.unlock("1234", h.clock).unwrap();
+    assert!(p.ask(None, h.clock).is_err() && p.question(h.clock).is_none());
+    p.parent("1234", h.clock).unwrap();
+    p.set_pin(&h.kid, None, Some("2222"), h.clock).unwrap();
+    let f = h.open_as(&h.kid);
+    assert!(f.ask(None, h.clock).is_err(), "locked");
+    f.unlock("2222", h.clock).unwrap();
+    f.ask(None, h.clock).unwrap();
+    let q = f.question(h.clock).unwrap();
+    assert!(f.relock());
+    assert!(f.question(h.clock).is_none() && f.reply(&q.n, Half, NOON, h.clock).is_err());
+    // with the PIN here: a parent's, not the child's own
+    f.unlock("2222", h.clock).unwrap();
+    let copies = wish().copies;
+    assert_eq!(f.allow_here(&copies, None, h.clock), Err("family:pin".into()));
+    assert_eq!(f.allow_here(&copies, Some("2222"), h.clock), Err("family:wrong:0".into()));
+    assert!(f.start("steam:2", NOON, h.clock).is_err());
+    f.allow_here(&copies, Some("1234"), h.clock).unwrap();
+    assert_eq!(f.start("steam:2", NOON, h.clock), Ok(()));
+    // the page of a child reaches the question and nothing of the phone
+    let ok = |c: &str| f.check(c, &json!({})).is_ok();
+    assert!(ok("family_ask") && ok("family_ask_end") && ok("family_allow"));
+    for c in ["phone_answers", "phone_code", "phone_status", "phone_set_enabled", "phone_remove", "phone_report", "family_child_set"] {
+        assert!(!ok(c), "{c}");
+    }
+    // every adult lost the PIN: the child is not its own parent
+    std::fs::remove_file(h.dir.join("pins.json")).unwrap();
+    assert_eq!(h.open().allow_here(&copies, Some("1234"), h.clock), Err("family:none".into()));
+}
+
+#[test]
+fn hex_ended_in_the_middle_of_a_game_is_told_to_a_parent() {
+    let h = home("cut");
+    let f = h.open_as(&h.kid);
+    f.tick(NOON, h.at(10), true);
+    f.tick(NOON, h.at(20), true);
+    // killed here
+    let f = Family::open(&h.dir, later(1), h.clock);
+    assert!(lock(&f.inner).time.children[&h.kid].cut_at.is_some());
+    f.tick(later(1), h.at(10), true);
+    f.game_ended();
+    let p = {
+        profiles::set_active(&h.dir, DEFAULT_ID).unwrap();
+        Family::open(&h.dir, later(1), h.clock)
+    };
+    p.unlock("1234", h.clock).unwrap();
+    p.parent("1234", h.clock).unwrap();
+    let view = |p: &Family| p.state(later(1), h.clock).children[&h.kid].as_ref().map(|c| (c.cut_at.is_some(), c.used)).unwrap();
+    assert!(view(&p).0);
+    p.give(Some(&h.kid), 15, None, later(1), h.clock).unwrap();
+    assert!(!view(&p).0, "seen");
+    // an ordinary end of a game leaves nothing behind
+    let f = h.open_as(&h.kid);
+    f.tick(later(1), h.at(10), true);
+    f.game_ended();
+    assert!(lock(&Family::open(&h.dir, later(2), h.clock).inner).time.children[&h.kid].cut_at.is_none());
+}
+
 #[test]
 fn a_child_sees_and_starts_only_its_games() {
     let h = home("games");
@@ -311,6 +491,10 @@ fn a_child_sees_and_starts_only_its_games() {
     assert_eq!(f.start("steam:2", NOON, h.clock), Err("family:game".into()));
     assert_eq!(f.start("custom:new", NOON, h.clock), Err("family:game".into()));
     assert_eq!(f.start("steam:1", NOON, h.clock), Ok(()));
+    // the one question a child has about it: a parent hears the title, the child does not
+    assert_eq!(st.whole_game("steam:2").iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), ["Quake"]);
+    assert_eq!(st.whole_game("epic:d").len(), 2);
+    assert!(st.whole_game("steam:99").is_empty());
     // a game that turns up in a scan does not join by itself
     drop(st);
     let mut st = library(&h.dir);

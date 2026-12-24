@@ -147,7 +147,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `notes_read` / `notes_clear` | `{id: number\|null}` (null: all) / none | unread count / `null` |
 | `profiles_list`, `profile_create`, `profile_delete` | none, `{name}`, `{id, pin?}` | `{id, name, active, child}[]`; at most 8, the first profile has an empty name |
 | `profile_switch` | `{id, pin?}` | `null`; restarts the launcher |
-| `family_*` (12 commands) | see "Family" | the state of the PINs and child profiles |
+| `family_*` (15 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
 | `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
 | `export_diagnostics` | none | path of the redacted report in `backups/`; also shown in the file manager |
@@ -900,19 +900,23 @@ Rules that must stay true:
 * **The view.** `hex_store::View` narrows the `Store` itself, so lists, search, statistics, suggestions, the assistant and the phone cannot name another game. Questions about running
   programs use `every_copy`; sync and backup write the whole library. A new list in `hex-store` has to go through `shown_ids` / `in_view`.
 * **Every start** ends in `play_impl`, which asks `family::may_start`; `--play=<id>` waits for the PIN and then goes the same way. Playing from another PC is closed to a child. The assistant (MCP) answers nothing in a locked or a child's profile, add-ons are not loaded, the phone is
-  not started in a child's profile and shows no games while locked, and the background work of accounts, shop, friends, sync, downloads and folders does not begin for a child.
-* **Rules** (`family.json`, base folder): `{games[], minutes?, until?}` per child; `games` holds every copy of a chosen tile. Changing them needs the PIN of an adult's profile; it
+  not started in a child's profile (but see "Ask a parent") and shows no games while locked, and the background work of accounts, shop, friends, sync, downloads and folders does not begin for a child.
+* **Rules** (`family.json`, base folder): `{games[], minutes?, until?, freeMinutes?, freeUntil?, freeDays}` per child (the free ones: absent = as on other days, 0 = no limit; `freeDays` bit 0 is Monday, default Saturday and Sunday); `games` holds every copy of a chosen tile. Changing them needs the PIN of an adult's profile; it
   opens the page for ten minutes or until Settings is closed. The last PIN of an adult cannot be removed while a child profile exists. A child cannot change its own rules, nor be
   switched to another profile without a PIN of its own.
 * **Time** (`family-time.json`): only while a game started by Hex runs, by the monotonic clock. The day never goes back, so a clock set back gives nothing; a clock set forward uses
   up the next day. Another time zone is followed from the next day on. One note 10 minutes and one 1 minute before the end through the usual notifications (kind `time`).
   **Hex never closes or touches the game**; it only starts no new one. A parent gives 15 or 30 minutes with the PIN.
+  Which weekday it is comes from the same ledger; until six in the morning the evening of the day before counts. When the ledger is ahead of the clock, or Hex was ended in the middle
+  of a game (`playing` still set in the file), the child's page says so to a parent. Nothing is charged for it: Hex cannot know how long the game went on. A grant with the PIN starts the days anew by the clock.
+* **"Ask a parent"** (`family/ask.rs`, `phoneask.rs`): one question at a time, five minutes, one answer. It opens the phone page of a grown-up profile for that question only
+  ([phone.md](phone.md), "A child's question"); without such a phone the PIN is asked. An allowed game joins with every copy (`Store::whole_game`); the child is not told its title.
 * **Backup and sync.** Sync never runs in a child's profile (`sync::takes_part`), so its sessions stay in it. No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the
   restore page says that the lock has to be set anew. A restore never touches a lock that is there.
 * **Commands**: `family_state`, `family_unlock {pin}`, `family_lock`, `family_hidden {open, pin?}`, `family_pin_set {profile, pin?, next?}`, `family_pin_asks {enter, hidden, pin?}`,
-  `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, games, minutes?, until?}`, `family_child_end {profile}`,
-  `family_more {minutes, profile?, pin?}`. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
-  `family-changed`.
+  `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, rules}`, `family_child_end {profile}`,
+  `family_more {minutes, profile?, pin?}`, `family_ask {game?, lang}` (true: a phone was asked), `family_ask_end`, `family_allow {game, pin?}`; `phone_answers {id, on}` in a grown-up profile. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
+  `family-changed`, `family-answer {a}` (`15`, `30`, `game`, `no`, null = nobody).
 
 ## Mods of a game
 

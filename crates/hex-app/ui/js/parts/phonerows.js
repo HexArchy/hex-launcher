@@ -7,6 +7,7 @@ import { qrSvg } from '../qr.js';
 import { openMenu } from './menu.js';
 import { toast } from './toast.js';
 import { dateText } from './backuprows.js';
+import { asParent } from '../family.js';
 
 const CHECK_MS = 1000;
 
@@ -71,7 +72,11 @@ export function createPhonePage({ rl, isPage, rerender }) {
   });
 
   const nameOf = (d) => d.name || t('phone.unnamed');
-  const deviceMenu = (d) => openMenu(rl.el('d-' + d.id), [{ label: t('ask.cancel'), run: () => {} }, { label: t('phone.remove'), run: () => act(() => api.phoneRemove(d.id)) }], { title: t('phone.removeAsk', { name: nameOf(d) }), full: true });
+  /** With a child's profile here: which phones are a parent's is said once, with the PIN. */
+  const hasKids = () => !!state.family && Object.keys(state.family.children).length > 0;
+  const setAnswers = async (d) => { try { const n = await asParent(() => api.phoneAnswers(d.id, !d.answers)); if (n) { take(n); rerender(); } } catch (e) { console.error(e); toast(t('toast.saveFail')); } };
+  const deviceMenu = (d) => (hasKids() ? openMenu(rl.el('d-' + d.id), [{ label: t('phone.answers'), check: !!d.answers, run: () => setAnswers(d) }, { label: t('phone.remove') + '…', sep: true, run: () => removeMenu(d) }], { title: nameOf(d) }) : removeMenu(d));
+  const removeMenu = (d) => openMenu(rl.el('d-' + d.id), [{ label: t('ask.cancel'), run: () => {} }, { label: t('phone.remove'), run: () => act(() => api.phoneRemove(d.id)) }], { title: t('phone.removeAsk', { name: nameOf(d) }), full: true });
 
   function page() {
     const rows = [
@@ -89,7 +94,7 @@ export function createPhonePage({ rl, isPage, rerender }) {
     else rows.push({ key: 'add', kind: 'action', label: t(s.devices.length ? 'phone.add' : 'phone.showCode'), desc: t('phone.addHint'), run: () => act(() => api.phoneCode(true)) });
     if (s.devices.length) {
       rows.push({ key: 'h-dev', kind: 'head', label: t('phone.devices') });
-      s.devices.forEach((d) => rows.push({ key: 'd-' + d.id, kind: 'action', chev: true, label: nameOf(d), desc: d.here ? t('phone.here') : t('phone.seen', { d: dateText(d.seen) }), run: () => deviceMenu(d) }));
+      s.devices.forEach((d) => rows.push({ key: 'd-' + d.id, kind: 'action', chev: true, label: nameOf(d), desc: (d.here ? t('phone.here') : t('phone.seen', { d: dateText(d.seen) })) + (d.answers && hasKids() ? '  ·  ' + t('phone.answersOn') : ''), run: () => deviceMenu(d) }));
     }
     if (s.net === 'on') rows.push({ key: 'help', kind: 'info', quiet: true, label: t(windows() ? 'phone.helpWin' : 'phone.help') + (s.knowsPublic ? '' : ' ' + t('phone.unknown')) });
     return rows;
