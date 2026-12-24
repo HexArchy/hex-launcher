@@ -40,7 +40,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
   transition: transform var(--dur-focus) var(--ease-spring); }
 .lface > img, .lface > .ph { border-radius: inherit; }
 .lface > img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
-.lface > img.fade-in { animation: fadein 300ms ease both; }
+.lface > img.fade-in { animation: fadein 300ms ease backwards; }   /* not "both": a finished animation would hold the opacity */
 .lface .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(20 * var(--u)); text-align: center; font-size: var(--fs-text); font-weight: 600;
   line-height: 1.22; overflow: hidden; word-break: break-word; }
 .lface .ph span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
@@ -77,7 +77,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .lsel .ico { width: calc(32 * var(--u)); height: calc(32 * var(--u)); color: #0a0a0a; opacity: 0; }
 .lcell.sel .lsel { background: #fff; border-color: #fff; }
 .lcell.sel .lsel .ico { opacity: 1; }
-.library.picking .lcell:not(.sel) .lface > img, .library.picking .lcell:not(.sel) .lface .ph { opacity: .55; }
+.library.chosen .lcell:not(.sel) .lface > img, .library.chosen .lcell:not(.sel) .lface .ph { opacity: .55; }   /* only once a game is ticked: nothing is greyed on entering */
 /* a message that can be taken back carries its button */
 .toast.act { width: max-content; display: flex; align-items: center; gap: calc(28 * var(--u)); padding: calc(12 * var(--u)) calc(16 * var(--u)) calc(12 * var(--u)) calc(44 * var(--u)); }
 .toast.act.show { pointer-events: auto; }

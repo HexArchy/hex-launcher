@@ -50,7 +50,7 @@ export function mountLibrary(root) {
   const selN = h('div', { class: 'lsel-n', role: 'status' });
   const selAct = h('button', { class: 'cbtn', type: 'button', onclick: (e) => selectMenu(e.currentTarget) }, t('hint.actions'), ico('chevron', 'down'));
   const selAll = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => markAll() });
-  const selDone = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => stopSelect() }, t('hint.done'));
+  const selDone = h('button', { class: 'cbtn ghost', type: 'button', onclick: () => stopSelect() }, t('hint.cancel'));   // the ticks go, nothing was done with them
   const picking = [selN, h('div', { class: 'ldrops' }, selAct, selAll, selDone)];
   const head = h('div', { class: 'lib-head', id: 'lib-head' }, normal, picking);
   const grid = h('div', { class: 'lib-grid', role: 'listbox', 'aria-label': t('lib.title') });
@@ -84,7 +84,7 @@ export function mountLibrary(root) {
   }
   function paintSelect() {
     const on = selecting(), n = on ? state.sel.size : 0;
-    root.classList.toggle('picking', on);
+    root.classList.toggle('chosen', n > 0);
     normal.forEach((e) => { e.hidden = on; });
     picking.forEach((e) => { e.hidden = !on; });
     if (on) {
