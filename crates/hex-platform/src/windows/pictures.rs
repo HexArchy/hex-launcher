@@ -155,9 +155,10 @@ fn read(path: &[u16], width: u32) -> Result<Picture> {
         let (ow, oh) = (w / n, (h / n).max(1));
         let mut rgb = Vec::with_capacity(ow as usize * oh as usize * 3);
         let mut strip = vec![0f32; w as usize * n as usize * 4];
-        let area = (n * n) as f32;
         for y in 0..oh {
             let rows = n.min(h - y * n);
+            // a picture lower than one block has fewer rows
+            let area = (n * rows) as f32;
             let rect = WICRect { X: 0, Y: (y * n) as i32, Width: w as i32, Height: rows as i32 };
             let bytes = std::slice::from_raw_parts_mut(strip.as_mut_ptr().cast::<u8>(), w as usize * rows as usize * 16);
             conv.CopyPixels(&rect, w * 16, bytes).map_err(com_err)?;
@@ -203,15 +204,11 @@ mod tests {
         d
     }
 
-    /// `HEX_TEST_JXR=<file>` keeps the picture, as a fixture for other tests.
-    #[test]
-    fn a_jpeg_xr_of_windows_itself_is_read() {
-        let d = dir("jxr");
-        let file = std::env::var_os("HEX_TEST_JXR").map_or_else(|| d.join("a.jxr"), Into::into);
-        let (w, h) = (64u32, 32u32);
-        let px: Vec<f32> = (0..w * h).flat_map(|i| if i % w < 32 { [0.0, 0.0, 0.0, 1.0] } else { [12.5, 2.0, 0.5, 1.0] }).collect();
+    /// Black on the left, a bright red on the right.
+    fn write_jxr(file: &Path, w: u32, h: u32) {
+        let px: Vec<f32> = (0..w * h).flat_map(|i| if i % w < w / 2 { [0.0, 0.0, 0.0, 1.0] } else { [12.5, 2.0, 0.5, 1.0] }).collect();
         let _com = Com::new();
-        let path = wide(&file);
+        let path = wide(file);
         // SAFETY: COM objects of this thread only; the buffers outlive the calls that read them
         unsafe {
             let f = factory().unwrap();
@@ -231,11 +228,26 @@ mod tests {
             fr.Commit().unwrap();
             e.Commit().unwrap();
         }
+    }
+
+    /// `HEX_TEST_JXR=<file>` keeps the picture, as a fixture for other tests.
+    #[test]
+    fn a_jpeg_xr_of_windows_itself_is_read() {
+        let d = dir("jxr");
+        let file = std::env::var_os("HEX_TEST_JXR").map_or_else(|| d.join("a.jxr"), Into::into);
+        write_jxr(&file, 64, 32);
         let p = Wic.read(&file, 4000).unwrap();
         assert_eq!((p.width, p.height, p.rgb.len()), (64, 32, 64 * 32 * 3));
         assert!(p.rgb[0] < 12 && p.rgb[63 * 3] > 240 && p.rgb[63 * 3 + 1] < p.rgb[63 * 3], "{:?} {:?}", &p.rgb[..3], &p.rgb[63 * 3..64 * 3]);
         let p = Wic.read(&file, 16).unwrap();
         assert_eq!((p.width, p.height), (16, 8));
+        let bright = p.rgb[15 * 3];
+        // one block is higher than this picture: as bright as the other
+        let low = d.join("low.jxr");
+        write_jxr(&low, 512, 2);
+        let p = Wic.read(&low, 16).unwrap();
+        assert_eq!((p.width, p.height), (16, 1));
+        assert!(p.rgb[15 * 3].abs_diff(bright) < 6 && p.rgb[15 * 3 + 1] > 40, "{:?} {bright}", &p.rgb[15 * 3..]);
         let other = d.join("b.jxr");
         std::fs::write(&other, b"BM not a picture").unwrap();
         assert!(Wic.read(&other, 16).is_err() && Wic.read(&d.join("none.jxr"), 16).is_err());

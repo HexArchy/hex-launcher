@@ -113,12 +113,13 @@ impl Media {
     fn add_beside(&self, of: &Path, name: &str, size: u64) -> Option<i64> {
         // a walk that is under way may have passed this folder already: its result comes first
         let _one = self.walk.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut gone = self.gone.lock().unwrap_or_else(PoisonError::into_inner);
         let l = self.loaded();
         let i = *l.by_path.get(of)?;
         let mut ix = l.ix.clone();
         let (dir, at) = (ix.entries[i].dir, ix.entries[i].at);
         let path = ix.dirs[dir].path.join(name);
-        self.gone.lock().unwrap_or_else(PoisonError::into_inner).remove(&path);
+        gone.remove(&path);
         if !l.by_path.contains_key(&path) {
             ix.entries.insert(i, scan::Entry { dir, name: name.to_string(), at, size });
             self.save_index(&ix);
@@ -162,6 +163,14 @@ mod tests {
         let walked = scan::collect(roots, &|t| t == 1_714_597_451, &|| {});
         assert_eq!(all(&walked).len(), 3, "{:?}", all(&walked));
         let mut before = walked.clone();
+        before.entries.retain(|e| !e.name.contains("clip"));
+        m.store(before);
+        assert_eq!(m.add_beside(&of, "2024-05-01 21-04-11 - clip 2.mp4", 5), Some(1_714_597_451));
+        // a walk from before a file was deleted does not bring it back
+        m.drop_entry(&two);
+        assert!(!m.settle(m.loaded().ix.clone()) && m.settle(walked.clone()));
+        assert!(!all(&m.loaded().ix).contains(&"2024-05-01 21-04-11 - clip 2.mp4".to_string()));
+        let mut before = walked;
         before.entries.retain(|e| !e.name.contains("clip"));
         m.store(before);
         assert_eq!(m.add_beside(&of, "2024-05-01 21-04-11 - clip 2.mp4", 5), Some(1_714_597_451));
