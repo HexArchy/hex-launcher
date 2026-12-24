@@ -66,7 +66,7 @@ A phone you chose for it also gets a child's question (the name of the child's p
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
 computer, small copies into its cache (Settings > Data empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
-while a game ran through Hex are listed; the others are not even written down. Nothing of this is sent anywhere. A file is deleted only when you say so, and only into the recycle bin.
+while a game ran through Hex are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
 
@@ -100,7 +100,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. The full list of what is shared: [SYNC.md](SYNC.md).
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.
-* "Screen and sound" of a game keeps the name and the system id of the display, sound output and power plan you chose (`display-prefs.json`, also in backups, not in sync), and while such a game runs what was set before (`display-restore.json`). The diagnostics report has the modes, not the names.
+* "Screen and sound" of a game keeps the name and the system id of the display, sound output and power plan you chose (`display-prefs.json`, also in backups, not in sync), and while such a game runs what was set before (`display-restore.json`; under Wayland with the places and scales of all displays). The diagnostics report has the modes, not the names.
 * "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and
   no hidden games: a game you hide later leaves the list the next time the file is written. Games you added yourself are in it, by their id. (The library data in the same file still
   covers hidden games, as said above.) Hidden games are not offered for the list of a streaming program either; one that is on it already goes when you next save that list.
@@ -121,6 +121,7 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Move a Steam game | the game's folder, its manifest and workshop record; on Linux also its Proton prefix |
 | Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
+| Show Hex in your Steam library (Settings, Window) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
 | Show Hex, or single games, on other screens (Settings, Connections and add-ons, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
 

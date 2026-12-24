@@ -50,7 +50,7 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(MacDialogs),
         clipboard: Arc::new(MacClipboard),
         trash: Arc::new(MacTrash),
-        hdr_pictures: Arc::new(Unsupported(Reason::NotImplemented)),
+        hdr_pictures: Arc::new(crate::imageio_macos::ImageIo),
         windows: Arc::new(crate::clientwin_macos::MacWindows),
         pads: Arc::new(crate::padread_macos::GcPads),
         pointer: Arc::new(crate::pointer_macos::MacPointer),
@@ -129,11 +129,14 @@ impl Dialogs for MacDialogs {
         Support::Full
     }
     fn message(&self, tone: Tone, ask: bool, text: &str) -> Option<bool> {
-        let ru = MacSystem.language() == "ru";
-        let buttons = match (ask, ru) {
+        let buttons = match (ask, MacSystem.language()) {
             (false, _) => ("OK", None),
-            (true, true) => ("Да", Some("Нет")),
-            (true, false) => ("Yes", Some("No")),
+            (true, "ru") => ("Да", Some("Нет")),
+            (true, "de") => ("Ja", Some("Nein")),
+            (true, "fr") => ("Oui", Some("Non")),
+            (true, "es") => ("Sí", Some("No")),
+            (true, "pt-BR") => ("Sim", Some("Não")),
+            (true, _) => ("Yes", Some("No")),
         };
         crate::macos_desk::message(tone, text, buttons)
     }
@@ -308,8 +311,7 @@ impl SystemInfo for MacSystem {
     fn language(&self) -> &'static str {
         let first = unix::run_capture("/usr/bin/defaults", &["read", "-g", "AppleLanguages"], Duration::from_secs(3)).and_then(|t| parse_apple_languages(&t));
         match first {
-            Some(l) if l.to_ascii_lowercase().starts_with("ru") => "ru",
-            Some(_) => "en",
+            Some(l) => hex_core::Lang::from_tag(&l).unwrap_or_default().code(),
             None => unix::language_from_env(|k| std::env::var(k).ok()),
         }
     }

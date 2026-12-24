@@ -57,7 +57,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Capability | Linux | macOS |
 |---|---|---|
 | `secretStore` | Partial: needs a Secret Service | Full |
-| `displayControl` | Partial under X11 with `xrandr` (no HDR), else Unsupported (`NotImplemented`, `MissingDependency`) | Unsupported (`NotOnThisOs`) |
+| `displayControl` | Partial: X11 with `xrandr` (no HDR), Plasma under Wayland with `kscreen-doctor`, GNOME under Wayland over D-Bus; else Unsupported (`NotImplemented`: Game Mode, other compositors; `MissingDependency`) | Unsupported (`NotOnThisOs`) |
 | `gamepad` | Partial: Sony pads, needs udev access | Partial: Sony pads |
 | `notifier` | Full with `notify-send`; else, and in Game Mode, `MissingDependency` | Partial: shown as Script Editor |
 | `elevation` | Partial with `pkexec`, else `MissingDependency`; nothing in Hex needs root | Unsupported (`NotImplemented`) |
@@ -66,7 +66,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
 | `clipboard` | Partial with `wl-copy` (Wayland) or `xclip` (X11): a picture as PNG, other files as their address; else, and in Game Mode, `MissingDependency` | Full |
 | `trash` | Partial with `gio`, else `MissingDependency`; never tried on a real one | Full; never tried on a real one |
-| `hdrPictures` (JPEG XR screenshots) | Unsupported (`NotOnThisOs`) | Unsupported (`NotImplemented`) |
+| `hdrPictures` (HDR screenshots) | Unsupported (`NotOnThisOs`) | Full: HEIF of macOS 26 through ImageIO; it has no reader for JPEG XR |
 | `clientWindows` | Full on X11 (Partial when the window manager lists no windows), Unsupported elsewhere | Partial: the whole app |
 | `padReader` | Full: `/dev/input/js*` | Full: GameController, also in the background while a session is open |
 | `pointer` | Full on X11 (XTEST), Unsupported on Wayland and in Game Mode; the keyboard is `onboard` or `florence` when installed | Partial: needs the Accessibility permission; Keyboard Viewer |
@@ -108,8 +108,8 @@ What `support()` answers (Windows: `Full` for all of them):
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`, checked against the documentation and the full `pci.ids`, not on a real machine; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |
-| Screen of a game: display, resolution, refresh rate | ✓ DisplayConfig, `ChangeDisplaySettingsEx` | ◐ X11 with `xrandr`, untested; — Wayland (KDE, GNOME and others each have a tool of their own) | — Game Mode sets it per game | — `CGDisplaySetDisplayMode` exists; that a scaled (HiDPI) mode comes back exactly is unproven |
-| Screen of a game: HDR | ✓ DisplayConfig | — X11 has none, Wayland no common API | — Game Mode | — no public switch |
+| Screen of a game: display, resolution, refresh rate | ✓ DisplayConfig, `ChangeDisplaySettingsEx` | ◐ X11 `xrandr`; Wayland: Plasma `kscreen-doctor`, GNOME Mutter; all three untested on a real desktop. — other compositors | — Game Mode: Steam sets it per game and gamescope has no documented way in; ◐ Desktop Mode as Plasma | — `CGDisplaySetDisplayMode` exists; that a scaled (HiDPI) mode comes back exactly is unproven |
+| Screen of a game: HDR | ✓ DisplayConfig | ◐ Plasma 6 (with wide colours, as its own settings do) and GNOME versions that report colour modes, untested; — X11 has none | — Game Mode | — no public switch |
 | Sound output of a game | ✓ undocumented `IPolicyConfig`, as in the system menu: Windows has no documented way | ✓ `pactl` | ◐ same, untested | ✓ Core Audio (`kAudioHardwarePropertyDefaultOutputDevice`), compiled only |
 | Power of a game | ✓ power plans (`powrprof`); the "power mode" slider has no documented API; many laptops have one plan only, then no row | ◐ `powerprofilesctl`, untested | ◐ same, if installed | — `pmset` needs an administrator |
 | A stream from this PC is seen (screen and sound are left alone) | ✓ UDP port of Sunshine, Apollo, Vibepollo; remote desktop | ◐ `/proc/net/udp`, untested | ◐ same | ◐ `netstat`, untested |
@@ -121,7 +121,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | The pad as a mouse in a store's window | ✓ `SendInput`, touch keyboard; not in windows with administrator rights. XInput pads, DualSense, DualShock 4, Switch Pro | ◐ X11 only | — Game Mode (Steam Input does it) | ◐ after the Accessibility permission |
 | Gallery: where captures are looked for (`UserFolders::captures`) | ✓ Steam, Game Bar, NVIDIA, AMD, GOG, Ubisoft, Medal, OBS, emulators, `Pictures\Screenshots` | ◐ Steam, emulators, `Pictures/Screenshots` | ◐ same | ◐ Steam, emulators, the folder set for screenshots unless it is one macOS asks about (Desktop, Documents, Downloads) |
 | Gallery: delete into the bin | ✓ never for good: what the bin does not take stays | ◐ `gio trash` | ◐ same | ◐ |
-| Gallery: HDR screenshots (JPEG XR) without an ordinary twin | ✓ tone-mapped by Windows' own decoder | — said so in the picture's place | — | — |
+| Gallery: HDR screenshots without an ordinary twin | ✓ JPEG XR, tone-mapped by Windows' own decoder | — said so in the picture's place | — | ✓ HEIF, brought down by ImageIO |
 | Gallery: copy a picture to the clipboard | ✓ | ✓ with `wl-clipboard` or `xclip` installed; without them the menu does not offer it | ✓ same (Desktop Mode) | ✓ |
 | MCP server for AI assistants | ✓ | — | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
@@ -195,6 +195,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | No dialog on this system | list of folders in the page, tried with keys against the mock at 1280x800 | with the Deck's own controls |
 | Tray | compiles (`StatusNotifierWatcher` is asked; hidden without one) | GNOME with and without the extension |
 | System menu | `pactl` and `wpctl` parsers | sound, logind |
+| Displays under Wayland | what is read (made-up desks after the serializer of libkscreen and Mutter's interface description), the arrangement after a change and the way back, the words for `kscreen-doctor` | every change: a mode, HDR, the main display on Plasma and GNOME, two displays with different scales, a display pulled out during a game |
 | Windows of store clients | compiles (X11: EWMH lists, XRes for the process) | everything. Wayland and Game Mode: not available, the page asks the user to switch |
 | Flatpak Heroic and Lutris | location rules | opening them, `--list-games` in the sandbox |
 | Packages | names of the packages | installing them |
@@ -251,9 +252,9 @@ read again (`drives-changed`); while a game is in front or Hex is hidden, that w
 stand between Hex and what it needs: `/proc` of other programs, `hidraw`, Steam and Heroic as programs to start.
 The AppImage also updates itself. Not possible to say from here: whether its bundled libraries get along with the graphics driver of SteamOS (step 2 below).
 
-**Into Steam, by hand**, in Desktop Mode: make the AppImage executable, then Steam > Games > "Add a Non-Steam Game to My Library" > Browse. Pictures: open its page in the
-library, right-click the wide picture > "Set Custom Background" and "Set Custom Logo"; right-click its tile > Manage > "Set custom artwork". Hex does not write Steam's
-`shortcuts.vdf`; it has no "add Hex to Steam" of its own.
+**Into Steam**, in Desktop Mode: Settings > Window > "Hex in your Steam library" adds Hex with its cover, wide picture, background, logo and icon (docs/ARCHITECTURE.md, "Hex in
+the Steam library"). In Game Mode the row is not there: Steam reads its list only when it starts, and there it runs the session. A Steam from Flatpak or Snap cannot start
+programs outside of it, so the row is missing there too. By hand: Steam > Games > "Add a Non-Steam Game to My Library" > Browse.
 
 **On-screen keyboard.** `steam://open/keyboard` is not on Valve's list of Steam links, so Hex does not use it. A text field touched in Game Mode opens Hex's own keyboard;
 the Steam button with X opens Steam's over it.
@@ -270,7 +271,8 @@ Nothing of this was seen on a real device. Please write down what happens at eac
 1. Desktop Mode: copy the AppImage to `~/Applications`, make it executable, start it. Is the first screen there within ten seconds?
 2. A white or black window: start it in Konsole and keep the text (`EGL_BAD_PARAMETER`?). Then try `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Hex*.AppImage`.
 3. Is the text easy to read at arm's length? Settings should say "Largest" for the text size. Is anything cut off?
-4. Add it to Steam (above), go to Game Mode, start it. Does it fill the screen, 1280x800, without a border? Do the sticks and buttons work?
+4. Add it to Steam (Settings > Window, in Desktop Mode). Does Steam come back by itself, are your other added programs still there, and does Hex have all its pictures? Go to
+   Game Mode, start it. Does it fill the screen, 1280x800, without a border? Do the sticks and buttons work?
 5. Touch: tap a game; hold a finger on it (its menu opens); swipe the Library; swipe from the left edge (back); swipe up on Home. Touch the search field: does a keyboard come?
 6. Start a Steam game from Hex, play a minute, quit it. Does Steam ask something first? Is Hex in front again, and do the buttons work at once?
 7. During a game press the Steam button: Steam's menu must come, not something of Hex.

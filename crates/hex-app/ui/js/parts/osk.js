@@ -1,21 +1,27 @@
 // On-screen keyboard for gamepad text input. It edits a real <input>: every key writes to its value and fires `input`, so the owner
 // needs no special code. Gamepad: d-pad moves, A types, X backspace, Y space, View letters / symbols, LB/RB language, Start done, B closes.
 import { h, ico } from '../dom.js';
-import { t, lang } from '../i18n.js';
+import { t, lang, otherLang } from '../i18n.js';
 import { hintNodes } from './glyphs.js';
 import { state, subscribe } from '../state.js';
 
 const ROWS = {
   ru: ['йцукенгшщзхъ', 'фывапролджэ', '^ячсмитьбю<'],
   en: ['qwertyuiop', 'asdfghjkl', '^zxcvbnm<'],
+  // the national layout; letters with accents have keys of their own at the end of the rows, a pad has no dead keys
+  de: ['qwertzuiopü', 'asdfghjklöä', '^yxcvbnmß<'],
+  fr: ['azertyuiopéèëï', 'qsdfghjklmùàç\'', '^wxcvbnêâîôû<'],
+  es: ['qwertyuiopáéí', 'asdfghjklñóúü', '^zxcvbnm¿¡<'],
+  'pt-BR': ['qwertyuiopáâãà', 'asdfghjklçéêí', '^zxcvbnmóôõú<'],
   sym: ['1234567890', '-_.,:/@#&+', '?!%=()~*"\''],
   num: ['123', '456', '789', '.0<'],
 };
 // in a row string, ^ is shift and < is backspace
 const BOTTOM = ['mode', 'lang', 'space', 'done'];
+const upper = (ch) => (ch === 'ß' ? 'ẞ' : ch.toUpperCase());
 
 let el = null, open = false, target = null, onDone = null, onClose = null;
-let layout = 'en', letters = 'en', shift = false, kind = 'text';
+let layout = 'en', letters = 'en', pair = ['en', 'ru'], shift = false, kind = 'text';
 let pressHeld = false;  // opened by an A / Enter press that is still down: it must be released before the keyboard types
 let openedAt = 0;       // the press that opened the keyboard must not also type the focused key
 let grid = [], r = 0, c = 0;   // grid[row][col] = { id, node, ... }
@@ -32,11 +38,11 @@ function keysOf(name) {
 
 function labelOf(k) {
   switch (k.id) {
-    case 'ch': return shift ? k.ch.toUpperCase() : k.ch;
+    case 'ch': return shift ? upper(k.ch) : k.ch;
     case 'shift': return ico('shiftkey');
     case 'bksp': return ico('backspace');
     case 'mode': return layout === 'sym' ? t(letters === 'ru' ? 'osk.abcRu' : 'osk.abcEn') : '123';
-    case 'lang': return letters === 'ru' ? 'RU' : 'EN';
+    case 'lang': return letters.slice(0, 2).toUpperCase();
     case 'space': return t('osk.space');
     case 'done': return t('osk.done');
     default: return '';
@@ -80,16 +86,18 @@ function write(fn) {
   target.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+function otherLetters() { letters = pair[pair[0] === letters ? 1 : 0]; layout = letters; shift = false; draw(); }
+
 function press(k) {
   if (k.id === 'ch') {
-    const ch = shift ? k.ch.toUpperCase() : k.ch;
+    const ch = shift ? upper(k.ch) : k.ch;
     write((v) => (target.maxLength > 0 && v.length >= target.maxLength ? v : v + ch));
     if (shift) { shift = false; draw(); }
   } else if (k.id === 'shift') { shift = !shift; draw(); }
   else if (k.id === 'bksp') backspace();
   else if (k.id === 'space') space();
   else if (k.id === 'mode') { layout = layout === 'sym' ? letters : 'sym'; shift = false; draw(); }
-  else if (k.id === 'lang') { letters = letters === 'ru' ? 'en' : 'ru'; layout = letters; shift = false; draw(); }
+  else if (k.id === 'lang') otherLetters();
   else if (k.id === 'done') done();
 }
 
@@ -107,7 +115,8 @@ export function openOsk(input, opts = {}) {
     document.getElementById('app').append(el);
   }
   target = input; kind = opts.kind || 'text'; onDone = opts.ondone || null; onClose = opts.onclose || null;
-  letters = kind === 'url' ? 'en' : lang() === 'ru' ? 'ru' : 'en';
+  pair = [lang(), otherLang()];
+  letters = kind === 'url' ? 'en' : pair[0];
   layout = letters; shift = false; r = 0; c = 0;
   open = true;
   openedAt = performance.now();
@@ -157,7 +166,7 @@ export function oskCommand(cmd) {
     }
     case 'prevTab': case 'nextTab': {   // language
       if (kind === 'number') return true;
-      letters = letters === 'ru' ? 'en' : 'ru'; layout = letters; shift = false; draw(); return true;
+      otherLetters(); return true;
     }
     case 'settings': done(); return true;
     case 'back': close(false); return true;

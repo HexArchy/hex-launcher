@@ -7,7 +7,7 @@ import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
-import { setLang, setSystemLang, t } from './i18n.js';
+import { loadLang, setSystemLang, t, warmLang } from './i18n.js';
 import { bindFamily, showLock } from './family.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
@@ -39,6 +39,7 @@ import { loadAddonTheme } from './addontheme.js';
 const $ = (id) => document.getElementById(id);
 
 async function boot() {
+  warmLang();
   let refused = null;   // a locked profile gives out no library
   const [settings, lib, env, platform, family] = await Promise.all([api.getSettings(), api.getLibrary().catch((e) => { refused = e; }), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null), api.familyState().catch(() => null)]);
   const locked = !!family && family.mode === 'locked', child = !!family && family.child;
@@ -46,9 +47,9 @@ async function boot() {
   state.family = family;
   if (platform) state.platform = platform;
   if (env) { state.env = env; setSystemLang(env.systemLanguage); }
-  const hl = /[&#]lang=(en|ru)/.exec(location.hash);   // design-time: #home/0&lang=en
+  const hl = /[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash);   // design-time: #home/0&lang=en
   const lang = hl ? hl[1] : settings.language;   // not stored in settings, so saving them never persists it
-  setLang(lang);
+  await loadLang(lang);
   state.settings = settings;
   const hs = /[&#]scale=(\d+)/.exec(location.hash);   // design-time: #home/0&scale=125
   setUiScale(hs ? +hs[1] : settings.uiScale);

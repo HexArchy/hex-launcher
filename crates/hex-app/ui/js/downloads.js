@@ -2,7 +2,7 @@
 // `route` says what will be seen of the store client: quiet | clientRestart | clientClosed | clientWindow.
 import { api, onDownloadsChanged } from './ipc.js';
 import { state, set, gameById, isChild } from './state.js';
-import { t, lang } from './i18n.js';
+import { t, steamLang } from './i18n.js';
 import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
 import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
@@ -162,7 +162,7 @@ const installPlace = (el) => (installAnchor(el) ? {} : { at: { x: innerWidth / 2
 
 const fits = new Map();   // "id|language" -> what is known about the game on this computer
 /** Asked once: by the page of a game that is not installed, so that the question where to install has the answer at once. */
-export function askFit(id, language = lang() === 'ru' ? 'russian' : 'english') {
+export function askFit(id, language = steamLang()) {
   const k = id + '|' + language;
   if (!fits.has(k)) fits.set(k, api.shopHardware(id, language).catch((e) => { fits.delete(k); throw e; }));
   return fits.get(k);

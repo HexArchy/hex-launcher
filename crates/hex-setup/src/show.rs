@@ -1542,7 +1542,7 @@ mod tests {
 
     #[test]
     fn every_button_is_on_the_picture_and_none_cover_each_other() {
-        for lang in [Lang::Ru, Lang::En] {
+        for lang in Lang::ALL {
             for installed in [None, Some("0.4.9"), Some("0.5.0"), Some("0.6.0")] {
                 for sc in [
                     Screen::Ready,

@@ -110,6 +110,9 @@ pub fn couch_power(app: AppHandle, state: State<'_, AppState>, action: PowerActi
     }
     power().run(action).map_err(|e| {
         crate::diag::step(&format!("{action:?} failed: {e}"));
+        if action != PowerAction::Sleep {
+            crate::sysmod::display_again(&app);
+        }
         e.to_string()
     })?;
     // leave the way Quit does, so a running game is recorded before the system ends the process

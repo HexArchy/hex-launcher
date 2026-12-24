@@ -18,9 +18,9 @@ const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
-const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'library/all&child', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'library/all&child', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
   'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere',
-  'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'media&favs&phon', 'media&child', 'arrange&colls&pins', 'padtest', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
+  'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'media&favs&phon', 'media&child', 'media&kbd&trimfull&keys=ArrowDown.Enter.ContextMenu.Enter',  'arrange&colls&pins', 'padtest', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_', 'page/0&away',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
@@ -28,9 +28,9 @@ const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'prof
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
-const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
+const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
-const OUTSIDE = /^(В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
+const OUTSIDE = /^(Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
 const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background)/;
 /** Errors a route asks for. */
@@ -72,7 +72,7 @@ function inPage() {
         const s = n.textContent.trim(), p = n.parentElement;
         if (!s || !p || p.closest('script, style, .sr-only') || !seen(p)) continue;
         if (/^[a-z]{1,8}(\.[a-zA-Z0-9]+){1,3}$/.test(s) && !/\.(io|gg|ru|exe|net|com|json|md|js|shortcuts)$/.test(s) || /\bundefined\b|\bNaN\b|\[object |\{[a-z]{1,4}\}/.test(s)) bad.push('hole in the text: ' + s.slice(0, 60));
-        else if (lang === 'en' && /[а-яё]{3}/i.test(s) && !MOCK_NAMES.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
+        else if (lang !== 'ru' && /[а-яё]{3}/i.test(s) && !MOCK_NAMES.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
       }
       return bad;
     },
@@ -110,6 +110,8 @@ async function walk(b, open, route, lang, put) {
     done.add(key);
     const at = `"${s.focus.slice(0, 44)}"`;
     if (!SKIP.test(s.focus)) {
+      // the message of the row before may say the same: it goes first, or this row would look dead
+      s.toast = await b.js('document.getElementById("toast")?.classList.remove("show", "act"); ""');
       const a = await press('A');
       await holes();
       if (VERBOSE) console.log(`   ${route} ${at} -> ${a.place} ${a.layers} "${(a.focus || '').slice(0, 40)}" ${a.toast}`);

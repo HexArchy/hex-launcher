@@ -13,7 +13,7 @@ const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const FILES: &str = "org.freedesktop.portal.FileChooser";
 
-fn session() -> zbus::Result<Connection> {
+pub(crate) fn session() -> zbus::Result<Connection> {
     Builder::session()?.method_timeout(WAIT).build()
 }
 

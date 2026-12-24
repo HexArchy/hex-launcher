@@ -54,7 +54,7 @@ pub struct Settings {
     /// The optional setup steps (accounts, friends, pictures, window) that the short first run left out: "" = nothing to offer,
     /// "new" = not offered yet, "seen" = the user saw the offer and has not answered it.
     pub setup_offer: String,
-    /// UI language: "auto" (system), "ru" or "en".
+    /// UI language: "auto" (system) or a code of [`crate::Lang`].
     pub language: String,
     /// Download high-resolution art from the Steam image CDN in the background (opt-out in the wizard / settings).
     pub download_art: bool,
@@ -101,6 +101,8 @@ pub struct Settings {
     pub idle_screen: u32,
     /// The idle screen also shows the user's own screenshots.
     pub idle_shots: bool,
+    /// The idle screen shows the user's favourites of the gallery and nothing else (when there are none: as if this was off).
+    pub idle_favs: bool,
     /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
     pub wallpaper: Option<String>,
     /// Home rows under the hero (collections, add-on rows): the order the user chose and which ones are on.
@@ -158,6 +160,7 @@ impl Default for Settings {
             accent: "white".into(),
             idle_screen: 0,
             idle_shots: false,
+            idle_favs: false,
             wallpaper: None,
             home_rows: Vec::new(),
             home_pins: Vec::new(),
@@ -196,7 +199,7 @@ impl Settings {
         self.disabled_sources.retain(|s| *s != Source::Custom);
         self.disabled_sources.sort_by_key(|s| s.as_str());
         self.disabled_sources.dedup();
-        if !matches!(self.language.as_str(), "auto" | "ru" | "en") {
+        if self.language != "auto" && !crate::Lang::ALL.iter().any(|l| l.code() == self.language) {
             self.language = "auto".into();
         }
         if !matches!(self.pad_confirm.as_str(), "auto" | "bottom" | "right") {
@@ -299,6 +302,7 @@ mod tests {
             "accent",
             "idleScreen",
             "idleShots",
+            "idleFavs",
         ] {
             assert!(v.get(k).is_some(), "missing {k}");
         }

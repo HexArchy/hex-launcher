@@ -97,11 +97,7 @@ extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
 
 pub fn language() -> Lang {
     // SAFETY: no pointers.
-    if unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x19 {
-        Lang::Ru
-    } else {
-        Lang::En
-    }
+    Lang::from_langid(unsafe { GetUserDefaultUILanguage() }).unwrap_or_default()
 }
 
 /// "Show animations" is off; high contrast is on.
@@ -542,7 +538,8 @@ impl App {
                 self.show = Show::update(Box::new(Pretend::default()), Box::new(job), &self.version, look);
             }
             b'L' => {
-                self.lang = if self.lang == Lang::Ru { Lang::En } else { Lang::Ru };
+                let at = Lang::ALL.iter().position(|l| *l == self.lang).unwrap_or(0);
+                self.lang = Lang::ALL[(at + 1) % Lang::ALL.len()];
                 self.renew(None);
             }
             b'C' => {

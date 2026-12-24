@@ -266,8 +266,7 @@ fn act(app: &AppHandle, ask: &Ask, d: Do) {
 }
 
 fn words(app: &AppHandle, s: Source) -> String {
-    let ru = crate::accounts::app_is_ru(app);
-    format!("{} {}", s.display_name(), if ru { "ждёт вашего ответа" } else { "needs your answer" })
+    crate::texts::say(app, crate::texts::T::note_answer, &[("store", s.display_name())])
 }
 
 pub fn to_front(app: &AppHandle) {

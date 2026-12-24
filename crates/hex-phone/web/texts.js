@@ -1,9 +1,10 @@
-// The words of the phone page. The PC says which language Hex speaks; before pairing the phone's own counts.
+// The words of the phone page, Russian and English here, the others in lang/ and fetched when used (docs/languages.md). The PC says which
+// language Hex speaks; before pairing the phone's own counts.
 const TEXTS = {
   ru: {
     connecting: 'Подключение…',
     pairTitle: 'Код с экрана',
-    pairText: 'Откройте на ПК «Настройки», «Телефон» и введите код, который там показан.',
+    pairText: 'Он показан на ПК: «Настройки» Hex, страница «Телефон».',
     connect: 'Подключить',
     'err.code': 'Код не подошёл. Проверьте его на экране.',
     'err.over': 'Этот код больше не действует. Покажите на ПК новый.',
@@ -12,7 +13,7 @@ const TEXTS = {
     'err.off': 'ПК не отвечает. Проверьте, что телефон в той же сети.',
     'err.format': 'В коде 8 букв и цифр.',
     offTitle: 'Нет связи с ПК',
-    offText: 'Hex закрыт, ПК спит или телефон в другой сети.',
+    offText: 'Hex закрыт, ПК спит или телефон в другой сети. Страница подключится сама.',
     retry: 'Повторить',
     asks: '{who} просит',
     asksGame: '{who} просит игру',
@@ -47,8 +48,6 @@ const TEXTS = {
     hiddenGame: 'Игра запущена',
     note: 'Заметка',
     search: 'Найти игру',
-    installed: 'Установленные',
-    all: 'Все',
     noGames: 'Ничего не найдено',
     play: 'Играть на ПК',
     started: 'Запускается на ПК',
@@ -95,6 +94,23 @@ const TEXTS = {
     'link.discord': 'Discord',
     'link.site': 'Сайт игры',
     'link.search': 'Поиск',
+    offLong: 'Если Hex открыт, покажите в нём новый код: «Настройки», «Телефон».',
+    reorder: 'Переместить',
+    nowAt: '{name}: {n} из {of}',
+    others: 'Показать неустановленные',
+    addNote: 'Добавить заметку',
+    noteHint: 'Где остановились, что хотели сделать',
+    noteSaved: 'Заметка сохранена',
+    noteGone: 'Заметка удалена',
+    noteChanged: 'Заметку успели изменить на ПК. Здесь её новый текст.',
+    noteMine: 'Вернуть мой текст',
+    noteOff: 'Нет связи с ПК. Текст остался здесь, попробуйте ещё раз.',
+    goUp: 'Вверх',
+    goDown: 'Вниз',
+    goLeft: 'Влево',
+    goRight: 'Вправо',
+    goOk: 'Выбрать',
+    'no.changed': 'Это уже изменили на ПК',
     hm: '{h} ч {m} мин',
     h: '{h} ч',
     m: '{m} мин',
@@ -102,7 +118,7 @@ const TEXTS = {
   en: {
     connecting: 'Connecting…',
     pairTitle: 'Code on the screen',
-    pairText: 'On the PC open Settings, Phone and enter the code shown there.',
+    pairText: 'The PC shows it: Settings of Hex, page Phone.',
     connect: 'Connect',
     'err.code': 'That code did not work. Check it on the screen.',
     'err.over': 'This code is no longer valid. Show a new one on the PC.',
@@ -111,7 +127,7 @@ const TEXTS = {
     'err.off': 'The PC does not answer. Check that the phone is in the same network.',
     'err.format': 'The code has 8 letters and digits.',
     offTitle: 'No connection to the PC',
-    offText: 'Hex is closed, the PC is asleep or the phone is in another network.',
+    offText: 'Hex is closed, the PC is asleep or the phone is in another network. This page connects by itself.',
     retry: 'Try again',
     asks: '{who} asks for',
     asksGame: '{who} asks for a game',
@@ -146,8 +162,6 @@ const TEXTS = {
     hiddenGame: 'A game is running',
     note: 'Note',
     search: 'Find a game',
-    installed: 'Installed',
-    all: 'All',
     noGames: 'Nothing found',
     play: 'Play on the PC',
     started: 'Starting on the PC',
@@ -194,6 +208,23 @@ const TEXTS = {
     'link.discord': 'Discord',
     'link.site': 'Website of the game',
     'link.search': 'Search',
+    offLong: 'If Hex is open, show a new code in it: Settings, Phone.',
+    reorder: 'Move',
+    nowAt: '{name}: {n} of {of}',
+    others: 'Show games that are not installed',
+    addNote: 'Add a note',
+    noteHint: 'Where you stopped, what you wanted to do',
+    noteSaved: 'Note saved',
+    noteGone: 'Note removed',
+    noteChanged: 'The note was changed on the PC meanwhile. This is its new text.',
+    noteMine: 'Bring back my text',
+    noteOff: 'No connection to the PC. Your text is still here, try again.',
+    goUp: 'Up',
+    goDown: 'Down',
+    goLeft: 'Left',
+    goRight: 'Right',
+    goOk: 'Choose',
+    'no.changed': 'It was changed on the PC meanwhile',
     hm: '{h} h {m} min',
     h: '{h} h',
     m: '{m} min',
@@ -203,13 +234,20 @@ const TEXTS = {
 let now = 'en';
 export const ALL = TEXTS;
 export const lang = () => now;
-export function setLang(l) {
-  const next = l === 'ru' ? 'ru' : 'en';
+const MORE = ['de', 'fr', 'es', 'pt-BR'];
+/** True when the words are other ones now. A language that does not load leaves English. */
+export async function setLang(l) {
+  let next = MORE.includes(l) || l === 'ru' ? l : 'en';
+  if (!TEXTS[next]) {
+    try { TEXTS[next] = (await import(`./lang/${next}.js`)).default; } catch { next = 'en'; }
+  }
   const changed = next !== now;
   now = next;
   return changed;
 }
-export const t = (k, v = {}) => (TEXTS[now][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
+/** The language of the phone, as far as Hex speaks it. */
+export const phoneLang = (tag) => { const first = String(tag || '').slice(0, 2).toLowerCase(); return [...MORE, 'ru'].find((l) => l.slice(0, 2) === first) || 'en'; };
+export const t = (k, v = {}) => (TEXTS[now][k] ?? TEXTS.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
 
 /** 4320 s -> "1 h 12 min" */
 export function span(secs) {

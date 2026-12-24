@@ -8,6 +8,7 @@ export class LinkError extends Error {}
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 let chan = null;
 let opening = null;
+let waits = new Set();
 
 // a private window may refuse storage: then the pairing lasts as long as the page
 let memory = {};
@@ -30,8 +31,9 @@ function keep(place, entry) {
   }
 }
 
-async function call(path, body, ms) {
+async function call(path, body, ms, held) {
   const stop = new AbortController();
+  if (held) waits.add(stop);
   const timer = setTimeout(() => stop.abort(), ms);
   try {
     const r = await fetch(path, { method: body ? 'POST' : 'GET', body, headers: body ? { 'Content-Type': 'application/octet-stream' } : {}, signal: stop.signal, cache: 'no-store', credentials: 'omit' });
@@ -40,13 +42,20 @@ async function call(path, body, ms) {
     throw new LinkError('off');
   } finally {
     clearTimeout(timer);
+    waits.delete(stop);
   }
+}
+
+/** Ends the held-open questions: after a sleep or in another network their answers never come. */
+export function endWait() {
+  for (const w of waits) w.abort();
+  waits = new Set();
 }
 
 const json = (b) => JSON.parse(new TextDecoder().decode(b));
 
 async function knock() {
-  const r = await call('/key', null, 6000);
+  const r = await call('/key', null, 4000);
   if (r.status !== 200) throw new LinkError('off');
   const { key, place } = json(r.body);
   return { host: fromB64(key), place };
@@ -94,7 +103,7 @@ export async function send(cmd, ms = 10000) {
     if (!chan) await resume();
     const used = chan;
     const { body, open: read } = used.seal(JSON.stringify(cmd));
-    const r = await call('/m', body, ms);
+    const r = await call('/m', body, ms, cmd.c === 'wait');
     if (r.status === 200) {
       const plain = read(r.body);
       if (plain[0] === 3) return plain.subarray(1); // a piece of what the PC sent

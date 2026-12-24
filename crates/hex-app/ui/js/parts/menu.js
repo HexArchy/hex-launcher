@@ -20,7 +20,7 @@ export const isMenuOpen = () => open;
 let storeMenu = () => [];
 export const setStoreMenu = (fn) => { storeMenu = fn; };
 
-/** `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
+/** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
 export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0 } = {}) {
   closeMenu();
   items = list;
@@ -35,9 +35,9 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   list.forEach((it, i) => {
     if (it.sep && i > 0) box.append(h('div', { class: 'menu-sep', role: 'separator' }));
     box.append(h('button', {
-      class: 'menu-item' + (i === 0 ? ' on' : ''), type: 'button', role: it.check === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': it.check === undefined ? null : String(!!it.check),
+      class: 'menu-item' + (i === 0 ? ' on' : '') + (it.desc ? ' two' : ''), type: 'button', role: it.check === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': it.check === undefined ? null : String(!!it.check),
       onpointerenter: () => focus(i), onclick: () => { activate(i); },
-    }, hasCheck ? h('i', { class: 'menu-chk', 'aria-hidden': 'true' }, it.check ? '✓' : '') : null, h('span', { class: 'menu-lbl' }, it.label)));
+    }, hasCheck ? h('i', { class: 'menu-chk', 'aria-hidden': 'true' }, it.check ? '✓' : '') : null, h('span', { class: 'menu-lbl' }, it.label, it.desc ? h('small', {}, it.desc) : null)));
   });
   el.append(box);
   el.hidden = false;

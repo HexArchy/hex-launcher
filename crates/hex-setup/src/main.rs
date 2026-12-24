@@ -27,11 +27,7 @@ fn main() {
     // SAFETY: the command line lives as long as the process.
     let line = unsafe { windows::Win32::System::Environment::GetCommandLineW().to_string() }.unwrap_or_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let lang = match args.iter().find(|a| *a == "--ru" || *a == "--en") {
-        Some(a) if a == "--ru" => Lang::Ru,
-        Some(_) => Lang::En,
-        None => window::language(),
-    };
+    let lang = args.iter().find_map(|a| Lang::ALL.into_iter().find(|l| a.strip_prefix("--") == Some(l.code()))).unwrap_or_else(window::language);
     let real = !system::embedded().is_empty();
     let code = match cli::parse(&args) {
         Mode::Check => i32::from(system::unpack(system::embedded(), &hex_setup::payload::SHA256, &std::env::temp_dir()).is_err()),
