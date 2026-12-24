@@ -255,7 +255,7 @@ export function mountFriends(root) {
 
   async function open(a, action) {
     try { await api.friendsOpen(a.platform, a.id, action); }
-    catch (e) { console.error(e); toast(t('fr.openFail')); }
+    catch (e) { console.error(e); toast(t('toast.launcherFail', { app: platformName(a.platform) })); }
   }
 
   function sameMenu(p) {

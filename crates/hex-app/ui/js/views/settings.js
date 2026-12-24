@@ -551,7 +551,7 @@ export function mountSettings(root) {
     patchSettings({ theme: x }); render();
   }
   async function pickAddonTheme(th) {
-    try { data.activeTheme = await api.addonsSetTheme(th.addon, th.id); applyAddonTheme(data.activeTheme); } catch (e) { console.error(e); toast(t('addon.saveFail')); }
+    try { data.activeTheme = await api.addonsSetTheme(th.addon, th.id); applyAddonTheme(data.activeTheme); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
     render();
   }
   // ---- AI assistants (MCP)
@@ -620,7 +620,7 @@ export function mountSettings(root) {
   async function exportDiag() {
     if (data.busy) return;
     data.busy = 'diag'; render();
-    await saveDiag(rl.el('bug'));
+    await saveDiag();
     data.busy = ''; render();
   }
   // ---- rendering

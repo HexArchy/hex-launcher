@@ -66,7 +66,7 @@ export function createBring(ui) {
       return {
         title: t('wz.b.title', { name: name() }), text: t('wz.b.text', { folder: other.name }),
         body: [h('div', { class: 'wz-rows' }, row('lib', t('wz.b.lib'), t('wz.b.libHint')), row('sign', t('wz.b.sign'), t('wz.b.signHint')))],
-        foot: busy ? [ui.note(t('wz.b.busy'))] : [ui.backBtn(), ui.btn(t('wz.b.no'), { on: ui.next, k: 'skip', cls: 'quiet' }), ui.btn(t('wz.b.go'), { primary: true, on: start, k: 'next' })],
+        foot: busy ? [ui.note(t('wz.b.busy'))] : [ui.backBtn(), ui.btn(t('gl.later'), { on: ui.next, k: 'skip', cls: 'quiet' }), ui.btn(t('wz.b.go'), { primary: true, on: start, k: 'next' })],
       };
     },
   };

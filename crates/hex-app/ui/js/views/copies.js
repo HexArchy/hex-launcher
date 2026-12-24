@@ -64,7 +64,7 @@ export function mountCopies(root) {
     if (busy) return false;
     busy = true;
     try { await fn(); toast(done); return true; }
-    catch (e) { console.error(e); toast(t('cp.fail')); return false; }
+    catch (e) { console.error(e); toast(t('toast.saveFail')); return false; }
     finally { busy = false; }
   }
 

@@ -98,17 +98,17 @@ export function mountInput(v) {   // v: the mounted views by name
     const at = r ? { x: r.right, y: r.bottom + 14 * unitPx(), right: true } : { x: innerWidth - 40 * unitPx(), y: 120 * unitPx(), right: true };
     if (state.launchBig) {   // no window to fall back to: Back offers to leave the mode
       openMenu(null, [
+        { label: t('ask.cancel'), run: () => {} },
         { label: t('exit.leaveMode'), run: () => api.quitApp().catch(() => {}) },
-        { label: t('exit.stay'), run: () => {} },
-      ], { at, title: t('exit.title') });
+      ], { at, title: t('exit.title'), index: 1 });
       return;
     }
     openMenu(null, [
+      { label: t('ask.cancel'), run: () => {} },
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
       { label: inTray() ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
       ...(inTray() ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
-      { label: t('exit.stay'), run: () => {} },
-    ], { at, title: t('exit.title') });
+    ], { at, title: t('exit.title'), index: 1 });
   }
 
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */

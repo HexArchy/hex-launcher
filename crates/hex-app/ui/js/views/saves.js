@@ -57,7 +57,7 @@ export function mountSaves(root) {
     await load();
     if (shown()) render();
   }
-  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label: t('ask.cancel'), run: () => {} }, { label, run }], { title });
+  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label: t('ask.cancel'), run: () => {} }, { label, run }], { title, full: true });
 
   const backup = (id, large = false) => act('backup', async () => {
     const r = await api.savesBackup(id, large);
@@ -70,7 +70,7 @@ export function mountSaves(root) {
     if (!shown() || !info) return;
     if (info.running) { toast(t('sv.e.running'), 5000); return; }
     const c = info.cloud;
-    ask('b-' + b.id, t('sv.restoreAsk', { when: whenIn(b.at) }) + (c && c.sure ? ' ' + t('sv.cloudAsk', { name: c.name }) : ''), t('sv.restoreYes'), () => act('restore', async () => {
+    ask('b-' + b.id, (c && c.sure ? t('sv.cloudAsk', { name: c.name }) + ' ' : '') + t('sv.restoreAsk', { when: whenIn(b.at) }), t('sv.restoreYes'), () => act('restore', async () => {
       const kept = await api.savesRestore(id, b.id);
       toast(t(kept ? 'sv.restored' : 'sv.restoredNew'), 6000);
     }));

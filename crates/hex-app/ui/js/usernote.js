@@ -28,7 +28,7 @@ export async function askNote(g, old) {
   const text = await askText({ title: t('my.noteAsk'), hint: t('my.noteHint'), okLabel: t('lo.save'), maxLength: NOTE_MAX, value: old || '', lines: 4, empty: true, oneStep: true });
   if (text == null || text === (old || '')) return null;
   try { await api.setGameNote(g.id, text); toast(t(text ? 'my.noteSaved' : 'my.noteGone')); return text; }
-  catch (e) { console.error('note', e); toast(t('my.fail')); return null; }
+  catch (e) { console.error('note', e); toast(t('toast.saveFail')); return null; }
 }
 
 async function editNote(g, done) {

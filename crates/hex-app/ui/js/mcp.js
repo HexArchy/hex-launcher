@@ -10,7 +10,7 @@ function ask({ id, client, title }) {
   const answer = (d) => { answered = true; api.mcpAnswer(id, d).catch((e) => console.error(e)); };
   const at = { x: Math.round(innerWidth / 2 - 330 * unitPx()), y: Math.round(innerHeight * 0.3) };
   openMenu(null, [
-    { label: t('mcp.deny'), run: () => answer('deny') },   // first: the focused default is the safe answer
+    { label: t('ask.cancel'), run: () => answer('deny') },   // first: the focused default is the safe answer
     { label: t('mcp.once'), run: () => answer('once') },
     { label: t('mcp.always', { client }), run: () => answer('always') },
   ], { at, title: t('mcp.ask', { client, game: title }), onclose: () => setTimeout(() => { if (!answered) answer('deny'); }, 0) });

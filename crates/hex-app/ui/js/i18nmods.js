@@ -8,10 +8,10 @@ export const ru = {
   'mods.gone': 'Выбранной сборки модов больше нет. Выберите, как запускать игру', 'mods.goneShort': 'Выбранной сборки больше нет',
   'mods.always': 'Загружаются при любом запуске: {names}', 'mods.elsewhere': 'С этими модами игра запускается из {name}',
   'mods.found': 'Установлено', 'mods.workshop': 'Мастерская Steam', 'mods.folderMods': 'В папке игры', 'mods.none': 'Модов пока нет', 'mods.onOf': 'включено: {n}',
-  'mods.openWorkshop': 'Открыть Мастерскую', 'mods.toSteam': 'Открываю в Steam: {name}', 'mods.openFolder': 'Открыть папку с модами', 'mods.openFail': 'Не удалось открыть',
+  'mods.openWorkshop': 'Открыть Мастерскую', 'mods.toSteam': 'Открываю в Steam: {name}', 'mods.openFolder': 'Открыть папку с модами',
   'mods.item': 'Предмет {n}', 'mods.itemGone': 'Удалён из Мастерской или скрыт автором', 'mods.off': 'выключен', 'mods.more': 'И ещё {n}',
   'mods.w.anticheat': 'В папке игры есть и античит {a}, и загрузчик модов {l}. В сетевой игре за моды могут заблокировать аккаунт',
-  'mods.w.older': 'Игра обновилась {g}, а {l} не менялся с {o}. Если она не запускается, обновите {l}', 'mods.seen': 'Понятно',
+  'mods.w.older': 'Игра обновилась {g}, а {l} не менялся с {o}. Если она не запускается, обновите {l}', 'mods.seen': 'Больше не показывать',
   'launch.why.mods': 'Выбранных модов нет на месте', 'mods.sizeIn': 'из них моды: {s}',
 };
 export const en = {
@@ -23,9 +23,9 @@ export const en = {
   'mods.gone': 'The mod setup you chose is gone. Choose how to start the game', 'mods.goneShort': 'The setup you chose is gone',
   'mods.always': 'Loaded on every start: {names}', 'mods.elsewhere': 'With these mods the game starts from {name}',
   'mods.found': 'Installed', 'mods.workshop': 'Steam Workshop', 'mods.folderMods': 'In the game\'s folder', 'mods.none': 'No mods yet', 'mods.onOf': '{n} on',
-  'mods.openWorkshop': 'Open the Workshop', 'mods.toSteam': 'Opening in Steam: {name}', 'mods.openFolder': 'Open the mods folder', 'mods.openFail': 'Could not open it',
+  'mods.openWorkshop': 'Open the Workshop', 'mods.toSteam': 'Opening in Steam: {name}', 'mods.openFolder': 'Open the mods folder',
   'mods.item': 'Item {n}', 'mods.itemGone': 'Removed from the Workshop or hidden by its author', 'mods.off': 'off', 'mods.more': 'And {n} more',
   'mods.w.anticheat': '{a} and the mod loader {l} are both in the game\'s folder. Playing online with mods can get an account banned',
-  'mods.w.older': 'The game was updated on {g}, {l} has not changed since {o}. If the game does not start, update {l}', 'mods.seen': 'Got it',
+  'mods.w.older': 'The game was updated on {g}, {l} has not changed since {o}. If the game does not start, update {l}', 'mods.seen': 'Do not show again',
   'launch.why.mods': 'The mods you chose are not there', 'mods.sizeIn': 'mods: {s} of it',
 };

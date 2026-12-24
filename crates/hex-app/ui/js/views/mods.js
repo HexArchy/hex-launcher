@@ -56,7 +56,7 @@ export function mountMods(root) {
 
   async function open(group, what, item = null) {
     if (what === 'workshop') toast(t('mods.toSteam', { name: names[item] || (item ? t('mods.item', { n: item }) : t('mods.workshop')) }));   // Steam takes its time
-    try { await api.modsOpen(state.manageId, group, what, item); } catch (e) { console.error(e); toast(t('mods.openFail')); }
+    try { await api.modsOpen(state.manageId, group, what, item); } catch (e) { console.error(e); toast(t(what === 'workshop' ? 'store.openFail' : 'md.revealFail')); }
   }
 
   async function choose(way) {

@@ -58,7 +58,7 @@ export function mediaCard(x, card) {
 /** Favourite or not; true when it is kept. */
 export async function setFav(it, on = !it.fav) {
   it.fav = on;
-  try { await api.mediaFavourite(it.path, on); return true; } catch (e) { console.error(e); it.fav = !on; toast(t('md.favFail')); return false; }
+  try { await api.mediaFavourite(it.path, on); return true; } catch (e) { console.error(e); it.fav = !on; toast(t('toast.saveFail')); return false; }
 }
 
 const SEND = ['big', 'kind', 'recording', 'away'];

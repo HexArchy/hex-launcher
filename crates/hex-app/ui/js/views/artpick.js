@@ -48,7 +48,7 @@ export function mountArtPick(root) {
 
   async function pick(appid, name) {
     try { await api.setArtLink(state.artPickId, appid); toast(appid ? t('ap.set', { name }) : t('ap.cleared')); leave(); }
-    catch (e) { console.error(e); toast(t('ap.fail')); }
+    catch (e) { console.error(e); toast(t('toast.saveFail')); }
   }
 
   async function take(appid) {
