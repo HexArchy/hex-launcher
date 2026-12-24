@@ -18,6 +18,7 @@ mod ppsspp;
 mod retroarch;
 mod rpcs3;
 mod ryujinx;
+mod shots;
 mod systems;
 #[cfg(test)]
 mod tests;
@@ -31,6 +32,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use systems::System;
+
+pub use shots::screenshot_folders;
 
 /// More games than this are not a library but a full set; the rest is left out (and said in the diagnosis).
 const MAX_GAMES: usize = 20_000;
