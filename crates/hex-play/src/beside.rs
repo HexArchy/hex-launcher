@@ -124,8 +124,11 @@ impl<'a> Beside<'a> {
                 let by = if self.setup.call == Call::Middle { CallBy::Middle } else { CallBy::Both };
                 self.call = PadCall::new(by);
                 (self.keys, self.session) = (None, None);
-                if self.setup.open && self.desk.support().is_usable() {
-                    self.keys = self.desk.keys(true).ok();
+                if self.is_wanted() && self.desk.support().is_usable() {
+                    // for the counter alone as well: a window of this thread has to be served
+                    self.keys = self.desk.keys(self.setup.open).ok();
+                }
+                if self.keys.is_some() && self.setup.open {
                     self.session = self.pads.open().ok();
                 }
             }

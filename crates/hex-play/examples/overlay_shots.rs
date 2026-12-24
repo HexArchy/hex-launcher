@@ -39,7 +39,7 @@ fn read(path: &Path) -> Result<Picture> {
 fn under(game: Option<&Picture>, size: (u32, u32)) -> Picture {
     let mut rgb = vec![96; (size.0 * size.1 * 3) as usize];
     if let Some(g) = game {
-        for (i, p) in rgb.chunks_exact_mut(3).enumerate() {
+        for (i, p) in rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             let (x, y) = (i as u32 % size.0 * g.size.0 / size.0, i as u32 / size.0 * g.size.1 / size.1);
             p.copy_from_slice(&g.rgb[((y * g.size.0 + x) * 3) as usize..][..3]);
         }
