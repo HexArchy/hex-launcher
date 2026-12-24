@@ -102,8 +102,9 @@ const shownRows = (rows, page = 'root') => {
 export function mountSettings(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => goBack() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('set.title'));
+  const over = h('p', { class: 'st-over', hidden: true });
   const list = h('div', { class: 'st-list', role: 'group' });
-  root.append(back, title, list);
+  root.append(back, over, title, list);
 
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
@@ -617,13 +618,18 @@ export function mountSettings(root) {
     data.busy = ''; render();
   }
   // ---- rendering
+  const titleOf = (p) => (p === 'addon' ? ap.title() : ap.pages[p] ? ap.title(p) : DEV_UP[p] ? dev.title(p) : p === 'account' ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id).name : p === 'restoreone' ? bk.title() : p === 'profile' ? fp.title() : p ? t('set.cat.' + p) : t('top.menu'));
   function render(animate = false) {
     if ((page === 'addon' || page === 'addonmore') && ap.isGone()) { page = 'addons'; rl.fi = addonsFi; }
     const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
     if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
     if (page === 'profile' && fp.loaded() && fp.gone()) page = 'profiles';
     const key = page || 'root';
-    title.textContent = page === 'addon' ? ap.title() : ap.pages[page] ? ap.title(page) : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page === 'profile' ? fp.title() : page ? t('set.cat.' + page) : t('top.menu');
+    title.textContent = titleOf(page);
+    const up = page && (page === 'account' ? 'accounts' : page === 'addon' ? 'addons' : PARENT[page] || DEV_UP[page]);
+    // a page below a page says whose it is; "Connections and add-ons" would say nothing about its pages
+    over.hidden = !up || up === 'links';
+    over.textContent = over.hidden ? '' : titleOf(up);
     if (!page) offerSeen();
     const rows = blank[page] && blank[page]() ? blankRows(page) : pages[key]();
     rl.render(page ? shownRows(rows, page) : rows, { scope: key, animate });

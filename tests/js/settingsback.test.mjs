@@ -9,6 +9,7 @@ const ui = '../../crates/hex-app/ui/';
 location.hash = '#settings';
 const { api } = await import(ui + 'js/ipc.js');
 const { state, set, settingsFrom } = await import(ui + 'js/state.js');
+const { t } = await import(ui + 'js/i18n.js');
 const { mountSettings } = await import(ui + 'js/views/settings.js');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,6 +48,14 @@ test('deeper pages first go up to the page that was opened', async () => {
   assert.ok(keys().includes('plat-steam'));
   await back();
   assert.equal(state.overlay, null);
+});
+
+test('a page below a page says whose it is, the others do not', async () => {
+  const over = () => { const el = root.querySelector('.st-over'); return el.hidden ? '' : el.textContent; };
+  const open = async (page) => { set({ overlay: null }); await wait(5); set({ overlay: 'settings', settingsPage: page }); await wait(120); return over(); };
+  assert.equal(await open('sync'), t('set.cat.data'));
+  assert.equal(await open('mcplog'), t('set.cat.mcp'));
+  for (const p of ['data', 'phone', 'mcp']) assert.equal(await open(p), '', p);
 });
 
 test('the same page opened from the menu goes back to the menu, also after the bell', async () => {
