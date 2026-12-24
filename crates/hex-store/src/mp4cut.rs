@@ -16,6 +16,10 @@ const MAX_MOOV: u64 = 64 * 1024 * 1024;
 /// Frames and pieces of sound together: twelve hours at 60 frames a second.
 const MAX_SAMPLES: usize = 5_000_000;
 const MAX_TRACKS: usize = 16;
+/// In one box. Empty ones have eight bytes in the file and five times as many in memory.
+const MAX_BOXES: usize = 10_000;
+/// Seconds before a track starts, or that it lasts: a year.
+const MAX_SECS: f64 = 366.0 * 86_400.0;
 /// A start is looked for this much later than asked: times come from a page that rounds them.
 const NEAR: f64 = 0.02;
 /// The shortest piece that is kept.
@@ -74,6 +78,9 @@ fn boxes(b: &[u8]) -> Result<Vec<(Name, &[u8], &[u8])>> {
         let Some(end) = usize::try_from(len).ok().filter(|l| *l >= head).and_then(|l| i.checked_add(l)).filter(|e| *e <= b.len()) else {
             return no("a box is longer than what holds it");
         };
+        if out.len() == MAX_BOXES {
+            return no("too many boxes");
+        }
         out.push((name, &b[i + head..end], &b[i..end]));
         i = end;
     }
@@ -97,7 +104,7 @@ fn boxed(name: &Name, body: &[u8]) -> Vec<u8> {
     b
 }
 /// A table: version and flags, the number of rows, the rows.
-fn table(name: &Name, version: u8, rows: &[Vec<u32>]) -> Vec<u8> {
+fn table<const N: usize>(name: &Name, version: u8, rows: &[[u32; N]]) -> Vec<u8> {
     let mut b = vec![version, 0, 0, 0];
     b.extend((rows.len() as u32).to_be_bytes());
     b.extend(rows.iter().flatten().flat_map(|v| v.to_be_bytes()));
@@ -270,6 +277,9 @@ fn edit(b: Option<&[u8]>, clip: u32) -> Result<(f64, i64, f64)> {
         }
     }
     let secs = |v: u64| v as f64 / f64::from(clip);
+    if secs(wait) > MAX_SECS || from.is_some_and(|f| secs(f.1) > MAX_SECS) {
+        return no("an edit without end");
+    }
     let Some((from, shown)) = from else { return if wait == 0 { Ok((0.0, 0, 0.0)) } else { no("an empty track") } };
     Ok((secs(wait), from, secs(shown)))
 }
@@ -565,12 +575,12 @@ impl Part<'_> {
             stbl.extend(table(b"ctts", 0, &counted(laters.into_iter())));
         }
         if kept.iter().any(|s| !s.key) {
-            stbl.extend(table(b"stss", 0, &kept.iter().enumerate().filter(|(_, s)| s.key).map(|(i, _)| vec![i as u32 + 1]).collect::<Vec<_>>()));
+            stbl.extend(table(b"stss", 0, &kept.iter().enumerate().filter(|(_, s)| s.key).map(|(i, _)| [i as u32 + 1]).collect::<Vec<_>>()));
         }
-        let mut stsc: Vec<Vec<u32>> = Vec::new();
+        let mut stsc: Vec<[u32; 3]> = Vec::new();
         for (i, (_, r)) in at.iter().enumerate() {
             if stsc.last().is_none_or(|l| l[1] != r.count || l[2] != r.desc) {
-                stsc.push(vec![i as u32 + 1, r.count, r.desc]);
+                stsc.push([i as u32 + 1, r.count, r.desc]);
             }
         }
         stbl.extend(table(b"stsc", 0, &stsc));
@@ -579,9 +589,9 @@ impl Part<'_> {
         stsz.extend(kept.iter().flat_map(|s| s.size.to_be_bytes()));
         stbl.extend(boxed(b"stsz", &stsz));
         stbl.extend(if wide {
-            table(b"co64", 0, &at.iter().map(|x| vec![(x.0 >> 32) as u32, x.0 as u32]).collect::<Vec<_>>())
+            table(b"co64", 0, &at.iter().map(|x| [(x.0 >> 32) as u32, x.0 as u32]).collect::<Vec<_>>())
         } else {
-            table(b"stco", 0, &at.iter().map(|x| vec![x.0 as u32]).collect::<Vec<_>>())
+            table(b"stco", 0, &at.iter().map(|x| [x.0 as u32]).collect::<Vec<_>>())
         });
 
         // "in this very file"
@@ -597,10 +607,10 @@ impl Part<'_> {
         let mut edits = Vec::new();
         let waits = clip(self.wait);
         if waits > 0 {
-            edits.push(vec![waits as u32, u32::MAX, 0x1_0000]);
+            edits.push([waits as u32, u32::MAX, 0x1_0000]);
         }
         let from = u32::try_from(self.from).map_err(|_| CutError::Kind("a start that is too late"))?;
-        edits.push(vec![(clip(secs).saturating_sub(waits)) as u32, from, 0x1_0000]);
+        edits.push([(clip(secs).saturating_sub(waits)) as u32, from, 0x1_0000]);
         let mut tkhd = t.tkhd.clone();
         set_length(&mut tkhd, true, clip(secs))?;
         let mut trak = boxed(b"tkhd", &tkhd);
@@ -611,12 +621,12 @@ impl Part<'_> {
 }
 
 /// `[how many, value]` for equal values behind each other.
-fn counted(values: impl Iterator<Item = u32>) -> Vec<Vec<u32>> {
-    let mut out: Vec<Vec<u32>> = Vec::new();
+fn counted(values: impl Iterator<Item = u32>) -> Vec<[u32; 2]> {
+    let mut out: Vec<[u32; 2]> = Vec::new();
     for v in values {
         match out.last_mut().filter(|l| l[1] == v) {
             Some(l) => l[0] += 1,
-            None => out.push(vec![1, v]),
+            None => out.push([1, v]),
         }
     }
     out

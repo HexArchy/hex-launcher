@@ -68,13 +68,14 @@ What somebody can do who has the folder but not the password:
 | Add an open file, or one sealed with another password | Not read. An open one is mentioned on the page | `an_open_file_put_into_a_protected_folder...` |
 | Change, cut, swap or rename files | They do not open. What is missing is written again by the PC it belongs to | `files_that_are_changed_swapped_or_cut...` |
 | Put back old files | A PC that knows newer values keeps them, and its next run writes them again. A PC that is new sees the old state until another one has run. A list of installed games or a backup may be an old one | `an_old_file_put_back...` |
-| Delete the lock, or everything | Written again. A PC that was asked and has no key yet does not take the folder for an open one: it asks | `a_deleted_or_replaced_lock...` |
-| Put another lock there, or a word that the password is gone | Sync stops and asks; nothing is written. The way out is to start the folder anew | the same |
+| Delete the lock, or everything | Written again. A PC that was asked and has no key yet does not take the folder for an open one: it asks. A PC that is new, or had another folder meanwhile, waits while there are sealed files without a lock (the cloud may still be bringing it), and asks after a day | `a_deleted_or_replaced_lock...`, `sealed_files_without_a_lock...` |
+| Put another lock there, or a word that the password is gone | Sync stops and asks; nothing is written. The way out is to start the folder anew; a PC that still knows its key takes the backups along and waits for those that are in the cloud | the same, `starting_anew_does_not_lose_backups...` |
+| Know an old password, and put a lock made with it there | Sync stops and asks. Who then types the **old** password joins that somebody. Only the new one is right after a change | |
 | Use an old password after a change | The old key opens nothing new and nothing sealed with it is read. What was in the folder before the change was readable, and a copy of it stays so | `a_new_password_locks_out...` |
 | Ask for much memory or fill the folder with locks | A lock may ask for 256 MB and 10 passes at most, else it is not tried. At most 12 lock files are read per run and a password is tried on 8 of them | `a_lock_file_that_asks_for_too_much...`, `a_folder_full_of_false_locks...` |
 | Slip a backup in while the password is being set | Only backups with the checksum noted at the decision are taken over | `a_backup_put_there_during_the_switch...` |
 
-Not covered: a PC that joins **for the first time** cannot know that the folder should have a password. If it does not ask for one, somebody has taken the lock away: do not go on. The cloud may keep old versions of open files in its bin for some time. Whoever deletes files can hold sync up, with or without a password.
+Not covered: a PC that joins **for the first time** cannot know that the folder should have a password when the lock and every sealed file in `Sync` are gone. If it does not ask for one, do not go on. The cloud may keep old versions of open files in its bin for some time. Whoever deletes files can hold sync up, with or without a password.
 
 ## How long it takes
 
