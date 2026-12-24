@@ -71,6 +71,14 @@ h1, h2, p { margin: 0; font-weight: 300; }
 .bg-layer.in { opacity: 1; transform: translate(0, 0) scale(1.03); }
 .bg-layer.out { transform: translate(-1.2%, 0) scale(1.03); }
 .bg-layer.rest { will-change: auto; }   /* and nothing else that keeps a layer (3d, an animation that fills forwards): picture and scrims are then one picture under everything */
+/* the first picture of a start is simply there: nothing slides or settles while the page appears */
+.bg-layer.first:not(.out) { transform: scale(1.03); transition: opacity 140ms ease-out; }
+.bg-layer.first img.hero { animation: none; }
+/* the same picture for another window size */
+.bg-layer.refit img.hero { animation: none; }
+/* behind the Library */
+.bg-layer.calm:not(.out) { transform: scale(1.03); transition: opacity 300ms ease-out; }
+.bg-layer.calm img.hero { animation: none; }
 /* light parallax (js/parts/parallax.js): at most 0.6% of the window, inside the 1.5% margin the scale(1.03) leaves */
 .bg-layer img.hero { translate: var(--bgpx, 0px) var(--bgpy, 0px); transition: translate 1400ms var(--ease); }
 .reduce-motion .bg-layer img.hero, html.lite .bg-layer img.hero { translate: none; transition: none; }
@@ -78,6 +86,8 @@ h1, h2, p { margin: 0; font-weight: 300; }
    second (about 0.1 px each, not visible) instead of drawing a full window on every refresh */
 .bg-layer.dissolve, .bg-layer.dissolve.in { transform: scale(1.03); transition: opacity 2000ms cubic-bezier(.45, 0, .25, 1); }
 .bg-layer.dissolve img.hero { animation: bg-push 28s steps(280) both; }
+/* covered by another screen: the picture stands still */
+.bg.unseen .bg-layer.dissolve img.hero { animation-play-state: paused; }
 /* WebKit gives a smooth curve to the compositor and draws steps itself */
 .mac .bg-layer.dissolve img.hero { animation-timing-function: linear; }
 /* from the battery 5 steps: still under half a pixel on every handheld's screen */

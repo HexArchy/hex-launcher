@@ -25,7 +25,7 @@ export function mountParallax(bg) {
     const t = document.querySelector('#home .tile.focus');
     if (t) { const r = t.getBoundingClientRect(); aim(r.left + r.width / 2, innerHeight / 2); }
   }, 170);
-  window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') aim(e.clientX, e.clientY); }, { passive: true });
+  window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && state.screen === 'home') aim(e.clientX, e.clientY); }, { passive: true });
   subscribe((keys) => {
     // back to rest under an overlay, on the game page or with reduced motion
     if ((keys.has('settings') && reduced()) || ((keys.has('overlay') || keys.has('screen')) && (state.overlay || state.screen === 'page'))) aim(innerWidth / 2, innerHeight / 2);

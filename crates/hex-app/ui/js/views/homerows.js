@@ -3,7 +3,7 @@
 // the backdrop should show.
 import { h, ico } from '../dom.js';
 import { state, homeRows, extraRow } from '../state.js';
-import { fillFace } from '../parts/art.js';
+import { fillFace, ROW_TILE } from '../parts/art.js';
 import { t, numbered } from '../i18n.js';
 import { fmtPlaytime, playtimeInfo, originName } from '../util.js';
 import { dragSteps } from '../parts/dragscroll.js';
@@ -54,7 +54,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
     const e = row.entries[i];
     const face = h('span', { class: 'face' });
     const title = e.game.title;
-    fillFace(face, e.game);
+    fillFace(face, e.game, { k: ROW_TILE });
     const hint = hintOf(e.game);
     const b = h('button', { class: 'wtile', type: 'button', role: 'option', 'aria-label': title, tabindex: '-1', dataset: { i, id: e.id } },
       h('span', { class: 'wt-in' }, face, h('span', { class: 'wt-ring' })),
