@@ -1548,8 +1548,6 @@ ui:mg.exeHint 8117ef
 ui:mg.skip e108a2
 ui:mg.skipHint f082fc
 ui:mg.skipSteam 93f0b4
-ui:mg.files abc7e9
-ui:mg.filesApp 5020d0
 ui:mg.verifyHint 1e7bdf
 ui:mg.remove 6b7b35
 ui:mg.uninstallHint 614c30
@@ -2668,6 +2666,9 @@ ui:set.w.screen bbfc5f
 ui:mg.opts 5dfe53
 ui:mg.optsHint 43b8b2
 ui:mg.optsOwn 982fd5
+ui:mg.optsOwnHint 153b56
+ui:mg.disk ed874a
+ui:mg.more 1b420b
 ui:lf.more b1ab49
 ui:sv.all 0c025c
 ui:set.d.clear 883bc1
@@ -3046,8 +3047,9 @@ ui:sync.e.full eac81f
 ui:sync.e.failed 98a992
 ui:svt.row c24a6e
 ui:svt.rowHint 2afdd4
-ui:svt.all bcebff
+ui:svt.all c7d4f9 de=bcebff es=bcebff fr=bcebff ja=bcebff ko=bcebff pt-BR=bcebff zh-CN=bcebff
 ui:svt.allHint 8dfbe3
+ui:svo.all 68f400
 ui:svt.look 5bb123
 ui:svt.putting a9aa68
 ui:svt.took 6b5019
