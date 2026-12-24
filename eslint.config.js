@@ -73,7 +73,7 @@ export default [
   },
   {
     // site build helpers (node): the headless-browser driver, the game art, the media
-    files: ["tools/site/**/*.mjs", "tools/installer-art.mjs", "tools/release-notes.mjs", "tools/legible.mjs", "tools/walk.mjs", "tools/a11y.mjs", "tools/touch.mjs", "tools/steam-art.mjs", "tools/perf-ui.mjs", "tools/start-files.mjs", "tools/sounds.mjs", "tools/mac/*.mjs", "tools/phone-page.mjs", "tools/i18n.mjs", "tools/fold-i18n.mjs", "tools/data.mjs", "crates/hex-addon-cli/src/*.mjs"],
+    files: ["tools/site/**/*.mjs", "tools/installer-art.mjs", "tools/release-notes.mjs", "tools/legible.mjs", "tools/walk.mjs", "tools/sections.mjs", "tools/a11y.mjs", "tools/touch.mjs", "tools/steam-art.mjs", "tools/perf-ui.mjs", "tools/start-files.mjs", "tools/sounds.mjs", "tools/mac/*.mjs", "tools/phone-page.mjs", "tools/i18n.mjs", "tools/fold-i18n.mjs", "tools/data.mjs", "crates/hex-addon-cli/src/*.mjs"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.node } },
     rules: common,
   },

@@ -620,7 +620,7 @@ itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` 
 
 ## Design rules (UI)
 
-The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings). What the buttons and sticks of each pad mean (dead zone, "yes" on the bottom or the right, faster repeat, pads without a standard mapping, a stick that never rested) is `ui/js/padlogic.js`, without the browser in it; `input.js` only decides when they count: a button held while Hex gets the focus back has to be let go first.
+The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB sections of the screen, Options settings). What the buttons and sticks of each pad mean (dead zone, "yes" on the bottom or the right, faster repeat, pads without a standard mapping, a stick that never rested) is `ui/js/padlogic.js`, without the browser in it; `input.js` only decides when they count: a button held while Hex gets the focus back has to be let go first.
 
 Screens live in `ui/js/views` (Home, Game page, Library, Store, Search, Settings, wizard, ...), shared pieces in `ui/js/parts`.
 Design-time only: without `window.__TAURI__` the UI uses the mocks and understands a URL hash for screenshots; the routes and flags are listed at the top of `ui/js/hashstate.js`.
