@@ -258,7 +258,7 @@ export function mountPage(root) {
     fillHltb(g);
     fillFriends(g);
     fillOffline(g);
-    if (animate) enter([ptop, sec], 0);
+    if (animate) enter([sec], 0);
   }
   subscribe((keys) => {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
