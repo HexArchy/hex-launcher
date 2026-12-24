@@ -127,13 +127,19 @@ function closePicture() {
 }
 
 const RUNNING = ['download', 'wait', 'install'];
+let blocked = 0;   // timer, only while a card cannot be shown yet
 function sync() {
   const running = upd && RUNNING.includes(upd.phase);
   if (running && !isStageOpen()) picture(); else closePicture();
   const want = running ? null : upd || news;
   if (!want) { closeCard(); return; }
   // a dialog, the first setup or the launch screen has its own say first
-  if (isStageOpen() || state.overlay === 'wizard' || (!card && (isMenuOpen() || isSheetOpen() || isAskOpen() || isPromptOpen()))) { if (isStageOpen()) closeCard(); return; }
+  if (isStageOpen() || state.overlay === 'wizard' || (!card && (isMenuOpen() || isSheetOpen() || isAskOpen() || isPromptOpen()))) {
+    if (isStageOpen()) closeCard();
+    // the menu or dialog in the way has no event of its own when it closes
+    if (!card && !blocked) blocked = setTimeout(() => { blocked = 0; if (!card) sync(); }, 700);
+    return;
+  }
   if (!upd) newsCard(); else if (upd.phase === 'ask') askCard(); else badCard();
 }
 
@@ -195,7 +201,5 @@ export function mountUpdate() {
     if (upd && RUNNING.includes(upd.phase) && (keys.has('screen') || keys.has('pageId') || keys.has('focusId'))) { clearTimeout(moved); moved = setTimeout(() => answer('place', place()), 300); }
     if ((upd || news) && (keys.has('stage') || keys.has('overlay'))) sync();
   });
-  // a menu that was open when the question came has no event of its own
-  setInterval(() => { if ((upd || news) && !card) sync(); }, 700);
   if (upd) take(upd); else sync();
 }

@@ -296,6 +296,9 @@ impl SystemInfo for MacSystem {
         let v = unix::run_capture("/usr/bin/defaults", &["read", "com.apple.universalaccess", "FontSizeCategory"], Duration::from_secs(3));
         v.map_or(100, |t| parse_text_size(&t))
     }
+    fn drives_key(&self) -> u64 {
+        crate::drives::macos::key()
+    }
     /// The host name of a Mac changes with the network; this one is set in System Settings.
     fn computer_name(&self) -> String {
         static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();

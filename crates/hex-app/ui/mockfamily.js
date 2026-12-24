@@ -1,11 +1,11 @@
 // Mock of PINs and child profiles (crates/hex-app/src/family). The PIN is 1234 everywhere.
 // Design-time: #pinned (this profile has a PIN), #locked (and waits for it), #pinbroken, #pinreset, #kids (a child profile exists, a PIN too), #kidparent (its page is open to the
-// parent), #child (the child's profile is open; childover / childeve: no time left, childnone: no games, childall: no limit), #hidlock (hidden games ask for the PIN).
+// parent; clockahead, playcut: what it tells about the clock and a killed Hex; freeday: other limits at the weekend), #child (the child's profile is open; childover / childeve: no time left, childnone: no games, childall: no limit; askphone / askno / asklate: a parent's phone answers yes, no or not at all), #hidlock (hidden games ask for the PIN).
 
 /** What a child profile may ask for, the same list as CHILD and LOCKED in src/family/gate.rs (a test there compares them). */
 export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environment', 'window_minimize', 'window_toggle_maximize', 'window_close', 'window_is_maximized', 'window_set_fullscreen',
   'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours',
-  'stage_end', 'ui_log', 'family_more', 'family_lock', 'get_library', 'refresh', 'play', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count',
+  'stage_end', 'ui_log', 'family_more', 'family_ask', 'family_ask_end', 'family_allow', 'family_lock', 'get_library', 'refresh', 'play', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count',
   'stage_begin', 'stage_handoff', 'stage_show', 'prompts_view', 'prompt_show', 'prompt_dismiss', 'update_view', 'update_answer', 'set_favorite', 'set_hidden', 'set_status', 'set_play_next', 'set_rating', 'game_note',
   'set_game_note', 'game_copies', 'create_collection', 'delete_collection', 'set_in_collection', 'save_smart_collection', 'delete_smart_collection', 'update_games', 'undo_update_games', 'library_genres',
   'library_platforms', 'warm_genres', 'get_game_details', 'get_trophies', 'get_stats', 'play_history', 'game_sessions', 'game_updated_since', 'year_review', 'suggest_games', 'suggest_refuse', 'suggest_reset', 'set_settings', 'notes_list',
@@ -25,7 +25,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
   if (flag('pinned') || kids || f.locked || f.hidden) f.pins.set('default', GOOD);
   if (kids) {
     const games = flag('childnone') ? [] : library().games.filter((g) => g.installed && !g.hidden).slice(0, 7).map((g) => g.id);
-    f.kids.set(KID, { games, minutes: flag('childeve') || flag('childall') ? null : 60, until: flag('childeve') ? 21 * 60 : null });
+    f.kids.set(KID, { games, minutes: flag('childeve') || flag('childall') ? null : 60, until: flag('childeve') ? 21 * 60 : null, freeMinutes: flag('freeday') ? 120 : null, freeUntil: null, freeDays: 96 });
     profiles.add({ id: KID, name: 'Маша', active: false });
     if (child) profiles.open(KID);
   }
@@ -49,10 +49,13 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
       mode: f.locked ? 'locked' : kid ? 'child' : 'open', child: kid, profile: id, pins: [...f.pins.keys()], asks: profiles.list().map((p) => p.id).filter((x) => x !== id && asks(x)),
       enter: f.pins.has(id) && f.enter, hidden: f.pins.has(id) && f.hidden, hiddenLocked: f.pins.has(id) && f.hidden && !kid && !f.hiddenOpen, hasHidden: !f.locked && library().games.some((g) => g.hidden),
       canLock: f.pins.has(id) && f.enter, parent: f.parent && !kid, broken: flag('pinbroken'), resetAt: flag('pinreset') ? NOW - 7200 : null, wait: 0, folder: 'C:\\Users\\you\\.hex-launcher',
-      children: Object.fromEntries([...f.kids].map(([k, r]) => [k, f.parent || k === id ? { rules: { ...r }, used: f.used, left: left(r), why: left(r) == null ? null : flag('childeve') ? 'evening' : 'day', backAt: flag('kidparent') ? NOW - 86400 : null, zoneAt: null } : null])),
+      children: Object.fromEntries([...f.kids].map(([k, r]) => [k, f.parent || k === id ? { rules: { ...r }, used: f.used, left: left(r), why: left(r) == null ? null : flag('childeve') ? 'evening' : 'day', backAt: flag('kidparent') ? NOW - 86400 : null, zoneAt: null, ahead: flag('clockahead') ? NOW + 3 * 86400 : null, cutAt: flag('playcut') ? NOW - 86400 : null } : null])),
     };
   };
   const parent = () => { if (!f.parent) throw 'family:pin'; };
+  const BLANK = { games: [], minutes: null, until: null, freeMinutes: null, freeUntil: null, freeDays: 96 };
+  const allow = (id) => { const r = f.kids.get(me()); r.games = [...r.games, id]; emit('library-changed', library()); };
+  let asking = 0;
   return {
     /** Answers of the gate: thrown before a command runs. */
     gate(cmd, args) {
@@ -83,10 +86,19 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
       family_pin_asks: async ({ enter, hidden, pin }) => { if ((f.enter && !enter) || (f.hidden && !hidden)) pass(pin, [me()]); Object.assign(f, { enter, hidden }); return state(); },
       family_parent: async ({ pin }) => { if (!adults().length) throw 'family:none'; pass(pin, adults()); f.parent = true; return state(); },
       family_parent_end: async () => { f.parent = false; },
-      family_child_new: async ({ name }) => { parent(); f.kids.set(profiles.create(name), { games: [], minutes: null, until: null }); return state(); },
-      family_child_set: async ({ profile, games, minutes, until }) => { parent(); f.kids.set(profile, { games, minutes, until }); return state(); },
+      family_child_new: async ({ name }) => { parent(); f.kids.set(profiles.create(name), { ...BLANK }); return state(); },
+      family_child_set: async ({ profile, rules }) => { parent(); f.kids.set(profile, { ...BLANK, ...rules }); return state(); },
       family_child_end: async ({ profile }) => { parent(); f.kids.delete(profile); f.pins.delete(profile); return state(); },
       family_more: async ({ minutes, profile, pin }) => { if (profile) parent(); else pass(pin, adults()); f.used -= minutes; return state(); },
+      family_ask: async ({ game }) => {
+        const a = flag('askno') ? 'no' : flag('asklate') ? null : flag('askphone') ? (game ? 'game' : '15') : undefined;
+        if (a === undefined) return false;
+        const mine = ++asking;
+        setTimeout(() => { if (mine !== asking) return; if (a === '15') f.used -= 15; if (a === 'game') allow(game); emit('family-answer', { a }); }, 3000);
+        return true;
+      },
+      family_ask_end: async () => { asking++; },
+      family_allow: async ({ game, pin }) => { pass(pin, adults()); allow(game); return state(); },
     },
     /** Before a switch or a removal. */
     allow(id, pin) { if (asks(id)) pass(pin, f.pins.has(id) ? [id] : adults()); },

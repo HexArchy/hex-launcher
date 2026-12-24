@@ -85,6 +85,8 @@ pub struct DeviceView {
     pub name: String,
     pub seen: i64,
     pub here: bool,
+    /// May answer a child's question.
+    pub answers: bool,
 }
 
 struct Listening {
@@ -204,6 +206,10 @@ impl Phone {
 
     /// Shows a new code; an older one is dead.
     pub fn show_code(&self) -> bool {
+        // a child lets no phone in
+        if self.0.backend.only_questions() {
+            return false;
+        }
         let o = Offer::new(Instant::now(), self.0.limits.code);
         let ok = o.is_some();
         *lock(&self.0.offer) = o;
@@ -219,6 +225,11 @@ impl Phone {
         self.0.remove(id)
     }
 
+    /// Whether this phone may answer a child. False: not written, and nothing has changed.
+    pub fn set_answers(&self, id: &str, on: bool) -> bool {
+        lock(&self.0.devices).set_answers(id, on)
+    }
+
     pub fn view(&self) -> View {
         let now = Instant::now();
         let here: Vec<String> =
@@ -226,7 +237,7 @@ impl Phone {
         let devices: Vec<DeviceView> = lock(&self.0.devices)
             .list()
             .iter()
-            .map(|d| DeviceView { id: d.id.clone(), name: d.name.clone(), seen: d.seen, here: here.contains(&d.id) })
+            .map(|d| DeviceView { id: d.id.clone(), name: d.name.clone(), seen: d.seen, here: here.contains(&d.id), answers: d.answers })
             .collect();
         View {
             addresses: self.addresses().iter().map(ToString::to_string).collect(),
@@ -456,7 +467,10 @@ impl Inner {
         if first {
             // one page per phone: the older one ends
             lock(&self.sessions).retain(|k, s| *k == sid || s.device != device);
-            lock(&self.devices).seen(&device, self.backend.now());
+            // the list belongs to a parent: from a child's profile nothing is written to it
+            if !self.backend.only_questions() {
+                lock(&self.devices).seen(&device, self.backend.now());
+            }
             self.news.notify_all();
             self.backend.changed(None);
         }
@@ -483,8 +497,23 @@ impl Inner {
     fn run(&self, c: Command, sid: &[u8; 16], device: &str, stop: &AtomicBool) -> Result<Out, Refusal> {
         let b = &self.backend;
         let done = |ok: bool| if ok { Ok(Out::Json(json!({ "ok": true }))) } else { Err(Refusal::Failed) };
+        if b.only_questions() && !matches!(c, Command::Wait { .. } | Command::Answer { .. }) {
+            return Err(Refusal::Closed);
+        }
         match c {
-            Command::Wait { rev } => self.wait(rev, sid, stop),
+            Command::Wait { rev } => self.wait(rev, sid, device, stop),
+            Command::Answer { n, a } => {
+                if !lock(&self.devices).answers(device) {
+                    return Err(Refusal::Closed);
+                }
+                let ok = b.reply(&n, a);
+                self.poke(); // another phone stops asking
+                if ok {
+                    done(true)
+                } else {
+                    Err(Refusal::Gone)
+                }
+            }
             Command::Nav { d } => {
                 let ui = b.ui();
                 policy::may_step(&ui, b.game_active(), d)?;
@@ -554,7 +583,7 @@ impl Inner {
     }
 
     /// Answers at once when the phone does not know the present state, else when it changes or the time is over.
-    fn wait(&self, known: Option<u64>, sid: &[u8; 16], stop: &AtomicBool) -> Result<Out, Refusal> {
+    fn wait(&self, known: Option<u64>, sid: &[u8; 16], device: &str, stop: &AtomicBool) -> Result<Out, Refusal> {
         let my = {
             let mut all = lock(&self.sessions);
             let s = all.get_mut(sid).ok_or(Refusal::Gone)?;
@@ -580,6 +609,11 @@ impl Inner {
             return Err(Refusal::Gone);
         }
         let b = &self.backend;
+        if b.only_questions() {
+            let may = lock(&self.devices).answers(device);
+            let question = b.question().filter(|_| may);
+            return Ok(Out::Json(json!({ "rev": at, "lang": b.lang(), "child": { "may": may, "question": question } })));
+        }
         let (ui, game) = (b.ui(), b.game_active());
         Ok(Out::Json(json!({
             "rev": at, "lang": b.lang(), "zone": policy::zone(&ui, game), "field": policy::shown_field(&ui, game),

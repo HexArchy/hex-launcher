@@ -3,7 +3,7 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use hex_phone::crypto::{client, code_key, Key, SessionKeys, PAIR_ID};
-use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Reply, Step, Ui, Volume};
 use hex_platform::lan::{LanKind, LanNet};
 use hex_platform::secret::{KeySealer, MemoryStore};
 use hex_platform::Sealer;
@@ -21,6 +21,9 @@ struct Fake {
     game: AtomicBool,
     did: Mutex<Vec<String>>,
     link: Mutex<Option<Link>>,
+    /// A child's profile is open.
+    child: AtomicBool,
+    question: Mutex<Option<Question>>,
 }
 impl Fake {
     fn log(&self, s: String) -> bool {
@@ -87,6 +90,15 @@ impl Backend for Fake {
     fn changed(&self, _: Option<&str>) {}
     fn now(&self) -> i64 {
         1_800_000_000
+    }
+    fn only_questions(&self) -> bool {
+        self.child.load(Ordering::SeqCst)
+    }
+    fn question(&self) -> Option<Question> {
+        self.question.lock().unwrap().clone()
+    }
+    fn reply(&self, n: &str, a: Reply) -> bool {
+        self.question.lock().unwrap().take_if(|q| q.n == n).is_some() && self.log(format!("reply {a:?}"))
     }
 }
 
@@ -676,6 +688,90 @@ fn the_port_is_free_again_at_once() {
     assert!(failed.is_empty(), "the network has another kind now: {failed:?}");
 }
 
+/// The same phones, opened from a child's profile: another server on the same file.
+fn childs(r: &Rig) -> (Phone, Arc<Fake>, SocketAddr) {
+    let fake: Arc<Fake> = Arc::default();
+    fake.on("home", "", "");
+    fake.child.store(true, Ordering::SeqCst);
+    let limits = Limits { greetings: 1000, wait: Duration::from_millis(400), ..Limits::default() };
+    let phone = Phone::new(fake.clone(), &r.dir.join("phone.bin"), r.sealer.clone(), "place", limits);
+    assert!(phone.listen_on(&[LanNet::this_pc()], 0).is_empty());
+    let addr = phone.addresses()[0];
+    (phone, fake, addr)
+}
+fn asks(fake: &Fake, n: &str) {
+    *fake.question.lock().unwrap() = Some(Question { n: n.into(), who: "Kid".into(), game: None, used: 60 });
+}
+
+#[test]
+fn threat_12_only_a_phone_a_parent_chose_answers_a_child_and_only_once() {
+    let r = rig("child");
+    let (parent, remote) = (pair(&r), pair(&r));
+    assert!(r.phone.view().devices.iter().all(|d| !d.answers), "no phone may by itself");
+    assert!(r.phone.set_answers(&parent.id, true) && !r.phone.set_answers("nope", true));
+    let (phone, fake, addr) = childs(&r);
+    let mut parent = enter(addr, &parent.id, &parent.device).unwrap();
+    let mut remote = enter(addr, &remote.id, &remote.device).unwrap();
+    assert_eq!(parent.ask(r#"{"c":"wait"}"#)["child"], json!({ "may": true, "question": null }));
+    asks(&fake, "n1");
+    // the phone that is only a remote (perhaps the child's own) hears nothing and says nothing
+    assert_eq!(remote.ask(r#"{"c":"wait"}"#)["child"], json!({ "may": false, "question": null }));
+    assert_eq!(remote.ask(r#"{"c":"answer","n":"n1","a":"30"}"#), json!({"e":"closed"}));
+    let s = parent.ask(r#"{"c":"wait"}"#);
+    assert_eq!(s["child"]["question"], json!({ "n": "n1", "who": "Kid", "game": null, "used": 60 }));
+    assert_eq!(s.as_object().unwrap().keys().collect::<Vec<_>>(), ["child", "lang", "rev"], "nothing else is told");
+    assert_eq!(parent.ask(r#"{"c":"answer","n":"n0","a":"30"}"#), json!({"e":"gone"}), "another question");
+    assert!(fake.took().is_empty());
+    // the recorded answer is sent again, and so is a new one with the old number
+    let body = parent.body(r#"{"c":"answer","n":"n1","a":"15"}"#);
+    assert_eq!(post(addr, "/m", &body).0, 200);
+    assert_eq!(fake.took(), ["reply Quarter"]);
+    asks(&fake, "n2");
+    assert_eq!(post(addr, "/m", &body).0, 401, "replay");
+    assert_eq!(parent.ask(r#"{"c":"answer","n":"n1","a":"15"}"#), json!({"e":"gone"}));
+    assert!(fake.took().is_empty() && fake.question().is_some());
+    // two pages at once: one answer counts
+    let a = parent.ask(r#"{"c":"answer","n":"n2","a":"no"}"#);
+    let b = parent.ask(r#"{"c":"answer","n":"n2","a":"30"}"#);
+    assert_eq!((a, b), (json!({"ok":true}), json!({"e":"gone"})));
+    phone.stop();
+    // in a parent's own profile there is no question to answer
+    let mut home = enter(r.addr, &parent.id, &parent.device).unwrap();
+    assert_eq!(home.ask(r#"{"c":"answer","n":"n2","a":"30"}"#), json!({"e":"gone"}));
+    assert!(home.ask(r#"{"c":"wait"}"#).get("child").is_none());
+}
+
+#[test]
+fn threat_13_a_childs_profile_opens_nothing_else_to_a_phone() {
+    let r = rig("childshut");
+    let c = pair(&r);
+    assert!(r.phone.set_answers(&c.id, true));
+    let before = std::fs::read(r.dir.join("phone.bin")).unwrap();
+    let (phone, fake, addr) = childs(&r);
+    // no phone comes in, whatever the page of Hex would ask for
+    assert!(!phone.show_code() && phone.view().code.is_none());
+    assert_eq!(enter(addr, PAIR_ID, &code_key("00000000")).err(), Some(410));
+    let mut c = enter(addr, &c.id, &c.device).unwrap();
+    for cmd in [
+        r#"{"c":"nav","d":"ok"}"#,
+        r#"{"c":"nav","d":"back"}"#,
+        r#"{"c":"text","field":7,"v":"1234","done":true}"#,
+        r#"{"c":"games","n":45}"#,
+        r#"{"c":"game","id":"steam:1"}"#,
+        r#"{"c":"cover","id":"steam:1"}"#,
+        r#"{"c":"play","id":"steam:1"}"#,
+        r#"{"c":"volume","v":30}"#,
+        r#"{"c":"mute","on":true}"#,
+        r#"{"c":"power","a":"shutdown"}"#,
+        r#"{"c":"leave"}"#,
+    ] {
+        assert_eq!(c.ask(cmd), json!({"e":"closed"}), "{cmd}");
+    }
+    assert!(fake.took().is_empty());
+    assert_eq!(std::fs::read(r.dir.join("phone.bin")).unwrap(), before, "the parent's list is only read");
+    phone.stop();
+}
+
 /// How long each fuzz test runs: a moment in CI, minutes by hand with `HEX_FUZZ_SECS=300`.
 fn fuzz_time() -> Duration {
     std::env::var("HEX_FUZZ_SECS").ok().and_then(|s| s.parse().ok()).map_or(Duration::from_millis(400), Duration::from_secs)
@@ -793,7 +889,8 @@ fn fuzz_commands_of_a_paired_phone() {
     let r = rig("fuzzcmd");
     let mut c = pair(&r);
     let (before, end, mut d, mut n) = (panics().load(Ordering::SeqCst), Instant::now() + fuzz_time(), Dice(0xfee1), 0u64);
-    const SEEDS: [&str; 12] = [
+    const SEEDS: [&str; 13] = [
+        r#"{"c":"answer","n":"n1","a":"30"}"#,
         r#"{"c":"nav","d":"ok"}"#,
         r#"{"c":"nav","d":"back"}"#,
         r#"{"c":"text","field":7,"v":"abc","done":true}"#,

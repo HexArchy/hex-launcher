@@ -1,9 +1,9 @@
-//! System menu on macOS: volume and power through the system's own tools. Switching the output has no tool and is not offered;
+//! System menu on macOS: volume and power through the system's own tools, the output through Core Audio (`coreaudio.rs`);
 //! controller batteries come from GameController in hex-app (`macpads.rs`).
 
 use crate::caps::Support;
 use crate::couch::*;
-use crate::error::{Capability, PlatformError, Reason, Result};
+use crate::error::{PlatformError, Result};
 use crate::unix::run_capture;
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ pub struct OsaAudio;
 
 impl AudioControl for OsaAudio {
     fn support(&self) -> Support {
-        Support::Partial("volume only, the output cannot be switched")
+        Support::Full
     }
     fn state(&self) -> Result<AudioState> {
         let out =
@@ -32,7 +32,10 @@ impl AudioControl for OsaAudio {
         let (vol, muted) = out.trim().split_once(' ').unwrap_or((out.trim(), "false"));
         // "missing value": the output (HDMI, some DACs) has no volume of its own
         let volume = vol.parse::<u8>().map_err(|_| PlatformError::NotFound("sound output with a volume".into()))?;
-        Ok(AudioState { volume: volume.min(100), muted: muted == "true", outputs: Vec::new() })
+        Ok(AudioState { volume: volume.min(100), muted: muted == "true", outputs: crate::coreaudio::outputs() })
+    }
+    fn outputs(&self) -> Result<Vec<AudioOutput>> {
+        Ok(crate::coreaudio::outputs())
     }
     fn set_volume(&self, percent: u8) -> Result<()> {
         run("/usr/bin/osascript", &["-e", &format!("set volume output volume {}", percent.min(100))]).map(drop)
@@ -40,8 +43,8 @@ impl AudioControl for OsaAudio {
     fn set_muted(&self, muted: bool) -> Result<()> {
         run("/usr/bin/osascript", &["-e", &format!("set volume output muted {muted}")]).map(drop)
     }
-    fn set_output(&self, _: &str) -> Result<()> {
-        Err(PlatformError::unsupported(Capability::Audio, Reason::NotImplemented))
+    fn set_output(&self, id: &str) -> Result<()> {
+        crate::coreaudio::set_output(id)
     }
 }
 
@@ -92,7 +95,15 @@ pub fn port_kind(ports: &str, iface: &str) -> NetworkKind {
     NetworkKind::Other
 }
 
+/// `Now drawing from 'Battery Power'`
+pub fn draws_from_battery(text: &str) -> bool {
+    text.lines().next().is_some_and(|l| l.contains("'Battery Power'"))
+}
+
 impl SystemStatus for MacStatus {
+    fn on_battery(&self) -> bool {
+        run("/usr/bin/pmset", &["-g", "batt"]).is_ok_and(|t| draws_from_battery(&t))
+    }
     fn battery(&self) -> Option<Battery> {
         parse_pmset(&run("/usr/bin/pmset", &["-g", "batt"]).ok()?)
     }
@@ -118,6 +129,8 @@ mod tests {
         let b = parse_pmset("Now drawing from 'AC Power'\n -InternalBattery-0 (id=4653155)\t62%; charging; 1:10 remaining present: true\n");
         assert_eq!(b, Some(Battery { percent: 62, charging: true }));
         assert_eq!(parse_pmset("Now drawing from 'AC Power'\n"), None);
+        assert!(!draws_from_battery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged;"));
+        assert!(draws_from_battery("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t62%; discharging;"));
         let ports = "Hardware Port: Wi-Fi\nDevice: en0\n\nHardware Port: USB 10/100 LAN\nDevice: en5\n";
         assert_eq!(port_kind(ports, "en0"), NetworkKind::Wifi);
         assert_eq!(port_kind(ports, "en5"), NetworkKind::Wired);

@@ -262,7 +262,7 @@ fn a_damaged_file_costs_only_itself_and_is_kept() {
             let c = hex_accounts::Credential { access_token: Some("t".into()), ..Default::default() };
             o.accounts.put_named("new", c).unwrap();
             let _ = o.addons.set_enabled("dev.hex.theme-dusk", false);
-            let _ = o.display_prefs.set("steam:40", Some(crate::display::Pref { hdr: true, mode: None }));
+            let _ = o.display_prefs.set("steam:40", Some(crate::display::Pref { hdr: true, ..Default::default() }));
             let _ = o.launch_opts.set("steam:40", crate::launchopts::Opts { args: "-x".into(), ..Default::default() });
             let _ = o.extras.patch(None, None, None, Some(false));
             o.friends.set_social(|s| s.on = true);

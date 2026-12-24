@@ -29,7 +29,7 @@ html.mac { font-size-adjust: .505; }
 .mac .ph span, .mac .lname { letter-spacing: -.02em; }   /* small sizes are spaced wider there: names that just fit would lose their last letter */
 .mac .tile .ph span { letter-spacing: -.04em; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0d12; user-select: none; -webkit-user-select: none; cursor: default; }
+html, body { overscroll-behavior: none; margin: 0; height: 100%; overflow: hidden; background: #0a0d12; user-select: none; -webkit-user-select: none; cursor: default; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
 button:focus { outline: none; }
 input { font: inherit; color: inherit; }
@@ -57,6 +57,8 @@ h1, h2, p { margin: 0; font-weight: 300; }
 .bg-layer.dissolve img.hero { animation: bg-push 28s steps(280) both; }
 /* WebKit gives a smooth curve to the compositor and draws steps itself */
 .mac .bg-layer.dissolve img.hero { animation-timing-function: linear; }
+/* from the battery 5 steps: still under half a pixel on every handheld's screen */
+html.battery:not(.mac) .bg-layer.dissolve img.hero { animation-timing-function: steps(140); }
 .bg-layer img.hero { width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; display: block;
   transform-origin: 55% 45%; animation: bg-settle 1200ms var(--ease) both; }   /* then it rests: a longer move costs every transition half of its frames on a weak PC */
 .bg-layer.plain { background: #121821; }
@@ -138,3 +140,9 @@ html.lite *, html.lite *::before, html.lite *::after { backdrop-filter: none !im
 /* a tile's cover flying into the game page (js/parts/fly.js): above everything, never takes input */
 .fly-ghost.fly-ghost { position: fixed; z-index: 90; margin: 0; box-sizing: border-box; overflow: hidden; object-fit: cover; pointer-events: none; transform-origin: 50% 50%; will-change: transform, opacity;
   border-radius: calc(24 * var(--u)); box-shadow: 0 calc(18 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .45); }
+
+/* a finger (js/touch.js): the strip a swipe back starts in, and screens whose swipes are ours because they do not scroll */
+.touch-edge { position: absolute; left: 0; top: 0; bottom: 0; width: max(14px, calc(40 * var(--u))); z-index: 90; touch-action: none; }
+#home, #page, #storepage, .pscroll, .pscroll .drag-x { touch-action: none; }
+.drag-x { touch-action: pan-y; }
+

@@ -261,6 +261,8 @@ export function mountPage(root) {
   setFocus(0);
 
   const self = {
+    /** Back to the first screen of the game; false when that is what is shown. */
+    leaveInfo() { if (!inDetails) return false; if (direct) leavePage(); else closeDetails(); return true; },
     /** Wheel down opens the details, up goes back one level. */
     wheel(dir) {
       if (inDetails) return det.command(dir > 0 ? 'down' : 'up');

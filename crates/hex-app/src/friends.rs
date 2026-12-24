@@ -664,7 +664,9 @@ pub fn start_background(app: &AppHandle) {
             if ready && st.friends.enabled() && !st.launch.any_active() && !crate::background::is_background() {
                 refresh(&app, false);
             }
-            std::thread::sleep(if ready { BACKGROUND_EVERY } else { Duration::from_secs(60) });
+            // who is online is old news after a sleep
+            let every = if ready { BACKGROUND_EVERY } else { Duration::from_secs(60) };
+            crate::wake::rest(every, Duration::from_secs(60));
         }
     });
 }

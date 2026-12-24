@@ -10,9 +10,11 @@ import { debounce } from '../util.js';
 import { pickHero, loadImg, analyze, focusPos, devW, rotationArt } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
+import { onBattery } from '../power.js';
 
 // the first change comes after a while on the game, then a slow dissolve every ROTATE_MS
 const ROTATE_FIRST_MS = 12000, ROTATE_MS = 15000, DISSOLVE_MS = 2000;
+const rotateMs = () => (onBattery() ? 2 * ROTATE_MS : ROTATE_MS);
 /** Good enough for a full-window backdrop: wide (not a portrait or a strip), big enough not to look soft. */
 export const goodBackdrop = (img) => {
   const w = img.naturalWidth, hh = img.naturalHeight, r = w / hh;
@@ -153,7 +155,7 @@ export function mountBackground(root) {
     const id = game.id, chain = ++rotChain;   // re-arming (alt-tab back) retires the running chain
     rot.timer = setTimeout(async function tick() {
       if (rot.id !== id || chain !== rotChain) return;
-      if (!rotationAllowed()) { rot.timer = setTimeout(tick, ROTATE_MS); return; }
+      if (!rotationAllowed()) { rot.timer = setTimeout(tick, rotateMs()); return; }
       if (!rot.list) rot.list = await rotationList(game);
       if (rot.id !== id || chain !== rotChain) return;
       const cur = imgUrl(pickHero(game), devW());
@@ -173,8 +175,8 @@ export function mountBackground(root) {
         // weak or broken in every form: never tried again for this game
         if (!shown && entry[0] !== cur) rot.list = rot.list.filter((e) => e !== entry);
       }
-      rot.timer = setTimeout(tick, ROTATE_MS);
-    }, rot.list ? ROTATE_MS : ROTATE_FIRST_MS);
+      rot.timer = setTimeout(tick, rotateMs());
+    }, rot.list ? rotateMs() : ROTATE_FIRST_MS);
   }
 
   // nothing is shown until start(): boot sets the library, route and focus first, so the first layer is the real hero

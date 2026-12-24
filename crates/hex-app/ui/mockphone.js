@@ -8,7 +8,7 @@ export function makePhoneCommands({ emit, NOW }) {
   const net = flag('phpublic') ? 'public' : flag('phnone') ? 'none' : flag('phbusy') ? 'busy' : 'on';
   let enabled = net !== 'on' || flag('phon') || flag('phqr') || flag('phonepair') || flag('phonehere');
   let code = null;
-  let devices = flag('phon') ? [{ id: 'a1', name: 'iPhone', seen: NOW - 60, here: true }, { id: 'b2', name: 'Pixel 8', seen: NOW - 3 * 86400, here: false }] : [];
+  let devices = flag('phon') ? [{ id: 'a1', name: 'iPhone', seen: NOW - 60, here: true, answers: true }, { id: 'b2', name: 'Pixel 8', seen: NOW - 3 * 86400, here: false, answers: false }] : [];
   const win = !/&(macos|linux|deck)/.test(H);
   const status = () => ({
     enabled, active: flag('phonehere'), net: enabled ? net : 'off', knowsPublic: win, networkSettings: win,
@@ -20,6 +20,7 @@ export function makePhoneCommands({ emit, NOW }) {
     phone_set_enabled: ({ enabled: on }) => { enabled = on; code = null; return status(); },
     phone_code: ({ show }) => { code = show && enabled ? 'K7M2XQ4D' : null; return status(); },
     phone_remove: ({ id }) => { devices = devices.filter((d) => d.id !== id); return status(); },
+    phone_answers: ({ id, on }) => { devices = devices.map((d) => (d.id === id ? { ...d, answers: on } : d)); return status(); },
     phone_report: () => null,
     phone_network_settings: () => null,
   };

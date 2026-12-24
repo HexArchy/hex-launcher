@@ -120,15 +120,32 @@ pub struct DisplayMode {
     pub refresh_hz: u32,
 }
 
-/// HDR and resolution of the primary display (per-game display preferences). Same shape as hex-app's `display::Backend`.
+/// One display that is on now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Screen {
+    /// The same after a restart, for this display on this connector.
+    pub id: String,
+    /// What the display calls itself; empty when it does not say (panels of laptops).
+    pub name: String,
+    /// The one new windows, and so games, open on.
+    pub main: bool,
+    pub mode: DisplayMode,
+    /// HDR on or off; `None`: this display or this system cannot switch it.
+    pub hdr: Option<bool>,
+}
+
+/// Displays: which there are, their modes, HDR, and which is the main one. Every change is one the system forgets by itself (a restart, a
+/// new sign-in), except HDR on Windows, which the system keeps per display.
 pub trait DisplayControl: Send + Sync {
     fn support(&self) -> Support;
-    fn hdr_supported(&self) -> Result<bool>;
-    fn hdr_enabled(&self) -> Result<bool>;
-    fn set_hdr(&self, on: bool) -> Result<()>;
-    fn current_mode(&self) -> Result<DisplayMode>;
-    fn modes(&self) -> Result<Vec<DisplayMode>>;
-    fn set_mode(&self, mode: DisplayMode) -> Result<()>;
+    fn screens(&self) -> Result<Vec<Screen>>;
+    /// The modes the driver lists for this display.
+    fn modes(&self, id: &str) -> Result<Vec<DisplayMode>>;
+    /// Asks the driver first; a mode it refuses changes nothing.
+    fn set_mode(&self, id: &str, mode: DisplayMode) -> Result<()>;
+    fn set_hdr(&self, id: &str, on: bool) -> Result<()>;
+    fn set_main(&self, id: &str) -> Result<()>;
 }
 
 // ---- gamepads ---------------------------------------------------------------------------------------------------------------------
@@ -210,6 +227,19 @@ pub trait SystemInfo: Send + Sync {
     fn tray_ready(&self) -> bool {
         true
     }
+    /// The tray is out of reach right now although Hex has an icon there (the full screen experience of Windows handhelds).
+    fn tray_hidden(&self) -> bool {
+        false
+    }
+    /// Diagonal of the built-in screen in mm, when it is the only one that is on. `None` = not built in, several, or unknown (macOS:
+    /// Apple's own screens need no other text size).
+    fn panel_mm(&self) -> Option<u32> {
+        None
+    }
+    /// Changes when a drive or a memory card comes or goes. Cheap: the drives themselves are not asked. 0 = cannot tell.
+    fn drives_key(&self) -> u64 {
+        0
+    }
     /// Another Hex with this identifier runs already (Linux: it owns a name on the session bus).
     fn instance_running(&self, _identifier: &str) -> bool {
         false
@@ -262,6 +292,11 @@ pub trait StoreLocator: Send + Sync {
 pub trait StreamingHost: Send + Sync {
     fn support(&self) -> Support;
     fn find(&self) -> Result<Option<StreamingHostInfo>>;
+    /// Somebody plays from this computer on another device now (or sits at it through remote desktop): screen and sound belong to
+    /// that program.
+    fn session_active(&self) -> bool {
+        false
+    }
 }
 
 /// Same rule as hex-store's launch validation, plus `scheme:path` URIs (`lutris:rungameid/3`): a known-shaped scheme,

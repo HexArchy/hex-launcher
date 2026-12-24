@@ -65,7 +65,7 @@ export function mountKidGames(root) {
       const seen = new Set(list.flatMap(ids));
       const games = [...picked, ...job.rules.games.filter((id) => !seen.has(id))];   // allowed games this library does not have now stay allowed
       try {
-        const f = await asParent(() => api.familyChildSet(job.profile, games, job.rules.minutes, job.rules.until));
+        const f = await asParent(() => api.familyChildSet(job.profile, { ...job.rules, games }));
         if (f) { set({ family: f }); toast(t('kg.saved')); }
       } catch (e) { console.error(e); toast(t('toast.saveFail')); }
       saving = false;

@@ -1,0 +1,182 @@
+//! After the computer slept, and when a memory card or a drive comes or goes.
+//!
+//! The long waits of the background loops (`thread::sleep` for hours) stand still while the computer sleeps. On a handheld, which is
+//! put to sleep rather than switched off, "every six hours" would then never come: [`rest`] counts by the clock on the wall instead.
+//! The supervisor of `background.rs` looks at both every two seconds ([`tick`]); no timer of its own.
+
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+use tauri::{AppHandle, Emitter};
+
+/// The page: ask again for what is on the screen, the network is back.
+const WOKE: &str = "system-woke";
+/// The page: read the libraries again.
+const DRIVES: &str = "drives-changed";
+/// The page: `true` = the battery is being used.
+const POWER: &str = "power-source";
+
+/// A two-second nap that took this long by the clock was a sleep (or somebody set the clock, which asks for the same).
+const SLEPT: Duration = Duration::from_secs(30);
+/// Wi-Fi needs a few seconds after waking up; after this long the loops try anyway.
+const NETWORK_WAIT: Duration = Duration::from_secs(60);
+/// Ticks for which the drives must stay as they are before the libraries are read: the store writes its own list first.
+const SETTLED: u8 = 3;
+/// The power source is asked at every n-th tick (30 s): on macOS that is a small program.
+const POWER_TICKS: u8 = 15;
+
+/// Counts the wake-ups.
+static BELL: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
+
+fn wakes() -> std::sync::MutexGuard<'static, u64> {
+    BELL.0.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Waits `d`. After a sleep of the computer the wait is over as soon as `at_least` has passed by the clock.
+pub fn rest(d: Duration, at_least: Duration) {
+    let (from, wall) = (Instant::now(), SystemTime::now());
+    let mut g = wakes();
+    let mut seen = *g;
+    while let Some(left) = d.checked_sub(from.elapsed()).filter(|l| !l.is_zero()) {
+        g = BELL.1.wait_timeout(g, left).unwrap_or_else(PoisonError::into_inner).0;
+        if *g != seen {
+            seen = *g;
+            if wall.elapsed().is_ok_and(|e| e >= at_least) {
+                return;
+            }
+        }
+    }
+}
+
+fn ring() {
+    *wakes() += 1;
+    BELL.1.notify_all();
+}
+
+/// What the supervisor remembers between two looks.
+pub struct Watch {
+    wall: SystemTime,
+    drives: u64,
+    /// A new state of the drives and for how many looks it has lasted.
+    fresh: Option<(u64, u8)>,
+    power_in: u8,
+    battery: Option<bool>,
+}
+
+impl Watch {
+    pub fn new(now: SystemTime, drives: u64) -> Self {
+        Self { wall: now, drives, fresh: None, power_in: 0, battery: None }
+    }
+
+    /// Did the computer sleep since the last look?
+    fn slept(&mut self, now: SystemTime) -> bool {
+        let gap = now.duration_since(self.wall).unwrap_or_default();
+        self.wall = now;
+        gap >= SLEPT
+    }
+
+    /// Are the drives others than before, and have they stayed so? A card that is back within that time changed nothing.
+    fn drives_changed(&mut self, key: u64) -> bool {
+        if key == 0 || key == self.drives {
+            self.fresh = None;
+            return false;
+        }
+        let n = self.fresh.filter(|f| f.0 == key).map_or(1, |f| f.1 + 1);
+        self.fresh = Some((key, n));
+        if n < SETTLED {
+            return false;
+        }
+        self.drives = key;
+        self.fresh = None;
+        true
+    }
+}
+
+/// One look, every two seconds. `quiet`: nobody looks at Hex (hidden, minimised, a game in front); then a changed drive waits.
+pub fn tick(app: &AppHandle, w: &mut Watch, quiet: bool) {
+    if w.slept(SystemTime::now()) {
+        crate::diag::step("the computer slept (or the clock was set)");
+        // a card can be exchanged and the charger pulled meanwhile
+        w.power_in = 0;
+        let app = app.clone();
+        let _ = std::thread::Builder::new().name("after-sleep".into()).spawn(move || after_sleep(&app));
+    }
+    if quiet {
+        return;
+    }
+    if w.drives_changed(crate::platform::get().system().drives_key()) {
+        crate::diag::step("a drive came or went: reading the libraries again");
+        let _ = app.emit(DRIVES, ());
+    }
+    if w.power_in == 0 {
+        w.power_in = POWER_TICKS;
+        let now = crate::platform::get().status().on_battery();
+        if w.battery.replace(now) != Some(now) {
+            let _ = app.emit(POWER, now);
+        }
+    }
+    w.power_in -= 1;
+}
+
+fn after_sleep(app: &AppHandle) {
+    let from = Instant::now();
+    while from.elapsed() < NETWORK_WAIT {
+        // `None`: this system cannot tell
+        if crate::platform::get().status().network().is_none_or(|n| n.internet) {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    // connected is not yet reachable: names are looked up a moment later
+    std::thread::sleep(Duration::from_secs(2));
+    ring();
+    crate::updater::after_sleep();
+    let _ = app.emit(WOKE, ());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_nap_was_a_sleep() {
+        let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let mut w = Watch::new(t, 1);
+        assert!(!w.slept(t + Duration::from_secs(2)));
+        assert!(!w.slept(t + Duration::from_secs(12)), "a busy computer");
+        assert!(w.slept(t + Duration::from_secs(8 * 3600)));
+        assert!(!w.slept(t + Duration::from_secs(8 * 3600 + 2)), "once");
+        assert!(!w.slept(t), "the clock was set back");
+        assert!(!w.slept(t + Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn a_card_counts_once_it_stays() {
+        let mut w = Watch::new(SystemTime::now(), 7);
+        let mut see = |keys: &[u64]| keys.iter().map(|k| w.drives_changed(*k)).collect::<Vec<_>>();
+        assert_eq!(see(&[7, 7]), [false, false]);
+        assert_eq!(see(&[9, 9, 9, 9]), [false, false, true, false], "put in");
+        assert_eq!(see(&[7, 9, 9]), [false; 3], "a loose contact");
+        assert_eq!(see(&[7, 8, 7, 7, 7]), [false, false, false, false, true], "another one, then out");
+        assert_eq!(see(&[0, 0, 0, 0]), [false; 4], "cannot tell");
+    }
+
+    #[test]
+    fn a_wait_ends_early_only_after_a_sleep_that_was_long_enough() {
+        let from = Instant::now();
+        rest(Duration::from_millis(60), Duration::ZERO);
+        assert!(from.elapsed() >= Duration::from_millis(60));
+        let bell = std::thread::spawn(|| {
+            for _ in 0..40 {
+                std::thread::sleep(Duration::from_millis(25));
+                ring();
+            }
+        });
+        let from = Instant::now();
+        rest(Duration::from_secs(30), Duration::from_millis(100));
+        assert!((Duration::from_millis(100)..Duration::from_secs(10)).contains(&from.elapsed()));
+        let from = Instant::now();
+        rest(Duration::from_millis(200), Duration::from_secs(3600));
+        assert!(from.elapsed() >= Duration::from_millis(200), "not due yet");
+        bell.join().unwrap();
+    }
+}

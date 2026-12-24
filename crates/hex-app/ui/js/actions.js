@@ -187,7 +187,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     if (e && e.said) { toast(e.said, 6000); return; }
-    if (fam && fam.refused(e, again)) return;
+    if (fam && fam.refused(e, again, g.id)) return;
     if (from) { toast(t('sm.e.failed', { pc: from }), 6000); return; }
     launchHelp(id, true, e, copy);
   }
@@ -246,7 +246,7 @@ export async function setHidden(id, hidden) {
 export async function refresh({ silent = false } = {}) {
   if (state.refreshing) return;
   set({ refreshing: true });
-  try { setLibrary(await api.refresh()); if (!silent) toast(t('toast.refreshed')); return true; }
+  try { const lib = await api.refresh(); if (lib) setLibrary(lib); if (!silent) toast(t('toast.refreshed')); return true; }
   catch (e) { console.error(e); if (!silent) errorHelp(t('toast.refreshFail'), retry(() => refresh())); return false; }
   finally { set({ refreshing: false }); }
 }
