@@ -196,7 +196,7 @@ export const api = {
   shopWontRun: (lang) => call('shop_wont_run', { lang }),
   cacheInfo: () => call('cache_info'),
   clearCache: (kind) => call('clear_cache', { kind }),
-  exportDiagnostics: () => call('export_diagnostics'),
+  exportDiagnostics: (text = null) => call('export_diagnostics', { text }),
   bugReportPreview: () => call('bug_report_preview'),
   sendBugReport: (text, withDiagnostics = true) => call('send_bug_report', { text, withDiagnostics }),
   backupCreate: () => call('backup_create'),

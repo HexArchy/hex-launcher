@@ -119,28 +119,30 @@ export async function saveDiag() {
   toast(t('set.d.diagDone'));
 }
 
-let reporting = false;
+let reporting = false, unsent = '';   // the words of a report that did not go: the next one starts with them
 /** "Сообщить о баге": asks what happened, shows everything that would go, and sends that on the user's press. Back from the report returns to the text. */
 export async function reportBug(typed = '') {
   if (reporting) return;
   reporting = true;
   try {
-    let text = typed, how = null, first = !!typed;
+    let text = typed || unsent, how = null, first = !!typed;
     while (!how) {
       if (!first) text = await askText({ title: t('bug.title'), hint: t('bug.hint'), placeholder: t('bug.ph'), okLabel: t('bug.next'), maxLength: 2000, value: text });
-      if (!text) return;
+      if (!text) { unsent = ''; return; }
       first = false;
+      unsent = text;
       const p = await api.bugReportPreview();
       how = await askReview({ title: t('bug.check'), hint: t('bug.checkHint'), text: `${text}\n\n${p.version} · ${p.os}\n\n${p.diagnostics}`,
         buttons: [[t('bug.send'), 'all'], [t('bug.sendText'), 'text']], backLabel: t('bug.back') });
     }
     toast(t('bug.sending'));
     const id = await api.sendBugReport(text, how === 'all');
+    unsent = '';
     toast(t('bug.sent', { id: id ? '#' + id.slice(-6) : '' }));
   } catch (e) {
     console.error(e);
     if (String(e && e.message || e).includes('too many')) toast(t('bug.tooMany'));
-    else toast(t(await api.exportDiagnostics().then(() => 'bug.fail', () => 'toast.saveFail')));   // not sent: the report is not lost
+    else toast(t(await api.exportDiagnostics(unsent).then(() => 'bug.fail', () => 'toast.saveFail')));   // not sent: the report is not lost
   } finally { reporting = false; }
 }
 
