@@ -51,6 +51,10 @@ pub fn ask(args: &[String]) {
 }
 
 pub fn take() -> Option<String> {
+    // it waits for the PIN too; what may start is decided where every game starts (`family::may_start`)
+    if crate::family::is_locked() {
+        return None;
+    }
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 

@@ -480,6 +480,13 @@ pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     crate::gamelookup::steam_appid(&dir, gated.as_ref().map(|g| g as &dyn hex_shop::net::Http), &title)
 }
 
+/// Steam's own answer about an app, as the game page keeps it.
+pub(crate) fn steam_page(app: &AppHandle, appid: u32, lang: &str) -> Result<Value, String> {
+    let sl = safe_lang(lang);
+    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={sl}");
+    cached_json(cache_dir(app).ok_or("store unavailable")?.join(format!("{appid}-{sl}.json")), DETAILS_TTL, &url)
+}
+
 fn game_title(app: &AppHandle, id: &str) -> Option<String> {
     let state = app.try_state::<AppState>()?;
     let st = state.store.lock().ok()?;
@@ -497,9 +504,7 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     }
     let dir = cache_dir(app).ok_or("store unavailable")?;
     if let Some(appid) = details_appid(app, id) {
-        let sl = safe_lang(lang);
-        let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={sl}");
-        let body = cached_json(dir.join(format!("{appid}-{sl}.json")), DETAILS_TTL, &url)?;
+        let body = steam_page(app, appid, lang)?;
         let d = parse_details(appid, &body);
         if d.has_data {
             return Ok(d);

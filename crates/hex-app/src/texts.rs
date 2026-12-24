@@ -14,6 +14,9 @@ hex_core::lang_texts! {
     note_release: "Игра из желаемого вышла", "A wished game is out";
     note_found: "Найдены новые игры", "New games found";
     note_folder: "Новые игры в вашей папке", "New games in your folder";
+    note_time: "Осталось {n} мин", "{n} min left";
+    note_time_evening: "Скоро вечер закончится. Самое время сохраниться.", "The evening is nearly over. A good moment to save.";
+    note_time_today: "Время на сегодня почти вышло. Самое время сохраниться.", "Today's time is nearly over. A good moment to save.";
     note_update: "Доступно обновление", "Update available";
     note_more: "{title} и ещё {n}", "{title} and {n} more";
     note_answer: "{store} ждёт вашего ответа", "{store} needs your answer";

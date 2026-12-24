@@ -14,6 +14,7 @@ import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
+import * as family from './i18nfamily.js';
 import * as ambient from './i18nambient.js';
 import * as stores from './i18nstores.js';
 import * as stream from './i18nstream.js';
@@ -22,7 +23,10 @@ import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
 import { langInfo, langOfTag } from './langs.js';
+import * as gamehelp from './i18ngamehelp.js';
+import * as willrun from './i18nwillrun.js';
 import * as next from './i18nnext.js';
+import * as pcsync from './i18nsync.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -275,8 +279,6 @@ const ru = {
   'sale.steam': 'Steam', 'sale.epic': 'Epic', 'sale.gog': 'GOG', 'sale.steamWinter': 'Зимняя распродажа Steam', 'sale.epicHoliday': 'Праздничная распродажа Epic', 'sale.gogWinter': 'Зимняя распродажа GOG',
   'sale.steamNextFest': 'Steam Next Fest', 'sale.steamSpring': 'Весенняя распродажа Steam', 'sale.epicMega': 'Мегараспродажа Epic', 'sale.steamSummer': 'Летняя распродажа Steam',
   'sale.steamAutumn': 'Осенняя распродажа Steam', 'sale.steamWinter27': 'Зимняя распродажа Steam',
-  'store.hwTitle': 'Мой компьютер', 'store.hwOk': 'Компьютер подходит под требования', 'store.hwLow': 'Оперативной памяти меньше, чем в требованиях', 'store.hwLowGpu': 'Видеопамяти меньше, чем в требованиях', 'store.hwLowDisk': 'Не хватает места на диске (нужно {n} ГБ)', 'store.hwNoVerdict': 'Сравнить автоматически нельзя: сверьте строки ниже',
-  'store.hwRam': 'Память', 'store.hwCpu': 'Процессор', 'store.hwGpu': 'Видеокарта', 'store.hwDisk': 'Диск', 'store.hwYou': 'у вас: {v}', 'store.hwNeed': 'нужно: {v}', 'store.hwUnknown': 'у вас: не определено', 'store.hwGb': '{n} ГБ',
   'set.shop.gog': 'Каталог GOG', 'set.shop.gogHint': 'Строка с популярными играми GOG в каталоге (публичные данные, без входа)', 'set.shop.epic': 'Каталог Epic (неофициальный)', 'set.shop.epicHint': 'Скидки Epic Games Store в каталоге. Источник неофициальный и может не отвечать: тогда строки просто не будет',
   'set.shop.hSources': 'Где смотреть цены', 'set.shop.src.steam': 'Steam', 'set.shop.src.steamHint': 'Цена Steam на странице игры и цены других регионов для справки. Каталог и желаемое всегда берутся из Steam',
   'set.shop.src.gog': 'GOG', 'set.shop.src.gogHint': 'Цена в GOG (публичные данные, без входа)',
@@ -339,19 +341,16 @@ const ru = {
   'bk.ef.games': 'обновится игр: {n}', 'bk.ef.colAdd': 'новых коллекций: {n}', 'bk.ef.cusAdd': 'своих игр добавится: {n}', 'bk.ef.keeps': 'ничего не удалится', 'bk.ef.lose': 'потеряют отметки или время: {n}', 'bk.ef.colDel': 'коллекций удалится: {n}', 'bk.ef.cusDel': 'своих игр уберётся: {n}', 'bk.ef.wishDel': 'уйдёт из желаемого: {n}', 'bk.ef.same': 'ничего не потеряется',
   'bk.do': 'Восстановить', 'bk.doHint': 'Сначала сохраню копию того, что есть сейчас', 'bk.askMerge': 'Добавить данные из копии?', 'bk.askReplace': 'Заменить нынешние данные данными из копии?', 'bk.done': 'Готово, данные восстановлены',
   'bk.unknown': 'Часть данных сделана другой версией Hex, она не изменится.', 'bk.syncNote': 'Синхронизация включена: изменения попадут и на другие ПК.',
-  'set.cat.sync': 'Синхронизация между ПК', 'sync.rowHint': 'Библиотека Hex через вашу папку: OneDrive, Syncthing, сетевой диск', 'sync.on': 'Вкл', 'sync.off': 'Выкл',
-  'sync.intro': 'Избранное, статусы, коллекции, время в играх и свои игры будут одинаковыми на всех ваших ПК. Выберите на каждом одну и ту же общую папку.',
-  'sync.switch': 'Синхронизировать библиотеку', 'sync.switchHint': 'Без сервера: данные лежат только в вашей папке. Кто может её открыть, увидит ваши игры (и скрытые), заметки и имена ваших ПК', 'sync.pick': 'Папка, общая для ваших ПК', 'sync.other': 'Другая папка…',
-  'sync.folder': 'Папка', 'sync.now': 'Синхронизировать сейчас', 'sync.nowHint': 'Hex делает это сам: после запуска, после изменений и при выходе', 'sync.last': 'в последний раз: {d}',
+  'set.cat.sync': 'Синхронизация между ПК', 'sync.on': 'Вкл', 'sync.off': 'Выкл',
+  'sync.pick': 'Папка, общая для ваших ПК', 'sync.other': 'Другая папка…',
+  'sync.folder': 'Папка',
   'sync.pcs': 'ПК с этой папкой', 'sync.here': 'Этот ПК', 'sync.seen': 'Последние изменения: {d}', 'sync.alone': 'Других ПК пока нет. Включите синхронизацию на втором ПК и выберите там ту же папку.',
-  'sync.waiting': 'Файлов, которые пока не прочитать: {n}. Скорее всего, они ещё копируются, попробую позже.', 'sync.newer': 'На другом ПК более новая версия Hex. Обновите лаунчер здесь.',
-  'sync.away': 'Файлов, которые облако ещё не скачало на этот ПК: {n}. Я попросил их скачать и учту, когда они появятся.', 'sync.inUse': 'здесь уже есть библиотека Hex',
+  'sync.inUse': 'здесь уже есть библиотека Hex',
   'sync.turnOn': 'Проще всего включить {name} в системе: после этого папка появится здесь сама. Подойдёт и любая другая общая папка.',
   'sync.noCloud': 'Общую папку удобно держать в Syncthing или Nextcloud: оба бесплатны и работают на Windows, macOS и Linux. Подойдёт и сетевой диск.',
   'sync.backups': 'Хранить в этой папке и резервные копии',
   'sync.backupsHint': 'Каждая копия, которую вы делаете, и ещё одна раз в неделю. Пригодятся, если этот диск сломается',
-  'sync.note': 'Настройки, желаемое, сохранения игр и пароли не синхронизируются. Список установленных игр передаётся, только если включить это: Настройки, Игра с другого ПК. Входы в магазины переносятся отдельно: Настройки, Аккаунты. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
-  'sync.e.noFolder': 'Папка сейчас недоступна. Данные здесь целы, попробую позже', 'sync.e.noWrite': 'Не получается записать в папку. Проверьте права и свободное место', 'sync.e.safety': 'Не удалось сделать резервную копию, поэтому синхронизация не началась', 'sync.e.inHex': 'Это папка самого Hex. Выберите другую', 'sync.e.otherProfile': 'Эту папку уже использует другой профиль. Выберите другую', 'sync.e.failed': 'Не получилось. Данные здесь целы, попробую позже',
+  'sync.e.inHex': 'Это папка самого Hex. Выберите другую', 'sync.e.otherProfile': 'Эту папку уже использует другой профиль. Выберите другую',
   'bk.e.tooBig': 'Файл слишком большой для копии Hex', 'bk.e.damaged': 'Файл повреждён или скопирован не до конца. Ничего не изменилось', 'bk.e.notOurs': 'Это не копия Hex Launcher', 'bk.e.newer': 'Копия сделана более новой версией Hex. Обновите лаунчер', 'bk.e.unreadable': 'Не удалось открыть файл', 'bk.e.safety': 'Не удалось сохранить копию нынешних данных, поэтому ничего не изменилось', 'bk.e.failed': 'Не получилось. Все данные остались прежними',
   'bug.report': 'Сообщить об ошибке', 'bug.rowHint': 'Ваше описание и отчёт уйдут разработчику. Перед отправкой вы увидите всё целиком: без названий игр, папок, имён и паролей', 'bug.title': 'Что случилось?', 'bug.hint': 'Опишите, что делали и что пошло не так. На следующем шаге вы увидите всё, что отправится', 'bug.ph': 'Например: VALORANT не запускается из библиотеки', 'bug.next': 'Далее', 'bug.check': 'Вот что отправится', 'bug.checkHint': 'Ваш текст, версия, система и отчёт. Названия игр, папки, имена и ключи в отчёте заменены. Больше ничего не уйдёт', 'bug.sendText': 'Отправить без отчёта', 'bug.back': 'Назад к тексту', 'bug.send': 'Отправить', 'bug.sending': 'Отправляю отчёт…', 'bug.sent': 'Отчёт отправлен {id}. Спасибо!', 'bug.fail': 'Не получилось отправить: нет связи с сервером. Диагностику можно сохранить файлом', 'bug.tooMany': 'Слишком много отчётов подряд. Попробуйте через час', 'bug.offer': 'Отправить этот отчёт разработчику?', 'bug.sendIt': 'Отправить с описанием', 'bug.notNow': 'Не надо', 'set.d.diag': 'Сохранить диагностику', 'set.d.diagHint': 'Текстовый файл для сообщения об ошибке: версия, система, настройки и конец журнала. Названия игр, папки, имена и ключи заменены. Никуда не отправляется', 'set.d.diagDone': 'Диагностика сохранена',
   'bk.note': 'Сохранения самих игр сюда не входят. Файлы лежат в папке {dir}',
@@ -889,8 +888,6 @@ const en = {
   'sale.steam': 'Steam', 'sale.epic': 'Epic', 'sale.gog': 'GOG', 'sale.steamWinter': 'Steam Winter Sale', 'sale.epicHoliday': 'Epic Holiday Sale', 'sale.gogWinter': 'GOG Winter Sale',
   'sale.steamNextFest': 'Steam Next Fest', 'sale.steamSpring': 'Steam Spring Sale', 'sale.epicMega': 'Epic Mega Sale', 'sale.steamSummer': 'Steam Summer Sale',
   'sale.steamAutumn': 'Steam Autumn Sale', 'sale.steamWinter27': 'Steam Winter Sale',
-  'store.hwTitle': 'My PC', 'store.hwOk': 'This PC meets the requirements', 'store.hwLow': 'Less RAM than the requirements ask for', 'store.hwLowGpu': 'Less video memory than the requirements ask for', 'store.hwLowDisk': 'Not enough disk space (needs {n} GB)', 'store.hwNoVerdict': 'Cannot be compared automatically: check the lines below',
-  'store.hwRam': 'Memory', 'store.hwCpu': 'Processor', 'store.hwGpu': 'Graphics', 'store.hwDisk': 'Disk', 'store.hwYou': 'you: {v}', 'store.hwNeed': 'needs: {v}', 'store.hwUnknown': 'you: unknown', 'store.hwGb': '{n} GB',
   'set.shop.gog': 'GOG catalog', 'set.shop.gogHint': 'A row of popular GOG games in the catalog (public data, no sign-in)', 'set.shop.epic': 'Epic catalog (unofficial)', 'set.shop.epicHint': 'Epic Games Store discounts in the catalog. The source is unofficial and may not answer: then the row is simply absent',
   'set.shop.hSources': 'Price sources', 'set.shop.src.steam': 'Steam', 'set.shop.src.steamHint': 'The Steam price on the game page, and other regions for reference. The catalogue and wishlist always come from Steam',
   'set.shop.src.gog': 'GOG', 'set.shop.src.gogHint': 'The GOG price (public data, no sign-in)',
@@ -953,19 +950,16 @@ const en = {
   'bk.ef.games': 'games updated: {n}', 'bk.ef.colAdd': 'new collections: {n}', 'bk.ef.cusAdd': 'your games added: {n}', 'bk.ef.keeps': 'nothing is removed', 'bk.ef.lose': 'games losing marks or time: {n}', 'bk.ef.colDel': 'collections removed: {n}', 'bk.ef.cusDel': 'your games removed: {n}', 'bk.ef.wishDel': 'leaving the wishlist: {n}', 'bk.ef.same': 'nothing is lost',
   'bk.do': 'Restore', 'bk.doHint': 'A backup of what is here now is saved first', 'bk.askMerge': 'Add the data from the backup?', 'bk.askReplace': 'Replace the current data with the backup?', 'bk.done': 'Done, your data is restored',
   'bk.unknown': 'Some of the data comes from another version of Hex and is left alone.', 'bk.syncNote': 'Sync is on: the changes reach your other PCs too.',
-  'set.cat.sync': 'Sync between PCs', 'sync.rowHint': 'Your Hex library through your own folder: OneDrive, Syncthing, a network drive', 'sync.on': 'On', 'sync.off': 'Off',
-  'sync.intro': 'Favourites, statuses, collections, play time and your own games stay the same on all your PCs. Choose the same shared folder on each of them.',
-  'sync.switch': 'Sync the library', 'sync.switchHint': 'No server: the data is only in your folder. Whoever can open it sees your games (hidden ones too), your notes and the names of your PCs', 'sync.pick': 'A folder your PCs share', 'sync.other': 'Another folder…',
-  'sync.folder': 'Folder', 'sync.now': 'Sync now', 'sync.nowHint': 'Hex does it by itself: after the start, after changes and on exit', 'sync.last': 'last time: {d}',
+  'set.cat.sync': 'Sync between PCs', 'sync.on': 'On', 'sync.off': 'Off',
+  'sync.pick': 'A folder your PCs share', 'sync.other': 'Another folder…',
+  'sync.folder': 'Folder',
   'sync.pcs': 'PCs with this folder', 'sync.here': 'This PC', 'sync.seen': 'Last changes: {d}', 'sync.alone': 'No other PC yet. Turn sync on there and choose the same folder.',
-  'sync.waiting': 'Files that cannot be read yet: {n}. They are probably still being copied, Hex tries again later.', 'sync.newer': 'Another PC has a newer Hex. Update the launcher here.',
-  'sync.away': 'Files the cloud has not downloaded to this PC yet: {n}. Hex asked for them and takes them in when they arrive.', 'sync.inUse': 'has a Hex library already',
+  'sync.inUse': 'has a Hex library already',
   'sync.turnOn': 'The easiest way: turn on {name} in the system, then its folder shows up here by itself. Any other shared folder works too.',
   'sync.noCloud': 'Syncthing or Nextcloud are good for a shared folder: both are free and work on Windows, macOS and Linux. A network drive works too.',
   'sync.backups': 'Keep backups in this folder too',
   'sync.backupsHint': 'Every backup you make, and one more each week. They help when this disk fails',
-  'sync.note': 'Settings, wishlist, game saves and passwords are not synced. The list of installed games is shared only if you turn that on: Settings, Playing from another PC. Store sign-ins move separately: Settings, Accounts. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
-  'sync.e.noFolder': 'The folder is not available now. Your data here is fine, Hex tries again later', 'sync.e.noWrite': 'Cannot write to the folder. Check the permissions and the free space', 'sync.e.safety': 'Could not make a backup, so sync did not start', 'sync.e.inHex': 'This is the folder of Hex itself. Choose another one', 'sync.e.otherProfile': 'Another profile already uses this folder. Choose another one', 'sync.e.failed': 'It did not work. Your data here is fine, Hex tries again later',
+  'sync.e.inHex': 'This is the folder of Hex itself. Choose another one', 'sync.e.otherProfile': 'Another profile already uses this folder. Choose another one',
   'bk.e.tooBig': 'The file is too large for a Hex backup', 'bk.e.damaged': 'The file is damaged or not fully copied. Nothing was changed', 'bk.e.notOurs': 'This is not a Hex Launcher backup', 'bk.e.newer': 'The backup was made by a newer Hex. Update the launcher', 'bk.e.unreadable': 'Could not open the file', 'bk.e.safety': 'Could not save a backup of the current data, so nothing was changed', 'bk.e.failed': 'It did not work. All your data is as it was',
   'bug.report': 'Report a bug', 'bug.rowHint': 'Your description and a report go to the developer. You see all of it before it is sent: no game titles, folders, names or passwords', 'bug.title': 'What happened?', 'bug.hint': 'Tell what you did and what went wrong. The next step shows everything that will be sent', 'bug.ph': 'For example: VALORANT does not start from the library', 'bug.next': 'Next', 'bug.check': 'This is what will be sent', 'bug.checkHint': 'Your text, the version, the system and the report. Game titles, folders, names and keys in the report are replaced. Nothing else is sent', 'bug.sendText': 'Send without the report', 'bug.back': 'Back to the text', 'bug.send': 'Send', 'bug.sending': 'Sending the report…', 'bug.sent': 'Report sent {id}. Thank you!', 'bug.fail': 'Could not send: no connection to the server. You can save the diagnostics as a file', 'bug.tooMany': 'Too many reports in a row. Try again in an hour', 'bug.offer': 'Send this report to the developer?', 'bug.sendIt': 'Send with a description', 'bug.notNow': 'Not now', 'set.d.diag': 'Save diagnostics', 'set.d.diagHint': 'A text file for a bug report: version, system, settings and the end of the log. Game titles, folders, names and keys are replaced. It is not sent anywhere', 'set.d.diagDone': 'Diagnostics saved',
   'bk.note': 'The saves of the games themselves are not included. Files are kept in {dir}',
@@ -1295,10 +1289,14 @@ Object.assign(ru, mods.ru); Object.assign(en, mods.en);
 Object.assign(ru, phone.ru); Object.assign(en, phone.en);
 Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
+Object.assign(ru, family.ru); Object.assign(en, family.en);
 Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
+Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);
+Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
+Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

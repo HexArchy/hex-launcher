@@ -1,8 +1,10 @@
 // Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), &saves (its "Сохранения" screen, flags in mocksaves.js), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #arrange, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #folders[/review] (flags in mockfolders.js), #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>], #storage.
 // #wizard&opening[=<ms>]: the opening before the first screen, playing or held at that moment. &upd[=<phase>]: the program's own update (mockupdate.js)
 // #settings/signins&sgon, #wizard/bring&otherhex: the sign-in transfer (flags in mocksignin.js)
+// #settings/profiles&kidparent, #home/0&child, #home/0&locked, #library/all&hidlock, #kidgames&kidparent: PINs and child profiles (flags in mockfamily.js)
 // #settings/phone&phon: Hex on the phone (flags in mockphone.js)
 // #stats&year=2026[-11][&yp=<page>]: "Your year in games" (flags in mockyear.js).
+// #storepage/<key>, #page/<id of a game that is not installed>&info: "will it run here" with &lowram, lowdisk, lowgpu, newgpu, crossover, proton, deck, nohw (mockshop.js)
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: system[=output|sleep|restart|shutdown] (the system menu over any screen; gamerun: with a game running), rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
@@ -47,7 +49,7 @@ export function applyHash() {
     const list = homeGames();
     const n = b !== undefined ? b : a;   // #home/<n> or #home/<tab>/<n>, the tab is ignored
     const i = n === 'lib' ? -1 : +n || 0;
-    const g = i < 0 ? null : list[Math.min(i, list.length - 1)];
+    const g = i < 0 ? null : state.games.find((x) => x.id === n) || list[Math.min(i, list.length - 1)];   // #page/<game id>: also a game that is not installed
     set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB, lastGameId: list[0] ? list[0].id : null });
     if (!list.length && i > 0) {   // the library is still loading: apply the index once the games arrive
       const off = subscribe((keys) => {
@@ -65,6 +67,8 @@ export function applyHash() {
     if (flag('artedit') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/artedit.js').then((m) => m.openArtEdit(g.id)); }, 1100);   // &artedit
     if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves
     if (flag('mods') != null && g) setTimeout(() => import('./views/mods.js').then((m) => m.openMods(g.id)), 1100);   // &mods[=<what>] (mockmods.js)
+    if (flag('help') != null && g) setTimeout(() => import('./views/gamehelp.js').then((m) => m.openGameHelp(g.id)), 1100);   // &help (mockgamehelp.js)
+    if (flag('trolist') != null && g) setTimeout(() => import('./views/gametro.js').then((m) => m.openGameTrophies(g.id)), 1100);   // &trolist: the game's trophies
     if (flag('copies') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/copies.js').then((m) => m.openCopies(flag('copies') === 'join')); }, 1100);   // &copies[=join], in #page/<index>
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
@@ -97,6 +101,8 @@ export function applyHash() {
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
   else if (view === 'downloads') set({ overlay: 'downloads' });   // #downloads (flags: dlnone, dlquiet, dlclosed)
   else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null });   // #media[/<index of a game>] (flags: media10k, medianone, mediafail, mediascan)
+  else if (view === 'kidgames') import('./views/kidgames.js').then((m) => m.openKidGames({ profile: 'p2', name: 'Маша', rules: state.family.children.p2.rules }));   // #kidgames&kidparent
+  else if (view === 'profile') setTimeout(() => { set({ overlay: 'settings', settingsPage: 'profiles' }); setTimeout(() => { const b = document.querySelector(`#settings .st-row[data-key="pf-${a || 'default'}"]`); b && b.click(); }, 500); }, 300);   // #profile/p2&kidparent: the page of one profile
   else if (view === 'storage') openStorage();   // #storage (mock flags: dskempty, dskfail, dskpaused; &room on game pages)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null, wizardMore: flag('more') != null });   // #wizard/<step>, &more: the steps offered later (add &done, or it is a first start), &offer on #settings
   else if (view === 'folders') setTimeout(() => import('./views/folderscan.js').then((m) => m.openFolderScan(a ? 'D:\\Games' : null)), 300);   // #folders, #folders/review
@@ -109,7 +115,7 @@ export function replayKeys() {
   const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
   if (!m) return;
   const seq = m[1].split('.');
-  let t = /&(manage|saves|mods|artedit|copies|sm\w*(?=&|$))/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
+  let t = /&(manage|saves|mods|help|trolist|artedit|copies|sm\w*(?=&|$))/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);

@@ -178,6 +178,7 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 }
 
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
+    crate::family::may_start(id)?;
     crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
     let built = if game.source == Source::Custom {
@@ -354,7 +355,13 @@ pub fn set_favorite(app: AppHandle, state: State<'_, AppState>, id: String, favo
 
 #[tauri::command(async)]
 pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden: bool) -> CmdResult<()> {
-    state.store.lock().map_err(err)?.set_hidden(&id, hidden).map_err(err)?;
+    {
+        let mut st = state.store.lock().map_err(err)?;
+        if !hidden && st.is_veiled(&id) {
+            return Err("family:hidden".into());
+        }
+        st.set_hidden(&id, hidden).map_err(err)?;
+    }
     if !hidden {
         crate::state::rerun_art_passes(&app); // its pictures were not fetched while it was hidden
     }
@@ -504,23 +511,29 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
         (before, after)
     };
     after.autostart = crate::setup::autostart_enabled();
-    crate::haptics::configure(&after);
-    state.shop.set_ui_lang(crate::texts::lang(&app));
+    settings_changed(&app, &before, &after);
+    Ok(after)
+}
+
+/// What follows from new settings, whether the user or sync changed them.
+pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Settings) {
+    let state = app.state::<AppState>();
+    crate::haptics::configure(after);
+    state.shop.set_ui_lang(crate::texts::lang(app));
     if before.tray != after.tray || before.language != after.language {
-        crate::sysmod::sync_tray(&app, after.tray);
+        crate::sysmod::sync_tray(app, after.tray);
     }
     if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
     }
     if !before.setup_done && after.setup_done {
         // the wizard finished: scan and fetch art now (idempotent with `start_preparation`)
-        crate::prepare::start(&app);
+        crate::prepare::start(app);
     } else if !before.download_art && after.download_art && after.setup_done {
-        crate::state::start_art_pass(&app); // switched on later in settings: fetch now
+        crate::state::start_art_pass(app); // switched on later in settings: fetch now
     } else if !before.art_by_title && after.art_by_title && after.setup_done {
-        crate::state::rerun_art_passes(&app);
+        crate::state::rerun_art_passes(app);
     }
-    Ok(after)
 }
 
 #[tauri::command]
@@ -777,7 +790,12 @@ pub async fn game_process_count(state: State<'_, AppState>, id: String) -> CmdRe
 /// The groups of third-party launchers found on this PC (empty: the entry is hidden), with the remembered choice of each.
 #[tauri::command(async)]
 pub fn third_party_groups(state: State<'_, AppState>) -> CmdResult<Vec<hex_core::LauncherGroup>> {
-    Ok(hex_sources::thirdparty::groups(&state.thirdparty))
+    let mut groups = hex_sources::thirdparty::groups(&state.thirdparty);
+    if crate::family::is_child() {
+        let st = state.store.lock().map_err(err)?;
+        groups.retain(|g| st.game(&Source::Thirdparty.make_id(&g.id)).is_some());
+    }
+    Ok(groups)
 }
 
 fn third_party_pick(state: &AppState, group: &str, launcher: &str) -> CmdResult<hex_core::LaunchCmd> {

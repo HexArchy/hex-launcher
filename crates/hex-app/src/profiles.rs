@@ -17,6 +17,9 @@ pub struct Profile {
     pub id: String,
     /// Empty for the default profile: the UI shows its own localised "Main".
     pub name: String,
+    /// A child's profile (see `family`). The rules are elsewhere; this mark alone already means "nothing but the allowed games".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub child: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,7 +31,7 @@ pub struct ProfilesFile {
 
 impl Default for ProfilesFile {
     fn default() -> Self {
-        ProfilesFile { active: DEFAULT_ID.into(), list: vec![Profile { id: DEFAULT_ID.into(), name: String::new() }] }
+        ProfilesFile { active: DEFAULT_ID.into(), list: vec![Profile { id: DEFAULT_ID.into(), name: String::new(), child: false }] }
     }
 }
 
@@ -38,6 +41,7 @@ pub struct ProfileView {
     pub id: String,
     pub name: String,
     pub active: bool,
+    pub child: bool,
 }
 
 fn file(base: &Path) -> PathBuf {
@@ -59,7 +63,7 @@ impl ProfilesFile {
             }
         });
         if !self.list.iter().any(|p| p.id == DEFAULT_ID) {
-            self.list.insert(0, Profile { id: DEFAULT_ID.into(), name: String::new() });
+            self.list.insert(0, Profile { id: DEFAULT_ID.into(), name: String::new(), child: false });
         }
         self.list.truncate(MAX_PROFILES);
         if !self.list.iter().any(|p| p.id == self.active) {
@@ -101,7 +105,18 @@ pub fn active_root(base: &Path) -> PathBuf {
 
 pub fn view(base: &Path) -> Vec<ProfileView> {
     let f = load(base);
-    f.list.iter().map(|p| ProfileView { id: p.id.clone(), name: p.name.clone(), active: p.id == f.active }).collect()
+    f.list.iter().map(|p| ProfileView { id: p.id.clone(), name: p.name.clone(), active: p.id == f.active, child: p.child }).collect()
+}
+
+/// Marks a profile as a child's, or takes the mark away.
+pub fn set_child(base: &Path, id: &str, child: bool) -> Result<(), String> {
+    let mut f = load_to_change(base)?;
+    let p = f.list.iter_mut().find(|p| p.id == id && id != DEFAULT_ID).ok_or("unknown profile")?;
+    if p.child == child {
+        return Ok(());
+    }
+    p.child = child;
+    save(base, &f)
 }
 
 fn clean_name(name: &str) -> String {
@@ -127,7 +142,7 @@ pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
         n += 1;
         id = format!("p{now:x}{n}");
     }
-    f.list.push(Profile { id: id.clone(), name });
+    f.list.push(Profile { id: id.clone(), name, child: false });
     save(base, &f)?;
     Ok(id)
 }

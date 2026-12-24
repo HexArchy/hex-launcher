@@ -139,6 +139,9 @@ fn restore_library(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
     st.replace_library(lib).map_err(err)
 }
 
+/// In the settings part: this profile had a PIN (`pin`) or was a child's (`child`).
+const LOCK_KEY: &str = "familyLock";
+
 /// Machine-specific parts of the settings are not carried over: the autostart entry and the wallpaper path.
 fn portable_settings(mut s: Settings) -> Settings {
     s.wallpaper = None;
@@ -150,6 +153,10 @@ fn export_settings(d: &Data) -> CmdResult<Value> {
     let mut v = to_value(&hex_store::settings_for_disk(portable_settings(d.lib()?.settings())))?;
     libdata::scrub(&mut v);
     libdata::drop_paths(&mut v);
+    // PINs and limits are in no backup. That there were some is, so that a restore on another computer can say so.
+    if let Some(p) = crate::family::protection() {
+        v[LOCK_KEY] = p.into();
+    }
     Ok(v)
 }
 
@@ -159,6 +166,7 @@ fn merge_settings(cur: &Settings, imported: &Value) -> Settings {
     let Ok(Value::Object(mut all)) = serde_json::to_value(cur) else { return cur.clone() };
     let mut imported = imported.clone();
     libdata::drop_paths(&mut imported);
+    imported.as_object_mut().map(|o| o.remove(LOCK_KEY));
     for (k, v) in imported.as_object().into_iter().flatten() {
         let old = all.insert(k.clone(), v.clone());
         if serde_json::from_value::<Settings>(Value::Object(all.clone())).is_err() {
@@ -536,6 +544,8 @@ pub struct Preview {
     pub wishlist_removed: usize,
     /// Sync is on: the changes reach the other PCs.
     pub sync: bool,
+    /// The profile had a PIN (`pin`) or limits (`child`) when this was saved, and has none here: the file does not bring them.
+    pub lock: Option<&'static str>,
 }
 
 fn preview(d: &Data, file: &Map<String, Value>) -> CmdResult<Preview> {
@@ -546,6 +556,9 @@ fn preview(d: &Data, file: &Map<String, Value>) -> CmdResult<Preview> {
         unknown: file.keys().filter(|k| !ENVELOPE.contains(&k.as_str()) && !SECTIONS.iter().any(|s| s.key == *k)).count(),
         ..Default::default()
     };
+    if crate::family::protection().is_none() {
+        p.lock = file.get("settings").and_then(|s| s[LOCK_KEY].as_str()).and_then(|l| ["pin", "child"].into_iter().find(|k| *k == l));
+    }
     for s in SECTIONS {
         let has = file.get(s.key).is_some_and(|v| v.as_object().is_some_and(|o| !o.is_empty()));
         if has && !p.parts.contains(&s.part) {
@@ -1136,6 +1149,37 @@ mod tests {
         assert_eq!(b.store.lock().unwrap().settings().accent, "grey");
         new.insert("minFormat".into(), 9.into());
         assert_eq!(parse(&sealed::seal(new).unwrap()).unwrap_err(), "newer");
+    }
+
+    /// Whole files as 0.3.0 (the first with backups) and 0.4.9 wrote them, both ways to restore, on a PC that is in use.
+    #[test]
+    fn real_files_of_released_versions_restore() {
+        for (v, bytes) in [
+            ("0.3.0", include_bytes!("../tests/fixtures/backups/hex-backup-0.3.0.json").as_slice()),
+            ("0.4.9", include_bytes!("../tests/fixtures/backups/hex-backup-0.4.9.json").as_slice()),
+        ] {
+            let file = parse(bytes).unwrap();
+            for replace in [false, true] {
+                let pc = Pc::filled(&format!("real-{v}-{replace}"));
+                let p = preview(&pc.data(), &file).unwrap();
+                assert_eq!((p.parts.clone(), p.unknown), (vec!["settings", "wishlist", "options"], 0), "{v}");
+                apply(&pc.data(), &file, &all_parts(), replace).unwrap();
+                let pc = Pc::open(pc.root.clone());
+                let st = pc.store.lock().unwrap();
+                let s = st.settings();
+                assert_eq!((s.theme.as_str(), s.accent.as_str(), s.vibration.as_str(), s.cover_size, s.ui_scale), ("black", "grey", "strong", 260, 120), "{v}");
+                assert_eq!((s.home_rows.len(), s.home_rows[1].on, s.disabled_sources.clone()), (3, false, vec![Source::Riot]), "{v}");
+                // what those versions did not have stays as it is here
+                assert_eq!((s.text_size.as_str(), s.home_pins.len(), s.setup_done, s.wallpaper.is_none()), ("large", 1, true, true), "{v}");
+                assert!(st.game("steam:1").unwrap().favorite, "{v}");
+                drop(st);
+                let shop = pc.shop.export_backup();
+                let w = shop.items.iter().find(|i| i.key == "steam:99").unwrap();
+                assert_eq!((w.title.as_str(), w.target.as_ref().map(|t| t.minor)), ("Wanted", Some(19900)), "{v}");
+                assert!(shop.ignored.contains(&"steam:66".to_string()) && shop.settings.unwrap().region == "KZ", "{v}");
+                assert!(pc.display.all().contains_key("steam:10"), "{v}");
+            }
+        }
     }
 
     /// 0.4.9 refuses the whole file for one launcher it does not know.

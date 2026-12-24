@@ -1,322 +1,229 @@
-//! "Will it run?": this PC (RAM, CPU, GPU) next to the Steam `pc_requirements` of a store game.
-//! Memory, video memory and free disk are compared with numbers; CPU / GPU names are shown side by side (models cannot be ranked reliably offline).
+//! "Will it run here?": this computer (`hex_platform::Hardware`) next to the requirements on the Steam page of a game, as one
+//! judgement (`hex_shop::fit`). For a game without a version for this system the reports of ProtonDB count, on a Steam Deck Valve's own
+//! rating. What the computer is made of stays on it: no request here carries anything but a Steam app number.
 
-use crate::details::{cache_dir, cached_json, html_to_paragraphs, number_with_unit, storage_bytes, DETAILS_TTL};
-use hex_shop::{HardwareCheck, HwVerdict, PcSpec, Requirements};
+use crate::details::{cache_dir, cached_json, details_appid, html_to_paragraphs, proton_tier, safe_lang, DETAILS_TTL};
+use crate::state::AppState;
+use hex_platform::drives::DriveKind;
+use hex_platform::{Hardware, Os};
+use hex_shop::fit::{self, Asks, Level, Machine, Part, Verdict};
+use serde::Serialize;
 use serde_json::Value;
-use tauri::AppHandle;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
 
 const GIB: u64 = 1 << 30;
 
-fn gb_ceil(bytes: u64) -> u32 {
-    bytes.div_ceil(GIB) as u32
+/// Answer of `shop_hardware`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fit {
+    /// `None`: the page asks for nothing that can be compared, or `via` / `deck` speak instead.
+    pub verdict: Option<Verdict>,
+    /// Parts of this computer Hex has no class for.
+    pub strange: Vec<Part>,
+    /// The game has no version for this system: "crossover" or "proton" has to run the Windows one.
+    pub via: Option<&'static str>,
+    /// ProtonDB tier, with `via`.
+    pub tier: Option<String>,
+    /// On a Steam Deck: 1 does not run, 2 playable, 3 verified.
+    pub deck: Option<u8>,
+    pub text: Text,
 }
 
-/// Text after the first `:` of a requirements line, when the line starts with one of `labels`.
-fn labelled<'a>(line: &'a str, low: &str, labels: &[&str]) -> Option<&'a str> {
-    let l = low.trim_start_matches(['\u{2022}', '-', ' ']);
-    let hit = labels.iter().find(|x| l.starts_with(*x))?;
-    let off = line.len() - line.trim_start_matches(['\u{2022}', '-', ' ']).len();
-    let rest = &line[off + hit.len()..];
-    let rest = rest.trim_start_matches([':', ' ', '\u{a0}']).trim();
-    (!rest.is_empty()).then_some(rest)
+/// The requirements as they are published, one entry a line.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Text {
+    pub min: Vec<String>,
+    pub rec: Vec<String>,
 }
 
-/// One block of Steam's requirements HTML (`minimum` / `recommended`).
-pub fn parse_requirements(html: &str) -> Requirements {
-    let mut r = Requirements { storage_gb: storage_bytes(html).map(gb_ceil), ..Default::default() };
-    for line in html_to_paragraphs(html) {
-        let low = line.to_lowercase().replace('\u{451}', "\u{435}");
-        // "Memory: 8 GB RAM", "Оперативная память: 8 ГБ"
-        if r.ram_gb.is_none() {
-            if let Some(rest) = labelled(
-                &low,
-                &low,
-                &[
-                    "memory",
-                    "arbeitsspeicher",
-                    "mémoire vive",
-                    "mémoire",
-                    "memoria",
-                    "memória",
-                    "ram",
-                    "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430}\u{44f} \u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
-                    "\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
-                    "\u{43e}\u{437}\u{443}",
-                ],
-            ) {
-                r.ram_gb = number_with_unit(rest).map(gb_ceil).filter(|g| (1..=256).contains(g));
-            }
-        }
-        if r.cpu.is_none() {
-            r.cpu = labelled(
-                &line,
-                &low,
-                &[
-                    "processor",
-                    "cpu",
-                    "prozessor",
-                    "processeur",
-                    "procesador",
-                    "processador",
-                    "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{441}\u{43e}\u{440}",
-                ],
-            )
-            .map(clip);
-        }
-        if r.gpu.is_none() {
-            r.gpu = labelled(
-                &line,
-                &low,
-                &[
-                    "graphics",
-                    "grafikkarte",
-                    "grafik",
-                    "graphiques",
-                    "carte graphique",
-                    "gráficos",
-                    "tarjeta gráfica",
-                    "placa de vídeo",
-                    "video card",
-                    "gpu",
-                    "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43a}\u{430}\u{440}\u{442}\u{430}",
-                    "\u{433}\u{440}\u{430}\u{444}\u{438}\u{43a}\u{430}",
-                ],
-            )
-            .map(clip);
-        }
+/// The parts, read again after a minute: an external graphics card may have been plugged in.
+fn this_computer() -> Option<Hardware> {
+    static SEEN: Mutex<Option<(Instant, Hardware)>> = Mutex::new(None);
+    let mut seen = SEEN.lock().ok()?;
+    if let Some((_, hw)) = seen.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(60)) {
+        return Some(hw.clone());
     }
-    r
+    let hw = crate::platform::get().system().hardware().ok()?;
+    *seen = Some((Instant::now(), hw.clone()));
+    Some(hw)
 }
 
-fn clip(s: &str) -> String {
-    s.chars().take(90).collect()
+/// Free space of the emptiest drive that games can go to, in whole GB.
+fn most_free_gb() -> Option<u32> {
+    let drives = crate::platform::get().system().drives().ok()?;
+    drives.iter().filter(|d| d.ready && d.kind != DriveKind::Network).map(|d| (d.free / GIB) as u32).max()
 }
 
-fn is_empty(r: &Requirements) -> bool {
-    *r == Requirements::default()
-}
-
-/// Needed video memory in whole GB, when a GPU requirement line names it ("GTX 1060 3 GB", "... 4GB VRAM").
-fn vram_need_gb(gpu: &str) -> Option<u32> {
-    let low = gpu.to_lowercase();
-    let toks: Vec<&str> = low.split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')').filter(|s| !s.is_empty()).collect();
-    let mut figures: Vec<u32> = Vec::new();
-    for (i, t) in toks.iter().enumerate() {
-        let (num, unit_in_tok) = match t.find(|c: char| !c.is_ascii_digit()) {
-            Some(p) if p > 0 => (&t[..p], &t[p..]),
-            None => (*t, ""),
-            _ => continue,
-        };
-        let unit = if unit_in_tok.is_empty() { toks.get(i + 1).copied().unwrap_or("") } else { unit_in_tok };
-        if matches!(unit, "gb" | "\u{433}\u{431}") {
-            if let Some(g) = num.parse::<u32>().ok().filter(|g| (1..=48).contains(g)) {
-                figures.push(g);
-            }
-        }
-    }
-    // "GTX 1060 (6GB) or RX 580 (4GB)": either card passes, so the smaller figure is the need
-    figures.into_iter().min()
-}
-
-/// Memory, video memory (when the requirement names it) and free disk are compared with numbers; a value missing on either side is
-/// skipped. `Ok` needs at least one comparison made; the worst shortfall wins (RAM, then video memory, then disk).
-pub fn verdict(pc: &PcSpec, min: &Requirements) -> HwVerdict {
-    let mut judged = false;
-    let mut worst: Option<HwVerdict> = None;
-    let mut note = |judge: Option<bool>, bad: HwVerdict| {
-        if let Some(short) = judge {
-            judged = true;
-            if short && worst.is_none() {
-                worst = Some(bad);
-            }
-        }
+fn machine(hw: &Hardware, free_gb: Option<u32>) -> Machine {
+    let gpus: Vec<_> = hw.gpus.iter().map(|g| (g.name.clone(), g.vram_bytes)).collect();
+    let os = match hw.os {
+        Os::Windows => fit::Os::Windows,
+        Os::Macos => fit::Os::Macos,
+        Os::Linux => fit::Os::Linux,
     };
-    // +1: Windows hides iGPU/firmware-reserved memory
-    note(pc.ram_gb.zip(min.ram_gb).map(|(have, need)| have + 1 < need), HwVerdict::LowRam);
-    note(pc.vram_gb.zip(min.gpu.as_deref().and_then(vram_need_gb)).map(|(have, need)| have + 1 < need), HwVerdict::LowGpu);
-    note(pc.free_gb.zip(min.storage_gb).map(|(have, need)| have < need), HwVerdict::LowDisk);
-    match worst {
-        Some(w) => w,
-        None if judged => HwVerdict::Ok,
-        None => HwVerdict::Unknown,
-    }
+    Machine { os_version: hw.os_version, arm: hw.arm, ram_gb: hw.ram_bytes.and_then(fit::sold_memory), free_gb, ..Machine::new(os, hw.cpu.as_deref(), &gpus) }
 }
 
-/// Field-wise: the minimum block, with the recommended one filling what it does not state.
-fn merged(min: &Requirements, rec: &Requirements) -> Requirements {
-    Requirements {
-        ram_gb: min.ram_gb.or(rec.ram_gb),
-        storage_gb: min.storage_gb.or(rec.storage_gb),
-        cpu: min.cpu.clone().or_else(|| rec.cpu.clone()),
-        gpu: min.gpu.clone().or_else(|| rec.gpu.clone()),
-    }
+fn lines(html: Option<&Value>) -> Vec<String> {
+    let all = html.and_then(Value::as_str).map(html_to_paragraphs).unwrap_or_default();
+    // the heading of the block is said by the screen itself
+    all.iter().map(|l| l.trim_start_matches(['\u{2022}', ' ']).to_string()).filter(|l| !l.is_empty() && !l.ends_with([':', '\u{ff1a}'])).collect()
 }
 
-#[cfg(windows)]
-fn read_pc() -> PcSpec {
-    use winreg::enums::*;
-    use winreg::RegKey;
-    let lm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let mut pc = PcSpec { ram_gb: ram_gb(), ..PcSpec::default() };
-    pc.cpu = lm
-        .open_subkey(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
-        .ok()
-        .and_then(|k| k.get_value::<String, _>("ProcessorNameString").ok())
-        .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|s| !s.is_empty());
-    // display adapters: the one with the most video memory wins (skips the basic / remote adapters)
-    if let Ok(class) = lm.open_subkey(r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}") {
-        let mut best: Option<(u64, String)> = None;
-        for name in class.enum_keys().flatten().filter(|n| n.len() == 4 && n.bytes().all(|b| b.is_ascii_digit())) {
-            let Ok(k) = class.open_subkey(&name) else { continue };
-            let Ok(desc) = k.get_value::<String, _>("DriverDesc") else { continue };
-            if desc.contains("Basic Display") || desc.contains("Remote Display") || desc.contains("Virtual") {
-                continue;
-            }
-            let vram: u64 = k.get_value::<u64, _>("HardwareInformation.qwMemorySize").unwrap_or(0);
-            if best.as_ref().is_none_or(|(v, _)| vram > *v) {
-                best = Some((vram, desc));
-            }
-        }
-        if let Some((v, d)) = best {
-            pc.gpu = Some(d);
-            pc.vram_gb = (v > 0).then(|| ((v as f64) / GIB as f64).round() as u32).filter(|g| *g > 0);
-        }
-    }
-    pc
-}
-
-/// Linux / macOS: RAM from the platform; the CPU name from `/proc/cpuinfo` (Linux). No GPU / VRAM yet: the check then says "unknown".
-#[cfg(not(windows))]
-fn read_pc() -> PcSpec {
-    let cpu = std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|t| {
-        t.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).map(|(_, v)| v.split_whitespace().collect::<Vec<_>>().join(" ")))
-    });
-    PcSpec { ram_gb: ram_gb(), cpu: cpu.filter(|s| !s.is_empty()), ..PcSpec::default() }
-}
-
-/// Physical memory (a "16 GB" PC reports ~15.9: round to the nearest GB).
-fn ram_gb() -> Option<u32> {
-    let bytes = crate::platform::get().system().total_ram_bytes().ok()?;
-    Some(((bytes as f64) / GIB as f64).round() as u32).filter(|g| *g > 0)
-}
-
-/// Free space (whole GB, rounded down) on the drive of `path`, `None` when it cannot be read.
-fn free_gb_at(path: &std::path::Path) -> Option<u32> {
-    let free = crate::platform::get().system().free_bytes(path).ok()?;
-    Some((free / GIB) as u32).filter(|g| *g > 0)
-}
-
-/// Free space where games go: the Steam folder's drive, else the system drive.
-fn install_drive_free_gb(app: &AppHandle) -> Option<u32> {
-    use tauri::Manager;
-    let steam = hex_store::steamart::steam_root_from(&app.state::<crate::state::AppState>().sources);
-    steam.and_then(|p| free_gb_at(&p)).or_else(|| {
-        if cfg!(windows) {
-            std::env::var_os("SystemDrive").and_then(|d| free_gb_at(&std::path::PathBuf::from(format!("{}\\", d.to_string_lossy()))))
-        } else {
-            crate::platform::get().paths().home_dir().and_then(|h| free_gb_at(&h))
-        }
-    })
-}
-
-pub fn pc_spec() -> PcSpec {
-    static PC: std::sync::OnceLock<PcSpec> = std::sync::OnceLock::new();
-    PC.get_or_init(read_pc).clone()
-}
-
-fn check_blocking(app: &AppHandle, key: &str) -> Option<HardwareCheck> {
-    let appid = hex_shop::steam_app_id(key)?;
-    let dir = cache_dir(app)?;
-    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=english");
-    let body = cached_json(dir.join(format!("{appid}-english.json")), DETAILS_TTL, &url).ok()?;
-    let req = body.get(appid.to_string())?.get("data")?.get("pc_requirements")?;
-    let block = |k: &str| req.get(k).and_then(Value::as_str).map(parse_requirements).unwrap_or_default();
-    let (min, rec) = (block("minimum"), block("recommended"));
-    if is_empty(&min) && is_empty(&rec) {
+/// `data` of Steam's `appdetails`. Without the ratings, which are asked for elsewhere.
+fn check(data: &Value, m: &Machine) -> Option<Fit> {
+    let runs = |k: &str| data.pointer(&format!("/platforms/{k}")).and_then(Value::as_bool).unwrap_or(false);
+    let block = |k: &str| {
+        let req = data.get(k);
+        Text { min: lines(req.and_then(|r| r.get("minimum"))), rec: lines(req.and_then(|r| r.get("recommended"))) }
+    };
+    let (native, key, via) = match m.os {
+        fit::Os::Windows => (runs("windows"), "pc_requirements", None),
+        fit::Os::Macos => (runs("mac"), "mac_requirements", Some("crossover")),
+        fit::Os::Linux => (runs("linux"), "linux_requirements", Some("proton")),
+    };
+    if !native && (m.os == fit::Os::Windows || !runs("windows")) {
         return None;
     }
-    let mut pc = pc_spec();
-    pc.free_gb = install_drive_free_gb(app);
-    let verdict = verdict(&pc, &merged(&min, &rec));
-    Some(HardwareCheck { pc, min, rec, verdict })
+    let year = data.pointer("/release_date/date").and_then(Value::as_str).and_then(fit::year_of);
+    let own = if native { block(key) } else { Text::default() };
+    let (text, os) = if own == Text::default() && m.os != fit::Os::Windows { (block("pc_requirements"), fit::Os::Windows) } else { (own, m.os) };
+    let asks = Asks::read(&text.min, &text.rec, os, year);
+    let verdict = if os == m.os { fit::judge(m, &asks) } else { fit::shortage(m, &asks) };
+    let via = via.filter(|_| !native);
+    if text == Text::default() && via.is_none() {
+        return None;
+    }
+    let mut strange = Vec::new();
+    if m.strange_card || m.cards.is_empty() {
+        strange.push(Part::Graphics);
+    }
+    if m.cpu.is_none() {
+        strange.push(Part::Processor);
+    }
+    Some(Fit { verdict, strange, via, text, ..Fit::default() })
 }
 
-/// This PC vs the requirements of a Steam store game; `None` = no requirements published.
-#[tauri::command]
-pub async fn shop_hardware(app: AppHandle, key: String) -> Result<Option<HardwareCheck>, String> {
-    if hex_shop::steam_app_id(&key).is_none() {
-        return Ok(None);
+/// It was played or is installed on this computer: that says more than any page. Sessions of a synced library may come from
+/// another computer, so they do not count then.
+fn proven_here(app: &AppHandle, id: &str) -> bool {
+    let state = app.state::<AppState>();
+    let Ok(st) = state.store.lock() else { return false };
+    let mut copies = st.copies(id);
+    copies.extend(st.game(id).filter(|_| copies.is_empty()));
+    if copies.iter().any(|g| g.installed) {
+        return true;
     }
-    tauri::async_runtime::spawn_blocking(move || check_blocking(&app, &key)).await.map_err(|e| e.to_string())
+    if copies.is_empty() || crate::sync::is_on(&st.paths().root) {
+        return false;
+    }
+    st.all_sessions().iter().any(|(played, _, _)| copies.iter().any(|g| g.id == *played))
+}
+
+fn check_blocking(app: &AppHandle, key: &str, lang: &str) -> Option<Fit> {
+    // Riot's games are not on Steam, and their pages publish no requirements
+    if crate::riotinfo::handles(key) || proven_here(app, key) {
+        return None;
+    }
+    let appid = hex_shop::steam_app_id(key).or_else(|| details_appid(app, key))?;
+    let dir = cache_dir(app)?;
+    let sl = safe_lang(lang);
+    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={sl}");
+    let body = cached_json(dir.join(format!("{appid}-{sl}.json")), DETAILS_TTL, &url).ok()?;
+    let data = body.get(appid.to_string())?.get("data")?;
+    let hw = this_computer()?;
+    let mut fit = check(data, &machine(&hw, most_free_gb()))?;
+    if hw.steam_deck {
+        fit.deck = Some(app.state::<AppState>().shop.deck_rating(appid)).filter(|d| *d > 0);
+        if fit.deck.is_some() {
+            // Valve tried it on this very hardware: only the free space is left to say
+            fit.verdict = fit.verdict.filter(|v| v.level == Level::No && v.parts == [Part::Disk]);
+        }
+    }
+    if fit.via.is_some() && fit.deck.is_none() {
+        fit.tier = proton_tier(&dir, appid, true);
+    }
+    Some(fit)
+}
+
+/// This computer next to the requirements of a game (a store key or a library id). `null`: nothing published, or the game is installed
+/// or was played here.
+#[tauri::command]
+pub async fn shop_hardware(app: AppHandle, key: String, lang: String) -> Result<Option<Fit>, String> {
+    tauri::async_runtime::spawn_blocking(move || check_blocking(&app, &key, &lang)).await.map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hex_platform::Gpu;
+    use serde_json::json;
 
-    #[test]
-    fn parses_english_block() {
-        let html = "<strong>Minimum:</strong><br><ul class=\"bb_ul\"><li><strong>OS *:</strong> Windows 10<br></li><li><strong>Processor:</strong> Intel Core i5-8400 or AMD Ryzen 3 3300X<br></li><li><strong>Memory:</strong> 12 GB RAM<br></li><li><strong>Graphics:</strong> NVIDIA GeForce GTX 1060 3 GB<br></li><li><strong>Storage:</strong> 60 GB available space<br></li></ul>";
-        let r = parse_requirements(html);
-        assert_eq!(r.ram_gb, Some(12));
-        assert_eq!(r.storage_gb, Some(60));
-        assert_eq!(r.cpu.as_deref(), Some("Intel Core i5-8400 or AMD Ryzen 3 3300X"));
-        assert_eq!(r.gpu.as_deref(), Some("NVIDIA GeForce GTX 1060 3 GB"));
+    fn hw(os: Os) -> Hardware {
+        let mut h = Hardware::new(os);
+        h.arm = os == Os::Macos;
+        h.ram_bytes = Some(16 * GIB - 90_000_000);
+        let (cpu, gpu, version) = match os {
+            Os::Macos => ("Apple M2", "Apple M2", (15, 1, 0)),
+            _ => ("AMD Ryzen 7 5800X 8-Core Processor", "NVIDIA GeForce RTX 3070", (10, 0, 26100)),
+        };
+        (h.cpu, h.os_version) = (Some(cpu.into()), version);
+        h.gpus = vec![Gpu { name: gpu.into(), vram_bytes: (os != Os::Macos).then_some(8 * GIB) }];
+        h
+    }
+
+    fn game(mac: bool) -> Value {
+        let html = "<strong>Minimum:</strong><br><ul class=\"bb_ul\"><li><strong>OS *:</strong> Windows 10<br></li><li><strong>Processor:</strong> Intel Core i5-8400<br></li><li><strong>Memory:</strong> 12 GB RAM<br></li><li><strong>Graphics:</strong> NVIDIA GeForce GTX 1060 3 GB<br></li><li><strong>Storage:</strong> 60 GB available space<br></li></ul>";
+        json!({
+            "platforms": { "windows": true, "mac": mac, "linux": false },
+            "release_date": { "date": "24 Feb, 2022" },
+            "pc_requirements": { "minimum": html, "recommended": html.replace("Minimum", "Recommended").replace("1060 3", "1070 8") },
+            "mac_requirements": if mac { json!({ "minimum": "<ul><li>OS: macOS 12</li><li>Processor: Apple M1</li><li>Memory: 8 GB RAM</li><li>Graphics: Apple M1</li></ul>" }) } else { json!([]) },
+        })
     }
 
     #[test]
-    fn video_memory_is_not_ram_and_mb_counts() {
-        let r = parse_requirements("<ul><li>Video Memory: 4 GB</li><li>Memory: 512 MB RAM</li></ul>");
-        assert_eq!(r.ram_gb, Some(1), "512 MB rounds up to 1 GB; video memory is ignored");
-        assert_eq!(parse_requirements("<ul><li>OS: Windows 7</li></ul>"), Requirements::default());
+    fn a_game_for_this_system() {
+        let f = check(&game(false), &machine(&hw(Os::Windows), Some(184))).unwrap();
+        assert_eq!((f.verdict.unwrap().level, f.via), (Level::Well, None));
+        assert_eq!(f.text.min.len(), 5);
+        assert_eq!(f.text.min[2], "Memory: 12 GB RAM");
+        let full = check(&game(false), &machine(&hw(Os::Windows), Some(13))).unwrap().verdict.unwrap();
+        assert_eq!((full.level, full.parts, full.need), (Level::No, vec![Part::Disk], Some(60.0)));
+        let f = check(&game(true), &machine(&hw(Os::Macos), Some(100))).unwrap();
+        assert_eq!((f.via, f.verdict.unwrap().level), (None, Level::Enough));
+        assert_eq!(f.text.min.len(), 4, "the Mac's own text");
     }
 
     #[test]
-    fn russian_labels() {
-        let r = parse_requirements("<ul><li>Процессор: Intel Core i5</li><li>Оперативная память: 8 ГБ</li><li>Видеокарта: GTX 960</li></ul>");
-        assert_eq!((r.ram_gb, r.cpu.as_deref(), r.gpu.as_deref()), (Some(8), Some("Intel Core i5"), Some("GTX 960")));
+    fn a_windows_game_elsewhere() {
+        let mac = check(&game(false), &machine(&hw(Os::Macos), Some(100))).unwrap();
+        assert_eq!((mac.via, mac.verdict), (Some("crossover"), None));
+        let small = Hardware { ram_bytes: Some(8 * GIB), ..hw(Os::Macos) };
+        assert_eq!(check(&game(false), &machine(&small, Some(100))).unwrap().verdict.unwrap().parts, vec![Part::Memory]);
+        let linux = check(&game(false), &machine(&hw(Os::Linux), Some(100))).unwrap();
+        assert_eq!((linux.via, linux.verdict), (Some("proton"), None));
     }
 
     #[test]
-    fn verdict_covers_ram_vram_and_disk() {
-        let pc = |r, v, d| PcSpec { ram_gb: r, vram_gb: v, free_gb: d, ..Default::default() };
-        let need = |r, s, g: Option<&str>| Requirements { ram_gb: r, storage_gb: s, gpu: g.map(String::from), ..Default::default() };
-        assert_eq!(verdict(&pc(Some(16), None, None), &need(Some(8), None, None)), HwVerdict::Ok);
-        assert_eq!(verdict(&pc(Some(8), None, None), &need(Some(8), None, None)), HwVerdict::Ok);
-        assert_eq!(verdict(&pc(Some(8), None, None), &need(Some(12), None, None)), HwVerdict::LowRam);
-        assert_eq!(verdict(&pc(None, None, None), &need(Some(12), None, None)), HwVerdict::Unknown);
-        assert_eq!(verdict(&pc(Some(8), None, None), &need(None, None, None)), HwVerdict::Unknown);
-        // enough memory, not enough disk: the shortfall must not be hidden
-        assert_eq!(verdict(&pc(Some(32), None, Some(13)), &need(Some(12), Some(60), None)), HwVerdict::LowDisk);
-        assert_eq!(verdict(&pc(Some(32), None, Some(184)), &need(Some(12), Some(60), None)), HwVerdict::Ok);
-        assert_eq!(verdict(&pc(Some(32), None, Some(13)), &need(None, Some(60), None)), HwVerdict::LowDisk);
-        assert_eq!(verdict(&pc(Some(32), Some(2), Some(184)), &need(Some(12), Some(60), Some("GTX 1060 6 GB"))), HwVerdict::LowGpu);
-        assert_eq!(verdict(&pc(Some(32), Some(8), Some(184)), &need(Some(12), Some(60), Some("GTX 1060 6 GB"))), HwVerdict::Ok);
-        assert_eq!(verdict(&pc(Some(4), Some(8), Some(13)), &need(Some(12), Some(60), None)), HwVerdict::LowRam);
+    fn nothing_published_and_unknown_parts() {
+        let bare = json!({ "platforms": { "windows": true }, "pc_requirements": [] });
+        assert_eq!(check(&bare, &machine(&hw(Os::Windows), None)), None);
+        assert_eq!(check(&json!({ "platforms": { "mac": true } }), &machine(&hw(Os::Windows), None)), None);
+        let mut h = hw(Os::Windows);
+        h.gpus[0].name = "Moore Threads S80".into();
+        assert_eq!(check(&game(false), &machine(&h, None)).unwrap().strange, vec![Part::Graphics]);
     }
 
+    /// The real computer answers and its card has a name (checked by hand on the test PCs; here only that nothing fails).
     #[test]
-    fn vram_from_gpu_line() {
-        assert_eq!(vram_need_gb("NVIDIA GeForce GTX 1060 3 GB"), Some(3));
-        assert_eq!(vram_need_gb("RX 580 (4GB VRAM)"), Some(4));
-        assert_eq!(vram_need_gb("GeForce GTX 1060"), None);
-        assert_eq!(vram_need_gb("GTX 970 or equivalent"), None);
-        assert_eq!(vram_need_gb("GTX 1060 (6GB) or RX 580 (4GB)"), Some(4));
-    }
-
-    /// The lines as Steam writes them (Elden Ring, December 2026).
-    #[test]
-    fn requirements_in_every_language() {
-        for html in [
-            "<ul><li><strong>Prozessor:</strong> INTEL CORE I5-8400<br></li><li><strong>Arbeitsspeicher:</strong> 12 GB RAM<br></li><li><strong>Grafik:</strong> GTX 1060 3 GB<br></li><li><strong>Speicherplatz:</strong> 60 GB verfügbarer Speicherplatz</li></ul>",
-            "<ul><li><strong>Processeur :</strong> INTEL CORE I5-8400<br></li><li><strong>Mémoire vive :</strong> 12 GB de mémoire<br></li><li><strong>Graphiques :</strong> GTX 1060 3 GB<br></li><li><strong>Espace disque :</strong> 60 GB d'espace disque disponible</li></ul>",
-            "<ul><li><strong>Procesador:</strong> INTEL CORE I5-8400<br></li><li><strong>Memoria:</strong> 12 GB de RAM<br></li><li><strong>Gráficos:</strong> GTX 1060 3 GB<br></li><li><strong>Almacenamiento:</strong> 60 GB de espacio disponible</li></ul>",
-            "<ul><li><strong>Processador:</strong> INTEL CORE I5-8400<br></li><li><strong>Memória:</strong> 12 GB de RAM<br></li><li><strong>Placa de vídeo:</strong> GTX 1060 3 GB<br></li><li><strong>Armazenamento:</strong> 60 GB de espaço disponível</li></ul>",
-        ] {
-            let r = parse_requirements(html);
-            assert_eq!((r.cpu.as_deref(), r.ram_gb, r.gpu.as_deref(), r.storage_gb), (Some("INTEL CORE I5-8400"), Some(12), Some("GTX 1060 3 GB"), Some(60)), "{html}");
+    fn this_computer_can_be_read() {
+        if cfg!(windows) {
+            let hw = this_computer().unwrap();
+            assert!(hw.cpu.is_some() && hw.ram_bytes.is_some());
         }
     }
 }

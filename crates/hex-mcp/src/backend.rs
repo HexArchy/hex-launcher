@@ -14,6 +14,10 @@ pub enum Decision {
 }
 
 pub trait Backend: Send + Sync + 'static {
+    /// Why no tool may answer now (the profile waits for its PIN, a child plays); asked before every call.
+    fn closed(&self) -> Option<&'static str> {
+        None
+    }
     fn list_games(&self, q: &crate::args::ListGames) -> Result<Value, String>;
     fn game_info(&self, id: &str) -> Result<Value, String>;
     fn recently_played(&self, limit: usize) -> Result<Value, String>;

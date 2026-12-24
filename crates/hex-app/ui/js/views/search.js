@@ -3,7 +3,7 @@
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, pageFromOverlay, takeOverlayAt, searchGames, warmSearch, gameById, recentlyPlayed } from '../state.js';
+import { state, set, subscribe, pageFromOverlay, takeOverlayAt, searchGames, warmSearch, gameById, recentlyPlayed, isChild } from '../state.js';
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { debounce } from '../util.js';
@@ -127,7 +127,7 @@ export function mountSearch(root) {
     renderLib();
     const term = q.trim();
     ticket++;
-    if (term.length >= 2) { shopState = 'loading'; askStore(term, ticket); } else shopState = 'idle';
+    if (term.length >= 2 && !isChild()) { shopState = 'loading'; askStore(term, ticket); } else shopState = 'idle';
     renderShop();
     fi = -1; paint(false);
   }

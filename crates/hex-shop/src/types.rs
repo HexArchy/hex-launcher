@@ -318,48 +318,6 @@ pub struct HistoryPoint {
     pub minor: i64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PcSpec {
-    pub ram_gb: Option<u32>,
-    pub cpu: Option<String>,
-    pub gpu: Option<String>,
-    pub vram_gb: Option<u32>,
-    /// Free space on the drive games install to (Steam library drive, else the system drive).
-    #[serde(default)]
-    pub free_gb: Option<u32>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Requirements {
-    pub ram_gb: Option<u32>,
-    pub storage_gb: Option<u32>,
-    pub cpu: Option<String>,
-    pub gpu: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum HwVerdict {
-    Ok,
-    LowRam,
-    LowGpu,
-    LowDisk,
-    Unknown,
-}
-
-/// Memory, video memory (when the requirement names it) and free disk space are compared; CPU / GPU models are only shown
-/// side by side, since they cannot be ranked reliably offline.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HardwareCheck {
-    pub pc: PcSpec,
-    pub min: Requirements,
-    pub rec: Requirements,
-    pub verdict: HwVerdict,
-}
-
 /// One entry of the static sale calendar (`extras::upcoming_sales`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

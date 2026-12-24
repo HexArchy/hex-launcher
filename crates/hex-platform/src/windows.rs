@@ -16,6 +16,7 @@ pub mod display;
 pub mod elevation;
 pub mod folders;
 pub mod gamepad;
+mod hardware;
 pub mod lan;
 pub mod moonlight;
 mod padbattery;
@@ -408,6 +409,24 @@ impl SystemInfo for WinSystem {
         Ok(free)
     }
 
+    fn utc_offset_min(&self) -> Result<i32> {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
+        use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut utc, mut local) = (zero, zero);
+        // SAFETY: both pointers are to live FILETIME values on this stack.
+        let ok = unsafe {
+            GetSystemTimeAsFileTime(&mut utc);
+            FileTimeToLocalFileTime(&utc, &mut local)
+        };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let ticks = |f: &FILETIME| (i64::from(f.dwHighDateTime) << 32) | i64::from(f.dwLowDateTime);
+        Ok(((ticks(&local) - ticks(&utc)) / 600_000_000) as i32)
+    }
+
     fn total_ram_bytes(&self) -> Result<u64> {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
         // SAFETY: zeroed POD with dwLength set, as the API requires.
@@ -418,6 +437,10 @@ impl SystemInfo for WinSystem {
             return Err(std::io::Error::last_os_error().into());
         }
         Ok(m.ullTotalPhys)
+    }
+
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        Ok(hardware::read(self.total_ram_bytes().ok()))
     }
 
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
@@ -499,6 +522,7 @@ mod tests {
         let s = WinSystem;
         assert!(s.free_bytes(&std::env::temp_dir()).unwrap() > 0);
         assert!(s.total_ram_bytes().unwrap() > 512 * 1024 * 1024);
+        assert!((-14 * 60..=14 * 60).contains(&s.utc_offset_min().unwrap()));
         assert!(!s.os_line().is_empty());
     }
 

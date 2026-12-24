@@ -57,7 +57,8 @@ which English a text was made, so a later change of the English shows up as open
 | Portuguese (Brazil) | você | biblioteca, loja, lista de desejos, troféus, controle, complemento, saves |
 
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
-`node tools/legible.mjs --langs=de`.
+`node tools/legible.mjs --fit --langs=de --text=largest`. `--fit` compares every screen with the English one and names only what is new: cut texts,
+buttons in two lines, rows that break. Shorten the wording before you touch the layout.
 
 ## Adding a language
 
@@ -67,8 +68,8 @@ Short, no exclamation marks, buttons of other programs named as those programs n
 3. `node tools/i18n.mjs <id> --export <id>.json`, translate, `--apply`. Write `macFix` by hand.
 4. `tauri.conf.json` (`languages`, `customLanguageFiles`), `crates/hex-phone/src/files.rs` and `MORE` in `web/texts.js`, `macos/<id>.lproj` with its line in
    `tauri.macos.conf.json`, `linux/`, the Yes / No of `macos.rs`, the few words in `guard.js`.
-5. `parts/osk.js`: the letters of its keyboard. `hardware.rs` and `details.rs`: how Steam names memory, processor, graphics, storage in it.
-6. `npm test`, `node tools/legible.mjs --langs=<id> --contrast`, and look at the screens.
+5. `parts/osk.js`: the letters of its keyboard. `hex-shop/src/fit/req.rs` and `details.rs`: how Steam names memory, processor, graphics, storage in it.
+6. `npm test`, `node tools/legible.mjs --fit --langs=<id> --text=largest`, and look at the screens.
 
 What the next ones need beyond that:
 
