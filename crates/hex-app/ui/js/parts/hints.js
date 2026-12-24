@@ -21,6 +21,13 @@ function whatPlayHints() {
   return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.select'], ['menu', el.contains('next') ? 'nx.move' : 'wp.another'], ...(el.contains('two') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
 }
 
+function statsHints() {
+  const has = (s) => document.querySelector('#stats ' + s), day = has('.stt-day.on');
+  const month = has('.stt-pick:not(.dim)') ? [['page', 'hint.month']] : [];
+  if (day) return [['move', 'stats.h.day'], ...(day.classList.contains('none') ? [] : [['accept', 'hint.open']]), ...month, ['back', 'hint.back']];
+  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['tabs', 'hint.tabs'], ...month, ['accept', 'hint.open'], ...(has('.hist-row.on:not(.out)') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
+}
+
 /** Hints for the current context: [[button, label key], ...]. */
 export function currentHints() {
   if (isCouchOpen()) return couchHints();
@@ -43,7 +50,7 @@ export function currentHints() {
   if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.more']] : []), ['back', 'hint.back']];
   if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['back', 'hint.back']];
   if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [['move', 'yr.h.page'], ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
-  if (state.overlay === 'stats') return [...(state.undo ? [['undo', 'hint.undo']] : []), ['move', 'hint.section'], ['accept', 'hint.open'], ...(document.querySelector('#stats .hist-row.on') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
+  if (state.overlay === 'stats') return statsHints();
   if (state.overlay === 'whatplay') return whatPlayHints();
   if (state.overlay === 'storage') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];

@@ -1,6 +1,7 @@
 // Statistics screen (overlay): the last 30 days, the history by day, and one month at a time. The first and the last look the same: one big number,
 // a bar per day, the games played most. "Your year in games" (yearreview.js) opens from here and nowhere else.
-// Reached from Settings and the notifications page. Left / right (or LB / RB) switch section and month.
+// Reached from Settings and the notifications page. LB / RB switch the section, LT / RT the month. The bars are one stop for keys and the pad:
+// left / right walk the days, the line above says the day, accept opens the history there and Back returns to the bar.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
@@ -9,7 +10,8 @@ import { isCjk } from '../langs.js';
 import { fmtDur } from '../util.js';
 import { gameIcon, heroSrc } from '../parts/art.js';
 import { reveal } from '../nav.js';
-import { historyDays } from './history.js';
+import { historyDays, dayOf, dayTitle, titleOf } from './history.js';
+import { toast } from '../parts/toast.js';
 import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
 import { undoLast } from '../undo.js';
 
@@ -20,6 +22,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const svg = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const dayText = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }); };
 const monthName = (ym) => { const [y, m] = ym.split('-').map(Number); if (isCjk(lang())) return new Date(y, m - 1, 1).toLocaleDateString(locale(), { year: 'numeric', month: 'long' }); return cap(new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long' })) + ' ' + y; };   // "Декабрь 2026" / "December 2026"
+const longDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(y === new Date().getFullYear() ? {} : { year: 'numeric' }) }); };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 
@@ -36,12 +39,17 @@ export function mountStats(root) {
   let hist = null, histFailed = false;
   let data = null, loading = false, failed = false, page = 'overview', month = null;   // month: 'YYYY-MM' of the month view (null = the current one)
   let again = 0;      // fi to go back to once the numbers are there
-  const resume = () => { if (again && data && (page !== 'history' || hist)) { fi = again; again = 0; } };
+  const resume = () => { if (again && data && page !== 'history') { fi = again; again = 0; } };
   let fi = 0;         // 0..n-1: segment row buttons, then the game rows
-  let segs = [], games = [];   // focusable elements: [{ el, run }]; games: rows and, after them, the ways to the year
+  let segs = [], games = [];   // focusable elements: [{ el, run }]; games: the days, the ways to the year, the rows
   let story = null;   // the open "year in games"
   let lit = null, days = null;   // the element with the focus; the history list, which grows on the way down
-  let leads = 0;      // how many of `games` at the end are not games
+  let chart = null;   // the days on the page: { days, cells, bars, box, line, idle, run }; its entry in `games` is marked `chart`
+  let day = null;     // the date the chart stands on; 'first' / 'last' while the next month is on its way
+  let jump = null;    // the bar the history was opened from: { page, month, day }
+  let at = null;      // the row of the history to stand on once it is there: { date, n }
+  let start = null;   // date of the first day built; null = the latest
+  let stepped = false;   // a month was chosen by hand
 
   const tabBtn = (label, on, run) => h('button', { class: 'stt-tab' + (on ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': String(on), onclick: run }, label);
 
@@ -62,27 +70,57 @@ export function mountStats(root) {
   /** A session was corrected: the same place, with the new numbers. */
   const corrected = () => { if (state.overlay === 'stats') { load(); loadHistory(); } };
 
-  async function loadHistory() {
+  let hseq = 0;
+  /** `to`: a day that has to be there; without it as deep as it was. */
+  async function loadHistory(to = null) {
+    const my = ++hseq, deep = to || (hist && hist.days.length ? hist.days[hist.days.length - 1].date : null);
     histFailed = false;
-    let d = null;
-    try { d = await api.playHistory(); } catch (e) { console.error(e); histFailed = true; }
-    if (state.overlay !== 'stats') return;
+    let d = null, bad = false;
+    try { d = await api.playHistory(deep); } catch (e) { console.error(e); bad = true; }
+    if (my !== hseq || state.overlay !== 'stats') return;
+    histFailed = bad;
     hist = d;
-    if (page === 'history') { resume(); render(true); }
+    if (page === 'history') render(true);
+  }
+  /** The history at a day. Back returns to where it was asked for. */
+  function openDay(date) {
+    jump = { page, month, day: date };
+    page = 'history'; fi = PAGES.indexOf(page); at = { date, n: 0 };
+    scroller.scrollTop = 0;
+    if (hist && (!hist.more || hist.days[hist.days.length - 1].date <= date)) render(true);
+    else { hist = null; render(); loadHistory(date); }
+  }
+  function backToDay() {
+    ({ page, month, day } = jump);
+    jump = null; at = start = null;
+    render(true);
+    if (chart) { fi = segs.length; paint(); } else { fi = PAGES.indexOf(page); paint(); }
+  }
+  /** Days older than the ones the history has; the focus goes to the first of them. */
+  async function earlier() {
+    const old = hist, n = old.days.length, my = ++hseq;
+    let d = null;
+    try { d = await api.playHistory(old.days[n - 1].date); } catch (e) { console.error(e); }
+    if (my !== hseq || state.overlay !== 'stats' || page !== 'history') return;
+    if (!d) { toast(t('stats.loadFail')); return; }
+    hist = d;
+    if (d.days[n]) at = { date: d.days[n].date, n: 0 };
+    render();
   }
 
   // older = -1 (←), newer = +1 (→); only months that have games (and the current one) are visited
   function stepMonth(d) {
-    const ms = (data && data.months) || [];
+    const ms = (!loading && data && data.months) || [];
     const i = ms.indexOf(month);
     const j = i - d;   // the list is newest first
     if (i < 0 || j < 0 || j >= ms.length) return false;
-    month = ms[j];
+    month = ms[j]; stepped = true;
     load();
     return true;
   }
 
   function leave() {
+    if (page === 'history' && jump) { backToDay(); return; }
     const back = from; from = null;
     if (back === 'settings') set({ overlay: 'settings', settingsPage: 'stats' });
     else if (back === 'notifications') set({ overlay: 'settings', settingsPage: 'notifications' });
@@ -105,15 +143,17 @@ export function mountStats(root) {
   }
   function openGame(row) {
     const g = gameOf(row);
-    if (!g) return;
-    pageFromOverlay(g.id, { page, month, fi });
+    if (!g) { toast(t('hist.gone')); return; }
+    const cur = games[fi - segs.length];
+    pageFromOverlay(g.id, { page, month, fi, day, jump, row: cur && cur.row });
   }
 
   // ---- pieces
+  const stand = (el) => { fi = segs.length + games.findIndex((x) => x.el === el); paint(); };
   // the one action of an empty / failed screen: a button the keyboard and the pad reach like a game row
   function action(label, run) {
     const el = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: run }, label);
-    el.addEventListener('pointerenter', () => { fi = segs.length; paint(); });
+    el.addEventListener('pointerenter', () => stand(el));
     games.push({ el, run });
     return el;
   }
@@ -121,35 +161,56 @@ export function mountStats(root) {
   const bigTime = (secs) => { const n = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
     return h('p', { class: 'stt-huge' }, n ? [h('b', null, n.toLocaleString(locale())), h('small', null, t('fmt.h', { h: '' }).trim())] : null, n < 10 && (m || !n) ? [h('b', null, String(m)), h('small', null, t('stats.min'))] : null); };
 
-  function dayChart(days) {
-    const W = 1000, H = 300, P = 8, n = days.length, max = Math.max(3600, ...days.map((d) => d.secs));
+  const dayLine = (d) => t(d.secs ? 'stats.dayPlayed' : 'stats.dayNone', { d: dayTitle(d.date), t: fmtDur(d.secs) });
+  function dayChart(days, label, line) {
+    const W = 1000, H = 300, P = 8, n = days.length, max = Math.max(3600, ...days.map((d) => d.secs)), today = todayIso();
     const bw = (W - P * 2) / n;
-    const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'stt-svg', role: 'img', 'aria-label': t('stats.perDay') });
-    days.forEach((d, i) => {
+    const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'stt-svg', 'aria-hidden': 'true' });
+    const bars = days.map((d, i) => {
       const hh = d.secs ? Math.max(8, (d.secs / max) * (H - 16)) : 4;
-      const r = svg('rect', { x: P + i * bw + bw * 0.14, y: H - hh, width: bw * 0.72, height: hh, rx: 6, class: d.secs ? (d.date === todayIso() ? 'on today' : 'on') : 'off' });
+      const r = svg('rect', { x: P + i * bw + bw * 0.14, y: H - hh, width: bw * 0.72, height: hh, rx: 6, class: d.secs ? (d.date === today ? 'on today' : 'on') : 'off' });
       const tt = svg('title', {}); tt.textContent = dayText(d.date) + ': ' + fmtDur(d.secs);
       r.append(tt);
       s.append(r);
+      return r;
     });
-    return h('div', { class: 'stt-chart' }, s, h('div', { class: 'stt-axis' }, h('span', null, dayText(days[0].date)), h('span', null, dayText(days[Math.floor(n / 2)].date)), h('span', null, dayText(days[n - 1].date))));
+    const past = days.filter((d) => d.date <= today);   // the rest of this month has not happened yet
+    const run = () => { const d = past.find((x) => x.date === day); if (d && d.secs) openDay(d.date); };
+    const cells = days.map((d) => h('div', { class: 'stt-day' + (d.secs ? '' : ' none'), role: 'button', tabindex: '-1', 'aria-label': dayLine(d), 'aria-disabled': d.secs ? null : 'true', 'aria-hidden': d.date > today ? 'true' : null, onclick: () => { day = d.date; fi = segs.length; paint(); run(); } }));   // only a screen reader can press it: the mouse goes through
+    const box = h('div', { class: 'stt-chart' }, s, h('div', { class: 'stt-days', role: 'group', 'aria-label': label }, cells),
+      h('div', { class: 'stt-axis' }, h('span', null, dayText(days[0].date)), h('span', null, dayText(days[Math.floor(n / 2)].date)), h('span', null, dayText(days[n - 1].date))));
+    chart = { days: past, cells, bars, box, line, idle: line.textContent, run };
+    if (day === 'first') day = past[0].date;
+    if (day === 'last') day = past[past.length - 1].date;
+    if (!past.some((d) => d.date === day)) day = ([...past].reverse().find((d) => d.secs) || past[past.length - 1]).date;
+    games.push({ el: cells[0], run, chart });
+    return box;
+  }
+  let stepAt = 0;
+  /** One day further on the chart; over the edge of a month to the next one. False: there is none. */
+  function stepDay(d) {
+    const i = chart.days.findIndex((x) => x.date === day) + d;
+    stepAt = performance.now();
+    if (chart.days[i]) { day = chart.days[i].date; paint(); return true; }
+    if (page === 'months' && loading) return true;   // the next month is on its way
+    if (page !== 'months' || !stepMonth(d)) return false;
+    day = d > 0 ? 'first' : 'last';
+    return true;
   }
 
-  function gameRow(g, i) {
-    const el = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { fi = segs.length + i; paint(); openGame(g); } },
-      gameIcon(gameOf(g)), h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)));
-    el.addEventListener('pointerenter', () => { fi = segs.length + i; paint(); });
-    games.push({ el, run: () => openGame(g) });
+  function gameRow(g) {
+    const el = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { stand(el); openGame(g); } },
+      gameIcon(gameOf(g)), h('span', { class: 'stt-gn' }, titleOf(g)), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)));
+    el.addEventListener('pointerenter', () => stand(el));
+    games.push({ el, run: () => openGame(g), top: true });
     return el;
   }
 
   /** A quiet way to the year (or month) told page by page. */
   function lead(label, period) {
-    const i = games.length;
-    const el = h('button', { class: 'stt-lead ringable', type: 'button', onclick: () => { fi = segs.length + i; paint(); openYearOf(period); } }, h('span', null, label), ico('chevron'));
-    el.addEventListener('pointerenter', () => { fi = segs.length + i; paint(); });
+    const el = h('button', { class: 'stt-lead ringable', type: 'button', onclick: () => { stand(el); openYearOf(period); } }, h('span', null, label), ico('chevron'));
+    el.addEventListener('pointerenter', () => stand(el));
     games.push({ el, run: () => openYearOf(period) });
-    leads++;
     return el;
   }
 
@@ -164,11 +225,11 @@ export function mountStats(root) {
 
   /** One stretch of time: { label, secs, line, days, top, ways: [[label, period]] }. */
   function panel(p) {
-    const list = withLabels(p.top.slice(0, 6));
+    const list = withLabels(p.top.slice(0, 6)), line = h('p', { class: 'stt-line' }, p.line);
+    const left = h('div', { class: 'stt-col stt-sum' }, h('p', { class: 'stt-l' }, p.label), bigTime(p.secs), line,
+      dayChart(p.days, p.label, line), p.ways.length ? h('div', { class: 'stt-ways' }, p.ways.map((w) => lead(...w))) : null);
     const right = h('div', { class: 'stt-col' }, h('section', { class: 'stt-sec' }, h('h2', null, t('stats.often')),
-      list.length ? h('div', { class: 'stt-games' }, list.map((g, i) => gameRow(g, i))) : h('p', { class: 'stt-none' }, t('stats.none'))));
-    const left = h('div', { class: 'stt-col stt-sum' }, h('p', { class: 'stt-l' }, p.label), bigTime(p.secs), h('p', { class: 'stt-line' }, p.line),
-      dayChart(p.days), p.ways.length ? h('div', { class: 'stt-ways' }, p.ways.map((w) => lead(...w))) : null);
+      list.length ? h('div', { class: 'stt-games' }, list.map(gameRow)) : h('p', { class: 'stt-none' }, t('stats.none'))));
     const g = list[0] && gameOf(list[0]), src = g ? heroSrc(g) : null;
     if (art.dataset.src !== (src || '')) { art.dataset.src = src || ''; const img = src ? h('img', { alt: '', decoding: 'async', draggable: 'false' }) : null; if (img) { img.onload = () => img.classList.add('in'); img.src = src; } art.replaceChildren(...(img ? [img] : [])); }
     return h('div', { class: 'stt-cols' }, left, right);
@@ -177,29 +238,54 @@ export function mountStats(root) {
   const dot = (...parts) => cap(parts.filter(Boolean).join('  ·  '));
   function overview(d) {
     const now = new Date(), y = now.getFullYear();
-    return panel({ label: t('stats.last30'), secs: d.month.secs, line: dot(t('stats.lineToday', { a: fmtDur(d.today.secs) }), t('stats.lineWeek', { b: fmtDur(d.week.secs) })), days: d.days, top: d.top,
-      ways: now.getMonth() === 11 && (d.years || []).includes(y) ? [[t('yr.title', { y }), String(y)]] : [] });   // in December one line, the rest of the year nothing
+    const ways = now.getMonth() === 11 && (d.years || []).includes(y) ? [[t('yr.title', { y }), String(y)]] : [];   // in December one line, the rest of the year nothing
+    if (!d.month.secs) return idle(d.recent[0], ways);
+    return panel({ label: t('stats.last30'), secs: d.month.secs, line: dot(t('stats.lineToday', { a: fmtDur(d.today.secs) }), t('stats.lineWeek', { b: fmtDur(d.week.secs) })), days: d.days, top: d.top, ways });
   }
 
-  function reach(el, run, menu) {
-    const i = games.length, here = () => { fi = segs.length + i; paint(); };
+  /** Back after a long break: when it was, instead of a chart of zeros. */
+  function idle(last, ways) {
+    return h('div', { class: 'stt-idle' }, h('p', { class: 'stt-none big' }, t('stats.idle')),
+      last && last.title ? h('p', { class: 'stt-line' }, t('stats.idleLast', { g: last.title, d: longDay(dayOf(last)) })) : null,
+      h('div', null, action(t('stats.toHistory'), () => switchTo('history'))), ways.length ? h('div', { class: 'stt-ways' }, ways.map((w) => lead(...w))) : null);
+  }
+
+  let sink = null;   // rows that come in above the others
+  function reach(el, run, menu, row) {
+    const here = () => stand(el);
     el.addEventListener('click', (e) => { here(); if (e.target.closest('.hist-more')) menu(); else run(); });
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); here(); menu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined); });
     el.addEventListener('pointerenter', here);
-    games.push({ el, run, menu });
+    (sink || games).push({ el, run, menu, row });
     return el;
   }
 
   function historyView() {
-    if (histFailed) return [h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => { histFailed = false; render(); loadHistory(); })];
-    if (!hist) return [h('p', { class: 'stt-none big' }, t('store.loading'))];
-    days = historyDays(hist, gameOf, (el, x) => {
+    if (histFailed) return [h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => { histFailed = false; render(); loadHistory(at && at.date); })];
+    if (!hist) return [h('p', { class: 'stt-none big wait' }, t('store.loading'))];
+    if (at) start = at.date;
+    const from = start ? hist.days.findIndex((d) => d.date <= start) : 0;
+    days = historyDays(hist, gameOf, (el, x, date, n) => {
       const s = { copy: x.copy, title: x.title, start: x.session, secs: x.now, full: x.full };
-      const page = gameOf(x) ? () => openGame(x) : null, menu = (at) => sessionMenu(el, s, { at, align: 'right', open: page, done: corrected });
-      return reach(el, page || (() => menu()), menu);   // a game that left the library has no page
-    }, (el) => { const run = () => removedMenu(el, hist.removed, { align: 'right', done: corrected }); return reach(el, run, run); });
-    while (fi >= segs.length + games.length && days.more()) { /* back from a game far down */ }
+      const page = gameOf(x) ? () => openGame(x) : null, menu = (pos) => sessionMenu(el, s, { at: pos, align: 'right', open: page, done: corrected });
+      return reach(el, page || (() => menu()), menu, { date, n });   // a game that left the library has no page
+    }, { earlier: (el) => reach(el, earlier, earlier), removed: (el) => { const run = () => removedMenu(el, hist.removed, { align: 'right', done: corrected }); return reach(el, run, run); } }, from < 0 ? hist.days.length - 1 : from);
+    if (at) fi = segs.length + Math.max(0, Math.min(at.n, games.filter((x) => x.row && x.row.date === games[0].row.date).length - 1));
+    while (fi >= segs.length + games.length && days.more()) { /* a correction far down */ }
     return [days.el];
+  }
+  /** The days above the first one built; what is on the screen stays where it is. */
+  function newer() {
+    const mark = days && days.el.firstElementChild, y = mark && mark.getBoundingClientRect().top;
+    sink = [];
+    const any = !!days && days.newer(), got = sink;
+    sink = null;
+    if (!any) return false;
+    if (fi >= segs.length) fi += got.length;
+    games.unshift(...got);
+    start = got[0].row.date;
+    scroller.scrollTop += mark.getBoundingClientRect().top - y;
+    return true;
   }
 
   function monthView(d) {
@@ -214,7 +300,7 @@ export function mountStats(root) {
   // ---- render
   function render(animate = false) {
     title.textContent = t('stats.title');
-    segs = []; games = []; lit = null; days = null; leads = 0;
+    segs = []; games = []; lit = null; days = null; chart = null;
     tabs.replaceChildren();
     const mk = (label, on, run, cls) => { const b = tabBtn(label, on, run); if (cls) b.classList.add(cls); b.addEventListener('pointerenter', () => { fi = segs.findIndex((s) => s.el === b); paint(); }); segs.push({ el: b, run }); tabs.append(b); return b; };
     mk(t('stats.tabOverview'), page === 'overview', () => switchTo('overview'));
@@ -222,13 +308,13 @@ export function mountStats(root) {
     mk(t('stats.tabMonths'), page === 'months', () => switchTo('months'));
     if (page === 'months' && data && data.monthly) {
       const ms = data.months || [], i = ms.indexOf(data.monthly.month);
-      const arrow = (dir, ok) => { const b = mk('', false, () => stepMonth(dir), 'stt-pick'); if (dir < 0) b.classList.add('first'); b.setAttribute('aria-label', t(dir < 0 ? 'stats.prevMonth' : 'stats.nextMonth')); b.append(ico('back')); if (dir > 0) b.classList.add('next'); b.classList.toggle('dim', !ok); return b; };
+      const arrow = (dir, ok) => { const b = mk('', false, () => stepMonth(dir), 'stt-pick'); if (dir < 0) b.classList.add('first'); b.setAttribute('aria-label', t(dir < 0 ? 'stats.prevMonth' : 'stats.nextMonth')); b.append(ico('back')); if (dir > 0) b.classList.add('next'); b.classList.toggle('dim', !ok); if (!ok) b.setAttribute('aria-disabled', 'true'); return b; };
       arrow(-1, i >= 0 && i < ms.length - 1);
       tabs.append(h('span', { class: 'stt-monthname' }, monthName(data.monthly.month)));
       arrow(1, i > 0);
     }
     body.replaceChildren();
-    if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('store.loading')));
+    if (loading && !data) body.append(h('p', { class: 'stt-none big wait' }, t('store.loading')));
     else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
     else if (!data.totalSessions && !(page === 'history' && hist && hist.removed.length)) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {
@@ -237,27 +323,50 @@ export function mountStats(root) {
     }
     art.classList.toggle('lit', !!body.querySelector('.stt-sum'));
     fi = Math.max(0, Math.min(fi, segs.length + games.length - 1));
+    const landed = days && at;   // not before the days are really there
+    if (landed) at = null;
     paint();
+    if (landed && games.length) { const top = days.el.firstElementChild; toTop(top); newer(); paint(); settle(() => toTop(top)); }
+    else if (days && fi >= segs.length) settle(() => reveal(lit));
     if (animate) enter([...body.querySelectorAll('.stt-col, .hist')], 0);
+  }
+
+  const toTop = (el) => { scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - parseFloat(getComputedStyle(scroller).paddingTop); };
+  /** Days get their real height only when they come into view: after a long jump the place is taken once more. */
+  function settle(place) {
+    const stood = lit;
+    let n = 3;
+    const again = () => { if (lit !== stood) return; place(); if (--n) requestAnimationFrame(again); };
+    requestAnimationFrame(again);
   }
 
   function paint() {
     const all = [...segs, ...games];
     const cur = all[fi];
+    if (chart) {
+      const i = cur && cur.chart ? chart.days.findIndex((d) => d.date === day) : -1;
+      if (i >= 0) cur.el = chart.cells[i];
+      chart.box.classList.toggle('picking', i >= 0);
+      chart.bars.forEach((b, k) => b.classList.toggle('here', k === i));
+      const text = i >= 0 ? dayLine(chart.days[i]) : chart.idle;
+      if (chart.line.textContent !== text) chart.line.textContent = text;
+    }
     if (lit !== (cur && cur.el)) { if (lit) lit.classList.remove('on'); lit = cur ? cur.el : null; if (lit) lit.classList.add('on'); }
     if (days && fi > all.length - 12) days.more();
-    if (cur && cur.el && fi >= segs.length) reveal(cur.el);
+    if (cur && cur.el && fi >= segs.length) reveal(cur.chart ? chart.box : cur.el);
     if (fi < segs.length) scroller.scrollTop = 0;
   }
 
-  scroller.addEventListener('scroll', () => { if (days && scroller.scrollTop + scroller.clientHeight * 2 > scroller.scrollHeight) days.more(); }, { passive: true });
+  scroller.addEventListener('scroll', () => { if (days && scroller.scrollTop + scroller.clientHeight * 2 > scroller.scrollHeight) days.more(); if (days && scroller.scrollTop < scroller.clientHeight) newer(); }, { passive: true });
 
   function switchTo(p) {
     if (page === p) return;
-    page = p; fi = PAGES.indexOf(p);
+    page = p; fi = PAGES.indexOf(p); jump = at = start = null;
     scroller.scrollTop = 0;
     if (p === 'history' && !hist) loadHistory();
     if (p === 'months' && data && month == null) month = data.monthly.month;
+    // a month that has only begun, or a long break: the last month with games, not an empty page
+    if (p === 'months' && !stepped && data && !data.monthly.sessions && data.months[1]) { month = data.months[1]; stepped = true; load(); return; }
     render(true);
   }
 
@@ -267,10 +376,11 @@ export function mountStats(root) {
     const on = state.overlay === 'stats';
     root.hidden = !on;
     if (on) {
-      const at = takeOverlayAt();   // back from a game: the same section, month and row
-      page = at ? at.page : 'overview'; month = at ? at.month : null; fi = 0; again = at ? at.fi : 0; data = null; hist = null; histFailed = false;
-      if (page === 'history') loadHistory();
-      const flags = at ? '' : location.hash;   // back from a game the address is an old story
+      const was = takeOverlayAt();   // back from a game: the same section, month and row
+      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = null; hist = null; histFailed = false;
+      day = was ? was.day : null; jump = was ? was.jump : null; at = was && page === 'history' ? was.row || null : null; start = null; stepped = !!was;
+      if (page === 'history') { fi = 1; loadHistory(at && at.date); }
+      const flags = was ? '' : location.hash;   // back from a game the address is an old story
       const m = /[?&]month=(\d{4}-\d{2})/.exec(flags);   // design-time only: #stats&month=2026-11 opens the month view there
       if (m) { page = 'months'; month = m[1]; fi = 2; }
       if (/[#&]histp\b/.test(flags)) { page = 'history'; fi = 1; loadHistory(); }   // design-time only: #stats&histp
@@ -281,36 +391,45 @@ export function mountStats(root) {
     } else { root.classList.remove('shown'); if (story) story.close(); }
   });
 
+  /** One row down (1) or up (-1). */
+  function down(d) {
+    if (d > 0) { if (fi < segs.length) { if (games.length) fi = segs.length; } else if (fi < segs.length + games.length - 1) fi++; }
+    else if (fi > segs.length || fi === segs.length && newer()) fi--;
+    else if (fi === segs.length) fi = PAGES.indexOf(page);   // from the first row back to the section buttons
+    paint();
+  }
+
   const isPick = (i) => segs[i] && segs[i].el.classList.contains('stt-pick');
   return {
     command(cmd) {
       if (story) return story.command(cmd);
-      const firstLead = segs.length + games.length - leads;
-      const n = segs.length + games.length;
+      const here = games[fi - segs.length];
+      const dim = (i) => segs[i] && segs[i].el.classList.contains('dim');
       switch (cmd) {
         case 'left':
-          if (page === 'months' && fi >= segs.length) stepMonth(-1);   // month view: ← / → walk the months from anywhere on the page
-          else if (page === 'overview' && leads && fi >= segs.length) { fi = firstLead; paint(); }
-          else if (fi > 0 && fi < segs.length) { fi--; paint(); if (!isPick(fi)) segs[fi].run(); }
+          if (here && here.chart) stepDay(-1);
+          else if (here && here.top) { fi = segs.length; paint(); }   // from the games to what stands left of them
+          else if (fi > 0 && fi < segs.length) { do fi--; while (dim(fi)); paint(); if (!isPick(fi)) segs[fi].run(); }
           return true;
-        case 'right':
-          if (page === 'months' && fi >= segs.length) stepMonth(1);
-          else if (page === 'overview' && leads && fi >= firstLead && firstLead > segs.length) { fi = segs.length; paint(); }
-          else if (fi < segs.length - 1) { fi++; paint(); if (!isPick(fi)) segs[fi].run(); }
+        case 'right': {
+          const held = performance.now() - stepAt < 300;   // a held arrow stops at the last day
+          const first = games.findIndex((x) => x.top);
+          if (here && here.chart ? !stepDay(1) && !held : here && !here.top) { if (first >= 0) { fi = segs.length + first; paint(); } }
+          else if (fi < segs.length - 1) { let i = fi + 1; while (dim(i)) i++; if (segs[i]) { fi = i; paint(); if (!isPick(fi)) segs[fi].run(); } }
           return true;
-        case 'prevTab': if (page === 'months') stepMonth(-1); return true;
-        case 'nextTab': if (page === 'months') stepMonth(1); return true;
-        case 'up':
-          if (fi > segs.length) fi--;
-          else if (fi === segs.length) fi = PAGES.indexOf(page);   // from the first game back to the section buttons
-          paint(); return true;
-        case 'down':
-          if (fi < segs.length) { if (games.length) fi = segs.length; }
-          else if (fi < n - 1) fi++;
-          paint(); return true;
-        case 'first': fi = 0; paint(); return true;
-        case 'last': fi = n - 1; paint(); return true;
-        case 'accept': { const x = [...segs, ...games][fi]; x && x.run(); return true; }
+        }
+        case 'prevTab': case 'nextTab': { const p = PAGES[PAGES.indexOf(page) + (cmd === 'nextTab' ? 1 : -1)]; if (p) switchTo(p); return true; }
+        case 'pageLeft': case 'pageRight': {
+          const d = cmd === 'pageRight' ? 1 : -1;
+          if (page === 'months') stepMonth(d);
+          else if (here && !here.chart) { for (let i = 0; i < 5; i++) down(d); }
+          return true;
+        }
+        case 'up': down(-1); return true;
+        case 'down': down(1); return true;
+        case 'first': fi = 0; if (start) { start = null; render(); } else paint(); return true;
+        case 'last': while (days && days.more()); fi = segs.length + games.length - 1; paint(); if (days) settle(() => { scroller.scrollTop = scroller.scrollHeight; }); return true;
+        case 'accept': { const x = [...segs, ...games][fi]; if (segs[fi] && segs[fi].el.classList.contains('active')) down(1); else if (x) x.run(); return true; }   // the open section: into it
         case 'menu': { const x = [...segs, ...games][fi]; if (x && x.menu) x.menu(); return true; }
         case 'undo': undoLast(); return true;
         case 'back': case 'settings': leave(); return true;

@@ -4,6 +4,7 @@
 //   node tools/perf-ui.mjs screens [the same]      the ways from Home: Store, Settings, one move, a library that changed
 //   node tools/perf-ui.mjs load  [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=3] [--cpu=1] [--minutes=0]
 //   node tools/perf-ui.mjs leaks [the same] [--times=20] [--only=stats,mods]      opens and closes every screen, prints what each leaves behind
+//   node tools/perf-ui.mjs info [the same]         a game page and its second screen: a game played lately, and one left alone for a month
 //   node tools/perf-ui.mjs gallery [the same]      10,000 screenshots: the first picture and a held arrow
 //
 // The page runs as in the app (`window.__TAURI__` is there, so no mock is part of the start); the answers were recorded from the
@@ -257,6 +258,34 @@ async function leaks(answers) {
   }
 }
 
+/** The answers of one game come at once, as from the disk: what is measured is the page, not the waiting. */
+async function info(answers) {
+  const rows = uis.map(() => []), asks = ['get_game_details', 'get_game_reviews', 'get_game_news', 'game_sessions', 'media_game', 'get_trophies', 'get_trophy_pins', 'game_note', 'get_pcgw', 'get_friends'];
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, null, 1);
+    answers[v] = { ...answers[v], ...await page.js(`(async () => { const { mockInvoke } = await import('/mock.js'), id = JSON.parse(__p.rec.get_library).games.find((g) => g.source === 'steam' && g.installed).id, r = {}; for (const c of ${JSON.stringify(asks)}) r[c] = JSON.stringify(await mockInvoke(c, { id, lang: 'russian' })) ?? 'null'; return r; })()`) };
+  }
+  for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u, r = {};
+    await open(v, answers[v], cpu);
+    await page.js(HOOK); await page.sleep(6000);
+    for (const [name, nr] of [['lately', 14], ['a month ago', 601]]) {   // 5400 s apart
+      const id = await page.js(`__s().then((m) => m.state.games.filter((g) => g.source === 'steam' && g.lastPlayed && +g.id.split(':')[1] >= 100000 + ${nr})[0].id)`);
+      r[name + ': page, ms'] = await opened(`(await __s()).set({ screen: 'page', pageId: '${id}' })`, '#page.active .play');
+      await page.sleep(1500);
+      const m0 = await metrics();
+      r[name + ': second screen, ms'] = await opened(`document.querySelector('#page .peek').click()`, '#page.det .psect.about .pshort');
+      const t = await frames(() => page.sleep(1200)), m1 = await metrics();
+      r[name + ': longest frame, ms'] = Math.max(...t); r[name + ': script, ms'] = (m1.ScriptDuration - m0.ScriptDuration) * 1000; r[name + ': layout and style, ms'] = (m1.LayoutDuration + m1.RecalcStyleDuration - m0.LayoutDuration - m0.RecalcStyleDuration) * 1000;
+      r[name + ': own section'] = await page.js("document.querySelectorAll('.psect.left .pcard').length");
+      await go({ screen: 'home' }); await page.sleep(900);
+    }
+    rows[v].push(r);
+  }
+  console.log(`info, ${games} games, CPU / ${cpu}, median of ${runs} (min-max)\n`);
+  table(rows);
+}
+
 async function gallery(answers) {
   const rows = uis.map(() => []);
   for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
@@ -288,7 +317,7 @@ try {
     answers.push(rec);
   }
   errors.length = 0;
-  await ({ load, screens, leaks, gallery }[mode] || start)(answers);
+  await ({ load, screens, leaks, gallery, info }[mode] || start)(answers);
   if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
 } finally { page?.close(); srv.close(); }
 setTimeout(() => process.exit(code), 2500);

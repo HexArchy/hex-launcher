@@ -21,6 +21,7 @@ is on; and when you open the game's page.
 | Square and wide pictures of all games, Steam games too, same two switches | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
 | Covers of itch.io games, while "Download covers and backgrounds" is on | `img.itch.zone` | address of the picture |
 | Genres and facts of the library, in the background | `store.steampowered.com` | app number |
+| Age ratings on a child's page "Games for ...", for a parent and only while that page is open; pages Hex does not have yet, one after another, not for hidden games; kept with the other game pages | `store.steampowered.com` | app number |
 | Game page; choosing pictures by hand | `store.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
 | Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title |
 | Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
