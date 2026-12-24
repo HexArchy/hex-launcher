@@ -103,6 +103,12 @@ bluetooth -> gamepad/pair
 библиотека ~> place/installed
 добавить игру -> place/add
 папка с играми -> place/folder
+качество картинок ~> pictures/ai
+нейросеть ~> pictures/ai
+скачивать обложки -> pictures/steam
+во весь экран ~> window/fs
+ключ steam ~> accounts/steam-key
+playnite -> data/nav-setup
 скидки -> place/deals
 бесплатные игры ~> place/free
 желаемое -> place/wishlist
@@ -125,6 +131,9 @@ const EN = `
 font -> window/text
 larger text -> window/text
 fullscreen -> window/fs
+picture quality ~> pictures/ai
+neural network ~> pictures/ai
+steam key ~> accounts/steam-key
 autostart -> window/auto
 start with windows ~> window/auto
 overscan -> window/edges

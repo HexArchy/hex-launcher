@@ -8,7 +8,7 @@ class Node {
     const n = this.names;
     return { add: (...a) => a.forEach((x) => n.add(x)), remove: (...a) => a.forEach((x) => n.delete(x)), contains: (x) => n.has(x), toggle: (x, on = !n.has(x)) => { if (on) n.add(x); else n.delete(x); return on; } };
   }
-  setAttribute(k, v) { if (k === 'class') this.className = v; else if (k === 'hidden') this.hidden = true; else this.attrs[k] = v; }
+  setAttribute(k, v) { if (k === 'class') this.className = v; else if (k === 'hidden') this.hidden = true; else { this.attrs[k] = v; if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); } }
   getAttribute(k) { return this.attrs[k] ?? null; }
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(k, f) { (this.on[k] ||= []).push(f); }

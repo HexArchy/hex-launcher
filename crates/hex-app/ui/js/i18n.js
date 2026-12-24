@@ -46,8 +46,8 @@ const ru = {
   // home
   'home.games': 'Игры', 'tile.library': 'Библиотека', 'home.libraryTitle': 'Библиотека игр', 'home.libLine': '{n} {w} · открыть библиотеку',
   'home.openApp': 'Открыть {app}', 'home.more': 'Подробнее',
-  'home.empty': 'Игры пока не найдены', 'home.emptyHint': 'Hex Launcher найдёт игры Steam, Epic и других лаунчеров на этом компьютере. Игру без лаунчера можно добавить в библиотеке',
-  'home.emptyAct': 'Найти игры',
+  'home.empty': 'Игры пока не найдены', 'home.emptyHint': 'Игры лаунчеров этого компьютера появляются здесь сами. Если лаунчера ещё нет, Hex поможет его установить',
+ 
   'play.quit': 'Выйти из игры', 'quit.ask': 'Игра не закрывается. Закрыть принудительно?', 'quit.force': 'Закрыть принудительно', 'quit.wait': 'Подождать',
   'toast.quitNothing': 'Не нашёл процессов игры', 'toast.quitFail': 'Не удалось закрыть игру', 'toast.quitStill': 'Игра всё ещё работает',
   'fmt.unknown': 'Неизвестно', 'size.approx': '≈ {s}',
@@ -165,7 +165,7 @@ const ru = {
   'wz.w.lang': 'Язык интерфейса', 'wz.w.other': 'Другой язык',
   'wz.l.title': 'Ваши лаунчеры', 'wz.l.text': 'Hex Launcher читает списки игр и ничего не запускает без вашей команды. Войти в аккаунты можно на следующем шаге, по желанию.', 'wz.l.short': 'Hex Launcher читает списки игр и ничего не запускает без вашей команды. Ненужные можно выключить.',
   'wz.l.scanning': 'Ищу лаунчеры...',
-  'wz.l.missing': 'Не найдены на этом компьютере: {list}.', 'wz.l.none': 'Ни одного лаунчера не нашлось. Установите любой и нажмите «Найти заново».',
+  'wz.l.missing': 'Не найдены на этом компьютере: {list}.', 'wz.l.none': 'Ни одного лаунчера не нашлось. Hex установит нужный и сразу найдёт в нём игры. Игру без лаунчера можно добавить отдельно.',
   'wz.l.rescan': 'Найти заново', 'wz.l.report': 'Игр не видно? Скопировать отчёт', 'wz.l.off': 'Скрыто',
   'wz.p.title': 'Перенос из Playnite', 'wz.p.text': 'На этом компьютере есть Playnite. Если вы им пользовались, Hex Launcher может подхватить оттуда:',
   'wz.p.games': 'список игр', 'wz.p.time': 'время в игре и дату последнего запуска', 'wz.p.covers': 'обложки и фоны',
@@ -538,7 +538,6 @@ const ru = {
   'acc.add': 'Добавить аккаунт', 'acc.makeActive': 'Сделать активным', 'acc.reLogin': 'Войти снова', 'acc.store': 'Вход в магазин',
   'acc.removeAsk': 'Выйти из {name} и убрать аккаунт из Hex? Игры в библиотеке останутся', 'acc.removeSteamAsk': 'Убрать {name} из списка Steam на этом ПК? Сам аккаунт останется',
   'acc.replaceAsk': 'В {app} уже вошли как {name}. Новый вход заменит этот аккаунт', 'acc.replaceDo': 'Войти другим аккаунтом',
-  'acc.noSignIn': 'В {name} вход пока недоступен: установленные игры видны вместе с лаунчером',
   // addons (docs/addons.md)
   'set.cat.addons': 'Дополнения', 'set.cat.addonsHint': 'Расширения для Hex Launcher',
   'addon.none': 'Дополнений пока нет.', 'addon.noneHint': 'Установите дополнение из файла .hexaddon или из папки.',
@@ -656,8 +655,8 @@ const en = {
   'win.min': 'Minimise', 'win.max': 'Maximise', 'win.restore': 'Restore', 'win.close': 'Close',
   'home.games': 'Games', 'tile.library': 'Library', 'home.libraryTitle': 'Game Library', 'home.libLine': '{n} {w} · open the library',
   'home.openApp': 'Open {app}', 'home.more': 'More',
-  'home.empty': 'No games found yet', 'home.emptyHint': 'Hex Launcher finds the games of Steam, Epic and other launchers on this computer. A game without a launcher can be added in the library',
-  'home.emptyAct': 'Find games',
+  'home.empty': 'No games found yet', 'home.emptyHint': 'Games from the launchers on this computer show up here by themselves. If there is no launcher yet, Hex helps you install one',
+ 
   'play.quit': 'Quit game', 'quit.ask': 'The game is not closing. Force close it?', 'quit.force': 'Force close', 'quit.wait': 'Keep waiting',
   'toast.quitNothing': 'No game processes found', 'toast.quitFail': 'Could not close the game', 'toast.quitStill': 'The game is still running',
   'fmt.unknown': 'Unknown', 'size.approx': '≈ {s}',
@@ -766,7 +765,7 @@ const en = {
   'wz.w.lang': 'Interface language', 'wz.w.other': 'Other language',
   'wz.l.title': 'Your launchers', 'wz.l.text': 'Hex Launcher reads game lists and starts nothing without your command. You can sign in to your accounts on the next step, if you like.', 'wz.l.short': 'Hex Launcher reads game lists and starts nothing without your command. Switch off the ones you do not need.',
   'wz.l.scanning': 'Looking for launchers...',
-  'wz.l.missing': 'Not found on this computer: {list}.', 'wz.l.none': 'No launchers found. Install any of them and choose "Look again".',
+  'wz.l.missing': 'Not found on this computer: {list}.', 'wz.l.none': 'No launchers found. Hex can install one and finds its games right away. A game without a launcher can be added by itself.',
   'wz.l.rescan': 'Look again', 'wz.l.report': 'Games missing? Copy the report', 'wz.l.off': 'Hidden',
   'wz.p.title': 'Import from Playnite', 'wz.p.text': 'Playnite is installed on this computer. If you used it, Hex Launcher can take over:',
   'wz.p.games': 'your list of games', 'wz.p.time': 'time played and last played dates', 'wz.p.covers': 'covers and backgrounds',
@@ -1139,7 +1138,6 @@ const en = {
   'acc.add': 'Add account', 'acc.makeActive': 'Make active', 'acc.reLogin': 'Sign in again', 'acc.store': 'Store sign-in',
   'acc.removeAsk': 'Sign out of {name} and remove the account from Hex? Games stay in the library', 'acc.removeSteamAsk': 'Remove {name} from the Steam list on this PC? The account itself stays',
   'acc.replaceAsk': 'Already signed in to {app} as {name}. A new sign-in replaces this account', 'acc.replaceDo': 'Sign in with another account',
-  'acc.noSignIn': 'Sign-in for {name} is not available yet: installed games show up with the launcher',
   // addons (docs/addons.md)
   'set.cat.addons': 'Add-ons', 'set.cat.addonsHint': 'Extensions for Hex Launcher',
   'addon.none': 'No add-ons yet.', 'addon.noneHint': 'Install one from a .hexaddon file or a folder.',

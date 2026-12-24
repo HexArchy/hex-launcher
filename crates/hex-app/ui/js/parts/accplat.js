@@ -3,13 +3,13 @@
 // The other platforms have one account each, keyed by their account id. Steam passwords are never handled here.
 // This is the model; the view only draws it.
 import { t, plural } from '../i18n.js';
-import { state, feature } from '../state.js';
-import { sourceName, byLauncherOrder } from '../util.js';
+import { state, feature, launcherInfo } from '../state.js';
+import { sourceName, sourceApp, byLauncherOrder } from '../util.js';
 import { steamList, switchSteam, forgetSteam } from '../steam.js';
 import { accountSignIn, accountCancel, accountSync, accountSignOut, openLauncher, openDownload } from '../actions.js';
 import { xboxSignIn, xboxCancel, xboxSignOut } from '../friends.js';
-import { accountModel, accountError } from './accounts.js';
-import { lacksLauncher, lacksRow } from '../getlauncher.js';
+import { accountError, setupLabel } from './accounts.js';
+import { lacksLauncher, lacksRow, offerOf, offerLabel } from '../getlauncher.js';
 import { openMenu } from './menu.js';
 import { awayRows } from './rows.js';
 
@@ -72,7 +72,6 @@ const waitText = (p) => t(p === 'itch' ? 'acc.signingInWeb' : 'acc.signingIn');
 
 function platformDesc(p, list) {
   if (busy(p)) return waitText(p);
-  if (!supported(p) && !list.length) return t('acc.unsupported');
   if (!list.length) return t('acc.out');
   if (list.length === 1) return list[0].name + '  ·  ' + list[0].sub;
   const act = list.find((a) => a.active);
@@ -144,6 +143,13 @@ export function accountRows(open, ctl) {
     const list = platformAccounts(p);
     const isOpen = open === p;
     const a = state.accounts.find((x) => x.source === p);
+    if (!supported(p) && !list.length && (a || p === 'xbox')) {   // Ubisoft, Battle.net, Riot: no sign-in, their games come with the launcher. One row, and it does the one thing there is
+      const here = a ? a.launcherInstalled : !!launcherInfo(p)?.installed, offer = here ? null : offerOf(p);
+      if (offer === false) continue;   // no launcher for this system: nothing to press
+      rows.push({ key: 'plat-' + p, kind: 'action', lead: p, label: sourceName(p), desc: here ? t('gl.comes') : setupLabel(p) || t('gl.missing'),
+        value: here ? t('dl.a.openClient', { app: sourceApp(p) }) : offer ? offerLabel(offer) : '', run: () => (here ? openLauncher(p) : openDownload(p)) });
+      continue;
+    }
     rows.push({ key: 'plat-' + p, kind: 'nav', lead: p, open: isOpen, label: sourceName(p) + (a && a.beta ? ' (' + t('acc.beta') + ')' : ''),
       desc: platformDesc(p, list) + (lacksLauncher(p) ? '  ·  ' + t('gl.missing') : ''), run: () => ctl.toggle(p) });
     if (!isOpen) continue;
@@ -157,14 +163,8 @@ export function accountRows(open, ctl) {
       if (a.error && !busy(p)) rows.push({ key: 'err-itch', kind: 'info', sub: true, quiet: true, label: accountError(a.error) });
     }
     if (supported(p)) {
-      rows.push(...lacksRow(p));
+      rows.push(...lacksRow(p, true));
       rows.push({ key: 'add-' + p, kind: 'action', sub: true, label: busy(p) ? t('acc.cancel') : t('acc.add'), desc: busy(p) ? waitText(p) : '', run: () => addAccount(p, ctl.anchor('add-' + p)) });
-    } else {
-      // Ubisoft / Battle.net / Riot: the backend cannot read their libraries by sign-in; their installed games come with the launcher
-      rows.push({ key: 'note-' + p, kind: 'info', sub: true, quiet: true, label: t('acc.noSignIn', { name: sourceName(p) }) });
-      const m = a ? accountModel(a) : null;
-      const l = m && m.actions.find((x) => x.role === 'main' || x.role === 'launcher');
-      if (l) rows.push({ key: 'open-' + p, kind: 'action', sub: true, label: l.label, run: () => (l.id === 'download' ? openDownload(p) : openLauncher(p)) });
     }
   }
   return rows;
