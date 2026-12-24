@@ -268,6 +268,11 @@ impl Friends {
         true
     }
 
+    /// The network is back: every platform may be asked at once.
+    pub fn ask_again(&self) {
+        lock(&self.last).clear();
+    }
+
     fn ungate(&self, p: &str) {
         self.last.lock().unwrap_or_else(|e| e.into_inner()).remove(p);
     }

@@ -93,6 +93,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("undo_update_games", Arg::Free),
     ("library_genres", Arg::Free),
     ("library_good_for", Arg::Free),
+    ("network_gone", Arg::Free),
     ("library_platforms", Arg::Free),
     ("warm_genres", Arg::Free),
     ("get_game_details", Arg::Game),

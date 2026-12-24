@@ -40,6 +40,7 @@ mod media;
 mod mods;
 mod news;
 mod notify;
+mod online;
 mod outside;
 mod padmouse;
 mod phone;
@@ -440,6 +441,7 @@ fn main() {
             sysmod::recover_display(app.handle());
             app.state::<AppState>().shop.set_ui_lang(texts::lang(app.handle()));
             background::start(app.handle());
+            online::start(app.handle());
             let mut start_hidden = false;
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
@@ -596,6 +598,7 @@ fn main() {
             copies::join_games,
             details::library_genres,
             goodfor::library_good_for,
+            online::network_gone,
             details::library_platforms,
             macpads::mac_pads,
             details::warm_genres,

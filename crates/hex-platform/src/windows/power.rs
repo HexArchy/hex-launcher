@@ -248,7 +248,29 @@ impl SystemStatus for WinStatus {
 
     fn network(&self) -> Option<Network> {
         let (connected, internet) = internet().ok()?;
-        Some(Network { kind: if connected { route_kind() } else { NetworkKind::Offline }, internet })
+        // the switch of a virtual machine is a connected network too, but there is no way out of it
+        let out = internet || connected && crate::couch::has_way_out();
+        Some(Network { kind: if out { route_kind() } else { NetworkKind::Offline }, internet })
+    }
+
+    fn watch_network(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<()> {
+        use windows_sys::Win32::NetworkManagement::IpHelper::{NotifyRouteChange2, MIB_IPFORWARD_ROW2, MIB_NOTIFICATION_TYPE};
+        use windows_sys::Win32::Networking::WinSock::AF_UNSPEC;
+        type Told = Box<dyn Fn() + Send + Sync>;
+        unsafe extern "system" fn told(context: *const core::ffi::c_void, _: *const MIB_IPFORWARD_ROW2, _: MIB_NOTIFICATION_TYPE) {
+            // SAFETY: the context is the box leaked below, which lives as long as the program.
+            unsafe { (*context.cast::<Told>())() }
+        }
+        let context = Box::into_raw(Box::new(changed));
+        let mut handle: HANDLE = std::ptr::null_mut();
+        // SAFETY: the callback has the asked signature, the context is never freed once it is registered, the handle is a valid out-pointer.
+        let e = unsafe { NotifyRouteChange2(AF_UNSPEC, Some(told), context.cast(), false, &mut handle) };
+        if e == 0 {
+            return Ok(());
+        }
+        // SAFETY: not registered, so nobody else has the box.
+        drop(unsafe { Box::from_raw(context) });
+        Err(PlatformError::Other(format!("Windows error {e}")))
     }
 
     fn pads(&self) -> Vec<PadBattery> {
@@ -273,6 +295,7 @@ mod tests {
     #[test]
     fn status_answers_without_changing_anything() {
         println!("abilities {:?}, sleep way {:?}", WinPower.abilities(), sleep_way());
+        assert!(WinStatus.watch_network(Box::new(|| ())).is_ok());
         println!("battery {:?}, network {:?}, pads {:?}", WinStatus.battery(), WinStatus.network(), WinStatus.pads());
         let plans = WinPower.plans();
         println!("plans {plans:?}");

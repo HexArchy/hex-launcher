@@ -61,6 +61,14 @@ pub struct Suggestions {
     pub together: bool,
     /// Something was turned down, now or earlier, and can be forgotten.
     pub learned: bool,
+    /// There is no network: only installed games that are not known to need one, and here those of the picks that should work without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offline: Option<Vec<String>>,
+}
+
+/// A game that is not here cannot be fetched without a network, and one that is only played over the internet would end in an error.
+fn fits_offline(installed: bool, works: Option<bool>) -> bool {
+    installed && works != Some(false)
 }
 
 /// Is the play time all there is, not only what Hex saw? A game added by hand starts counting here (same rule as `playtimeInfo` in util.js).
@@ -144,7 +152,12 @@ pub async fn suggest_games(app: AppHandle, minutes: Option<u32>, mode: Option<Mo
                 let _ = change(&app, |f| (f.minutes, f.mode) = (minutes, mode));
             }
         }
-        let all = gather(&app, &lang, &file.memory)?;
+        let mut all = gather(&app, &lang, &file.memory)?;
+        let library = all.len() as u32;
+        let good = crate::online::offline().then(|| crate::details::good_for_by_id(&app, &lang));
+        if let Some(good) = &good {
+            all.retain(|(c, ..)| fits_offline(c.installed, good.get(&c.id).and_then(|g| g.offline)));
+        }
         let state: HashMap<&str, (bool, bool)> =
             all.iter().map(|(c, ids, busy)| (c.id.as_str(), (*busy, file.memory.rests(ids, c.last_played, now)))).collect();
         let games: Vec<Candidate> = all.iter().map(|x| x.0.clone()).collect();
@@ -163,7 +176,11 @@ pub async fn suggest_games(app: AppHandle, minutes: Option<u32>, mode: Option<Mo
                 f.memory.show(&on_screen, now);
             });
         }
-        Ok(Suggestions { picks, minutes: file.minutes, mode: file.mode, refused, library: games.len() as u32, together, learned: !file.memory.is_empty() })
+        let works = |good: std::collections::BTreeMap<String, crate::goodfor::GoodFor>| {
+            picks.iter().filter(|p| good.get(&p.id).is_some_and(|g| g.offline == Some(true))).map(|p| p.id.clone()).collect()
+        };
+        let offline = good.map(works);
+        Ok(Suggestions { picks, minutes: file.minutes, mode: file.mode, refused, library, together, learned: !file.memory.is_empty(), offline })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -192,6 +209,12 @@ pub async fn suggest_reset(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_a_network_only_what_is_here_and_may_work() {
+        assert!(fits_offline(true, Some(true)) && fits_offline(true, None), "unknown is not left out");
+        assert!(!fits_offline(true, Some(false)) && !fits_offline(false, Some(true)));
+    }
 
     #[test]
     fn the_file_of_an_older_hex_is_read_and_stays_readable_for_it() {

@@ -100,6 +100,24 @@ pub fn draws_from_battery(text: &str) -> bool {
     text.lines().next().is_some_and(|l| l.contains("'Battery Power'"))
 }
 
+/// The notice macOS itself posts when the network configuration changed, as something to read from.
+#[allow(unsafe_code, reason = "notify(3) of libSystem")]
+fn network_news() -> Result<std::fs::File> {
+    use std::os::fd::FromRawFd;
+    extern "C" {
+        fn notify_register_file_descriptor(name: *const std::ffi::c_char, fd: *mut std::ffi::c_int, flags: std::ffi::c_int, token: *mut std::ffi::c_int)
+            -> u32;
+    }
+    let (mut fd, mut token) = (-1, 0);
+    // SAFETY: a terminated name and two valid out-pointers; with flags 0 the descriptor is a new one that is ours.
+    let e = unsafe { notify_register_file_descriptor(c"com.apple.system.config.network_change".as_ptr(), &mut fd, 0, &mut token) };
+    if e != 0 || fd < 0 {
+        return Err(PlatformError::Other(format!("notify error {e}")));
+    }
+    // SAFETY: as above, nobody else closes it.
+    Ok(unsafe { std::fs::File::from_raw_fd(fd) })
+}
+
 impl SystemStatus for MacStatus {
     fn on_battery(&self) -> bool {
         run("/usr/bin/pmset", &["-g", "batt"]).is_ok_and(|t| draws_from_battery(&t))
@@ -111,12 +129,26 @@ impl SystemStatus for MacStatus {
         Vec::new()
     }
     fn network(&self) -> Option<Network> {
-        let route = run("/sbin/route", &["-n", "get", "default"]).unwrap_or_default();
-        let Some(iface) = route.lines().find_map(|l| l.trim().strip_prefix("interface: ")) else {
+        if !has_way_out() {
             return Some(Network { kind: NetworkKind::Offline, internet: false });
+        }
+        let route = run("/sbin/route", &["-n", "get", "default"]).unwrap_or_default();
+        // a network without IPv4, or a tunnel: there is a way out, only its kind is not known
+        let Some(iface) = route.lines().find_map(|l| l.trim().strip_prefix("interface: ")) else {
+            return Some(Network { kind: NetworkKind::Other, internet: true });
         };
         let ports = run("/usr/sbin/networksetup", &["-listallhardwareports"]).unwrap_or_default();
         Some(Network { kind: port_kind(&ports, iface), internet: true })
+    }
+    fn watch_network(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<()> {
+        let mut news = network_news()?;
+        std::thread::Builder::new().name("network-news".into()).spawn(move || {
+            // four bytes for each notice: which one it was, and there is only this one
+            while std::io::Read::read_exact(&mut news, &mut [0u8; 4]).is_ok() {
+                changed();
+            }
+        })?;
+        Ok(())
     }
 }
 
