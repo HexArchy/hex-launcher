@@ -11,7 +11,7 @@ export default {
   'err.off': 'Der PC antwortet nicht. Prüfe, ob das Handy im selben Netz ist.',
   'err.format': 'Der Code hat 8 Buchstaben und Ziffern.',
   offTitle: 'Keine Verbindung zum PC',
-  offText: 'Hex ist geschlossen, der PC schläft oder das Handy ist in einem anderen Netz. Die Seite verbindet sich von selbst.',
+  offText: 'Hex ist geschlossen, der PC ist im Ruhemodus oder das Handy ist in einem anderen Netz. Die Seite verbindet sich von selbst.',
   retry: 'Erneut versuchen',
   asks: '{who} bittet um',
   asksGame: '{who} möchte ein Spiel',

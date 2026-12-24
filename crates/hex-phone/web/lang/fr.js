@@ -2,7 +2,7 @@
 export default {
   connecting: 'Connexion…',
   pairTitle: 'Code affiché à l’écran',
-  pairText: 'Le PC l’affiche : Paramètres de Hex, page Téléphone.',
+  pairText: 'Le PC l’affiche : Paramètres de Hex, page « Téléphone ».',
   connect: 'Se connecter',
   'err.code': 'Ce code n’a pas fonctionné. Vérifiez-le à l’écran.',
   'err.over': 'Ce code n’est plus valable. Affichez-en un nouveau sur le PC.',
@@ -11,7 +11,7 @@ export default {
   'err.off': 'Le PC ne répond pas. Vérifiez que le téléphone est sur le même réseau.',
   'err.format': 'Le code comporte 8 lettres et chiffres.',
   offTitle: 'Pas de connexion au PC',
-  offText: 'Hex est fermé, le PC est en veille ou le téléphone est sur un autre réseau. La page se reconnecte toute seule.',
+  offText: 'Hex est fermé, le PC est en veille ou le téléphone est sur un autre réseau. La page se connectera toute seule.',
   retry: 'Réessayer',
   asks: '{who} demande',
   asksGame: '{who} demande un jeu',
