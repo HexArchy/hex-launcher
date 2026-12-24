@@ -1,4 +1,4 @@
-// The second visit to the trophies and the statistics: the last answer in the first frame, and never somebody else's. The real screens, with
+// The second visit to the trophies, the statistics and the drives: the last answer in the first frame, and never somebody else's. The real screens, with
 // answers handed out by hand. Run: npm test (node only).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ const { api } = await import(UI + 'ipc.js');
 const { state, set } = await import(UI + 'state.js');
 const { keeper } = await import(UI + 'parts/kept.js');
 const { mountTrophies } = await import(UI + 'views/trophies.js');
+const { mountStorage } = await import(UI + 'views/storage.js');
 
 Object.getPrototypeOf(app).animate = () => ({ cancel() {} });
 const wait = () => new Promise((r) => setTimeout(r, 5));
@@ -76,6 +77,31 @@ for (const [what, change] of Object.entries(others)) {
     answer.ok(told()); await wait(); await close();
   });
 }
+
+test('the drives are drawn again for another text, not for a few bytes', async () => {
+  const GB = 1024 ** 3, place = document.createElement('div');
+  place.hidden = true;
+  app.append(place);
+  mountStorage(place);
+  let free = 400 * GB, tell = null;
+  api.storageOverview = () => new Promise((ok) => { tell = () => ok({ measure: { state: 'idle' }, games: [], drives: [{ id: 'd1', name: 'D:', kind: 'fixed', ready: true, total: 1000 * GB, free, games: 0, count: 0 }] }); });
+  /** The drive as it stands from the last visit, and after the answer. */
+  const look = async () => {
+    set({ overlay: 'storage' }); await wait();
+    const drive = () => place.querySelectorAll('.dsk-drive').find((x) => !x.names.has('dsk-temp')), stood = drive();
+    tell(); await wait();
+    const now = drive();
+    set({ overlay: null }); await wait();
+    return { stood, now, same: stood === now };
+  };
+  assert.match((await look()).now.textContent, /400/);
+  free -= 5 * 1024 ** 2;
+  assert.ok((await look()).same, '5 MB less: the same picture');
+  free -= 2 * GB;
+  const third = await look();
+  assert.ok(!third.same);
+  assert.match(third.now.textContent, /398/);
+});
 
 test('an answer that was asked for by one profile is not kept for the next', () => {
   const k = keeper(), asked = k.mark();
