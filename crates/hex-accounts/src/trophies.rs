@@ -58,6 +58,9 @@ pub struct Trophy {
     /// Global unlock share in percent, one decimal.
     pub rarity: Option<f32>,
     pub tier: Tier,
+    /// `tier` is the metal the game's makers gave it (PlayStation 3), not a share of players.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub graded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -70,7 +73,7 @@ pub struct GameTrophies {
     pub percent: u32,
     /// Every trophy earned: the "platinum" badge.
     pub platinum: bool,
-    /// Which source answered: "token" | "key" | "public".
+    /// Which source answered: "token" | "key" | "public" | "local", "retro" (retroach.rs) or "rpcs3" (ps3trophy.rs).
     pub source: String,
     /// Earned first (latest first), then locked: visible ones, easiest first, hidden ones last.
     pub items: Vec<Trophy>,
@@ -255,6 +258,7 @@ pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<Str
                 at: p.at,
                 rarity,
                 tier: tier_of(rarity),
+                graded: false,
             }
         })
         .collect();

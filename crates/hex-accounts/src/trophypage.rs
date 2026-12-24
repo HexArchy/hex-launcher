@@ -103,7 +103,7 @@ fn parse_data(html: &str, appid: u32) -> Option<Page> {
     Some(Page { looks, ..Default::default() })
 }
 
-fn unescape(s: &str) -> String {
+pub(crate) fn unescape(s: &str) -> String {
     s.replace("&quot;", "\"").replace("&#39;", "'").replace("&#039;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 }
 

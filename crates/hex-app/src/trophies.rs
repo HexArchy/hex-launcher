@@ -53,14 +53,15 @@ fn rate() -> &'static RateGate {
 }
 
 /// The http client behind the courtesy gate; `hit` says the gate (not Steam) refused a call.
-struct Paced<'a> {
-    inner: &'a dyn hex_accounts::Http,
-    hit: AtomicBool,
+pub(crate) struct Paced<'a> {
+    pub(crate) inner: &'a dyn hex_accounts::Http,
+    pub(crate) hit: AtomicBool,
+    pub(crate) gate: fn() -> &'static RateGate,
 }
 
 impl hex_accounts::Http for Paced<'_> {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> hex_accounts::Result<Resp> {
-        if !rate().acquire() {
+        if !(self.gate)().acquire() {
             self.hit.store(true, Ordering::SeqCst);
             return Err(AccError::RateLimited);
         }
@@ -86,7 +87,13 @@ enum Fail {
     Gate,
     /// The token was refused and the public profile has nothing: the answer is unknown, nothing is cached.
     Refused,
+    /// The public page of the profile has no list Hex can read any more (Steam is moving these pages): unknown, and not an outage.
+    Gone,
 }
+
+/// Set after several games in a row were [`Fail::Gone`]: the overview says so in one line.
+static PUBLIC_GONE: AtomicBool = AtomicBool::new(false);
+const GONE_IN_A_ROW: u32 = 3;
 
 /// Whose trophies and how to ask for them.
 #[derive(Clone)]
@@ -160,7 +167,7 @@ fn local_trophies(app: &AppHandle, appid: u32, lang: &str, raws: Vec<Raw>, ask: 
     let mut meta = mp.as_ref().and_then(|p| read_cache(p, META_TTL, false)).and_then(|v| serde_json::from_value::<Meta>(v).ok()).unwrap_or_default();
     if ask && !meta.global_asked && meta.global.is_empty() && !recently_failed(FAIL_KEY) {
         if let Some(h) = steam_http() {
-            let paced = Paced { inner: h, hit: AtomicBool::new(false) };
+            let paced = Paced { inner: h, hit: AtomicBool::new(false), gate: rate };
             if let Some(g) = tr::fetch_global(&paced, appid) {
                 meta.global = g;
                 meta.global_asked = true;
@@ -209,9 +216,10 @@ fn fetch_net(app: &AppHandle, w: &Who, appid: u32, lang: &str, has_local: bool) 
     let mp = meta_path(app, appid, lang);
     let meta = mp.as_ref().and_then(|p| read_cache(p, META_TTL, false)).and_then(|v| serde_json::from_value::<Meta>(v).ok());
     let (auth, key) = auth_of(w);
-    let paced = Paced { inner: h, hit: AtomicBool::new(false) };
+    let paced = Paced { inner: h, hit: AtomicBool::new(false), gate: rate };
     match tr::fetch_game(&paced, auth, key, &w.steamid, appid, lang, meta) {
         Ok(Some((g, meta))) => {
+            PUBLIC_GONE.store(false, Ordering::SeqCst);
             // without the schema the hidden flags are guesses: show it now, read it again next time
             if g.source == "public" || !meta.schema.is_empty() {
                 if let Ok(j) = serde_json::to_value(&g) {
@@ -233,6 +241,7 @@ fn fetch_net(app: &AppHandle, w: &Who, appid: u32, lang: &str, has_local: bool) 
             mark_failed(REFUSED_KEY);
             Err(Fail::Refused)
         }
+        Err(AccError::Unsupported(_)) => Err(Fail::Gone),
         Err(_) if paced.hit.load(Ordering::SeqCst) => Err(Fail::Gate),
         Err(_) => Err(Fail::Net),
     }
@@ -304,6 +313,8 @@ pub struct Recent {
     pub icon: Option<String>,
     pub tier: Tier,
     pub rarity: Option<f32>,
+    /// See `Trophy::graded`.
+    pub graded: bool,
     pub at: i64,
 }
 
@@ -321,6 +332,8 @@ pub struct GameRow {
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
+    /// Steam no longer shows this profile's lists to the public, and there is no sign-in and no key: what is shown is what is known.
+    pub public_gone: bool,
     /// false: no account / profile to read trophies from (the screen explains how to get them).
     pub available: bool,
     pub scanning: bool,
@@ -342,13 +355,20 @@ struct Cand {
     hidden: bool,
 }
 
+/// A game of an emulator among the others.
+fn emulated(g: crate::emutrophies::EmuGame) -> Cand {
+    Cand { id: g.id, title: g.title, appid: 0, playtime: 0, hidden: g.hidden }
+}
+
 fn aggregate(items: &[(Cand, GameTrophies)]) -> Overview {
     let mut o = Overview { available: true, ..Default::default() };
     let mut recent: Vec<Recent> = Vec::new();
     for (c, g) in items.iter().filter(|(_, g)| g.total > 0) {
         for t in g.items.iter().filter(|t| t.unlocked) {
             o.earned += 1;
+            // a metal of a PlayStation game says nothing about how rare the trophy is
             match t.tier {
+                _ if t.graded => {}
                 Tier::UltraRare => o.totals.ultra_rare += 1,
                 Tier::VeryRare => o.totals.very_rare += 1,
                 Tier::Rare => o.totals.rare += 1,
@@ -362,6 +382,7 @@ fn aggregate(items: &[(Cand, GameTrophies)]) -> Overview {
                     icon: t.icon.clone(),
                     tier: t.tier,
                     rarity: t.rarity,
+                    graded: t.graded,
                     at,
                 });
             }
@@ -417,7 +438,7 @@ static SCANNING: AtomicBool = AtomicBool::new(false);
 static SCAN_DONE: AtomicU32 = AtomicU32::new(0);
 static SCAN_TOTAL: AtomicU32 = AtomicU32::new(0);
 
-fn emit(app: &AppHandle, payload: serde_json::Value) {
+pub(crate) fn emit(app: &AppHandle, payload: serde_json::Value) {
     let _ = app.emit(EVENT, payload);
 }
 
@@ -439,6 +460,7 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
         }
         let _done = Done;
         let mut started = false;
+        let mut gone = 0;
         for c in todo {
             if recently_failed(FAIL_KEY) {
                 break;
@@ -457,7 +479,15 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
             }
             started = true;
             match fetch_store(&app, &w, c.appid, lang) {
-                Ok(_) => {}
+                Ok(_) => gone = 0,
+                // this game, or all of them? A few more tell
+                Err(Fail::Gone) => {
+                    gone += 1;
+                    if gone >= GONE_IN_A_ROW {
+                        PUBLIC_GONE.store(true, Ordering::SeqCst);
+                        break;
+                    }
+                }
                 // Steam is down: pause it. Our own cap or a refused token: just stop, the next visit goes on.
                 Err(Fail::Net) => {
                     mark_failed(FAIL_KEY);
@@ -476,12 +506,17 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
 fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
     let lang = safe_lang(lang);
     remember_lang(lang);
-    let Some(w) = who(app, mode != "view") else { return Overview::default() };
+    let mut have: Vec<(Cand, GameTrophies)> = crate::emutrophies::all_on_disk(app, lang).into_iter().map(|(g, t)| (emulated(g), t)).collect();
+    if mode != "view" {
+        crate::emutrophies::scan(app);
+    }
+    let Some(w) = who(app, mode != "view") else {
+        return if have.is_empty() { Overview::default() } else { aggregate(&have) };
+    };
     // The Steam client's own files are instant, so the screen has numbers before the slow network scan has read anything.
     let local = local_ctx(app, Some(&w.steamid));
     let with_stats: HashSet<u32> = local.as_ref().map(|l| hex_accounts::steamstats::local_appids(&l.root, l.account).into_iter().collect()).unwrap_or_default();
     let cands = candidates(app, &with_stats);
-    let mut have = Vec::new();
     let mut todo = Vec::new();
     for c in cands {
         let path = game_path(app, c.appid, &w.steamid, lang);
@@ -505,6 +540,7 @@ fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
         start_scan(app, lang, todo);
     }
     let mut o = aggregate(&have);
+    o.public_gone = PUBLIC_GONE.load(Ordering::SeqCst) && w.token.is_none() && w.key.is_none();
     o.scanning = SCANNING.load(Ordering::SeqCst);
     o.scan_done = SCAN_DONE.load(Ordering::SeqCst);
     o.scan_total = SCAN_TOTAL.load(Ordering::SeqCst);
@@ -524,17 +560,25 @@ pub struct Earned {
 /// Every dated trophy that is on the disk already, hidden games left out. Never asks the network for one.
 pub fn earned_on_disk(app: &AppHandle, lang: &str) -> Vec<Earned> {
     let lang = safe_lang(lang);
-    let Some(w) = who(app, false) else { return Vec::new() };
-    let local = local_ctx(app, Some(&w.steamid));
-    let with_stats: HashSet<u32> = local.as_ref().map(|l| hex_accounts::steamstats::local_appids(&l.root, l.account).into_iter().collect()).unwrap_or_default();
     let mut out = Vec::new();
-    for c in candidates(app, &with_stats).into_iter().filter(|c| !c.hidden) {
-        let cached = game_path(app, c.appid, &w.steamid, lang).and_then(|p| read_game(&p, 0, true)).flatten();
-        let from_files = local_raw(&local, c.appid, lang).map(|r| local_trophies(app, c.appid, lang, r, false));
-        for t in best(cached, from_files).into_iter().flat_map(|g| g.items).filter(|t| t.unlocked) {
+    let mut take = |c: &Cand, g: GameTrophies| {
+        for t in g.items.into_iter().filter(|t| t.unlocked) {
             if let Some(at) = t.at {
                 out.push(Earned { at, name: t.name, game_id: c.id.clone(), game: c.title.clone(), rarity: t.rarity });
             }
+        }
+    };
+    for (g, t) in crate::emutrophies::all_on_disk(app, lang).into_iter().filter(|(g, _)| !g.hidden) {
+        take(&emulated(g), t);
+    }
+    let Some(w) = who(app, false) else { return out };
+    let local = local_ctx(app, Some(&w.steamid));
+    let with_stats: HashSet<u32> = local.as_ref().map(|l| hex_accounts::steamstats::local_appids(&l.root, l.account).into_iter().collect()).unwrap_or_default();
+    for c in candidates(app, &with_stats).into_iter().filter(|c| !c.hidden) {
+        let cached = game_path(app, c.appid, &w.steamid, lang).and_then(|p| read_game(&p, 0, true)).flatten();
+        let from_files = local_raw(&local, c.appid, lang).map(|r| local_trophies(app, c.appid, lang, r, false));
+        if let Some(g) = best(cached, from_files) {
+            take(&c, g);
         }
     }
     out
@@ -549,11 +593,25 @@ fn gained(old: Option<&GameTrophies>, new: &GameTrophies) -> Vec<String> {
     new.items.iter().filter(|t| t.unlocked && !had.contains(t.id.as_str())).map(|t| t.name.clone()).collect()
 }
 
+fn tell(app: &AppHandle, game_id: &str, names: &[String]) {
+    let title = app.state::<AppState>().store.lock().ok().and_then(|s| s.shown_title(game_id)).unwrap_or_default();
+    emit(app, serde_json::json!({ "gameId": game_id, "title": title, "gained": names.iter().take(3).collect::<Vec<_>>(), "count": names.len() }));
+}
+
 /// A play session ended: Steam syncs the unlocks a little later, so wait, then read this game again and tell the UI what is new.
 pub fn on_session_end(app: &AppHandle, game_id: &str) {
     let (app, game_id) = (app.clone(), game_id.to_string());
     std::thread::spawn(move || {
         if app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(std::slice::from_ref(&game_id))) {
+            return;
+        }
+        if hex_store::group::own_tile(&game_id) {
+            // RPCS3 writes at once, the site needs a moment
+            let old = crate::emutrophies::last_seen(&app, &game_id);
+            std::thread::sleep(Duration::from_secs(6));
+            if let Some(new) = crate::emutrophies::of_game(&app, &game_id, last_lang(), true) {
+                tell(&app, &game_id, &gained(old.as_ref(), &new));
+            }
             return;
         }
         let Some(appid) = resolve_appid(&app, &game_id) else { return };
@@ -565,8 +623,7 @@ pub fn on_session_end(app: &AppHandle, game_id: &str) {
         match fetch_store(&app, &w, appid, lang) {
             Ok(new) => {
                 let names = new.as_ref().map(|n| gained(old.as_ref(), n)).unwrap_or_default();
-                let title = app.state::<AppState>().store.lock().ok().and_then(|s| s.shown_title(&game_id)).unwrap_or_default();
-                emit(&app, serde_json::json!({ "gameId": game_id, "title": title, "gained": names.iter().take(3).collect::<Vec<_>>(), "count": names.len() }));
+                tell(&app, &game_id, &names);
             }
             Err(Fail::Net) => mark_failed(FAIL_KEY),
             Err(_) => {}
@@ -579,13 +636,27 @@ pub fn on_session_end(app: &AppHandle, game_id: &str) {
 #[tauri::command]
 pub async fn get_trophies(app: AppHandle, id: String, lang: String) -> CmdResult<Option<GameTrophies>> {
     tauri::async_runtime::spawn_blocking(move || {
+        remember_lang(safe_lang(&lang));
+        if hex_store::group::own_tile(&id) {
+            return crate::emutrophies::of_game(&app, &id, &lang, false);
+        }
         let appid = resolve_appid(&app, &id)?;
         let w = who(&app, true)?;
-        remember_lang(safe_lang(&lang));
         load_game(&app, &w, appid, safe_lang(&lang))
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// The trophies the user marked in this game, at most five.
+#[tauri::command(async)]
+pub fn get_trophy_pins(state: tauri::State<'_, AppState>, id: String) -> CmdResult<Vec<String>> {
+    state.store.lock().map_err(|e| e.to_string())?.trophy_pins(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub fn set_trophy_pins(state: tauri::State<'_, AppState>, id: String, pins: Vec<String>) -> CmdResult<()> {
+    state.store.lock().map_err(|e| e.to_string())?.set_trophy_pins(&id, &pins).map_err(|e| e.to_string())
 }
 
 /// `mode`: "view" = only what is on the disk, "scan" = also read the games that were never read (or are a day old), "rescan" = all.
@@ -642,6 +713,15 @@ mod tests {
         assert_eq!(gained(Some(&old), &new), ["b"]);
         assert!(gained(None, &new).is_empty(), "the first read must not toast every old trophy");
         assert!(gained(Some(&new), &new).is_empty());
+    }
+
+    #[test]
+    fn a_metal_of_the_game_counts_as_earned_but_not_as_rare() {
+        let mut ps3 = game(0, &[("p", true, Some(5), 1.0), ("b", true, Some(4), 80.0)]);
+        ps3.items.iter_mut().for_each(|t| t.graded = true);
+        let o = aggregate(&[(cand("emulators:ps3.x", "Game", 0), ps3), (cand("steam:1", "A", 1), game(1, &[("a", true, None, 60.0)]))]);
+        assert_eq!((o.earned, o.platinums, o.totals), (3, 2, Totals { common: 1, ..Default::default() }));
+        assert!(o.recent.iter().all(|r| r.graded));
     }
 
     #[test]

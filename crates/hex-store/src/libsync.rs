@@ -101,7 +101,7 @@ const CUSTOM: &str = "custom";
 const ART: &str = "art";
 /// Fields that belong to a tile, not to one copy of a game: `Store` sets them on all copies, so must a change from elsewhere.
 fn of_tile(f: &str) -> bool {
-    matches!(f, "favorite" | "hidden" | "status" | "rating" | "note" | "playNext") || f.starts_with("in:")
+    matches!(f, "favorite" | "hidden" | "status" | "rating" | "note" | "playNext" | "trophyPins") || f.starts_with("in:")
 }
 
 impl Doc {
@@ -778,6 +778,18 @@ mod tests {
         a.u("steam:1").as_object_mut().unwrap().remove("note");
         both(&mut a, &mut b, &mut f, T + 2000);
         assert!(is_blank(&b.lib["user"]["steam:1"]["note"]));
+    }
+
+    #[test]
+    fn marked_trophies_travel_and_go_everywhere() {
+        let mut f = BTreeMap::new();
+        let mut a = Pc::new("a", lib(json!({ "steam:1": { "trophyPins": ["ACH_2", "ACH_1"] } }), json!([])));
+        let mut b = Pc::new("b", lib(json!({}), json!([])));
+        both(&mut a, &mut b, &mut f, T);
+        assert_eq!(b.lib["user"]["steam:1"]["trophyPins"], json!(["ACH_2", "ACH_1"]));
+        b.u("steam:1").as_object_mut().unwrap().remove("trophyPins");
+        both(&mut a, &mut b, &mut f, T + 1000);
+        assert!(is_blank(&a.lib["user"]["steam:1"]["trophyPins"]));
     }
 
     #[test]

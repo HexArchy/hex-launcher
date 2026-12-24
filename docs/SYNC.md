@@ -6,7 +6,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 
 | Data | Sync | Backup | Why |
 |---|---|---|---|
-| Favourites, hidden games, statuses, ratings, notes, "Play next" | travels | yes | |
+| Favourites, hidden games, statuses, ratings, notes, "Play next", marked trophies | travels | yes | |
 | Play time, sessions, last played; with them the play log and "Your year in games" | travels | yes | a session is known by its start and counts once |
 | Collections and smart collections | travels | yes | |
 | Games added by hand | travels, without the path | yes | on the other PC "not installed" until its file is picked |
@@ -42,7 +42,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 * A removal is remembered. An old file, a conflict copy or a PC that was off for months cannot bring the thing back.
 * Of two lists that were both reordered each keeps its moves (`homePins`, `homeRows`, "Play next").
 * A PC that joins adds what it has. Where both have something, what is in the folder stays; a choice is worth more than a value nobody chose.
-* The same game from another store on another system (Steam on Windows, GOG on the Mac) is found by its title: status, rating, note, names and pictures are shared, and the hours of all of them add up on its tile.
+* The same game from another store on another system (Steam on Windows, GOG on the Mac) is found by its title: status, rating, note, marked trophies, names and pictures are shared, and the hours of all of them add up on its tile.
 * A damaged or missing file here deletes nothing elsewhere: it is filled again from the others. So does a restored library.
 * The folder is input from outside: a value above 64 KB, more than 32 store ids of other PCs under one title, and what is over 256 MB of files in one run are left out.
 * An older Hex carries what it does not know and gives it back untouched.

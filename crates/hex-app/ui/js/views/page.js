@@ -12,7 +12,7 @@ import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
 import { askFit } from '../downloads.js';
 import { dateText } from '../parts/priceline.js';
-import { trophiesOf, cup, lineText } from '../trophies.js';
+import { trophiesOf, pinsOf, pinnedOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
 import { ownedGameFor } from '../friends.js';
 import { createNoteLine } from '../parts/noteline.js';
@@ -150,13 +150,15 @@ export function mountPage(root) {
   function fillTro(g) {
     if (troFor !== g.id) showLine(tline, false);
     troFor = g.id;
-    trophiesOf(g.id).then((r) => {
+    Promise.all([trophiesOf(g.id), pinsOf(g.id)]).then(([r, pins]) => {
       if (troFor !== g.id) return;
       tline.replaceChildren();
       showLine(tline, !!r && !!r.total);
       if (tline.hidden) return;
       tline.append(cup(r.platinum ? 'platinum' : 'common', 'big'), h('b', null, lineText(r)),
         h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(r.unlocked ? 3 : 0, r.percent)}%` })), ...(r.platinum ? [h('em', null, t('tro.platinum'))] : []));
+      const next = pinnedOf(r, pins).find((x) => x.name);   // a secret one is not named
+      if (next) tline.append(h('span', { class: 'ptro-next' }, t('tro.next', { n: next.name })));
     });
   }
 

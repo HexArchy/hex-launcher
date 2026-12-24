@@ -95,6 +95,8 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("warm_genres", Arg::Free),
     ("get_game_details", Arg::Game),
     ("get_trophies", Arg::Game),
+    ("get_trophy_pins", Arg::Game),
+    ("set_trophy_pins", Arg::Game),
     ("get_stats", Arg::Free),
     ("play_history", Arg::Free),
     ("game_sessions", Arg::Game),
@@ -260,6 +262,9 @@ mod tests {
         "signin_share_skip",
         "get_extras_settings",
         "set_extras_settings",
+        // the key of a person
+        "retro_account",
+        "set_retro_account",
         // add-ons and assistants
         "addons_list",
         "addons_install",

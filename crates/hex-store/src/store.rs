@@ -1603,6 +1603,33 @@ impl Store {
         Ok(())
     }
 
+    /// The trophies the user marked in this game (the whole tile), in that order.
+    pub fn trophy_pins(&self, id: &str) -> Result<Vec<String>, StoreError> {
+        Ok(self.pins_of(&self.group_ids(id)?))
+    }
+    pub(super) fn pins_of(&self, ids: &[String]) -> Vec<String> {
+        ids.iter().filter_map(|id| self.lib.user.get(id)).map(|u| &u.trophy_pins).find(|p| !p.is_empty()).cloned().unwrap_or_default()
+    }
+    pub fn set_trophy_pins(&mut self, id: &str, pins: &[String]) -> Result<(), StoreError> {
+        let mut list: Vec<String> = Vec::new();
+        for p in pins {
+            if !hex_core::trophy_id_ok(p) {
+                return Err(StoreError::Other("bad trophy".into()));
+            }
+            if !list.contains(p) {
+                list.push(p.clone());
+            }
+        }
+        if list.len() > hex_core::TROPHY_PINS_MAX {
+            return Err(StoreError::Other("too many trophies".into()));
+        }
+        for gid in self.group_ids(id)? {
+            self.user_mut(&gid)?.trophy_pins = list.clone();
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
     pub fn collections(&self) -> &[String] {
         &self.lib.collections
     }
