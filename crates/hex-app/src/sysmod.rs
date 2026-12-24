@@ -506,9 +506,43 @@ pub fn display_came_back(app: &AppHandle, id: &str) {
     told(&format!("set again for {id}, which started itself again"), &display_lock().came_back(id, &pref));
 }
 
+/// Games that Play was pressed for before their last run was told as over.
+static AGAIN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn again<T>(f: impl FnOnce(&mut Vec<String>) -> T) -> T {
+    f(&mut AGAIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+}
+
+/// The same game is about to start again and its screen is still set: the end of the last run then gives nothing back for a moment, or the
+/// display would switch there and back. If the start comes, it holds the settings itself; if not, they go back a little later.
+/// False: there is nothing to keep.
+pub fn keep_display_for_next(id: &str) -> bool {
+    let holds = holds_display(id);
+    if holds {
+        again(|a| a.push(id.to_string()));
+    }
+    holds
+}
+
+pub fn keep_display_no_more(id: &str) {
+    again(|a| a.retain(|g| g != id));
+}
+
 /// The game ended, or its start failed.
 pub fn after_game(id: &str) {
-    display_job(DisplayJob::Release(id.to_string()));
+    let job = DisplayJob::Release(id.to_string());
+    let kept = again(|a| {
+        let n = a.len();
+        a.retain(|g| g != id);
+        a.len() < n
+    });
+    if !kept {
+        return display_job(job);
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        display_job(job);
+    });
 }
 
 /// At the start: gives back what the last run could not. A game of that run that is still open keeps its screen until it closes.

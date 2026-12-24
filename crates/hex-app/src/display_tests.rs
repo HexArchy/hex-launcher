@@ -349,6 +349,24 @@ fn the_screen_goes_back_before_the_return() {
 }
 
 #[test]
+fn played_again_at_once_the_display_does_not_switch() {
+    let mut r = rig("again");
+    r.c.begin("a", &all_on_tv());
+    r.c.runs("a");
+    r.log();
+    // Play before the end was told, and that word comes when the next run has begun (see `keep_display_for_next`)
+    r.c.begin("a", &all_on_tv());
+    assert!(!r.c.holds("a"), "the new run is not there yet");
+    r.c.release("a");
+    assert!(r.log().is_empty());
+    r.c.runs("a");
+    assert!(r.c.holds("a"));
+    r.c.release("a");
+    assert_eq!(r.log(), BACK);
+    assert!(!r.c.owes());
+}
+
+#[test]
 fn a_shutdown_that_did_not_happen() {
     let mut r = rig("stays");
     r.c.begin("a", &all_on_tv());

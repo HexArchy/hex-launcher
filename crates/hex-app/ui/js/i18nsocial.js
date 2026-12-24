@@ -24,9 +24,8 @@ export const ru = {
   'soc.m.same': 'Приглашаю поиграть в {g} в {a}.', 'soc.m.cross': 'Приглашаю поиграть в {g}. У меня игра в {a}, играть вместе можно и из {b}.', 'soc.m.store': 'Приглашаю поиграть в {g}. Чтобы играть вместе, игра нужна в {p}.', 'soc.m.plain': 'Приглашаю поиграть в {g}. У меня игра в {a}.', 'soc.m.account': 'Понадобится аккаунт {a}.', 'soc.m.join': 'Присоединиться ко мне: {l}',
   'soc.j.now': 'Играет в {g}. Можно присоединиться', 'soc.j.later': 'Позже', 'soc.j.focus': 'К карточке',
   'soc.e.gone': 'Присоединиться уже нельзя: сессия закрыта или закончилась', 'soc.e.busy': 'Сначала закройте игру, которая сейчас запущена', 'soc.e.install': 'Сначала установите игру из Steam', 'soc.e.steam': 'Steam сейчас не отвечает. Попробуйте позже', 'soc.e.expired': 'Войдите в Steam снова', 'soc.e.any': 'Не удалось присоединиться',
-  'soc.set': 'Приглашения и совместная игра', 'soc.setHint': 'Позвать друга в игру, проверить кроссплей, присоединиться. Hex ничего не отправляет сам',
-  'soc.setCard': 'Говорить, когда можно присоединиться', 'soc.setCardHint': 'Карточка, когда друг в Steam открыл сессию в игре, которая у вас есть. Не во время игры',
-  'soc.setMuted': 'Снова показывать карточки обо всех', 'soc.setMutedHint': 'Отключено для друзей: {n}',
+  'soc.set': 'Приглашения и совместная игра',
+  'soc.setCardHint': 'Карточка, когда друг в Steam открыл сессию в игре, которая у вас есть. Не во время игры',
   'soc.setNote': 'Сами приглашения платформы другим программам не отдают: они приходят в приложение Steam, Epic Games, EA или Xbox. Открытую сессию друга Hex видит только в Steam.',
 };
 export const en = {
@@ -54,8 +53,7 @@ export const en = {
   'soc.m.same': 'I invite you to play {g} on {a}.', 'soc.m.cross': 'I invite you to play {g}. I have it on {a}, and we can play together from {b} too.', 'soc.m.store': 'I invite you to play {g}. To play together we need it on {p}.', 'soc.m.plain': 'I invite you to play {g}. I have it on {a}.', 'soc.m.account': 'You will need a {a} account.', 'soc.m.join': 'Join me: {l}',
   'soc.j.now': 'Playing {g}. You can join', 'soc.j.later': 'Later', 'soc.j.focus': 'To the card',
   'soc.e.gone': 'It is too late to join: the session is closed or over', 'soc.e.busy': 'Close the game that is running first', 'soc.e.install': 'Install the game from Steam first', 'soc.e.steam': 'Steam does not answer right now. Try again later', 'soc.e.expired': 'Sign in to Steam again', 'soc.e.any': 'Could not join',
-  'soc.set': 'Invitations and playing together', 'soc.setHint': 'Invite a friend to a game, check crossplay, join them. Hex sends nothing by itself',
-  'soc.setCard': 'Tell me when I can join', 'soc.setCardHint': 'A card when a Steam friend opens a session in a game you have. Not while you play',
-  'soc.setMuted': 'Show cards about everybody again', 'soc.setMutedHint': 'Muted friends: {n}',
+  'soc.set': 'Invitations and playing together',
+  'soc.setCardHint': 'A card when a Steam friend opens a session in a game you have. Not while you play',
   'soc.setNote': 'Platforms do not hand invitations to other programs: they arrive in the Steam, Epic Games, EA or Xbox app. Hex can see a friend\'s open session on Steam only.',
 };

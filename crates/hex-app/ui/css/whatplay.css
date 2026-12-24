@@ -14,10 +14,12 @@ html.hc .wp-bright { display: none; }
   background: rgba(10, 13, 18, .62); transition: background-color 140ms ease, color 140ms ease; }
 .wp-ask span { opacity: .8; }
 .wp-ask b { font-weight: 600; }
+.whatplay.plain .wp-ask:not(.on):not(:hover) { background: rgba(255, 255, 255, .1); }   /* no picture: the dark one would not be seen */
 .wp-ask .ico { width: calc(26 * var(--u)); height: calc(26 * var(--u)); opacity: 1; }
 .wp-ask.on, .wp-ask:hover { background: #fff; color: #0a0a0a; }
 .wp-row { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(520 * var(--u)); display: flex; gap: calc(60 * var(--u)); }
-.wp-card { width: calc(660 * var(--u)); min-width: 0; }
+.wp-row.full { justify-content: space-between; }   /* from margin to margin (whatplay.js shownMax) */
+.wp-card { flex: none; width: calc(660 * var(--u)); min-width: 0; }
 .wp-art { position: relative; display: block; width: 100%; height: calc(371 * var(--u)); border-radius: calc(32 * var(--u)); transition: transform var(--dur-focus) var(--ease), opacity var(--dur-fade) ease; opacity: .72; }
 .wp-card.cur .wp-art { opacity: 1; }
 .wp-art.focus { transform: scale(1.03); }
@@ -45,10 +47,10 @@ html:not(.kbd) .wp-art:hover .wp-ring { opacity: 1; }
 .wp-tab.active, .wp-tab:hover { color: #fff; }
 .wp-tab.ringable::after { inset: calc(-8 * var(--u)) calc(-26 * var(--u)); border-radius: calc(30 * var(--u)); }
 
-/* "Play next": tiles in the user's order, the game in focus below */
-.nx { position: absolute; left: calc(230 * var(--u)); right: 0; top: calc(420 * var(--u)); bottom: 0; }
-.nx-strip { position: relative; height: calc(300 * var(--u)); transition: transform var(--dur-focus) var(--ease); }
-.nx-tile { position: absolute; left: 0; top: 0; width: calc(300 * var(--u)); height: calc(300 * var(--u)); transition: transform var(--dur-focus) var(--ease), opacity var(--dur-fade) ease; }
+/* "Play next": tiles in the user's order, the game in focus below. The tiles and Play stand on the lines of the other page */
+.nx { position: absolute; left: calc(230 * var(--u)); right: 0; top: calc(520 * var(--u)); bottom: 0; }
+.nx-strip { position: relative; height: calc(330 * var(--u)); transition: transform var(--dur-focus) var(--ease); }
+.nx-tile { position: absolute; left: 0; top: 0; width: calc(330 * var(--u)); height: calc(330 * var(--u)); transition: transform var(--dur-focus) var(--ease), opacity var(--dur-fade) ease; }
 .nx-tile.out { opacity: 0; pointer-events: none; }
 .nx-art { position: relative; display: block; width: 100%; height: 100%; border-radius: calc(32 * var(--u)); opacity: max(.78, var(--dim)); touch-action: none; transition: transform var(--dur-focus) var(--ease), opacity var(--dur-fade) ease; }
 .nx-tile.cur { z-index: 1; }
@@ -63,11 +65,12 @@ html:not(.kbd) .wp-art:hover .wp-ring { opacity: 1; }
 .nx-art.focus .wp-ring { opacity: 1; }
 html:not(.kbd) .nx-art.focus .wp-ring { opacity: 0; }
 html:not(.kbd) .nx-art:hover .wp-ring { opacity: 1; }
-.nx-info { position: absolute; left: 0; right: calc(230 * var(--u)); top: calc(388 * var(--u)); text-shadow: var(--shadow-text); }
-.nx-at { font-size: var(--fs-text); font-weight: 400; line-height: 1.3; color: var(--text-dim); }
+.nx-info { position: absolute; left: 0; right: calc(230 * var(--u)); top: calc(401 * var(--u)); text-shadow: var(--shadow-text); }
+.nx-at { position: absolute; bottom: 100%; visibility: hidden; font-size: var(--fs-text); font-weight: 400; line-height: 1.3; color: var(--text-dim); }
 .nx-t { padding: 24px; margin: calc(8 * var(--u) - 24px) -24px -24px; font-size: var(--fs-name); font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nx-w { margin-top: calc(8 * var(--u)); font-size: var(--fs-text); font-weight: 400; line-height: 1.4; color: var(--text-soft); }
 .nx .wp-btns { margin-top: calc(40 * var(--u)); visibility: visible; transition: opacity 160ms ease; }
+.nx.carry .nx-at { visibility: visible; }   /* the place in the row matters while a tile is moved */
 .nx.carry .wp-btns { opacity: 0; pointer-events: none; }
 .nx .play { width: auto; min-width: calc(330 * var(--u)); }
 

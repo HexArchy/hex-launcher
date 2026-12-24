@@ -72,3 +72,18 @@ test('no text spells a way through the settings, it names the page', async () =>
   }
   assert.deepEqual(bad, []);
 });
+
+test('every link into the settings, in the app and in the lists of the tools, leads to a page that is there', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const text = (dir, re) => readdirSync(new URL('../../' + dir, import.meta.url)).filter((f) => re.test(f)).map((f) => readFileSync(new URL('../../' + dir + '/' + f, import.meta.url), 'utf8')).join('\n');
+  const app = ['js', 'js/views', 'js/parts'].map((d) => text('crates/hex-app/ui/' + d, /\.js$/)).join('\n');
+  const names = new Set([...[...app.matchAll(/settingsFrom\('([a-z-]+)'/g)].map((m) => m[1]), ...[...(text('tools', /\.mjs$/) + text('tests/e2e', /flows\.toml$/)).matchAll(/settings\/([a-z]+(?:-[a-z]+)?)/g)].map((m) => m[1])]);
+  assert.ok(names.size > 20);
+  const lost = [];
+  for (const page of names) {
+    const to = arrive(page);
+    await open(page);
+    if (['menu', 'root'].includes(to.page) ? page !== to.page : title() === t('hint.menu')) lost.push(page);
+  }
+  assert.deepEqual(lost, []);
+});

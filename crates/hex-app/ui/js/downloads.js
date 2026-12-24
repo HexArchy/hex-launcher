@@ -2,7 +2,7 @@
 // `route` says what will be seen of the store client: quiet | clientRestart | clientClosed | clientWindow.
 import { api, onDownloadsChanged } from './ipc.js';
 import { state, set, gameById, isChild, isReady } from './state.js';
-import { t, steamLang } from './i18n.js';
+import { t, cap, steamLang } from './i18n.js';
 import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
 import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
@@ -29,8 +29,8 @@ export function allDownloads() {
 }
 export const isBusy = (d) => BUSY.includes(d.state);
 
-/** From the top bar, Settings or a game that is on its way (`at`: the row to start on); Back returns there. */
-export const openDownloads = (at = null) => set({ downloadsFrom: state.overlay === 'settings' ? 'settings' : null, overlayAt: at, overlay: 'downloads' });
+/** From the top bar, Settings, "Manage game", Disk space or a game that is on its way (`at`: the row to start on); Back returns there, to `back`. */
+export const openDownloads = (at = null, back = null) => set({ downloadsFrom: ['settings', 'manage', 'storage'].includes(state.overlay) ? { overlay: state.overlay, at: back } : null, overlayAt: at, overlay: 'downloads' });
 
 /** The unfinished download that makes this game playable: its Play button shows it instead of offering to install once more. */
 export function downloadOf(g) {
@@ -38,19 +38,30 @@ export function downloadOf(g) {
   const ids = [g.id, ...(g.copies || []).map((c) => c.id)];
   return allDownloads().active.find((d) => d.kind === 'install' && ids.includes(d.id)) || null;
 }
+/** The move of this game that is on its way, or null. */
+export const moveOf = (id) => allDownloads().active.find((d) => d.kind === 'move' && d.id === id) || null;
+/** The install of this game that went wrong and was not tried again, or null. */
+export function failedInstall(g) {
+  if (g.installed || downloadOf(g)) return null;
+  const ids = [g.id, ...(g.copies || []).map((c) => c.id)];
+  return allDownloads().recent.find((d) => d.kind === 'install' && d.state === 'failed' && ids.includes(d.id)) || null;
+}
 /** What Play has to wait for, in the place of the size: { label, value }; null when nothing does. Numbers a store does not give are left out. */
 export function updateFact(g) {
   if (!g.installed || state.running[g.id]) return null;
   const d = allDownloads().active.find((x) => x.kind === 'update' && x.id === g.id);
   if (!d) return null;
   if (isBusy(d)) {
-    const part = d.state === 'downloading' && d.bytesTotal ? t('cat.score', { p: Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) }) : '';
+    const part = d.state === 'downloading' ? percentOf(d) : '';
     return { label: t('upn.now'), value: d.state === 'downloading' && d.etaSecs != null ? t('upn.left', { t: fmtDur(d.etaSecs) }) : part || t('dl.s.' + d.state) };
   }
   if (isFull(d.source)) return null;   // such a game starts without it
   const rest = d.bytesTotal ? d.bytesTotal - (d.bytesDone || 0) : 0;
   return rest > 0 ? { label: t('upn.first'), value: fmtSize(rest) } : { label: t('upn.label'), value: t('upn.before') };
 }
+const percentOf = (d) => (d.bytesTotal ? t('cat.score', { p: Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) }) : '');
+/** The same in one word, for a row that is about something else: "Up next", "40%". */
+export const shortState = (d) => (d.state === 'queued' ? t('dl.next') : (d.state === 'downloading' && percentOf(d)) || stateText(d));
 export function downloadLabel(d) {
   if (d.state === 'queued') return t('dl.next');
   if (d.state === 'downloading' && d.bytesTotal) return t('play.loading', { p: Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) });
@@ -61,7 +72,7 @@ export function downloadLabel(d) {
 function tellEnded(before, now) {
   const ended = now.recent.filter((d) => !d.external && before.active.some((x) => x.id === d.id && x.kind === d.kind) && !now.active.some((x) => x.id === d.id));
   const d = ended.find((x) => x.state === 'failed');
-  if (d) toast(`${d.title}: ${describe(d)}`, 5000);
+  if (d) toast(`${d.title}  ·  ${describe(d)}`, 5000);
 }
 
 export async function bindDownloads() {
@@ -108,22 +119,43 @@ export function topDownloads() {
 
 const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 
+/** States that say what they are about, for the row of an update or a move does not look different from an install. */
+const OWN_WORDS = { update: ['downloading', 'paused', 'installing', 'next', 'gameRunning', 'otherDownload', 'storeQueue'], move: ['next', 'gameRunning', 'otherDownload'] };
 function stateText(d) {
   const app = appOf(d);
   if (d.wait === 'yourAnswer') return t('dl.wait.yourAnswer', { app });
   if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });
-  if (d.state === 'queued') return t('dl.wait.' + (d.wait || 'next'), { app });
+  if (d.kind === 'update' && OWN_WORDS.update.includes(d.state)) return t('dl.u.' + d.state);
+  if (d.state === 'queued') { const w = d.wait || 'next'; return t(OWN_WORDS[d.kind]?.includes(w) ? `dl.${d.kind[0]}.${w}` : 'dl.wait.' + w, { app }); }
   if (d.kind === 'move' && d.state === 'downloading') return d.wait ? t('dl.wait.' + d.wait, { app }) : t('dl.s.moving');
   return t('dl.s.' + d.state);
 }
 
-/** The second line of a row. Unknown numbers are left out, estimated ones say so. */
+/** "31 of 105 GB": the unit once when both have the same. */
+function partOf(d) {
+  const a = fmtSize(d.bytesDone), b = fmtSize(d.bytesTotal), unit = / \S+$/.exec(b)?.[0];
+  return t(d.estimated ? 'dl.ofAbout' : 'dl.of', { a: unit && a.endsWith(unit) ? a.slice(0, -unit.length) : a, b });
+}
+const WHOLE = ['upToDate', 'moveFailed', 'interrupted'];   // these sentences name what failed themselves
+/** What failed, and why. */
+function failure(d) {
+  const issue = d.issue || 'storeError', what = t('dl.fail.' + d.kind);
+  if (!d.error && WHOLE.includes(issue)) return t('dl.issue.' + issue);
+  if (!d.error && issue === 'noSpace' && d.drive && d.drive !== '/') return `${what}: ${t('dl.fail.room', { d: d.drive })}`;
+  return `${what}. ${d.error || t('dl.issue.' + issue, { app: appOf(d) })}`;
+}
+/** The second line of a row: the state and the size. Unknown numbers are left out, estimated ones say so. */
 export function describe(d) {
   if (d.own) return d.own.text;
-  if (d.state === 'failed') return d.error || t('dl.issue.' + (d.issue || 'storeError'), { app: appOf(d) });
-  if (d.state === 'done') return [t('dl.done.' + d.kind), d.drive, fmtSize(d.bytesTotal)].filter(Boolean).join('  ·  ');
-  const size = d.bytesTotal ? (d.bytesDone != null && d.state !== 'queued' ? t(d.estimated ? 'dl.ofAbout' : 'dl.of', { a: fmtSize(d.bytesDone), b: fmtSize(d.bytesTotal) }) : fmtSize(d.bytesTotal)) : null;
-  return [stateText(d), size, d.speedBps ? speed(d.speedBps) : null, d.etaSecs != null ? t('dl.left', { t: fmtDur(d.etaSecs) }) : null, d.drive].filter(Boolean).join('  ·  ');
+  if (d.state === 'failed') return failure(d);
+  if (d.state === 'done') return [t('dl.done.' + d.kind), d.kind === 'move' ? d.drive : null, fmtSize(d.bytesTotal)].filter(Boolean).join('  ·  ');
+  const size = d.bytesTotal ? (d.bytesDone != null && d.state !== 'queued' ? partOf(d) : fmtSize(d.bytesTotal)) : null;
+  return [stateText(d), size].filter(Boolean).join('  ·  ');
+}
+/** How far it is, at the right of the row: the time that is left, else the part that is done, else nothing. */
+export function progressText(d) {
+  if (d.own || !['downloading', 'paused'].includes(d.state)) return '';
+  return d.state === 'downloading' && d.etaSecs != null ? t('dl.left', { t: fmtDur(d.etaSecs) }) : percentOf(d);
 }
 
 const plain = (e) => (typeof e === 'string' && /^[a-zA-Z]+$/.test(e) ? e : 'storeError');
@@ -148,44 +180,62 @@ async function send(d, action, target = null, size = null, variant = null) {
 
 const label = (d, a) => {
   const app = appOf(d);
-  if (a.action === 'cancel') return t(a.route === 'clientWindow' ? 'dl.a.cancelIn' : 'dl.a.cancel', { app });
+  if (a.action === 'cancel') return t(a.route === 'clientWindow' ? 'dl.a.cancelIn' : d.kind === 'move' ? 'dl.a.cancelMove' : 'dl.a.cancel', { app });
   return t('dl.a.' + a.action, { app });
 };
 
-/** What the main button of a failed row does: the same again, or the store's window when Hex cannot help. */
+/** Disk space with the drive that is too small chosen; Back returns to where it was asked, to the row `at`. */
+const makeRoom = (drive, at = null) => import('./views/storage.js').then((m) => m.openStorage(state.overlay, null, { drive, at })).catch((e) => console.error(e));
+
+/** What the main button of a failed row does: the same again, or what has to come first. Then `more` has the same again. */
 export function retryAction(d) {
-  if (d.own) return { label: d.own.first, run: d.own.menu };
-  const again = { install: 'install', update: 'update', move: 'move' }[d.kind];
-  if (d.issue === 'noSpace') {   // the same again fails until something is gone
-    const room = () => import('./views/storage.js').then((m) => m.openStorage('downloads'));
-    return { label: t('dsk.makeRoom'), run: (el) => openMenu(el, [{ label: t('dsk.makeRoom'), run: room }, { label: t('dl.retry'), run: () => send(d, again, d.folder) }], { title: describe(d), align: 'right' }) };
-  }
-  if (d.store) return d.retry ? { label: t('dl.retry'), run: () => send(d, again) } : null;
-  if (d.issue === 'signIn') return { label: t('acc.reLogin'), run: () => import('./actions.js').then((m) => m.accountSignIn(d.source)) };
-  if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient') };
-  return { label: t('dl.retry'), run: () => send(d, again, d.folder) };
+  if (d.own) return { label: d.own.first, run: d.own.menu, opens: true };
+  const again = { label: t('dl.retry'), run: () => send(d, { install: 'install', update: 'update', move: 'move' }[d.kind], d.store ? null : d.folder) };
+  const more = (el) => openMenu(el, [again], { title: d.title, align: 'right' });
+  if (d.issue === 'noSpace') return { label: t('dsk.makeRoom'), run: () => makeRoom(d.drive, d.id), ...(d.store && !d.retry ? {} : { more }) };   // the same again fails until something is gone
+  if (d.store) return d.retry ? again : null;
+  if (d.issue === 'signIn') return { label: t('acc.reLogin'), run: () => import('./actions.js').then((m) => m.accountSignIn(d.source)), more };
+  if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient'), more };
+  return again;
 }
 
 /** Sleep or shut down when everything is downloaded: the actions of the screen. */
 export const whenDone = (el) => import('./parts/whendone.js').then((m) => m.whenDone(el)).catch((e) => { console.error(e); toast(t('couch.powerFail')); });
-/** Something downloads right now: only then there is an "after". */
-export const downloading = () => allDownloads().active.some((d) => !d.store && isBusy(d));
+
+/** Ends a download. What is on the disk already goes with it, so that is asked. */
+function stop(d, a, el) {
+  if (a.route === 'clientWindow' || d.kind === 'move' || !(d.bytesDone > 0)) return void send(d, 'cancel');
+  openMenu(el, [{ label: t('ask.cancel'), run: () => {} }, { label: label(d, a), run: () => send(d, 'cancel') }], { title: t('dl.askStop', { s: fmtSize(d.bytesDone) }), align: 'right' });
+}
 
 export function downloadMenu(d, el) {
   if (d.own) return d.own.menu(el);
   // cancelling is never the first thing under the focus when there is anything else
   const order = [...d.actions].sort((a, b) => (a.action === 'cancel') - (b.action === 'cancel'));
-  const list = order.map((a) => ({ label: label(d, a), run: () => send(d, a.action) }));
+  const list = order.map((a) => ({ label: label(d, a), run: () => (a.action === 'cancel' ? stop(d, a, el) : send(d, a.action)) }));
   if (!list.length) return;
   const app = sourceApp(d.source), has = (route) => d.actions.some((a) => a.route === route);
   // a download that could be paused at another moment: say why not now, the store's own window is in the list
   const noPause = d.state === 'downloading' && !d.actions.some((a) => a.action === 'pause') && storeInfo(d.source)?.actions.some((a) => a.action === 'pause');
   const note = has('clientStops') ? 'dl.pauseNote' : has('clientRestart') ? 'dl.restartNote' : noPause ? 'dl.noPause' : null;
   if (isBusy(d) && !d.store) list.push({ label: t('dl.after') + '…', sep: true, run: () => whenDone(el) });
-  openMenu(el, list, { title: note ? t(note, { app }) : d.title });
+  openMenu(el, list, { title: d.title, note: [d.speedBps ? speed(d.speedBps) : null, d.drive, note ? t(note, { app }) : null].filter(Boolean).join('  ·  '), align: 'right' });
 }
 
-const targetLabel = (x) => [x.path, x.freeBytes == null ? null : t('dl.free', { s: fmtSize(x.freeBytes) }), x.fits === false ? t('dl.tooSmall') : null].filter(Boolean).join('  ·  ');
+const lastPart = (p) => p.split(/[\\/]/).filter(Boolean).pop() || p;
+const driveName = (d) => (d === '/' ? t('dsk.system') : t('dl.drive', { d }));
+/** One row for each place a game can go to: the drive and what is free on it. A place that is too small stays in the list, and choosing it leads to Disk space. */
+export function targetRows(targets, choose, room = makeRoom) {
+  return targets.map((x) => {
+    const twins = targets.filter((y) => y.drive === x.drive), last = lastPart(x.path);
+    const same = twins.filter((y) => lastPart(y.path) === last).length > 1;   // "D:\\Games\\Steam" and "D:\\Old\\Steam"
+    const name = !x.drive ? x.path : [driveName(x.drive), twins.length > 1 ? (same ? x.path : last) : null].filter(Boolean).join('  ·  ');
+    const free = x.freeBytes == null ? '' : t('dl.free', { s: fmtSize(x.freeBytes) }), small = x.fits === false;
+    return { label: name, desc: small ? [cap(t('dl.tooSmall')), free].filter(Boolean).join(': ') : cap(free), run: () => (small ? room(x.drive) : choose(x)) };
+  });
+}
+/** "About 18 GB needed. Where to install?" */
+const placeTitle = (plan, question) => [plan.sizeBytes ? t('dl.need', { s: fmtSize(plan.sizeBytes) }) : '', t(question)].filter(Boolean).join(' ');
 
 // the button that was pressed, else the middle of the screen (gamepad: nothing has the DOM focus)
 const installAnchor = (el) => el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent) || null;
@@ -221,15 +271,15 @@ export async function installHere(g, el, variant = null) {
   }
   if (plan.route === 'clientWindow' || !plan.targets.length) return false;
   const app = sourceApp(g.source);
-  const list = plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'install', x.path, need, variant) }));
-  if (plan.targets.every((x) => x.fits === false)) list.push({ sep: true, label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) });
+  const list = targetRows(plan.targets, (x) => send(g, 'install', x.path, need, variant));
   if (hasWindow(g.source)) list.push({ sep: true, label: t('dl.inClient', { app }), run: () => api.install(g.id).catch((e) => { console.error(e); toast(t('toast.installFail', { t: g.title })); }) });
-  const note = await warned;
-  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), note, title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
+  const note = [await warned, plan.route === 'clientRestart' ? t('dl.restartNote', { app }) : null].filter(Boolean).join('. ');
+  openMenu(installAnchor(el), list, { index: plan.preferred, ...installPlace(el), note, title: placeTitle(plan, 'dl.where') });
   return true;
 }
 
-export async function moveMenu(id, el) {
+/** `room`: what choosing a drive that is too small does, when the caller is Disk space itself. */
+export async function moveMenu(id, el, room) {
   const g = gameById(id);
   if (!g) return;
   const app = sourceApp(g.source);
@@ -238,5 +288,5 @@ export async function moveMenu(id, el) {
   catch (e) { console.error(e); toast(t('dl.issue.' + plain(e), { app }), 4200); return; }
   if (!plan.targets.length) { toast(t('dl.noTargets', { app }), 4200); return; }
   const note = { clientRestart: 'dl.restartNote', clientClosed: 'dl.closeNote' }[plan.route];
-  openMenu(el, plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'move', x.path) })), { index: plan.preferred, title: t('dl.moveWhere') + (note ? ' ' + t(note, { app }) : '') });
+  openMenu(el, targetRows(plan.targets, (x) => send(g, 'move', x.path), room), { index: plan.preferred, title: placeTitle(plan, 'dl.moveWhere'), note: note && t(note, { app }), align: 'right' });
 }

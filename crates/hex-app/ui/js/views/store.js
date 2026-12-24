@@ -81,7 +81,7 @@ export function mountStore(root) {
   const cur = () => (cells[fr] && cells[fr][fc]) || null;
 
   /** The last line of "Actions": where the prices come from. */
-  const withRegion = (list) => (isChild() ? list : [...list, { label: t('store.region'), sep: list.length > 0, run: () => settingsFrom('shop') }]);
+  const withRegion = (list) => (isChild() ? list : [...list, { label: t('store.region'), sep: list.length > 0, run: () => settingsFrom('region', 'region') }]);
   function itemMenu(item, ignorable = false, onWishlist = false) {
     const rows = [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;

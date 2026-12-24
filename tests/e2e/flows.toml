@@ -791,7 +791,7 @@ steps = [
   { click = ".cbtn-more" },
   { wait = ".menu-item.on" },
   { key = "Enter" },
-  { wait = ".library.picking .lsel" },
+  { wait = ".library .lsel" },
   { key = "Enter" },
   { key = "ArrowRight" },
   { key = "Enter" },
@@ -799,7 +799,7 @@ steps = [
   { check = true },
   { shot = "library-select-several" },
   { key = "Escape" },
-  { gone = ".library.picking" },
+  { gone = ".library .lsel" },
 ]
 
 [[screen]]

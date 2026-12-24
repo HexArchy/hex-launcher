@@ -284,7 +284,7 @@ export function mountFriends(root) {
   async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; data = null; load(true); }
 
   // ---- menus
-  const openSettings = () => settingsFrom('friends');
+  const openSettings = () => settingsFrom('net');
   const openAccounts = () => settingsFrom('stores');
 
   function moreMenu() {
